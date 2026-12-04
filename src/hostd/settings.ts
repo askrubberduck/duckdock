@@ -28,6 +28,7 @@ import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
   agentOn,
+  spawnBounds,
   HostError,
   layoutOf,
   originKey,
@@ -391,9 +392,13 @@ export const effective = (
   app: DockSettings = {},
   repo?: ProjectSettings,
 ): EffectiveSettings & { pushUpstream: boolean } => {
-  const { factory: _, ...h } = host
-  const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
-  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings & { pushUpstream: boolean }>(
+  const { factory: _, spawn: _s, ...h } = host
+  const { factory: appFactory, mcp: _m, repos: _r, spawn: _a, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
+  const {
+    factory: own,
+    spawn: _o,
+    ...e
+  } = [repo, project, local].reduce<EffectiveSettings & { pushUpstream: boolean }>(
     (x, l) => merge(x, l ?? {}),
     merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
@@ -1080,6 +1085,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
   }
+  // The bounds of a project's chats' starts: the human's layers, narrowed by the trusted file.
+  const spawnOf = (projectId: ProjectId) => {
+    const l = strict(projectId)
+    return spawnBounds([l.app.spawn, l.host.spawn, l.repo?.spawn, l.local.spawn], l.gated?.spawn)
+  }
 
   // A tracker a client synced (tracker.sync) whose token this host lacks: trackers() leaves it out, settings.get says so.
   const trackerGaps = () => {
@@ -1115,6 +1125,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     board,
     kits,
     vault,
+    spawnOf,
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,

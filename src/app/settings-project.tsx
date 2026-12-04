@@ -8,6 +8,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { restartText, TRUST_LOOK } from '../client/look.ts'
+import { spawnUnder } from '../client/spawn.ts'
 import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -51,6 +52,7 @@ import {
   Dirty,
   Ctx,
 } from './settings-kit.tsx'
+import { SpawnSec } from './settings-spawn.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -104,6 +106,7 @@ export const SUBS = {
     'artifactDir',
     'commentWake',
     'views',
+    'spawn',
   ],
   factory: [
     'factory-line',
@@ -137,6 +140,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
     'artifactDir',
     'commentWake',
     'views',
+    'spawn',
   ],
   factory: [...FACTORY_SETTINGS],
 }
@@ -271,6 +275,7 @@ export function LocalForm({
     factory: base.factory,
     roles: base.roles,
     permissions: base.permissions,
+    spawn: base.spawn,
   }
   const p = patch(base, next),
     // a row without a name yet is not in the patch, but it is the human's
@@ -1212,6 +1217,23 @@ export function ProjectPage({
             branches={br?.remote}
             build={buildIn && ((name) => buildView(name))}
             save={save}
+          />
+        )}
+        {sub === 'chats' && v && ready && (
+          <SpawnSec
+            key={`spawn${onHost}`}
+            call={client.call}
+            host={host}
+            project={p.id}
+            own={(onHost ? v.local : layer?.repos?.[repo!])?.spawn}
+            under={spawnUnder([v.app?.spawn, v.host.spawn, onHost ? v.repo?.spawn : undefined])}
+            write={(patch) =>
+              (onHost
+                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
+                : dock!({ repos: { [repo!]: patch } })
+              ).then(reload)
+            }
+            off={!up}
           />
         )}
         {sub === 'factory' && lab('factory') && h && (

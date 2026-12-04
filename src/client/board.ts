@@ -292,7 +292,7 @@ export function fromOf(o: UserOrigin): FromView {
     case 'chat':
       return {
         ...base,
-        label: t(o.task ? 'msg.taskFrom' : 'msg.fromChat'),
+        label: t(o.task ? 'msg.taskFrom' : o.auto ? 'msg.fromSub' : 'msg.fromChat'),
         what: o.workspace,
         chat: { id: o.from, title: o.title },
       }

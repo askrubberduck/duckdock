@@ -320,7 +320,17 @@ describe("a role's answer", () => {
       ['feed_post', 'feed_read', 'factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
       ['feed_post', 'feed_read', 'factory_verdict'],
       ['feed_post', 'feed_read', 'factory_answer', 'factory_accept_verdict'],
-      ['session_list', 'feed_post', 'feed_read', 'session_read', 'session_start', 'factory_enqueue'],
+      [
+        'session_list',
+        'feed_post',
+        'feed_read',
+        'session_read',
+        'session_start',
+        'session_send',
+        'session_stop',
+        'session_options',
+        'factory_enqueue',
+      ],
     ])
     expect((await reasons()).filter((x) => x.startsWith('asked '))).toHaveLength(3)
   }, 40_000)

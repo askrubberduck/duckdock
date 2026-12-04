@@ -349,6 +349,7 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
         ]
       : []),
     t('settings.sec.views'),
+    t('spawn.title'),
     t('settings.project.effective'),
     'prompt instructions views plan style layout feed',
   ],

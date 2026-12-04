@@ -1255,6 +1255,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'session.start': () => {
       throw new Error('no agents in mock mode')
     },
+    'session.tell': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.close': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.options': () => {
+      throw new Error('no agents in mock mode')
+    },
     'session.read': () => {
       throw new Error('no agents in mock mode')
     },

@@ -6,14 +6,14 @@ A Conductor-like TUI that runs Claude Code and Codex sessions on your own SSH ho
 
 Run the tests of the zone that you edited, not the full set:
 
-| Edited | Run |
-| --- | --- |
-| `src/app/**`, `src/i18n/**` (design, styles, copy) | `bun run test:ui` and `bun run typecheck` |
-| `src/tui/**` | `bun run test:tui` |
-| `src/hostd/**` | `bun run test:hostd` |
-| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | `bun run test:core` |
-| More than one zone | `bun run test` |
-| `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json` | `bun run test:all` |
+| Edited                                                              | Run                                       |
+| ------------------------------------------------------------------- | ----------------------------------------- |
+| `src/app/**`, `src/i18n/**` (design, styles, copy)                  | `bun run test:ui` and `bun run typecheck` |
+| `src/tui/**`                                                        | `bun run test:tui`                        |
+| `src/hostd/**`                                                      | `bun run test:hostd`                      |
+| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | `bun run test:core`                       |
+| More than one zone                                                  | `bun run test`                            |
+| `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json`   | `bun run test:all`                        |
 
 - `bun run test` runs all tests but the TUI's tmux tests (`tuiHarness`). `bun run test:slow` runs those.
   `bun run test:all` runs both.
@@ -34,20 +34,20 @@ Run the tests of the zone that you edited, not the full set:
 Codex: before you read or edit a file, read each rule whose paths match it. Claude Code: do not read them. It loads
 them by itself through the `.claude/rules` link to `.agents/rules`.
 
-| Rule | Paths |
-| --- | --- |
-| `.agents/rules/tests.md` | `**/*.test.{ts,tsx}`, `src/**/*-harness.{ts,tsx}`, `src/**/*-fixture.ts`, `src/test-setup.ts`, `scripts/test.sh` |
-| `.agents/rules/sql.md` | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/db.ts` |
-| `.agents/rules/settings.md` | `src/settings-schema.ts`, `src/hostd/settings.ts` |
-| `.agents/rules/schemas.md` | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts` |
-| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts` |
-| `.agents/rules/composition.md` | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts` |
-| `.agents/rules/factory.md` | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts` |
-| `.agents/rules/board.md` | `src/hostd/sessions-board.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts` |
-| `.agents/rules/kits-hub.md` | `src/kit*.ts`, `src/hostd/kits.ts`, `src/hostd/vault.ts`, `src/hostd/hub*.ts`, `src/client/hub*.ts`, `src/client/kit-*.ts` |
-| `.agents/rules/delivery-ops.md` | `src/hostd/once.ts`, `src/hostd/host-ops.ts`, `src/hostd/sessions-turns.ts`, `src/hostd/trackers.ts`, `src/client/installs.ts` |
-| `.agents/rules/frontends.md` | `src/app/**`, `src/tui/**`, `src/i18n/**`, `**/*.tsx` |
-| `.agents/rules/release.md` | `release/**`, `scripts/release.sh`, `scripts/brew-release.sh`, `.github/workflows/brew.yml` |
+| Rule                              | Paths                                                                                                                                                                                                                                                                                                       |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.agents/rules/tests.md`          | `**/*.test.{ts,tsx}`, `src/**/*-harness.{ts,tsx}`, `src/**/*-fixture.ts`, `src/test-setup.ts`, `scripts/test.sh`                                                                                                                                                                                            |
+| `.agents/rules/sql.md`            | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/db.ts`                                                                                                                                                                                                                                            |
+| `.agents/rules/settings.md`       | `src/settings-schema.ts`, `src/hostd/settings.ts`                                                                                                                                                                                                                                                           |
+| `.agents/rules/schemas.md`        | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts`                                                                                                                                                                                                                                                      |
+| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts`                                                                                                                           |
+| `.agents/rules/composition.md`    | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts`                                                                                                   |
+| `.agents/rules/factory.md`        | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts`                                                                                                                                                                                                                                      |
+| `.agents/rules/board.md`          | `src/hostd/sessions-board.ts`, `src/hostd/sessions-peers.ts`, `src/client/spawn.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts` |
+| `.agents/rules/kits-hub.md`       | `src/kit*.ts`, `src/hostd/kits.ts`, `src/hostd/vault.ts`, `src/hostd/hub*.ts`, `src/client/hub*.ts`, `src/client/kit-*.ts`                                                                                                                                                                                  |
+| `.agents/rules/delivery-ops.md`   | `src/hostd/once.ts`, `src/hostd/host-ops.ts`, `src/hostd/sessions-turns.ts`, `src/hostd/trackers.ts`, `src/client/installs.ts`                                                                                                                                                                              |
+| `.agents/rules/frontends.md`      | `src/app/**`, `src/tui/**`, `src/i18n/**`, `**/*.tsx`                                                                                                                                                                                                                                                       |
+| `.agents/rules/release.md`        | `release/**`, `scripts/release.sh`, `scripts/brew-release.sh`, `.github/workflows/brew.yml`                                                                                                                                                                                                                 |
 
 ## Code rules
 
@@ -109,7 +109,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`. Use a finite
   `max` only when a cache miss reads the values again. A record that a contract counts on (a dedupe, a
   limit's counter) sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by capacity.
-- Delete what nothing uses. Grep for dynamic use (`` t(`prefix.${x}`) ``) first.
+- Delete what nothing uses. Grep for dynamic use (``t(`prefix.${x}`)``) first.
   - An export without an importer loses `export`. Then it goes if its file does not use it either.
   - An i18n key without a `t()` goes from both `en.ts` and `ru.ts`.
   - A CSS class without a `className` goes.

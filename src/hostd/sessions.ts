@@ -46,7 +46,7 @@ type Mcp = {
   decided?(session: SessionId, ask: string, allow: boolean): void
   servers?(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] // mcp-relay.ts
 }
-type Check = (
+export type Check = (
   agent: AgentKind,
   project: ProjectId,
   model?: string,
@@ -179,6 +179,9 @@ export type Ctx = Deps & {
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
   replayRelay(id: SessionId, relay: string): Relay | undefined
+  childNews(id: SessionId): void // a chat settled or asks: its news for the chat that started it, and what waits for it
+  bgEnded(id: SessionId): void // its background work ended, or went with its agent
+  holdNews(id: SessionId, on: boolean): void // the human stopped it: no news wakes it till they write
   caller(token: unknown): SessionId // the board's: a line's chat posts too
   chatCaller(token: unknown): SessionId // a chat tool's: a line's chat refused
   // sessions-board.ts: the project board.
@@ -250,7 +253,7 @@ export function createSessions(
   const { api: turns, sweep, sweepLimits, initQueues, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
-  const { api: peers, redrive, ...p } = createPeers(deps, mods)
+  const { api: peers, redrive, redriveNews, ...p } = createPeers(deps, mods)
   const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
@@ -281,7 +284,7 @@ export function createSessions(
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
   initQueues() // before any send: a queue opens paused
-  if (!held) (redrive(), boardRedrive())
+  if (!held) (redrive(), redriveNews(), boardRedrive())
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)

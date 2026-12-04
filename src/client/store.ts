@@ -527,6 +527,11 @@ export function subagentBrief(evs: SessionEvent[], a: BgTask) {
 // A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
+// The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
+// a first task held for Deliver.
+export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
+export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
+  subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || !!s.bg || !!s.pending))
 // A chat's live asides (/btw), oldest first: the cards under its transcript.
 export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && s.aside && !s.archivedAt)

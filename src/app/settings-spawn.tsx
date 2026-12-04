@@ -1,0 +1,170 @@
+/** @jsxImportSource react */
+// The bounds of a chat's subchats (SpawnSettings): all hosts', a host's and a project's, each key over the layers under it.
+import type { ReactNode } from 'react'
+
+import { configOf, slotOf } from '../client/models.ts'
+import { SPAWN_MODES, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
+import type { Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
+import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
+import type { SpawnSettings } from '../settings-schema.ts'
+import { loadout, ModelMenu } from './models.tsx'
+import { AutoField, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
+import { Seg } from './ui/menu.tsx'
+import { IconButton, Switch } from './ui/ui.tsx'
+
+export function SpawnSec({
+  call,
+  host,
+  project,
+  own,
+  under,
+  write,
+  base,
+  off,
+}: {
+  call: Client['call']
+  host: string // whose models the menus list
+  project?: ProjectId
+  own: SpawnSettings | undefined // the layer edited
+  under: SpawnSettings // the layers under it, folded
+  write: (patch: unknown) => Promise<unknown>
+  base?: boolean // the lowest layer: its controls alone
+  off?: boolean
+}) {
+  const s = useSave()
+  const put = <K extends SpawnKey>(k: K, v: SpawnSettings[K] | null) => s.go(() => write(spawnPatch(k, v)))
+  const eff = { ...under, ...own }
+  const row = (k: SpawnKey, control: ReactNode) => (
+    <Row
+      id={`spawn-${k}`}
+      title={t(`spawn.${k}`)}
+      desc={t(`spawn.${k}Hint`)}
+    >
+      <fieldset
+        className="spawn-ctl"
+        disabled={off || s.busy}
+      >
+        {base ? (
+          control
+        ) : (
+          <Over
+            own={own?.[k] !== undefined}
+            inherited={spawnWord(k, under)}
+            label={t(`spawn.${k}`)}
+            words={{ own: t(project ? 'spawn.ownProject' : 'archive.own'), inherit: t('archive.inherit') }}
+            onOwn={() => void put(k, (under[k] ?? (k === 'agents' ? [] : k === 'maxUsd' ? 10 : undefined)) as never)}
+            onInherit={() => void put(k, null)}
+          >
+            {control}
+          </Over>
+        )}
+      </fieldset>
+    </Row>
+  )
+  const agents = eff.agents ?? [],
+    first = loadout()[0] ?? { agent: 'claude' as const, model: '' }
+  const menu = (c: AgentConfig, set: (c: AgentConfig) => void, label?: string) => (
+    <ModelMenu
+      call={call}
+      host={host}
+      project={project}
+      value={slotOf(c)}
+      set={(x) => set(configOf(x))}
+      label={label}
+      note={t('spawn.agents')}
+    />
+  )
+  return (
+    <Sec
+      id="spawn"
+      title={t('spawn.title')}
+      note={t('spawn.note')}
+      head={
+        <>
+          <span className="grow" />
+          <Mark s={s} />
+        </>
+      }
+    >
+      {row(
+        'mode',
+        <Seg
+          name="spawn-mode"
+          label={t('spawn.mode')}
+          value={eff.mode ?? 'on'}
+          options={SPAWN_MODES.map((v) => ({ value: v, label: t(`spawn.mode.${v}`) }))}
+          onChange={(v) => void put('mode', v)}
+        />,
+      )}
+      {row(
+        'agents',
+        <span className="spawn-agents">
+          {!agents.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+          {agents.map((c, i) => (
+            <span
+              key={`${i}:${configText(c)}`}
+              className="row"
+            >
+              {menu(
+                c,
+                (x) =>
+                  void put(
+                    'agents',
+                    agents.map((y, j) => (j === i ? x : y)),
+                  ),
+              )}
+              <IconButton
+                icon="x"
+                label={`${t('factorySettings.pool.remove')}: ${configText(c)}`}
+                onClick={() =>
+                  void put(
+                    'agents',
+                    agents.filter((_, j) => j !== i),
+                  )
+                }
+              />
+            </span>
+          ))}
+          {menu(configOf(first), (x) => void put('agents', [...agents, x]), `+ ${t('spawn.addModel')}`)}
+        </span>,
+      )}
+      {row(
+        'write',
+        <Switch
+          name="spawn-write"
+          aria-label={t('spawn.write')}
+          checked={!!eff.write}
+          onChange={(e) => void put('write', e.target.checked)}
+        />,
+      )}
+      {row(
+        'max',
+        <AutoField
+          label=""
+          aria-label={t('spawn.max')}
+          name="spawn-max"
+          type="number"
+          min={1}
+          max={50}
+          value={own?.max === undefined ? '' : String(own.max)}
+          placeholder={String(under.max)}
+          save={(x) => put('max', x ? Number(x) : null)}
+        />,
+      )}
+      {row(
+        'maxUsd',
+        <AutoField
+          label=""
+          aria-label={t('spawn.maxUsd')}
+          name="spawn-usd"
+          type="number"
+          min={0}
+          value={own?.maxUsd === undefined ? '' : String(own.maxUsd)}
+          placeholder={t('spawn.noLimit')}
+          save={(x) => put('maxUsd', x ? Number(x) : null)}
+        />,
+      )}
+    </Sec>
+  )
+}

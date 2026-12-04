@@ -11,12 +11,17 @@ import { openTool } from './chat.tsx'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { AgentGlyph, Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
 
 // An ended task's kind icon; the spinner says running, x failed.
-const KIND_ICON: Record<RunLine['kind'], IconName> = { agent: 'sparkles', bash: 'terminal', script: 'play' }
+const KIND_ICON: Record<RunLine['kind'], IconName> = {
+  sub: 'messageSquare',
+  agent: 'sparkles',
+  bash: 'terminal',
+  script: 'play',
+}
 
 // What runs in the open chat, one line above its composer while anything does (client/running.ts summary). It opens
 // the tasks popover: by kind, then the ended ones folded; a picked row opens under itself to its command, output tail
@@ -28,19 +33,23 @@ export function RunningStrip({
   connected,
   session,
   events,
+  subs,
+  openSub,
 }: {
   client: Client
   host: string
   connected: boolean
   session: Session
   events: SessionEvent[]
+  subs?: Session[] // runningSubs
+  openSub?: (s: Session) => void
 }) {
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState<string>()
   const [ended, setEnded] = useState(false)
   const [out, setOut] = useState<{ for: string; text: string }>()
   const strip = useRef<HTMLSpanElement>(null)
-  const all = runningOf(session, events, [], state.inView.get(key(host, session.id))),
+  const all = runningOf(session, events, [], state.inView.get(key(host, session.id)), subs),
     sum = summary(all),
     { groups, ended: done, head } = tasksOf(session, all)
   const picked = [...groups.flatMap((g) => g.rows), ...done].find((x) => x.id === sel),
@@ -72,10 +81,15 @@ export function RunningStrip({
             type="button"
             className={`ghost task-row${status === 'running' ? '' : ' ended'}`}
             aria-pressed={on}
-            onClick={() => setSel(on ? undefined : x.id)}
+            onClick={() => (x.line?.sub ? (close(), openSub?.(x.line.sub)) : setSel(on ? undefined : x.id))}
           >
             <span className={`run-glyph${status === 'failed' ? ' err' : ''}`}>
-              {status === 'running' ? (
+              {x.line?.sub ? (
+                <AgentGlyph
+                  agent={x.line.sub.agent}
+                  size={12}
+                />
+              ) : status === 'running' ? (
                 <span className="spin" />
               ) : (
                 <Icon

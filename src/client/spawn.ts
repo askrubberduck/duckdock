@@ -1,0 +1,31 @@
+// The bounds of a chat's subchats (SpawnSettings) as the app's and the TUI's settings show them, layer over layer.
+import { t } from '../i18n/index.ts'
+import { configText, MAX_STARTS } from '../protocol.ts'
+import type { SpawnSettings } from '../settings-schema.ts'
+
+export const SPAWN_MODES = ['off', 'ask', 'on'] as const
+export type SpawnKey = keyof SpawnSettings
+// What the layers give where a layer over them says nothing, the lowest first.
+export const spawnUnder = (layers: (SpawnSettings | undefined)[]) =>
+  ({
+    mode: 'on' as const,
+    write: false,
+    max: MAX_STARTS,
+    ...(Object.assign({}, ...layers) as SpawnSettings),
+  }) satisfies SpawnSettings
+// A key's value in words.
+export const spawnWord = (k: SpawnKey, s: SpawnSettings): string =>
+  k === 'mode'
+    ? t(`spawn.mode.${s.mode ?? 'on'}`)
+    : k === 'agents'
+      ? s.agents?.length
+        ? s.agents.map(configText).join(', ')
+        : t('spawn.agentsAll')
+      : k === 'write'
+        ? t(s.write ? 'tui.on' : 'tui.off')
+        : k === 'max'
+          ? String(s.max ?? MAX_STARTS)
+          : s.maxUsd === undefined
+            ? t('spawn.noLimit')
+            : `$${s.maxUsd}`
+export const spawnPatch = <K extends SpawnKey>(k: K, v: SpawnSettings[K] | null) => ({ spawn: { [k]: v } })

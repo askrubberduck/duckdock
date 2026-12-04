@@ -12,6 +12,7 @@ import { peekModels } from '../../client/scope.ts'
 import {
   btwOf,
   key,
+  runningSubs,
   lastLive as lastLiveOf,
   msg,
   notify,
@@ -221,8 +222,18 @@ export function chatActs(deps: ChatDeps) {
       act: () => deps.call(host.name, 'session.remove', { session: s.id }),
     })
   }
-  // At once, its agent stopped; Undo in its toast restores it.
-  const archiveChat = (h: HostState, s: Session) =>
+  // At once, its agent stopped; Undo in its toast restores it. With subchats at work it asks first: they stop too.
+  const archiveChat = (h: HostState, s: Session) => {
+    const n = runningSubs(h, s.id).length
+    if (!n) return archiveNow(h, s)
+    deps.setOverlay({
+      k: 'confirm',
+      text: tn('sub.archiveAsk', n),
+      label: t('sub.archiveAll'),
+      act: () => archiveNow(h, s),
+    })
+  }
+  const archiveNow = (h: HostState, s: Session) =>
     run(
       deps
         .call(h.name, 'session.archive', { session: s.id })

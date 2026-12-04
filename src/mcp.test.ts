@@ -118,6 +118,9 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'channel_leave',
     'session_read',
     'session_start',
+    'session_send',
+    'session_stop',
+    'session_options',
     'factory_enqueue',
     'review_request',
     'review_read',
@@ -169,6 +172,9 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'channel_leave',
     'session_read',
     'session_start',
+    'session_send',
+    'session_stop',
+    'session_options',
     'factory_enqueue',
     'review_request',
     'review_read',
@@ -188,7 +194,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect([hints('feed_post'), hints('session_read'), hints('session_start'), hints('factory_enqueue')]).toEqual([
     { readOnlyHint: true, openWorldHint: false }, // ungated: the human chose it (2026-11-15)
     expect.objectContaining({ readOnlyHint: true }),
-    expect.objectContaining({ readOnlyHint: false }),
+    expect.objectContaining({ readOnlyHint: true }), // hostd keeps it in the human's bounds
     expect.objectContaining({ readOnlyHint: false }),
   ])
   expect([hints('review_request').readOnlyHint, hints('review_read').readOnlyHint]).toEqual([false, true])
@@ -204,6 +210,9 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'channel_leave',
     'session_read',
     'session_start',
+    'session_send',
+    'session_stop',
+    'session_options',
     'factory_enqueue',
     'review_request',
     'review_read',
@@ -354,11 +363,16 @@ test('dispatcher tools: session.read, session.start and factory.submit', async (
     ),
   )
   tk.put('ENG-3', 'the work')
-  const started = await s.text('session_start', { ticket: 'ENG-3', agent: 'codex', prompt: 'fix it' })
+  const started = await s.text('session_start', {
+    ticket: 'ENG-3',
+    agent: 'codex',
+    workspace: 'new',
+    prompt: 'fix it',
+  })
   const ws = (await c.call<Workspace[]>('workspace.list')).find((w) => w.label === 'do it')!
   const sid = (await c.call<Session[]>('session.list')).find((x) => x.workspace.id === ws.id)!.id
   expect(started).toBe(
-    `Started chat ${sid} in workspace do it (branch ${ws.branch}). Your prompt waits there for the human to deliver; session_read follows it.`,
+    `Started chat ${sid} in workspace do it (branch ${ws.branch}). Your prompt is on its way. Its answer comes to you as a message: end your turn when nothing else is left.`,
   )
   tk.put('ENG-4', 'x', { blockedBy: ['ENG-0'] })
   await c.call('settings.setLocal', { project: p.id, patch: { factory: { stallTurns: 10, ...seats(0) } } })
@@ -516,8 +530,7 @@ test("review tools on a real hostd: review_request starts a round of the caller'
   await s.close()
 })
 
-// A fake hostd: a real one gives no hand over where its replies split, how many connections it took, nor a
-// session.start whose prompt could not be queued.
+// A fake hostd: a real one gives no hand over where its replies split, how many connections it took.
 test('concurrent first calls share one hostd connection; replies in chunks reach both, the shim lives on', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dd-mcp-two-'))
   let opened = 0
@@ -595,7 +608,7 @@ test('concurrent first calls share one hostd connection; replies in chunks reach
     expect(text(1)).toStartWith('ENG-a [Todo]')
     expect(text(2)).toStartWith('ENG-b [Todo]')
     expect(text(3)).toBe(
-      'Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: feed_post with @<chat id> sends it; session_read follows it.',
+      'Started chat cd34 in workspace eng-1-fix. Your prompt is on its way. Its answer comes to you as a message: end your turn when nothing else is left.',
     )
     expect(out.find((m) => m.id === 4)).toMatchObject({ result: {} })
   } finally {

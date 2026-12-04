@@ -1,7 +1,7 @@
 import { type KeyEvent } from '@opentui/core'
 
 import { installOf } from '../client/installs.ts'
-import { ANSI } from '../client/store.ts'
+import { ANSI, key } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type AddProject } from './hooks/use-add-project.ts'
@@ -19,7 +19,10 @@ import { type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
 import { run, parentOf, connectedHosts, findProject, scrolls } from './nav.ts'
 
-type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>
+type PopKeysModel = Pick<
+  Nav,
+  'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickChat' | 'pickWs' | 'popRef' | 'setPop'
+>
   & Pick<Composer, 'compose'>
   & Pick<Prompts, 'approveKey'>
   & Pick<AddProject, 'addProject' | 'listed' | 'cycle' | 'nextOwner'>
@@ -64,6 +67,7 @@ export function popKeys(m: PopKeysModel) {
     formFields,
     formPrompt,
     lines,
+    pickChat,
     resumeProviders,
     taskIdx,
     taskRows,
@@ -198,6 +202,7 @@ export function popKeys(m: PopKeysModel) {
         if (to) setPop({ ...pop, at: rowId(to) })
       } else if (id === 'return' && taskRows[taskIdx] === 'fold') setPop({ ...pop, ended: !pop.ended })
       else if (id === 'return' && runScript) (setPop(null), setWantScript(runScript), focusOn('scripts'))
+      else if (id === 'return' && cur && sel?.line?.sub) (setPop(null), pickChat(key(cur.host.name, sel.line.sub.id)))
       else if (id === 'return' && sel?.task) setPop({ ...pop, open: pop.open === sel.id ? undefined : sel.id })
       else if (id === 'c' && sel && sel.id === pop.open && task && taskOut?.for === taskKey)
         copyOut(taskOut.text.replace(ANSI, ''))

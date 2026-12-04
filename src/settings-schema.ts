@@ -190,6 +190,18 @@ export const gateConfig = agentConfig.extend({
   ),
 })
 export type GateConfig = z.infer<typeof gateConfig>
+// How a chat starts subchats of any agent (session.start; protocol.ts spawnBounds). mode: off, refused; ask, the first
+// task and each message wait for the human's Deliver; on (the default), they go at once. agents: whom, a model or effort
+// left out is any (unset: every agent that is on). write: a start may ask to write (default no). max: its subchats not
+// archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
+const spawn = table({
+  mode: oneOf(['off', 'ask', 'on']),
+  agents: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
+  write: bool,
+  max: intRange(1, 50),
+  maxUsd: limitUsd,
+})
+export type SpawnSettings = z.infer<typeof spawn>
 const gateModel = z.union([z.literal(false), gateConfig])
 // Every host's (dock.json) and each host's own over it (protocol.ts permissionsOf): the rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
 // none or false: auto chats ask the human (a host's false: over every host's model). Never a repo's: its file would pick who allows its own agent's calls.
@@ -492,6 +504,7 @@ export const hostSettings = table({
   retentionDays,
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
+  spawn, // over every host's, key by key
   // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
@@ -634,6 +647,7 @@ export const projectSettings = table({
   // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
   roles,
   permissions, // rules over the host's: a repo's file may only ask or deny
+  spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
   // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
   views: z.record(
     rule<string>(': a view is named in lower case letters, digits and -, 1 to 31 of them', (k) =>
@@ -688,6 +702,7 @@ export const dockSettings = table({
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
+  spawn, // every host's, under each host's own
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
   branchPrefix,

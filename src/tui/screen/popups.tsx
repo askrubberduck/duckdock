@@ -74,7 +74,7 @@ const AP_WORD = {
 } as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
 
 // /tasks' glyph of a running row by kind
-const GLYPH = { agent: '◐', bash: '⧗', script: '▶' } as const
+const GLYPH = { sub: '↳', agent: '◐', bash: '⧗', script: '▶' } as const
 
 export function popupView(m: PopupViewModel) {
   const {

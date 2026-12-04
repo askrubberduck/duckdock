@@ -18,6 +18,8 @@ const bad: Partial<Record<Method, [object, string]>> = {
     { token, ticket: 'ENG-1', agent: 'nope', prompt: 'p' },
     'agent must be one of claude, codex, opencode, antigravity',
   ],
+  'session.tell': [{ token, session: 's', prompt: ' ' }, 'prompt must be'],
+  'session.close': [{ token, session: 1 }, 'session must be a string'],
   'session.read': [{ token, session: 1 }, 'session must be a string'],
   'session.review': [{ token, rid: '' }, 'rid must be 1 to 100 characters'],
   'artifact.publish': [{ token, path: 'a.md', url: 'https://' }, 'url must be an https URL of up to 2000 characters'],
@@ -50,7 +52,8 @@ test('every agent method refuses malformed params by path, before its handler', 
   const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
-    if (m === 'session.peers' || m === 'session.review_read' || m === 'kit.agent_list') continue // a token alone
+    if (m === 'session.peers' || m === 'session.options' || m === 'session.review_read' || m === 'kit.agent_list')
+      continue // a token alone
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)
   }

@@ -75,5 +75,5 @@ export function usePermissions({
   const review = (host: string, c: GateConfig | false | null) => write(host, reviewerPatch(c))
   const codexServer = (host: string, on: boolean) => setCodexServer(call, host, on).then(reread(host))
   const agentRounds = (host: string, n: number | null) => write(host, roundsPatch(n))
-  return { rules, all, save, review, codexServer, agentRounds }
+  return { rules, all, save, review, codexServer, agentRounds, write }
 }

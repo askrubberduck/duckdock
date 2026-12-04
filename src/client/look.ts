@@ -3,6 +3,7 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
 import type {
+  AgentEvent,
   AgentAuth,
   AgentKind,
   ArchiveStatus,
@@ -34,7 +35,7 @@ import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
-import { ago, timer, type Mark } from './store.ts'
+import { ago, subchatAsks, timer, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -507,12 +508,32 @@ export const copiedLine = (to: string, x: { missingSecrets: string[]; envDropped
   ].join(' · ')
 
 // A message from another chat, as its card heads it: a subchat's returned answer (session.return), else its sender.
-export const msgHead = (e: { fromTitle: string; workspace: string; returned?: true }) =>
-  e.returned ? t('msg.returned', { title: e.fromTitle }) : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+// A started subchat's by itself (auto) says so: the human did not pick it.
+export const msgHead = (e: {
+  fromTitle: string
+  workspace: string
+  returned?: true
+  auto?: Extract<AgentEvent, { type: 'message' }>['auto']
+}) =>
+  e.auto === 'task'
+    ? t('msg.autoTask', { title: e.fromTitle })
+    : e.auto
+      ? t(`msg.news.${e.auto.what}`, { title: e.fromTitle })
+      : e.returned
+        ? t('msg.returned', { title: e.fromTitle })
+        : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
 // The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task).
 export const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,
-  note: `${s.agent} · ${t(`status.${s.status}`)}`,
+  note: [
+    s.agent,
+    s.child?.model,
+    subchatAsks(s) ? t('run.subAsks') : t(`status.${s.status}`),
+    s.child?.from && s.child.to && timer(s.child.to - s.child.from, false),
+    s.child && usd(s.child.costUsd),
+  ]
+    .filter(Boolean)
+    .join(' · '),
 })
 export const subagentRow = (a: BgTask) => ({
   label: `⚙ ${a.agentType ?? a.name ?? t('tasks.agent')} · «${a.description}»`,

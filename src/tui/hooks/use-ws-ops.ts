@@ -3,9 +3,9 @@ import { useRef, useState } from 'react'
 import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { holderOf } from '../../client/prs.ts'
-import { removeProjectText, removeWsText, msg, wsLabel, notify, state, key } from '../../client/store.ts'
+import { removeProjectText, removeWsText, msg, wsLabel, notify, runningSubs, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { t } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
 import { SLASH } from '../keys.ts'
 import { run, wsId } from '../nav.ts'
@@ -121,7 +121,9 @@ export function useWsOps(m: WsOpsModel) {
       call(host, 'session.archive', { session: s.id }).then(
         () => (setWsPick(null), notify(t('toast.archived', { name: s.title }))),
       )
-    const text = t('tui.archiveChat', { title: s.title })
+    const h = state.hosts.find((x) => x.name === host),
+      n = h ? runningSubs(h, s.id).length : 0
+    const text = [t('tui.archiveChat', { title: s.title }), n && tn('sub.archiveAsk', n)].filter(Boolean).join(' ')
     if (w?.mode !== 'worktree' || w.archivedAt) return setPop({ k: 'choose', text, opts: { y }, at: Date.now() })
     setPop({
       k: 'choose',
