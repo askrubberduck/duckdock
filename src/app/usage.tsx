@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { goodUsage } from '../client/host-domain.ts'
-import { usd } from '../client/look.ts'
+import { ctxHint, usd } from '../client/look.ts'
 import {
   BAR_TICKS,
   creditsText,
@@ -146,11 +146,6 @@ export function ContextChip({
     L = 2 * Math.PI * R
   const toAgent = () => (setOpen(false), details())
   const age = session && span(Date.now() - session.createdAt)
-  const ctxHint = c
-    ? c.compactAt
-      ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
-      : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })
-    : t('ctx.none')
   return (
     <span className="usage-chip-wrap">
       <button
@@ -199,7 +194,7 @@ export function ContextChip({
         >
           <div
             className="ctx-cell ctx-context"
-            title={ctxHint}
+            title={ctxHint(c)}
           >
             <div className="ctx-head">
               <span>{t('ctx.title')}</span>
@@ -223,7 +218,7 @@ export function ContextChip({
                 <div className={`ctx-row level ${ctxLevel(pct!)}`}>
                   <Gauge
                     pct={pct}
-                    label={`${t('ctx.title')} · ${ctxHint}`}
+                    label={`${t('ctx.title')} · ${ctxHint(c)}`}
                     n={BAR_TICKS}
                     at={CTX_AT}
                     mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}

@@ -11,6 +11,7 @@ import { takeFile } from '../client/kit-sync.ts'
 import { readSettings } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
+import { vaultState } from '../client/vault.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
   type DockSettings,
@@ -45,15 +46,10 @@ export function useVault(client: Call) {
       .filter((h) => h.connected)
       .forEach(
         (h) =>
-          void client
-            .call(h.name, 'vault.state', {
-              secrets: es.filter((e) => e.kind === 'secret').map((e) => e.name),
-              files: es.filter((e) => e.kind === 'file').map((e) => e.name),
-            })
-            .then(
-              (x) => setSt((m) => ({ ...m, [h.name]: x })),
-              () => {},
-            ),
+          void vaultState(client.call, h.name, es).then(
+            (x) => setSt((m) => ({ ...m, [h.name]: x })),
+            () => {},
+          ),
       )
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   useEffect(() => void load(), [src, live.join()])
