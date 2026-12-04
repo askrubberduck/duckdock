@@ -77,7 +77,7 @@ const pickOf = async (
   return r && 'pick' in r ? r.pick : { agent: otherOf(agent, model) }
 }
 
-export const tableOf = (r: ReviewRound, agent: AgentKind) =>
+const tableOf = (r: ReviewRound, agent: AgentKind) =>
   [
     `duckdock review r${r.round} at ${r.sha} by ${agent}: ${r.pass ? 'APPROVE' : 'REJECT'}`,
     '',

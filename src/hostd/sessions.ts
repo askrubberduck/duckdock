@@ -203,20 +203,25 @@ export type Ctx = Deps & {
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
-export function createSessions(
-  db: Db,
-  home: string,
-  factory: (a: AgentKind) => AdapterFactory,
-  event: (e: SessionEvent) => void,
-  notify: Broadcast,
-  settings: Settings,
-  scripts: Scripts,
-  blobs: Blobs,
-  usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void = () => {},
-  mcp?: Mcp,
-  done: (rid: string, r: unknown) => void = () => {},
-  held = false, // host.shutdown's hold: no resend, no board wake at this start
-) {
+type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'done'>> & {
+    notify: Broadcast
+    held?: boolean // host.shutdown's hold: no resend, no board wake at this start
+  }
+export function createSessions({
+  db,
+  home,
+  factory,
+  event,
+  notify,
+  settings,
+  scripts,
+  blobs,
+  usage = () => {},
+  mcp,
+  done = () => {},
+  held = false,
+}: SessionsArgs) {
   const deps = {
     db,
     home,

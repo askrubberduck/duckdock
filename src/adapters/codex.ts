@@ -524,7 +524,7 @@ async function skillsOf(call: (method: string, params: unknown) => Promise<unkno
     }))
 }
 
-export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
+const codexModels = (ms: CodexModel[]): ModelInfo[] =>
   ms.map((m) => ({
     id: m.model,
     name: m.displayName,

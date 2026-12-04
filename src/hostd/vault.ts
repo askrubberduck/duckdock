@@ -340,4 +340,3 @@ export function createVault(o: {
     ],
   }
 }
-export type Vault = ReturnType<typeof createVault>

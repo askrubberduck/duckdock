@@ -15,7 +15,7 @@ const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
-async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof createSessions>[9]) {
+async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof createSessions>[0]['mcp']) {
   const home = mkdtempSync(join(tmpdir(), 'dd-append-')),
     dir = mkdtempSync(join(tmpdir(), 'dd-append-ws-'))
   dirs.push(home, dir)
@@ -41,19 +41,18 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     false,
   )
   let opts!: AdapterStart
-  const sessions = createSessions(
+  const sessions = createSessions({
     db,
     home,
-    () => async (o) =>
+    factory: () => async (o) =>
       ((opts = o), { send() {}, approve: (...a: unknown[]) => void approved.push(a), stop: async () => {} }) as any,
-    (e) => live.push(e),
-    (m: string, p: unknown) => void sent.push([m, p]),
+    event: (e) => live.push(e),
+    notify: (m: string, p: unknown) => void sent.push([m, p]),
     settings,
-    { withRuns: (w: unknown) => w } as any,
-    {} as any,
-    undefined,
+    scripts: { withRuns: (w: unknown) => w } as any,
+    blobs: {} as any,
     mcp,
-  )
+  })
   const s = await sessions.create({ workspace: asWorkspaceId('w'), agent: 'opencode', permission: 'ask' })
   await sessions.send({ session: s.id, text: 'go' })
   const events = () => ({
