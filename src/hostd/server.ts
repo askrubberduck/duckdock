@@ -539,6 +539,7 @@ export async function startServer(
     checkModel,
     agentModels,
     agentCommands,
+    noteCommands,
     agentProviders,
     agentUsage,
     agentLogin,
@@ -812,7 +813,12 @@ export async function startServer(
     'session.answer': sessions.answer,
     'session.deliver': sessions.deliver,
     'session.compact': sessions.compact,
-    'session.commands': sessions.commands,
+    'session.commands': async (p) => {
+      const r = await sessions.commands(p),
+        s = db.get(p.session)
+      if (s) noteCommands(s.agent, s.workspace.projectId, r.commands)
+      return r
+    },
     'session.taskOutput': sessions.taskOutput,
     'session.stopTask': sessions.stopTask,
     'session.mcpRestart': sessions.mcpRestart,

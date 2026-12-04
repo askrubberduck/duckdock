@@ -19,6 +19,7 @@ import type {
   Session,
   SessionEvent,
   SettingsView,
+  SlashCommand,
   Workspace,
 } from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -104,6 +105,23 @@ test("agent.commands: the agent's commands from the env and dir a new chat would
   expect((await h.call('agent.commands', { agent: 'opencode' })).commands).toEqual(r.commands)
   expect(seen).toHaveLength(4)
   await expect(h.call('agent.commands', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
+})
+
+// The menu waits for no listing it has seen before; grok lists none without a session, so its chats' lists serve.
+test("agent.commands: a stale list answers at once; a chat's own list serves its project's new chat", async () => {
+  let listed: SlashCommand[] = [{ name: 'review', description: 'fake review' }]
+  const h = await hostd(fakeModels, undefined, fake, fakeUsage, async () => listed)
+  const first = await h.call('agent.commands', { agent: 'claude' })
+  limits.modelsTtl = 0
+  listed = [{ name: 'next', description: 'listed again' }]
+  expect((await h.call('agent.commands', { agent: 'claude' })).commands).toEqual(first.commands)
+  await until(async () => (await h.call('agent.commands', { agent: 'claude' })).commands[0]?.name === 'next')
+  listed = []
+  const s = await chat(h)
+  const own = (await h.call('session.commands', { session: s.id })).commands
+  expect(own).toEqual([{ name: 'fake', description: 'a fake command' }])
+  const project = s.workspace.projectId
+  expect((await h.call('agent.commands', { agent: 'claude', project, refresh: true })).commands).toEqual(own)
 })
 
 test('agent.models: cached, refresh re-lists, one listing in flight, env from the layers', async () => {
