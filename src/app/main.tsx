@@ -105,7 +105,7 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { type Client, homes, type Overlay, type PlanPick, type Row, type SignInAsk } from './modals.tsx'
+import { type Client, type Overlay, type PlanPick, type Row, type SignInAsk } from './modals.tsx'
 import { hostBrowsing, lab, offHosts, type Slot, syncLoadout, terminals } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
@@ -247,7 +247,6 @@ function App({ client }: { client: Client }) {
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
   const [noted, setNoted] = useState<Key | null>(null) // a chat whose model changed: "from the next turn" until then
-  const [, bump] = useState(0)
   const [card, setCard] = useState<{ k: string; at: DOMRect } | null>(null) // a workspace row's hover card
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [flash, setFlash] = useState<string | null>(null) // a workspace just created or moved in the sidebar: its row lights up
@@ -412,11 +411,6 @@ function App({ client }: { client: Client }) {
   )
   const scriptsRef = useRef(scripts)
   scriptsRef.current = scripts
-  // An older hostd sends no home: paths stay absolute (listing ~ to learn it would look into macOS-protected folders).
-  const wsHome = wsRow?.host.connected ? wsRow.host.home : undefined
-  useEffect(() => {
-    if (wsHost && wsHome && homes.get(wsHost) !== wsHome) (homes.set(wsHost, wsHome), bump((n) => n + 1))
-  }, [wsHost, wsHome])
   // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
   // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
   useListsPoll(client, client.tickets.list, true, () => document.hasFocus())

@@ -494,6 +494,7 @@ export function seedHosts() {
   const hosts: HostState[] = [
     {
       name: 'local',
+      home: HOME('local'),
       connected: true,
       version: VERSION,
       projects: [demo, notes, legacy],
@@ -561,6 +562,7 @@ export function seedHosts() {
     },
     {
       name: 'server-1',
+      home: HOME('server-1'),
       connected: true,
       version: VERSION,
       projects: [app, demo2],

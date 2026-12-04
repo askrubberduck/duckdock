@@ -24,16 +24,25 @@ import { lists } from './lists-domain.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
+import { termEnds } from './term-ends-domain.ts'
 import { msg, type Client } from './types.ts'
 
 export const scope = createScope({
   name: 'client',
-  domains: [hosts, lists, board, scriptPorts, portForwards, answers, chips, hub],
+  domains: [hosts, lists, board, scriptPorts, portForwards, answers, chips, hub, termEnds],
 })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
 export const report = () => {}
+
+// The terminals that ended (term-ends-domain.ts): gone, till when a list naming one is stale (Infinity: ending); dying,
+// till when the number of one that ended by itself is not free.
+export const goneUntil = (k: string): number => scope.read('termEnds').gone[k] ?? 0
+export const dyingUntil = (k: string): number => scope.read('termEnds').dying[k] ?? 0
+export const setGone = (k: string, until: number | null) => void scope.emit('termEnds.gone', { k, until }).catch(report)
+export const clearEnds = () => void scope.emit('termEnds.clear').catch(report)
+export const setDying = (k: string, until: number) => void scope.emit('termEnds.dying', { k, until }).catch(report)
 
 // A question card's unsent answer: the one kept under k as the card mounts; keep: this render's, kept as it unmounts.
 export const keptAnswer = (k: string): AnswerDraft | undefined => scope.read('answers').by[k]

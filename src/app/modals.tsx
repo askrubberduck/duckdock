@@ -104,10 +104,9 @@ export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
 export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === 'work' && !!t.closest?.('.modal')
 
 export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
-// Home dir per host (from fs.list), to show paths as ~/…
-export const homes = new Map<string, string>()
+// A path under the host's home dir (host.info's, in the hosts domain) shown as ~/…
 export const tilde = (host: string, p: string) => {
-  const h = homes.get(host)
+  const h = state.hosts.find((x) => x.name === host)?.home
   return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
 }
 export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
@@ -346,7 +345,7 @@ export function useFolders(call: Client['call'], host: string, q: string) {
   useEffect(() => {
     let live = true
     call(host, 'fs.list', { path: dir }).then(
-      (r) => live && (homes.set(host, r.home), setLs({ host, dir, r })),
+      (r) => live && setLs({ host, dir, r }),
       (e) => live && setLs({ host, dir, err: msg(e) }),
     )
     return () => void (live = false)
