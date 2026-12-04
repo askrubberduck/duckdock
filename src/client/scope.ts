@@ -17,6 +17,7 @@ import {
 } from '../protocol.ts'
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
+import { chips } from './chips-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
 import { lists } from './lists-domain.ts'
@@ -27,7 +28,7 @@ import { msg, type Client } from './types.ts'
 
 export const scope = createScope({
   name: 'client',
-  domains: [hosts, lists, board, scriptPorts, portForwards, answers, hub],
+  domains: [hosts, lists, board, scriptPorts, portForwards, answers, chips, hub],
 })
 export const { useDomainValue } = createScopeHooks(scope)
 
