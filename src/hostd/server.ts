@@ -1259,7 +1259,8 @@ export async function startServer(
   // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
   // moved: another connection's commit (data_version), the factory tables' own writes (rev), a project's settings rows,
   // file or git config (settings.stamp), an item going to PR (memory); a chat's events and rows move none of them.
-  // Every FACTORY_FULL_MS a full pass anyway, for what the clock alone moves (a held window, a provider back).
+  // Every FACTORY_FULL_MS a full pass anyway, for an item's usageLimit, which moves none of these: its chat's limit row,
+  // written in sessions, and canSchedule, false once resetAt passes with no write (sessions-limits.ts limitOf).
   const factoryMarks = new Map<string, number | bigint>()
   let factoryGate = '',
     factoryAt = 0
@@ -1272,14 +1273,15 @@ export async function startServer(
     factoryGate = g
     factoryAt = Date.now()
     const l = line.list({}),
-      mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id)
+      by = <T extends { project: string }>(xs: T[]) => Map.groupBy(xs, (x): string => x.project),
+      [items, log, decisions, lessons] = [by(l.items), by(l.log), by(l.decisions), by(l.lessons)]
     for (const { id } of ps) {
       const m = Bun.hash(
         JSON.stringify([
-          mine(l.items, id),
-          mine(l.log, id),
-          mine(l.decisions, id),
-          mine(l.lessons, id),
+          items.get(id) ?? [],
+          log.get(id) ?? [],
+          decisions.get(id) ?? [],
+          lessons.get(id) ?? [],
           l.configured[id],
           l.settingsError?.[id],
           l.admission[id],
