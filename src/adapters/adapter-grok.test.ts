@@ -374,6 +374,19 @@ test('a resumed chat takes the model of its turn', async () => {
   }
 })
 
+// Catches: grok's commands missing from the chat's slash menu.
+test("the chat's slash commands are the ones grok listed, with their hints", async () => {
+  const c = await chat()
+  try {
+    expect(await c.a.commands!()).toEqual([
+      { name: 'context', description: 'Show context window usage and session stats' },
+      { name: 'always-approve', description: 'Toggle always-approve mode', argumentHint: 'on|off' },
+    ])
+  } finally {
+    await c.stop()
+  }
+})
+
 // Catches: an empty plan, which hostd takes for a plain tool call, approved by a permission rule.
 test('an empty plan is not offered', async () => {
   const c = await chat({ plan: true })

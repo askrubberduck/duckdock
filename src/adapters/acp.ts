@@ -19,6 +19,7 @@ import {
   type ContextUsage,
   type FileDiff,
   type Question,
+  type SlashCommand,
   type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -39,6 +40,7 @@ export const newAcpState = (servers: string[] = []) => ({
   tools: new Map<string, string>(),
   calls: new Map<string, AcpNamedTool>(), // a call's name and input, from its first update until it ends
   servers,
+  commands: [] as SlashCommand[], // the agent's slash commands: it sends them before session/new answers, again as they change
 })
 export type AcpState = ReturnType<typeof newAcpState>
 export type AcpToolCall = Extract<AcpUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
@@ -136,6 +138,13 @@ export function mapAcpUpdate(
       return [{ type: 'plan', on: u.currentModeId === 'plan' }]
     case 'plan':
       return [...flushAcp(st), ...todosOf(u.entries)]
+    case 'available_commands_update':
+      st.commands = u.availableCommands.map((c) => ({
+        name: c.name,
+        description: c.description ?? '',
+        ...(c.input?.hint && { argumentHint: c.input.hint }),
+      }))
+      return []
   }
   const out = flushAcp(st),
     id = u.toolCallId
@@ -685,6 +694,10 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       if (on !== plan) await setMode(on)
       plan = on
       if (!plan) planOff()
+    },
+    async commands() {
+      await ready
+      return st.commands
     },
     async stop() {
       stopped = true

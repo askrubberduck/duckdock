@@ -292,7 +292,7 @@ export const AGENT_TRAITS = {
     decides: false,
     reviews: false,
     transcripts: false,
-    commands: false,
+    commands: true,
     steersCommand: false,
     steersMidTurn: false,
     autoTitle: false,
