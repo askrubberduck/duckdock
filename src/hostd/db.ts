@@ -353,12 +353,17 @@ export function openDb(home: string) {
     const e: AgentEvent = JSON.parse(r.payload)
     return { ...e, session: r.session_id, seq: r.seq, ts: r.ts }
   }
-  // The chat's messages waiting for its user (handoff.ts waiting), from the only events that decide it.
+  // The chat's messages waiting for its user (handoff.ts waiting), from the only events that decide it. INDEXED BY:
+  // without ANALYZE stats the planner walks the chat's (session_id, seq) range.
   const waitingIn = (id: SessionId) =>
     waiting(
       db
         .query<EventRow, Bind>(
-          "SELECT * FROM events WHERE session_id = ? AND type IN ('message', 'message_resolved', 'rewound') ORDER BY seq",
+          `
+          SELECT * FROM events INDEXED BY events_type
+          WHERE session_id = ? AND type IN ('message', 'message_resolved', 'rewound')
+          ORDER BY seq
+        `,
         )
         .all(id)
         .map(toEvent),
