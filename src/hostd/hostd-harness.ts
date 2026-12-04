@@ -78,7 +78,7 @@ atEnd(() => {
   for (const d of templates.splice(0)) rmSync(d, { recursive: true, force: true })
   for (const r of resets) r() // a later run in this process builds its own
 })
-export function template<K extends string>(build: (dir: () => string) => Promise<Record<K, string>>) {
+function template<K extends string>(build: (dir: () => string) => Promise<Record<K, string>>) {
   let built: Promise<Record<K, string>> | undefined
   resets.push(() => (built = undefined))
   const dir = () => {

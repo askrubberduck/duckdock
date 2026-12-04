@@ -232,7 +232,7 @@ export interface AcpAsk {
 // result; toolOutput: a call's, where it is not ACP's; usage: a prompt result's model, usage and context, where they are
 // not ACP's; textEnd: a notification other than session/update that ends the buffered message and thought. The prompt's
 // result still ends the turn.
-export interface AcpHooks {
+interface AcpHooks {
   name: string
   label: string
   argv: (o: AdapterStart) => string[]

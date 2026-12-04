@@ -24,9 +24,9 @@ import type { Settings } from './settings.ts'
 import { recordUsage } from './usage.ts'
 
 export const UNCLEAR = 'unclear'
-export type Reply = { text: string; usd: number }
+type Reply = { text: string; usd: number }
 export type Backend = { model: string; call: (system: string, user: string, options: string[]) => Promise<Reply> }
-export type Decision = { answer: string; p: number; reason: string; usd: number; calls: number }
+type Decision = { answer: string; p: number; reason: string; usd: number; calls: number }
 
 // The stable prefix: the same for every call, the context next (a journal changes seldom), the question last.
 const SYSTEM =
@@ -44,7 +44,7 @@ export function parse(text: string, options: string[]): { answer: string; reason
 }
 
 // The answers' shares, of all runs.
-export const shares = (answers: string[], options: string[]) =>
+const shares = (answers: string[], options: string[]) =>
   Object.fromEntries(options.map((o) => [o, answers.filter((a) => a === o).length / Math.max(answers.length, 1)]))
 
 // o.pay: each call's dollars as it comes back; o.stopped: checked after each call, a stop ending the votes (thrown).
@@ -176,7 +176,7 @@ export function backendOf(c: GateConfig, o: BackendEnv): Backend {
 // "yes" / "no"; choice: one of options; score: a level's index ("0".."n-1"), options the levels' descriptions. A
 // failed call, a broken reply or a missing answer is unclear with p 0: never an answer that takes effect.
 export type Question = { id: string; type: 'yesno' | 'choice' | 'score'; text: string; options?: string[] }
-export type Answer = { id: string; answer: string; p: number; reason: string }
+type Answer = { id: string; answer: string; p: number; reason: string }
 type Asker = {
   model: string
   ask: (state: string, qs: Question[]) => Promise<{ answers: Answer[]; usd: number }>

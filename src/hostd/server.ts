@@ -888,20 +888,20 @@ export async function startServer(
   void settlePending(db.raw, hostAccount)
   // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
   const held = !!db.settings('hold').on
-  const sessions = createSessions(
+  const sessions = createSessions({
     db,
     home,
     factory,
     event,
-    broadcast,
+    notify: broadcast,
     settings,
     scripts,
     blobs,
-    (agent, e) => liveUsage(agent, e),
-    { ...trackers, servers: relay.specs },
-    once.done,
+    usage: (agent, e) => liveUsage(agent, e),
+    mcp: { ...trackers, servers: relay.specs },
+    done: once.done,
     held,
-  )
+  })
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) }, settings.sharedEnv)
   remote.resume()
   const views = (viewsAt = createViews(settings, factory, home, {
@@ -910,21 +910,21 @@ export async function startServer(
     },
     ended: (n) => broadcast('view', n),
   }))
-  line = createFactory(
+  line = createFactory({
     db,
     sessions,
     settings,
-    trackers.move,
-    trackers.create,
-    trackers.comment,
-    trackers.get,
-    trackers.release,
-    trackers.list,
+    track: trackers.move,
+    fileTicket: trackers.create,
+    tell: trackers.comment,
+    ticketOf: trackers.get,
+    released: trackers.release,
+    listOf: trackers.list,
     views,
-    trackers.write,
+    writeOf: trackers.write,
     // An out provider's probe: its usage read now with the project's env (uncached: agent.usage's is the host's), as
     // it comes; factory-policy's probed judges it.
-    async (agent, project) => {
+    probe: async (agent, project) => {
       const { env, binary, secrets } = settings.listEnv(agent, project)
       return timed(agent, (signal) => usager(agent)({ binary, env, cwd: home, signal })).catch((e) => ({
         windows: [],
@@ -933,7 +933,7 @@ export async function startServer(
     },
     member,
     held,
-  )
+  })
   if (held) db.deleteSettings('hold') // taken once both started held: a start that throws before keeps it
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: WorkspaceId) => {

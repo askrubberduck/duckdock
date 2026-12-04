@@ -439,7 +439,7 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
 // tracking it. prBase: the PR's base branch, fetched to <remote>/<prBase>. base: a new branch cut from <remote>/<base>
 // (startRef), tracking nothing: a plain push must not go to the base. occupied: the worktree dir that has the
 // branch checked out already. The remote is the project's (o, settings.remote).
-export interface Target {
+interface Target {
   branch: string
   startRef?: string
   prBase?: string

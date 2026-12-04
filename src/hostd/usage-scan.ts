@@ -55,7 +55,7 @@ interface ParsedTurn {
   prompt?: string // claude's prompt line uuid
   usage: TurnUsage[]
 }
-export interface Parsed {
+interface Parsed {
   agentSession: string
   cwd: string
   account?: string // the transcript's own (codex's): it wins over the config dir's

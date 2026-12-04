@@ -259,22 +259,40 @@ export type Ctx = Deps & {
 // get), null when no mapped tracker has it here. released: sets its release version (trackers.ts release), as track.
 // writeOf: a line chat's tracker write (trackers.ts write), as track. probe: whether an out provider's agent (with the
 // project's env) is back, else till when its usage says; no model call (server.ts).
-export function createFactory(
-  db: Db,
-  sessions: Sessions,
-  settings: Settings,
-  track: Deps['track'],
-  fileTicket: Deps['fileTicket'],
-  tell: Deps['tell'],
-  ticketOf: Deps['ticketOf'],
-  released: Deps['released'],
-  listOf: Deps['listOf'],
-  views: Views,
-  writeOf: Deps['writeOf'],
-  probe: Deps['probe'],
-  member: Deps['member'],
-  held = false, // host.shutdown's hold: every line halts before its first step
-) {
+type FactoryArgs = Pick<
+  Deps,
+  | 'db'
+  | 'sessions'
+  | 'settings'
+  | 'track'
+  | 'fileTicket'
+  | 'tell'
+  | 'ticketOf'
+  | 'released'
+  | 'listOf'
+  | 'views'
+  | 'writeOf'
+  | 'probe'
+  | 'member'
+> & {
+  held?: boolean // host.shutdown's hold: every line halts before its first step
+}
+export function createFactory({
+  db,
+  sessions,
+  settings,
+  track,
+  fileTicket,
+  tell,
+  ticketOf,
+  released,
+  listOf,
+  views,
+  writeOf,
+  probe,
+  member,
+  held = false,
+}: FactoryArgs) {
   const raw = db.raw
   const store = createFactoryStore(raw),
     { get, must } = store

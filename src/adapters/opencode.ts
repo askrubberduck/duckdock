@@ -586,7 +586,7 @@ export const opencodeCommands = (cs: OcCommand[]): SlashCommand[] =>
 // the chat's own (its slash menu and a slash command's dispatch) wait this way.
 export const commandLimits = { readyMs: 5000, stepMs: 250 }
 export const STILL_LOADING = 'opencode is still loading its commands; try again'
-export async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[]> {
+async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[]> {
   for (const end = Date.now() + commandLimits.readyMs; ; await Bun.sleep(commandLimits.stepMs)) {
     const cs = opencodeCommands(parse(OC.commands, await get(), 'opencode commands').data)
     if (cs.length) return cs

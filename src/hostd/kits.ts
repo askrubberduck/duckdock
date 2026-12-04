@@ -560,4 +560,3 @@ export function createKits(o: {
     instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),
   }
 }
-export type Kits = ReturnType<typeof createKits>
