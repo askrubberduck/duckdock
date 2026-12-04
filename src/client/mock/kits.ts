@@ -322,10 +322,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
   const changed = (host: string, library: boolean) => cx.emit({ type: 'kits', host, library })
-  // As hostd's server.ts fromHub: a hub's member takes kits from its hub alone; the mock's client is no hub.
-  const fromHub = (host: string) => {
-    if (mods().hostOf(host)?.hub?.name) throw new HostError('hub', "this host's kits come from its hub; refused")
-  }
+  const fromHub = (host: string) => mods().fromHub(host)
 
   const place = (host: string, p: Params<'vault.put'>) => {
     const f = filesOf(host),

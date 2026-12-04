@@ -2,6 +2,7 @@
 // the host and its kit.status. Free of node and zod: the app bundles it.
 import { t, tn } from '../i18n/index.ts'
 import {
+  HostError,
   type HostKit,
   KIT_BUSY,
   type KitAsk,
@@ -26,6 +27,12 @@ import type { HostState } from './types.ts'
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some((h) => h.member?.name) ? null : 'local')
+
+// A hub with members is not removed while it answers: its members, its library and its claims would be without one.
+export function refuseHub(hosts: Pick<HostState, 'name' | 'connected' | 'hub'>[], name: string) {
+  if (hosts.some((h) => h.name === name && h.connected && h.hub?.length))
+    throw new HostError('refused', t('hub.removeRefused', { name }))
+}
 
 // The banner over the kits while a hub's move is not done, or two libraries keep one from starting; '': none. fresh:
 // the hosts Start again is offered on (hostd refuses it on a library that moves away).

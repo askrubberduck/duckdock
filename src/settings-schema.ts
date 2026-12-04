@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path'
 
 import { z } from 'zod'
 
+import { AGENT_TRAITS } from './agents.ts'
 import {
   AGENTS,
   DECIDE_QUESTIONS,
@@ -114,6 +115,12 @@ export const ENV_ONLY_HOST = 'may only be set in host settings or per session'
 // The repo layer's env: no EXEC_ENV name.
 const repoEnvSchema = env.superRefine((e, ctx) => {
   const k = Object.keys(e).find((k) => EXEC_ENV.test(k))
+  if (k !== undefined) ctx.addIssue({ code: 'custom', message: `.${k} ${ENV_ONLY_HOST}` })
+})
+// The shared variables (dock.env): no EXEC_ENV name, and no agent's home dir: the hosts' differ.
+const HOME_ENV = new Set(Object.values(AGENT_TRAITS).map((a) => a.homeEnv))
+const sharedEnvSchema = env.superRefine((e, ctx) => {
+  const k = Object.keys(e).find((k) => EXEC_ENV.test(k) || HOME_ENV.has(k))
   if (k !== undefined) ctx.addIssue({ code: 'custom', message: `.${k} ${ENV_ONLY_HOST}` })
 })
 const globs = z.array(str, { error: 'a list of globs' })
@@ -735,6 +742,9 @@ export const dockSettings = table({
   // its host trusts only. on included: a line turns on per repository, by on alone. Its env: repoEnvSchema's names.
   repos: z.record(z.string(), projectSettings.extend({ env: repoEnvSchema.optional() }), TABLE),
   archive: archiveSettings,
+  // Every host's variables, under each host's own (hostd/settings.ts envOver). A value may name a secret
+  // (${secret:…}), which each host resolves from its own; one that a host lacks leaves the variable out there.
+  env: sharedEnvSchema,
 })
 export type DockSettings = z.infer<typeof dockSettings>
 

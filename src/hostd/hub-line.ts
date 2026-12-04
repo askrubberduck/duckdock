@@ -309,6 +309,8 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
       c = put({ ...c, state: 'moving' })
     }
     if (c.state !== 'moving') return
+    // its target left meanwhile (letGo)
+    if (!members().some((m) => m.name === c.to_host)) return void free(c)
     const to = at(c.to_host)
     if (!to) return void why.set(k, `waits for ${c.to_host}, off line`)
     try {
@@ -449,6 +451,30 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
     joins,
     // A member's connection closed: its join is the next connection's to take, however soon that comes.
     left: (name: string) => void joined.delete(name),
+    // A member removed from duckdock: what it held, gave away or was to get is the others' now (a releasing source
+    // keeps its key till it answers: advance frees it then).
+    letGo(host: string) {
+      raw.transaction(() => {
+        for (const c of claims()) {
+          const rest = (JSON.parse(c.hosts) as string[]).filter((h) => h !== host)
+          if (c.state === 'conflict') {
+            if (rest.length === 1) held(c, rest[0]!)
+            else if (rest.length < (JSON.parse(c.hosts) as string[]).length)
+              put({ origin: c.origin, key: c.key, state: 'conflict', hosts: JSON.stringify(rest) })
+          } else if (
+            (c.state === 'held' && c.host === host)
+            || (c.state === 'moving' && c.to_host === host)
+            || (c.state === 'releasing' && c.from_host === host)
+          )
+            free(c)
+        }
+        raw.query('DELETE FROM hub_rooms WHERE host = ?').run(host)
+      })()
+      rooms.delete(host)
+      joined.delete(host)
+      changed()
+      queueMicrotask(() => void tick().catch(() => {})) // its caller takes it out of the members first
+    },
     epoch,
     isJoined: (name: string) => joined.has(name),
     // hub.set's epoch: a greater one starts over (every origin to activate again, every member to join again).

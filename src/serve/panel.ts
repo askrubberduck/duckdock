@@ -4,7 +4,7 @@
 // The panel's address is its own tailnet node's (tsnode.ts), so it is the same wherever the panel runs: phones keep it.
 // move checks the target first and refuses with every missing thing, the target as it was. Then the old panel stops
 // (its node's keys free), the new machine takes its devices and node (and, on a host, the client's prefs, hosts,
-// ssh_config and trackers) and starts, and must come up running and served (stopped again if the old one was off);
+// ssh_config, trackers and dock.json) and starts, and must come up running and served (stopped again if the old one was off);
 // only then is the node forgotten on the old one. Any failure from the stop on stops the new one, puts back what it
 // took, and starts the old one again: never half-moved. One move at a time.
 import { existsSync, readFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 
 import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
-import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
+import { DOCK, PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
 import { direct, marked, viaHub } from '../client/route.ts'
 import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
@@ -54,9 +54,9 @@ const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 export const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`
 export type Moved = { missing: string[]; status?: RemoteStatus }
-const readTrackersText = () => {
+const textOf = (file: string) => {
   try {
-    return readFileSync(TRACKERS, 'utf8')
+    return readFileSync(file, 'utf8')
   } catch {
     return undefined
   }
@@ -190,7 +190,7 @@ export function panel(
     // The trackers tried by the panel binary from a temporary directory in one ssh session, the credentials ahead of
     // it on stdin; its trap removes the directory however the session ends (a dropped ssh hangs it up). With keep (a
     // move) and the trackers answering, the binary goes to its place from there; else nothing is left on the target.
-    const trackers = readTrackersText()
+    const trackers = textOf(TRACKERS)
     let placed = false
     if (trackers !== undefined) {
       const bin = b!.panel!,
@@ -246,7 +246,8 @@ export function panel(
               },
               hosts: readHosts().filter((h) => h !== to),
               ssh: hub ? marked(ownSsh() ?? '', routes(to, readHosts(), hub)) : ownSsh(),
-              trackers: readTrackersText(),
+              trackers: textOf(TRACKERS),
+              dock: textOf(DOCK),
             }
       log(`starting it on ${to}`)
       taken = true

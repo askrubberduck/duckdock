@@ -7,9 +7,10 @@ import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
 import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
 import { journal } from '../client/decisions.ts'
+import { removeHost, unlistHost } from '../client/hub.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import { readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
+import { dockCopied, readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
 import { useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import {
@@ -412,7 +413,7 @@ export function App({ deps }: { deps: AppDeps }) {
       restore: archive.restore,
       workspaces: (h) => client.call(h, 'workspace.list', {}),
       rekey: shared.rekey,
-      removeHost: (h) => client.removeHost(h),
+      removeHost: (h) => removeHost(client, h, () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h))),
     },
   })
   const kits = useKits({
@@ -828,7 +829,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                               { call, run, setPop },
                                             )
                                           : m.kind === 'labs'
-                                            ? labsItems({ on: readLabs() }, { setPop })
+                                            ? labsItems({ on: readLabs(), copy: dockCopied() }, { setPop })
                                             : m.kind === 'statusline'
                                               ? statusLineItems(
                                                   {

@@ -20,6 +20,7 @@ import { adapterOf, loginOf, modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
+import { envOver } from '../env-over.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
@@ -125,6 +126,7 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
+  forgot?: true // open when host.forget came: its vault.secrets is refused
   term?: ReturnType<typeof termProcess> // term.attach: its bytes are this process's, and no RPC
 }
 const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
@@ -412,7 +414,12 @@ function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<st
 
 // An agent's login state (host.status), as its chats would sign in: its binary, its home dir (homeEnv) and its chats'
 // env (env: secrets resolved; a key set there signs it in). read: a reading kept by scope (opencode's).
-type AuthIn = { tool: ToolStatus | null; home: Record<string, string>; env: () => Record<string, string> }
+type AuthIn = {
+  tool: ToolStatus | null
+  home: Record<string, string>
+  env: () => Record<string, string>
+  shared: Record<string, string> // dock.env as it runs here, secrets not resolved
+}
 type AuthOut = { auth: AgentAuth; read?: { scope: string; sample: number } }
 // Whether an agent's chats have its API key: their env's, a "" there unsets hostd's; a missing secret leaves hostd's.
 function keySet(name: string, env: () => Record<string, string>) {
@@ -423,8 +430,8 @@ function keySet(name: string, env: () => Record<string, string>) {
   }
 }
 const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) => Promise<AuthOut>> = {
-  claude: async ({ tool, home }, s) => {
-    const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
+  claude: async ({ tool, home, shared }, s) => {
+    const keySet = 'ANTHROPIC_API_KEY' in envOver({ process: process.env, shared, host: s, agent: 'claude' })
     return { auth: await asked(() => claudeAuth(tool?.path ?? null, keySet, home)) }
   },
   codex: async ({ tool, home, env }) => {
@@ -461,6 +468,7 @@ async function hostStatus(
   s: HostSettings,
   env: () => Record<string, string>,
   agentEnv: (a: AgentKind) => Record<string, string>,
+  shared: Record<string, string>,
   refresh = false,
 ): Promise<HostStatus & { loginReads: Partial<Record<AgentKind, { scope: string; sample: number }>> }> {
   let ghEnv: Record<string, string> = {}
@@ -475,7 +483,7 @@ async function hostStatus(
     AGENTS.map((a) => policyOf(a, tools[a]?.path, () => ({ ...homeEnv(s, a), ...agentEnv(a) }), refresh)),
   )
   const reads = await Promise.all(
-    AGENTS.map((a) => AUTHS[a]({ tool: tools[a], home: homeEnv(s, a), env: () => agentEnv(a) }, s, refresh)),
+    AGENTS.map((a) => AUTHS[a]({ tool: tools[a], home: homeEnv(s, a), env: () => agentEnv(a), shared }, s, refresh)),
   )
   const gh = await ghP
   // The other agents' checks can outlast a refresh of a kept reading.
@@ -491,7 +499,7 @@ async function hostStatus(
     AGENTS.map((a, i) => {
       const x = current[i]!.auth
       const v = tools[a]?.version
-      const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a]
+      const configFile = x.configFile ?? configFiles(envOver({ process: process.env, shared, host: s, agent: a }))[a]
       return [
         a,
         {
@@ -897,7 +905,7 @@ export async function startServer(
     once.done,
     held,
   )
-  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
+  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) }, settings.sharedEnv)
   remote.resume()
   const views = (viewsAt = createViews(settings, factory, home, {
     changed: (dir) => {
@@ -1198,6 +1206,7 @@ export async function startServer(
     // the kit and blob methods it calls read no connection: none is theirs
     (m, p) => Promise.resolve(handlers[m](p, null as never)),
     (p) => sessions.boardRelay(p),
+    settings.copy,
   )
   const kitAgent = createKitAgent({
     library,
@@ -1324,9 +1333,9 @@ export async function startServer(
 
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
-  // Only when they did: the servers, what they miss, the host env they resolve over, or a secret one of them names (a
+  // Only when they did: the servers, what they miss, the env they resolve over, or a secret one of them names (a
   // rotated value). Each client's connect sets secrets: a re-offer for each would re-sync every hub member.
-  const mcpNow = () => JSON.stringify([settings.mcp(), settings.get({}).host.env])
+  const mcpNow = () => JSON.stringify([settings.mcp(), settings.baseEnv()])
   let mcpWas = mcpNow()
   const mcpChanged = <T>(r: T, ...secrets: string[]) => {
     const now = mcpNow()
@@ -1487,6 +1496,7 @@ export async function startServer(
         host,
         () => settings.hostEnv().env,
         (a) => settings.listEnv(a).env,
+        settings.sharedEnv(),
         !!p?.refresh,
       )
       // opencode's auth list ran with the agent's resolved secrets: its output may echo one
@@ -1593,9 +1603,14 @@ export async function startServer(
       const r = mcpChanged(settings.setDock(p))
       sessions.limitsChanged()
       factorySeen(true)
+      hub.copyChanged()
       return r
     },
-    'settings.labs': settings.setLabs,
+    'settings.labs': (p) => {
+      const r = settings.setLabs(p)
+      hub.copyChanged()
+      return r
+    },
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
@@ -1617,8 +1632,31 @@ export async function startServer(
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
+    'hub.drop': async (p) => {
+      const r = await hub.drop(p)
+      broadcast('hub', { members: hub.members().map((m) => m.name) })
+      return r
+    },
+    'host.forget': () => {
+      // a push of the shared secrets already under way, from any connection, comes after the erase
+      for (const c of conns) c.data.forgot = true
+      const gone = settings.secretUnshare()
+      if (gone.length) (mcpChanged({}, ...gone), factorySeen(true))
+      const hub = db.settings('host').hub?.name
+      const s = member.forget()
+      // as a hub.leave of a removed host, which may be lost: what it had not started is the other members'
+      if (hub) line.letGo(hub)
+      if (s) queueMicrotask(() => drop(s))
+      return {}
+    },
     'hub.join': member.join,
-    'hub.leave': member.leave,
+    'hub.leave': (p) => {
+      // removed from duckdock: its keys are the other members' now
+      const was = member.hubbed()
+      const r = member.leave(p)
+      if (p.removed && was && !member.hubbed()) line.letGo(p.hub)
+      return r
+    },
     'hub.answer': member.answer,
     'board.relay': (p, s) => (member.check(p, s), sessions.boardRelay(p)),
     'hub.enqueue': hub.enqueue,
@@ -1816,10 +1854,13 @@ export async function startServer(
     'kit.approve': library.approve,
   }
 
-  // A hub's member places kits from its hub alone (kit-sync on the hub): another client's would fight it.
+  // A hub's member takes kits, the vault and the shared settings from its hub alone: another client's would fight it.
   const fromHub = (_: unknown, s: Sock) => {
     if (member.hubbed() && !member.joined(s))
-      throw new HostError('hub', "this host's kits come from its hub; refused from another connection")
+      throw new HostError(
+        'hub',
+        "this host's kits, secrets and shared settings come from its hub; refused from another connection",
+      )
   }
   // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined
   // connection in its epoch (hub-member.ts), so an old hub's retry is refused too.
@@ -1830,7 +1871,12 @@ export async function startServer(
     'kit.drop': fromHub,
     'vault.put': fromHub,
     'vault.drop': fromHub,
-    'vault.secrets': fromHub,
+    'vault.secrets': (p: unknown, s: Sock) => {
+      fromHub(p, s)
+      if (s.data.forgot) throw new HostError('hub', 'this host was removed; connect again to send it secrets')
+    },
+    'settings.dock': fromHub,
+    'settings.labs': fromHub,
   }
 
   function handle(s: Sock, line: string) {

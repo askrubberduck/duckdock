@@ -18,7 +18,13 @@ export function hostsHarness() {
         `const h = await import(${JSON.stringify(join(import.meta.dir, 'hosts.ts'))}); const d = await import(${JSON.stringify(join(import.meta.dir, 'deploy.ts'))});\n${code}`,
       ],
       {
-        env: { ...process.env, XDG_CONFIG_HOME: dir, DUCKDOCK_SSH: undefined, ...env },
+        env: {
+          ...process.env,
+          DUCKDOCK_HOME: join(dir, 'home'),
+          XDG_CONFIG_HOME: dir,
+          DUCKDOCK_SSH: undefined,
+          ...env,
+        },
       },
     )
     if (r.exitCode) throw new Error(r.stderr.toString())
@@ -34,7 +40,13 @@ export function hostsHarness() {
         `const h = await import(${JSON.stringify(join(import.meta.dir, 'hosts.ts'))}); const d = await import(${JSON.stringify(join(import.meta.dir, 'deploy.ts'))});\n${code}`,
       ],
       {
-        env: { ...process.env, XDG_CONFIG_HOME: dir, DUCKDOCK_SSH: undefined, ...env },
+        env: {
+          ...process.env,
+          DUCKDOCK_HOME: join(dir, 'home'),
+          XDG_CONFIG_HOME: dir,
+          DUCKDOCK_SSH: undefined,
+          ...env,
+        },
         stdout: 'pipe',
         stderr: 'pipe',
       },

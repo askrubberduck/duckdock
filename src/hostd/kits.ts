@@ -23,6 +23,7 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import type { KitManifest } from '../kit-schema.ts'
 import {
   encodeKit,
@@ -144,7 +145,7 @@ export function createKits(o: {
   // ponytail: opencode's default ignores XDG_CONFIG_HOME; read it if a host sets one.
   const rootOf = (a: AgentKind, h: HostSettings) => {
     const k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[a].kit!
-    const v = k.env ? { ...process.env, ...h.env, ...h.agents?.[a]?.env }[k.env] : undefined
+    const v = k.env ? envOver({ process: process.env, host: h, agent: a })[k.env] : undefined
     return v && !usesSecret(v) ? v : join(user(), k.dir)
   }
   const agentsOf = (m: KitManifest, h: HostSettings) => {

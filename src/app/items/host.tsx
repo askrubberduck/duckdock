@@ -81,7 +81,7 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
                     setOverlay({
                       k: 'confirm',
                       text: t('confirm.removeHost', { name: h.name }),
-                      act: () => client.removeHost(h.name),
+                      act: () => run(client.removeHost(h.name)),
                     }),
                 },
               ]),

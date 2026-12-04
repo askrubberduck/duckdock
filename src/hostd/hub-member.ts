@@ -178,6 +178,18 @@ export function createHubMember<S>(o: {
       }
       return {}
     },
+    // host.forget: out of the hub from this side, and no join of its epoch again. The hub's connection, to close.
+    forget(): S | null {
+      const h = cur(),
+        s = sock
+      if (!h.name) return null
+      o.keys?.(() => true)
+      o.set({ name: null, epoch: h.epoch + 1 })
+      sock = null
+      o.outbox.clear()
+      fail('this host was removed')
+      return s
+    },
     answer(p: Params<'hub.answer'>, s: S) {
       check(p, s)
       const a = asks.get(p.id)

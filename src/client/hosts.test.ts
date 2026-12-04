@@ -45,10 +45,10 @@ test("host config round trip: duckdock's ssh_config and ~/.ssh/config's marked b
     expect(extra(b, 'bin')).toBeUndefined()
   }
   {
-    // duckdock host rm forgets the host's block too
+    // duckdock host rm forgets the host's block too; it ends the process, with words on stdout
     const s = stub('')
     inBun(
-      `await h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); await h.main(["rm", "box"]); console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`,
+      `await h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); console.log = () => {}; process.on("exit", () => process.stdout.write("1")); await h.main(["rm", "box"])`,
       s.env,
     )
     expect(inBun(`console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env)).toEqual([

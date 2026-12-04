@@ -396,7 +396,7 @@ export function AgentBody({
                   : undefined
             }
           />
-          {h.root && rootBlocked(hs).includes(a) && (
+          {h.root && rootBlocked(hs, app?.env).includes(a) && (
             <div className="banner warn">
               {t('host.root.banner')}
               <button

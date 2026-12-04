@@ -52,7 +52,15 @@ afterEach(async () => {
 // prefs: the mock's prefs.json for this mount (labs, remote); last: the chat the last-open store remembers; client: a
 // real one (a hostd of the test's own) in the mock's place.
 export async function appHarness(
-  o: { width?: number; height?: number; speed?: number; prefs?: object; last?: LastOpen; client?: Client } = {},
+  o: {
+    width?: number
+    height?: number
+    speed?: number
+    prefs?: object
+    last?: LastOpen
+    client?: Client
+    archiveHome?: string // the home /archive's status says of server-1
+  } = {},
 ) {
   const [
     { testRender },
@@ -135,7 +143,10 @@ export async function appHarness(
     copyOut() {},
     archive: {
       now: async (host: string) => void archived.push(host),
-      status: () => ({ hosts: {}, root: '' }),
+      status: () => ({
+        hosts: Object.fromEntries(o.archiveHome ? [['server-1', { at: 1, home: o.archiveHome }]] : []),
+        root: '',
+      }),
       restore: async () => {},
     },
   }

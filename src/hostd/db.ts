@@ -664,6 +664,7 @@ export function openDb(home: string) {
       JSON.parse(
         db.query<{ json: string }, Bind>('SELECT json FROM settings WHERE scope = ?').get(scope)?.json ?? '{}',
       ),
+    hasSettings: (scope: keyof Scopes) => !!db.query('SELECT 1 FROM settings WHERE scope = ?').get(scope),
     setSettings: (scope: keyof Scopes, v: object) => (
       settingsRev++,
       db

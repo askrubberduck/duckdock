@@ -24,7 +24,16 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { pushes, watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
-import { DOCK, PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
+import {
+  DOCK,
+  followHosts,
+  PREFS,
+  readRemote,
+  readTrackers,
+  watchLoadout,
+  writeLinks,
+  writeLoadout,
+} from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
@@ -118,6 +127,7 @@ export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`)
   const { client, tickets } = backend(trace)
   const life = lifetime() // its timers and subscriptions, stopped as it exits
+  life.add(followHosts(client))
   // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
   // between the two reads may show once). Remove once the stale-state cause is found.
   life.every(

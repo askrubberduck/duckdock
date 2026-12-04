@@ -20,7 +20,8 @@ import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from 
 
 export { validAlias }
 export const CONFIG = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'duckdock') // this machine's client config
-const FILE = join(CONFIG, 'hosts')
+export const HOSTS = join(CONFIG, 'hosts')
+const FILE = HOSTS
 export const SSH_CONFIG = join(CONFIG, 'ssh_config')
 
 export const readHosts = () =>
@@ -31,9 +32,13 @@ export const readHosts = () =>
         .filter((l) => l && l !== 'local')
     : []
 
+// Whole or not at all: each client follows the file (prefs.ts followHosts).
 const save = (hosts: string[]) => {
   mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, hosts.map((h) => h + '\n').join(''))
+  const to = existsSync(FILE) ? realpathSync(FILE) : FILE
+  const tmp = `${to}.${process.pid}.tmp`
+  writeFileSync(tmp, hosts.map((h) => h + '\n').join(''))
+  renameSync(tmp, to)
 }
 
 // ~/.ssh/config's Host names the Add host dialog offers: no patterns (* ? !), Match blocks and Include not followed.
@@ -287,8 +292,23 @@ export async function main([cmd, alias, flag]: string[]) {
       await deploy(alias)
       await addAlias(alias)
     } else {
-      await removeAlias(alias)
-      await restoreBlock(alias)
+      if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+      const { createClient } = await import('./conn.ts'),
+        { removeHost, unlistHost } = await import('./hub.ts'),
+        { duckdockHome } = await import('../hostd/db.ts')
+      // all that may be its hub, local only where its hostd runs: a removal starts none
+      const on = hosts.filter((h) => !off.includes(h))
+      if (!off.includes('local') && existsSync(join(duckdockHome(), 'hostd.sock'))) on.push('local')
+      const c = createClient(on),
+        until = Date.now() + 15_000
+      while (Date.now() < until && c.hosts().some((h) => !h.connected && !h.error)) await Bun.sleep(100)
+      const erased = await removeHost(c, alias, () => unlistHost(alias))
+      console.log(
+        erased
+          ? `${alias} removed, the shared secrets on it erased`
+          : `${alias} removed; it did not answer, so the shared secrets on it stay`,
+      )
+      return process.exit(0) // the client's reconnect timers would keep it running
     }
   } catch (e) {
     console.error((e as Error).message)

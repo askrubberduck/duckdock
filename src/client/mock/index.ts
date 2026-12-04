@@ -68,7 +68,12 @@ export type Ctx = Deps & {
   labsOn(host: string): boolean
   secretsOf(host: string): Map<string, { at: number; sha: string }>
   sharedOf(host: string): Map<string, { at: number; sha: string }>
+  fromHub(host: string): void // throws on a hub's member
+  relay(hub: string, member: string): void // the hub's shared settings to a member that joined it
   liveUsage(host: string, agent: AgentKind): void
+  letGo(host: string, to: string): void // factory.ts: a removed host's keys not started
+  hubMembers(host: string): string[] // hub.ts: none, no hub
+  joinedTo(hub: string): string[] // the connected members that took its join
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
@@ -83,7 +88,7 @@ export type Seed = ReturnType<typeof seedHosts>
 
 // dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
 // db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them.
-export function createMockClient(dock?: () => DockSettings | undefined): Client & { db(): HostState[] } {
+export function createMockClient(dock?: () => DockSettings | undefined | null): Client & { db(): HostState[] } {
   const seed = seedHosts(),
     { hosts } = seed
   const listeners = new Set<(u: ClientUpdate) => void>()
@@ -173,20 +178,29 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
-  const { api: hub, ask: hubAsk, drop: hubDrop } = createHub(deps)
+  const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo } = createHub(deps, mods)
   const { api: kits } = createKits(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop }
+  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
-  // As conn.ts: each host's refusal is its own, in failed.
+  // As conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).
   const syncDock = async () => {
     const d = dock?.()
     if (!d) return []
     return hosts.flatMap((h) => {
+      const hub = cx.hubMembers(h.name).length > 0
+      if (!hub && cx.hostOf(h.name)?.hub?.name) return []
+      const wait = (on: boolean) => {
+        if (!!h.dockWait === on) return
+        h.dockWait = on || undefined
+        cx.emit({ type: 'hosts', host: h.name })
+      }
+      if (hub && !h.connected) return (wait(true), [])
       try {
         handlers['settings.dock'](h.name, { dock: d })
+        wait(false)
         return []
       } catch (e) {
         return [{ host: h.name, error: (e as Error).message }]

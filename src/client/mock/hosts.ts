@@ -1,5 +1,6 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
 import { AGENT_TRAITS } from '../../agents.ts'
+import { envOver } from '../../env-over.ts'
 import {
   checkHost,
   checkProject,
@@ -146,12 +147,34 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     shared = new Map<string, Map<string, { at: number; sha: string }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
   const sharedOf = (host: string) => shared.get(host) ?? shared.set(host, new Map()).get(host)!
+  // As hostd's server.ts fromHub: the mock's client is no hub.
+  const fromHub = (host: string) => {
+    if (hostSettings.get(host)?.hub?.name && !mods().hubMembers(host).length)
+      throw new HostError('hub', "this host's kits, secrets and shared settings come from its hub; refused")
+  }
+  const setLabs = (host: string, board: boolean) => (labs.set(host, board), mods().refeed(host))
+  const setDock = (host: string, d: DockSettings) => {
+    dock.set(host, d)
+    mods().refreshLimits(host)
+    relayout(host)
+  }
+  // As hostd's hub.ts relay: the hub's copy to a member, nothing without one.
+  const relay = (hub: string, m: string) => {
+    const d = dock.get(hub),
+      on = labs.get(hub)
+    if (on !== undefined) setLabs(m, on)
+    if (d) setDock(m, d)
+  }
   const hasSecret = (host: string, n: string) => secretsOf(host).has(n) || sharedOf(host).has(n)
   // Whether an agent's env on the host (the host's, then the agent's) reads: each ${secret:…} it names is set.
   const resolves = (host: string, a: AgentKind) =>
-    Object.values({ ...hostSettings.get(host)?.env, ...hostSettings.get(host)?.agents?.[a]?.env }).every((v) =>
-      [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => hasSecret(host, m[1]!)),
-    )
+    Object.values(
+      envOver({
+        shared: repoEnv(dock.get(host)?.env, (n) => hasSecret(host, n)).env,
+        host: hostSettings.get(host),
+        agent: a,
+      }),
+    ).every((v) => [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => hasSecret(host, m[1]!)))
   // As hostd's host-ops.ts: one queue a host, each op's change to the clients (hostOps). put: what an op installed,
   // found by host.status after it.
   const ops = new Map<string, Map<string, { op: HostOp; log: string }>>()
@@ -525,13 +548,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     }),
     'settings.get': (host, p) => {
       const h = hostSettings.get(host) ?? {},
-        a = dock.get(host) ?? {}
+        a = dock.get(host) ?? {},
+        run = repoEnv(a.env, (n) => hasSecret(host, n)),
+        shared = { ...a, ...(a.env && { env: run.env }) }
       if (!p.project) {
-        const missing = mcpMissing({ ...a.mcp, ...h.mcp }, (n) => hasSecret(host, n), h.env)
+        const missing = mcpMissing(
+          { ...a.mcp, ...h.mcp },
+          (n) => hasSecret(host, n),
+          envOver({ shared: run.env, host: h }),
+        )
         return {
           app: a,
           host: h,
-          effective: effective(h, null, undefined, a),
+          ...(run.missing.length && { sharedMissing: run.missing }),
+          effective: effective(h, null, undefined, shared),
           source: null,
           from: layersFrom(h, null, undefined, a),
           ...(Object.keys(missing).length && { mcpMissing: missing }),
@@ -547,11 +577,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       // as hostd's layers: a trusted or opted-in copy's only, at its approved origin, its env without a missing secret
       const moved = movedOf(x)
       const stored = repoLayer(a, x.approvedOrigin)
-      const run =
+      const own =
         repoApplies(x.trustMode, trust.state, opted) && !moved && stored
           ? repoEnv(stored.env, (n) => hasSecret(host, n))
           : null
-      const repo = run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined
+      const repo = own ? { ...stored, ...(stored!.env && { env: own.env }) } : undefined
       return {
         app: a,
         host: h,
@@ -559,9 +589,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         ...(stored && !repo && { repoHeld: true as const }),
         ...(opted && { useRepo: true as const }),
         ...(moved && { originChanged: moved }),
-        ...(run?.missing.length && { repoMissing: run.missing }),
+        ...(own?.missing.length && { repoMissing: own.missing }),
+        ...(run.missing.length && { sharedMissing: run.missing }),
         local,
-        effective: effective(h, gated, local, a, repo),
+        effective: effective(h, gated, local, shared, repo),
         under: underOf(h, gated, a, repo),
         source: f?.source ?? null,
         trust,
@@ -580,12 +611,30 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       mods().refreshLimits(host)
       return v
     },
-    'settings.labs': (host, p) => (labs.set(host, p.board), mods().refeed(host), {}), // the mock has no agent: artifacts pass
+    'settings.labs': (host, p) => {
+      fromHub(host)
+      setLabs(host, p.board)
+      mods()
+        .joinedTo(host)
+        .forEach((m) => relay(host, m))
+      return {}
+    },
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
-      dock.set(host, d)
-      mods().refreshLimits(host)
-      relayout(host)
+      fromHub(host)
+      setDock(host, d)
+      mods()
+        .joinedTo(host)
+        .forEach((m) => relay(host, m))
+      return {}
+    },
+    'host.forget': (host) => {
+      sharedOf(host).clear()
+      const h = hostSettings.get(host)
+      if (h?.hub?.name) {
+        hostSettings.set(host, { ...h, hub: { epoch: h.hub.epoch + 1 } })
+        mods().letGo(host, h.hub.name)
+      }
       return {}
     },
     'settings.setLocal': (host, p) => {
@@ -652,7 +701,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'hub.leave': (host, p) => {
       const h = hostSettings.get(host) ?? {}
-      if (hubLeaves(h.hub, p)) hostSettings.set(host, { ...h, hub: { epoch: Math.max(p.epoch, h.hub?.epoch ?? 0) } })
+      if (hubLeaves(h.hub, p)) {
+        hostSettings.set(host, { ...h, hub: { epoch: Math.max(p.epoch, h.hub?.epoch ?? 0) } })
+        if (p.removed) mods().letGo(host, p.hub)
+      }
       return {}
     },
     // The mock's members ask their hub in the same call (hub.ts ask): no ask waits for an answer.
@@ -682,6 +734,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     labsOn: (host: string) => labs.get(host) ?? true, // the client's Labs feed (settings.labs); the mock's own: on
     secretsOf, // the vault's host side (kits.ts vault.state, vault.secrets)
     sharedOf,
+    fromHub,
+    relay,
     // a running chat's rate-limit update
     liveUsage: (host: string, agent: AgentKind) => {
       const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)

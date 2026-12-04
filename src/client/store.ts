@@ -351,6 +351,10 @@ export const dockHub = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = st
     Math.max(0, ...h.hub!.map((m) => hosts.find((x) => x.name === m)?.member?.epoch ?? 0))
   return hubs.toSorted((a, b) => epoch(b) - epoch(a))[0]!.name
 }
+// The hub that has not taken this client's last edit of the shared settings yet (HostState.dockWait).
+export const dockWaits = (
+  hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'member' | 'dockWait'>[] = state.hosts,
+) => hosts.find((h) => h.dockWait && (h.connected || !dockHub(hosts.filter((x) => x.connected))))?.name
 export const hubOf = (host: string, hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
   hosts.find((h) => h.name !== host && h.hub?.includes(host))?.name
 

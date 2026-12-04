@@ -62,6 +62,7 @@ type LinksState = {
   labs: Lab[]
   off: string[] // the hosts turned off (Settings › Hosts lists them)
   groupSteps: boolean
+  dockCopy?: boolean // a moved panel's copy of dock.json: the shared settings are read-only
   browsers: { id: string; name: string }[]
   version?: string
   prefsFile?: string
@@ -110,6 +111,7 @@ export function syncLoadout(
       labs: u.labs ?? [],
       off: u.off ?? [],
       groupSteps: u.groupSteps ?? true,
+      dockCopy: u.dockCopy,
       browsers: u.browsers ?? [],
       version: u.version,
       prefsFile: u.prefsFile,

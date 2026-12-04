@@ -2810,6 +2810,7 @@ export interface SettingsView {
   // its repo layer is held, its chats' MCP servers and tracker scope stay was's, till settings.approveOrigin.
   originChanged?: { was: string; now: string | null } // now null: the remote removed (nothing to confirm)
   repoMissing?: string[]
+  sharedMissing?: string[] // the secrets app.env names that this host lacks; the variables naming them are left out here
   local?: ProjectSettings
   effective: EffectiveSettings // app + host + repo + project (if trusted) + local; env values keep their ${secret:NAME} references
   // With project: what a layer leaves its keys to. repo: the result without the repo layer, the file and the local layer;
@@ -3356,7 +3357,9 @@ interface Methods {
   'settings.get': [ParamsOf['settings.get'], SettingsView]
   // JSON merge patch: null deletes a key. Returns the new host settings.
   'settings.setHost': [ParamsOf['settings.setHost'], HostSettings]
-  // Replaces the app layer (SettingsView.app): the client's dock.json, whole, sent on connect and on each change.
+  // Replaces the app layer (SettingsView.app): the client's dock.json, whole, sent on connect and on each change. A hub
+  // keeps it as its copy, with the Labs, and sends both to its members at their join and on each change; a member takes
+  // them from its hub alone (else kind hub).
   'settings.dock': [ParamsOf['settings.dock'], {}]
   // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
   'settings.labs': [ParamsOf['settings.labs'], {}]
@@ -3378,10 +3381,18 @@ interface Methods {
   // a client open. key: its public ssh key, for each member's authorized_keys.
   // A member it drops gets hub.leave, at once or, off line, once it is back (the hub keeps it till then).
   'hub.set': [ParamsOf['hub.set'], { key: string }]
+  // The human removes a host from duckdock. drop: its hub lets go of that member, the others' epoch as it is, and
+  // the tickets it held, or was about to, are free at once. Its last member stays in the config, let go all the same: the
+  // hub stays one, for its library. forget: on the host itself: the shared secrets' layer erased, and nothing else
+  // (its own secrets and its vault stay), its hub left, no join of that epoch again. No connection open by then can
+  // send it shared secrets again.
+  'hub.drop': [ParamsOf['hub.drop'], {}]
+  'host.forget': [ParamsOf['host.forget'], {}]
   // A member's side of its hub (hub-member.ts): join, the hub's name and epoch kept in the host settings
   // (HostSettings.hub), at each connection of the hub, taken by hubJoins (else refused with kind hub); the connection
   // that joined is the hub's: its hub.answer, factory.enqueue with hub and factory.release are taken only from it, with
-  // its epoch. leave: a new epoch with no hub (hubLeaves), sent by a hub.set without the member, at once or, off line,
+  // its epoch. leave: a new epoch with no hub (hubLeaves; removed: the
+  // human removed this host, so its tickets are free: what it had not started is dropped), sent by a hub.set without the member, at once or, off line,
   // once it is back. A member with a hub takes no intake itself: the hub places its tickets (factory.enqueue with hub),
   // and every put of a tracker key asks the hub's claim first (hub.ask); no hub connected, or none answering in
   // HUB_ASK_MS, refuses it with kind hub. key: the hub's public key. A join of another hub or epoch takes the other
@@ -4140,6 +4151,8 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'hub.set',
   'hub.join',
   'hub.leave',
+  'hub.drop',
+  'host.forget',
   'hub.answer',
   'board.relay',
   'hub.enqueue',

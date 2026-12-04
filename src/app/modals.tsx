@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from 'react'
 
 import { installOf } from '../client/installs.ts'
-import { LABS } from '../client/labs.ts'
+import { isSharedLab, type Lab, LABS } from '../client/labs.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
@@ -1489,6 +1489,7 @@ export function ViewLog({ title, log, close }: { title: string; log: string; clo
 // Each switch saves at once, into the prefs file the TUI shares.
 export function Labs({ close }: { close: () => void }) {
   const on = hostBrowsing().labs
+  const locked = (id: Lab) => !!hostBrowsing().dockCopy && isSharedLab(id)
   return (
     <Dialog
       className="labs"
@@ -1504,12 +1505,13 @@ export function Labs({ close }: { close: () => void }) {
           >
             <div className="grow">
               <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
-              <small className="dim">{t(`labs.${id}.note`)}</small>
+              <small className="dim">{locked(id) ? t('settings.dockCopy') : t(`labs.${id}.note`)}</small>
             </div>
             <Switch
               name={`lab-${id}`}
               aria-label={t(`labs.${id}`)}
               checked={on.includes(id)}
+              disabled={locked(id)}
               onChange={(e) => setLinks({ labs: e.target.checked ? [...on, id] : on.filter((x) => x !== id) })}
             />
           </div>

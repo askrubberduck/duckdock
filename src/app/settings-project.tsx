@@ -8,6 +8,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { restartText, TRUST_LOOK } from '../client/look.ts'
+import { lacking } from '../client/rules-edit.ts'
 import { spawnUnder } from '../client/spawn.ts'
 import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
@@ -29,7 +30,6 @@ import {
   repoKey,
   STYLES,
   DEFAULT_REMOTE,
-  secretRef,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
@@ -992,9 +992,8 @@ export function ProjectPage({
   )
   // The repo env's variables whose secret this host lacks: left out here.
   const lack = v?.repoMissing
-  const lackVars = Object.entries(v?.repo?.env ?? {})
-    .filter(([, x]) => lack?.some((n) => x.includes(secretRef(n))))
-    .map(([k]) => k)
+  const lackVars = lacking(v?.repo?.env, lack),
+    lackShared = lacking(v?.app?.env, v?.sharedMissing)
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
     buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notifyError)
@@ -1072,6 +1071,15 @@ export function ProjectPage({
       {repo && sub === 'scripts' && !!lackVars.length && (
         <div className="banner warn">
           {t('settings.repo.secretMissing', { names: lack!.join(', '), vars: lackVars.join(', '), host })}
+        </div>
+      )}
+      {sub === 'scripts' && !!lackShared.length && (
+        <div className="banner warn">
+          {t('settings.repo.secretMissing', {
+            names: v!.sharedMissing!.join(', '),
+            vars: lackShared.join(', '),
+            host,
+          })}
         </div>
       )}
       {sub === 'overview' && v?.error && <div className="banner err">{v.error}</div>}

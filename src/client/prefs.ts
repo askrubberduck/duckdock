@@ -1,15 +1,17 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and how the TUI notifies), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
-import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
+import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings.ts'
+import { t } from '../i18n/index.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks } from './board.ts'
-import { CONFIG, readHosts } from './hosts.ts'
-import { LABS, type Lab } from './labs.ts'
+import { CONFIG, HOSTS, readHosts } from './hosts.ts'
+import { LABS, sharedLabs, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
 import { tipsOn } from './look.ts'
 import { normalize, type Slot } from './models.ts'
@@ -121,7 +123,10 @@ export type Links = {
   labs?: Lab[]
 }
 // Only the keys given (undefined ones would drop the file's).
-export const writeLinks = (v: Links, file = PREFS) =>
+export const writeLinks = (v: Links, file = PREFS) => {
+  const same = (a: Lab[], b: Lab[]) => JSON.stringify(sharedLabs(a)) === JSON.stringify(sharedLabs(b))
+  if (v.labs && dockCopied(join(dirname(file), 'dock.json')) && !same(v.labs, readLabs(file)))
+    throw new Error(t('settings.dockCopy'))
   write(
     file,
     JSON.stringify(
@@ -130,6 +135,7 @@ export const writeLinks = (v: Links, file = PREFS) =>
       2,
     ) + '\n',
   )
+}
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
 // page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
@@ -250,7 +256,7 @@ export const trackersKnown = (file = TRACKERS) => {
 export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
 
 // The app layer (settings.dock), beside the prefs: what every host gets under its own settings. Read leniently, as
-// trackers.json: a key off dockSettings' shape drops alone, logged once; one under permissions makes it unparseable. Missing (or blank) and unparseable are
+// trackers.json: a key off dockSettings' shape drops alone, logged once; one under permissions or env makes it unparseable. Missing (or blank) and unparseable are
 // undefined, so nothing is sent: a push of none would wipe every host's copy (the settings forms offer to take one back,
 // dockRead). dock.set (refuse) starts a missing one from none and throws on an unparseable one. Two clients with
 // different files overwrite each other on the hosts: one human, the last connect wins.
@@ -265,7 +271,8 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     const dropped: string[] = []
     const c = parse(dockSettings, JSON.parse(text), file, dropped)
     // a rule dropped alone could be a deny: the hosts keep the copy they have till it is fixed
-    const rules = dropped.filter((x) => /\.permissions\b/.test(x))
+    // and without the shared variables, whole as they are, every chat would start without them
+    const rules = dropped.filter((x) => /\.permissions\b/.test(x) || x.startsWith(`${file}.env`))
     if (rules.length) throw new Error(rules.join('; '))
     if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
     return c
@@ -277,6 +284,12 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     return undefined
   }
 }
+// A moved panel's dock.json here is a copy of another computer's: read, never sent nor edited. Its mark (remote-cli.ts
+// take), void once the file is gone.
+export const dockCopyMark = (file = DOCK) => `${file}.copy`
+export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
+// What a client sends (conn.ts): null for a copy.
+export const dockToSend = (log?: (s: string) => void) => (dockCopied() ? null : readDock(undefined, false, log))
 // Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
 export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
@@ -284,21 +297,45 @@ export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== fa
 export const dockRead = (file = DOCK): DockRead => {
   try {
     const dock = readDock(file, true)
+    if (dockCopied(file)) return { dock, copy: true }
     return readDock(file) === undefined ? { dock, missing: true } : { dock } // parsed: undefined is missing or blank
   } catch (e) {
     return { error: (e as Error).message }
   }
 }
-export type DockRead = { dock: DockSettings; missing?: true } | { error: string }
+export type DockRead = { dock: DockSettings; missing?: true; copy?: true } | { error: string }
 // A merge patch into dock.json (serve's dock.set, the TUI's All hosts), checked whole; refused when the file does not
 // parse. ifEmpty (a host's copy taken back, takeFrom): refused too once the file has settings, whoever wrote them since.
 export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void, ifEmpty = false): DockSettings {
+  if (dockCopied(file)) throw new Error(t('settings.dockCopy'))
   const was = readDock(file, true, log)
   if (ifEmpty && Object.keys(was).length)
     throw new Error(`${file} has app settings now: not replaced by a host's copy; reopen the settings to see them`)
   const c = parse(dockSettings, merge(was, patch), 'dock')
+  rmSync(dockCopyMark(file), { force: true }) // of a copy that is gone
   write(file, JSON.stringify(c, null, 2) + '\n', 0o600) // as trackers.json: an env may hold a value
   return c
+}
+
+// What each hub took of this client's dock.json and Labs last, their sha256 by host (conn.ts dockWait), kept over a
+// restart. Its own file: no settings to lose in it, and nothing watches it. Best effort: one not written is sent again.
+const HUB_TOOK = join(dirname(PREFS), 'hub-took.json')
+const hubTook = (file: string): Record<string, unknown> => prefs(file)
+export const readHubTook = (host: string, file = HUB_TOOK): string | undefined => {
+  const all = hubTook(file),
+    x = Object.hasOwn(all, host) ? all[host] : undefined
+  return typeof x === 'string' ? x : undefined
+}
+export function writeHubTook(host: string, sha: string | null, file = HUB_TOOK) {
+  if (readHubTook(host, file) === (sha ?? undefined)) return
+  try {
+    withLockSync(`${file}.lock`, 1000, `${file} is held`, () => {
+      const { [host]: _, ...rest } = hubTook(file)
+      write(file, JSON.stringify({ ...rest, ...(sha && { [host]: sha }) }) + '\n', 0o600)
+    })
+  } catch (e) {
+    console.warn(`duckdock: ${(e as Error).message}`)
+  }
 }
 
 // fn on every change of the file, whoever wrote it.
@@ -307,4 +344,40 @@ export function watchLoadout(fn: () => void, file = PREFS) {
   const cb = () => fn()
   watchFile(file, { interval: 250 }, cb)
   return () => unwatchFile(file, cb)
+}
+
+// client's hosts as hostNames says, whoever changed it (another duckdock's removal, the CLI's on and off): serve's and
+// the TUI's one owner. A file half written is not acted on: the list must read the same SETTLE_MS apart. With hosts
+// missing or unreadable none goes by it; with prefs.json unreadable none comes back on.
+const SETTLE_MS = 300
+export function followHosts(client: Pick<Client, 'hosts' | 'addHost' | 'removeHost'>) {
+  if (process.env.DUCKDOCK_MOCK) return () => {} // its hosts are made up: none in the hosts file
+  const now = () => {
+    const have = client.hosts().map((h) => h.name)
+    let want = have
+    try {
+      if (existsSync(HOSTS)) want = ['local', ...readHosts()]
+      else want = ['local', ...have]
+    } catch {}
+    try {
+      const off = existsSync(PREFS) ? (JSON.parse(readFileSync(PREFS, 'utf8')), readOff()) : []
+      return [...new Set(want)].filter((h) => !off.includes(h))
+    } catch {
+      return want.filter((h) => have.includes(h))
+    }
+  }
+  let timer: Timer | undefined
+  const settle = () => {
+    clearTimeout(timer)
+    const was = now().join('\n')
+    timer = setTimeout(() => {
+      const want = now(),
+        have = client.hosts().map((h) => h.name)
+      if (want.join('\n') !== was) return settle()
+      for (const h of want) if (!have.includes(h)) void client.addHost(h)
+      for (const h of have) if (!want.includes(h)) void client.removeHost(h)
+    }, SETTLE_MS)
+  }
+  const stops = [watchLoadout(settle, HOSTS), watchLoadout(settle)]
+  return () => (clearTimeout(timer), stops.forEach((f) => f()))
 }

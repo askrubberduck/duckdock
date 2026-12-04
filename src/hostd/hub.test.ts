@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
+import { forgetHost } from '../client/hub.ts'
 import {
   type AdapterStart,
   type BoardChat,
@@ -232,6 +233,147 @@ test('a vault secret changed while a member was off line reaches it once it is b
   await until(async () => there().includes('third-value') || null, 60_000)
   await c.call('hub.set', { members: [], epoch: 2 })
 }, 120_000)
+
+// No client is connected to the member here but the test's own, which it refuses.
+test("the hub sends its members the shared settings it has: none keeps the member's, a change reaches one that was off line", async () => {
+  const mhome = await temp(),
+    was = { hubLeaveMs: limits.hubLeaveMs, prPollMs: limits.prPollMs }
+  writeFileSync(join(dir, 'm5.home'), mhome)
+  Object.assign(limits, { hubLeaveMs: 600_000, prPollMs: 600_000 }) // the join and the change send it, no timer
+  const c = await client((await start(await temp())).path).finally(() => Object.assign(limits, was))
+  const set = (epoch: number, members = [member('m5')]) => c.call('hub.set', { members, epoch })
+  await set(1)
+  await until(async () => (existsSync(join(mhome, 'hostd.sock')) && (await hubIn(mhome)) ? true : null), 30_000)
+  await set(2, [])
+  await until(async () => ((await hubIn(mhome)) ? null : true), 20_000)
+  const there = async () => {
+    const m = await client(join(mhome, 'hostd.sock'))
+    const db = new Database(join(mhome, 'state.db'), { readonly: true })
+    try {
+      const { app } = await m.call<{ app: object }>('settings.get')
+      const labs = db.query<{ json: string }, []>("SELECT json FROM settings WHERE scope = 'labs'").get()?.json
+      return { app, labs: labs && JSON.parse(labs) }
+    } finally {
+      db.close()
+      m.close()
+    }
+  }
+  const mac = async <T>(fn: (m: Awaited<ReturnType<typeof client>>) => Promise<T>) => {
+    const m = await client(join(mhome, 'hostd.sock'))
+    return fn(m).finally(() => m.close())
+  }
+  // outside a hub a client sends it
+  await mac((m) => m.call('settings.dock', { dock: { branchPrefix: 'mac/' } }))
+  await set(3)
+  await until(async () => ((await hubIn(mhome)) ? true : null), 20_000)
+  await Bun.sleep(500) // a send at the join would be there by now
+  expect((await there()).app).toEqual({ branchPrefix: 'mac/' })
+
+  for (const [method, p] of [
+    ['settings.dock', { dock: {} }],
+    ['settings.labs', { board: true, artifacts: true, tasks: true }],
+  ] as const)
+    expect(isKind(await mac((m) => m.call(method, p)).catch((e: Error) => e), 'hub')).toBe(true)
+  expect((await there()).app).toEqual({ branchPrefix: 'mac/' })
+
+  await c.call('settings.labs', { board: true, artifacts: false, tasks: true })
+  await c.call('settings.dock', {
+    dock: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
+  })
+  await until(async () => ((await there()).app as { branchPrefix?: string }).branchPrefix === 'one/' || null, 20_000)
+  expect(await there()).toEqual({
+    app: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
+    labs: { board: true, artifacts: false, tasks: true },
+  })
+
+  writeFileSync(join(dir, 'm5.home'), '/nonexistent/duckdock-member')
+  await stopHostd(mhome)
+  await until(async () => ((await info(c)).hub?.[0]?.connected === false ? true : null), 20_000)
+  await c.call('settings.dock', { dock: { branchPrefix: 'two/' } })
+  writeFileSync(join(dir, 'm5.home'), mhome) // back
+  await until(
+    async () =>
+      (existsSync(join(mhome, 'hostd.sock'))
+        && ((await there()).app as { branchPrefix?: string }).branchPrefix === 'two/')
+      || null,
+    60_000,
+  )
+  await set(4, [])
+}, 180_000)
+
+test("a host removed from duckdock: its shared secrets go and stay gone, its own and the hub's vault stay; the hub's last member leaves by itself", async () => {
+  const homes: Record<string, string> = { m6: await temp(), m7: await temp(), m8: await temp() }
+  for (const [n, h] of Object.entries(homes)) writeFileSync(join(dir, `${n}.home`), h)
+  const s = await start(await temp())
+  const c = await client(s.path)
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'first-value', hosts: 'all' })
+  await c.call('hub.set', { members: [member('m6'), member('m7'), member('m8')], epoch: 1 })
+  const shared = (n: string) => {
+    const f = join(homes[n]!, 'secrets-shared.json')
+    return existsSync(f) ? readFileSync(f, 'utf8') : ''
+  }
+  for (const n of ['m6', 'm7', 'm8']) await until(() => shared(n).includes('first-value') || null, 30_000)
+  const m6 = await client(join(homes.m6!, 'hostd.sock')),
+    m7 = await client(join(homes.m7!, 'hostd.sock'))
+  for (const m of [m6, m7]) await m.call('secret.set', { name: 'OWN', value: 'own-value' })
+  // A send that a member refuses goes again.
+  const raw = new Database(join(homes.m7!, 'state.db'))
+  raw.run('PRAGMA busy_timeout = 5000')
+  raw.run("CREATE TRIGGER no BEFORE INSERT ON settings WHEN new.scope = 'dock' BEGIN SELECT RAISE(ABORT, 'no'); END")
+  const prefix = async (m: typeof c) =>
+    (await m.call<{ app?: { branchPrefix?: string } }>('settings.get')).app?.branchPrefix
+  await c.call('settings.dock', { dock: { branchPrefix: 'again/' } })
+  await until(async () => (await prefix(m6)) || null, 20_000)
+  await Bun.sleep(300) // m7's answer, sent at the same time
+  expect(await prefix(m7)).toBeUndefined()
+  raw.run('DROP TRIGGER no')
+  raw.close()
+  await until(async () => (await prefix(m7)) || null, 20_000)
+  const conns: Record<string, { call: typeof c.call }> = { hub: c, m6, m7 }
+  const call = ((h: string, m: string, p: object) => conns[h]!.call(m, p)) as Parameters<typeof forgetHost>[0]
+  const hosts = (hub: string[]) => [
+    { name: 'hub', connected: true, hub },
+    { name: 'm6', connected: true },
+    { name: 'm7', connected: true },
+    { name: 'm8', connected: false },
+  ]
+  const kept = (n: string) => readFileSync(join(homes[n]!, 'secrets.json'), 'utf8').includes('own-value')
+
+  // off line: the hub lets it go now, and it leaves once it is back; its secrets stay
+  writeFileSync(join(dir, 'm8.home'), '/nonexistent/duckdock-member')
+  await stopHostd(homes.m8!)
+  await until(
+    async () => ((await info(c)).hub?.find((x) => x.name === 'm8')?.connected === false ? true : null),
+    20_000,
+  )
+  await forgetHost(call, hosts(['m6', 'm7', 'm8']), 'm8')
+  expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m6', 'm7'])
+  writeFileSync(join(dir, 'm8.home'), homes.m8!)
+  await until(
+    async () => (existsSync(join(homes.m8!, 'hostd.sock')) && !(await hubIn(homes.m8!)) ? true : null),
+    60_000,
+  )
+  expect(shared('m8')).toContain('first-value')
+
+  await forgetHost(call, hosts(['m6', 'm7']), 'm6')
+  expect([shared('m6'), kept('m6'), await hubIn(homes.m6!)]).toEqual(['', true, undefined])
+  // a push of the connection that was open then cannot put them back
+  expect(isKind(await m6.call('vault.secrets', { values: { TOK: 'late' } }).catch((e: Error) => e), 'hub')).toBe(true)
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'second-value' })
+  await until(() => shared('m7').includes('second-value') || null, 30_000)
+  expect(shared('m6')).toBe('')
+  expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m7'])
+
+  await forgetHost(call, hosts(['m7']), 'm7')
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'third-value' })
+  await Bun.sleep(limits.hubLeaveMs * 10) // the hub's ticks and joins
+  expect([shared('m7'), kept('m7'), await hubIn(homes.m7!)]).toEqual(['', true, undefined])
+  expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m7']) // a hub still: its library has its source
+  expect(JSON.stringify(await c.call('vault.list'))).toContain('TOK')
+  m6.close()
+  m7.close()
+  await c.call('hub.set', { members: [], epoch: 2 })
+}, 180_000)
 
 // The hub's side of a member, as createClient through via makes it (the member here reached as "local"): the offer
 // alone, the member's own secrets untouched; an agent's ticket call there is run with the hub's trackers.
@@ -799,6 +941,63 @@ test('a hub killed in releasing or in moving finishes the move after its restart
     `factory.enqueue ${rids.rid_enqueue}`,
   ])
   expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 dropped 1'], ['ENG-1 queued 1']])
+}, 60_000)
+
+test("a member removed from duckdock: its held, moving and releasing keys are another's at once; back, it claims none of them and drops what it had not started", async () => {
+  const { ms, origin } = await members(2)
+  const all = { ...ms }
+  const hub = await hubOf(all, 'hub', new Database(':memory:'), {
+    call: (real) => cut('factory.release', false)(cut('factory.enqueue', false)(real)),
+  })
+  for (const m of Object.values(ms)) for (const n of [1, 2, 3, 4]) m.tk.put(`ENG-${n}`, 'One.')
+  await hub.tick()
+  for (const n of [1, 2, 3]) await enq(ms.m1!, `ENG-${n}`)
+  await ms.m1!.reach('ENG-2', 'working')
+  await hub.tick()
+  await hub.move({ origin, key: 'ENG-3', to: 'm2' }).catch(() => {}) // its release never reached m1
+  await hub.enqueue({ origin, key: 'ENG-4' })
+  const states = () => hub.lines().claims.map((c) => `${c.key} ${c.state} ${c.host ?? c.from ?? ''}>${c.to ?? ''}`)
+  expect(states().toSorted()).toEqual(['ENG-1 held m1>', 'ENG-2 held m1>', 'ENG-3 releasing m1>m2', 'ENG-4 moving >m2'])
+  expect(await keys(ms.m1!)).toContain('ENG-3 queued 1')
+
+  delete all.m1
+  hub.letGo('m1')
+  for (const n of [1, 2, 3]) expect(hub.ask('m2', ask(origin, `ENG-${n}`, `n${n}`))).toEqual({ id: `n${n}`, epoch: 1 })
+  // m1 is back
+  expect(hub.ask('m1', ask(origin, 'ENG-1', 'late'))).toMatchObject({ kind: 'claimed', host: 'm2' })
+  await hub.conns.m1!.call('hub.leave', { hub: 'hub', epoch: 1, key: KEY, removed: true })
+  expect((await keys(ms.m1!)).toSorted()).toEqual(['ENG-1 working 1', 'ENG-2 working 1', 'ENG-3 dropped 1'])
+  hub.close()
+}, 60_000)
+
+test('a removed member whose hub.leave is lost drops what it had not started, so two hosts do not start one ticket', async () => {
+  const { ms, origin } = await members(2)
+  const all = { ...ms }
+  const hub = await hubOf(all, 'hub', new Database(':memory:'))
+  for (const m of Object.values(ms)) for (const n of [1, 2, 3]) m.tk.put(`ENG-${n}`, 'One.')
+  await hub.tick()
+  for (const n of [1, 2, 3]) await enq(ms.m1!, `ENG-${n}`)
+  await ms.m1!.reach('ENG-2', 'working') // the line is full: ENG-3 waits
+  await hub.tick()
+  delete all.m1
+  hub.letGo('m1')
+  await hub.conns.m1!.call('host.forget', {}) // and no hub.leave comes
+  expect(hub.ask('m2', ask(origin, 'ENG-3', 'n1'))).toEqual({ id: 'n1', epoch: 1 })
+  expect(await keys(ms.m1!)).toContain('ENG-3 dropped 1')
+  hub.close()
+}, 60_000)
+
+test('a key on its way to a member that is removed is free for the others', async () => {
+  const { ms, origin } = await members(2)
+  const all = { ...ms }
+  const hub = await hubOf(all, 'hub', new Database(':memory:'), { call: cut('factory.enqueue', false) })
+  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'One.')
+  await hub.tick()
+  expect(await hub.enqueue({ origin, key: 'ENG-1', host: 'm1' })).toMatchObject({ state: 'moving', to: 'm1' })
+  delete all.m1
+  hub.letGo('m1')
+  expect(hub.ask('m2', ask(origin, 'ENG-1', 'a1'))).toEqual({ id: 'a1', epoch: 1 })
+  hub.close()
 }, 60_000)
 
 test('a target that refuses the enqueue frees the claim; the ticket is placed again', async () => {

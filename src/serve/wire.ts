@@ -132,6 +132,7 @@ export type FromServe =
       labs?: Lab[]
       off?: string[] // the hosts turned off
       groupSteps?: boolean // dock.json's; absent: on
+      dockCopy?: boolean // dock.json is another computer's copy: the shared settings are read-only
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string

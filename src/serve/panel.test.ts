@@ -37,7 +37,7 @@ async function tests() {
     XDG_CONFIG_HOME: home,
     DUCKDOCK_HOME: join(home, 'dd-home'),
   })
-  const { PREFS, readRemote, writePrefs } = await import('../client/prefs.ts')
+  const { PREFS, dockCopied, patchDock, writeLinks, readRemote, writePrefs } = await import('../client/prefs.ts')
   if (!PREFS.startsWith(home)) throw new Error(`prefs outside the test's home: ${PREFS}`) // never the user's own
   const conf = join(home, 'duckdock-mock')
   mkdirSync(join(home, 'duckdock'), { recursive: true })
@@ -155,6 +155,7 @@ async function tests() {
     writeFileSync(nodeFile(), 'NODE-KEYS')
     await setRemote(true)
     expect(existsSync(service())).toBe(true)
+    writeFileSync(join(conf, 'dock.json'), '{"branchPrefix":"mine/"}')
 
     const there = await p.move('box')
     expect(there).toEqual({ missing: [], status: { on: true, running: true, port: 7787, origin: ORIGIN, at: 'box' } })
@@ -173,6 +174,7 @@ async function tests() {
     expect(box.bundle.ssh).toBe(OWN)
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
+    expect(box.bundle.dock).toBe('{"branchPrefix":"mine/"}')
     expect(box.bundle.prefs).toMatchObject({ remotePort: 7787, remoteNode: readRemote().name })
     expect(box.bundle.prefs.remoteOrigin).toBeUndefined()
     expect(existsSync(service())).toBe(false) // stopped here
@@ -516,6 +518,7 @@ async function tests() {
       hosts: ['other'],
       ssh: 'Host other\n',
       trackers: '{"jira":{}}',
+      dock: '{"branchPrefix":"mac/"}',
     }
     expect(() => take(b, false, t)).toThrow()
     expect([existsSync(join(t, 'tsnode')), existsSync(join(t, 'trackers.json')), vapidSecret()]).toEqual([
@@ -536,8 +539,39 @@ async function tests() {
     await take(b, false, t)
     kept(t)
     untake(t)
-    expect(readdirSync(t).sort()).toEqual(['hosts', 'prefs.json', 'remote.db', 'ssh_config', 'trackers.json', 'tsnode'])
+    expect(readdirSync(t).sort()).toEqual([
+      'dock.json',
+      'dock.json.copy',
+      'hosts',
+      'prefs.json',
+      'remote.db',
+      'ssh_config',
+      'trackers.json',
+      'tsnode',
+    ])
     expect(readFileSync(join(t, 'hosts'), 'utf8')).toBe('other\n')
+    // The panel's copy: the next move's replaces it, and it is never this computer's to send.
+    const at = () => [readFileSync(join(t, 'dock.json'), 'utf8'), dockCopied(join(t, 'dock.json'))]
+    expect(at()).toEqual(['{"branchPrefix":"mac/"}', true])
+    await take({ ...b, dock: '{"branchPrefix":"new/"}' }, false, t)
+    kept(t)
+    expect(at()).toEqual(['{"branchPrefix":"new/"}', true])
+    expect(() => patchDock({ branchPrefix: 'edit/' }, join(t, 'dock.json'))).toThrow('copy from another computer')
+    expect(() => writeLinks({ labs: ['board'] }, join(t, 'prefs.json'))).toThrow('copy from another computer')
+    expect(at()).toEqual(['{"branchPrefix":"new/"}', true])
+    // A computer's own dock.json stays its own.
+    rmSync(t, { recursive: true })
+    mkdirSync(t)
+    writeFileSync(join(t, 'dock.json'), '{"branchPrefix":"own/"}')
+    await take(b, false, t)
+    kept(t)
+    expect(at()).toEqual(['{"branchPrefix":"own/"}', false])
+    // No file came: none here is a copy of one.
+    rmSync(join(t, 'dock.json'))
+    await take({ ...b, dock: undefined }, false, t)
+    kept(t)
+    writeFileSync(join(t, 'dock.json'), '{}')
+    expect(dockCopied(join(t, 'dock.json'))).toBe(false)
     // The prefs it can't replace: the client's never left beside them, not even as a temporary file.
     rmSync(t, { recursive: true })
     mkdirSync(join(t, 'prefs.json', 'x'), { recursive: true })

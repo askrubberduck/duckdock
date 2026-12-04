@@ -209,7 +209,10 @@ export const en = {
   'toast.matchNotReached': 'Could not load the messages up to the match',
 
   'confirm.removeChat': 'Remove chat {id} ({title})?',
-  'confirm.removeHost': 'Remove host {name}?',
+  'confirm.removeHost':
+    'Remove host {name}? If it is connected, the shared secrets on it are erased. Its own secrets and files stay. If it is a member of the hub, it leaves. If the hub is connected, the tickets of this host are free for the other members. Chats on it may still work on them.',
+  'confirm.removeHostOff':
+    'Remove host {name}? It is disabled, so the shared secrets on it stay. If it is a member of the hub, it leaves. If the hub is connected, the tickets of this host are free for the other members.',
   'confirm.disableLocal': 'Disable this Mac? Chats on this Mac will stop.',
   'confirm.removeProject': 'Remove project {name}?',
   'confirm.removeSecret': "Remove secret {name}? What references it gets the vault's value, or none.",
@@ -1750,6 +1753,9 @@ export const en = {
   'settings.gone': 'This host or project is gone.',
   'settings.dockFailed': 'App settings not sent to {host}: {error}',
   'settings.dockNone': 'This computer has no app settings file; {host} has one.',
+  'settings.dockWaits': 'Waits for the hub {hub}. Your last change is saved here. The hub sends it to its members.',
+  'settings.dockCopy': 'These settings are a copy from another computer. Edit them there.',
+  'hub.removeRefused': '{name} is the hub. Move or stop the hub first.',
   'settings.dockTake': 'Take from {host}',
   'settings.dockBad': 'The app settings file does not parse; fix it to edit these settings. {error}',
   'settings.dockEmpty': "This computer's app settings file is empty; {host} has app settings.",
@@ -4630,7 +4636,7 @@ export const en = {
   'archive.restoreTo': 'Restore the copy of {from} to',
   'archive.restoreHome': '{host}: another home ({home}): the archive’s paths would not resolve there',
   'archive.restoreAsk':
-    'Restore the copy of {from} to {to}? This copy replaces the history and files of {to}. duckdock on {to} restarts. No chat starts by itself, and the factory lines stand. {from} leaves the app, and its pins move to {to}.',
+    'Restore the copy of {from} to {to}? This copy replaces the history and files of {to}. duckdock on {to} restarts. No chat starts by itself, and the factory lines stand. {from} leaves the app, and its pins move to {to}. If {from} is connected, the shared secrets on it are erased. If it is a member of the hub, it leaves. If the hub is connected, the tickets of this host are free for the other members. Chats on it may still work on them.',
   'archive.restoreLoses':
     '{to} has {chats} chats and {projects} projects: its history is replaced. Its state.db and every file replaced go to ~/.duckdock/restore/before-<time>/.',
   'archive.restoreGo': 'Restore',

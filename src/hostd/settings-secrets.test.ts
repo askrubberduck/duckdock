@@ -5,8 +5,11 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } f
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { AGENT_TRAITS } from '../agents.ts'
+import { readDock } from '../client/prefs.ts'
 import { asProjectId } from '../ids.ts'
 import {
+  AGENTS,
   type AdapterFactory,
   type AdapterStart,
   type AgentKind,
@@ -18,6 +21,7 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
+import { ENV_ONLY_HOST } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
@@ -549,4 +553,92 @@ test("a repo env's secret a host lacks: its variable left out there, the chat st
     await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
     expect(h.starts.at(-1)!.env).toEqual(env)
   }
+})
+
+test("the env's layers, each over the one before: the chat's, a script's, gh's and an MCP server's", async () => {
+  const names = ['SHARED', 'HOST', 'AGENT', 'REPO', 'FILE', 'LOCAL', 'CHAT']
+  const from = (layer: string) => Object.fromEntries(names.slice(names.indexOf(layer)).map((n) => [n, layer]))
+  const toml = Object.entries(from('FILE'))
+    .map(([k, v]) => `${k} = "${v}"\n`)
+    .join('')
+  const src = await repo({
+    '.duckdock/settings.toml': `[env]\n${toml}[scripts]\nsetup = "echo setup=$TOK"\n[scripts.run.show]\ncommand = "env > shown"\n`,
+  })
+  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x'])
+  const h = await hostd()
+  const p = await h.call<Project>('project.add', { path: src })
+  await h.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  await h.call('secret.set', { name: 'TOK', value: 'token-value-1' })
+  await h.call('settings.dock', {
+    dock: { env: { ...from('SHARED'), TOK: '${secret:TOK}' }, repos: { 'github.com/me/x': { env: from('REPO') } } },
+  })
+  await h.call('settings.setHost', { patch: { env: from('HOST'), agents: { claude: { env: from('AGENT') } } } })
+  await h.call('settings.setLocal', { project: p.id, patch: { env: from('LOCAL') } })
+  const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'a' })
+  await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi', env: from('CHAT') })
+  expect(h.starts.at(-1)!.env).toEqual({ ...Object.fromEntries(names.map((n) => [n, n])), TOK: 'token-value-1' })
+
+  await h.call('script.run', { workspace: ws.id, name: 'show' })
+  const shown = await until(() => {
+    try {
+      const x = readFileSync(join(ws.dir, 'shown'), 'utf8')
+      return x.includes('CHAT=') ? x : null
+    } catch {
+      return null
+    }
+  }, 10_000)
+  const script = Object.fromEntries(shown.split('\n').flatMap((l) => (l.includes('=') ? [l.split('=', 2)] : [])))
+  expect(names.map((n) => script[n])).toEqual(['SHARED', 'HOST', 'HOST', 'REPO', 'FILE', 'LOCAL', 'LOCAL'])
+  expect(script.TOK).toBe('token-value-1')
+  const setup = await until(async () => {
+    const x = await h.call<{ text: string }>('script.log', { workspace: ws.id, name: 'setup' })
+    return x.text.includes('setup=') ? x.text : null
+  }, 10_000)
+  expect(setup).toContain('setup=\n') // setup gets no secrets
+
+  // the same layers where no project is: gh, then an MCP server's own env on top
+  const home = await temp()
+  const st = createSettings(openDb(home), home, () => {})
+  st.secretSet({ name: 'TOK', value: 'token-value-1' })
+  st.setDock({ dock: { env: { ...from('SHARED'), TOK: '${secret:TOK}' } } })
+  st.setHost({ patch: { env: from('HOST') } })
+  expect([st.hostEnv().env.SHARED, st.hostEnv().env.HOST, st.hostEnv().env.TOK]).toEqual([
+    'SHARED',
+    'HOST',
+    'token-value-1',
+  ])
+  const mcp = st.mcpEnv({ CHAT: 'own' })
+  expect([mcp.env.SHARED, mcp.env.HOST, mcp.env.CHAT, mcp.env.TOK]).toEqual(['SHARED', 'HOST', 'own', 'token-value-1'])
+  expect(Object.values(mcp.secrets)).toContain('token-value-1')
+})
+
+test("a shared variable's secret a host lacks: left out, the chat starts, settings.get names it; a host variable's fails the start", async () => {
+  const h = await hostd()
+  const p = await h.call<Project>('project.add', { path: await repo() })
+  const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+  await h.call('settings.dock', { dock: { env: { A: '${secret:GONE}', B: 'b' } } })
+  await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
+  expect(h.starts.at(-1)!.env).toEqual({ B: 'b' })
+  const host = await h.call<SettingsView>('settings.get')
+  expect([host.sharedMissing, host.effective.env]).toEqual([['GONE'], { B: 'b' }])
+  expect((await h.call<SettingsView>('settings.get', { project: p.id })).sharedMissing).toEqual(['GONE'])
+  await h.call('settings.setHost', { patch: { env: { A: '${secret:GONE}' } } })
+  await expect(h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })).rejects.toThrow(
+    'missing secret GONE',
+  )
+})
+
+test('dock.env refuses the names that run code or move an agent home; a dock.json with one is sent to no host', async () => {
+  const h = await hostd()
+  await h.call('settings.dock', { dock: { env: { KEEP: 'x' } } })
+  const homes = AGENTS.map((a) => AGENT_TRAITS[a].homeEnv)
+  for (const n of ['PATH', 'NODE_OPTIONS', 'LD_PRELOAD', ...homes]) {
+    await expect(h.call('settings.dock', { dock: { env: { [n]: 'x' } } })).rejects.toThrow(
+      `dock.env.${n} ${ENV_ONLY_HOST}`,
+    )
+    const file = join(h.home, 'dock.json')
+    writeFileSync(file, JSON.stringify({ env: { [n]: 'x' }, branchPrefix: 'me/' }))
+    expect(readDock(file, false, () => {})).toBeUndefined()
+  }
+  expect((await h.call<SettingsView>('settings.get')).app?.env).toEqual({ KEEP: 'x' })
 })

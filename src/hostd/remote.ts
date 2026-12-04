@@ -14,6 +14,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import {
   IMAGE_MIMES,
   type AgentKind,
@@ -32,12 +33,12 @@ import { usesSecret } from './settings.ts'
 
 const BASE = 'https://api.anthropic.com'
 
-// The env an agent's chats get, as far as its home goes: hostd's own, then the host's, then the agent's own.
-const envOf = (s: HostSettings, a: AgentKind): Record<string, string | undefined> => ({
-  ...process.env,
-  ...s.env,
-  ...s.agents?.[a]?.env,
-})
+// The env an agent's chats get, as far as its home goes (dock.env names no home: none of it for one).
+const envOf = (
+  s: HostSettings,
+  a: AgentKind,
+  shared: Record<string, string> = {},
+): Record<string, string | undefined> => envOver({ process: process.env, shared, host: s, agent: a })
 // The agent's home-dir override as its chats get it (envOf); a ${secret:…} one is skipped. undefined: none, its
 // default home.
 export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined => {
@@ -57,9 +58,9 @@ export function keychainService(env: Record<string, string | undefined>, home: s
   return `Claude Code-credentials${plain ? '' : `-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`}`
 }
 // The claude login's sources for the host's chats: their home and its keychain service.
-const claudeLogin = (s: HostSettings) => {
+const claudeLogin = (s: HostSettings, shared: Record<string, string>) => {
   const home = claudeHome(s)
-  return { home, service: keychainService(envOf(s, 'claude'), home) }
+  return { home, service: keychainService(envOf(s, 'claude', shared), home) }
 }
 
 // The claude.ai login as `claude` keeps it: macOS keychain (service: keychainService; the account picks the right one
@@ -209,7 +210,8 @@ const verdict = (p: Promise<unknown>) =>
     (e: Error) => ({ ok: false as const, error: e.message }),
   )
 
-export function createRemote(db: Db, chat: Chat) {
+// shared: dock.env as it runs here.
+export function createRemote(db: Db, chat: Chat, shared: () => Record<string, string>) {
   const mirrors = new Map<SessionId, Mirror>()
   // Enables still creating their claude.ai session; off: hostd stops or the chat goes meanwhile, so nothing attaches.
   const enabling = new Map<SessionId, { off?: boolean }>()
@@ -219,7 +221,7 @@ export function createRemote(db: Db, chat: Chat) {
   let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const { home, service } = claudeLogin(db.settings('host')),
+      const { home, service } = claudeLogin(db.settings('host'), shared()),
         key = `${home}\n${service}\n${remoteDeps.loginKey(home)}` // another home or item is another login
       let token = i === 0 && login?.key === key ? login.token : null
       if (!token) {

@@ -8,11 +8,12 @@ import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import {
   DOCK,
+  dockCopied,
+  dockToSend,
   hostNames,
   readHostBrowser,
   readLabs,
   readLoadout,
-  readDock,
   readGroupSteps,
   readOff,
   readOpenGitLinks,
@@ -35,7 +36,7 @@ import { type FromServe, ptyFrame, type ToServe } from './wire.ts'
 // The client and tickets (mock under DUCKDOCK_MOCK); trackers.json or dock.json edited by anyone (another client, by
 // hand): the hosts follow, the tickets are fetched again.
 export function backend(log?: (s: string) => void) {
-  const dock = () => readDock(undefined, false, console.error)
+  const dock = () => dockToSend(console.error)
   const client = process.env.DUCKDOCK_MOCK
     ? createMockClient(dock)
     : createClient(
@@ -115,6 +116,7 @@ export function loadoutMsg() {
     labs: readLabs(),
     off: readOff(),
     groupSteps: readGroupSteps(),
+    dockCopy: dockCopied(),
     browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
     version: VERSION,
   } satisfies FromServe

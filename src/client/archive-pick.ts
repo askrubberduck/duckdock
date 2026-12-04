@@ -2,6 +2,7 @@
 // archive's refused (its paths would not resolve there); once restored, from's pins move to to and from leaves.
 import { t } from '../i18n/index.ts'
 import type { Workspace } from '../protocol.ts'
+import { refuseHub } from './kit-look.ts'
 import { key, notify, state, type Key } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -33,6 +34,7 @@ export async function restoreHost(
     removeHost: (host: string) => Promise<unknown>
   },
 ) {
+  refuseHub(state.hosts, from) // before anything is replaced: the removal at the end would be refused
   await o.restore(from, to)
   // to's workspaces now are from's (its state.db), asked of to itself: a from this client never saw connected (a host
   // already lost when the app started) knows none, and this client's list of to may predate the restore (via the hub).

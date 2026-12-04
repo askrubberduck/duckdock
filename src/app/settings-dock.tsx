@@ -82,6 +82,7 @@ export function DockBanner({
 }) {
   const s = useSave()
   if ('error' in file) return <div className="banner err">{t('settings.dockBad', { error: file.error })}</div>
+  if (file.copy) return <div className="banner warn">{t('settings.dockCopy')}</div>
   return (
     !!takes.length && (
       <div className="banner warn">
