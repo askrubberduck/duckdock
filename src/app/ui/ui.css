@@ -678,7 +678,7 @@ button.x.trust:hover:not(:disabled) {
 
 /* code and output surfaces */
 .log {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -1108,7 +1108,7 @@ button.chip[aria-expanded="true"] {
 }
 .pick > input {
   width: 100%;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   min-height: var(--h-lg);
 }
 .pick-list {
@@ -1172,8 +1172,8 @@ button.chip[aria-expanded="true"] {
   border: 0;
   border-radius: 0;
   background-color: transparent;
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
+  font-size: var(--text-sm);
+  line-height: var(--font-extent);
   font-weight: 400;
   white-space: nowrap;
 }
