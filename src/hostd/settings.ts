@@ -1057,9 +1057,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
       return {}
     },
-    // The host group's env and MCP servers, whole (kit-sync, from the kits' source).
+    // The host group's env and MCP servers, whole (kit-sync, from the kits' source). An empty one goes, as dock.json
+    // has none: the app layer shows what the human set.
     setGroup(p: Params<'settings.group'>) {
-      put('group', { ...(p.env && { env: p.env }), ...(p.mcp && { mcp: p.mcp }) })
+      const full = (t: object | undefined) => !!t && Object.keys(t).length > 0
+      put('group', { ...(full(p.env) && { env: p.env }), ...(full(p.mcp) && { mcp: p.mcp }) })
       return {}
     },
     useRepo(p: Params<'settings.useRepo'>) {

@@ -58,6 +58,7 @@ import {
   type KitShow,
   type LibraryKit,
   type Params,
+  patched,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
@@ -137,7 +138,7 @@ export function createKitLibrary(o: {
     writeAtomic(join(dir(), 'groups.json'), Buffer.from(JSON.stringify(g, null, 2) + '\n'))
   // None yet: no kit on a host. A broken one fails every call: read as none, kit-sync would drop each kit everywhere.
   // An older build's (before 0.10.0) is written in groups once: all hosts as main's; a list of hosts, or a host's own,
-  // kept (unassigned, left where it is).
+  // kept (unassigned, left where it is); an empty list on none.
   const readAssign = (): Assign => {
     const f = join(dir(), 'kits.json'),
       j = readJson(f)
@@ -146,7 +147,7 @@ export function createKitLibrary(o: {
     const { hosts, own, ...rest } = parse(kitsJsonOld, j, f),
       { main } = readGroups()
     const all = (n: string) => hosts[n] === 'all' && !own?.includes(n)
-    const kept = Object.keys(hosts).filter((n) => !all(n))
+    const kept = Object.keys(hosts).filter((n) => !all(n) && hosts[n]!.length)
     const a: Assign = {
       ...rest,
       groups: Object.fromEntries(Object.keys(hosts).map((n) => [n, all(n) ? [main] : []])),
@@ -621,8 +622,8 @@ export function createKitLibrary(o: {
         was = g.groups[id]
       g.groups[id] = {
         name: p.name ?? was?.name ?? 'Group',
-        env: p.env ?? was?.env ?? {},
-        mcp: p.mcp ?? was?.mcp ?? {},
+        env: patched(was?.env ?? {}, p.env),
+        mcp: patched(was?.mcp ?? {}, p.mcp),
         at: Date.now(),
       }
       writeGroups(g)

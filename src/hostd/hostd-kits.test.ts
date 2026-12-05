@@ -873,7 +873,10 @@ test('an older library reads in groups: all hosts as main, a host list kept and 
     index = join(home, 'vault/vault.json')
   const j = JSON.parse(readFileSync(kits, 'utf8')),
     v = JSON.parse(readFileSync(index, 'utf8'))
-  writeFileSync(kits, JSON.stringify({ hosts: { 'vk-base': 'all', notes: ['c'], mine: 'all' }, own: ['mine'] }))
+  writeFileSync(
+    kits,
+    JSON.stringify({ hosts: { 'vk-base': 'all', notes: ['c'], mine: 'all', none: [] }, own: ['mine'] }),
+  )
   const old: Record<string, unknown> = { ALL: 'all', HELD: null, '~/.netrc': ['c'] }
   writeFileSync(
     index,
@@ -892,6 +895,7 @@ test('an older library reads in groups: all hosts as main, a host list kept and 
   const want = [
     [
       ['mine', 0, true],
+      ['none', 0, false], // on no host: on no group, not kept
       ['notes', 0, true],
       ['vk-base', 1, false],
     ],
@@ -925,7 +929,11 @@ test('host groups: put makes one, delete refuses main, a deleted group leaves it
   const m = await mainOf(c)
   const { id } = await c.call<{ id: string }>('group.put', { name: 'Review', env: { STAGE: 'review' } })
   await c.call('group.put', { id, name: 'Reviews' })
-  expect((await c.call<any>('group.list')).groups[id]).toMatchObject({ name: 'Reviews', env: { STAGE: 'review' } })
+  // env by name: two writers lose none of each other's keys; null takes one out
+  await c.call('group.put', { id, env: { A: '1' } })
+  await c.call('group.put', { id, env: { B: '2', A: null } })
+  const g = (await c.call<any>('group.list')).groups[id]
+  expect([g.name, g.env]).toEqual(['Reviews', { STAGE: 'review', B: '2' }])
   await expect(c.call('group.put', { id: crypto.randomUUID() })).rejects.toThrow('no group')
   await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [m, id] })
   await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't', groups: [id] })

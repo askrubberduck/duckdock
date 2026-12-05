@@ -56,7 +56,8 @@ export function createVault(o: {
   const index = join(dir, 'vault.json')
   // None yet: no entry. A broken one fails every call: read as none, kit-sync would take every entry off every host.
   // An older build's entries (before 0.10.0) are written in groups once: all hosts as main's; a secret's host list as
-  // main's too (it went to every host); a file's kept (unassigned, left where it is); a held one on none.
+  // main's too (it went to every host); a file's list kept (unassigned, left where it is), an empty one on none; a held
+  // one on none.
   const read = (): Entry[] => {
     let text: string
     try {
@@ -79,7 +80,7 @@ export function createVault(o: {
       const { hosts, ...rest } = e
       if (hosts === null) return { ...rest, groups: [] }
       if (hosts === 'all' || e.kind === 'secret') return { ...rest, groups: [o.main()] }
-      return { ...rest, groups: [], kept: true }
+      return { ...rest, groups: [], ...(hosts.length && { kept: true as const }) }
     })
     if (old) write(now)
     return now
