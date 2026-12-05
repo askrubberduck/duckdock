@@ -33,6 +33,7 @@ import {
   ONCE,
   settled,
   HostError,
+  hubPlaced,
   TYPESAFE_KEY,
   type Workspace,
   type WorkspaceId,
@@ -1255,11 +1256,9 @@ export async function startServer(
         "this host's kits, secrets and shared settings come from its hub; refused from another connection",
       )
   }
-  // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined
-  // connection in its epoch (hub-member.ts), so an old hub's retry is refused too.
+  // A method's check before its rid is looked up, so an old hub's retry is refused too. hubPlaced's calls go to
+  // member.check (hub-member.ts) first.
   const before: Partial<Record<Method, (p: never, s: Sock) => void>> = {
-    'factory.enqueue': (p: Params<'factory.enqueue'>, s: Sock) => void (p.hub !== undefined && member.check(p, s)),
-    'factory.release': member.check,
     'kit.apply': fromHub,
     'kit.drop': fromHub,
     'vault.put': fromHub,
@@ -1315,6 +1314,7 @@ export async function startServer(
     try {
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
+      if (hubPlaced(req.method, p)) member.check(p, s)
       ;(before[req.method as Method] as ((p: unknown, s: Sock) => void) | undefined)?.(p, s)
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
       const seen0 =

@@ -16,7 +16,7 @@ import type {
   Workspace,
   WorkspaceTerm,
 } from '../../protocol.ts'
-import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
+import { HostError, hubPlaced, inHubEpoch, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
@@ -137,10 +137,7 @@ export function createMockClient(dock?: () => DockSettings | undefined | null): 
     wire: (host, m, p) => {
       const q = p as { hub?: string; epoch?: number },
         h = cx.hostOf(host)?.hub
-      if (
-        ((m === 'factory.enqueue' && q.hub !== undefined) || m === 'factory.release')
-        && (!h?.name || q.hub !== h.name || q.epoch !== h.epoch)
-      )
+      if (hubPlaced(m, q) && !inHubEpoch(h, q))
         throw new HostError(
           'hub',
           `this host's hub is ${h?.name ?? 'none'} in epoch ${h?.epoch ?? 0}, not ${q.hub} in epoch ${q.epoch ?? 'none'}: refused`,
