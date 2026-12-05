@@ -1,0 +1,126 @@
+// hostd's RPC params of the host domain (params-schema.ts PARAMS).
+import { z } from 'zod'
+
+import { INSTALLABLE } from './install-cmd.ts'
+import {
+  P,
+  chars,
+  ghOwner,
+  int,
+  listedAgent,
+  noOther,
+  nonNeg,
+  num,
+  project,
+  projectId,
+  refresh,
+  session,
+  sha256Hex,
+  workspace,
+} from './params-base-schema.ts'
+import { ARCHIVE_CLEAN_MAX, type Method, TABLE_KEY } from './protocol.ts'
+import {
+  archivePath,
+  bool,
+  dockSettings,
+  intRange,
+  isStr,
+  mcpName,
+  mcpServer,
+  oneOf,
+  rule,
+  sharedEnvSchema,
+  str,
+} from './settings-schema.ts'
+
+export const HOST_PARAMS = {
+  'host.info': P({}),
+  'host.shutdown': P({ force: bool.optional(), hold: bool.optional() }),
+  'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
+  'fs.mkdir': P({ path: str }),
+  'gh.repos': P({ owner: ghOwner.optional() }),
+  'host.status': P(refresh),
+  'tool.updates': P(refresh),
+  'host.system': P({}),
+  'host.procs': P({}),
+  'host.ports': P({}),
+  'host.terms': P({}),
+  'term.attach': z.union(
+    [
+      P({ ...workspace, n: nonNeg, open: bool, session: noOther }),
+      P({ ...session, open: bool, workspace: noOther, n: noOther }),
+    ],
+    { error: 'params must be a workspace and n, or a session, and open' },
+  ),
+  'term.kill': P({ ...workspace, n: nonNeg, force: bool.optional() }),
+  'host.load': P({ on: bool }),
+  'git.signing': P({}),
+  'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
+  'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
+  'agent.usage': P({ agent: listedAgent, ...refresh }),
+  'agent.login': P({ agent: listedAgent, how: oneOf(['browser', 'device']) }),
+  'agent.loginCancel': P({ id: chars(1, 100) }),
+  'agent.providers': P({ agent: listedAgent, ...refresh }),
+  'typesafe.models': P({}),
+  'usage.report': P({ from: num, to: num, by: oneOf(['day', 'week']), tz: str }),
+  'usage.byBranch': P({ from: num.optional(), to: num.optional() }),
+  'settings.get': P({ project: projectId.optional() }),
+  'settings.setHost': P({ patch: z.unknown() }),
+  'settings.dock': P({ dock: dockSettings }),
+  'settings.labs': P({ board: bool, artifacts: bool, tasks: bool, subagents: bool.optional() }), // subagents: a client before 0.9.1 sends none
+  // The host's group's env and MCP servers (protocol/groups.ts HostGroup), from the kits' source (kit-sync).
+  'settings.group': P({
+    env: sharedEnvSchema.optional(),
+    mcp: z.record(mcpName, mcpServer, { error: 'a table' }).optional(),
+  }),
+  // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
+  'settings.setLocal': P({
+    ...project,
+    patch: z.unknown().optional(),
+    edit: z.object({ path: z.string().regex(TABLE_KEY), x: z.unknown(), seen: bool }).optional(),
+  }).refine((p) => (p.patch === undefined) !== (p.edit === undefined), { error: 'patch or edit must be given' }),
+  'settings.trust': P({ ...project, hash: str }),
+  'settings.untrust': P(project),
+  'settings.useRepo': P({ ...project, on: bool }),
+  'settings.approveOrigin': P({ ...project, now: str }), // now: the origin shown (SettingsView.originChanged.now)
+  'secret.set': P({ name: str, value: str }), // the name's form: secrets.ts
+  'secret.delete': P({ name: str }),
+  'secret.list': P({}),
+  'host.forget': P({}),
+  pong: P({ n: int }),
+  'blob.read': P({ token: str, offset: nonNeg }),
+  'blob.write': P({ token: str.optional(), offset: nonNeg, data: rule<string>('base64', isStr) }),
+  'archive.list': P({ paths: z.array(archivePath, { error: 'a list of paths' }).max(100).optional() }),
+  // list: the archive.list this read follows (its id), whose snapshots it reads
+  'archive.read': P({
+    path: str,
+    offset: nonNeg,
+    length: intRange(1, 1 << 20),
+    list: rule<string>('a list id', (v) => isStr(v) && /^\d{1,16}$/.test(v)),
+  }),
+  'archive.status': P({}),
+  'archive.now': P({ host: str }),
+  'archive.restoreTo': P({ from: str, to: str }),
+  'archive.write': P({
+    stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)),
+    path: str,
+    offset: nonNeg,
+    data: rule<string>('base64', isStr),
+    sha256: sha256Hex.optional(),
+    roots: z.array(archivePath, { error: 'a list of paths' }).max(100).optional(), // the archive's (ArchiveMeta roots)
+  }),
+  'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
+  // days: the age a transcript must pass; files: those the archive holds whole, as archive.list named them
+  'archive.clean': P({
+    days: intRange(1, 3650),
+    files: z
+      .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
+      .max(ARCHIVE_CLEAN_MAX),
+  }),
+  'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
+  'tool.terminal': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
+  'tool.terminalDone': P({ tool: oneOf(INSTALLABLE), run: str, code: int }),
+  'host.ops': P({}),
+  'host.opLog': P({ key: str }),
+  'host.opDrop': P({ key: str }),
+} satisfies Partial<Record<Method, z.ZodType>>

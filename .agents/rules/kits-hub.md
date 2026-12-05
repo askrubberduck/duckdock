@@ -2,6 +2,10 @@
 paths:
   - "src/protocol/kits.ts"
   - "src/protocol/tracker.ts"
+  - "src/protocol/rpc-kits.ts"
+  - "src/protocol/rpc-hub.ts"
+  - "src/params-kits-schema.ts"
+  - "src/params-hub-schema.ts"
   - "src/kit*.ts"
   - "src/hostd/kits.ts"
   - "src/hostd/vault.ts"

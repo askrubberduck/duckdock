@@ -1,0 +1,166 @@
+// JSON-RPC methods of the host domain: name -> result (rpc.ts Methods).
+import type { SessionId } from '../params-schema.ts'
+import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { AgentProvider, SlashCommand } from './adapter.ts'
+import type { ArchiveFile, ArchiveStatus } from './archive.ts'
+import type { Tool } from './base.ts'
+import type {
+  AgentUsage,
+  GitSigning,
+  HostInfo,
+  HostOp,
+  HostProcs,
+  HostStatus,
+  HostSystem,
+  WorkspacePort,
+  WorkspaceTerm,
+} from './host.ts'
+import type { SettingsView, Trust } from './settings.ts'
+import type { AgentOption, ModelInfo, UsageReport } from './usage.ts'
+
+export interface HostMethods {
+  'host.info': HostInfo
+  // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
+  // host.info's busy is non-zero unless force. With hold, the next start alone starts no chat by itself (no resend of a
+  // delivery the stop cut, no board wake) and halts every factory line of the host (factory.halt, by the human).
+  'host.shutdown': {}
+  // Subdirectories of path (default and leading ~: hostd's home; absolute otherwise), to pick a project.
+  // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
+  // dir has a .git entry; on macOS never probed through a symlink, in /Volumes or in ~'s consent-guarded
+  // folders (Documents, Music…), whose first look in asks the user. Sorted git first, then by name, hidden last; at most 500 (truncated).
+  'fs.list': { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }
+  // Makes one folder (its parent must exist, its name passes dirName, it must not exist); answers its realpath.
+  'fs.mkdir': { path: string }
+  // The host gh's owners (its login, then its orgs where gh may read them) and owner's repos (default: the login),
+  // at most 200, by gh's order. name: owner/repo. Kept 60 s per owner. No gh or no login: kind gh.
+  'gh.repos': {
+    owners: string[]
+    repos: { name: string; private: boolean; updatedAt: string; description: string }[]
+  }
+  // Login state is checked with the agent CLIs; credential files are never read.
+  // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
+  // shell's PATH (after an install), so a tool just installed is found without restarting hostd.
+  'host.status': HostStatus
+  // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
+  // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 1 h;
+  // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
+  'tool.updates': { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }
+  'host.system': HostSystem
+  'host.procs': HostProcs
+  'host.ports': { ports: WorkspacePort[] }
+  // sessions: the chats whose agent's own TUI (native-cmd.ts) runs in a terminal.
+  'host.terms': { terms: WorkspaceTerm[]; sessions: SessionId[] }
+  // After its answer this connection is tmux's control mode (term-control.ts) on that terminal, both ways, byte for byte,
+  // and no RPC: a host that no ssh command reaches (behind a hub). open: started if it is not there; else no such one.
+  // session: that chat's agent in its own TUI. hostd builds its command, and starts it only for a released chat.
+  'term.attach': {}
+  // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.
+  'term.kill': {}
+  // on: this connection gets the load notification; hostd samples its load while one connection has it on.
+  'host.load': {}
+  'git.signing': GitSigning
+  // What the agent CLI offers, asked with the env an agent of that project would start with (no model
+  // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
+  // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
+  // error (secrets redacted) and no models.
+  'agent.models': { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }
+  // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
+  // with session.commands): asked, cached and failing as agent.models, from the same env and dir. antigravity has none.
+  'agent.commands': { commands: SlashCommand[]; error?: string; fetchedAt: number }
+  // The model ids TypeSafe's API lists (GET <HostSettings.typesafe.url>/models, with the host's TYPESAFE_KEY), asked each call. A failure
+  // returns error and no models.
+  'typesafe.models': { models: string[]; error?: string }
+  // Plan limits and balance of the host's agent account, asked with the host's env from the duckdock home (no
+  // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
+  // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
+  'agent.usage': AgentUsage
+  // A sign-in hostd runs (AgentLogin): the page to open, the code to type there (device); its end comes as a login
+  // notification of this id.
+  'agent.login': { id: string; url: string; code?: string }
+  'agent.loginCancel': {}
+  'agent.providers': AgentProvider[]
+  'usage.report': UsageReport
+  // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
+  // estimated: some turn priced from the table; unpriced: some turn had no price (as UsageRow's).
+  'usage.byBranch': { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[]
+  'settings.get': SettingsView
+  // JSON merge patch: null deletes a key. Returns the new host settings.
+  'settings.setHost': HostSettings
+  // Replaces the app layer (SettingsView.app): the client's dock.json, whole, sent on connect and on each change. A hub
+  // keeps it as its copy, with the Labs, and sends both to its members at their join and on each change; a member takes
+  // them from its hub alone (else kind hub).
+  'settings.dock': {}
+  // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
+  'settings.labs': {}
+  // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings.ts), from the kits' source:
+  // a hub's member from its hub alone (else kind hub).
+  'settings.group': {}
+  // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
+  // settings as they are at the write. Returns the new local layer.
+  'settings.setLocal': ProjectSettings
+  // hash: Trust.hash as shown by settings.get; refused if the file changed since.
+  'settings.trust': Trust
+  'settings.untrust': Trust
+  // A copy's opt-in to its repository's layer (SettingsView.useRepo) without trusting it: no other trust follows.
+  'settings.useRepo': {}
+  // The copy's current origin approved (SettingsView.originChanged): its repo layer, MCP servers, tracker scope, hub
+  // placing and releases follow it. now: the origin shown; one that moved again since is refused with kind stale.
+  'settings.approveOrigin': {}
+  // The host's own secrets: write-only, no call returns a value. list: the shared ones (vault.secrets) too, from vault,
+  // where the host has none of its own by the name; over: an own one over a shared one. delete: of a shared one, the
+  // host's copy, only while this host's hub does not answer (its source sends it again later); else refused.
+  'secret.set': {}
+  'secret.delete': {}
+  'secret.list': { name: string; updatedAt: number; from?: 'vault'; over?: true }[]
+  // The human removes this host from duckdock (after hub.drop on its hub): the shared secrets' layer erased, and
+  // nothing else (its own secrets and its vault stay), its hub left, no join of that epoch again. No connection open
+  // by then can send it shared secrets again.
+  'host.forget': {}
+  // The answer to hostd's ping, n as it came. Any line from a connection shows it alive (ALIVE).
+  pong: {}
+  // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves and
+  // a message's attachments (session.send, session.create, session.file).
+  // read: at most 1 MiB (base64) from offset; the blob is deleted once a read reaches eof. write: appends at
+  // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob. path: its
+  // file on the host (the TUI's ticket edit opens $VISUAL on it there, then reads it back).
+  'blob.read': { data: string; eof: boolean }
+  'blob.write': { token: string; path: string }
+  // The host's archive set (src/archive.ts pulls it): state.db, the agents' transcripts and data, attachments, and paths
+  // (the client's extra ones for this host). list snapshots the SQLite ones first; read serves only what the last list
+  // named, at most 1 MiB from offset.
+  // cut: what the walk could not take (its cap, a dir it could not read): a pull of it is no full copy
+  'archive.list': { files: ArchiveFile[]; list: string; roots: string[]; cut?: string }
+  'archive.read': { data: string }
+  // The hub's archive of its members (dock.json archive to "hub"; client/archive-run.ts in hub.ts), in
+  // <home>/archive/<member>: each one's status and that root; now runs a member's pull (or joins the one under way),
+  // answered once it ends. A host that is no hub: no members, and now refused.
+  'archive.status': { hosts: Record<string, ArchiveStatus>; root: string }
+  'archive.now': {}
+  // The hub's restore of a member's archive (from) onto another member (to), as a client's (client/archive-restore.ts).
+  'archive.restoreTo': {}
+  // A restore here of another host's archive (hostd/restore.ts), in two steps. write: a file of it by its wire path
+  // (ArchiveFile's), staged in <home>/restore/<stamp>/, appended at offset (0 starts it), the last chunk checked by the
+  // whole file's sha256; nothing live is touched. skipped: a path outside the set's roots (an archive's extra paths),
+  // not written. restore: marks the stage done (its state.db written, no other stage waiting) and stops hostd; its next
+  // start puts every staged file in place, each one replaced moved to <home>/restore/before-<stamp>/, starts held
+  // (host.shutdown's hold) and clones the projects and worktrees it lacks. A stage never marked done is dropped then.
+  'archive.write': { skipped?: true }
+  'archive.restore': {}
+  // The transcripts it deleted, of those named: what the archive holds whole, past days, of no chat kept here.
+  'archive.clean': { files: number; bytes: number }
+  // The host's one queue (hostd/host-ops.ts): tool installs and updates, and kit runs (kit.apply, kit.rerun), one at a
+  // time in order. install: a tool's install, or with up its update the way it was installed (hostd reads ToolStatus.via
+  // itself), hidden; its key is the tool's, and one queued or running is returned, never run twice. ops: those queued
+  // or running and the last finished ones (in memory: a restart forgets them), oldest first. opLog: an op's output,
+  // redacted, its last KIT_LOG bytes. opDrop: a finished op gone.
+  // terminal: the install or update in the human's terminal (sudo's password and installer prompts work there), queued
+  // at the head, after the op running now; it resolves once the op starts (state terminal), with the terminal's argv
+  // and the run's id. The op holds the queue till terminalDone gives that run's exit (or for TERMINAL_MS at most):
+  // hostd reads its PATH again and the tool (installResult), checks updates again after an update, and ends the op.
+  'tool.install': { key: string }
+  'tool.terminal': { key: string; run: string; argv: string[] }
+  'tool.terminalDone': { state: 'ok' | 'missing' | 'failed' }
+  'host.ops': HostOp[]
+  'host.opLog': { text: string }
+  'host.opDrop': {}
+}

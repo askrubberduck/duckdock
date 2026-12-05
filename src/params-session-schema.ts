@@ -1,0 +1,202 @@
+// hostd's RPC params of the session domain (params-schema.ts PARAMS).
+import { z } from 'zod'
+
+import { HANDLE } from './ducks.ts'
+import {
+  MAX_SEND,
+  P,
+  agent,
+  chars,
+  files,
+  filled,
+  images,
+  name100,
+  nonEmpty200,
+  nonNeg,
+  num,
+  orNull,
+  ownAgentName,
+  permission,
+  posInt,
+  rid,
+  session,
+  sessionId,
+  sessionOpts,
+  token,
+  workspaceId,
+} from './params-base-schema.ts'
+import { MAX_WAIT_SEC, type Method } from './protocol.ts'
+import { bool, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+
+export const SESSION_PARAMS = {
+  'session.create': sessionOpts
+    .extend({
+      ...rid,
+      workspace: workspaceId,
+      agent,
+      permission: permission.optional(),
+      prompt: str.optional(),
+      images: images.optional(),
+      files: files.optional(),
+      // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host
+      from: sessionId.optional(),
+      handed: z.object({ plan: chars(1, MAX_SEND), title: chars(1, 100).optional() }).optional(),
+    })
+    .refine((p) => !p.from === !p.handed, { error: 'from and handed go together' }),
+  'session.configure': P({
+    ...session,
+    agent: agent.optional(), // a fork's, before its first message (Session.agentOpen)
+    permission: permission.optional(), // with agent only
+    model: orNull('a non-empty string', nonEmpty200).optional(),
+    effort: orNull('a non-empty string', nonEmpty200).optional(),
+    fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
+    plan: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
+    readOnly: bool.optional(), // a subchat's (Session.readOnly): its agent restarts with it
+    aside: rule<false>('false', (v) => v === false).optional(), // Keep: an aside becomes a plain subchat
+    // A bad key is the table's: its path would end in it, empty or 200+ characters.
+    options: z
+      .record(z.string(), orNull('a non-empty string', nonEmpty200), { error: 'a table of strings or nulls' })
+      .refine((o) => Object.keys(o).every(nonEmpty200), { error: 'a table keyed by 1 to 200 characters' })
+      .optional(),
+  }),
+  'session.rename': P({
+    ...session,
+    title: name100.optional(),
+    handle: rule<string>(
+      'lower case letters, digits and -, a letter first, 2 to 40',
+      (v) => isStr(v) && HANDLE.test(v),
+    ).optional(),
+  }).refine((p) => p.title !== undefined || p.handle !== undefined, { error: 'title or handle is needed' }),
+  'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
+  'session.fork': P({
+    ...rid,
+    ...session,
+    seq: num,
+    newWorkspace: bool.optional(),
+    sub: bool.optional(),
+    ask: chars(1, MAX_SEND).optional(), // a /btw: the subchat's first message, sent in this call (Session.aside)
+  }).refine((p) => !p.ask || p.sub, { error: 'ask needs sub' }),
+  'session.return': P({ ...rid, ...session, seq: num }),
+  'session.import': P({
+    ...rid,
+    agent,
+    agentSessionId: str,
+    permission: permission.optional(),
+    workspace: workspaceId.optional(),
+  }),
+  'session.list': P({}),
+  'session.send': P({
+    ...rid,
+    ...session,
+    text: str,
+    images: images.optional(),
+    files: files.optional(),
+  }),
+  'session.queue': P({ ...rid, ...session, id: str, action: oneOf(['delete', 'edit', 'steer']) }),
+  'session.image': P({ ...session, id: str }), // images.read checks the name
+  'session.file': P({ ...session, id: str }), // files.read checks the name
+  'session.shell': P({
+    ...rid,
+    ...session,
+    command: rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 100_000),
+  }),
+  'session.interrupt': P(session),
+  'session.resumeLimit': P({ ...session, ...rid, seq: posInt }),
+  'session.scheduleLimit': P({ ...session, seq: posInt, on: bool }),
+  'session.approve': P({
+    ...session,
+    id: str,
+    decision: oneOf(['allow', 'deny', 'always', 'never']),
+    message: upTo(MAX_SEND).optional(),
+    // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
+    to: sessionId.optional(),
+    // to's host, when it is another one (client/handoff.ts): hostd does not see that chat
+    host: filled.optional(),
+    // with deny: the turn stops too ("Deny and stop"); never a plan's
+    stop: z.literal(true).optional(),
+    // a plan comment's (deny, no to): they go into the same turn as the comment
+    images: images.optional(),
+    files: files.optional(),
+  }),
+  // The handler checks them against the questions.
+  'session.answer': P({
+    ...session,
+    id: str,
+    answers: rule<string[][] | null>(
+      'null or one array per question',
+      (v) => v === null || (Array.isArray(v) && v.every((a) => Array.isArray(a) && a.every(isStr))),
+    ),
+  }),
+  'session.deliver': P({ ...rid, ...session, id: str.optional(), deliver: bool }),
+  'session.compact': P({ ...rid, ...session }),
+  'session.commands': P(session),
+  'session.events': P({ ...session, since: nonNeg, limit: posInt.optional(), before: posInt.optional() }),
+  'session.dump': P({ ...session, seq: posInt }),
+  'session.search': P({
+    q: chars(1, 500),
+    mode: oneOf(['best', 'recent']),
+    after: z.object({ ts: nonNeg, session: sessionId, seq: posInt }, { error: 'an object' }).optional(),
+  }),
+  'session.taskOutput': P({ ...session, task: str }),
+  'session.stopTask': P({ ...session, task: str }),
+  'session.mcpRestart': P({ ...session, server: str }),
+  'session.release': P(session),
+  'session.reclaim': P(session),
+  'session.remove': P(session),
+  'session.archive': P(session),
+  'session.restore': P(session),
+  'session.remote': P({ ...session, on: bool }),
+  'session.peers': P(token),
+  'session.start': P({
+    ...rid,
+    ...token,
+    ticket: typed(
+      (e) => z.string(e),
+      'a ticket key, like ENG-123',
+      (v) => !!v.trim(),
+    )
+      .describe('Ticket key like ENG-123: the subchat reads the ticket itself')
+      .optional(),
+    agent: agent.describe('The agent; or set task').optional(),
+    task: str.describe('A task of session_options: duckdock picks the agent and model').optional(),
+    model: str.describe("The agent's model id (session_options lists them); its default if unset").optional(),
+    effort: str.optional(),
+    write: bool
+      .describe('It may change files, in a new worktree of its own. Unset: as its task says, else read-only')
+      .optional(),
+    workspace: z
+      .enum(['same', 'new'], { error: 'same or new' })
+      .describe('same (default): reads the files in your workspace; new: a fresh worktree')
+      .optional(),
+    prompt: filled.describe("The subchat's first message: all it needs to know, as it does not see this chat"),
+    history: bool.describe("true: its first message holds this chat's history before your prompt").optional(),
+    as: ownAgentName
+      .describe("The name of one of your own agents (its .md file): the subchat acts by that agent's instructions")
+      .optional(),
+  }),
+  'session.tell': P({ ...rid, ...token, ...session, prompt: filled.describe('The message') }),
+  'session.close': P({ ...token, ...session }),
+  'session.options': P(token),
+  'session.read': P({ ...token, ...session }),
+  'session.wait': P({
+    ...token,
+    ...session,
+    timeoutSec: typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
+      .describe(`Seconds to wait, at most ${MAX_WAIT_SEC} (the default)`)
+      .optional(),
+  }),
+  'session.subagent': P({
+    ...token,
+    tool: str,
+    check: oneOf(['model', 'chat', 'unknown', 'none']),
+    model: str.optional(),
+    type: str.optional(),
+    call: str.optional(),
+    aliases: z.record(str, str, { error: 'an object of strings' }).optional(),
+    // spawn.native duckdock (sessions-peers.ts subagentAsk); a client before 0.9.1 sends none
+    open: bool.optional(),
+    about: chars(0, 4000).optional(),
+  }),
+  'session.review': P({ ...rid, ...token }),
+  'session.review_read': P(token),
+} satisfies Partial<Record<Method, z.ZodType>>
