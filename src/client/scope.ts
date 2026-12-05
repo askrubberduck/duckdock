@@ -26,7 +26,7 @@ import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
 import { termEnds } from './term-ends-domain.ts'
-import { msg, type Client } from './types.ts'
+import { key, msg, type Client } from './types.ts'
 
 export const scope = createScope({
   name: 'client',
@@ -104,10 +104,11 @@ export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, 
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }
 
-// The lowest terminal number that is not taken.
-export function freeTerm(taken: (n: number) => boolean) {
+// The lowest terminal number of a workspace that is not taken: listed or used by the caller, ending, or just ended.
+export function pickTerm(host: string, ws: WorkspaceId, taken: (n: number) => boolean) {
   let n = 1
-  while (taken(n)) n++
+  const ended = (k: string) => goneUntil(k) === Infinity || Date.now() < dyingUntil(k)
+  while (taken(n) || ended(`${key(host, ws)}/${n}`)) n++
   return n
 }
 
