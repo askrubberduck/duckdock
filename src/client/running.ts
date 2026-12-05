@@ -5,6 +5,7 @@
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { AGENT_NAME, shortModel, subMarks, TYPESAFE_NAME, usd } from './look.ts'
+import { listedName } from './models.ts'
 import { peekModels } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, subchatAsks, taskList } from './store.ts'
@@ -86,7 +87,7 @@ const chatModel = (s: Session, es: SessionEvent[]) =>
   ?? s.model
 // A model's name as the host lists it for the chat's agent (the composer's chip), else its id short.
 const modelName = (s: Session, host: string, model: string) =>
-  peekModels(host, s.agent, s.workspace?.projectId)?.models.find((m) => m.id === model)?.name ?? shortModel(model)
+  listedName(peekModels(host, s.agent, s.workspace?.projectId)?.models, model) ?? shortModel(model)
 // The model a subagent runs, as its own events say (SessionEvent model), by its call.
 const ranBy = (es: SessionEvent[]) =>
   new Map(es.flatMap((e) => ('parent' in e && e.parent && 'model' in e && e.model ? [[e.parent, e.model]] : [])))
@@ -217,8 +218,8 @@ export function runningOf(
 }
 
 // A built-in subagent's pane (the app's) and its opened /tasks row (the TUI's): its call's row with its own steps
-// (sub), its head as its running row has it, the chat's model (by), its tool uses; why: how duckdock routed it, and
-// the bounds' deny if any.
+// (sub), its head as its running row has it, the chat's model (by), its tool uses; line: its model, the chat's and
+// its tool uses, as both show them; why: how duckdock routed it, and the bounds' deny if any.
 export function nativeOf(s: Session, es: SessionEvent[], call: string, host: string) {
   const x = groupTurns(es)
     .flatMap((u) => u.items)
@@ -227,11 +228,16 @@ export function nativeOf(s: Session, es: SessionEvent[], call: string, host: str
   const by = chatModel(s, es),
     sub = x.sub ?? [],
     name = (m: string) => modelName(s, host, m),
-    r = routedBy(es).get(call)
+    r = routedBy(es).get(call),
+    head = nativeHead(x.call, name, ranBy(es).get(call), by, r),
+    uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   return {
     x,
     sub,
-    ...nativeHead(x.call, name, ranBy(es).get(call), by, r),
+    ...head,
+    line: [head.model, by && t('sub.nativeBy', { model: name(by) }), tn('count.toolUses', uses)]
+      .filter(Boolean)
+      .join(' · '),
     why:
       r
       && [
@@ -247,8 +253,6 @@ export function nativeOf(s: Session, es: SessionEvent[], call: string, host: str
       ]
         .filter(Boolean)
         .join(' · '),
-    by: by && name(by),
-    uses: agentUses(sub.filter((i) => i.k === 'tool').length, x.step),
   }
 }
 

@@ -9,7 +9,7 @@ import { GROUP, nativeOf } from '../../client/running.ts'
 import { stepOf, todoCount } from '../../client/steps.ts'
 import { lastLines, state } from '../../client/store.ts'
 import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
-import { t, tn, type MsgKey } from '../../i18n/index.ts'
+import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
 import { type Composer } from '../hooks/use-composer.ts'
@@ -487,9 +487,7 @@ export function popupView(m: PopupViewModel) {
           : undefined
       if (n)
         for (const [i, l] of [
-          [n.model, n.by && t('sub.nativeBy', { model: n.by }), tn('count.toolUses', n.uses)]
-            .filter(Boolean)
-            .join(' · '),
+          n.line,
           ...(n.why ? [n.why] : []),
           ...n.sub.flatMap((k) => {
             if (k.k === 'text') return [k.e.text.split('\n')[0]!]

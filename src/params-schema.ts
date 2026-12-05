@@ -846,8 +846,6 @@ export const PARAMS = {
     // spawn.native duckdock (sessions-peers.ts subagentAsk); a client before 0.9.1 sends none
     open: bool.optional(),
     about: chars(0, 4000).optional(),
-    takes: z.array(str, { error: 'a list of model names' }).max(50).optional(),
-    efforts: z.array(str, { error: 'a list of efforts' }).max(20).optional(),
   }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),

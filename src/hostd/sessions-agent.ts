@@ -7,6 +7,8 @@ import { sha256 } from '../kit.ts'
 import {
   ROLE_DENIED_TOOLS,
   HostError,
+  HOOK_MS,
+  ROUTE_MS,
   agentOffText,
   midTurn,
   planOn,
@@ -146,7 +148,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         && subagentHook(
           s.id,
           server.env.DUCKDOCK_MCP_TOKEN!,
-          settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? 20_000 : 5000,
+          settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? ROUTE_MS + HOOK_MS : HOOK_MS,
         )
       return factory(s.agent)({
         ...(server && { mcp: server }),

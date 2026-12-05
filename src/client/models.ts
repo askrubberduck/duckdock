@@ -93,13 +93,12 @@ export async function handOff(call: Call, host: string, c: Session, s: Slot, eve
   return call(host, 'session.configure', switchBy(f, s)!)
 }
 
+// A model's name as the host's list for its agent has it; undefined: not listed, or the list not loaded.
+export const listedName = (models: readonly { id: string; name: string }[] | undefined, id: string | undefined) =>
+  models?.find((m) => m.id === id)?.name
 // "Opus 5.5 · high · Fast": the model's listed name (else its id; no model: the agent's default), effort, fast.
 export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
-  [
-    s.model ? (models?.find((m) => m.id === s.model)?.name ?? s.model) : t('common.default'),
-    s.effort,
-    s.fast && t('models.fast'),
-  ]
+  [s.model ? (listedName(models, s.model) ?? s.model) : t('common.default'), s.effort, s.fast && t('models.fast')]
     .filter(Boolean)
     .join(' · ')
 
