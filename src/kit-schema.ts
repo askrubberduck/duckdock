@@ -6,7 +6,7 @@ import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { PKG_NAME } from './install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
-import { httpsUrl, mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
+import { groupId, httpsUrl, mcpServer, mcpName, rule, isStr, sharedEnvSchema, upTo } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
 export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -147,28 +147,55 @@ export const librarySnapshot = z.strictObject(
   },
   TABLE,
 )
-// The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import.
+const groupIds = z.array(groupId, { error: 'a list of group ids' })
+const hostList = z.union(
+  [z.literal('all'), z.array(rule<string>('a host name', isStr), { error: 'a list of hosts' })],
+  {
+    error: '"all" or a list of hosts',
+  },
+)
+const vaultEntry = {
+  id: rule<string>('a uuid', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)),
+  kind: z.enum(['secret', 'file']),
+  name: rule<string>('a secret name or a ~/ path', (v) => isStr(v) && (SECRET_NAME.test(v) || /^~\/[^/]/.test(v))),
+  mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
+  at: rule<number>('a time', (v) => typeof v === 'number'),
+}
+// The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import. An
+// entry's hosts: an older build's (before 0.10.0), which vault.ts turns into groups on its read.
 export const vaultJson = z.strictObject(
   {
     entries: z.array(
-      z.strictObject(
-        {
-          id: rule<string>('a uuid', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)),
-          kind: z.enum(['secret', 'file']),
-          name: rule<string>(
-            'a secret name or a ~/ path',
-            (v) => isStr(v) && (SECRET_NAME.test(v) || /^~\/[^/]/.test(v)),
-          ),
-          mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
-          hosts: z.union([z.literal('all'), z.array(rule<string>('a host name', isStr))]).nullable(),
-          at: rule<number>('a time', (v) => typeof v === 'number'),
-        },
-        TABLE,
-      ),
+      z.union([
+        z.strictObject({ ...vaultEntry, hosts: hostList.nullable() }, TABLE),
+        z.strictObject({ ...vaultEntry, groups: groupIds, kept: z.literal(true).optional() }, TABLE),
+      ]),
     ),
   },
   TABLE,
 )
+// The library's groups.json (hostd/kit-library.ts, protocol/groups.ts HostGroups), beside kits.json.
+export const groupsJson = z
+  .strictObject(
+    {
+      main: groupId,
+      groups: z.record(
+        groupId,
+        z.strictObject(
+          {
+            name: rule<string>('a name', (v) => isStr(v) && !!v.trim()),
+            env: sharedEnvSchema,
+            mcp: z.record(mcpName, mcpServer, TABLE),
+            at: rule<number>('a time', (v) => typeof v === 'number'),
+          },
+          TABLE,
+        ),
+        TABLE,
+      ),
+    },
+    TABLE,
+  )
+  .refine((g) => Object.hasOwn(g.groups, g.main), { error: 'main must be one of its groups' })
 // A host's secrets.json is of its form too (hostd/secrets.ts secretStore); from: an older build's vault mark (before
 // 0.10.0).
 export const vaultSecrets = z.record(
@@ -182,28 +209,28 @@ export const vaultSecrets = z.record(
 )
 // kits.json, a kit, its ready version, and the vault's files (hostd/vault.ts): secrets.json, vault.json, files/<id>.
 const LIBRARY_FILE =
-  /^(kits\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
+  /^(kits\.json|groups\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
 const hashes = z.record(
   kitName,
   z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))),
   TABLE,
 )
-// The library's kits.json (hostd/kit-library.ts): each kit's hosts, all or a list.
+const marks = {
+  // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
+  approved: hashes.optional(),
+  // each kit's versions that an agent made (kit.agent_save): one goes to the hosts only once kit.approve names it
+  held: hashes.optional(),
+}
+// The library's kits.json (hostd/kit-library.ts): each kit's groups (protocol/groups.ts). kept: kits an older build
+// had on a list of hosts, or one host's own; kit-sync leaves them where they are till the human assigns them.
 export const kitsJson = z.strictObject(
-  {
-    hosts: z.record(
-      kitName,
-      z.union([z.literal('all'), z.array(rule<string>('a host name', isStr), { error: 'a list of hosts' })], {
-        error: '"all" or a list of hosts',
-      }),
-      TABLE,
-    ),
-    // the kits that are one host's own (Prepare server's setup kit, not saved for others): no picker offers them
-    own: z.array(kitName).optional(),
-    // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
-    approved: hashes.optional(),
-    // each kit's versions that an agent made (kit.agent_save): one goes to the hosts only once kit.approve names it
-    held: hashes.optional(),
-  },
+  { groups: z.record(kitName, groupIds, TABLE), kept: z.array(kitName).optional(), ...marks },
+  TABLE,
+)
+export type KitsJson = z.infer<typeof kitsJson>
+// An older build's (before 0.10.0): each kit's hosts, all or a list; own: one host's own kits. kit-library.ts turns
+// it into kitsJson on its read.
+export const kitsJsonOld = z.strictObject(
+  { hosts: z.record(kitName, hostList, TABLE), own: z.array(kitName).optional(), ...marks },
   TABLE,
 )

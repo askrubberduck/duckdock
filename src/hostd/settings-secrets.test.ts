@@ -282,7 +282,7 @@ test('a broken secrets.json: no agent starts, with kind settings; settings.get s
 
 test('vault.get of a secret indexed without its value: kind absent, never an empty value', async () => {
   const h = await hostd()
-  const e = await h.call<{ id: string }>('vault.set', { kind: 'secret', name: 'V', value: 'v4lue', hosts: 'all' })
+  const e = await h.call<{ id: string }>('vault.set', { kind: 'secret', name: 'V', value: 'v4lue' })
   expect(await h.call('vault.get', { id: e.id })).toEqual({ value: 'v4lue' })
   writeFileSync(join(h.home, 'vault', 'secrets.json'), '{}', { mode: 0o600 })
   expect(isKind(await h.call('vault.get', { id: e.id }).catch((x: Error) => x), 'absent')).toBe(true)
@@ -291,7 +291,7 @@ test('vault.get of a secret indexed without its value: kind absent, never an emp
 test("the vault's secrets.json that does not read: what it still holds is redacted from a chat's output", async () => {
   const src = await repo()
   const h = await hostd()
-  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault', hosts: 'all' })
+  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault' })
   writeFileSync(join(h.home, 'vault', 'secrets.json'), '{"V": {"value": "swordfish-later"}}', { mode: 0o600 })
   const project = await h.call<Project>('project.add', { path: src })
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
@@ -305,7 +305,7 @@ test("the vault's secrets.json that does not read: what it still holds is redact
 test("a chat's own value of a name the vault holds too: both are redacted", async () => {
   const src = await repo()
   const h = await hostd()
-  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault', hosts: 'all' })
+  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault' })
   await h.call('secret.set', { name: 'V', value: 'hunter2-host' })
   await h.call('settings.setHost', { patch: { env: { X: '${secret:V}' } } })
   const project = await h.call<Project>('project.add', { path: src })
@@ -596,6 +596,10 @@ test("the env's layers, each over the one before: the chat's, a script's, gh's a
     return x.text.includes('setup=') ? x.text : null
   }, 10_000)
   expect(setup).toContain('setup=\n') // setup gets no secrets
+  // the host group's env (settings.group) takes dock.json's place, whole, under the host's
+  await h.call('settings.group', { env: { SHARED: 'GROUP', HOST: 'GROUP' } })
+  await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi', env: from('CHAT') })
+  expect(h.starts.at(-1)!.env).toEqual(Object.fromEntries(names.map((n) => [n, n === 'SHARED' ? 'GROUP' : n])))
 
   // the same layers where no project is: gh, then an MCP server's own env on top
   const home = await temp()
@@ -611,6 +615,12 @@ test("the env's layers, each over the one before: the chat's, a script's, gh's a
   const mcp = st.mcpEnv({ CHAT: 'own' })
   expect([mcp.env.SHARED, mcp.env.HOST, mcp.env.CHAT, mcp.env.TOK]).toEqual(['SHARED', 'HOST', 'own', 'token-value-1'])
   expect(Object.values(mcp.secrets)).toContain('token-value-1')
+  st.setGroup({ mcp: { srv: { command: 'srv', repos: [] } } })
+  expect([st.hostEnv().env.SHARED, st.hostEnv().env.HOST, Object.keys(st.mcp().all)]).toEqual([
+    undefined,
+    'HOST',
+    ['srv'],
+  ])
 })
 
 test("a shared variable's secret a host lacks: left out, the chat starts, settings.get names it; a host variable's fails the start", async () => {

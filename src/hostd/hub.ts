@@ -16,7 +16,15 @@ import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import { HostError, type HubLines, type Method, type Notifications, type Params, type Result } from '../protocol.ts'
+import {
+  type GroupId,
+  HostError,
+  type HubLines,
+  type Method,
+  type Notifications,
+  type Params,
+  type Result,
+} from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
@@ -362,12 +370,15 @@ export function createHub(
       await archiveRestore(join(home, 'archive', p.from), (m, x) => c.call(p.to, m, x))
       return {}
     },
-    // A vault file on a member (vault.take).
-    put: async (host: string, p: Params<'vault.put'>): Promise<Result<'vault.put'>> => {
+    // A vault file on a member (vault.take), the put made for the member's group (kit.status's).
+    put: async (
+      host: string,
+      put: (group: GroupId | undefined) => Params<'vault.put'>,
+    ): Promise<Result<'vault.put'>> => {
       const c = client
       if (!c?.hosts().some((h) => h.name === host && h.connected) || out(host))
         throw new Error(`${host} is no connected member of this hub`)
-      return c.call(host, 'vault.put', p)
+      return c.call(host, 'vault.put', put((await c.call(host, 'kit.status', {})).group))
     },
     // This host's library changed (library: every target), or its own kits (itself only).
     kitsChanged: (library: boolean) => (library ? kits?.all() : kits?.sync(SELF)),

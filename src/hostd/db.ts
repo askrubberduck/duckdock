@@ -929,6 +929,7 @@ type Scopes = {
   hold: { on?: true }
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; tasks?: boolean; subagents?: boolean }
+  group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
