@@ -16,15 +16,7 @@ import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import {
-  type GroupId,
-  HostError,
-  type HubLines,
-  type Method,
-  type Notifications,
-  type Params,
-  type Result,
-} from '../protocol.ts'
+import { type GroupId, HostError, type Method, type Notifications, type Params, type Result } from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
@@ -41,14 +33,13 @@ const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 const SELF = '\0hub'
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
-// raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
+// raw: this host's db (the claims). dock: the app layer, whose archive to "hub" this hub pulls
 // its members for, into <home>/archive: the last client's push of it (one human, one dock.json).
 export function createHub(
   home: string,
   log: (s: string) => void,
   trackers: (strict?: boolean) => Trackers,
   raw: Database,
-  lines: (l: HubLines) => void,
   dock: () => DockSettings | undefined,
   run: McpRunner,
   // This hostd's own kit methods, in process: as the kits' source it places them on itself and its members.
@@ -99,7 +90,6 @@ export function createHub(
         .filter((h) => !out(h.name))
         .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
     log,
-    lines,
     // Placed on, and sent the shared settings, once it took the join: before that it refuses a placing (kind hub), and kit-sync leaves it alone.
     joined: (name) => {
       if (!client) return // stopped meanwhile: its DB may be closed

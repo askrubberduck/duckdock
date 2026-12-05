@@ -5,6 +5,7 @@ import type {
   AgentKind,
   DockSettings,
   HostSettings,
+  HubLines,
   Method,
   Params,
   Project,
@@ -88,8 +89,11 @@ export type Ctx = Deps & {
 export type Seed = ReturnType<typeof seedHosts>
 
 // dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
-// db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them.
-export function createMockClient(dock?: () => DockSettings | undefined | null): Client & { db(): HostState[] } {
+// db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them. hubLines: what a
+// hub sees, read as its next look.
+export function createMockClient(
+  dock?: () => DockSettings | undefined | null,
+): Client & { db(): HostState[]; hubLines(hub: string): HubLines } {
   const seed = seedHosts(),
     { hosts } = seed
   const listeners = new Set<(u: ClientUpdate) => void>()
@@ -176,7 +180,7 @@ export function createMockClient(dock?: () => DockSettings | undefined | null): 
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
-  const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo } = createHub(deps, mods)
+  const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
   const cx: Ctx = Object.assign(deps, helpers)
@@ -211,6 +215,7 @@ export function createMockClient(dock?: () => DockSettings | undefined | null): 
     dockChanged: syncDock,
     hosts: () => shown,
     db: () => hosts,
+    hubLines,
     on(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)

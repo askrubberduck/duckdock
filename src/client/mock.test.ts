@@ -156,8 +156,9 @@ test("the mock's hub tick places the members' intake and its free claims", async
   await until(() => on('API-88'), 5000, 'API-88 placed by the tick')
   await until(() => on('ENG-151'), 5000, 'the intake ticket ENG-151 placed by the tick')
   expect(
-    (await c.call('local', 'hub.lines', {})).claims
-      .filter((x) => x.key === 'API-88' || x.key === 'ENG-151')
+    c
+      .hubLines('local')
+      .claims.filter((x) => x.key === 'API-88' || x.key === 'ENG-151')
       .map((x) => `${x.key} ${x.host} ${x.state}`),
   ).toEqual(['API-88 server-1 held', 'ENG-151 server-1 held'])
 }, 15_000)
@@ -170,7 +171,7 @@ test("the mock's hub counts the host's wip cap and places nothing on a member of
   await c.call('server-1', 'settings.setHost', { patch: { factory: { wip: 0 } } })
   expect((await c.call('server-1', 'factory.room', {})).wip).toBe(0)
   await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
-  await c.call('local', 'hub.lines', {}) // its rooms read once: the origin active
+  c.hubLines('local') // its rooms read once: the origin active
   const s1 = c.db().find((h) => h.name === 'server-1')!
   s1.connected = false
   try {
@@ -192,7 +193,7 @@ test("the mock's hub activates no origin while a member never reported, off line
       await c.call('local', 'hub.set', { members: [m('local'), m(gone)], epoch: 1 })
       const e = await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' }).catch((x) => x)
       expect(isKind(e, 'hub')).toBe(true)
-      expect((await c.call('local', 'hub.lines', {})).active).toEqual([])
+      expect(c.hubLines('local').active).toEqual([])
     } finally {
       s1.connected = true
     }
@@ -233,7 +234,7 @@ test("the mock's hub.set: a dropped member off line gets its hub.leave once it i
     s1.connected = true
   }
   expect((await c.call('server-1', 'factory.room', {})).hub).toEqual({ name: 'local', epoch: 1 }) // off line: nothing reached it yet
-  await c.call('local', 'hub.lines', {}) // the hub's next look: it is back
+  c.hubLines('local') // the hub's next look: it is back
   expect((await c.call('server-1', 'factory.room', {})).hub).toBeNull()
 })
 
@@ -245,7 +246,7 @@ test("the mock's shared settings follow hostd's: a member's come from its hub al
   await c.call('server-1', 'vault.secrets', { values: { TOK: 'x' } })
   await c.call('local', 'settings.dock', { dock: { branchPrefix: 'hub/' } })
   await c.call('local', 'hub.set', { members: [m('server-1'), m('gone')], epoch: 1 })
-  await c.call('local', 'hub.lines', {})
+  c.hubLines('local')
   expect(await prefix('server-1')).toBe('hub/') // at its join, no push of the client's
   expect(await refused(c.call('server-1', 'settings.dock', { dock: {} }))).toBe(true)
   expect(await refused(c.call('server-1', 'settings.labs', { board: false, artifacts: false, tasks: false }))).toBe(
@@ -269,7 +270,7 @@ test("the mock's shared settings follow hostd's: a member's come from its hub al
   await c.call('server-1', 'host.forget', {})
   expect((await c.call('server-1', 'secret.list', {})).filter((x) => x.from === 'vault')).toEqual([])
   expect(await c.call('local', 'hub.drop', { host: 'gone' })).toEqual({}) // the last member: a hub still
-  expect((await c.call('local', 'hub.lines', {})).rooms).toEqual([])
+  expect(c.hubLines('local').rooms).toEqual([])
   expect(await refused(c.call('server-1', 'settings.dock', { dock: {} }))).toBe(false) // in no hub: the client's
 })
 
