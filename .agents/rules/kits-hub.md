@@ -42,10 +42,17 @@ paths:
   ones. The hub answers no ask of that host again. The host takes `hub.leave` with `removed` when it is back, and drops
   the items it had not started.
 - No shared secret has a `reservedSecret` name (`src/protocol.ts`). kit-sync leaves one out, so the others still go.
-- A vault secret goes to every host: `vault.list` shows its hosts as `all`, an older entry's list too (the human,
-  2026-12-04). A secret for one host is that host's own; for one repository, its variables. Files keep their hosts.
-  An older entry on no host (`null`) is held: no host gets it till the human sends it (`all`) or deletes it. No new
-  secret is held. A phone never deletes from the vault (`REMOTE_DENIED`).
+- Host groups (`src/protocol/groups.ts`, the human, 2026-12-05) live on the kits' source in `groups.json`. A host
+  stores its group in `HostSettings.group`. None, or a deleted one, is `main`, and `main` is never deleted. Kits and
+  vault entries go to groups (`groups`, `onGroup`), never to hosts. Each side reads a host's group with `groupOf`.
+- A new secret goes to `main`, an agent key saved for all hosts to the host's group. A save of an existing entry keeps
+  its groups. An entry on no group is held: no host gets it till the human sends it. A secret for one host is that
+  host's own; for one repository, its variables. A phone never deletes from the vault (`REMOTE_DENIED`).
+- `kept` marks a kit or a file that an older build put on a list of hosts. kit-sync neither places nor drops it till
+  the human assigns it. Both frontends show it with `kitRow` and `vaultRow` (`src/client/kit-look.ts`).
+- A group's env and MCP servers reach a host through kit-sync (`settings.group`), from the kits' source, never through
+  the dock relay. `group.put` patches them by name, so two writers keep each other's keys. A client before 0.10.0
+  gets no `kit.list` or `vault.list`: it would drop every kit and the shared secrets.
 - A host deletes its copy of a shared secret only while its hub does not answer (`member.down`, `secret.delete`).
   The source sends it again. Settings › Environment's shared list lives in `src/client/env-list.ts`.
 - Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
