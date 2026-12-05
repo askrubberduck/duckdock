@@ -4,10 +4,13 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { key, state } from '../client/store.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
+import { NativePane } from './panes/sub.tsx'
 import { RunningStrip } from './running.tsx'
 import { LogView } from './term.tsx'
+import { Confirm } from './ui/ui.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
@@ -159,5 +162,69 @@ test('a subagent of the turn is in the popover; a click opens it in place, a sec
   await act(async () => two().props.onClick())
   await frame()
   expect(html()).not.toContain('task-detail')
+  s.renderer.destroy()
+})
+
+// Labs' subagents: a built-in subagent opens beside the chat as a subchat does, read-only: its own steps, no
+// composer, and Stop where its task can stop.
+test('a built-in subagent opens in the side pane read-only, with its steps and Stop', async () => {
+  const k = key('local', 's')
+  state.events.set(
+    k,
+    (
+      [
+        { type: 'turn_start', turn: 1 },
+        {
+          type: 'tool_call',
+          id: 'ag1',
+          name: 'Agent',
+          input: { description: 'Check handlers', subagent_type: 'Explore', model: 'haiku' },
+        },
+        { type: 'tool_call', id: 'g1', name: 'Glob', input: { pattern: 'src/**/*.ts' }, parent: 'ag1' },
+        { type: 'tool_result', id: 'g1', output: 'src/app.ts', isError: false, parent: 'ag1' },
+      ] as AgentEvent[]
+    ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: Date.now() }) as SessionEvent),
+  )
+  const parent = {
+    ...session,
+    title: 'add logging',
+    model: 'claude-opus-5-5',
+    tasks: [
+      { id: 't1', kind: 'agent', description: 'Check handlers', tool: 'ag1', status: 'running', startedAt: Date.now() },
+    ],
+  } as Session
+  const stopped: string[] = []
+  let el: ReactNode
+  function Host() {
+    el = NativePane({
+      host: 'local',
+      parent,
+      call: 'ag1',
+      behind: false,
+      close: () => {},
+      focus: () => {},
+      stop: async (x) => void stopped.push(x),
+    })
+    return <text>pane</text>
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(0)
+    await s.renderOnce()
+  })
+  const html = renderToStaticMarkup(el as ReactElement)
+  expect(html).toContain('↳ <b>Subagent</b> · Explore · Check handlers')
+  expect(html).toContain('title="The chat&#x27;s agent started it. duckdock shows its steps.">built-in</span>')
+  expect(html).toContain('haiku · started by opus 5.5 · 1 tool use')
+  expect(html).toContain('src/**/*.ts') // its own step
+  expect(html).toContain('Built-in subagent. Only its chat writes to it.')
+  expect(html).not.toMatch(/<textarea|contenteditable/)
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === Confirm)!
+      .props.act(),
+  )
+  expect(stopped).toEqual(['t1'])
+  state.events.delete(k)
   s.renderer.destroy()
 })

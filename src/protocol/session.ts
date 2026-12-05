@@ -392,14 +392,16 @@ export type AgentEvent =
       planTitle?: string
       planComment?: string
     }
-  | { type: 'assistant_text'; text: string; parent?: string }
-  | { type: 'thinking'; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
+  // model: a subagent's (parent set), the model it runs, on its first event and when it changes (claude's)
+  | { type: 'assistant_text'; text: string; parent?: string; model?: string }
+  | { type: 'thinking'; text: string; parent?: string; model?: string } // the model's reasoning as the agent shows it (a summary, often)
   | {
       type: 'tool_call'
       id: string
       name: string
       input: unknown
       parent?: string
+      model?: string
       kind?: StepKind
       locations?: Location[]
     }

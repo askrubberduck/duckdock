@@ -8,6 +8,7 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
 import { openTool } from './chat.tsx'
+import { lab } from './models.tsx'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -35,6 +36,7 @@ export function RunningStrip({
   events,
   subs,
   openSub,
+  openNative,
 }: {
   client: Client
   host: string
@@ -43,13 +45,21 @@ export function RunningStrip({
   events: SessionEvent[]
   subs?: Session[] // runningSubs
   openSub?: (s: Session) => void
+  openNative?: (call: string) => void // a built-in subagent's pane (Labs' subagents)
 }) {
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState<string>()
   const [ended, setEnded] = useState(false)
   const [out, setOut] = useState<{ for: string; text: string }>()
   const strip = useRef<HTMLSpanElement>(null)
-  const all = runningOf(session, events, [], state.inView.get(key(host, session.id)), subs),
+  const all = runningOf(
+      session,
+      events,
+      [],
+      state.inView.get(key(host, session.id)),
+      subs,
+      lab('subagents') ? { host } : undefined,
+    ),
     sum = summary(all),
     { groups, ended: done, head } = tasksOf(session, all)
   const picked = [...groups.flatMap((g) => g.rows), ...done].find((x) => x.id === sel),
@@ -81,12 +91,17 @@ export function RunningStrip({
             type="button"
             className={`ghost task-row${status === 'running' ? '' : ' ended'}`}
             aria-pressed={on}
-            onClick={() => (x.line?.sub ? (close(), openSub?.(x.line.sub)) : setSel(on ? undefined : x.id))}
+            onClick={() => {
+              const l = x.line
+              if (l?.sub) (close(), openSub?.(l.sub))
+              else if (l?.native && l.call && openNative) (close(), openNative(l.call))
+              else setSel(on ? undefined : x.id)
+            }}
           >
             <span className={`run-glyph${status === 'failed' ? ' err' : ''}`}>
-              {x.line?.sub ? (
+              {x.line?.sub || (x.line?.native && status === 'running') ? (
                 <AgentGlyph
-                  agent={x.line.sub.agent}
+                  agent={x.line.sub?.agent ?? session.agent}
                   size={12}
                 />
               ) : status === 'running' ? (
@@ -99,7 +114,7 @@ export function RunningStrip({
               )}
             </span>
             <span className="task-desc trunc">
-              {tk ? (
+              {tk && !x.line?.native ? (
                 <>
                   {who && <span className="agent-name">{who} · </span>}
                   {tk.description}

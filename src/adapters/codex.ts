@@ -238,7 +238,10 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
       type: 'tool_call',
       id: it.id,
       name: it.tool === 'spawnAgent' ? 'Agent' : it.tool,
-      input: it.tool === 'spawnAgent' ? { description: it.prompt ?? '' } : { agents: it.receiverThreadIds },
+      input:
+        it.tool === 'spawnAgent'
+          ? { description: it.prompt ?? '', ...(it.model && { model: it.model }) }
+          : { agents: it.receiverThreadIds },
       kind: 'agent',
     }),
     result: (it) => ({
@@ -256,7 +259,7 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
       type: 'tool_call',
       id: it.id,
       name: 'Agent',
-      input: { description: pathName(it.agentPath) },
+      input: { description: pathName(it.agentPath), ...(it.model && { model: it.model }) },
       kind: 'agent',
     }),
     result: (it) => ({ type: 'tool_result', id: it.id, output: '', isError: false }),

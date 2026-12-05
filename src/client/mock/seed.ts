@@ -773,10 +773,11 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
             description: 'Check other handlers',
             prompt: 'Find fetch handlers without logging',
             subagent_type: 'Explore',
+            model: 'haiku',
           },
         },
       ],
-      [300, { type: 'assistant_text', text: 'Searching handlers.', parent: 'ag1' }],
+      [300, { type: 'assistant_text', text: 'Searching handlers.', parent: 'ag1', model: 'haiku' }],
       [300, { type: 'tool_call', id: 's1', name: 'Glob', input: { pattern: 'src/**/*.ts' }, parent: 'ag1' }],
       [
         300,
@@ -813,6 +814,17 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
       ],
       [200, { type: 'tool_result', id: 'ag2', output: 'Async agent launched successfully.', isError: false }],
       [300, { type: 'progress', text: 'Bash bun test e2e', tools: 4, parent: 'ag2' }],
+      [
+        100,
+        {
+          type: 'tool_call',
+          id: 'e1',
+          name: 'Bash',
+          input: { command: 'bun test e2e' },
+          parent: 'ag2',
+          model: 'sonnet',
+        },
+      ],
       [
         1500,
         {
@@ -861,7 +873,7 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
           url: 'https://claude.ai/artifact/demo', // the Claude Doc it was exported from
         },
       ],
-      [300, { type: 'turn_end', turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH) }],
+      [300, { type: 'turn_end', turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH), model: 'opus' }],
       [0, { type: 'status', status: 'idle' }],
       [
         2000,

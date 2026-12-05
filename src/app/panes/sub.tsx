@@ -1,23 +1,29 @@
 /** @jsxImportSource react */
 // The subchat panel beside the open chat (a narrow window: over it, with a way back), and the ⑂ button over the chat
 // that lists its subchats.
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
+import { useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 
-import { run } from '../../client/store.ts'
+import { nativeOf } from '../../client/running.ts'
+import { callRuns } from '../../client/steps.ts'
+import { key, notifyError, run, taskRuns } from '../../client/store.ts'
+import type { OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { Session } from '../../protocol.ts'
+import { midTurn, type Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
+import { ChatKey, LiveRows, Opens } from '../chat-rows.tsx'
 import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
+import { useTranscript } from '../hooks/use-slice.ts'
+import { ItemView } from '../item-body.tsx'
 import type { OpenSettings } from '../main.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { IconButton, Resizer } from '../ui/ui.tsx'
+import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
 import { type ChatBodyActions, type ChatBodyModel, chatBody } from './chat.tsx'
 import { agentMissing, type ComposerPaneActions, type ComposerPaneModel, composerOf } from './composer.tsx'
 
@@ -136,6 +142,120 @@ function readOnlyChip(sub: Row, parent: Session, { call, setOverlay }: SubPaneAc
     >
       {t(ro ? 'sub.readOnly' : 'sub.write')}
     </button>
+  )
+}
+
+// A built-in subagent (Labs' subagents) in the subchat panel, read-only: its head, its model and the chat's, its own
+// steps as its Agent card shows them, and in place of a composer a note and Stop, where its task can stop.
+export function NativePane({
+  host,
+  parent,
+  call,
+  behind,
+  close,
+  focus,
+  stop,
+}: {
+  host: string
+  parent: Session
+  call: string // its Agent (or Workflow) call
+  behind: boolean
+  close: () => void
+  focus: (on: boolean) => void
+  stop: (task: string) => Promise<unknown>
+}) {
+  const k = key(host, parent.id),
+    { events } = useTranscript(k)
+  const [open, setOpen] = useState(new Map<OpenKey, boolean>())
+  const n = nativeOf(parent, events, call, host)
+  const running = !!n && callRuns(n.x.result, midTurn(parent.status), false, taskRuns(k, call)),
+    task = parent.tasks?.find((x) => x.tool === call && x.status === 'running')
+  return (
+    <aside
+      className="subpane"
+      inert={behind}
+      onPointerDownCapture={() => focus(true)}
+      style={{ width: prefs().subWidth }}
+      onFocusCapture={() => focus(true)}
+    >
+      <Resizer
+        edge="left"
+        set={(w) => setPrefs({ subWidth: w })}
+        min={320}
+        max={() => innerWidth * 0.6}
+        label={t('sub.resize')}
+      />
+      <div className="subhead">
+        <button
+          className="link sub-back"
+          onClick={close}
+        >
+          ← {parent.title.trim() || parent.id}
+        </button>
+        <span className="sub-name trunc">
+          ↳ <b>{t('sub.nativeTitle')}</b>
+          {[n?.who, n?.what].filter(Boolean).map((x) => ` · ${x}`)}
+        </span>
+        <span className="grow" />
+        <span
+          className="chip"
+          title={t('sub.nativeTip')}
+        >
+          {t('sub.native')}
+        </span>
+        <IconButton
+          icon="x"
+          label={t('sub.close')}
+          onClick={close}
+        />
+      </div>
+      <div className="chat native-body">
+        <ChatKey.Provider value={k}>
+          <Opens.Provider
+            value={{
+              isOpen: (at, dflt) => open.get(at) ?? dflt,
+              toggle: (at, shown) => setOpen((m) => new Map(m).set(at, !shown)),
+            }}
+          >
+            {n ? (
+              <div className="group-body">
+                <div className="dim small">
+                  {[n.model, n.by && t('sub.nativeBy', { model: n.by }), tn('count.toolUses', n.uses)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+                {n.sub.map((i) => (
+                  <ItemView
+                    key={i.seq}
+                    i={i}
+                    running={running}
+                  />
+                ))}
+                {running && (
+                  <LiveRows
+                    k={k}
+                    parent={call}
+                  />
+                )}
+              </div>
+            ) : (
+              <p className="dim small">{t('sub.notLoaded')}</p>
+            )}
+          </Opens.Provider>
+        </ChatKey.Provider>
+      </div>
+      <div className="native-box">
+        <span className="dim">{t('sub.nativeNote')}</span>
+        <span className="grow" />
+        {task && (
+          <Confirm
+            danger
+            label={t('tasks.stop')}
+            act={() => stop(task.id).catch((e: Error) => notifyError(e))}
+          />
+        )}
+      </div>
+    </aside>
   )
 }
 

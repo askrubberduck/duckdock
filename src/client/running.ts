@@ -4,9 +4,11 @@
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
-import { usd } from './look.ts'
+import { shortModel, usd } from './look.ts'
+import { peekModels } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, subchatAsks, taskList } from './store.ts'
+import { groupTurns, type Tool } from './transcript.ts'
 
 // text: its name · description; step: an agent's tool uses and what it does now; task: its background task; call: an
 // agent's Agent call
@@ -19,6 +21,7 @@ export interface RunLine {
   call?: string
   script?: string
   sub?: Session // a subchat its agent started
+  native?: true // a built-in subagent, with the Labs' subagents on: a subchat of its own kind, read-only (nativeOf)
 }
 type Kind = RunLine['kind']
 // The kinds in the order the line and the tasks' groups name them.
@@ -39,20 +42,23 @@ export const GROUP = {
 // The line above the composer: text, the kinds counted with the verb by the last number, plural for two kinds or more
 // ("2 agents · 3 commands running", «1 агент · 1 команда работают»); total, the same as one count (a phone's); since, the oldest start (scripts have none); scripts, only
 // scripts run.
+// Built-in subagents (native) count as subchats that work.
 export function summary(all: RunLine[]) {
   const subs = all.flatMap((x) => x.sub ?? []),
     asks = subs.filter(subchatAsks).length,
-    xs = all.filter((x) => !x.sub)
+    work = subs.length - asks + all.filter((x) => x.native).length,
+    xs = all.filter((x) => x.kind !== 'sub')
   const n = { sub: 0, agent: 0, bash: 0, script: 0 }
   for (const x of xs) n[x.kind]++
   const parts = KINDS.filter((k) => n[k]).map((k) => tn(COUNT[k], n[k])),
     last = n[KINDS.findLast((k) => n[k]) ?? 'agent'],
     starts = all.flatMap((x) => (x.startedAt === undefined ? [] : [x.startedAt]))
-  const subText = subs.length
-    ? [t('run.waitSubs'), subs.length > asks && tn('run.subsWork', subs.length - asks), asks && tn('run.subsAsk', asks)]
-        .filter(Boolean)
-        .join(' · ')
-    : ''
+  const subText =
+    work + asks
+      ? [t('run.waitSubs'), work && tn('run.subsWork', work), asks && tn('run.subsAsk', asks)]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
   const rest = xs.length
     ? tn('run.running', parts.length > 1 ? Math.max(2, last) : last, { what: parts.join(' · ') })
     : ''
@@ -66,13 +72,42 @@ export function summary(all: RunLine[]) {
 
 type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type Progress = Extract<SessionEvent, { type: 'progress' }>
+const isWorkflow = (name: string) => /^workflow$/i.test(name)
+// The chat's model: its last turn's, else its own choice.
+const chatModel = (s: Session, es: SessionEvent[]) =>
+  es.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)?.model
+  ?? s.model
+// A model's name as the host lists it for the chat's agent (the composer's chip), else its id short.
+const modelName = (s: Session, host: string, model: string) =>
+  peekModels(host, s.agent, s.workspace?.projectId)?.models.find((m) => m.id === model)?.name ?? shortModel(model)
+// The model a subagent runs, as its own events say (SessionEvent model), by its call.
+const ranBy = (es: SessionEvent[]) =>
+  new Map(es.flatMap((e) => ('parent' in e && e.parent && 'model' in e && e.model ? [[e.parent, e.model]] : [])))
+// A built-in subagent's row: its model (its own events', else its call's, else the chat's), who (its name or type) and
+// what it does. A Workflow is "Workflow · its name", with no model of its own.
+function nativeHead(c: Pick<Call, 'name' | 'input'>, name: (m: string) => string, ran?: string, by?: string) {
+  const i = (c.input && typeof c.input === 'object' ? c.input : {}) as { model?: unknown },
+    flow = isWorkflow(c.name),
+    model = flow ? undefined : ran || (typeof i.model === 'string' && i.model) || by
+  return {
+    model: model ? name(model) : undefined,
+    who: flow ? 'Workflow' : agentWho(c.input),
+    what: (flow && agentWho(c.input)) || stepOf(c).title,
+  }
+}
+const nativeText = (h: ReturnType<typeof nativeHead>) => withWho(h.model, withWho(h.who, h.what))
+// native: the Labs' subagents on (host: whose model list names the models): the agent's own subagents (Agent calls, its agent tasks, Workflow) go with the
+// subchats, after duckdock's own.
 export function runningOf(
   s: Session,
   es: SessionEvent[],
   scripts: { name: string; title?: string }[],
   inView: ReadonlySet<string> = new Set(),
   subs: Session[] = [], // runningSubs
+  native?: { host: string },
 ): RunLine[] {
+  const name = (m: string) => (native ? modelName(s, native.host, m) : m),
+    ran = native ? ranBy(es) : undefined
   const tasks = (s.tasks ?? []).filter((x) => x.status === 'running')
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
   const answered = new Set<string>(),
@@ -90,32 +125,45 @@ export function runningOf(
   const out: (RunLine & { at: number })[] = [],
     shown = new Set<string>()
   for (const e of es) {
-    if (e.type !== 'tool_call' || e.parent || !isAgentTool(e.name)) continue
+    if (e.type !== 'tool_call' || e.parent || !(isAgentTool(e.name) || (native && isWorkflow(e.name)))) continue
     const task = byCall.get(e.id)
     if (!task && (answered.has(e.id) || e.seq < turn)) continue
     if (task) shown.add(task.id)
     const calls = kids.get(e.id) ?? [],
       step = steps.get(e.id)
-    const now = [tn('count.toolUses', agentUses(calls.length, step)), agentNow(step, calls.at(-1))]
+    const uses = tn('count.toolUses', agentUses(calls.length, step)),
+      now = agentNow(step, calls.at(-1))
     out.push({
-      kind: 'agent',
+      kind: native ? 'sub' : 'agent',
       task: task?.id,
       call: e.id,
       at: task?.startedAt ?? e.ts,
       startedAt: task?.startedAt ?? e.ts,
-      text: withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title),
-      step: now.filter(Boolean).join(' · '),
+      ...(native
+        ? {
+            native: true,
+            text: nativeText(nativeHead(e, name, ran?.get(e.id), chatModel(s, es))),
+            step: [t('sub.native'), uses, isWorkflow(e.name) && now].filter(Boolean).join(' · '),
+          }
+        : {
+            text: withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title),
+            step: [uses, now].filter(Boolean).join(' · '),
+          }),
     })
   }
   for (const x of tasks)
-    if (!shown.has(x.id) && !(x.kind === 'bash' && x.tool && inView.has(x.tool)))
+    if (!shown.has(x.id) && !(x.kind === 'bash' && x.tool && inView.has(x.tool))) {
+      const nat = !!native && x.kind === 'agent',
+        model = nat ? chatModel(s, es) : undefined
       out.push({
-        kind: x.kind,
+        kind: nat ? 'sub' : x.kind,
         task: x.id,
         at: x.startedAt,
         startedAt: x.startedAt,
-        text: withWho(x.name ?? x.agentType, x.description),
+        text: withWho(model && name(model), withWho(x.name ?? x.agentType, x.description)),
+        ...(nat && { native: true as const, step: t('sub.native') }),
       })
+    }
   out.sort((a, b) => b.at - a.at)
   return [
     ...subs.map((x): RunLine => ({
@@ -136,6 +184,25 @@ export function runningOf(
   ]
 }
 
+// A built-in subagent's pane (the app's) and its opened /tasks row (the TUI's): its call's row with its own steps
+// (sub), its head as its running row has it, the chat's model (by), its tool uses.
+export function nativeOf(s: Session, es: SessionEvent[], call: string, host: string) {
+  const x = groupTurns(es)
+    .flatMap((u) => u.items)
+    .findLast((i): i is Tool & { call: Call } => i.k === 'tool' && i.id === call && !!i.call)
+  if (!x) return
+  const by = chatModel(s, es),
+    sub = x.sub ?? [],
+    name = (m: string) => modelName(s, host, m)
+  return {
+    x,
+    sub,
+    ...nativeHead(x.call, name, ranBy(es).get(call), by),
+    by: by && name(by),
+    uses: agentUses(sub.filter((i) => i.k === 'tool').length, x.step),
+  }
+}
+
 // The tasks (TUI /tasks, the app's popover): what runs, by kind in KINDS' order (an empty kind has no group), newest
 // first; then the ended background tasks, newest first, under one fold. A row is a background task (line: its line,
 // an agent's step), else a line with none (an agent in the turn, a script). text: its name · description.
@@ -150,13 +217,16 @@ const startOf = (d: Detail) => d.task?.startedAt ?? d.line?.startedAt ?? -Infini
 export function tasksOf(s: Session, lines: RunLine[]) {
   const byTask = new Map(lines.flatMap((x) => (x.task ? [[x.task, x] as const] : [])))
   const all: Detail[] = [
-    ...taskList(s).map((task) => ({
-      id: task.id,
-      kind: task.kind,
-      text: withWho(task.name ?? task.agentType, task.description),
-      task,
-      line: byTask.get(task.id),
-    })),
+    ...taskList(s).map((task) => {
+      const line = byTask.get(task.id)
+      return {
+        id: task.id,
+        kind: line?.kind ?? task.kind,
+        text: line?.native ? line.text : withWho(task.name ?? task.agentType, task.description),
+        task,
+        line,
+      }
+    }),
     ...lines
       .filter((x) => !x.task)
       .map((line) => ({
@@ -166,7 +236,10 @@ export function tasksOf(s: Session, lines: RunLine[]) {
         line,
       })),
   ]
-  const live = all.filter((x) => !x.task || x.task.status === 'running').sort((a, b) => startOf(b) - startOf(a))
+  // duckdock's subchats before the built-in subagents
+  const live = all
+    .filter((x) => !x.task || x.task.status === 'running')
+    .sort((a, b) => Number(!a.line?.sub) - Number(!b.line?.sub) || startOf(b) - startOf(a))
   const groups = KINDS.map((kind) => ({ kind, rows: live.filter((x) => x.kind === kind) })).filter((g) => g.rows.length)
   return {
     groups,

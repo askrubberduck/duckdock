@@ -1,12 +1,12 @@
 import { same, slotOf } from '../../client/models.ts'
-import { SPAWN_MODES, spawnPatch, spawnWord, type SpawnKey } from '../../client/spawn.ts'
+import { readLabs } from '../../client/prefs.ts'
+import { SPAWN_MODES, SPAWN_NATIVE, spawnKeys, spawnPatch, spawnWord, type SpawnKey } from '../../client/spawn.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type ProjectId } from '../../protocol.ts'
 import type { SpawnSettings } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 
-const KEYS: SpawnKey[] = ['mode', 'agents', 'write', 'max', 'maxUsd']
 // The bounds of a chat's subchats (SpawnSettings) in /subchats and /trust, a key a row: enter changes it, and after
 // its last value gives the layers' under it back (agents: a pick adds a model, or takes one off).
 export function spawnItems(
@@ -36,6 +36,8 @@ export function spawnItems(
   const act: Record<SpawnKey, () => unknown> = {
     // each in turn, then as the layers under it
     mode: () => put('mode', SPAWN_MODES[own?.mode === undefined ? 0 : SPAWN_MODES.indexOf(own.mode) + 1] ?? null),
+    native: () =>
+      put('native', SPAWN_NATIVE[own?.native === undefined ? 0 : SPAWN_NATIVE.indexOf(own.native) + 1] ?? null),
     agents: () =>
       setPop((m) => ({
         k: 'menu',
@@ -72,7 +74,7 @@ export function spawnItems(
     max: typed('max'),
     maxUsd: typed('maxUsd'),
   }
-  return KEYS.map((k): Item => ({
+  return spawnKeys(readLabs().includes('subagents')).map((k): Item => ({
     left: `${label} ${t(`spawn.${k}`)}`,
     right: '',
     keep: true,

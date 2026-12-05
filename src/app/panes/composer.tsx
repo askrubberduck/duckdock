@@ -101,6 +101,7 @@ export type ComposerPaneActions = {
   settings: OpenSettings
   mcpLogin: ToolActs['mcpLogin']
   openSub?: (s: Session) => void // a running subchat, beside the chat
+  openNative?: (call: string) => void // a running built-in subagent, beside the chat
 }
 
 export const agentMissing = (
@@ -309,6 +310,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             events={events}
             subs={runningSubs(cur.host, cur.session.id)}
             openSub={a.openSub}
+            openNative={a.openNative}
           />
           <QueueStrip
             items={cur.session.queue ?? []}

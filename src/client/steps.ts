@@ -274,6 +274,12 @@ const isEnd = (s: Pick<Step, 'kind' | 'glyph'>) => s.kind === 'shell' && !!s.gly
 export const bgEnd = (call: CallLike) => !isAgentTool(call.name)
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
 export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'
+// A subagent start that duckdock's check denied (hostd's subagentWhy): its reason, from "duckdock: ", as the agent's
+// hook error carries it (claude's "PreToolUse:Agent hook error: duckdock: …", codex's "Tool call blocked by PreToolUse
+// hook: duckdock: …").
+const DENIED = /^(?:<tool_use_error>)?(?:[^\n]*\bhook\b[^\n]*?:\s*)?(duckdock: [\s\S]*?)(?:<\/tool_use_error>)?$/
+export const deniedBy = (r?: Pick<Result, 'output' | 'isError'>) =>
+  r?.isError ? DENIED.exec(r.output.trim())?.[1]?.trim() : undefined
 // "who · what", as an agent's row reads.
 export const withWho = (who: string | undefined, text: string) => (who ? `${who} · ${text}` : text)
 

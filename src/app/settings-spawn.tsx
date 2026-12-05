@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react'
 
 import { configName, configOf, slotOf } from '../client/models.ts'
-import { SPAWN_MODES, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
+import { SPAWN_MODES, SPAWN_NATIVE, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
 import type { SpawnSettings } from '../settings-schema.ts'
-import { loadout, ModelMenu } from './models.tsx'
+import { lab, loadout, ModelMenu } from './models.tsx'
 import { AutoField, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -34,12 +34,13 @@ export function SpawnSec({
 }) {
   const s = useSave()
   const put = <K extends SpawnKey>(k: K, v: SpawnSettings[K] | null) => s.go(() => write(spawnPatch(k, v)))
-  const eff = { ...under, ...own }
+  const eff = { ...under, ...own },
+    native = lab('subagents') // the built-in subagents' row, and the words that count them
   const row = (k: SpawnKey, control: ReactNode) => (
     <Row
       id={`spawn-${k}`}
       title={t(`spawn.${k}`)}
-      desc={t(`spawn.${k}Hint`)}
+      desc={t(native && k === 'max' ? 'spawn.maxHintNative' : `spawn.${k}Hint`)}
     >
       <fieldset
         className="spawn-ctl"
@@ -79,7 +80,7 @@ export function SpawnSec({
     <Sec
       id="spawn"
       title={t('spawn.title')}
-      note={t('spawn.note')}
+      note={t(native ? 'spawn.noteNative' : 'spawn.note')}
       head={
         <>
           <span className="grow" />
@@ -97,6 +98,17 @@ export function SpawnSec({
           onChange={(v) => void put('mode', v)}
         />,
       )}
+      {native
+        && row(
+          'native',
+          <Seg
+            name="spawn-native"
+            label={t('spawn.native')}
+            value={eff.native ?? 'as-is'}
+            options={SPAWN_NATIVE.map((v) => ({ value: v, label: t(`spawn.native.${v}`) }))}
+            onChange={(v) => void put('native', v)}
+          />,
+        )}
       {row(
         'agents',
         <span className="spawn-agents">
