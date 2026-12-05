@@ -12,7 +12,7 @@ import type {
   WorkspaceId,
 } from '../params-schema.ts'
 import type { FactorySettings, HostSettings, ProjectSettings } from '../settings-schema.ts'
-import type { AgentProvider, SlashCommand } from './adapter.ts'
+import type { AgentProvider, SlashCommand, SubagentAnswer } from './adapter.ts'
 import type { ArchiveFile, ArchiveStatus } from './archive.ts'
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
 import type { AgentKind, Tool } from './base.ts'
@@ -577,8 +577,9 @@ interface Methods {
   }
   // The agent's own subagent start (claude's Agent or Workflow, codex's spawn_agent), as its hook asks (`duckdock hook`,
   // AdapterStart.subagent), token as session.peers'. deny: the reason for the agent, the start refused; none: it runs.
-  // Its params: SubagentStart's (adapter.ts).
-  'session.subagent': { deny?: string }
+  // Its params: SubagentStart's (adapter.ts). With spawn.native duckdock, a start may run another model: model and
+  // effort go into its input, context tells the agent why.
+  'session.subagent': SubagentAnswer
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).

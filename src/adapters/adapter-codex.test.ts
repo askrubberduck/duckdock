@@ -629,7 +629,7 @@ test("codex subagent check: the thread starts with its spawn_agent hook, trusted
     await a.stop()
     return { evs, starts: (await jsonl(log)).filter((m) => m.method === 'thread/start').map((m) => m.params) }
   }
-  const on = await run({ subagent: { hook, check: async () => undefined } }, join(dir, 'on'))
+  const on = await run({ subagent: { hook, check: async () => ({}) } }, join(dir, 'on'))
   const hooks = {
     PreToolUse: [{ matcher: '^(collaboration)?spawn_agent$', hooks: [{ type: 'command', command: hook }] }],
   }

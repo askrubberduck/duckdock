@@ -2192,6 +2192,7 @@ export const en = {
   'spawn.nativeHint': 'Agent picks: duckdock sees each start, shows it as a subchat and checks the bounds below.',
   'spawn.native.as-is': 'As is',
   'spawn.native.agent': 'Agent picks',
+  'spawn.native.duckdock': 'duckdock picks',
   'spawn.agents': 'Whom it may start',
   'spawn.agentsHint': 'No list: every agent that is on. A model left at default allows any model of that agent.',
   'spawn.agentsAll': 'all agents that are on',

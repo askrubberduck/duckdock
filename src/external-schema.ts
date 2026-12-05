@@ -561,8 +561,23 @@ export type CodexThread = z.infer<typeof codexResult.read>['thread']
 export const codexTitleReply = z.strictObject({ title: s, branch: s })
 // A subagent tool's input as a PreToolUse hook gets it (claude's Agent, Task, Workflow; codex's spawn_agent): what the
 // bounds' check reads (AdapterStart.subagent).
-// agent_type: codex's role, which may set its own model.
-export const subagentInput = obj({ model: s.nullish(), subagent_type: s.nullish(), agent_type: s.nullish() })
+// agent_type: codex's role, which may set its own model. description, prompt (claude), task_name (codex): what the
+// start is for, as duckdock routes it (spawn.native duckdock). fork_turns ("none" or "all", the default), fork_context
+// (v1): codex's fork, which runs the chat's model and takes no override. Loose: a routed start's input goes back whole,
+// its model swapped.
+export const subagentInput = z.looseObject(
+  {
+    model: s.nullish(),
+    subagent_type: s.nullish(),
+    agent_type: s.nullish(),
+    description: s.nullish(),
+    prompt: s.nullish(),
+    task_name: s.nullish(),
+    fork_turns: s.nullish(),
+    fork_context: z.boolean().nullish(),
+  },
+  { error: 'an object' },
+)
 // A claude settings file's env (user, project, local, managed): where the human may set the default subagent model.
 export const claudeSettingsEnv = obj({ env: z.record(z.string(), z.unknown()).nullish() })
 // codex's PreToolUse hook's stdin (`duckdock hook`, mcp.ts hook).
