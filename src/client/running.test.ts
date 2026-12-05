@@ -3,6 +3,7 @@ import { expect, jest, test } from 'bun:test'
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
 import { pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
+import { deniedBy } from './steps.ts'
 import { callsInView, collapse, groupTurns } from './transcript.ts'
 
 const log = (es: AgentEvent[]) =>
@@ -163,4 +164,60 @@ test('a picked task polls its output while it runs, then till it settles', async
   await secs(1)
   expect(shown).toEqual([])
   jest.useRealTimers()
+})
+
+// Labs' subagents: the agent's own subagents (its Agent calls, a background one's task, a Workflow) go with the
+// subchats, after duckdock's own, and count as subchats that work; with the lab off they stay agents. A row's model
+// is the one its own events say, over its call's and the chat's.
+test('built-in subagents go with the subchats with the Labs subagents on, and stay agents with it off', () => {
+  const es = log([
+    { type: 'turn_start', turn: 1 },
+    {
+      type: 'tool_call',
+      id: 'a',
+      name: 'Agent',
+      input: { description: 'Check handlers', subagent_type: 'Explore', model: 'claude-haiku-5-5' },
+    },
+    { type: 'tool_call', id: 'g', name: 'Glob', input: { pattern: '*.ts' }, parent: 'a', model: 'claude-sonnet-5-5' },
+    { type: 'tool_call', id: 'w', name: 'Workflow', input: { name: 'release' } },
+  ])
+  const s = {
+    ...chat('working', [task('b', 'agent', 'Run e2e', 1, { agentType: 'general' })]),
+    model: 'claude-opus-5-5',
+  }
+  const sub = {
+    id: 'c',
+    agent: 'codex',
+    title: 'Port it',
+    readOnly: true,
+    child: { from: 0, costUsd: 0 },
+  } as unknown as Session
+  expect(runningOf(s, es, [], new Set(), [sub]).map((x) => [x.kind, x.text])).toEqual([
+    ['sub', 'codex · Port it'],
+    ['agent', 'Explore · Check handlers'],
+    ['agent', 'general · Run e2e'],
+  ])
+  const on = runningOf(s, es, [], new Set(), [sub], { host: 'local' })
+  expect(on.map((x) => [x.kind, x.text, x.step])).toEqual([
+    ['sub', 'codex · Port it', 'read-only · $0.00'],
+    ['sub', 'Workflow · release', 'built-in · 0 tool uses'],
+    ['sub', 'sonnet 5.5 · Explore · Check handlers', 'built-in · 1 tool use'],
+    ['sub', 'opus 5.5 · general · Run e2e', 'built-in'],
+  ])
+  expect(summary(on).text).toBe('waits for subchats · 4 work')
+  const { groups } = tasksOf(s, on)
+  expect(groups.map((g) => [g.kind, g.rows.map((x) => x.id)])).toEqual([['sub', ['sub c', 'call w', 'call a', 'b']]])
+})
+
+// hostd's check denies a start with a reason from "duckdock: "; each agent wraps it in its own hook error.
+test('a subagent start that duckdock denied is told by its reason, in either agent', () => {
+  const why = "duckdock: opus is outside the human's bounds for subagents. Allowed: haiku."
+  for (const output of [
+    `PreToolUse:Agent hook error: ${why}`,
+    `<tool_use_error>PreToolUse:Agent hook error: ${why}</tool_use_error>`,
+    `Tool call blocked by PreToolUse hook: ${why}`,
+  ])
+    expect(deniedBy({ output, isError: true })).toBe(why)
+  expect(deniedBy({ output: `PreToolUse:Agent hook error: ${why}`, isError: false })).toBeUndefined()
+  expect(deniedBy({ output: 'Error: the file has duckdock: in it', isError: true })).toBeUndefined()
 })

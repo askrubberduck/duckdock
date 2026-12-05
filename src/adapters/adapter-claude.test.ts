@@ -604,18 +604,30 @@ test("claude task_progress: a subagent's latest step, once per change, unless it
   ])
 })
 
-test("claude subagent output carries its Agent call; a background agent's end is its second result", () => {
+test("claude subagent output carries its Agent call and its model once; a background agent's end is its second result", () => {
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
   const msgs = [
+    // an empty thinking block emits nothing: the model waits for the first event
+    {
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_a',
+      message: { model: 'claude-haiku-5-5', content: [{ type: 'thinking', thinking: '' }] },
+    },
     {
       type: 'assistant',
       parent_tool_use_id: 'toolu_a',
       message: {
+        model: 'claude-haiku-5-5',
         content: [
           { type: 'text', text: 'looking' },
           { type: 'tool_use', id: 'toolu_b', name: 'Grep', input: {} },
         ],
       },
+    },
+    {
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_a',
+      message: { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'still' }] },
     },
     {
       type: 'user',
@@ -655,8 +667,9 @@ test("claude subagent output carries its Agent call; a background agent's end is
     },
   ]
   expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type !== 'task')).toEqual([
-    { type: 'assistant_text', text: 'looking', parent: 'toolu_a' },
+    { type: 'assistant_text', text: 'looking', parent: 'toolu_a', model: 'claude-haiku-5-5' },
     { type: 'tool_call', id: 'toolu_b', name: 'Grep', input: {}, kind: 'search', parent: 'toolu_a' },
+    { type: 'assistant_text', text: 'still', parent: 'toolu_a' },
     { type: 'tool_result', id: 'toolu_b', output: 'hit', isError: false, parent: 'toolu_a' },
     { type: 'tool_result', id: 'toolu_c', output: 'Agent "scan" failed', isError: true },
     { type: 'tool_result', id: 'toolu_d', output: 'moved, then done', isError: false },

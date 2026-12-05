@@ -102,7 +102,7 @@ import {
 import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { subButton, subChat, subPane } from './panes/sub.tsx'
+import { NativePane, subButton, subChat, subPane } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
 import { lastPref, prefs } from './prefs.ts'
@@ -712,6 +712,7 @@ function App({ client }: { client: WsClient }) {
       settings,
       mcpLogin,
       openSub: (x) => cur && sub.open(cur.key, key(cur.host.name, x.id)),
+      openNative: (call) => cur && sub.openNative(cur.key, call),
     },
   )
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
@@ -1275,6 +1276,17 @@ function App({ client }: { client: WsClient }) {
             { sub: sub.row, parent: cur.session, body: subBody, behind },
             { close: sub.close, focus: sub.setFocus, call, setOverlay },
           )}
+        {view === 'chat' && !composing && sub.native && cur && (
+          <NativePane
+            host={cur.host.name}
+            parent={cur.session}
+            call={sub.native}
+            behind={behind}
+            close={sub.close}
+            focus={sub.setFocus}
+            stop={(task) => call(cur.host.name, 'session.stopTask', { session: cur.session.id, task })}
+          />
+        )}
 
         {sidePane(sidePaneModel, sidePaneActs)}
 

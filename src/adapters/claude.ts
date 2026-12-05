@@ -182,6 +182,7 @@ export function mapClaudeMessage(
     files?: Map<string, string>
     docs?: Map<string, { name: string; input: unknown }> // a Claude Doc tool's call (CLAUDE_DOC_TOOL), till its result
     nested?: Set<string>
+    subModels?: Map<string, string> // a subagent's model as last sent, by its call
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
     msg?: string // the main thread's model message being streamed (includePartialMessages): its blocks' ids
@@ -268,9 +269,18 @@ export function mapClaudeMessage(
       && !(Math.abs(cost.used - (cost.sent ?? -Infinity)) < cost.window / 100)
     )
       out.push({ type: 'context', used: (cost.sent = cost.used), window: cost.window })
+    // a subagent's model, on its first event and when it changes (not "<synthetic>")
+    const mm = m.message.model,
+      sub = parent && mm && !mm.startsWith('<') && cost.subModels?.get(parent) !== mm ? mm : undefined
+    let tag = sub ? { model: sub } : undefined
+    const once = () => {
+      const x = tag
+      tag = undefined
+      return x
+    }
     for (const b of m.message.content) {
-      if (b.type === 'text') out.push({ type: 'assistant_text', text: b.text, ...p })
-      else if (b.type === 'thinking' && b.thinking) out.push({ type: 'thinking', text: b.thinking, ...p })
+      if (b.type === 'text') out.push({ type: 'assistant_text', text: b.text, ...p, ...once() })
+      else if (b.type === 'thinking' && b.thinking) out.push({ type: 'thinking', text: b.thinking, ...p, ...once() })
       else if (b.type === 'tool_use') {
         const locations = locationsOf(b.input)
         out.push({
@@ -281,6 +291,7 @@ export function mapClaudeMessage(
           kind: kindOf(b.name),
           ...(locations && { locations }),
           ...p,
+          ...once(),
         })
         if (locations) (cost.files ??= new Map()).set(b.id, locations[0]!.path)
         if (b.name === 'TodoWrite' && !m.parent_tool_use_id)
@@ -289,6 +300,7 @@ export function mapClaudeMessage(
         if (CLAUDE_DOC_TOOL.test(b.name)) (cost.docs ??= new Map()).set(b.id, { name: b.name, input: b.input })
       }
     }
+    if (parent && sub && !tag) (cost.subModels ??= new Map()).set(parent, sub) // sent: an event carried it
   } else if (m.type === 'user' && Array.isArray(m.message.content)) {
     // tool_use_result names no call, only its file: the result whose call named that file has it (the one result, else).
     const results = m.message.content.filter((b) => b.type === 'tool_result')
@@ -317,7 +329,10 @@ export function mapClaudeMessage(
         if (!b.is_error) out.push(...todosOf(cost.todos.get(b.tool_use_id)))
         cost.todos.delete(b.tool_use_id)
       }
-      ;(cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id), cost.calls?.delete(b.tool_use_id)) // a call's end (a background one's placeholder: they come back)
+      ;(cost.nested?.delete(b.tool_use_id),
+        cost.progress?.delete(b.tool_use_id),
+        cost.calls?.delete(b.tool_use_id),
+        cost.subModels?.delete(b.tool_use_id)) // a call's end (a background one's placeholder: they come back)
     }
     // A background Bash's placeholder result names its output file ("…written to: <path>. You will be notified…": a path
     // with whitespace is missed); a background Agent's tool_use_result does.

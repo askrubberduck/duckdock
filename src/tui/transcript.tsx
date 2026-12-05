@@ -14,6 +14,7 @@ import {
   agentUses,
   saidBySub,
   agentWho,
+  deniedBy,
   denied,
   exitCode,
   failReason,
@@ -524,9 +525,12 @@ export const Entry = memo(
       const now = agentNow(i.step, calls.at(-1)),
         uses = agentUses(calls.length, i.step),
         whom = agent ? agentWho(e.input) : undefined
+      const no = agent ? deniedBy(r) : undefined // duckdock's check denied its start
       const activity =
         agent
-        && `${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`
+        && (no
+          ? t('sub.denied')
+          : `${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`)
       if (compact && agent) {
         const label = [whom, arg].filter(Boolean).join(' · ')
         return (
@@ -707,12 +711,13 @@ export const Entry = memo(
               </box>
             ) : (
               <text
-                fg={C.dim}
+                fg={no ? C.err : C.dim}
                 wrapMode="none"
               >
                 {cut(`  ⎿  ${activity}`, width)}
               </text>
             ))}
+          {no && <text fg={C.err}>{`     ${no}`}</text>}
           {agent && open && !r && sub && (
             <box
               flexDirection="column"

@@ -845,7 +845,13 @@ test('codex: a sub-agent spawned as subAgentActivity is an Agent call with its s
   await a.stop()
   expect(log.filter((e) => e.type !== 'task')).toEqual([
     { type: 'turn_started' },
-    { type: 'tool_call', id: 'call_s', name: 'Agent', input: { description: 'pwd' }, kind: 'agent' },
+    {
+      type: 'tool_call',
+      id: 'call_s',
+      name: 'Agent',
+      input: { description: 'pwd', model: 'gpt-6.1-sol' },
+      kind: 'agent',
+    },
     { type: 'tool_call', id: 'call_w', name: 'wait', input: { agents: [] }, kind: 'agent' },
     {
       type: 'tool_call',

@@ -207,7 +207,8 @@ export function popKeys(m: PopKeysModel) {
       } else if (id === 'return' && taskRows[taskIdx] === 'fold') setPop({ ...pop, ended: !pop.ended })
       else if (id === 'return' && runScript) (setPop(null), setWantScript(runScript), focusOn('scripts'))
       else if (id === 'return' && cur && sel?.line?.sub) (setPop(null), pickChat(key(cur.host.name, sel.line.sub.id)))
-      else if (id === 'return' && sel?.task) setPop({ ...pop, open: pop.open === sel.id ? undefined : sel.id })
+      else if (id === 'return' && (sel?.task || sel?.line?.native))
+        setPop({ ...pop, open: pop.open === sel.id ? undefined : sel.id })
       else if (id === 'c' && sel && sel.id === pop.open && task && taskOut?.for === taskKey)
         copyOut(taskOut.text.replace(ANSI, ''))
       else if (id === 'x' && cur && sel?.task?.status === 'running') {

@@ -12,6 +12,7 @@ import {
   saidBySub,
   agentWho,
   denied,
+  deniedBy,
   exitCode,
   failReason,
   liveLines,
@@ -244,7 +245,8 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id)),
-    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)
+    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
+    no = deniedBy(r) // duckdock's check denied its start
   const className = `tool${r?.isError ? ' bad' : ''}`
   const head = (
     <>
@@ -254,16 +256,27 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
         {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
         <TicketText s={summary(x.call?.input)} />
       </span>
-      <span className="hint trunc">
-        {tn('count.toolUses', uses)}
-        {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
-        {runs && now && ` · ${now}`}
-        {!compact && out && (
-          <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
-        )}
-      </span>
+      {no ? (
+        <span className="hint trunc err">{t('sub.denied')}</span>
+      ) : (
+        <span className="hint trunc">
+          {tn('count.toolUses', uses)}
+          {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
+          {runs && now && ` · ${now}`}
+          {!compact && out && (
+            <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
+          )}
+        </span>
+      )}
     </>
   )
+  if (no)
+    return (
+      <div data-tool={x.id}>
+        <div className={className}>{head}</div>
+        <div className="err small deny-why">{no}</div>
+      </div>
+    )
   return (
     <Row
       at={openKey(x)}
