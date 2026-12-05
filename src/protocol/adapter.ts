@@ -117,14 +117,25 @@ export interface AdapterStart {
   // present only then. check: an in-process hook asks it (claude's PreToolUse for Agent, Task and Workflow); a string
   // refuses the start, the reason for the agent. hook: the shell command an agent's own hook runs (codex's PreToolUse
   // for spawn_agent): `duckdock hook <file>`, which asks hostd the same (session.subagent). Others ignore it.
-  subagent?: { check: (s: SubagentStart) => Promise<string | undefined>; hook: string }
+  subagent?: { check: (s: SubagentStart) => Promise<SubagentAnswer>; hook: string }
 }
 // A subagent start as a hook sees it (session.subagent's params). tool: the agent's tool. check: what its model is:
 // model, the one it names (an alias as its tool names it); chat, the chat's own (a fork, an agent type that inherits);
 // unknown, an agent type the agent does not list; none, nothing to check (a Workflow, whose agents pick their own).
 // type: claude's subagent_type, for the reason; call: its tool call's id, which hostd holds as running once allowed.
 // aliases: the agent's model aliases and the id each names now (claude's opus: claude-opus-5-5); none: ids alone.
+// open: the start names no model of its own (no fork, Workflow, model or type's model), so duckdock may pick one
+// (spawn.native duckdock). about: what it is for (claude's description and its prompt's head, codex's task_name).
+// takes: the model names its input takes (claude's aliases); none: any id. efforts: the efforts it takes; none: any.
 export type SubagentStart = Omit<ParamsOf['session.subagent'], 'token'>
+// hostd's answer to a start (session.subagent). deny: the reason, the start refused. model, effort: what the start
+// runs instead, as its input names them; context: what the agent is told of it.
+export interface SubagentAnswer {
+  deny?: string
+  model?: string
+  effort?: string
+  context?: string
+}
 // A sent image as an adapter gets it: path is hostd's stored copy (codex reads it from there).
 export interface AdapterImage {
   mime: ImageMime

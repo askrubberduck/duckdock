@@ -4,10 +4,29 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Adapter, AdapterFactory, AdapterStart, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { spawnBounds, TYPESAFE_CREDIT_USD } from '../protocol.ts'
+import type {
+  Adapter,
+  AdapterFactory,
+  AdapterStart,
+  Result,
+  Session,
+  SessionEvent,
+  SubagentStart,
+  Workspace,
+} from '../protocol.ts'
+import type { SpawnSettings } from '../settings-schema.ts'
+import { cleanup, client, fakeFetch, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
+// The host's gate model for spawn.native duckdock: a fake TypeSafe, which picks a task by the start's text.
+const routes = fakeFetch(/^http:\/\/route\.test\//, ({ body }) => {
+  const choice = /say_hi/.test(body.state) ? 'quick' : /review the diff/.test(body.state) ? 'review' : null
+  return Response.json(
+    { model: 'jev-1', answers: choice ? { task: { type: 'choice', choice, probabilities: { [choice]: 0.9 } } } : {} },
+    { headers: { 'X-System-One-Credits': '5' } },
+  )
+})
 
 type Agent = { o: AdapterStart; sends: string[]; a: Adapter }
 // Agents that only take texts: a test ends their turns. Reopened on the same home by again(), as after a hostd restart.
@@ -157,13 +176,14 @@ test("Labs subagents: the agent's own subagent starts keep to the bounds, throug
   await r.c.call('settings.labs', { board: false, artifacts: false, tasks: false }) // a client before it: the lab stays
   const me = await r.chat()
   const sub = me.ag.o.subagent!
+  const why = (s: NonNullable<AdapterStart['subagent']>, x: SubagentStart) => s.check(x).then((r) => r.deny)
   expect(sub.hook).toMatch(/ hook .*\.json'?$/)
-  expect(await sub.check({ tool: 'Agent', check: 'model', model: 'opus' })).toBe(
+  expect(await why(sub, { tool: 'Agent', check: 'model', model: 'opus' })).toBe(
     "duckdock: opus is outside the human's bounds for subagents. Allowed: claude-sonnet-5-5, haiku.",
   )
   // an alias is the id it names now, as the agent says (claude's model menu): never an older id of its family
   const aliases = { sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5' },
-    model = async (m: string, a?: object) => !(await sub.check({ tool: 'Agent', check: 'model', model: m, ...a }))
+    model = async (m: string, a?: object) => !(await why(sub, { tool: 'Agent', check: 'model', model: m, ...a }))
   expect(
     await Promise.all([
       model('sonnet', { aliases }),
@@ -173,19 +193,19 @@ test("Labs subagents: the agent's own subagent starts keep to the bounds, throug
       model('claude-sonnet-5', { aliases }),
     ]),
   ).toEqual([true, true, false, false, false])
-  expect(await sub.check({ tool: 'Agent', check: 'none' })).toBe(
+  expect(await why(sub, { tool: 'Agent', check: 'none' })).toBe(
     'duckdock: only a Workflow starts without a model check.',
   )
   // the chat's own model (a fork): here the agent's default, which the bounds leave out
-  expect(await sub.check({ tool: 'Agent', check: 'chat' })).toStartWith(
+  expect(await why(sub, { tool: 'Agent', check: 'chat' })).toStartWith(
     "duckdock: the default model is outside the human's bounds",
   )
-  expect(await sub.check({ tool: 'Agent', check: 'unknown', type: 'mine' })).toStartWith(
+  expect(await why(sub, { tool: 'Agent', check: 'unknown', type: 'mine' })).toStartWith(
     "duckdock: subagent type mine, whose model duckdock cannot tell, is outside the human's bounds",
   )
   // no alias but claude's: a model id matches exactly
   const cx = await r.chat('ask', false, 'codex')
-  expect(await cx.ag.o.subagent!.check({ tool: 'spawn_agent', check: 'model', model: 'gpt-5.5-mini' })).toBe(
+  expect(await why(cx.ag.o.subagent!, { tool: 'spawn_agent', check: 'model', model: 'gpt-5.5-mini' })).toBe(
     "duckdock: gpt-5.5-mini is outside the human's bounds for subagents. Allowed: gpt-5.5.",
   )
   // a role, which may set its own model, through codex's hook: refused while the bounds name models
@@ -254,6 +274,145 @@ test("Labs subagents: the agent's own subagent starts keep to the bounds, throug
   expect(existsSync(file)).toBe(true)
   await r.c.call('session.remove', { session: me.id })
   expect(existsSync(file)).toBe(false)
+}, 30_000)
+
+test("Labs subagents, duckdock picks: an open start runs its task's model, by its type or the gate model; another agent's task is denied", async () => {
+  const r = await rig()
+  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: true, subagents: true })
+  await r.c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'k' })
+  await r.c.call('settings.setHost', {
+    patch: {
+      typesafe: { url: 'http://route.test/v1' },
+      factory: { decide: { model: { agent: 'typesafe' } } },
+      tasks: {
+        search: { models: [{ agent: 'claude', model: 'claude-haiku-5', effort: 'low' }] },
+        plan: { models: [{ agent: 'claude', effort: 'minimal' }] },
+        review: { models: [{ agent: 'claude' }, { agent: 'codex' }] },
+        quick: { when: 'A short errand.', models: [{ agent: 'codex', model: 'gpt-5.5', effort: 'low' }] },
+      },
+    },
+  })
+  const bounds = {
+    native: 'duckdock',
+    agents: [
+      { agent: 'claude', model: 'claude-haiku-5' },
+      { agent: 'claude', model: 'claude-sonnet-5-5' },
+      { agent: 'codex' },
+    ],
+    max: 4,
+  }
+  await r.bounds(bounds)
+  const me = await r.chat()
+  const at = {
+    tool: 'Agent',
+    takes: ['sonnet', 'opus', 'haiku', 'fable'],
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    aliases: { haiku: 'claude-haiku-5', sonnet: 'claude-sonnet-5-5' },
+  }
+  // each open start but a0 runs the human's default subagent model, sonnet, which the bounds allow (the chat's own is
+  // outside them)
+  const ask = (x: object, token = me.token) =>
+    r.c.call<Result<'session.subagent'>>('session.subagent', { token, ...at, ...x })
+  const routed = async (id = me.id) =>
+    (await r.evs(id)).flatMap((e) =>
+      e.type === 'subagent_route' ? [(({ type: _, session: _s, seq: _q, ts: _t, ...x }) => x)(e)] : [],
+    )
+  // the start as the agent chose must fit first: a swap never gets it through
+  expect((await ask({ call: 'a0', check: 'model', model: 'opus', open: true, type: 'Explore' })).deny).toStartWith(
+    "duckdock: opus is outside the human's bounds",
+  )
+  // the rule: Explore is a search, no model call; claude's input takes the alias of the row's model
+  expect(
+    await ask({ call: 'a1', check: 'model', model: 'sonnet', open: true, type: 'Explore', about: 'find the parser' }),
+  ).toEqual({
+    model: 'haiku',
+    effort: 'low',
+    context: "duckdock: this subagent runs haiku low, the human's pick for search tasks.",
+  })
+  expect(routes).toEqual([])
+  // a model the agent named stays its choice: only the bounds' check
+  expect(await ask({ call: 'a2', check: 'model', model: 'claude-sonnet-5-5', type: 'Explore' })).toEqual({})
+  // the classifier: a review runs in codex here, so the native start is denied with a subchat offered; a retry of the
+  // same start pays no second call
+  const review = {
+    deny: 'duckdock: this is a review task, and the human runs it in codex. Start a subchat: session_start with task "review".',
+  }
+  expect(await ask({ call: 'a3', check: 'model', model: 'sonnet', open: true, about: 'review the diff' })).toEqual(
+    review,
+  )
+  expect(await ask({ call: 'a3b', check: 'model', model: 'sonnet', open: true, about: 'review the diff' })).toEqual(
+    review,
+  )
+  expect(routes.map((x) => [x.auth, Object.keys(x.body.questions.task.criteria)])).toEqual([
+    ['Bearer k', ['search', 'plan', 'code', 'routine', 'review', 'opinion', 'quick', 'unclear']],
+  ])
+  // an effort the input does not take is left out (the bounds fill in the row's model)
+  expect(await ask({ call: 'a4', check: 'model', model: 'sonnet', open: true, type: 'Plan' })).toEqual({
+    model: 'haiku',
+    context: "duckdock: this subagent runs haiku, the human's pick for plan tasks.",
+  })
+  // unclear: as the agent chose (the human's default subagent model here), held as running
+  expect(await ask({ call: 'a5', check: 'model', model: 'haiku', open: true, about: 'something' })).toEqual({})
+  expect(routes).toHaveLength(2)
+  // four run (a1, a2, a4, a5): denied before any route, no classifier call
+  for (const x of [{ type: 'Explore' }, { about: 'review the diff again' }])
+    expect((await ask({ call: 'a6', check: 'model', model: 'sonnet', open: true, ...x })).deny).toStartWith(
+      'duckdock: this chat runs 4 subagents',
+    )
+  expect(routes).toHaveLength(2)
+  const usd = 5 * TYPESAFE_CREDIT_USD,
+    a3 = {
+      task: 'review',
+      by: 'typesafe',
+      from: 'sonnet',
+      reason: 'the typesafe classifier',
+      agent: 'codex',
+    } as const
+  expect(await routed()).toEqual([
+    { call: 'a1', task: 'search', by: 'rule', from: 'sonnet', reason: 'subagent type Explore', to: 'haiku' },
+    { call: 'a3', ...a3, usd },
+    { call: 'a3b', ...a3 }, // the kept answer: paid once
+    { call: 'a4', task: 'plan', by: 'rule', from: 'sonnet', reason: 'subagent type Plan', to: 'haiku' },
+  ])
+  // codex: a fork (the recorded input: fork_turns omitted) runs the chat's model, untouched; a fresh start's pick goes
+  // back as the input's model and reasoning_effort
+  await r.bounds({ ...bounds, max: 20 })
+  const cx = await r.chat('ask', false, 'codex')
+  const input = await Bun.file(join(import.meta.dir, '../adapters/fixtures/codex-hook-input.json')).json() // recorded
+  const hook = (x: object) =>
+    new Response(
+      Bun.spawn(['sh', '-c', cx.ag.o.subagent!.hook], { stdin: new Blob([JSON.stringify(x)]), stdout: 'pipe' }).stdout,
+    ).text()
+  expect(await hook(input)).toBe('')
+  const fresh = { ...input, tool_use_id: 'call_2', tool_input: { ...input.tool_input, fork_turns: 'none' } }
+  expect(JSON.parse(await hook(fresh))).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      updatedInput: { ...fresh.tool_input, model: 'gpt-5.5', reasoning_effort: 'low' },
+    },
+  })
+  expect(await routed(cx.id)).toEqual([
+    { call: 'call_2', task: 'quick', by: 'typesafe', reason: 'the typesafe classifier', usd, to: 'gpt-5.5' },
+  ])
+  // a subchat starts no subchat: another agent's task is no deny there, only the bounds' check
+  const n = r.agents.length
+  const k = await r.go(me.token)
+  const kid = await r.taken(n)
+  const kidToken = kid.o.mcp!.env.DUCKDOCK_MCP_TOKEN!
+  expect(
+    await ask({ tool: 'spawn_agent', call: 'k1', check: 'chat', open: true, about: 'review the diff' }, kidToken),
+  ).toEqual({})
+  expect([routes.length, await routed(k.id)]).toEqual([4, []]) // it was asked: a review, of claude here
+  // a repo's file turns the check on or routing off, never routing on: a classifier call is the human's dollars
+  const fold = (own: SpawnSettings['native'], file: SpawnSettings['native']) =>
+    spawnBounds([{ native: own }], { native: file }).native
+  expect([
+    fold('agent', 'duckdock'),
+    fold('as-is', 'duckdock'),
+    fold('duckdock', 'agent'),
+    fold('duckdock', 'as-is'),
+  ]).toEqual(['agent', 'agent', 'agent', 'duckdock'])
 }, 30_000)
 
 test('parallel starts never pass max; a stopped subchat frees its place', async () => {

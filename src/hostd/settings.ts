@@ -349,6 +349,10 @@ const hostFactory = (host: HostSettings) => {
   const { wip: _, ...hf } = host.factory ?? {}
   return hf
 }
+// The app's and the host's factory merged, the host's over the app's (false stays: it turns a lower model off): the
+// line's base (effective), and the host's gate model outside the line (sessions-peers.ts taskOf).
+export const hostLayersFactory = (app: DockSettings = {}, host: HostSettings) =>
+  merge<FactorySettings>(app.factory ?? {}, hostFactory(host))
 // The repo layer of a project with this origin (Project.origin): the app's for its repository (repoKey).
 export const repoLayer = (app: DockSettings, origin: string | null): ProjectSettings | undefined => {
   const k = repoKey(origin)
@@ -387,7 +391,7 @@ export const effective = (
   repo?: ProjectSettings,
 ): EffectiveSettings & { pushUpstream: boolean } => {
   const { factory: _, spawn: _s, ...h } = host
-  const { factory: appFactory, mcp: _m, repos: _r, spawn: _a, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
+  const { factory: _f, mcp: _m, repos: _r, spawn: _a, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
   const {
     factory: own,
     spawn: _o,
@@ -396,7 +400,7 @@ export const effective = (
     (x, l) => merge(x, l ?? {}),
     merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
-  const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
+  const f = merge(hostLayersFactory(app, host), own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
   // but a host's every host's (permissionsOf)
   const { common, own: hostOwn } = permissionsOf(app, host)

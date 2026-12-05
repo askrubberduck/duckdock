@@ -203,21 +203,24 @@ export type GateConfig = z.infer<typeof gateConfig>
 // archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
 // native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent), with the Labs' subagents on;
 // as-is (the default), they run unchecked; agent, they run in the agent and the bounds above hold for them too
-// (sessions-peers.ts subagentWhy).
+// (sessions-peers.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
+// task matrix (sessions-peers.ts subagentAsk).
 const spawn = table({
   mode: oneOf(['off', 'ask', 'on']),
   agents: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
   write: bool,
   max: intRange(1, 50),
   maxUsd: limitUsd,
-  native: oneOf(['as-is', 'agent']),
+  native: oneOf(['as-is', 'agent', 'duckdock']),
 })
 export type SpawnSettings = z.infer<typeof spawn>
 // A task of the matrix (Labs): session.start's task picks its subchat by it (protocol.ts taskPick). when: when an agent
 // takes it. models: in order (unset or empty: every agent that is on). other: only of another family than the
-// chat's. write: its subchat writes, if the bounds let it. Each key over the lower layers', TASK_PRESETS the lowest.
+// chat's. write: its subchat writes, if the bounds let it. types: the agent's own subagent types that are this task
+// (claude's Explore), without a model call (spawn.native duckdock). Each key over the lower layers', TASK_PRESETS the lowest.
 const taskRow = table({
   when: str,
+  types: z.array(str, { error: 'a list of subagent types' }),
   models: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
   other: bool,
   write: bool,

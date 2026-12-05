@@ -18,6 +18,7 @@ import type {
   SessionEvent,
   SessionId,
   StopReason,
+  SubagentAnswer,
   SubagentStart,
   TicketBefore,
   UserOrigin,
@@ -189,7 +190,7 @@ export type Ctx = Deps & {
   chatCaller(token: unknown): SessionId // a chat tool's: a line's chat refused
   // sessions-agent.ts: whether hostd checks the agent's own subagent starts (AdapterStart.subagent), and the check.
   subagentsChecked(s: Session): boolean
-  subagentWhy(id: SessionId, x: SubagentStart): string | undefined
+  subagentAsk(id: SessionId, x: SubagentStart): Promise<SubagentAnswer>
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post

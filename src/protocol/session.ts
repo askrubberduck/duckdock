@@ -522,6 +522,22 @@ export type AgentEvent =
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
   // again; clients show only the latest of a chat, where it stands.
   | { type: 'review'; review: Review }
+  // spawn.native duckdock (session.subagent): how duckdock routed the agent's own subagent start, tool call `call`, as
+  // task `task` of the matrix. by: a rule (the subagent type), or the classifier's backend. from: the model the agent
+  // chose (none: the chat's); to: the one it runs now; agent: another agent's, so the start was denied, a subchat
+  // offered. deny: the bounds refused the routed start, why. usd: the classifier's dollars.
+  | {
+      type: 'subagent_route'
+      call: string
+      task: string
+      by: 'rule' | 'typesafe' | 'claude'
+      from?: string
+      to?: string
+      agent?: AgentKind
+      reason: string
+      deny?: string
+      usd?: number
+    }
 
 // A review of one chat's work by a read-only chat of another agent family (its reviewer), answered with the
 // reviewer's factory_verdict on the workspace's HEAD at the round's start (sha). pass: APPROVE when every criterion

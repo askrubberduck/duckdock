@@ -145,6 +145,7 @@ function line(e: AgentEvent, agent?: string): string | null {
     case 'message_sent':
     case 'message_resolved':
     case 'todos': // a progress view; claude's and opencode's call stands for it
+    case 'subagent_route': // its Agent call stands for it
       return null
   }
 }

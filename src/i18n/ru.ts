@@ -2201,6 +2201,7 @@ export const ru: Record<keyof typeof en, string> = {
   'spawn.nativeHint': 'Выбирает агент: duckdock видит каждый запуск, показывает его подчатом и проверяет границы ниже.',
   'spawn.native.as-is': 'Как есть',
   'spawn.native.agent': 'Выбирает агент',
+  'spawn.native.duckdock': 'Выбирает duckdock',
   'spawn.agents': 'Кого можно запускать',
   'spawn.agentsHint': 'Без списка: все включённые агенты. Модель по умолчанию разрешает любую модель этого агента.',
   'spawn.agentsAll': 'все включённые агенты',

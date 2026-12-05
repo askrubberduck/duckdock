@@ -183,10 +183,14 @@ export interface SpawnBounds {
   write: boolean
   max: number
   maxUsd?: number
-  native: 'as-is' | 'agent' // the agent's own subagents: checked against these bounds too ('agent'; Labs' subagents)
+  // the agent's own subagents: checked against these bounds too ('agent'; Labs' subagents), and routed by the task
+  // matrix ('duckdock')
+  native: 'as-is' | 'agent' | 'duckdock'
 }
 const SPAWN_MODES = ['off', 'ask', 'on'] as const
-// own: the human's layers, the lowest first. file: the repo's own, a trust boundary: it only narrows them.
+// own: the human's layers, the lowest first. file: the repo's own, a trust boundary: it only narrows them. Its native
+// turns the check on (agent), or routing off (agent over the human's duckdock), never routing on: a classifier call
+// is the human's dollars.
 export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSettings): SpawnBounds {
   const o: SpawnSettings = Object.assign({}, ...own)
   const usd = [o.maxUsd, file?.maxUsd].filter((x) => x !== undefined)
@@ -196,7 +200,12 @@ export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSett
     write: !!o.write && file?.write !== false,
     max: Math.min(o.max ?? MAX_STARTS, file?.max ?? Infinity),
     ...(usd.length && { maxUsd: Math.min(...usd) }),
-    native: o.native === 'agent' || file?.native === 'agent' ? 'agent' : 'as-is',
+    native:
+      o.native === 'duckdock' && file?.native !== 'agent'
+        ? 'duckdock'
+        : o.native === 'agent' || o.native === 'duckdock' || file?.native === 'agent' || file?.native === 'duckdock'
+          ? 'agent'
+          : 'as-is',
   }
 }
 const allows = (e: AgentConfig, c: AgentConfig) =>
@@ -221,8 +230,8 @@ export const spawnText = (b: SpawnBounds, on: readonly AgentKind[]) =>
     .join(', ')
 // The matrix's own rows, no model in them: the layers' tasks (EffectiveSettings.tasks) go over them, key by key.
 export const TASK_PRESETS: Record<string, TaskRow> = {
-  search: { when: 'Find code, files or facts. The answer is a list or a short summary.' },
-  plan: { when: 'Design a change or weigh options before any code is written.' },
+  search: { when: 'Find code, files or facts. The answer is a list or a short summary.', types: ['Explore'] },
+  plan: { when: 'Design a change or weigh options before any code is written.', types: ['Plan'] },
   code: { when: 'Write or change code for a clear task.', write: true },
   routine: { when: 'Small mechanical work: renames, formatting, boilerplate, simple docs.', write: true },
   review: { when: 'Judge finished work against its task, with fresh eyes.', other: true },

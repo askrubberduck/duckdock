@@ -139,11 +139,18 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s))
       const servers = server && mcp?.servers?.(s.id, server)
       // only with duckdock's MCP server: the hook calls hostd with that server's token
-      const hook = server && mods().subagentsChecked(s) && subagentHook(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
+      const hook =
+        server
+        && mods().subagentsChecked(s)
+        && subagentHook(
+          s.id,
+          server.env.DUCKDOCK_MCP_TOKEN!,
+          settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? 20_000 : 5000,
+        )
       return factory(s.agent)({
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...(hook && { subagent: { check: async (x) => mods().subagentWhy(s.id, x), hook } }),
+        ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
@@ -216,10 +223,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     })()
     for (const f of files) if (!ids.has(f.replace(/\.json$/, ''))) rmSync(join(hooks, f), { force: true })
   }
-  function subagentHook(id: SessionId, token: string) {
+  // ms: how long the hook waits for hostd: a routed start (spawn.native duckdock) may ask a classifier first.
+  function subagentHook(id: SessionId, token: string, ms: number) {
     const file = hookFile(id)
     mkdirSync(hooks, { recursive: true, mode: 0o700 })
-    writeFileSync(file, JSON.stringify({ token, home: cx.home }), { mode: 0o600 })
+    writeFileSync(file, JSON.stringify({ token, home: cx.home, ms }), { mode: 0o600 })
     return [...self(), 'hook', file].map(quoted).join(' ')
   }
 

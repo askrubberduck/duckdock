@@ -367,7 +367,21 @@ test("claude subagent check: the hook asks with the model a start runs and denie
     emit: () => {},
     beforeTool: async () => {},
     env: { CLAUDE_CODE_SUBAGENT_MODEL: '' }, // none: hostd's own may set it
-    subagent: { hook: '', check: async (s) => (asked.push(s), s.model === 'opus' ? 'duckdock: no opus' : undefined) },
+    // hostd's answers: a deny, a route (spawn.native duckdock), else as it is
+    subagent: {
+      hook: '',
+      check: async (s) => {
+        if (s.about === 'throw') throw new Error('hostd gone')
+        return (
+          asked.push(s),
+          s.model === 'opus'
+            ? { deny: 'duckdock: no opus' }
+            : s.about?.startsWith('route')
+              ? { model: 'haiku', effort: 'low', context: 'duckdock: why' }
+              : {}
+        )
+      },
+    },
   }
   // the session's agent types: Explore runs haiku, a repo's own runs opus, plan inherits
   const sdk = {
@@ -414,17 +428,36 @@ test("claude subagent check: the hook asks with the model a start runs and denie
     expect(await at('Agent', { prompt: 'look', ...i })).toEqual({ continue: true })
   expect(await at('Workflow', { script: 'x', model: 'opus' })).toEqual({ continue: true })
   expect(await at('Bash', { command: 'ls' })).toEqual({ continue: true })
-  const c1 = { call: 'c1', aliases: { opus: 'claude-opus-5-5' } }
+  const c1 = { call: 'c1', aliases: { opus: 'claude-opus-5-5' } },
+    open = {
+      open: true,
+      takes: ['sonnet', 'opus', 'haiku', 'fable'],
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      about: 'look',
+    } // no model of its own: hostd may pick
   expect(asked).toEqual([
     { ...c1, tool: 'Agent', type: 'Explore', check: 'model', model: 'opus' },
     { ...c1, tool: 'Agent', type: 'big', check: 'model', model: 'opus' }, // its agent type's model
     { ...c1, tool: 'Agent', type: 'fork', check: 'chat' }, // a fork runs the chat's, whatever it names
     { ...c1, tool: 'Agent', type: 'Explore', check: 'model', model: 'haiku' },
-    { ...c1, tool: 'Agent', type: 'Plan', check: 'chat' },
-    { ...c1, tool: 'Agent', check: 'chat' },
+    { ...c1, tool: 'Agent', type: 'Plan', check: 'chat', ...open },
+    { ...c1, tool: 'Agent', check: 'chat', ...open },
     { ...c1, tool: 'Agent', type: 'nope', check: 'unknown' },
     { ...c1, tool: 'Workflow', check: 'none' }, // its agents pick their own: only counted
   ])
+  // a routed start: the same input on hostd's alias and effort, the agent told why
+  const routed = { description: 'route it', prompt: 'find x', subagent_type: 'Plan', run_in_background: true }
+  expect(await at('Agent', routed)).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      updatedInput: { ...routed, model: 'haiku', effort: 'low' },
+      additionalContext: 'duckdock: why',
+    },
+  })
+  expect(asked.at(-1)).toMatchObject({ about: 'route it\n\nfind x', open: true })
+  // a check that throws: the start runs as the agent chose (fails open)
+  expect(await at('Agent', { prompt: 'throw' })).toEqual({ continue: true })
   // the human's default subagent model: a start that names none runs it; FORCE: every start but a fork
   const again = async (o2: Partial<AdapterStart>) => {
     Object.assign(o, o2)

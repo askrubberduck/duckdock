@@ -46,6 +46,18 @@ paths:
   shape (a new codex) is allowed too, with a line in codex's hook log. Codex trusts the hook
   by its own hash (`hooks.state`), never by the human's config; untrusted, the chat says its subagents run unchecked.
   opencode, grok and antigravity keep theirs unchecked.
+- With `spawn.native` `duckdock` (the human, 2026-12-05) the start stays native too, and duckdock picks its model by
+  the task matrix (Labs `tasks` on). `subagentAsk` (`sessions-peers.ts`) is the one router. It routes an open start
+  only (`SubagentStart.open`): a fork (codex's too: `fork_turns` omitted or `all`), a Workflow, a model the agent named
+  and a type that sets its own model stay the agent's choice. The start as the agent chose passes `subagentWhy` first:
+  a swap never gets a start through. No row that picks, no classifier call. The task: a row whose name or `types`
+  holds the subagent type, else one vote of the host's gate model (`factory.decide.model` of the host's layers, never
+  a repo's; false: rules only; else claude haiku), kept a minute for a retry of the same start. `unclear`, an error or
+  a timeout leaves the start as the agent chose. `taskPick` picks, the chat the author. The chat's agent: the model
+  and an effort the input takes swap, as the start's input names them (`takes`, `efforts`). Another agent: the start
+  is denied, with `session_start` and the task offered, but not in a chat that starts no subchats. The swapped start
+  passes `subagentWhy` again. Each swap and deny is a `subagent_route` event. A repo's file turns routing off (`agent`), never on: a classifier call is the human's
+  dollars. The hook waits 20 s in this mode, 5 s in `agent`.
 - The task matrix (Labs `tasks`) picks the agent of `session.start`'s `task`. `taskPick` (`protocol.ts`) is its one
   owner. Its rows are `tasks` in `settings-schema.ts`, each key over the layers under it, `TASK_PRESETS` the lowest.
   A preset names no model. A named agent goes over the matrix, never over the bounds. With the lab off, hostd refuses

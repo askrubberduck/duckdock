@@ -51,11 +51,12 @@ import {
   type PermissionMode,
   type Question,
   type SlashCommand,
+  type SubagentAnswer,
   type SubagentStart,
   type UsageWindow,
   type AgentModule,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { isObj, parse } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
@@ -793,7 +794,11 @@ function subagentDefault(o: Pick<AdapterStart, 'env' | 'cwd' | 'trusted'>) {
 // What a subagent start runs, for hostd's check (AdapterStart.subagent): a fork, the chat's model always; else the
 // model its call names, else its agent type's (agents: the session's own list, the human's .claude/agents too), else
 // the default subagent model (subagentDefault), else the chat's (inherit, no type). A type the session does not list:
-// unknown. A Workflow names none: its agents pick their own, and hostd only counts it.
+// unknown. A Workflow names none: its agents pick their own, and hostd only counts it. A start whose model neither it,
+// its type nor FORCE sets is open: hostd may pick one (spawn.native duckdock), an alias the Agent tool takes.
+// the Agent tool's model and effort enums (sdk-tools AgentInput)
+const AGENT_MODELS = ['sonnet', 'opus', 'haiku', 'fable'],
+  AGENT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 type SubagentSdk = {
   supportedAgents: () => Promise<{ name: string; model?: string }[]>
   supportedModels: () => Promise<{ value: string; resolvedModel?: string }[]>
@@ -820,10 +825,13 @@ async function subagentOf(
       m && m !== 'inherit' ? { ...at, check: 'model', model: m } : { ...at, check: 'chat' }
   if (d.force) return or(d.model)
   if (i?.model) return or(i.model)
-  if (!type) return or(d.model)
+  const about = [i?.description, i?.prompt?.slice(0, 2000)].filter(Boolean).join('\n\n').slice(0, 4000),
+    open = { open: true, takes: AGENT_MODELS, efforts: AGENT_EFFORTS, ...(about && { about }) }
+  if (!type) return { ...or(d.model), ...open }
   const def = (await sdk?.supportedAgents().catch(() => undefined))?.find((a) => a.name === type)
   if (!def) return { ...at, check: 'unknown' }
-  return or(def.model ?? d.model)
+  if (def.model && def.model !== 'inherit') return or(def.model)
+  return { ...or(def.model ?? d.model), ...open }
 }
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
@@ -1036,16 +1044,32 @@ export function claudeOptions(
               const sub = opts.subagent,
                 at = h.hook_event_name === 'PreToolUse' && SUBAGENT_TOOLS.has(h.tool_name) ? h : undefined
               if (!sub || !at) return { continue: true }
-              const deny = await sub.check(await subagentOf(at.tool_name, at.tool_input, at.tool_use_id, opts, sdk))
-              return deny
-                ? {
-                    hookSpecificOutput: {
-                      hookEventName: 'PreToolUse' as const,
-                      permissionDecision: 'deny' as const,
-                      permissionDecisionReason: deny,
-                    },
-                  }
-                : { continue: true }
+              // fails open, as codex's hook: a check that throws lets the start run as the agent chose
+              const r = await subagentOf(at.tool_name, at.tool_input, at.tool_use_id, opts, sdk)
+                .then(sub.check)
+                .catch((): SubagentAnswer => ({}))
+              if (r.deny)
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'deny' as const,
+                    permissionDecisionReason: r.deny,
+                  },
+                }
+              // hostd routed it (spawn.native duckdock): the same start on its model and effort, the agent told why
+              if (!r.model && !r.effort) return { continue: true }
+              return {
+                hookSpecificOutput: {
+                  hookEventName: 'PreToolUse' as const,
+                  permissionDecision: 'allow' as const,
+                  updatedInput: {
+                    ...(isObj(at.tool_input) && at.tool_input),
+                    ...(r.model && { model: r.model }),
+                    ...(r.effort && { effort: r.effort }),
+                  },
+                  ...(r.context && { additionalContext: r.context }),
+                },
+              }
             },
           ],
         },

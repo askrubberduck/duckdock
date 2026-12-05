@@ -5,7 +5,8 @@ import type { SpawnSettings } from '../settings-schema.ts'
 import { configName } from './models.ts'
 
 export const SPAWN_MODES = ['off', 'ask', 'on'] as const
-export const SPAWN_NATIVE = ['as-is', 'agent'] as const
+// duckdock: no option yet, the app's and the TUI's part of routing brings one
+export const SPAWN_NATIVE: readonly NonNullable<SpawnSettings['native']>[] = ['as-is', 'agent']
 export type SpawnKey = keyof SpawnSettings
 // The rows in order; native only with the Labs' subagents on.
 export const spawnKeys = (native: boolean): SpawnKey[] =>
