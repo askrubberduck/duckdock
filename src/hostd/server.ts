@@ -53,7 +53,6 @@ import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
-import { createImages } from './images.ts'
 import { createKitAgent } from './kit-agent.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
@@ -900,10 +899,9 @@ export async function startServer(
     conns.clear()
   })
 
-  // An idle chat's events past retentionDays, and its images: only a prunable one. One chat a step, yielding between, so
-  // a big DB never blocks the loop; one run at a time, chained. Stop ends it at its next step and waits for that before
-  // the DB closes. The first runs once hostd serves.
-  const images = createImages(home)
+  // An idle chat's events past retentionDays, and its images and attached files: only a prunable one. One chat a step,
+  // yielding between, so a big DB never blocks the loop; one run at a time, chained. Stop ends it at its next step and
+  // waits for that before the DB closes. The first runs once hostd serves.
   let pruning = Promise.resolve()
   const pruneChats = async () => {
     const k = keepMs()
@@ -917,7 +915,7 @@ export async function startServer(
         && prunable(s, sessions.bgOf(id), !line || line.named(id), db.queued(id).length > 0)
         && db.dropEvents(id, before)
       )
-        images.drop(id)
+        sessions.dropFiles(s)
       await Bun.sleep(0)
     }
   }

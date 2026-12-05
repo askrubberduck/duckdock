@@ -141,6 +141,7 @@ export type Ctx = Deps & {
   eventAt(s: Session, seq: unknown, max: number): void
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
+  dropFiles(s: Session): void // a chat's images and attachments
   nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions-peers' check)
   holdSub(id: SessionId, call: string): void // an allowed one, counted as running till its result
   shellsOf(id: SessionId): number
@@ -287,6 +288,7 @@ export function createSessions({
     ...diff,
     ...artifacts,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
+    dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     async stopAll() {
       cx.down = true
       endWaits() // a turn that waits for a subchat gets its answer as a message after the restart
