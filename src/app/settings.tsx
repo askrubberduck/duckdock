@@ -1182,8 +1182,7 @@ export function Settings({
                             key=""
                             client={client}
                             h={appH!}
-                            app={saveDock}
-                            dock={layer}
+                            app
                             toMcp={hostMcp}
                           />
                         )}

@@ -219,13 +219,14 @@ export const kitRole = (l: KitHostLook): Role =>
           ? 'err'
           : 'dim'
 // A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
-// host's other trouble, then where it is (on n of its hosts, or nowhere). host: the host the word names.
+// host's other trouble, then where it is (on n of its hosts, left on its hosts by an older build: kept, or nowhere).
+// host: the host the word names.
 export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const bad = (f: (l: KitHostLook) => boolean) => on.find((x) => f(x.l))
   const conflict = bad((l) => l.k === 'conflicts'),
     other = bad((l) => kitNeeds(l))
-  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'nowhere' | 'placed' = k.missing
+  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'kept' | 'nowhere' | 'placed' = k.missing
     ? 'missing'
     : k.approve
       ? 'approve'
@@ -233,9 +234,11 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'conflict'
         : other
           ? 'trouble'
-          : !k.groups.length
-            ? 'nowhere'
-            : 'placed'
+          : k.kept
+            ? 'kept'
+            : !k.groups.length
+              ? 'nowhere'
+              : 'placed'
   const x = conflict ?? other
   const word =
     state === 'missing'
@@ -244,9 +247,11 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? t('kits.state.approve')
         : x && (state === 'conflict' || state === 'trouble')
           ? `${kitWord(x.l)} · ${x.host}`
-          : state === 'nowhere'
-            ? t('kits.hostsNone')
-            : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
+          : state === 'kept'
+            ? t('kits.kept')
+            : state === 'nowhere'
+              ? t('kits.hostsNone')
+              : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
   // Placed is green only once every host it is for has it, as a vault entry's.
   const role: Role =
     state === 'missing'
@@ -255,7 +260,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'warn'
         : x
           ? kitRole(x.l)
-          : state === 'nowhere'
+          : state === 'nowhere' || state === 'kept'
             ? 'dim'
             : on.every((y) => y.l.k === 'ok')
               ? 'ok'
@@ -458,12 +463,14 @@ export const vaultRole = (l: VaultLook): Role =>
       : l.k === 'pending'
         ? 'text'
         : 'dim'
-// A vault entry's row: a host's conflict first (host: its name), then where it is.
+// A vault entry's row: a host's conflict first (host: its name), then where it is (kept: an older build's, left on its
+// hosts).
 export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const c = on.find((x) => x.l.k === 'conflict')
   if (c)
     return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
+  if (e.kept) return { state: 'kept' as const, word: t('kits.kept'), role: 'dim' as Role }
   if (!e.groups.length) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
   const ok = on.filter((x) => x.l.k === 'ok').length
   return {

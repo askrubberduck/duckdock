@@ -8,7 +8,7 @@ import { KIT_AGENTS } from '../agents.ts'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
 import type { GroupId, HostGroups, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { groupsWord, kitSlug, kitSource, reviewText } from './kit-look.ts'
+import { groupList, groupsWord, kitSlug, kitSource, reviewText } from './kit-look.ts'
 import { hostNames } from './prefs.ts'
 
 const USAGE = `usage: duckdock kit ls
@@ -22,8 +22,8 @@ const USAGE = `usage: duckdock kit ls
        duckdock kit rm <name>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
-// groups: the source's, for the names
-const kitRow = (k: LibraryKit, g: HostGroups) =>
+// groups: the source's, for the names (null: not read)
+const kitRow = (k: LibraryKit, g: HostGroups | null) =>
   [
     k.name,
     ...(k.title ? [k.title] : []),
@@ -56,42 +56,44 @@ export async function main(argv: string[]) {
   const KIT_SOURCE = kitSource(c.hosts()) ?? fail('a host names a hub that does not answer: the kits are on it')
   if (!c.hosts().find((h) => h.name === KIT_SOURCE)?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(KIT_SOURCE, m, p).catch((e: Error) => fail(e.message))
-  const g = await call('group.list', {})
-  // group names, comma-separated, to their ids; none: no group
-  const idsOf = (names: string): GroupId[] =>
-    names === 'none'
-      ? []
-      : names.split(',').map((n) => {
-          const id = (Object.keys(g.groups) as GroupId[]).find((x) => g.groups[x]!.name === n.trim())
-          return (
-            id
-            ?? fail(
-              `no group ${n.trim()}; groups: ${Object.values(g.groups)
-                .map((x) => x.name)
-                .join(', ')}`,
-            )
-          )
-        })
+  // the source's groups, read once by a command that shows or takes them; a source before 0.10.0 has none
+  let read: Promise<HostGroups | null> | undefined
+  const groups = () => (read ??= c.call(KIT_SOURCE, 'group.list', {}).catch(() => null))
+  // group names or ids, comma-separated, to their ids (a name as stored, or as shown: main's in this language); none: no
+  // group
+  const idsOf = async (names: string): Promise<GroupId[]> => {
+    if (names === 'none') return []
+    const g = (await groups()) ?? fail(`the kits' source ${KIT_SOURCE} has no host groups: update it`)
+    const all = groupList(g)
+    return names.split(',').map((n) => {
+      const x = n.trim()
+      return (
+        all.find((y) => y.id === x || y.name === x || g.groups[y.id]?.name === x)?.id
+        ?? fail(`no group ${x}; groups: ${all.map((y) => y.name).join(', ')}`)
+      )
+    })
+  }
   const put = async (bytes: Uint8Array, kind: 'pack' | 'import' = 'pack') => {
     const up = await uploaded(c.call.bind(c), KIT_SOURCE, {
       files: [{ name: 'kit', data: Buffer.from(bytes).toString('base64') }],
     })
-    const groups = groupsFlag === undefined ? undefined : idsOf(groupsFlag)
-    const k = await call('kit.put', { token: up.files![0]!.token, from: kind, ...(groups && { groups }) })
+    const ids = groupsFlag === undefined ? undefined : await idsOf(groupsFlag)
+    const k = await call('kit.put', { token: up.files![0]!.token, from: kind, ...(ids && { groups: ids }) })
     for (const w of k.warnings ?? []) console.error(`looks like a key: ${w}; check the kit with its author`)
-    console.log(kitRow(k, g))
+    console.log(kitRow(k, await groups()))
   }
 
   if (cmd === 'ls' && !arg) {
     const l = await call('kit.list', { groups: true })
     console.log(`library: ${l.dir} on ${KIT_SOURCE}`)
+    const g = await groups()
     for (const k of l.kits) console.log(kitRow(k, g))
   } else if (cmd === 'approve' && arg && !out) {
     const r = await call('kit.review', { name: arg })
     const k = (await call('kit.list', { groups: true })).kits.find((x) => x.name === arg)
     console.log(`${arg}: ${r.from ? shortVersion(r.from.version) : '—'} -> ${shortVersion(r.to.version)}`)
     console.log(
-      `for every host of the kit: ${k?.groups.length ? `groups ${groupsWord(g, k.groups)}, new hosts too` : 'none yet'}`,
+      `for every host of the kit: ${k?.groups.length ? `groups ${groupsWord(await groups(), k.groups)}, new hosts too` : 'none yet'}`,
     )
     console.log(reviewText(r))
     if (!r.to.exec) fail(`${arg} needs no approval`)
@@ -102,7 +104,7 @@ export async function main(argv: string[]) {
       )
     ).trim()
     if (answer !== 'y') fail('not approved')
-    console.log(kitRow(await call('kit.approve', { name: arg, exec: r.to.exec }), g))
+    console.log(kitRow(await call('kit.approve', { name: arg, exec: r.to.exec }), await groups()))
   } else if (cmd === 'open' && arg) {
     const dir = resolve(out ?? arg)
     if (existsSync(dir) && readdirSync(dir).length) fail(`${dir} is not empty`)
@@ -146,7 +148,7 @@ export async function main(argv: string[]) {
     const bytes = Buffer.concat(await download(c.call.bind(c), from, b.token))
     await put(bytes)
   } else if (cmd === 'use' && arg && out) {
-    await call('kit.assign', { name: arg, groups: idsOf(out) })
+    await call('kit.assign', { name: arg, groups: await idsOf(out) })
     console.log(`${arg}: ${out}`)
   } else if (cmd === 'rm' && arg && !out) {
     // kit.remove takes any name: a typo would read as removed

@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { HostGroups, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { canDropCopy, envList, envWrite, hostSum, saveKey } from './env-list.ts'
+import { canDropCopy, envList, envWrite, groupMcp, hostSum, putMcp, saveKey } from './env-list.ts'
 import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 import type { HostState } from './types.ts'
@@ -49,6 +49,25 @@ test("the shared list: the vault's secrets and the groups' variables; «Into all
   expect(await rows()).toEqual(['GH_TOKEN:secret:true', 'NODE_ENV=development']) // its line is no variable of its own
   await w.allChats('GH_TOKEN', false, (await list())[0]!.groups)
   expect(await env()).toEqual({ NODE_ENV: 'development' })
+})
+
+// The All hosts MCP page writes the groups' servers: it edited dock.json, which no host reads after the move into main.
+test('an MCP server for all hosts goes into its groups by name: a rename and a group left take it out there', async () => {
+  const c = createMockClient()
+  const g = await c.call('local', 'group.list', {})
+  const { id: review } = await c.call('local', 'group.put', {
+    name: 'Review',
+    mcp: { web: { command: 'w', repos: [] } },
+  })
+  const docs = { command: 'd', repos: ['github.com/acme/app'] }
+  const rows = async () =>
+    [...groupMcp(await c.call('local', 'group.list', {}))].map(([n, r]) => `${n}:${r.def.command}:${r.groups.length}`)
+  await putMcp(c.call, 'docs', docs, [g.main, review])
+  expect(await rows()).toEqual(['docs:d:2', 'web:w:1'])
+  await putMcp(c.call, 'notes', docs, [review], { name: 'docs', groups: [g.main, review] })
+  expect(await rows()).toEqual(['web:w:1', 'notes:d:1'])
+  await putMcp(c.call, 'notes', null, [], { name: 'notes', groups: [review] })
+  expect(await rows()).toEqual(['web:w:1'])
 })
 
 test("each name's state on each host: the host's own over the shared one, a secret that a shared variable names missing, off line", () => {

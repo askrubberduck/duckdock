@@ -3964,12 +3964,13 @@ export const ru: Record<keyof typeof en, string> = {
   'mcp.title': 'MCP Relay',
   'mcp.intro': 'Stdio MCP-серверы, которые {host} запускает для чатов перечисленных репозиториев.',
   'mcp.introApp':
-    'Stdio MCP-серверы, которые каждый хост запускает для чатов перечисленных репозиториев; сервер хоста с тем же именем важнее.',
+    'Stdio MCP-серверы, которые хосты групп сервера запускают для чатов перечисленных репозиториев. Сервер хоста с тем же именем важнее.',
   'mcp.envHintApp':
     '${secret:NAME} берётся из секретов каждого хоста, затем из хранилища; хост без него сервер не запускает.',
   'mcp.missing': 'на {host} нет секрета {names}',
   'mcp.unchecked': 'на {host} не проверено: нет связи',
-  'mcp.literalSecret': '{name}: это значение уйдёт на каждый хост и нигде не скрывается; используйте ${secret:NAME}.',
+  'mcp.literalSecret':
+    '{name}: это значение уйдёт на хосты его групп и нигде не скрывается; используйте ${secret:NAME}.',
   'mcp.onHub': 'Этот хост — хаб: чаты на {members} тоже используют эти серверы; запускаются они здесь.',
   'mcp.none': 'Нет.',
   'mcp.add': 'Добавить сервер',
@@ -4352,6 +4353,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.col.state': 'Состояние',
   'kits.fileGone': 'файл пропал',
   'kits.hostsNone': 'нигде',
+  'kits.kept': 'остался на хостах',
   'kits.approveRow': 'Одобрить…',
   'kits.resolveRow': 'Разобрать…',
   'kits.removeGo': 'Удалить…',

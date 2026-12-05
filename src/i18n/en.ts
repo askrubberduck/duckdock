@@ -3948,12 +3948,12 @@ export const en = {
   'mcp.title': 'MCP Relay',
   'mcp.intro': 'Stdio MCP servers {host} runs for the chats of the repos each one lists.',
   'mcp.introApp':
-    "Stdio MCP servers every host runs for the chats of the repos each one lists, under a host's own server of the name.",
+    "Stdio MCP servers that the hosts of each server's groups run for the chats of the repos it lists. A host's own server of the name acts over it.",
   'mcp.envHintApp':
     "A ${secret:NAME} resolves from each host's own secrets, then from the vault's; a host without it does not run the server.",
   'mcp.missing': 'secret {names} missing on {host}',
   'mcp.unchecked': 'not checked on {host}: not connected',
-  'mcp.literalSecret': '{name}: this value goes to every host and is never masked; use ${secret:NAME}.',
+  'mcp.literalSecret': '{name}: this value goes to the hosts of its groups and is never masked; use ${secret:NAME}.',
   'mcp.onHub': 'This host is the hub: chats on {members} use these servers too; they run here.',
   'mcp.none': 'None.',
   'mcp.add': 'Add server',
@@ -4336,6 +4336,7 @@ export const en = {
   'kits.col.state': 'State',
   'kits.fileGone': 'file gone',
   'kits.hostsNone': 'nowhere',
+  'kits.kept': 'left on hosts',
   'kits.approveRow': 'Approve…',
   'kits.resolveRow': 'Resolve…',
   'kits.removeGo': 'Remove…',

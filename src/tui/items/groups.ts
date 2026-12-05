@@ -4,21 +4,23 @@ import type { GroupId, HostGroups, LibraryKit, VaultEntry } from '../../protocol
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
-// A kit's or a vault entry's groups by number: each number turns one on or off (g on /kits and /env).
+// A group's key in the pick: 1 to 9, then a letter. ponytail: past 35 groups the rest have no key; page it then.
+const PICK_KEYS = '123456789abcdefghijklmnopqrstuvwxyz'
+// A kit's or a vault entry's groups by key: each key turns one on or off (g on /kits and /env).
 export const groupsPick = (
   g: HostGroups,
   on: readonly GroupId[],
   set: (ids: GroupId[]) => unknown,
   a: { clock: () => number; setPop: SetPop },
 ) => {
-  const list = groupList(g).slice(0, 9)
+  const list = groupList(g).slice(0, PICK_KEYS.length)
   a.setPop((m) => ({
     k: 'choose',
     at: a.clock(),
     title: t('settings.page.groups'),
-    text: list.map((x, i) => `${i + 1} ${on.includes(x.id) ? '●' : '○'} ${x.name}`).join('\n'),
+    text: list.map((x, i) => `${PICK_KEYS[i]} ${on.includes(x.id) ? '●' : '○'} ${x.name}`).join('\n'),
     up: m ?? undefined,
-    opts: Object.fromEntries(list.map((x, i) => [String(i + 1), () => set(toggleGroup(on, x.id))])),
+    opts: Object.fromEntries(list.map((x, i) => [PICK_KEYS[i]!, () => set(toggleGroup(on, x.id))])),
   }))
 }
 

@@ -17,7 +17,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import { groupList, kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
@@ -211,6 +211,39 @@ export const envWrite = (call: Call) => ({
   },
   dropCopy: (host: string, name: string) => call(host, 'secret.delete', { name }),
 })
+
+// Settings › MCP servers' All hosts: the groups' servers (HostGroup.mcp), one row a name with the groups that hold it,
+// its server main's, else the first group's. ponytail: a name with two servers in two groups shows one; the group pages
+// hold the rest.
+type McpServer = HostGroups['groups'][GroupId]['mcp'][string]
+export function groupMcp(g: HostGroups) {
+  const rows = new Map<string, { def: McpServer; groups: GroupId[] }>()
+  for (const { id } of groupList(g))
+    for (const [n, def] of Object.entries(g.groups[id]!.mcp)) {
+      const r = rows.get(n)
+      if (r) r.groups.push(id)
+      else rows.set(n, { def, groups: [id] })
+    }
+  return rows
+}
+// A server into its groups, by name (group.put patches), and out of the groups it left; was: its name and groups before
+// (a rename takes the old name out). def null: out of was's groups.
+export async function putMcp(
+  call: Call,
+  name: string,
+  def: McpServer | null,
+  groups: readonly GroupId[],
+  was?: { name: string; groups: readonly GroupId[] },
+) {
+  for (const id of new Set([...(was?.groups ?? []), ...groups])) {
+    const on = def !== null && groups.includes(id)
+    const mcp: Record<string, McpServer | null> = {
+      ...(was && (was.name !== name || !on) && { [was.name]: null }),
+      ...(on && { [name]: def }),
+    }
+    if (Object.keys(mcp).length) await call(src(), 'group.put', { id, mcp })
+  }
+}
 
 // An agent's key (and TypeSafe's): for all hosts into the vault, over which this host's own one would act, so the own
 // one goes, but only once the host holds the shared copy (vault.state): till then it is checked on each of the host's

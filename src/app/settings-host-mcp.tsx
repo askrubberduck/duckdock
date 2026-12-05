@@ -1,19 +1,24 @@
 /** @jsxImportSource react */
-// Settings › host › MCP servers: the app's project MCP servers (All hosts: DockSettings.mcp) or a host's (HostSettings.mcp,
+// Settings › host › MCP servers: the host groups' project MCP servers (All hosts: HostGroup.mcp, each server with its
+// groups) or a host's (HostSettings.mcp,
 // hostd/mcp-run.ts) with the app's it runs beside them, read-only; on a hub's member the hub's, read-only: they run
 // there, with a link to its page. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host:
 // it does not run there.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
-import { readSettings } from '../client/scope.ts'
+import { groupMcp, putMcp } from '../client/env-list.ts'
+import { groupList, kitSource, toggleGroup } from '../client/kit-look.ts'
+import { useGroups } from '../client/kit-reads.ts'
+import { readGroups, readSettings } from '../client/scope.ts'
 import { hubOf, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { originKey, type DockSettings, type HostSettings } from '../protocol.ts'
+import { type GroupId, originKey, type HostSettings } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, KV, Loading, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
+import { Toggles } from './ui/menu.tsx'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 export type Draft = { was: string | null; name: string; command: string; args: string; env: Rows; repos: string[] }
@@ -146,25 +151,38 @@ const literalSecrets = (env: Rows) =>
     .filter(([k, v]) => k.trim() && SECRET_LIKE.test(k) && v && !/^\$\{secret:[^}]+\}$/.test(v.trim()))
     .map(([k]) => k.trim())
 
-// app: writes a patch to the app layer (All hosts), which the page then edits, read from dock (dock.json), as GitPage's;
-// else the host's layer.
+// The server as a group holds it, from a saved draft: what is empty goes.
+const serverOf = (x: Draft): Def => {
+  const args = argsOf(x.args),
+    env = objOf(x.env)
+  return {
+    command: x.command.trim(),
+    ...(args.length && { args }),
+    ...(Object.keys(env).length && { env }),
+    repos: x.repos,
+  }
+}
+
+// app: All hosts, the groups' servers on the kits' source (group.list, group.put), each with its groups; else the
+// host's layer.
 export function McpPage({
   client,
   h,
   app,
-  dock,
   toMcp,
 }: {
   client: Client
   h: HostState
-  app?: (patch: unknown) => Promise<unknown>
-  dock?: DockSettings
+  app?: boolean
   toMcp: (host: string) => void // another host's page: the hub's
 }) {
-  const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
-  const v = got && app && dock ? { ...got, app: dock } : got
-  const mcp = (app ? v?.app : v?.host)?.mcp
-  const setLayer = (p: unknown) => (app ? app(p).then(reload) : setHost(p))
+  const { v, err, setHost, reload, loading } = useHostSettings(client, h)
+  const src = kitSource() ?? ''
+  const groups = useGroups(src)
+  useEffect(() => void (app && src && readGroups(client.call, src).catch(() => {})), [app, src])
+  const rows = app && groups ? groupMcp(groups) : null
+  const mcp = app ? rows && Object.fromEntries([...rows].map(([n, r]) => [n, r.def])) : v?.host?.mcp
+  const [on, setOn] = useState<GroupId[]>([]) // All hosts: the draft's groups
   // All hosts: each host's incomplete servers, from its own settings.get; a disconnected or failing one is not checked.
   // Loaded again as hosts come and go.
   const up = state.hosts.map((x) => `${x.name}:${x.connected}`).join(' ')
@@ -182,7 +200,7 @@ export function McpPage({
             ),
           )
         : Promise.resolve(null),
-    [!!app, JSON.stringify(dock?.mcp), up],
+    [!!app, JSON.stringify(mcp), up],
   )
   // A host's own server of the name runs there instead: its marks are the host page's.
   const missing = (name: string) =>
@@ -204,15 +222,28 @@ export function McpPage({
   const hub = hubOf(h.name)
   const [hubSettings, hubErr] = useLoad(() => (hub ? readSettings(client.call, hub) : Promise.resolve(null)), [hub])
   const set = (p: Partial<Draft>) => setD((x) => x && { ...x, ...p })
+  const was = (name: string | null) => (name ? { name, groups: rows?.get(name)?.groups ?? [] } : undefined)
+  const toGroups = (f: () => Promise<unknown>) => f().then(() => readGroups(client.call, src))
   const save = (x: Draft) =>
     s
       .go(async () => {
         const p = mcpPatch(mcp ?? {}, x)
         if (typeof p === 'string') throw new Error(p)
-        return setLayer({ mcp: p })
+        return app
+          ? toGroups(() => putMcp(client.call, x.name.trim(), serverOf(x), on, was(x.was)))
+          : setHost({ mcp: p })
       })
       .then((ok) => ok && setD(null))
-  const remove = (name: string) => s.go(() => setLayer({ mcp: { [name]: null } })).then((ok) => ok && setD(null))
+  const remove = (name: string) =>
+    s
+      .go(() =>
+        app ? toGroups(() => putMcp(client.call, name, null, [], was(name))) : setHost({ mcp: { [name]: null } }),
+      )
+      .then((ok) => ok && setD(null))
+  const edit = (n: string | null) => (
+    setD(draftOf(n, n ? mcp?.[n] : undefined)),
+    setOn(n ? (rows?.get(n)?.groups ?? []) : groups ? [groups.main] : [])
+  )
   const os = origins()
   const picks = d ? [...new Set([...[...os.values()].map((o) => o.origin), ...d.repos])] : []
   return (
@@ -227,7 +258,7 @@ export function McpPage({
             {!d && (
               <button
                 className="sm"
-                onClick={() => setD(draftOf(null))}
+                onClick={() => edit(null)}
               >
                 {t('mcp.add')}
               </button>
@@ -242,10 +273,10 @@ export function McpPage({
           retry={reload}
         />
         <Loading on={loading} />
-        {v && (
+        {(app ? rows : v) && (
           <Servers
-            mcp={mcp}
-            edit={(n) => setD(draftOf(n, mcp?.[n]))}
+            mcp={mcp ?? undefined}
+            edit={edit}
             missing={missing}
             hide={!!appOnly && Object.keys(appOnly).length > 0}
             {...(!app && hub && { none: t('mcp.noneHub', { host: h.name }) })}
@@ -305,7 +336,7 @@ export function McpPage({
                 rows={d.env}
                 set={(env) => set({ env })}
                 err={s.err}
-                at={`${app ? 'dock' : 'host'}.mcp.${d.name.trim()}.env`}
+                at={`${app ? '' : 'host.'}mcp.${d.name.trim()}.env`}
               />
               <small className="dim">{app ? t('mcp.envHintApp') : t('mcp.envHint')}</small>
               {app
@@ -341,6 +372,17 @@ export function McpPage({
               {!picks.length && <small className="dim">{t('mcp.noRepos')}</small>}
               <small className="dim">{t('mcp.reposHint')}</small>
             </div>
+            {app && groups && (
+              <div className="mcp-field">
+                <span>{t('settings.page.groups')}</span>
+                <Toggles
+                  label={t('settings.page.groups')}
+                  on={on}
+                  onChange={(id) => setOn((x) => toggleGroup(x, id))}
+                  options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
+                />
+              </div>
+            )}
             <Err e={s.err} />
             <div className="mcp-actions">
               {d.was && (
@@ -356,7 +398,7 @@ export function McpPage({
               <button onClick={() => (setD(null), s.reset())}>{t('common.cancel')}</button>
               <button
                 className="primary"
-                disabled={s.busy || !d.name.trim() || !d.command.trim() || !d.repos.length}
+                disabled={s.busy || !d.name.trim() || !d.command.trim() || !d.repos.length || (!!app && !on.length)}
                 onClick={() => void save(d)}
               >
                 {t('common.save')}
