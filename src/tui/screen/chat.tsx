@@ -41,7 +41,7 @@ import {
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
-import { midTurn, settled, type UsageWindow } from '../../protocol.ts'
+import { midTurn, ranModel, settled, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -228,14 +228,7 @@ export function transcriptView(m: TranscriptViewModel) {
     body: ReactNode,
     tabbed = false
   const ws = cur?.session.workspace
-  // what its last turn ran (the exact version), else the chat's own choice until a turn ends
-  const ran =
-    cur
-    && state.events
-      .get(cur.key)
-      ?.flatMap((e) => (e.type === 'turn_end' && e.model ? [e.model] : []))
-      .at(-1)
-  const id = ran ?? cur?.session.model,
+  const id = cur && ranModel(state.events.get(cur.key) ?? [], cur.session),
     model = id && shortModel(id)
   const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (a fork, a plan's hand-off)
     from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it

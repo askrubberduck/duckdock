@@ -377,7 +377,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   // own model as its last turn ran it.
   // ponytail: the host's logins, not a project's own key; and by agent, not by account: a second account of a limited agent is skipped too till the reset.
   const runsOf = (from: Session, gone: AgentKind[]) => {
-    const ran = db.lastEvent(from.id, 'turn_end')?.model ?? from.model
+    const ran = db.ranOf(from.id, from)
     const out = new Set([
       ...gone,
       ...db
@@ -437,7 +437,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           ].some((c) => spawnPick(b, { agent, model: c }))
     if (x.check === 'unknown' && !fits(undefined))
       return outside(`subagent type ${x.type ?? '?'}, whose model duckdock cannot tell,`)
-    const model = x.check === 'model' ? x.model : (db.lastEvent(id, 'turn_end')?.model ?? from.model)
+    const model = x.check === 'model' ? x.model : db.ranOf(id, from)
     if ((x.check === 'model' || x.check === 'chat') && !fits(model)) return outside(model ?? 'the default model')
     const n = runningFor(from, x.call)
     if (n >= b.max)
@@ -699,7 +699,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         p.history
         && handoffText({
           agent: from.agent,
-          model: db.lastEvent(from.id, 'turn_end')?.model ?? from.model,
+          model: db.ranOf(from.id, from),
           events: settings.redactStored(openTo(db.events(from.id, 0), s.id), mods().liveSecrets(from.id)),
           ...(!fresh && { status: await git(mods().dirOf(w), ['status', '--short']).catch(() => null) }),
           follows: 'task',

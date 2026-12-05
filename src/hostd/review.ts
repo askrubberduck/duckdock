@@ -179,10 +179,9 @@ export function createReview(
     if (by === 'agent' && done?.sha === sha)
       throw new Error(`r${done.round} already reviewed ${sha.slice(0, 7)}: commit a change first`)
     const task = taskOf(target.id, turn)
-    const ran = (db.events(target.id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_end' && !!e.model)
     const { agent, model, effort, fast } = await pickOf(
       target.agent,
-      (ran?.type === 'turn_end' && ran.model) || target.model,
+      db.ranOf(target.id, target),
       taskRows(settings.effective(w.projectId).tasks).review!,
       settings.agentOn,
       signedOut,

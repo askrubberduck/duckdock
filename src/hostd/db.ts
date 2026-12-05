@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { DUCKS, EPITHETS } from '../ducks.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { ACTIVITY, chatKind, DEFAULT_REMOTE, REPLY, saidOf } from '../protocol.ts'
+import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -390,10 +390,20 @@ export function openDb(home: string) {
       .get(id) !== null
   const costOf = (id: SessionId) =>
     db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(id)?.c ?? 0
+  // The chat's model (ranModel) as the clients read it from its events: its last turn that names one, else s's. The
+  // SQL keeps ranModel's predicate; INDEXED BY: only turn_ends are read, not the whole chat back to the one that names a model.
+  const ranOf = (id: SessionId, s: { model?: string }) => {
+    const r = db
+      .query<EventRow, Bind>(
+        "SELECT * FROM events INDEXED BY events_type WHERE session_id = ? AND type = 'turn_end' AND json_extract(payload, '$.model') <> '' ORDER BY seq DESC LIMIT 1",
+      )
+      .get(id)
+    return ranModel(r ? [toEvent(r)] : [], s)
+  }
   const childOf = (id: SessionId, o: SessionOpts): Child => {
     const start = ownLast(id, 'turn_start'),
       end = ownLast(id, 'turn_end'),
-      model = (end?.type === 'turn_end' && end.model) || o.model
+      model = ranOf(id, o)
     return {
       ...(o.history && { history: true as const }),
       ...(o.as && { as: o.as }),
@@ -422,6 +432,7 @@ export function openDb(home: string) {
 
   return {
     raw: db, // usage.ts takes the Database itself
+    ranOf,
     close: () => db.close(),
     has: (id: SessionId) => db.query('SELECT 1 FROM sessions WHERE id = ?').get(id) !== null,
     get: (id: SessionId) => {
