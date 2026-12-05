@@ -11,6 +11,7 @@ import {
   type HostGroups,
   onGroup,
   type KitExec,
+  MAIN_NAME,
   type KitReview,
   type KitScript,
   type KitTool,
@@ -30,12 +31,12 @@ import type { HostState } from './types.ts'
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some(hubPlaced) ? null : 'local')
-// A group's name to show; a group gone reads as main, as groupOf does. Main keeps hostd's first name (Main) in the
+// A group's name to show; a group gone reads as main, as groupOf does. Main keeps its first name (MAIN_NAME) in the
 // human's language till the human renames it.
 export const groupName = (g: HostGroups, id: GroupId | undefined) => {
   const x = groupOf(g, id),
-    name = g.groups[x]?.name ?? ''
-  return x === g.main && name === 'Main' ? t('groups.main') : name
+    name = g.groups[x]!.name
+  return x === g.main && name === MAIN_NAME ? t('groups.main') : name
 }
 // The groups to pick from, main first.
 export const groupList = (g: HostGroups) =>
