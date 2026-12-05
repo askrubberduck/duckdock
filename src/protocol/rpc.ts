@@ -38,7 +38,6 @@ import type {
   FactoryState,
   FactoryWatchEval,
   HubClaim,
-  HubLines,
   PlaceNote,
   ProviderOut,
 } from './factory.ts'
@@ -499,12 +498,11 @@ interface Methods {
   // human's ticket for an origin, on host if given (only its eligibility checked), else where place() finds room; a key
   // another host holds is refused with kind claimed. move, a key held, not started (proposed, deferred, queued), from
   // its member to another: releasing till the source drops it (as moved), then moving till the target's enqueue
-  // answers, held there; a started item is refused (kind started), back on its source. lines: what the hub sees.
+  // answers, held there; a started item is refused (kind started), back on its source.
   'hub.enqueue': HubClaim
   'hub.move': HubClaim
   // The human's end of a conflict claim: the key held by host (one of its hosts).
   'hub.resolve': HubClaim
-  'hub.lines': HubLines
   // Project MCP servers (DockSettings.mcp under HostSettings.mcp, but SettingsView.mcpMissing's) for this host's chats whose repo they list. offer: this connection runs
   // these (a hub, hub.ts): it answers their mcp.ask, the newest offerer of a name first. relay: `duckdock mcp --relay`'s
   // call, token as tracker.call's: this host's own server of that name for the chat's origin, else asked of the newest
@@ -1046,7 +1044,6 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'hub.enqueue',
   'hub.move',
   'hub.resolve',
-  'hub.lines',
   'mcp.offer',
   'mcp.answer',
   'mcp.relay',
@@ -1132,7 +1129,6 @@ export interface Notifications {
   member: { hub: HubEpoch | null } // this host took a hub's join, or its leave (host.info member)
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
   trees: { pending: boolean } // a restore's worktrees: not all back (host.info trees), or all back now
-  'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
   // To the hub's connection (the one whose hub.join this host took): its claim on key of origin, in epoch, before a
   // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.
   // drop: a claim this host holds whose put failed (no item): the key free of it, placed by no one.

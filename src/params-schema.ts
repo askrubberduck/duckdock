@@ -729,7 +729,6 @@ export const PARAMS = {
   'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
   'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),
   'hub.resolve': P({ origin: chars(1, 500), key: ticketKey, host: hubName }),
-  'hub.lines': P({}),
   // Project MCP servers relayed to this host's chats (mcp-relay.ts): offered by a connection (a hub's), called by
   // `duckdock mcp --relay`, answered by the offerer.
   'mcp.offer': P({

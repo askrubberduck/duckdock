@@ -464,8 +464,9 @@ export interface HubClaim {
   at: number
   why: string | null
 }
-// hub.lines: the hub's epoch, the origins active in it (each host that may have one joined it), the claims, the
-// members' rooms (online: on line with a report under 60 s; at: its time), and the conflict claims' keys and hosts.
+// What a hub sees (hub-line.ts linesNow, the mock's hubLines; off the wire): its epoch, the origins active in it
+// (each host that may have one joined it), the claims, the members' rooms (online: on line with a report under 60 s;
+// at: its time), and the conflict claims' keys and hosts.
 export interface HubLines {
   epoch: number
   active: string[]

@@ -1,5 +1,5 @@
 // A hub as hostd's (hub.ts, hub-line.ts): its members the mock's hosts its hub.set names, joined at once in its epoch;
-// each hub.enqueue, hub.move and hub.lines reads their rooms then (factory.room), activates the origins every member
+// each hub.enqueue, hub.move and a test's lines read their rooms then (factory.room), activates the origins every member
 // that may have joined (hub-policy holdsBack: claims built from the rooms) and places by hub-policy's rules. A member's
 // put asks its hub's claim (ask, claimFor). Its tick (every TICK_MS, as hostd's each intake poll): the members' intake
 // taken in as free claims, and every free one placed once it can be. A move runs at once (the mock's calls are sync).
@@ -271,23 +271,24 @@ export function createHub(cx: Deps, mods: () => Ctx) {
       if (!c.hosts.includes(p.host)) throw new Error(`${p.key} is not on ${p.host}'s line`)
       return { ...setClaim(hub, { origin: c.origin, key: c.key, state: 'held', host: p.host }) }
     },
-    'hub.lines': (hub): HubLines => {
-      const rs = rooms(hub),
-        now = Date.now(),
-        cs = claimsOf(hub).map((c) => ({ ...c }))
-      return {
-        epoch: epochOf(hub),
-        active: [...activeOf(hub)].toSorted(),
-        claims: cs,
-        rooms: rs.map((r) => ({ ...r, online: online(r, now) })),
-        conflicts: cs
-          .filter((c) => c.state === 'conflict')
-          .map((c) => ({ origin: c.origin, key: c.key, hosts: c.hosts })),
-      }
-    },
   } satisfies Partial<Handlers>
+  // What the hub sees (as hub-line's linesNow), for a test: its rooms read again first.
+  const lines = (hub: string): HubLines => {
+    const rs = rooms(hub),
+      now = Date.now(),
+      cs = claimsOf(hub).map((c) => ({ ...c }))
+    return {
+      epoch: epochOf(hub),
+      active: [...activeOf(hub)].toSorted(),
+      claims: cs,
+      rooms: rs.map((r) => ({ ...r, online: online(r, now) })),
+      conflicts: cs
+        .filter((c) => c.state === 'conflict')
+        .map((c) => ({ origin: c.origin, key: c.key, hosts: c.hosts })),
+    }
+  }
   const hubMembers = (hub: string) => members.get(hub) ?? []
   const joinedTo = (hub: string) =>
     hubMembers(hub).filter((m) => joined.has(`${hub}\n${m}`) && cx.hosts.find((h) => h.name === m)?.connected)
-  return { api, tick, ask, drop, hubMembers, joinedTo }
+  return { api, tick, ask, drop, hubMembers, joinedTo, lines }
 }

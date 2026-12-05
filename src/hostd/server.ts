@@ -572,7 +572,6 @@ export async function startServer(
     (s) => console.error(`duckdock hostd: hub: ${s}`),
     (strict) => settings.trackers(strict),
     db.raw,
-    (l) => broadcast('hub.lines', l),
     () => db.settings('dock'),
     runner,
     // the kit and blob methods it calls read no connection: none is theirs
@@ -1047,7 +1046,6 @@ export async function startServer(
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,
     'hub.resolve': hub.resolve,
-    'hub.lines': hub.lines,
     'tracker.offer': trackers.offer,
     'tracker.sync': (p) => {
       settings.syncTrackers(p)

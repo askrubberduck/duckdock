@@ -45,7 +45,6 @@ type HubDeps = {
   call: HubCall
   members: () => { name: string; connected: boolean }[]
   log: (s: string) => void
-  lines?: (l: HubLines) => void // hub.lines changed
   joined?: (name: string) => void // a member took the hub's join (hub-feed.ts: what it missed)
 }
 type ClaimRow = {
@@ -66,7 +65,7 @@ type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow,
 // A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
 const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
 
-export function createHubLine({ raw, self, key, call, members, log, lines, joined: took }: HubDeps) {
+export function createHubLine({ raw, self, key, call, members, log, joined: took }: HubDeps) {
   // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.
   const had = (t: string) => !!raw.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)
   const lost = had('hub_epoch') && !(had('hub_claims') && had('hub_active'))
@@ -234,12 +233,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
         .filter((c) => c.state === 'conflict')
         .map((c) => ({ origin: c.origin, key: c.key, hosts: c.hosts })),
     }
-  }
-  let shown = ''
-  const changed = () => {
-    const l = linesNow(),
-      s = JSON.stringify({ ...l, rooms: l.rooms.map(({ at: _, ...r }) => r) })
-    if (s !== shown) ((shown = s), lines?.(l))
   }
 
   // Each origin the rooms show that every member that may have it joined in the epoch: its claims built from the
@@ -422,7 +415,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
         await advance(c).catch((e: Error) => log(`${c.key} on ${c.from_host}: ${e.message}`))
       else if (c.state === 'free') await placeOne(c.origin, c.key, null, rs, now)
     }
-    changed()
   }
   // One mutation at a time (a tick, hub.enqueue, hub.move): each reads the claims and rooms the one before left. A
   // claim ask (ask) is one transaction, between them.
@@ -472,7 +464,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
       })()
       rooms.delete(host)
       joined.delete(host)
-      changed()
       queueMicrotask(() => void tick().catch(() => {})) // its caller takes it out of the members first
     },
     epoch,
@@ -521,7 +512,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
         return { id: p.id, epoch: e }
       })()
       answers.set(p.id, a)
-      queueMicrotask(changed)
       return a
     },
     handle, // the hub's own chats' (hub.ts), in process
@@ -541,7 +531,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
           if ('why' in f) throw new Error(f.why)
         }
         await placeOne(p.origin, key, p.host ?? null, roomList(), Date.now())
-        changed()
         return view(claimOf(p.origin, key)!)
       }),
     // A held key, not started (the source refuses a started one), both members on line: releasing, then moving.
@@ -564,7 +553,7 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
           rid_release: crypto.randomUUID(),
           rid_enqueue: crypto.randomUUID(),
         })
-        await advance(r).finally(changed)
+        await advance(r)
         return view(claimOf(p.origin, key)!)
       }),
     resolve: (p: Params<'hub.resolve'>): Promise<HubClaim> =>
@@ -574,7 +563,6 @@ export function createHubLine({ raw, self, key, call, members, log, lines, joine
         if (c?.state !== 'conflict') throw new Error(`${key} is no conflict`)
         if (!view(c).hosts.includes(p.host)) throw new Error(`${key} is not on ${p.host}'s line`)
         held(c, p.host)
-        changed()
         return view(claimOf(p.origin, key)!)
       }),
     lines: linesNow,
