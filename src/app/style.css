@@ -118,7 +118,7 @@
 }
 .host-card .ver {
   font-family: var(--font-mono);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .host-card .ver.warn {
   color: var(--warn);
@@ -457,7 +457,7 @@ input.rename {
   width: 12px;
 }
 .proj-name .count {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 /* the project's board: its count of posts for the human in the accent, else only on hover */
@@ -491,7 +491,7 @@ button.board-ic .icon {
   color: var(--fg-muted);
 }
 .arch-p {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 /* the name ellipsizes first: badges, PR and age keep their width */
@@ -5235,7 +5235,7 @@ button.model-chip {
   gap: var(--sp-1);
 }
 button.model-chip.inh .chip-val {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .model-menu {
   width: 360px;
@@ -5872,7 +5872,7 @@ button.model-chip.inh .chip-val {
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-4) var(--sp-1) 48px;
   font-size: var(--text-sm);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .bd-sys .t {
   font-variant-numeric: tabular-nums;
@@ -6054,7 +6054,7 @@ button.model-chip.inh .chip-val {
   align-items: center;
   gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4) var(--sp-1);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-size: var(--text-sm);
   justify-content: flex-start;
 }
@@ -6076,7 +6076,7 @@ button.model-chip.inh .chip-val {
 }
 .bd-sum span {
   display: block;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-size: var(--text-2xs);
 }
 .bd-inh .tk-chip {
@@ -6145,7 +6145,7 @@ button.model-chip.inh .chip-val {
   box-shadow: inset 0 0 0 1.5px var(--agent-grok);
 }
 .bd-post .hdl {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .bd-it.live .nm::after {
@@ -6720,7 +6720,7 @@ button.model-chip.inh .chip-val {
   color: var(--err);
 }
 .work .crit .none {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .work .crit .why {
   display: block;
@@ -6851,7 +6851,7 @@ button.model-chip.inh .chip-val {
   flex: none;
   margin-left: auto;
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .lane .evd {
   margin-top: var(--sp-2);
@@ -7180,7 +7180,7 @@ button.model-chip.inh .chip-val {
 .fac-in.inh {
   border-style: dashed;
   background: transparent;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .ovr {
   display: block;
@@ -7236,7 +7236,7 @@ button.model-chip.inh .chip-val {
   border-radius: var(--r-sm);
   background: var(--surface-3);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .fac-table .st.ok {
   color: var(--ok);
@@ -8200,7 +8200,7 @@ button.alias[aria-selected="true"] {
   font: var(--text-code)/var(--lh-code) var(--font-mono);
 }
 .cmd .p {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .cmd code,
 .settings .cmd code {
@@ -8355,7 +8355,7 @@ button.alias[aria-selected="true"] {
 }
 .step .n {
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   text-align: right;
 }
 .step .gl {
@@ -8588,7 +8588,7 @@ button.alias[aria-selected="true"] {
   color: var(--err);
 }
 .ecard .crit .un {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .lane-brief {
   margin: var(--sp-1) 0;
@@ -9748,7 +9748,7 @@ html.tablet .modal {
   background: none;
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
   letter-spacing: 0.03em;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .ac.lit {
   color: var(--fg);
@@ -9828,7 +9828,7 @@ button.ac {
 }
 .projs .n,
 .lane-h small {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
@@ -10065,7 +10065,7 @@ button.ac {
   opacity: 0.6;
 }
 .ff-col .empty {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-size: var(--text-sm);
 }
 .ff-col.s2 .pill {
@@ -10247,12 +10247,12 @@ button.ac {
   letter-spacing: 0.03em;
 }
 .bh span {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-weight: 400;
 }
 .bh small {
   flex-basis: 100%;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-weight: 400;
 }
 .lane-h {
@@ -10281,7 +10281,7 @@ button.ac {
 }
 .lane-h .tw {
   font-style: normal;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   transition: transform var(--dur) var(--ease);
 }
 .lane-h[aria-expanded="false"] .tw {
@@ -10485,7 +10485,7 @@ button.ac {
   display: flex;
   gap: var(--sp-2);
   font-size: var(--text-sm);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .story .sm .who {
   color: var(--fg-muted);
@@ -10606,7 +10606,7 @@ details.more[open] summary::after {
   height: 12px;
 }
 .ff-met .mh .dt {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font: var(--text-sm)/var(--lh-sm) var(--font-mono);
 }
 .ff-met .mh .x {
@@ -10636,7 +10636,7 @@ details.more[open] summary::after {
   margin: 0 0 var(--sp-2);
   font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   letter-spacing: 0.06em;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .ff-met .ms.set {
   border-bottom: 0;
@@ -10695,7 +10695,7 @@ details.more[open] summary::after {
 }
 .ff-met .mf.z,
 .ff-met .mf.z b {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   font-weight: 500;
 }
 .ff-met .mf.bad b {
@@ -10900,7 +10900,7 @@ details.more[open] summary::after {
   }
   .ptabs button span {
     margin-left: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-muted);
   }
   .ptabs button[aria-selected="true"] {
     background: var(--fg);
@@ -11174,7 +11174,7 @@ details.more[open] summary::after {
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .lhead .c-own {
   display: inline-flex;
@@ -11230,7 +11230,7 @@ details.more[open] summary::after {
   color: var(--accent-text);
 }
 .lrow .c-own.none {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .lrow .c-all {
   text-align: right;
@@ -11288,7 +11288,7 @@ details.more[open] summary::after {
   display: flex;
   justify-content: flex-end;
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 /* Factory › Metrics › Hosts: .fh-card is the frame around the shared .load-list */
 .ff-host {
@@ -11722,7 +11722,7 @@ button.perm-word.cut {
   gap: var(--sp-2);
 }
 .prep-side .plan .g {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
   text-align: center;
 }
 .prep-side .plan-foot {
