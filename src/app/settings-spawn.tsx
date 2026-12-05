@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { configName, configOf, slotOf } from '../client/models.ts'
-import { SPAWN_MODES, SPAWN_NATIVE, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
+import { nativeHint, SPAWN_MODES, SPAWN_NATIVE, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
@@ -40,7 +40,9 @@ export function SpawnSec({
     <Row
       id={`spawn-${k}`}
       title={t(`spawn.${k}`)}
-      desc={t(native && k === 'max' ? 'spawn.maxHintNative' : `spawn.${k}Hint`)}
+      desc={
+        k === 'native' ? nativeHint(lab('tasks')) : t(native && k === 'max' ? 'spawn.maxHintNative' : `spawn.${k}Hint`)
+      }
     >
       <fieldset
         className="spawn-ctl"

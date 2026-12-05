@@ -224,6 +224,7 @@ export function NativePane({
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
+                {n.why && <div className="dim small">{n.why}</div>}
                 {n.sub.map((i) => (
                   <ItemView
                     key={i.seq}

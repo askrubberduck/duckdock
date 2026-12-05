@@ -7112,8 +7112,14 @@ button.model-chip.inh .chip-val {
 .fac-table th:first-child {
   width: 26%;
 }
-.fac-table.tasks th:is(:first-child, :nth-child(4), :nth-child(5), :nth-child(6)) {
+.fac-table.tasks th:first-child {
   width: 12%;
+}
+.fac-table.tasks th:is(:nth-child(5), :nth-child(6), :nth-child(7)) {
+  width: 8%;
+}
+.fac-table.tasks th:nth-child(3) {
+  width: 14%;
 }
 .fac-table.pool th:first-child {
   width: 5%;

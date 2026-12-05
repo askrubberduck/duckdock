@@ -1,11 +1,19 @@
 import { same, slotOf } from '../../client/models.ts'
 import { readLabs } from '../../client/prefs.ts'
-import { SPAWN_MODES, SPAWN_NATIVE, spawnKeys, spawnPatch, spawnWord, type SpawnKey } from '../../client/spawn.ts'
+import {
+  nativeHint,
+  SPAWN_MODES,
+  SPAWN_NATIVE,
+  spawnKeys,
+  spawnPatch,
+  spawnWord,
+  type SpawnKey,
+} from '../../client/spawn.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type ProjectId } from '../../protocol.ts'
 import type { SpawnSettings } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
-import type { Item, Run, SetPop } from './pop.ts'
+import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 // The bounds of a chat's subchats (SpawnSettings) in /subchats and /trust, a key a row: enter changes it, and after
 // its last value gives the layers' under it back (agents: a pick adds a model, or takes one off).
@@ -74,7 +82,8 @@ export function spawnItems(
     max: typed('max'),
     maxUsd: typed('maxUsd'),
   }
-  return spawnKeys(readLabs().includes('subagents')).map((k): Item => ({
+  const labs = readLabs()
+  return spawnKeys(labs.includes('subagents')).map((k): Item => ({
     left: `${label} ${t(`spawn.${k}`)}`,
     right: '',
     keep: true,
@@ -85,6 +94,7 @@ export function spawnItems(
         [spawnWord(k, eff), own?.[k] === undefined ? C.dim : C.text],
         ['  (enter)', C.dim],
       ],
+      ...(k === 'native' ? [[[`  ${nativeHint(labs.includes('tasks'))}`, C.dim] as Cell]] : []),
     ],
   }))
 }

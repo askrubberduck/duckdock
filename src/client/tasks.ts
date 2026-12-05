@@ -21,4 +21,19 @@ const NAMES: Record<string, MsgKey> = {
 export const taskName = (k: string) => (Object.hasOwn(TASK_PRESETS, k) ? t(NAMES[k]!) : k)
 export const taskModels = (r: TaskRow) =>
   r.models?.length ? r.models.map(configText).join(', ') : t('spawn.agentsAll')
+// A row's subagent types as one text, and that text as the layer's patch: deduped; empty or the lower layers' list is
+// no value of its own (null), and with none set already, no write at all (undefined): formatting pins no preset.
+export const typesText = (r: TaskRow) => r.types?.join(', ') ?? ''
+export const typesPut = (v: string, lower: TaskRow | undefined, own: TaskRow | undefined) => {
+  const xs = [
+    ...new Set(
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ]
+  const types = xs.length && xs.join() !== (lower?.types ?? []).join() ? xs : null
+  return types === null && own?.types === undefined ? undefined : { types }
+}
 export const taskPatch = (k: string, row: Partial<Record<keyof TaskRow, unknown>> | null) => ({ tasks: { [k]: row } })

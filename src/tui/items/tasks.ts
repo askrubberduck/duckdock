@@ -1,5 +1,5 @@
 import { configName, same, slotOf } from '../../client/models.ts'
-import { taskModels, taskName, taskPatch, tasksUnder, type Tasks } from '../../client/tasks.ts'
+import { taskModels, taskName, taskPatch, tasksUnder, typesPut, typesText, type Tasks } from '../../client/tasks.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type ProjectId } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -19,8 +19,8 @@ export function taskItems(
 ): Item[] {
   const rows = tasksUnder([under, own])
   const put = (k: string, row: Parameters<typeof taskPatch>[1]) => write(taskPatch(k, row))
-  const typed = (text: string, q: string, save: (v: string) => Promise<unknown>) =>
-    setPop({ k: 'rename', text: `${text}: `, q, save: async (v) => run(save(v.trim())) })
+  const typed = (text: string, q: string, save: (v: string) => Promise<unknown>, note?: string) =>
+    setPop({ k: 'rename', text: `${text}: `, q, save: async (v) => run(save(v.trim())), ...(note && { note }) })
   return [
     ...Object.entries(rows).map(([k, r]): Item => {
       const models = r.models ?? [],
@@ -47,6 +47,17 @@ export function taskItems(
                   checked: false,
                   pick: async () => typed(t('task.when'), r.when ?? '', (v) => put(k, { when: v || null })),
                 },
+                {
+                  label: `${t('task.types')}: ${typesText(r)}`,
+                  checked: false,
+                  pick: async () =>
+                    typed(
+                      t('task.types'),
+                      typesText(r),
+                      (v) => ((p) => (p ? put(k, p) : Promise.resolve()))(typesPut(v, under[k], own[k])),
+                      t('task.typesHint'),
+                    ),
+                },
                 { label: t('task.other'), checked: !!r.other, pick: () => put(k, { other: !r.other }) },
                 { label: t('task.write'), checked: !!r.write, pick: () => put(k, { write: !r.write }) },
                 ...(Object.hasOwn(own, k)
@@ -72,6 +83,7 @@ export function taskItems(
           [
             [`  ${t('task.title')} · ${name}: `, C.dim],
             [taskModels(r), Object.hasOwn(own, k) ? C.text : C.dim],
+            [r.types?.length ? `  ${typesText(r)}` : '', C.dim],
             [r.other ? `  ${t('task.other')}` : '', C.dim],
             [r.write ? `  ${t('task.write')}` : '', C.dim],
             ['  (enter)', C.dim],
