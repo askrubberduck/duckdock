@@ -103,7 +103,7 @@ import { newChatItems } from './items/new-chat.ts'
 import { newProjectItems } from './items/new-project.ts'
 import { newWsItems } from './items/new-ws.ts'
 import { decisionItems, paletteItems } from './items/palette.ts'
-import { permissionItems } from './items/permissions.ts'
+import { permissionItems, subchatItems } from './items/permissions.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { prefsItems } from './items/prefs.ts'
 import { queueItems } from './items/queue.ts'
@@ -445,7 +445,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const perms = usePermissions({
     call,
     hosts: state.hosts,
-    open: nav.pop?.k === 'menu' && nav.pop.kind === 'permissions',
+    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'permissions' || nav.pop.kind === 'subchats'),
     dock: facSettings.dock,
   })
   const hostKeep = useHostKeep({
@@ -924,128 +924,139 @@ export function App({ deps }: { deps: AppDeps }) {
                                                             hosts: state.hosts,
                                                             rules: perms.rules,
                                                             all: perms.all,
-                                                            tasks: readLabs().some(
-                                                              (x) => x === 'tasks' || x === 'factory',
-                                                            ),
                                                           },
                                                           {
                                                             save: perms.save,
                                                             review: perms.review,
                                                             codexServer: perms.codexServer,
                                                             agentRounds: perms.agentRounds,
-                                                            write: perms.write,
                                                             say: notify,
                                                             clock: Date.now,
                                                             run,
                                                             setPop,
                                                           },
                                                         )
-                                                      : m.kind === 'archive'
-                                                        ? archiveItems(
+                                                      : m.kind === 'subchats'
+                                                        ? subchatItems(
                                                             {
-                                                              s: readDock()?.archive,
                                                               hosts: state.hosts,
-                                                              status: archive.status().hosts,
-                                                              hub: dockHub(),
-                                                              onHub: archiveHub.onHub,
-                                                              root: archiveRoot(readDock()?.archive),
-                                                              now: Date.now(),
-                                                              restoring: archiveHub.restoring,
-                                                              app: readDock(),
-                                                              own: hostKeep.own,
+                                                              rules: perms.rules,
+                                                              all: perms.all,
+                                                              tasks: readLabs().some(
+                                                                (x) => x === 'tasks' || x === 'factory',
+                                                              ),
                                                             },
-                                                            {
-                                                              now: archive.now,
-                                                              hubNow: archiveHub.hubNow,
-                                                              dock: facSettings.dock,
-                                                              restore: archiveHub.restore,
-                                                              setHost: hostKeep.setHost,
-                                                              clock: Date.now,
-                                                              run,
-                                                              setPop,
-                                                            },
+                                                            { write: perms.write, run, setPop },
                                                           )
-                                                        : m.kind === 'env'
-                                                          ? envItems(
+                                                        : m.kind === 'archive'
+                                                          ? archiveItems(
                                                               {
-                                                                source: kitSource() ?? '…',
-                                                                v: vault.v,
-                                                                err: vault.err,
-                                                                st: vault.st,
+                                                                s: readDock()?.archive,
                                                                 hosts: state.hosts,
-                                                                dock: vault.dock,
-                                                                copy: vault.copy,
-                                                                views: vault.views,
-                                                                secrets: vault.secrets,
-                                                                lab: readLabs().includes('vault'),
+                                                                status: archive.status().hosts,
+                                                                hub: dockHub(),
+                                                                onHub: archiveHub.onHub,
+                                                                root: archiveRoot(readDock()?.archive),
+                                                                now: Date.now(),
+                                                                restoring: archiveHub.restoring,
+                                                                app: readDock(),
+                                                                own: hostKeep.own,
                                                               },
                                                               {
-                                                                setEnv: vault.setEnv,
-                                                                setOwnSecret: vault.setOwnSecret,
-                                                                write: vault.write,
-                                                                addFile: vault.addFile,
-                                                                assign: vault.assign,
-                                                                remove: vault.remove,
-                                                                take: vault.take,
-                                                                keep: vault.keep,
+                                                                now: archive.now,
+                                                                hubNow: archiveHub.hubNow,
+                                                                dock: facSettings.dock,
+                                                                restore: archiveHub.restore,
+                                                                setHost: hostKeep.setHost,
                                                                 clock: Date.now,
                                                                 run,
                                                                 setPop,
                                                               },
                                                             )
-                                                          : m.kind === 'kits'
-                                                            ? kitsItems(
+                                                          : m.kind === 'env'
+                                                            ? envItems(
                                                                 {
                                                                   source: kitSource() ?? '…',
-                                                                  lib: kits.lib,
-                                                                  moves: kits.moves,
-                                                                  have: kits.have,
+                                                                  v: vault.v,
+                                                                  err: vault.err,
+                                                                  st: vault.st,
                                                                   hosts: state.hosts,
+                                                                  dock: vault.dock,
+                                                                  copy: vault.copy,
+                                                                  views: vault.views,
+                                                                  secrets: vault.secrets,
+                                                                  lab: readLabs().includes('vault'),
                                                                 },
                                                                 {
-                                                                  assign: kits.assign,
-                                                                  setDir: kits.setDir,
-                                                                  remove: kits.remove,
-                                                                  resolve: kits.resolve,
-                                                                  importFile: kits.importFile,
-                                                                  exportFile: kits.exportFile,
-                                                                  capture: kits.capture,
-                                                                  agent: () => form.openKitForm(kitSource()),
-                                                                  editShell: kits.editShell,
-                                                                  edit: (k) =>
-                                                                    kits.edit(k, {
-                                                                      note: (x) => notify(x),
-                                                                      clock: Date.now,
-                                                                      run,
-                                                                      setPop,
-                                                                    }),
-                                                                  note: (text) => notify(text),
-                                                                  review: kits.review,
-                                                                  approve: kits.approve,
-                                                                  rerun: kits.rerun,
-                                                                  log: kits.log,
-                                                                  term: kits.term,
-                                                                  answer: kits.answer,
-                                                                  fresh: kits.fresh,
-                                                                  stop: kits.stop,
+                                                                  setEnv: vault.setEnv,
+                                                                  setOwnSecret: vault.setOwnSecret,
+                                                                  write: vault.write,
+                                                                  addFile: vault.addFile,
+                                                                  assign: vault.assign,
+                                                                  remove: vault.remove,
+                                                                  take: vault.take,
+                                                                  keep: vault.keep,
                                                                   clock: Date.now,
                                                                   run,
                                                                   setPop,
                                                                 },
                                                               )
-                                                            : m.kind === 'queue'
-                                                              ? queueItems({ cur: nav.cur }, { act: actsChat.queueAct })
-                                                              : m.kind === 'statuses'
-                                                                  || m.kind === 'views'
-                                                                  || m.kind === 'decisions'
-                                                                  || m.kind === 'subs'
-                                                                  || m.kind === 'arts'
-                                                                  || m.kind === 'kitEdit'
-                                                                  || m.kind === 'kitSec'
-                                                                  || m.kind === 'kitPick'
-                                                                  || m.kind === 'usageLimit'
-                                                                ? (m.rows ?? [])
-                                                                : activity.map((a): Item => ({ left: a, right: '' }))
+                                                            : m.kind === 'kits'
+                                                              ? kitsItems(
+                                                                  {
+                                                                    source: kitSource() ?? '…',
+                                                                    lib: kits.lib,
+                                                                    moves: kits.moves,
+                                                                    have: kits.have,
+                                                                    hosts: state.hosts,
+                                                                  },
+                                                                  {
+                                                                    assign: kits.assign,
+                                                                    setDir: kits.setDir,
+                                                                    remove: kits.remove,
+                                                                    resolve: kits.resolve,
+                                                                    importFile: kits.importFile,
+                                                                    exportFile: kits.exportFile,
+                                                                    capture: kits.capture,
+                                                                    agent: () => form.openKitForm(kitSource()),
+                                                                    editShell: kits.editShell,
+                                                                    edit: (k) =>
+                                                                      kits.edit(k, {
+                                                                        note: (x) => notify(x),
+                                                                        clock: Date.now,
+                                                                        run,
+                                                                        setPop,
+                                                                      }),
+                                                                    note: (text) => notify(text),
+                                                                    review: kits.review,
+                                                                    approve: kits.approve,
+                                                                    rerun: kits.rerun,
+                                                                    log: kits.log,
+                                                                    term: kits.term,
+                                                                    answer: kits.answer,
+                                                                    fresh: kits.fresh,
+                                                                    stop: kits.stop,
+                                                                    clock: Date.now,
+                                                                    run,
+                                                                    setPop,
+                                                                  },
+                                                                )
+                                                              : m.kind === 'queue'
+                                                                ? queueItems(
+                                                                    { cur: nav.cur },
+                                                                    { act: actsChat.queueAct },
+                                                                  )
+                                                                : m.kind === 'statuses'
+                                                                    || m.kind === 'views'
+                                                                    || m.kind === 'decisions'
+                                                                    || m.kind === 'subs'
+                                                                    || m.kind === 'arts'
+                                                                    || m.kind === 'kitEdit'
+                                                                    || m.kind === 'kitSec'
+                                                                    || m.kind === 'kitPick'
+                                                                    || m.kind === 'usageLimit'
+                                                                  ? (m.rows ?? [])
+                                                                  : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

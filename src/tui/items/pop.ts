@@ -102,6 +102,7 @@ export type Pop = { up?: Pop } & (
         | 'kitPick'
         | 'env'
         | 'permissions'
+        | 'subchats'
         | 'statusline'
         | 'prefs'
         | 'findings'

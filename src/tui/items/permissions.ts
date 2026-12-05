@@ -27,7 +27,6 @@ import { taskItems } from './tasks.ts'
 type PermissionsModel = {
   hosts: { name: string; connected: boolean }[]
   rules: Record<string, HostRules | undefined> // each connected host's, once read
-  tasks?: boolean // the Labs' tasks
   all?: HostRules | { locked: string } // every host's (dock.json), over the hosts; locked: why it is not safe to write
 }
 export type PermissionsActions = {
@@ -110,14 +109,10 @@ export function editRule(
   })
 }
 
-// /permissions: a host a row (its rule count), its rules under it (e edits one, d deletes it), its repos' file rules
-// (read only), from any row a adds a rule to that host, t tests a command on its rules; its reviewer's row last, m
-// picking its model as a factory gate's (gatePick); then codex's shared app-server, o turning it on or off; then the
-// review rounds a chat's agent may start, n typing the count (empty: every host's). All hosts' rows first, the same but t and o;
-// a host shows its own over them, e on one of theirs makes the host's in its place, d gives theirs back.
-export function permissionItems(
-  { hosts, rules, all, tasks }: PermissionsModel,
-  { save, review, codexServer, agentRounds, write, say, clock, run, setPop }: PermissionsActions,
+// All hosts' layer first, then each host's; one that is not safe to write, off line or not read yet says so in a row.
+function layerItems(
+  { hosts, rules, all }: PermissionsModel,
+  body: (h: { name: string }, hr: HostRules, label: string, common: boolean) => Item[],
 ): Item[] {
   const layers = [...(all ? [{ name: '', connected: true }] : []), ...hosts]
   return layers.flatMap((h): Item[] => {
@@ -131,7 +126,6 @@ export function permissionItems(
         },
       ]
     const hr = !common ? rules[h.name] : all && !('locked' in all) ? all : undefined
-    const label = common ? t('settings.allHosts') : h.name
     if (!h.connected || !hr)
       return [
         {
@@ -145,6 +139,21 @@ export function permissionItems(
           ],
         },
       ]
+    return body(h, hr, common ? t('settings.allHosts') : h.name, common)
+  })
+}
+
+// /permissions: a host a row (its rule count), its rules under it (e edits one, d deletes it), its repos' file rules
+// (read only), from any row a adds a rule to that host, t tests a command on its rules; its reviewer's row last, m
+// picking its model as a factory gate's (gatePick); then codex's shared app-server, o turning it on or off; then the
+// review rounds a chat's agent may start, n typing the count (empty: every host's). All hosts' rows first, the same but t and o;
+// a host shows its own over them, e on one of theirs makes the host's in its place, d gives theirs back.
+export function permissionItems(
+  model: PermissionsModel,
+  { save, review, codexServer, agentRounds, say, clock, run, setPop }: Omit<PermissionsActions, 'write'>,
+): Item[] {
+  const { hosts } = model
+  return layerItems(model, (h, hr, label, common) => {
     const list = ruleRows(hr.app?.rules, hr.rules),
       inh = inheritedReview(hr.app),
       reviewer = hr.review ?? inh.review
@@ -307,26 +316,22 @@ export function permissionItems(
           ],
         ],
       },
-      ...spawnItems(
-        {
-          label,
-          host: h.name || hosts.find((x) => x.connected)?.name,
-          own: hr.spawn,
-          under: spawnUnder([hr.appSpawn]),
-        },
-        { write: (patch) => write(h.name, patch), run, setPop },
-      ),
-      ...(tasks
-        ? taskItems(
-            {
-              label,
-              host: h.name || hosts.find((x) => x.connected)?.name,
-              own: hr.tasks,
-              under: tasksUnder([hr.appTasks]),
-            },
-            { write: (patch) => write(h.name, patch), run, setPop },
-          )
-        : []),
+    ]
+  })
+}
+
+// /subchats: a layer a row, the bounds of its chats' subchats under it (spawnItems), with the Labs' tasks the matrix.
+export function subchatItems(
+  model: PermissionsModel & { tasks?: boolean },
+  { write, run, setPop }: Pick<PermissionsActions, 'write' | 'run' | 'setPop'>,
+): Item[] {
+  return layerItems(model, (h, hr, label) => {
+    const at = { label, host: h.name || model.hosts.find((x) => x.connected)?.name }
+    const put = { write: (patch: object) => write(h.name, patch), run, setPop }
+    return [
+      { left: label, right: '', lines: [[[label, C.text]]], keep: true },
+      ...spawnItems({ ...at, own: hr.spawn, under: spawnUnder([hr.appSpawn]) }, put),
+      ...(model.tasks ? taskItems({ ...at, own: hr.tasks, under: tasksUnder([hr.appTasks]) }, put) : []),
     ]
   })
 }

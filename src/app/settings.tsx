@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { kitSource } from '../client/kit-look.ts'
 import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
+import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, notify, state, notifyError } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
@@ -37,6 +38,7 @@ import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
+import { SubchatsPage } from './settings-subchats.tsx'
 import { TasksSec } from './settings-tasks.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
@@ -49,6 +51,7 @@ const PERSONAL = ['general', 'appearance', 'notifications'] as const
 const DOCK = [
   'agents',
   'models',
+  'subchats',
   'permissions',
   'integrations',
   'mcp',
@@ -65,12 +68,12 @@ const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devic
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'mcp', 'factory', 'git']
 // Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
 const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
-const APP_ROWS: readonly Page['k'][] = ['permissions', 'mcp', 'git']
+const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'mcp', 'git']
+const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'mcp', 'git']
 // Factory only with the "factory" lab, MCP Relay with the "mcp" one. A paired phone has
 // every page but the Mac's own (archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
@@ -111,6 +114,7 @@ const ICON = {
   agents: 'terminal',
   env: 'key',
   permissions: 'shieldCheck',
+  subchats: 'gitBranch',
   mcp: 'plug',
   git: 'file',
   factory: 'layers',
@@ -242,6 +246,13 @@ const TERMS: Record<PageK, () => string[]> = {
     t('perm.probe'),
     t('perm.reviewer'),
     'permissions rules allow deny ask auto approval reviewer guardian права правила ревьюер',
+  ],
+  subchats: () => [
+    t('spawn.title'),
+    t('spawn.agents'),
+    t('spawn.max'),
+    ...(lab('tasks') || lab('factory') ? [t('task.title')] : []),
+    'subchats spawn subagents agents start tasks подчаты',
   ],
   git: () => [
     t('settings.project.branchPrefix'),
@@ -1141,6 +1152,21 @@ export function Settings({
                             }
                             dock={layer}
                           />
+                        ) : page.k === 'subchats' ? (
+                          <SubchatsPage
+                            key=""
+                            client={client}
+                            h={appH!}
+                            app={(p) =>
+                              saveDock(p).then(() =>
+                                // the hosts' rows show what they inherit from it: they read their copies again
+                                state.hosts
+                                  .filter((o) => o.connected)
+                                  .forEach((o) => void readSettings(client.call, o.name)),
+                              )
+                            }
+                            dock={layer}
+                          />
                         ) : page.k === 'git' ? (
                           <GitPage
                             key=""
@@ -1180,6 +1206,12 @@ export function Settings({
                             client={client}
                             h={o}
                             saved={() => sums.saved(o.name)}
+                          />
+                        ) : page.k === 'subchats' ? (
+                          <SubchatsPage
+                            key={o.name}
+                            client={client}
+                            h={o}
                           />
                         ) : page.k === 'git' ? (
                           <GitPage

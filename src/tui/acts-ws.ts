@@ -135,6 +135,7 @@ export function wsActs(m: WsActsModel) {
     prefs: () => setPop({ k: 'menu', kind: 'prefs', q: '', idx: 0, browsers: findBrowsers() }),
     statusline: () => setPop({ k: 'menu', kind: 'statusline', q: '', idx: 0, title: t('statusline.title') }),
     permissions: () => setPop({ k: 'menu', kind: 'permissions', q: '', idx: 0, title: t('settings.page.permissions') }),
+    subchats: () => setPop({ k: 'menu', kind: 'subchats', q: '', idx: 0, title: t('settings.page.subchats') }),
     archive: () =>
       setPop({
         k: 'menu',
