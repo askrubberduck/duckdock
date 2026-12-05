@@ -654,10 +654,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         .forEach((m) => relay(host, m))
       return {}
     },
+    // As hostd's setGroup: an empty env or mcp goes. No limits refreshed (the human, 2026-12-05).
     'settings.group': (host, p) => {
       fromHub(host)
-      group.set(host, p)
-      mods().refreshLimits(host)
+      const full = (t: object | undefined) => !!t && Object.keys(t).length > 0
+      group.set(host, { ...(full(p.env) && { env: p.env }), ...(full(p.mcp) && { mcp: p.mcp }) })
       return {}
     },
     'host.forget': (host) => {
