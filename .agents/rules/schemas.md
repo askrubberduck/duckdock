@@ -4,6 +4,7 @@ paths:
   - "src/*-schema.ts"
   - "src/mcp.ts"
   - "src/hostd/server.ts"
+  - "src/hostd/server-*.ts"
 ---
 # Schemas, RPC and MCP
 

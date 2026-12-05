@@ -5,6 +5,7 @@ paths:
   - "src/protocol/factory-why.ts"
   - "src/protocol/rpc-factory.ts"
   - "src/params-factory-schema.ts"
+  - "src/hostd/server-factory.ts"
   - "src/hostd/factory*.ts"
   - "src/hostd/scripts.ts"
   - "src/client/lane*.ts"
