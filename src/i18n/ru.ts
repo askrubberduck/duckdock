@@ -1945,7 +1945,6 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.sys.os': 'ОС',
   'settings.sys.uptime': 'работает',
   'settings.adv.shell': 'Скрипты',
-  'settings.adv.browserNote': 'Браузер на SSH-туннеле: сайты видят IP хоста. Браузер выбирается в Настройках › Общие.',
   'settings.adv.shellLabel': 'оболочка',
   'settings.adv.shellHint': 'Запускает скрипты проекта как <shell> -lc <command>',
   'settings.adv.tools': 'Инструменты',

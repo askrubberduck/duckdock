@@ -1938,8 +1938,6 @@ export const en = {
   'settings.sys.os': 'OS',
   'settings.sys.uptime': 'uptime',
   'settings.adv.shell': 'Scripts',
-  'settings.adv.browserNote':
-    "A browser on an SSH tunnel: sites see the host's IP. Settings › General picks the browser.",
   'settings.adv.shellLabel': 'shell',
   'settings.adv.shellHint': 'Runs project scripts as <shell> -lc <command>',
   'settings.adv.tools': 'Tools',

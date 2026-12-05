@@ -533,12 +533,10 @@ export function OverviewTab({
   install,
   remove,
   disable,
-  browse,
   toAgents,
 }: {
   client: WsClient
   h: HostState
-  browse: () => Promise<unknown> // a bare browser through this host (serve's url.open with no url)
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   remove: () => void
   disable: () => void
@@ -550,8 +548,7 @@ export function OverviewTab({
   const [restart, setRestart] = useState(false)
   const [prep, setPrep] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
-  const rs = useSave(),
-    bs = useSave()
+  const rs = useSave()
   return (
     <>
       <SystemSec h={h} />
@@ -615,30 +612,6 @@ export function OverviewTab({
           />
         )}
       </Sec>
-      {host !== 'local'
-        && !isRemote && ( // a browser on the Mac
-          <Sec
-            id="browser"
-            title={t('settings.app.hostBrowser')}
-            head={
-              <>
-                <span className="grow" />
-                <Mark s={bs} />
-              </>
-            }
-          >
-            <Err e={bs.err} />
-            <div className="danger-row">
-              <span className="grow dim small">{t('settings.adv.browserNote')}</span>
-              <button
-                disabled={!h.connected || bs.busy}
-                onClick={() => void bs.go(browse)}
-              >
-                {t('menu.hostBrowser')}
-              </button>
-            </div>
-          </Sec>
-        )}
       <Sec
         id="tools"
         title={t('settings.adv.tools')}

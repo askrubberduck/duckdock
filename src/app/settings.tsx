@@ -1064,7 +1064,6 @@ export function Settings({
                         <OverviewTab
                           client={client}
                           h={h!}
-                          browse={() => client.openUrl(undefined, { host })}
                           install={(x, up) => guard(() => install(host, x, up))}
                           toAgents={() => go({ k: 'agents' })}
                           remove={() =>
