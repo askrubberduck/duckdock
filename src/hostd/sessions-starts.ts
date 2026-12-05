@@ -119,6 +119,8 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         parent?: SessionId
         readOnly?: boolean
         aside?: boolean
+        history?: boolean
+        as?: string
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
@@ -156,6 +158,8 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.parent && { parent: link.parent }),
         ...(link?.readOnly && { readOnly: true }),
         ...(link?.aside && { aside: true }),
+        ...(link?.history && { history: true }),
+        ...(link?.as && { as: link.as }),
       }) // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).

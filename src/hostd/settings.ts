@@ -640,6 +640,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
   const kits = {
     instructions: (): string[] => [],
+    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits.ts rootOf)
     // the kits' MCP servers (kit: whose), under the app's and the host's
     mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }> => ({}),
   }

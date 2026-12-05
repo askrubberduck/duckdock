@@ -14,6 +14,7 @@ import {
   BOARD_CHAT_KINDS,
   FACTORY_NOTES,
   MAX_MESSAGE,
+  MAX_WAIT_SEC,
   dirName,
   FACTORY_KINDS,
   HUB_KEY,
@@ -123,6 +124,12 @@ export type AskOption = z.infer<typeof askOption>
 // A post the hub relays (board.relay, DD-236) as its host wrote it. Its tags: tickets alone (a chat's tag is its host's
 // id, read again from the text where it lands). Its options: as feed_post's, already checked there.
 const handle = rule<string>('a chat handle', (v) => isStr(v) && HANDLE.test(v))
+// session.start as: an agent's file name, no path (sessions-peers.ts ownAgent)
+const ownAgentName = typed(
+  (e) => z.string(e),
+  'a name of 1 to 64 letters, digits, _, . and -, not starting with .',
+  (v) => /^[\w-][\w.-]{0,63}$/.test(v),
+)
 const relayAuthor = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('chat'),
@@ -797,11 +804,22 @@ export const PARAMS = {
       .describe('same (default): reads the files in your workspace; new: a fresh worktree')
       .optional(),
     prompt: filled.describe("The subchat's first message: all it needs to know, as it does not see this chat"),
+    history: bool.describe("true: its first message holds this chat's history before your prompt").optional(),
+    as: ownAgentName
+      .describe("The name of one of your own agents (its .md file): the subchat acts by that agent's instructions")
+      .optional(),
   }),
   'session.tell': P({ ...rid, ...token, ...session, prompt: filled.describe('The message') }),
   'session.close': P({ ...token, ...session }),
   'session.options': P(token),
   'session.read': P({ ...token, ...session }),
+  'session.wait': P({
+    ...token,
+    ...session,
+    timeoutSec: typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
+      .describe(`Seconds to wait, at most ${MAX_WAIT_SEC} (the default)`)
+      .optional(),
+  }),
   'session.subagent': P({
     ...token,
     tool: str,

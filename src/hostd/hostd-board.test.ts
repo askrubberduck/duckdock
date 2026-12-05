@@ -165,6 +165,44 @@ test('handles: the breed of the workspace, an epithet when held, an alias kept, 
   await expect(c.call('session.rename', { session: t2.id, handle: a.handle })).rejects.toThrow('taken')
 })
 
+// A subchat started with history (Labs subagents) is in no channel: a private turn stays out of it, the one after a
+// crashed turn (no turn_end) too.
+test("a subchat's history leaves out its parent's private channel turns", async () => {
+  const { c, a, b, starts, evs } = await rig()
+  await c.call('settings.labs', { board: true, artifacts: false, tasks: false, subagents: true })
+  await c.call('channel.create', {
+    token: a.token,
+    name: 'hub-protocol',
+    purpose: 'first secret',
+    members: [`@${b.handle}`],
+  })
+  await until(async () => wakes().some((w) => w.includes('first secret')) || null)
+  await waitStatus(c, b.id, 'idle')
+  await c.call('session.send', { session: b.id, text: '!exit' }) // its turn ends with no turn_end
+  await until(async () =>
+    (await evs(b.id)).some((e) => e.type === 'error' && e.message.includes('fake died')) ? true : null,
+  )
+  await until(async () =>
+    (await c.call<Session[]>('session.list')).find((s) => s.id === b.id)!.status !== 'working' ? true : null,
+  )
+  await c.call('board.post', { token: a.token, text: `@${b.handle} second secret`, channel: 'hub-protocol' })
+  await until(async () => wakes().some((w) => w.includes('second secret')) || null)
+  await waitStatus(c, b.id, 'idle')
+  const token = starts.filter((o) => o.cwd === b.workspace.dir).at(-1)!.mcp!.env.DUCKDOCK_MCP_TOKEN!
+  await c.call('session.start', { token, agent: 'codex', prompt: 'look', history: true })
+  const first = (await until(() => fakeSends.find((s) => s.text.includes('This is the history'))?.text))!
+  expect(first).toContain('HUMAN: hi')
+  expect(first).toContain('!exit')
+  expect(first).not.toContain('first secret')
+  expect(first).not.toContain('second secret')
+  // the agent's reply of the private turn after the crash stays out too (the fake echoes: "echo: <its text>")
+  const reply = (await evs(b.id)).findLast((e) => e.type === 'assistant_text')
+  if (reply?.type !== 'assistant_text') throw new Error('no reply of the private turn')
+  expect(reply.text).toStartWith('echo: ')
+  expect(first).toContain('echo: hi')
+  expect(first).not.toContain(reply.text.split('\n')[0]!)
+})
+
 // Private channels (DD-224): a chat makes one and calls in chats of its project and the human. Its posts reach and wake
 // its members alone; a chat outside reads none of them; the human reads all, posts once joined; the last live chat out
 // archives it.

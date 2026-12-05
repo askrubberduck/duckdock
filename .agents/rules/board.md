@@ -71,6 +71,20 @@ paths:
   subchat has no background task. The parent gets it framed as untrusted. Only the human answers a subchat's ask.
 - The human's message in the subchat ends its automatic news. The human's stop of the parent holds its news till the
   human writes there.
+- With Labs `subagents` on (the human, 2026-12-05), `session.start` takes `history` and `as`. `history`: the
+  subchat's first message holds the parent's own history (`handoffText` `task`, redacted, no private channel's turn),
+  then the prompt. The human's requests there are context, not the subchat's to carry out. `as`: the instructions of
+  an own agent of the parent's agent (`<kit dir>/<agents>/<name>.md`, the workspace's first, then the host's by
+  `kits.ts` `root`), without its model or tools. In the workspace, a link out of its agents dir, or an agents dir out
+  of the workspace, is refused. The host's links (dotfiles) are the human's, trusted. A file over 256 KB is refused.
+- `session.wait` holds the parent's turn till `news` of the subchat is out, at most `MAX_WAIT_SEC`. A follow-up of
+  the parent's on its way waits for the turn that answers it. A message that waits for the human's Deliver refuses
+  the wait. The wait reads the subchat, then stores the news as delivered: it never comes again as a message. A
+  timeout, the parent's stop, the subchat's archive or hostd's stop ends the wait, and the news comes after the turn as
+  before. Only an agent whose MCP client waits `MCP_CALL_SEC` (`AGENT_TRAITS` `longMcp`: claude, codex) gets
+  `session_wait`: another one's would give up, and the news it took would reach no one. `Child` carries `history`,
+  `as` and `wait`. With the lab off, hostd refuses `history`, `as` and `session.wait`, and the MCP server lists no
+  `session_wait`.
 - The factory talks to its chats through the board too (`boardFactory`). A factory post tags the chat and the item's
   ticket, goes at once, and is outside the board's limits. The line keeps its fence and counts. A line chat's
   `factory_*` call goes on the board as its post.

@@ -153,6 +153,16 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     expect(names).toContain(env.DUCKDOCK_MCP_BUILDER ? 'factory_ask' : 'session_read')
     expect(await off.close()).toBe(0)
   }
+  // The Labs' subagents on: session_start tells of history; session_wait only for an agent whose client waits long.
+  for (const v of ['wait', 'start']) {
+    const labs = shim(me.mcp, { DUCKDOCK_MCP_SUBAGENTS: v })
+    const listed = await labs.tools()
+    const start = listed.find((t) => t.name === 'session_start').description
+    expect(start).toContain('history true')
+    expect(listed.some((t) => t.name === 'session_wait')).toBe(v === 'wait')
+    expect(start.includes('session_wait')).toBe(v === 'wait')
+    expect(await labs.close()).toBe(0)
+  }
 
   const w = shim()
   const tools = await w.tools()

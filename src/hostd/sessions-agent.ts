@@ -136,7 +136,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       )
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const o = db.sessionOpts(s.id)
-      const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s))
+      const labs = settings.subagentsOn() && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
+      const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s), labs)
       const servers = server && mcp?.servers?.(s.id, server)
       // only with duckdock's MCP server: the hook calls hostd with that server's token
       const hook =

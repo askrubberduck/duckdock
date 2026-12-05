@@ -556,6 +556,7 @@ export function createKits(o: {
         throw new Error(`what looks like a key is in it: ${found.slice(0, 5).join(', ')}; take it out first`)
       return o.hold(Buffer.from(encodeKit(kit.files)))
     },
+    root: (a: AgentKind) => rootOf(a, o.host()), // an agent's kit dir, as its chats get it (sessions-peers.ts ownAgent)
     // Every kit's instructions.md here, by name: the chats' instructions after the style.
     instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),
   }

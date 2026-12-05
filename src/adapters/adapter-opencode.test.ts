@@ -428,6 +428,7 @@ test('opencode rules and replies', () => {
     'duckdock_channel_invite:allow',
     'duckdock_channel_leave:allow',
     'duckdock_session_read:allow',
+    'duckdock_session_wait:allow',
     'duckdock_session_start:allow',
     'duckdock_session_send:allow',
     'duckdock_session_stop:allow',
