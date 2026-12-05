@@ -12,6 +12,7 @@ import {
   gateClaude,
   gateHead,
   MAX_SLOTS,
+  listedName,
   modelLabel,
   same,
   slotOf,
@@ -157,7 +158,7 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
 const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   peekModels(host, s.agent, project)?.models.find((m) => m.id === s.model)
 const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
-  modelOf(host, s, project)?.name ?? s.model
+  listedName(peekModels(host, s.agent, project)?.models, s.model) ?? s.model
 export const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
   modelLabel(s, peekModels(host, s.agent, project)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is

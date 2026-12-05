@@ -126,7 +126,6 @@ export interface AdapterStart {
 // aliases: the agent's model aliases and the id each names now (claude's opus: claude-opus-5-5); none: ids alone.
 // open: the start names no model of its own (no fork, Workflow, model or type's model), so duckdock may pick one
 // (spawn.native duckdock). about: what it is for (claude's description and its prompt's head, codex's task_name).
-// takes: the model names its input takes (claude's aliases); none: any id. efforts: the efforts it takes; none: any.
 export type SubagentStart = Omit<ParamsOf['session.subagent'], 'token'>
 // hostd's answer to a start (session.subagent). deny: the reason, the start refused. model, effort: what the start
 // runs instead, as its input names them; context: what the agent is told of it.

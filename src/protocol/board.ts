@@ -32,6 +32,10 @@ export const MAX_MESSAGE = 16 << 10
 // The longest session.wait, in seconds; the agents' MCP clients wait for a call of duckdock's server a minute longer.
 export const MAX_WAIT_SEC = 600
 export const MCP_CALL_SEC = MAX_WAIT_SEC + 60
+// An agent's own subagent start: how long its hook (mcp.ts hook) waits for hostd, and how long hostd's classifier may
+// route it (sessions-peers.ts, spawn.native duckdock); a hook where hostd routes waits HOOK_MS past the route.
+export const HOOK_MS = 5000
+export const ROUTE_MS = 15_000
 // A project's board (sessions-board.ts): every chat of the project and the human post there. A tag (@<chat name or id>, @human,
 // #KEY) is parsed by hostd as the post is written; a chat's tag, or a reply to its post, wakes that chat once settled.
 export type PostId = string
@@ -206,7 +210,7 @@ export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSett
     native:
       o.native === 'duckdock' && file?.native !== 'agent'
         ? 'duckdock'
-        : o.native === 'agent' || o.native === 'duckdock' || file?.native === 'agent' || file?.native === 'duckdock'
+        : [o.native, file?.native].some((n) => n === 'agent' || n === 'duckdock')
           ? 'agent'
           : 'as-is',
   }

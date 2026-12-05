@@ -914,12 +914,11 @@ export async function main() {
 // AdapterStart.subagent.hook). stdin: the hook's JSON; stdout: a deny with hostd's reason, else nothing, which allows.
 // file: hostd's, readable by the human alone (0600), with the chat's token and duckdock's home. argv would show the
 // token to each user of the host, and a shared app-server's env belongs to no one chat. It fails open when hostd
-// cannot answer (its file gone, hostd gone or slower than its file's ms, else HOOK_MS: 20 s where hostd routes a
+// cannot answer (its file gone, hostd gone or slower than its file's ms: HOOK_MS, past ROUTE_MS where hostd routes a
 // start, spawn.native duckdock): a hook that blocks would freeze the turn. A routed start goes on with its input whole,
 // model and reasoning_effort swapped (codex's hook output has no context for the agent: hostd's event says it). Input
 // of a shape it does not know (a codex update) is allowed too, with a line on stderr for codex's hook log: refusing
 // every spawn_agent for a format change would break each codex chat, and hostd has nothing to check it by.
-const HOOK_MS = 5000
 export async function hook([file]: string[]) {
   const r = codexHookInput.safeParse(await Bun.stdin.json().catch(() => null))
   if (!r.success) {
@@ -940,7 +939,7 @@ export async function hook([file]: string[]) {
       ? { check: 'unknown' as const, type: role }
       : { check: 'chat' as const, ...(!fork && { open: true, ...(i?.task_name && { about: i.task_name }) }) }
   const said: Result<'session.subagent'> = await (async () => {
-    const { token, home, ms } = JSON.parse(readFileSync(file!, 'utf8')) as { token: string; home: string; ms?: number } // hostd's own
+    const { token, home, ms } = JSON.parse(readFileSync(file!, 'utf8')) as { token: string; home: string; ms: number } // hostd's own
     return Promise.race([
       hostd(join(home, 'hostd.sock'))('session.subagent', {
         token,
@@ -948,7 +947,7 @@ export async function hook([file]: string[]) {
         ...at,
         ...(h.tool_use_id && { call: h.tool_use_id }),
       }),
-      Bun.sleep(ms ?? HOOK_MS).then(() => ({})),
+      Bun.sleep(ms).then(() => ({})),
     ])
   })().catch(() => ({})) // fail open, as above
   if (said.deny)

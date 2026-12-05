@@ -431,8 +431,6 @@ test("claude subagent check: the hook asks with the model a start runs and denie
   const c1 = { call: 'c1', aliases: { opus: 'claude-opus-5-5' } },
     open = {
       open: true,
-      takes: ['sonnet', 'opus', 'haiku', 'fable'],
-      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
       about: 'look',
     } // no model of its own: hostd may pick
   expect(asked).toEqual([

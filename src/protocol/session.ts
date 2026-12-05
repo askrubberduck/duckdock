@@ -1,6 +1,6 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { DockSettings, HostSettings } from '../settings-schema.ts'
+import type { DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import type { McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
@@ -530,7 +530,7 @@ export type AgentEvent =
       type: 'subagent_route'
       call: string
       task: string
-      by: 'rule' | 'typesafe' | 'claude'
+      by: 'rule' | GateConfig['agent']
       from?: string
       to?: string
       agent?: AgentKind

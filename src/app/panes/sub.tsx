@@ -220,11 +220,7 @@ export function NativePane({
           >
             {n ? (
               <div className="group-body">
-                <div className="dim small">
-                  {[n.model, n.by && t('sub.nativeBy', { model: n.by }), tn('count.toolUses', n.uses)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
+                <div className="dim small">{n.line}</div>
                 {n.why && <div className="dim small">{n.why}</div>}
                 {n.sub.map((i) => (
                   <ItemView

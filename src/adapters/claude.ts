@@ -796,10 +796,8 @@ function subagentDefault(o: Pick<AdapterStart, 'env' | 'cwd' | 'trusted'>) {
 // model its call names, else its agent type's (agents: the session's own list, the human's .claude/agents too), else
 // the default subagent model (subagentDefault), else the chat's (inherit, no type). A type the session does not list:
 // unknown. A Workflow names none: its agents pick their own, and hostd only counts it. A start whose model neither it,
-// its type nor FORCE sets is open: hostd may pick one (spawn.native duckdock), an alias the Agent tool takes.
-// the Agent tool's model and effort enums (sdk-tools AgentInput)
-const AGENT_MODELS = ['sonnet', 'opus', 'haiku', 'fable'],
-  AGENT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+// its type nor FORCE sets is open: hostd may pick one (spawn.native duckdock), an alias the Agent tool takes
+// (AGENT_TRAITS subagentTakes).
 type SubagentSdk = {
   supportedAgents: () => Promise<{ name: string; model?: string }[]>
   supportedModels: () => Promise<{ value: string; resolvedModel?: string }[]>
@@ -827,7 +825,7 @@ async function subagentOf(
   if (d.force) return or(d.model)
   if (i?.model) return or(i.model)
   const about = [i?.description, i?.prompt?.slice(0, 2000)].filter(Boolean).join('\n\n').slice(0, 4000),
-    open = { open: true, takes: AGENT_MODELS, efforts: AGENT_EFFORTS, ...(about && { about }) }
+    open = { open: true, ...(about && { about }) }
   if (!type) return { ...or(d.model), ...open }
   const def = (await sdk?.supportedAgents().catch(() => undefined))?.find((a) => a.name === type)
   if (!def) return { ...at, check: 'unknown' }

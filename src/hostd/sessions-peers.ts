@@ -30,6 +30,7 @@ import {
   type TaskRow,
   MAX_MESSAGE,
   MAX_WAIT_SEC,
+  ROUTE_MS,
   type SessionId,
   type ProjectId,
   shelved,
@@ -400,6 +401,12 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   // count: subchats not archived, session.start calls under way, and the agent's own subagents that run now
   // (nativeRunning), as session.start counts them.
   const starting = new Map<string, number>() // caller -> its session.start calls under way
+  // What a chat runs against its bounds' max: its subchats not archived, its session.start calls under way and, while
+  // hostd checks them, its agent's own subagents that run (but: the start being checked).
+  const runningFor = (from: Session, but?: string) =>
+    childrenOf(from.id).filter((s) => !shelved(s)).length
+    + (starting.get(from.id) ?? 0)
+    + (subagentsChecked(from) ? mods().nativeRunning(from.id, but) : 0)
   const subagentWhy = (id: SessionId, x: SubagentStart, hold = true): string | undefined => {
     const from = db.get(id)
     if (!from || shelved(from) || !subagentsChecked(from)) return
@@ -432,8 +439,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       return outside(`subagent type ${x.type ?? '?'}, whose model duckdock cannot tell,`)
     const model = x.check === 'model' ? x.model : (db.lastEvent(id, 'turn_end')?.model ?? from.model)
     if ((x.check === 'model' || x.check === 'chat') && !fits(model)) return outside(model ?? 'the default model')
-    const n =
-      childrenOf(id).filter((s) => !shelved(s)).length + (starting.get(id) ?? 0) + mods().nativeRunning(id, x.call)
+    const n = runningFor(from, x.call)
     if (n >= b.max)
       return `duckdock: this chat runs ${n} subagents and subchats, and the human allows ${b.max}. Wait for one to end.`
     try {
@@ -449,13 +455,12 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   // subagent type names (the row's name or types), else the host's gate model's choice (decide.model of the host's
   // layers, else claude haiku; false: rules only), one vote, kept ROUTE_TTL for a retry of the same start. No task
   // (unclear, an error, ROUTE_MS past) or no pick: the start runs as the agent chose. The pick of the chat's agent swaps
-  // the model (as the start's input names it, takes) and an effort the input takes (efforts); another agent's denies
+  // the model (as the start's input names it, AGENT_TRAITS subagentTakes) and an effort the input takes; another agent's denies
   // the start and offers a subchat, but not to a chat that starts none. Each swap or deny is a subagent_route event.
   // The start then passes subagentWhy again on the model it runs.
   // ponytail: taskPick's out leaves the signed-out agents in (session.start asks them, slowly); add them if a deny
   // offers an agent that cannot start.
-  const ROUTE_MS = 15_000, // the hook waits 20 s (mcp.ts hook)
-    ROUTE_TTL = 60_000
+  const ROUTE_TTL = 60_000
   const HAIKU: GateConfig = { agent: 'claude', model: 'haiku' }
   type Routed = { task: string; by: 'rule' | GateConfig['agent']; reason: string; usd?: number }
   const classified = ttlCache<Promise<Routed | null>>(ROUTE_TTL, 200)
@@ -542,9 +547,11 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       }
     }
     // as the start's input names them: the model itself or the alias that names it now, an effort it takes
+    const takes = AGENT_TRAITS[from.agent].subagentTakes
     const to =
-        p.model && (!x.takes || x.takes.includes(p.model) ? p.model : x.takes.find((a) => x.aliases?.[a] === p.model)),
-      effort = p.effort && (!x.efforts || x.efforts.includes(p.effort)) ? p.effort : undefined
+        p.model
+        && (!takes || takes.models.includes(p.model) ? p.model : takes.models.find((a) => x.aliases?.[a] === p.model)),
+      effort = p.effort && (!takes || takes.efforts.includes(p.effort)) ? p.effort : undefined
     if (!to && !effort) return checked(x)
     const deny = subagentWhy(id, to ? { ...x, check: 'model', model: to } : x)
     log({ ...(to && { to }), ...(deny && { deny }) })
@@ -774,16 +781,14 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       inBudget(b, from.id)
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
-      const n = starting.get(from.id) ?? 0,
-        native = subagentsChecked(from) ? mods().nativeRunning(from.id) : 0
-      if (n + native + childrenOf(from.id).filter((s) => !shelved(s)).length >= b.max)
+      if (runningFor(from) >= b.max)
         throw new HostError(
           'refused',
-          native
+          subagentsChecked(from) && mods().nativeRunning(from.id)
             ? `this chat has ${b.max} subchats and subagents already: wait for one to end, or session_stop a subchat`
             : `this chat has ${b.max} subchats already: session_stop one that is done`,
         )
-      starting.set(from.id, n + 1)
+      starting.set(from.id, (starting.get(from.id) ?? 0) + 1)
       try {
         return await startNow({ ...p, write }, from, b, pick, view, check, own)
       } finally {
