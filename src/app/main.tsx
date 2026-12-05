@@ -1276,7 +1276,7 @@ function App({ client }: { client: WsClient }) {
             { sub: sub.row, parent: cur.session, body: subBody, behind },
             { close: sub.close, focus: sub.setFocus, call, setOverlay },
           )}
-        {view === 'chat' && !composing && sub.native && cur && (
+        {view === 'chat' && !composing && sub.native && cur && lab('subagents') && (
           <NativePane
             host={cur.host.name}
             parent={cur.session}
