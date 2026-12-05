@@ -1251,7 +1251,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
               if (!(await gitOp(dir))) throw e // a conflict stops it mid merge/rebase: the status shows it
             })
           }
-          if (changes) mods().queueDiff(w.id)
+          if (changes || p.op === 'fetch') mods().queueDiff(w.id)
           return wsStatus(w.id)
         },
         changes,

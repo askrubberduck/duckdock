@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { WorkspaceStatus } from '../protocol.ts'
+import type { Result, WorkspaceStatus } from '../protocol.ts'
 import { git } from './git.ts'
 import { chat, cleanup, client, commit, moveRig, start, temp, until } from './hostd-harness.ts'
 import { diffLimits } from './sessions-diff.ts'
@@ -115,6 +115,76 @@ test("the sidebar's line count follows an edit outside a chat on the periodic sw
     }
     await run(60_000, (c, id) => c.call('workspace.status', { id }), false)
     await run(200, async () => {}, true)
+  } finally {
+    Object.assign(diffLimits, was)
+  }
+})
+
+// A restart looks (Workspace.diff's start). Status does not, and the sweep is long, so only that look publishes the edit.
+test('workspace.revert returns the sidebar line count; workspace.status leaves it', async () => {
+  const was = { ...diffLimits }
+  try {
+    Object.assign(diffLimits, { delayMs: 50, sweepMs: 60_000 })
+    const { src } = await moveRig()
+    const home = await temp()
+    let server = await start(home)
+    let c = await client(server.path)
+    const s = await chat(c, src, 'worktree')
+    const id = s.workspace.id
+    const file = join(s.workspace.dir, 'gone.txt')
+    const added = () => c.notes.filter((n) => n.method === 'workspace' && n.params.id === id).at(-1)?.params.diff?.added
+    await until(() => added() === 0, 3000, 'the first look')
+    writeFileSync(file, `${readFileSync(file, 'utf8')}a\n`)
+    await c.call('workspace.status', { id })
+    await Bun.sleep(300) // past delayMs: status must not queue a snapshot
+    expect(added()).toBe(0)
+    c.close()
+    await server.stop()
+    server = await start(home)
+    c = await client(server.path)
+    await until(() => added() === 1, 3000, 'the edit seen')
+    const at = (await c.call<Result<'workspace.diff'>>('workspace.diff', { id })).at!
+    await c.call('workspace.revert', { id, path: 'gone.txt', at })
+    await until(() => added() === 0, 3000, 'reverted before the sweep')
+    expect(readFileSync(file, 'utf8')).toBe('bye\n')
+    c.close()
+  } finally {
+    Object.assign(diffLimits, was)
+  }
+})
+
+// A quiet fetch leaves the same JSON, so it writes nothing. This one moves the base: ahead can fall.
+test('workspace.git fetch drops the sidebar ahead once the base on origin has the branch', async () => {
+  const was = { ...diffLimits }
+  try {
+    Object.assign(diffLimits, { delayMs: 50, sweepMs: 60_000 })
+    const { src, origin } = await moveRig()
+    const home = await temp()
+    let server = await start(home)
+    let c = await client(server.path)
+    const s = await chat(c, src, 'worktree')
+    const id = s.workspace.id,
+      dir = s.workspace.dir,
+      branch = s.workspace.branch!
+    const ahead = () => c.notes.filter((n) => n.method === 'workspace' && n.params.id === id).at(-1)?.params.diff?.ahead
+    await until(() => ahead() === 0, 3000, 'the first look')
+    writeFileSync(join(dir, 'gone.txt'), 'mine\n')
+    await git(dir, ['add', 'gone.txt'])
+    await commit(dir, 'mine')
+    c.close()
+    await server.stop()
+    server = await start(home)
+    c = await client(server.path)
+    await until(() => ahead() === 1, 3000, 'the commit seen')
+    await git(dir, ['push', '-q', 'origin', `HEAD:refs/heads/${branch}`])
+    const other = await temp()
+    await git(other, ['clone', '-q', origin, '.'])
+    await git(other, ['merge', '-q', '--no-edit', `origin/${branch}`])
+    await git(other, ['push', '-q'])
+    expect(ahead()).toBe(1)
+    await c.call('workspace.git', { id, op: 'fetch' })
+    await until(() => ahead() === 0, 3000, 'fetched base')
+    c.close()
   } finally {
     Object.assign(diffLimits, was)
   }
