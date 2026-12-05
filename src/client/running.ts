@@ -3,7 +3,7 @@
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { t, tn, type MsgKey } from '../i18n/index.ts'
-import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
+import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { AGENT_NAME, shortModel, subMarks, TYPESAFE_NAME, usd } from './look.ts'
 import { listedName } from './models.ts'
 import { peekModels } from './scope.ts'
@@ -81,10 +81,6 @@ export function summary(all: RunLine[]) {
 type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type Progress = Extract<SessionEvent, { type: 'progress' }>
 const isWorkflow = (name: string) => /^workflow$/i.test(name)
-// The chat's model: its last turn's, else its own choice.
-const chatModel = (s: Session, es: SessionEvent[]) =>
-  es.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)?.model
-  ?? s.model
 // A model's name as the host lists it for the chat's agent (the composer's chip), else its id short.
 const modelName = (s: Session, host: string, model: string) =>
   listedName(peekModels(host, s.agent, s.workspace?.projectId)?.models, model) ?? shortModel(model)
@@ -160,7 +156,7 @@ export function runningOf(
     const task = byCall.get(e.id)
     if (!task && (answered.has(e.id) || e.seq < turn)) continue
     if (task) shown.add(task.id)
-    const head = native && nativeHead(e, name, ran?.get(e.id), chatModel(s, es), routes?.get(e.id))
+    const head = native && nativeHead(e, name, ran?.get(e.id), ranModel(es, s), routes?.get(e.id))
     const calls = kids.get(e.id) ?? [],
       step = steps.get(e.id)
     const uses = tn('count.toolUses', agentUses(calls.length, step)),
@@ -186,7 +182,7 @@ export function runningOf(
   for (const x of tasks)
     if (!shown.has(x.id) && !(x.kind === 'bash' && x.tool && inView.has(x.tool))) {
       const nat = !!native && x.kind === 'agent',
-        model = nat ? chatModel(s, es) : undefined
+        model = nat ? ranModel(es, s) : undefined
       out.push({
         kind: nat ? 'sub' : x.kind,
         task: x.id,
@@ -225,7 +221,7 @@ export function nativeOf(s: Session, es: SessionEvent[], call: string, host: str
     .flatMap((u) => u.items)
     .findLast((i): i is Tool & { call: Call } => i.k === 'tool' && i.id === call && !!i.call)
   if (!x) return
-  const by = chatModel(s, es),
+  const by = ranModel(es, s),
     sub = x.sub ?? [],
     name = (m: string) => modelName(s, host, m),
     r = routedBy(es).get(call),

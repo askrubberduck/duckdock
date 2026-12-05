@@ -45,6 +45,11 @@ export const liveIn = (
   s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
   project: ProjectId,
 ) => s.workspace.projectId === project && !shelved(s)
+// The chat's model, one rule for hostd and the clients (the human, 2026-12-05): its last turn that names one (the
+// exact version it ran), else the chat's own choice.
+export const ranModel = (es: readonly SessionEvent[], s: { model?: string }) =>
+  es.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)?.model
+  ?? s.model
 // A chat a board post of project may tag (hostd's tags, the app's @ completion): a live one of the project in its feed.
 export const taggable = (
   s: { archivedAt?: number; feedOff?: FeedOff; workspace: { projectId: ProjectId; archivedAt?: number } },
