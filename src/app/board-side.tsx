@@ -1,10 +1,17 @@
 /** @jsxImportSource react */
-// The board's list beside its feed (sideOf): @you, All, No label, the labels in work by freshness (muted ones pale, last),
-// Done folded, the project's chats. Each is a view of the one feed; its unread count is per view.
+// The board's list beside its feed (sideOf): For you (only while something waits), All, the labels in work by
+// freshness (muted ones pale, last), Done folded, the project's chats. Each is a view of the one feed.
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
-import { feedScopes, scopeOf, viewKey, type BoardFilter, type BoardLabel, type sideOf } from '../client/board.ts'
-import { duckLabel } from '../client/ducks.ts'
+import {
+  chatViewName,
+  feedScopes,
+  scopeOf,
+  viewKey,
+  type BoardFilter,
+  type BoardLabel,
+  type sideOf,
+} from '../client/board.ts'
 import { FACTORY_LOOK } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -27,13 +34,14 @@ export function boardSide(
   { pick, menu, setDoneOpen, setArchOpen }: SideActions,
 ) {
   const on = viewKey(f)
-  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', badge = true, title?: string) => (
+  const current = (x: BoardFilter) => viewKey(x) === on || (x.k === 'all' && f.k === 'none')
+  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', err = true, title?: string) => (
     <button
       key={viewKey(x)}
       type="button"
       title={title}
-      className={`bd-it${viewKey(x) === on ? ' sel' : ''}${n && badge ? ' un' : ''}${cls}`}
-      aria-current={viewKey(x) === on}
+      className={`bd-it${current(x) ? ' sel' : ''}${n ? ' un' : ''}${cls}`}
+      aria-current={current(x)}
       onClick={() => pick(x)}
       onContextMenu={(e) => {
         if (x.k !== 'ticket') return
@@ -42,9 +50,9 @@ export function boardSide(
         if (l) menu(l, e)
       }}
     >
-      <span className="ic">{glyph}</span>
+      {glyph != null && <span className="ic">{glyph}</span>}
       <span className="nm trunc">{name}</span>
-      {!!n && <span className={badge ? 'b' : 'n'}>{n}</span>}
+      {!!n && <span className={err ? 'b' : 'n'}>{n}</span>}
     </button>
   )
   const label = (l: BoardLabel) =>
@@ -60,9 +68,8 @@ export function boardSide(
       className="bd-list"
       aria-label={t('board.views')}
     >
-      {row({ k: 'you' }, '⚑', t('board.you'), side.you)}
-      {row({ k: 'all' }, '≡', t('board.all'))}
-      {row({ k: 'none' }, '∅', t('board.none'), side.none, '', false)}
+      {side.you > 0 && row({ k: 'you' }, null, t('board.you'), side.you, '', false)}
+      {row({ k: 'all' }, null, t('board.all'))}
       {side.channels.length > 0 && <div className="bd-sec">{t('board.channels')}</div>}
       {side.channels.map((c) =>
         row(
@@ -128,10 +135,10 @@ export function boardSide(
             s={c}
             small
           />,
-          `${c.handle ? duckLabel(c.handle) : c.id} · ${c.title}`,
+          chatViewName(c),
           c.unread,
           c.feedOff ? ' mute' : c.status === 'working' ? ' live' : c.status === 'needs-approval' ? ' wait' : '',
-          true,
+          false,
           c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
         ),
       )}

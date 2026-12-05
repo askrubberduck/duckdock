@@ -78,6 +78,11 @@ const termIn = (o: object): Record<string, unknown> =>
 const termDeep = (v: unknown): unknown =>
   typeof v === 'string' ? termText(v) : Array.isArray(v) ? v.map(termDeep) : v && typeof v === 'object' ? termIn(v) : v
 const keysOf = (p: Post) => p.tags.flatMap((t) => (t.kind === 'ticket' ? [t.ref] : []))
+// The chats a post belongs to: its author, and every chat it tags. The chat view and the list's order share this.
+const chatIds = (p: Post) => [
+  ...(p.author.kind === 'chat' ? [p.author.id] : []),
+  ...p.tags.flatMap((t) => (t.kind === 'chat' ? [t.ref] : [])),
+]
 const bot = (p: Post) =>
   p.author.kind === 'factory'
   || ((p.author.kind === 'chat' || p.author.kind === 'remote') && !!p.author.line)
@@ -98,9 +103,7 @@ function passes(p: Post, f: BoardFilter, muted: readonly string[], posts: readon
     case 'ticket':
       return keys.includes(f.key)
     case 'chat':
-      return (
-        (p.author.kind === 'chat' && p.author.id === f.id) || p.tags.some((t) => t.kind === 'chat' && t.ref === f.id)
-      )
+      return chatIds(p).includes(f.id)
   }
 }
 // A post all of whose labels the human muted: out of All, and no toast.
@@ -175,24 +178,20 @@ export function threadOf(posts: readonly Post[], id: PostId): Thread | undefined
 // A thread's replies shown under its post; the rest behind "N more".
 export const REPLIES_SHOWN = 2
 
-// Who wrote a post: the human, the factory, or the chat by its duck (duckLabel of its handle now, as it was once the
-// chat is gone), else its title.
+// Who wrote a post: the human, the factory, or the chat by the title the human knows (chatViewName).
 export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title' | 'handle'>[] = []): string => {
   // another host's post (DD-236): its writer there, and the host
   if (a.kind === 'remote')
     return t('board.onHost', {
       who:
         a.who === 'chat'
-          ? a.handle
-            ? duckLabel(a.handle)
-            : a.title || '?'
+          ? chatViewName({ id: '?', title: a.title ?? '', handle: a.handle })
           : t(a.who === 'human' ? 'board.me' : 'board.factory'),
       host: a.host,
     })
   if (a.kind !== 'chat') return t(a.kind === 'human' ? 'board.me' : 'board.factory')
-  const s = sessions.find((x) => x.id === a.id),
-    h = s?.handle ?? a.handle
-  return h ? duckLabel(h) : s?.title || a.title || a.id
+  const s = sessions.find((x) => x.id === a.id)
+  return chatViewName({ id: a.id, title: s?.title || a.title, handle: s?.handle ?? a.handle })
 }
 
 // Within this of the one before, by the same author, a post goes on without its head.
@@ -355,9 +354,15 @@ const unreadIn = (posts: readonly Post[], f: BoardFilter, m: BoardMarks) => {
   ).length
 }
 
-// The board's list beside its feed: @you's open count, the posts without a label, the labels in work (the newest post
-// first, muted ones last) and done (off the line: landed or ended), each with its item's state and title, and the
-// project's chats; each with its unread.
+// The chat's row in both lists: its title, or its duck's name when the title is empty.
+export const chatViewName = (c: { id: string; title: string; handle?: string }) => {
+  const title = c.title.trim()
+  return title || (c.handle ? duckLabel(c.handle) : c.id)
+}
+
+// The board's list beside its feed: For you's open count, the labels in work (the newest post first, muted ones last)
+// and done (off the line: landed or ended), each with its item's state and title, and the project's chats (unread
+// first, then the latest post, silent last).
 export type BoardLabel = {
   key: string
   title?: string
@@ -373,8 +378,12 @@ export function sideOf(
   channels: readonly Channel[] = [],
 ) {
   const last = new Map<string, number>()
-  for (const p of posts)
-    if (!p.hidden && !p.channel) for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
+  const spoken = new Map<string, number>()
+  for (const p of posts) {
+    if (p.hidden || p.channel) continue
+    for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
+    for (const id of chatIds(p)) spoken.set(id, Math.max(spoken.get(id) ?? 0, p.ts))
+  }
   const labels = [...last]
     .toSorted((a, b) => b[1] - a[1])
     .map(([key]): BoardLabel => {
@@ -389,10 +398,14 @@ export function sideOf(
   const done = (l: BoardLabel) => !!l.state && OFF_LINE.includes(l.state)
   return {
     you: posts.filter((p) => youOpen(p, posts)).length,
-    none: boardRows(posts, { k: 'none' }).filter((r) => !(r.post.note && CHAT_NOTES.includes(r.post.note))).length,
     labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),
     done: labels.filter(done),
-    chats: chats.map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) })),
+    chats: chats
+      .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) }))
+      .toSorted((a, b) => {
+        if (a.unread > 0 !== b.unread > 0) return a.unread > 0 ? -1 : 1
+        return (spoken.get(b.id) ?? 0) - (spoken.get(a.id) ?? 0)
+      }),
     channels: channels
       .filter((c) => !c.closed)
       .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'channel', id: c.id }, m), human: humanIn(c) })),

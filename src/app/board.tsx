@@ -348,9 +348,7 @@ export function Board({
         )}
       </>
     ) : (
-      <b>
-        {t(f.k === 'all' ? 'board.all' : f.k === 'you' ? 'board.you' : f.k === 'none' ? 'board.none' : 'board.hidden')}
-      </b>
+      <b>{t(f.k === 'you' ? 'board.you' : f.k === 'hidden' ? 'board.hidden' : 'board.all')}</b>
     )
 
   return (
@@ -396,6 +394,15 @@ export function Board({
             <div className="bd-head">
               {head}
               <span className="grow" />
+              {(f.k === 'all' || f.k === 'none') && (
+                <button
+                  className="chip sm"
+                  aria-pressed={f.k === 'none'}
+                  onClick={() => setF(f.k === 'none' ? { k: 'all' } : { k: 'none' })}
+                >
+                  {t('board.noTicket')}
+                </button>
+              )}
               {f.k === 'all' && (
                 <button
                   className="chip sm"

@@ -1,4 +1,5 @@
 import {
+  chatViewName,
   humanIn,
   labelsOf,
   pickedOf,
@@ -11,7 +12,6 @@ import {
   type FeedScope,
   type sideOf,
 } from '../../client/board.ts'
-import { duckLabel } from '../../client/ducks.ts'
 import { prOfItem } from '../../client/lane.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
@@ -103,9 +103,7 @@ export function viewsOf(side: Side): View[] {
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
       glyph: c.handle ? '▟' : c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
-      name:
-        (c.handle ? `${duckLabel(c.handle)} · ${c.title}` : `${c.id} ${c.title}`)
-        + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
+      name: chatViewName(c) + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
       fg: c.feedOff ? C.dim : (C[`agent-${c.agent}`] ?? C.text),
       n: c.unread,
     })),
@@ -252,9 +250,6 @@ export function boardItems(
       [pad, C.dim],
       ...(at ? [[`${at.name} `, at.fg] satisfies Cell] : []),
       [who(a, sessions), a.kind === 'human' ? C.accentText : C.text, 'b'],
-      ...((h) => (h ? [[` @${h}`, C.dim] satisfies Cell] : []))(
-        a.kind === 'chat' ? (sessions.find((s) => s.id === a.id)?.handle ?? a.handle) : undefined,
-      ),
       ...(muted ? [[` ${t('board.muted')}`, C.dim] satisfies Cell] : []),
       ...(to.length ? [[` → ${to.join(', ')}`, C.dim] satisfies Cell] : []),
       ...labelsOf(p).map((l): Cell => (l.inherited ? [` ↳${l.key}`, C.dim] : [` ${l.key}`, C.accent])),

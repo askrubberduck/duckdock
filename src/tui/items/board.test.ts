@@ -49,19 +49,19 @@ const rows = (k: 'all' | 'you' | 'hidden', viewed: Post[][] = []) =>
 test("board views: the list walks @you, All, No label, labels, chats, Hidden; tabs from the one shown; a post's options", () => {
   const side = sideOf(posts, [], [router, clean], { read: {}, muted: [] })
   expect(viewsOf(side).map((v) => [v.name, v.n])).toEqual([
-    ['@you', 1],
+    [t('board.you'), 1],
     ['All', 0],
     ['No label', 0],
     ['DD-148', 2],
-    ['s1 router split', 3],
-    ['s2 clean build dir', 3],
+    ['clean build dir', 3],
+    ['router split', 3],
     ['Hidden', 0],
   ])
   const vs = viewsOf(side)
   expect(stepView(vs, 'all', 1).f).toEqual({ k: 'none' })
   expect(stepView(vs, 'you', -1).f).toEqual({ k: 'you' })
   expect(text(boardList(vs, 't:DD-148', true, 20)[3]!)).toBe('# DD-148           2')
-  expect(text(boardTabs(vs, 't:DD-148', false, 40))).toBe(' DD-148 2  s1 router split 3 ')
+  expect(text(boardTabs(vs, 't:DD-148', false, 40))).toBe(' DD-148 2  clean build dir 3 ')
   expect(rows('you').map((x) => x.id)).toEqual(['d'])
   expect(rows('hidden').map((x) => x.id)).toEqual(['h'])
   const ask = boardPost('o', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
@@ -92,13 +92,13 @@ test("a channel: in the list after No label (dim while the human only reads), it
     { ...ch, id: asChannelId('c2'), name: 'old', closed: 5 },
   ])
   expect(viewsOf(side).map((v) => v.name)).toEqual([
-    '@you',
+    t('board.you'),
     'All',
     'No label',
     'hub-protocol',
     'DD-148',
-    's1 router split',
-    's2 clean build dir',
+    'clean build dir',
+    'router split',
     'old',
     'Hidden',
   ])

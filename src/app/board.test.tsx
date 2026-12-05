@@ -111,17 +111,24 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     shown(els().find((e) => e.props.className === 'bd-thread' && e.key === id)!.props.children[1])
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
-  // the views beside the feed: @you with its open count, All, No label, the labels by freshness, the chats
+  // the views beside the feed: For you with its open count, All, the labels by freshness, the chats
   const views = () => els().filter((e) => e.type === 'button' && String(e.props.className).startsWith('bd-it'))
   expect(views().map(text)).toEqual([
-    '⚑ @you 2',
-    '≡ All',
-    '∅ No label 9',
+    `${t('board.you')} 2`,
+    'All',
     '# DD-150 1', // unread: All being read reads no label
     '● DD-148 split 2',
-    's1 · router split 8',
-    's2 · clean build 1',
+    'router split 8',
+    'clean build 1',
   ])
+  const youRow = views().find((e) => text(e).includes(t('board.you')))!
+  expect(youRow.props.className).toContain('un')
+  expect(all(youRow).some((e) => e.props.className === 'b')).toBe(false)
+  await press(t('board.noTicket'))
+  expect(views().find((e) => text(e) === 'All')!.props.className).toContain('sel')
+  expect(shown()).toEqual(['b', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
+  await press(t('board.noTicket'))
+  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
   const view = async (name: string) => (
     await act(async () =>
       views()
@@ -153,7 +160,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(shown()).toEqual(['a', 'c'])
   expect(text(els().find((e) => e.props.className === 'bd-sum')!)).toContain(t('factory.state.working'))
   expect(text(els().find((e) => e.props.className === 'bd-tagx')!)).toContain('#DD-148')
-  await view('@you')
+  await view(t('board.you'))
   expect(shown()).toEqual(['e', 'o'])
   // a post's options: a pick is the human's reply with its label (a click, or its number), and the post leaves @you
   const group = all(post('o')).find((e) => e.props.role === 'radiogroup')!
