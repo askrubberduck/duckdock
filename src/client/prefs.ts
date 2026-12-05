@@ -313,16 +313,16 @@ export const dockToSend = (log?: (s: string) => void) => {
   return rest
 }
 // dock.json's env and MCP servers into the main group of src, the kits' source, then out of dock.json (kitSyncClient,
-// as the source comes up). Only into a main group with neither: the first client that moves them wins. A source before
-// 0.10.0 refuses group.list: they stay till it is updated. A moved panel's copy moves nothing. Shim: before 0.10.0.
+// as the source comes up). Each client's keys that main lacks go in; main's own keys win. A source before 0.10.0 refuses
+// group.list: they stay till it is updated. A moved panel's copy moves nothing. Shim: before 0.10.0.
 export async function dockIntoGroup(call: Client['call'], src: string, file = DOCK) {
   if (dockCopied(file)) return
   const d = readDock(file)
   if (!d?.env && !d?.mcp) return
   const g = await call(src, 'group.list', {}),
     m = g.groups[g.main]
-  if (m && !Object.keys(m.env).length && !Object.keys(m.mcp).length)
-    await call(src, 'group.put', { id: g.main, ...(d.env && { env: d.env }), ...(d.mcp && { mcp: d.mcp }) })
+  if (!m) return
+  await call(src, 'group.put', { id: g.main, env: { ...d.env, ...m.env }, mcp: { ...d.mcp, ...m.mcp } })
   patchDock({ env: null, mcp: null }, file)
 }
 // Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.

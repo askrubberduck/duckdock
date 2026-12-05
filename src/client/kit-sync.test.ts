@@ -39,7 +39,7 @@ test("a host gets its group's kits, secrets, env and MCP servers; moved to anoth
   s.stop()
 })
 
-test("dock.json's env and MCP servers move into the main group once, then out of dock.json; a main group with its own keeps them", async () => {
+test("dock.json's env and MCP servers move into the main group, then out of dock.json; main's own keys win, a later client's others join them", async () => {
   const c = createMockClient()
   const dir = mkdtempSync(join(tmpdir(), 'dock-env-')),
     file = join(dir, 'dock.json')
@@ -57,15 +57,19 @@ test("dock.json's env and MCP servers move into the main group once, then out of
     ['docs'],
     { branchPrefix: 'vk/' },
   ])
-  // another client's dock.json, later: main has its own, this one's env leaves dock.json alone
-  writeFileSync(file, JSON.stringify({ env: { B: '2' } }))
+  // another client's dock.json, later: its new keys join main, main's A stays
+  writeFileSync(file, JSON.stringify({ env: { A: 'other', B: '2' }, mcp: { web: { command: 'w', repos: [] } } }))
   await dockIntoGroup(c.call, 'local', file)
-  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1' }, {}])
+  expect([(await main()).env, Object.keys((await main()).mcp).sort(), readDock(file)]).toEqual([
+    { A: '1', B: '2' },
+    ['docs', 'web'],
+    {},
+  ])
   // a moved panel's copy: nothing moves, nothing changes
   writeFileSync(file, JSON.stringify({ env: { C: '3' } }))
   writeFileSync(`${file}.copy`, '')
   await dockIntoGroup(c.call, 'local', file)
-  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1' }, { env: { C: '3' } }])
+  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1', B: '2' }, { env: { C: '3' } }])
 })
 
 test('kit-sync sends no version that runs something before its approval; after it, it does', async () => {
