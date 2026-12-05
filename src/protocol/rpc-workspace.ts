@@ -1,0 +1,215 @@
+// JSON-RPC methods of the workspace domain: name -> result (rpc.ts Methods).
+import type { BlobInfo, DiffAt, MoveMeta } from '../params-schema.ts'
+import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
+import type { AgentKind } from './base.ts'
+import type { ViewState } from './board.ts'
+import type { PrDetail, PullRequest } from './pr.ts'
+import type { ChatKind, DiffCommit, DiffSides, DiffStat, Review, Session } from './session.ts'
+import type { Project, ScriptState, Workspace, WorkspaceStatus } from './workspace.ts'
+
+export interface WorkspaceMethods {
+  // Returns the existing project when the path is already added. A leading ~ is hostd's home.
+  'project.add': Project
+  'project.list': Project[]
+  // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
+  'project.match': Project[]
+  // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist. A url
+  // of GitHub's owner/repo form (ghShorthand) clones by `gh repo clone`. A failed clone leaves no folder.
+  'project.clone': Project
+  // A new git project parent/name: one empty commit on main, then project.add. With github, a private
+  // github.owner/name is created and pushed, refused before any write when it exists. A failed GitHub step keeps the
+  // project and answers github.error; a failed git step leaves no folder. Refused without git user.name and user.email.
+  'project.create': { project: Project; github?: { url: string } | { error: string } }
+  // Refuses while workspaces exist unless force, which removes them (and their chats) first.
+  'project.remove': {}
+  // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
+  // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
+  // remote: the project remote's branches; remotes: the copy's remote names.
+  'project.branches': { local: string[]; remote: string[]; remotes: string[]; error?: string }
+  'project.setTrust': Project
+  'project.setRemote': Project
+  // The display name only (default: the folder name); the path stays.
+  'project.rename': Project
+  // The host's projects in the order the human dragged them: ids get their index as rank, the rest lose theirs.
+  'project.order': {}
+  // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
+  // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
+  // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
+  // the new worktree; a failed copy is a notice, the workspace stands.
+  // A branch only on origin (fetched before, see project.branches) is checked out tracking origin/<branch>.
+  // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
+  // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
+  // existing: the branch is checked out in this other workspace already; nothing was created. A branch
+  // checked out elsewhere (say, the project dir) is refused.
+  // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
+  'workspace.create': Workspace & { existing?: true }
+  'workspace.list': Workspace[]
+  // Sets Workspace.label (as session.rename's title); the name and branch stay.
+  'workspace.rename': Workspace
+  // Removes its chats; worktree: also the worktree, checkpoints and the branch workspace.create made (renamed or not). Archived ones too.
+  // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
+  // old tip; known only until hostd restarts.
+  // Refused while a chat works or awaits approval or a script runs, unless force; uncommitted work is saved to
+  // refs/duckdock-checkpoints/removed-<id> first (kept).
+  'workspace.remove': {}
+  // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
+  // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
+  // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
+  // approval or a script runs, unless force; and during a merge or rebase.
+  // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
+  // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
+  // movedTo: kept on the row until restore.
+  'workspace.archive': Workspace
+  // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
+  // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
+  // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.
+  'workspace.restore': Workspace
+  // Worktree: checks out another branch, or an open PR's head (resolved as workspace.create does), in place.
+  // Refused while a chat works or awaits approval or a script runs, and during a merge or rebase. Uncommitted
+  // changes are refused unless force, which saves them to refs/duckdock-checkpoints/switch-<id>-<ms> and then
+  // discards tracked changes (untracked files stay). Each chat gets a branch_switch event; its agent restarts
+  // on the next send, whose text tells it about the switch. baseBranch becomes the PR's base (else null: the
+  // default); workspace.remove deletes neither branch afterwards. existing: the target is
+  // checked out in this other workspace; nothing changed.
+  'workspace.switch': Workspace & { existing?: true }
+  // The whole branch (incl. uncommitted + untracked) vs its own base: where HEAD left the workspace's baseBranch
+  // (the nearer of its local and origin copies), computed each time; on that branch itself, HEAD: what is not committed. Or
+  // instead one of: base, a branch (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy
+  // first; uncommitted: vs HEAD; commit: one commit of HEAD's history vs its parent; turn (with sessionId): one chat turn; pr: a merged PR's own
+  // changes, its head vs where it left the merge commit's first parent (squash, merge or rebase alike). A branch view (default or base) also says
+  // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
+  // newest first, at most 50 (on the base branch itself: its last 20).
+  'workspace.diff': { patch: string; stat: DiffStat[]; at?: DiffAt; sides?: DiffSides; commits: DiffCommit[] }
+  // A file of a diff's side (DiffSides: a tree), whole: its text; null when binary or past workspace.read's 1 MB.
+  'workspace.blob': { text: string | null }
+  // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
+  // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
+  // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the
+  // diff's own; refused when the base, HEAD or branch moved since. Refused while the workspace is busy (a chat
+  // working, a task, shell or script running) or mid merge/rebase. The tree is checkpointed first
+  // (refs/duckdock-checkpoints/revert-<id>-<ms>).
+  'workspace.revert': Record<string, never>
+  'workspace.files': { files: string[]; truncated: boolean }
+  // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
+  // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
+  // codex for claude; as the matrix's review row says, else that agent's default model) on HEAD as it is now (its
+  // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
+  // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
+  // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.
+  'workspace.review': Session
+  // The user dismisses an open finding of a chat's review, with a reason.
+  'workspace.review_dismiss': Review
+  // A file of the workspace, or of the host when the path is absolute or under ~ (a link in a chat). Never one of
+  // duckdock's own.
+  'workspace.read': FileContent
+  // The workspace's artifacts, newest first, one a path: those its chats published (artifact.publish) and the
+  // document files its branch changed (isDoc; vs its own base, with uncommitted and untracked ones). A published
+  // one wins over the same path changed; a file gone is left out.
+  'workspace.artifacts': Artifact[]
+  // A workspace's comment threads (path: one file's), oldest first.
+  'artifact.threads': ArtifactThread[]
+  // The human's note: a new thread on path (quote: the selection; none, the whole file) for session, or one more in
+  // thread. Its chat gets it as a message (threadMessage): at once, or after its turn by the commentWake setting.
+  'artifact.comment': ArtifactThread
+  // The human closes a thread, or opens it again (open).
+  'artifact.resolve': ArtifactThread
+  'workspace.status': WorkspaceStatus
+  // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
+  // origin, pruned. pull: git pull as the repo configures it, no editor; a conflict leaves the merge or rebase under
+  // way (status op, conflicts). push: to the upstream; with none, publishes the branch to origin and sets it; never
+  // forced. abort: the merge, rebase, cherry-pick or revert under way. pull and abort are refused while the workspace
+  // is busy (as workspace.revert); pull also mid op, and outside a branch.
+  'workspace.git': WorkspaceStatus
+  // One agent's own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
+  // holds (a removed chat's comes back here); an agent with none to list, or that cannot be asked, gives []. At most
+  // 100. One call per agent: codex's list can take seconds, claude's should not wait for it. kind: the removed chat's (ChatKind); one no chat held is the human's ('chat'). session.import with
+  // workspace takes one back.
+  'workspace.history': { agent: AgentKind; agentSessionId: string; title: string; at: number; kind: ChatKind }[]
+  // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
+  // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
+  // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
+  // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
+  // their events, as a JSON MovedChat[] blob (empty array without).
+  // copy: a copy of that chat of the workspace, not a move: its events up to seq (as session.fork's) the one chat
+  // carried, meta.fork set, lastSeqs empty; a folder workspace in git goes too, a busy one too, no chat stops, and the
+  // checkpoint ref goes once bundled.
+  'workspace.export': { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }
+  // A move's second step: an exported workspace (its blobs written here with blob.write) as a new worktree workspace
+  // of project, the saved tree put back as restore does (files and setup too), its chats copied with their events
+  // (idle, no agent session: the first send carries the transcript) and a moved event each. Both blobs are checked
+  // against sha256 and deleted afterwards. The branch is created at meta.headSha, or fast-forwarded to it when it
+  // is an ancestor here, or adopted when equal; refused while it is checked out here. One that diverged is refused
+  // with an error starting "diverged:", unless onDiverged: overwrite moves it (the old tip saved as
+  // refs/duckdock/overwritten/<branch>-<ms>; refused when an archived workspace here has the branch), rename imports
+  // as <branch>-moved-<n>. A bundle whose prerequisites are missing even after `git fetch origin` is refused with
+  // an error starting "bundle:"; a full export goes through. meta.movedFrom naming an archived worktree workspace of
+  // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
+  // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
+  // meta.fork (a copy): a new worktree workspace on a new branch at the saved tree, its one chat made as
+  // session.create would (this host's default permission), with the source's agent if it is on here (else the first
+  // agent on, its own settings; a model or option it refuses: the agent's defaults), the events and a forked event
+  // naming the source; no moved event, nothing revived. envDropped: the chat's env refs to secrets not here, left out.
+  // A meta.origin of another repository than the project's here is refused.
+  'workspace.import': Workspace & { revived?: true; envDropped?: string[] }
+  // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
+  // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
+  // in, not a GitHub repo) returns error and no prs.
+  'pr.list': { prs: PullRequest[]; error?: string; fetchedAt: number }
+  // One PR in full (PrDetail), from `gh pr view` and its review threads from `gh api graphql`. Cached as pr.list; a
+  // failure returns error. A check rerun (pr.rerun) reads pending until GitHub starts its new attempt.
+  'pr.view': PrDetail
+  // `gh pr edit`: the PR's title or body. The PR edits below drop the caches as pr.ready.
+  'pr.edit': Record<string, never>
+  // `gh pr comment`: a new comment on the PR.
+  'pr.comment': Record<string, never>
+  // A comment (PrNote id) edited or deleted, through `gh api graphql`.
+  'pr.noteEdit': Record<string, never>
+  'pr.noteDelete': Record<string, never>
+  // A reply in a review thread (PrThread id); a thread resolved or opened again.
+  'pr.reply': Record<string, never>
+  'pr.resolve': Record<string, never>
+  // `gh pr update-branch`: the base merged into a PR behind it. `gh pr close`.
+  'pr.updateBranch': Record<string, never>
+  'pr.close': Record<string, never>
+  // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
+  'pr.ready': Record<string, never>
+  // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
+  'pr.merge': Record<string, never>
+  // A GitHub Actions check's log tail, by its check url (…/actions/runs/<run>[/job/<job>]): the last lines of `gh run
+  // view --log-failed`; all: of its whole log (`--log`), more lines. Any other url, or no log, throws.
+  'pr.checkLog': { tail: string }
+  // `gh run rerun`: a GitHub Actions check run again, by its url (its job, or its whole run's failed jobs); no url:
+  // the failed jobs of every run among the PR's failed checks. Drops the caches as pr.ready.
+  'pr.rerun': Record<string, never>
+  // The MCP server's artifact_publish: a file of the caller's workspace, checked as workspace.read checks it, goes
+  // on the caller's chat as an artifact event.
+  'artifact.publish': {}
+  // The MCP server's artifact_threads: the open threads of the caller's workspace (path: one file's).
+  'artifact.threads_of': ArtifactThread[]
+  // The MCP server's artifact_reply: the agent's answer in a thread of its own chat; resolve closes it.
+  'artifact.reply': ArtifactThread
+  // A view (ViewSettings) of a workspace (its dir, stage manual) or of a factory item (project and key: at the gate its
+  // gate worktree, else its workspace). run builds it again, answered once built (a failure: state failed, log its
+  // tail); a build under way is joined. open answers once its serve listens: built first unless its last build is
+  // ready; a serve still running is reused. port: a workspace's last (Workspace.port + 9), else one the OS gives.
+  'view.run': ViewState
+  'view.open': { port: number }
+  // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
+  // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
+  // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
+  // DUCKDOCK_WORKSPACE_NAME/_PATH, DUCKDOCK_ROOT_PATH, DUCKDOCK_BRANCH, DUCKDOCK_PORT.
+  // Trust covers the command text only: approving a command that runs repo files (`./setup.sh`,
+  // `npm run dev`) trusts every branch's version of those files.
+  // setup runs after workspace.create (worktrees only), teardown before workspace.remove (60s cap); both
+  // run unasked, so without secrets: env entries using one are left out.
+  // Groups still running when hostd dies are killed on its next start; a process that leaves its group
+  // (setsid, a daemon) escapes that and script.stop alike.
+  // script.run: name defaults to the default (or only) run script; restarts it if running. runMode
+  // "nonconcurrent" first stops the same-named script in the project's other workspaces. name "setup"
+  // (re)runs the setup script, in a folder workspace too, still without secrets.
+  'script.run': ScriptState
+  'script.stop': {} // SIGTERM to the group, SIGKILL after 5s
+  'script.list': { run: ScriptState[] }
+  // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
+  'script.log': { text: string; truncated: boolean }
+}
