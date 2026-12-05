@@ -1,10 +1,14 @@
-// Settings › Environment's shared list, for the app and the TUI: dock.env's variables and the vault's secrets (each on
-// every host), and each one's state on each host. A host's own value of a name acts over the shared one. A dock.env line
-// NAME=${secret:NAME} of a vault secret is that secret's «Into all chats», not a row of its own.
+// Settings › Environment's shared list, for the app and the TUI: the host groups' variables (HostGroup.env) and the
+// vault's secrets, each on its groups' hosts, and each one's state on each host. A host's own value of a name acts over
+// the shared one. A group's line NAME=${secret:NAME} of a vault secret is that secret's «Into all chats», not a row of
+// its own.
 import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import {
   AGENTS,
+  type GroupId,
+  groupOf,
+  type HostGroups,
   type Method,
   type Params,
   type Result,
@@ -23,19 +27,32 @@ import type { Client, ClientUpdate, HostState } from './types.ts'
 type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 // A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
-// lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).
-export type HostEnv = { env?: Record<string, string>; app?: Record<string, string>; missing?: string[] }
+// lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env), and its group.
+export type HostEnv = {
+  env?: Record<string, string>
+  app?: Record<string, string>
+  missing?: string[]
+  group?: GroupId
+}
 export const hostEnv = (call: Client['call'], host: string): Promise<HostEnv> =>
-  readSettings(call, host).then((x) => ({ env: x.host.env, app: x.app?.env, missing: x.sharedMissing }))
+  readSettings(call, host).then((x) => ({
+    env: x.host.env,
+    app: x.app?.env,
+    missing: x.sharedMissing,
+    ...(x.host.group && { group: x.host.group }),
+  }))
 type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
+// groups: the groups whose hosts get it (a secret's vault entry's; a variable's, the groups whose env holds it so)
 export type EnvRow = {
   name: string
+  groups: GroupId[]
   looks: EnvLook[]
   word: string
   role: Role
 }
-  // agent: whose key it is, by its name; held: an older entry on no host, not sent till the human sends it; taken: dock.env holds a
-  // variable of its own by the name, so «Into all chats» would replace it
+  // agent: whose key it is, by its name; held: an entry on no group, not sent till the human sends it; taken: a group of
+  // the secret holds a variable of its own by the name, so «Into all chats» would replace it; allChats: each of its
+  // groups holds its line
   & (
     | { kind: 'secret'; e: VaultEntry; allChats: boolean; agent?: string; held?: true; taken?: true }
     | { kind: 'var'; value: string }
@@ -48,10 +65,12 @@ const KEY_OF: Record<string, string> = {
   [TYPESAFE_KEY]: TYPESAFE_NAME,
 }
 
-// A variable on a host: off line; not read yet; a secret it names missing there; the host's own over it; else as shared.
-function varLook(name: string, h: HostState, x: HostEnv | undefined): VaultLook {
+// A variable on a host: off line; not read yet; not its group's; a secret it names missing there; the host's own over
+// it; else as shared.
+function varLook(name: string, h: HostState, x: HostEnv | undefined, on: (g?: GroupId) => boolean): VaultLook {
   if (!h.connected) return { k: 'off' }
   if (!x) return { k: 'pending' }
+  if (!on(x.group)) return { k: 'none' }
   if (lacking(x.app, x.missing).includes(name)) return { k: 'missing' }
   return { k: x.env && Object.hasOwn(x.env, name) ? 'own' : 'ok' }
 }
@@ -65,42 +84,55 @@ function rowWord(looks: EnvLook[]): { word: string; role: Role } {
   return { word: t('kits.onOf', { n: ok, of: on.length }), role: ok === on.length ? 'ok' : 'text' }
 }
 
+// groups: group.list of the kits' source; null: not read yet (no variables then).
 export function envList(o: {
   entries: VaultEntry[]
-  env: Record<string, string> // dock.env
+  groups: HostGroups | null
   hosts: HostState[]
   st: Record<string, VaultHostState>
   views: Record<string, HostEnv>
 }): EnvRow[] {
+  const g = o.groups
+  const env = (id: GroupId) => g?.groups[id]?.env ?? {}
   const secrets = o.entries.filter((e) => e.kind === 'secret')
   const names = new Set(secrets.map((e) => e.name))
+  // a variable a name and value, main's first: one row for the groups that hold it so
+  const vars = new Map<string, { name: string; value: string; groups: GroupId[] }>()
+  const ids = g ? [g.main, ...(Object.keys(g.groups) as GroupId[]).filter((id) => id !== g.main)] : []
+  for (const id of ids)
+    for (const [name, value] of Object.entries(env(id))) {
+      if (names.has(name) && value === secretRef(name)) continue
+      const k = `${name}\0${value}`
+      vars.set(k, { name, value, groups: [...(vars.get(k)?.groups ?? []), id] })
+    }
   return [
     ...secrets.map((e): EnvRow => {
       const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name]) })),
-        mine = o.env[e.name]
+        // a held one's (on no group): main's, where its «Into all chats» would go
+        mine = (e.groups.length || !g ? e.groups : [g.main]).map((id) => env(id)[e.name])
       return {
         kind: 'secret',
         name: e.name,
+        groups: e.groups,
         e,
-        allChats: mine === secretRef(e.name),
+        allChats: mine.length > 0 && mine.every((v) => v === secretRef(e.name)),
         ...(KEY_OF[e.name] && { agent: KEY_OF[e.name] }),
-        ...(mine !== undefined && mine !== secretRef(e.name) && { taken: true as const }),
+        ...(mine.some((v) => v !== undefined && v !== secretRef(e.name)) && { taken: true as const }),
         looks,
         ...(!assigned(e) ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
       }
     }),
-    ...Object.entries(o.env)
-      .filter(([k, v]) => !(names.has(k) && v === secretRef(k)))
-      .map(([name, value]): EnvRow => {
-        const looks = o.hosts.map((h): EnvLook => {
-          const x = o.views[h.name],
-            l = varLook(name, h, x)
-          return l.k === 'missing'
-            ? { host: h.name, l, lacks: x!.missing!.filter((n) => value.includes(secretRef(n))) }
-            : { host: h.name, l }
-        })
-        return { kind: 'var', name, value, looks, ...rowWord(looks) }
-      }),
+    ...[...vars.values()].map(({ name, value, groups }): EnvRow => {
+      const on = (id?: GroupId) => !!g && groups.includes(groupOf(g, id))
+      const looks = o.hosts.map((h): EnvLook => {
+        const x = o.views[h.name],
+          l = varLook(name, h, x, on)
+        return l.k === 'missing'
+          ? { host: h.name, l, lacks: x!.missing!.filter((n) => value.includes(secretRef(n))) }
+          : { host: h.name, l }
+      })
+      return { kind: 'var', name, value, groups, looks, ...rowWord(looks) }
+    }),
   ]
 }
 
@@ -115,10 +147,10 @@ export function hostSum(rows: EnvRow[], host: string) {
 }
 
 // What a frontend may change of the shared list. copy: dock.json here is a moved panel's copy (all of it read-only,
-// conn.ts refuses the vault's writes too); remote: a paired device, which replaces a secret's value and no more (serve
-// denies it dock.json and the vault's values).
+// conn.ts refuses the vault's and the groups' writes too); remote: a paired device, which replaces a secret's value
+// and no more (serve denies it dock.json and the vault's values).
 export const envCan = (o: { copy: boolean; remote: boolean }) => ({
-  vars: !o.copy && !o.remote, // dock.env: a variable, «Into all chats»
+  vars: !o.copy && !o.remote, // a group's env: a variable, «Into all chats»
   secrets: !o.copy, // add a secret, replace its value
   remove: !o.copy && !o.remote,
 })
@@ -139,22 +171,32 @@ export const sourceDown = (hosts: HostState[]) => {
 export const canDropCopy = (h: HostState, l: VaultLook, hosts: HostState[]) =>
   sourceDown(hosts) && h.connected && h.member?.name === kitSource(hosts) && l.k === 'ok'
 
-// The writes, one place for both frontends.
+// The writes, one place for both frontends. A variable goes to a group's env (group.put, whole), main's by default.
 const src = () => {
   const s = kitSource()
   if (!s) throw new Error(t('kits.sourceUnknown'))
   return s
 }
-export const envWrite = (call: Call, saveDock: (patch: unknown) => Promise<unknown>) => ({
-  setVar: (name: string, value: string | null) => saveDock({ env: { [name]: value } }),
-  allChats: (name: string, on: boolean) => saveDock({ env: { [name]: on ? secretRef(name) : null } }),
+// name's line in each group's env (null: out); groups: main when none is named
+async function putEnv(call: Call, name: string, value: string | null, groups?: readonly GroupId[]) {
+  const g = await call(src(), 'group.list', {})
+  for (const id of groups?.length ? groups : [g.main]) {
+    const { [name]: _, ...env } = g.groups[id]?.env ?? {}
+    await call(src(), 'group.put', { id, env: value === null ? env : { ...env, [name]: value } })
+  }
+}
+export const envWrite = (call: Call) => ({
+  setVar: (name: string, value: string | null, groups?: readonly GroupId[]) => putEnv(call, name, value, groups),
+  // a secret's line into the groups that get it (r.groups; main for a held one)
+  allChats: (name: string, on: boolean, groups?: readonly GroupId[]) =>
+    putEnv(call, name, on ? secretRef(name) : null, groups),
   setSecret: (name: string, value: string) => call(src(), 'vault.set', { kind: 'secret', name, value }), // a held one stays held
   send: async (name: string) =>
     call(src(), 'vault.set', { kind: 'secret', name, groups: await pickGroups(call, src(), true) }),
-  // its «Into all chats» line goes with it, if the dock may be changed here
-  removeSecret: async (r: EnvRow & { kind: 'secret' }, dock: boolean) => {
+  // its «Into all chats» lines go with it, if the groups may be changed here (vars: envCan's)
+  removeSecret: async (r: EnvRow & { kind: 'secret' }, vars: boolean) => {
     await call(src(), 'vault.delete', { id: r.e.id })
-    if (dock && r.allChats) await saveDock({ env: { [r.name]: null } })
+    if (vars && r.allChats) await putEnv(call, r.name, null, r.groups)
   },
   dropCopy: (host: string, name: string) => call(host, 'secret.delete', { name }),
 })

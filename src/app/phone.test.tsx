@@ -205,8 +205,6 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
   const r = await host(() =>
     EnvAll({
       client: { call: mock.call, on: mock.on } as never,
-      dock: undefined,
-      saveDock: undefined,
       copy: false,
       files: false,
       open: null,

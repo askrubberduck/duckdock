@@ -725,8 +725,8 @@ export function createClient(
     },
     // async: an unknown host rejects, as every other failure does
     call: async (host, method, params) => {
-      // a moved panel's copy: the shared list (dock.json and the vault's secrets) is read-only here
-      if ((method === 'vault.set' || method === 'vault.delete') && dockCopied())
+      // a moved panel's copy: the shared list (dock.json, the vault's secrets, the groups' env) is read-only here
+      if (['vault.set', 'vault.delete', 'group.put', 'group.delete'].includes(method) && dockCopied())
         throw new HostError('copy', tr('settings.dockCopy'))
       return byName(host).call(method, params)
     },

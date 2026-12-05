@@ -1119,8 +1119,6 @@ export function Settings({
               ) : page.k === 'env' ? (
                 <EnvAll
                   client={client}
-                  dock={layer}
-                  saveDock={isRemote || locked ? undefined : saveDock}
                   copy={locked}
                   files={lab('vault')}
                   open={openHost}

@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react'
 
 import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
 import { kitSource, pickGroups } from '../../client/kit-look.ts'
+import { useGroups } from '../../client/kit-reads.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
+import { readGroups } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { vaultLoad } from '../../client/vault.ts'
@@ -15,21 +17,19 @@ import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
 
-// /env while open: dock.json's shared variables, the vault's entries (vault.list), each connected host's state of them
+// /env while open: the groups' shared variables (group.list), the vault's entries (vault.list), each connected host's state of them
 // (vault.state), its own variables and the secrets it lacks (settings.get) and its secrets (secret.list); read again on
-// a kits notification and after each action. dock: an All hosts edit (use-factory-settings.ts).
+// a kits notification and after each action.
 export function useVault({
   call,
   client,
   open,
   hosts,
-  dock,
 }: {
   call: Client['call']
   client: Client
   open: boolean
   hosts: string[]
-  dock: (patch: unknown) => Promise<unknown>
 }) {
   const [v, setV] = useState<Result<'vault.list'>>()
   const [err, setErr] = useState('')
@@ -50,6 +50,7 @@ export function useVault({
   const load = async () => {
     setFile(dockRead())
     for (const h of hosts) loadHost(h)
+    if (src()) void readGroups(call, src()).catch(() => {})
     await vaultLoad(
       call,
       src(),
@@ -66,13 +67,14 @@ export function useVault({
     return client.on((u) => void (u.type === 'kits' && load()))
   }, [open, src(), hosts.join()])
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
-  const w = envWrite(call, dock)
+  const w = envWrite(call)
+  const groups = useGroups(src())
   const then =
     <A extends unknown[]>(f: (...a: A) => Promise<unknown>) =>
     (...a: A) =>
       f(...a).then(load)
   return {
-    dock: 'dock' in file ? (file.dock.env ?? {}) : {},
+    groups,
     copy: 'error' in file || !!file.copy,
     views,
     secrets,

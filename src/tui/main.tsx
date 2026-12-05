@@ -16,6 +16,7 @@ import {
   TRACKERS,
   lastFile,
   dockToSend,
+  dockIntoGroup,
   tuiLang,
 } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
@@ -82,7 +83,7 @@ const archive = archiveRunner({
   },
   changed,
 })
-kitSyncClient({ client, log: logActivity }) // as serve's: the TUI alone keeps the hosts' kits too
+kitSyncClient({ client, log: logActivity, dockEnv: dockIntoGroup }) // as serve's: the TUI alone keeps the hosts' kits too
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p)

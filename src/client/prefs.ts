@@ -304,8 +304,27 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
 // take), void once the file is gone.
 export const dockCopyMark = (file = DOCK) => `${file}.copy`
 export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
-// What a client sends (conn.ts): null for a copy.
-export const dockToSend = (log?: (s: string) => void) => (dockCopied() ? null : readDock(undefined, false, log))
+// What a client sends (conn.ts): null for a copy. Its env and MCP servers are a host group's (settings.group).
+export const dockToSend = (log?: (s: string) => void) => {
+  if (dockCopied()) return null
+  const d = readDock(undefined, false, log)
+  if (!d) return d
+  const { env: _e, mcp: _m, ...rest } = d
+  return rest
+}
+// dock.json's env and MCP servers into the main group of src, the kits' source, then out of dock.json (kitSyncClient,
+// as the source comes up). Only into a main group with neither: the first client that moves them wins. A source before
+// 0.10.0 refuses group.list: they stay till it is updated. A moved panel's copy moves nothing. Shim: before 0.10.0.
+export async function dockIntoGroup(call: Client['call'], src: string, file = DOCK) {
+  if (dockCopied(file)) return
+  const d = readDock(file)
+  if (!d?.env && !d?.mcp) return
+  const g = await call(src, 'group.list', {}),
+    m = g.groups[g.main]
+  if (m && !Object.keys(m.env).length && !Object.keys(m.mcp).length)
+    await call(src, 'group.put', { id: g.main, ...(d.env && { env: d.env }), ...(d.mcp && { mcp: d.mcp }) })
+  patchDock({ env: null, mcp: null }, file)
+}
 // Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
 export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or

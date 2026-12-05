@@ -2,7 +2,7 @@ import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCa
 import { assigned, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
+import type { GroupId, HostGroups, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
@@ -12,7 +12,7 @@ type VaultModel = {
   err: string // the last vault.list failure, shown under All hosts as the app shows it; '' when it loaded
   st: Record<string, VaultHostState>
   hosts: HostState[]
-  dock: Record<string, string> // dock.env
+  groups: HostGroups | null // group.list of the kits' source: the shared variables are its groups' env
   copy: boolean // dock.json is a moved panel's copy (or does not parse): the shared list is read-only
   views: Record<string, HostEnv> // each connected host's own variables and the secrets it lacks
   secrets: Record<string, Result<'secret.list'>> // each connected host's
@@ -22,8 +22,8 @@ type VaultActions = {
   setEnv: (host: string, key: string, value: string | null) => Promise<unknown> // null: removed
   setOwnSecret: (host: string, name: string, value: string | null) => Promise<unknown> // null: the shared one acts
   write: {
-    setVar: (name: string, value: string | null) => Promise<unknown>
-    allChats: (name: string, on: boolean) => Promise<unknown>
+    setVar: (name: string, value: string | null, groups?: readonly GroupId[]) => Promise<unknown>
+    allChats: (name: string, on: boolean, groups?: readonly GroupId[]) => Promise<unknown>
     setSecret: (name: string, value: string) => Promise<Pick<VaultEntry, 'groups'>>
     removeSecret: (r: EnvRow & { kind: 'secret' }, dock: boolean) => Promise<unknown>
     send: (name: string) => Promise<unknown>
@@ -41,12 +41,12 @@ type VaultActions = {
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-// /env, as the app's Environment: All hosts (dock.env's variables, the vault's secrets: a add NAME=value or a secret's
+// /env, as the app's Environment: All hosts (the groups' variables, the vault's secrets: a add NAME=value or a secret's
 // NAME, e edit, d remove, space into all chats, o own for a host, x delete a host's copy while the source does not
 // answer), then each host's own values (over the shared ones first), then the vault's files, experimental. A secret's
 // value is typed in hidden.
 export function envItems(m: VaultModel, a: VaultActions): Item[] {
-  const rows = envList({ entries: m.v?.entries ?? [], env: m.dock, hosts: m.hosts, st: m.st, views: m.views })
+  const rows = envList({ entries: m.v?.entries ?? [], groups: m.groups, hosts: m.hosts, st: m.st, views: m.views })
   const can = envCan({ copy: m.copy, remote: false })
   const ask = (text: string, save: (x: string) => Promise<unknown>, hide = false, q = '') =>
     a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save, ...(hide && { hide }) }))
@@ -130,16 +130,17 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
                 }),
               // a held one: s sends it to every host; one whose name dock.env holds as its own: no «Into all chats»
               ...(can.vars && rowCan(r).send && { s: () => void a.run(a.write.send(r.name)) }),
-              ...(can.vars && rowCan(r).allChats && { space: () => void a.run(a.write.allChats(r.name, !r.allChats)) }),
+              ...(can.vars
+                && rowCan(r).allChats && { space: () => void a.run(a.write.allChats(r.name, !r.allChats, r.groups)) }),
               ...(can.remove && {
                 d: () => confirm(t('confirm.removeSecret', { name: r.name }), () => a.write.removeSecret(r, can.vars)),
               }),
             }
           : can.vars && {
-              e: () => ask(`${r.name} = `, (x) => a.write.setVar(r.name, x), false, r.value),
+              e: () => ask(`${r.name} = `, (x) => a.write.setVar(r.name, x, r.groups), false, r.value),
               d: () =>
                 confirm(t('tui.env.removeAsk', { name: r.name, host: t('settings.allHosts') }), () =>
-                  a.write.setVar(r.name, null),
+                  a.write.setVar(r.name, null, r.groups),
                 ),
             }),
         ...(rowCan(r).own && {

@@ -29,7 +29,10 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
     },
     st: { vps: { secrets: { GH_TOKEN: { sha256: sha } }, files: {}, owned: { secrets: ['GH_TOKEN'], files: [] } } },
     hosts: [h('vps')],
-    dock: { NODE_ENV: 'development', OLD: 'literal' },
+    groups: {
+      main: G,
+      groups: { [G]: { name: 'Main', env: { NODE_ENV: 'development', OLD: 'literal' }, mcp: {}, at: 1 } },
+    },
     copy,
     views: { vps: { env: { NODE_ENV: 'production', B: '2' }, app: {} } },
     secrets: { vps: [] },
@@ -111,7 +114,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   await rename().save('npm-value')
   expect(did).toEqual([
     ['setSecret', 'GH_TOKEN', 'new-token'],
-    ['allChats', 'GH_TOKEN', true],
+    ['allChats', 'GH_TOKEN', true, [G]],
     ['send', 'OLD'],
     ['setSecret', 'OLD', 'old-value'],
     ['send', 'OLD'],

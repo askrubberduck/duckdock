@@ -1,24 +1,71 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
+import { asGroupId } from '../ids.ts'
+import { HostError } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { setHostGroup } from './kit-reads.ts'
 import { kitSyncClient as kitSync, kitSync as core, moveLibrary } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
+import { dockIntoGroup, readDock } from './prefs.ts'
 
-test('kit-sync puts the library kits on each host of their group, and drops them off a host moved to another', async () => {
+test("a host gets its group's kits, secrets, env and MCP servers; moved to another group, the new group's, the old one's off", async () => {
   const c = createMockClient()
-  const log: string[] = []
-  const s = kitSync({ client: c, log: (l) => log.push(l) })
+  const s = kitSync({ client: c, log: () => {} })
+  const g = await c.call('local', 'group.list', {})
+  const mcp = { docs: { command: 'docs-mcp', repos: [] } }
+  await c.call('local', 'group.put', { id: g.main, env: { STAGE: 'main' }, mcp })
+  await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', value: 't' }) // a new secret: main's
+  const { id: review } = await c.call('local', 'group.put', { name: 'Review', env: { STAGE: 'review' } })
+  await c.call('local', 'kit.assign', { name: 'notes', groups: [review] })
+  // server-1 names no group: main's
   for (const h of c.hosts()) s.sync(h.name)
-  const on = async (host: string) => (await c.call(host, 'kit.status', {})).kits.map((k) => k.name)
-  // each host's pass runs on its own: wait for both (a flake read local before its pass ended)
-  await until(async () => (await on('server-1')).includes('vk-base') && (await on('local')).includes('vk-base'))
-  expect(await on('local')).toEqual(['vk-base']) // notes is on no host
-  const { id } = await c.call('local', 'group.put', { name: 'Review' })
-  await c.call('server-1', 'settings.setHost', { patch: { group: id } })
-  s.sync('server-1')
-  await until(async () => !(await on('server-1')).includes('vk-base'))
-  expect(await on('local')).toEqual(['vk-base'])
+  const on = async (host: string) => {
+    const kits = (await c.call(host, 'kit.status', {})).kits.map((k) => k.name)
+    const secrets = (await c.call(host, 'secret.list', {})).filter((x) => x.from === 'vault').map((x) => x.name)
+    const { app } = await c.call(host, 'settings.get', {})
+    return { kits, secrets, env: app?.env, mcp: Object.keys(app?.mcp ?? {}) }
+  }
+  const mainHas = { kits: ['vk-base'], secrets: ['TOK'], env: { STAGE: 'main' }, mcp: ['docs'] }
+  await until(async () => Bun.deepEquals(await on('server-1'), mainHas))
+  // its kits notification runs its sync: no sync asked here
+  await setHostGroup(c.call, 'server-1', review)
+  await until(async () =>
+    Bun.deepEquals(await on('server-1'), { kits: ['notes'], secrets: [], env: { STAGE: 'review' }, mcp: [] }),
+  )
+  await until(async () => Bun.deepEquals(await on('local'), mainHas))
   s.stop()
+})
+
+test("dock.json's env and MCP servers move into the main group once, then out of dock.json; a main group with its own keeps them", async () => {
+  const c = createMockClient()
+  const dir = mkdtempSync(join(tmpdir(), 'dock-env-')),
+    file = join(dir, 'dock.json')
+  const main = async () => {
+    const g = await c.call('local', 'group.list', {})
+    return g.groups[g.main]!
+  }
+  writeFileSync(
+    file,
+    JSON.stringify({ branchPrefix: 'vk/', env: { A: '1' }, mcp: { docs: { command: 'd', repos: [] } } }),
+  )
+  await dockIntoGroup(c.call, 'local', file)
+  expect([(await main()).env, Object.keys((await main()).mcp), readDock(file)]).toEqual([
+    { A: '1' },
+    ['docs'],
+    { branchPrefix: 'vk/' },
+  ])
+  // another client's dock.json, later: main has its own, this one's env leaves dock.json alone
+  writeFileSync(file, JSON.stringify({ env: { B: '2' } }))
+  await dockIntoGroup(c.call, 'local', file)
+  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1' }, {}])
+  // a moved panel's copy: nothing moves, nothing changes
+  writeFileSync(file, JSON.stringify({ env: { C: '3' } }))
+  writeFileSync(`${file}.copy`, '')
+  await dockIntoGroup(c.call, 'local', file)
+  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1' }, { env: { C: '3' } }])
 })
 
 test('kit-sync sends no version that runs something before its approval; after it, it does', async () => {
@@ -90,6 +137,41 @@ test('while the library is pending, nothing is placed or dropped', async () => {
   s.sync('vps') // a second round, run only after the first pass ends: its kit.list marks that end
   await until(async () => calls.filter((c) => c === 'hub kit.list').length === 2)
   expect(calls).toEqual(['hub kit.list', 'hub kit.list'])
+})
+
+test('before 0.10.0: a source without groups drops nothing; a target without settings.group takes them in settings.dock', async () => {
+  const G = asGroupId('00000000-0000-4000-8000-000000000000')
+  const run = async (old: 'source' | 'target') => {
+    const calls: [string, unknown][] = []
+    const call = (async (h: string, m: string, p: unknown) => {
+      calls.push([`${h} ${m}`, p])
+      if (m === 'kit.list') return { dir: '/k', kits: [] }
+      if (m === 'kit.status') return { kits: [{ name: 'gone', version: 'v' }] }
+      if (m === 'group.list' && old === 'source') throw new HostError('unknown_method', 'no group.list')
+      if (m === 'group.list') return { main: G, groups: { [G]: { name: 'Main', env: { A: '1' }, mcp: {}, at: 1 } } }
+      if (m === 'vault.list') return { entries: [] }
+      if (m === 'vault.state') return { secrets: {}, files: {}, owned: { secrets: [], files: [] } }
+      if (m === 'settings.group' && old === 'target') throw new HostError('unknown_method', 'no settings.group')
+      if (m === 'settings.get') return { app: { branchPrefix: 'x/', env: { OLD: '0' } } }
+      return {}
+    }) as never
+    const s = core({ call, targets: () => ['vps'], source: () => 'hub', log: () => {} })
+    s.sync('vps')
+    await until(() => calls.some(([c]) => c === 'hub group.list'))
+    s.sync('vps') // runs once the first pass ends
+    await until(() => calls.filter(([c]) => c === 'hub group.list').length === 2)
+    return calls.filter(([c]) => c.startsWith('vps ') && c !== 'vps kit.status' && c !== 'vps vault.state')
+  }
+  expect(await run('source')).toEqual([])
+  const sent: [string, unknown][] = [
+    ['vps kit.drop', { name: 'gone' }],
+    ['vps settings.group', { env: { A: '1' }, mcp: {} }],
+  ]
+  expect((await run('target')).slice(0, 4)).toEqual([
+    ...sent,
+    ['vps settings.get', {}],
+    ['vps settings.dock', { dock: { branchPrefix: 'x/', env: { A: '1' }, mcp: {} } }],
+  ])
 })
 
 test("kit-sync puts the vault's secrets and files on their hosts, leaves a host's own acting, takes the vault's off once unassigned", async () => {

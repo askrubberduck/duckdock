@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Environment: the shared list (All hosts: dock.env's variables, the vault's secrets) with each one's state on
+// Settings › Environment: the shared list (All hosts: the groups' variables, the vault's secrets) with each one's state on
 // every host, the hosts' own values under it (HostRows), and the vault's files last (the vault lab). The rules of the
 // list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
@@ -18,12 +18,14 @@ import {
   sourceDown,
 } from '../client/env-list.ts'
 import { assigned, kitSource, pickGroups, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
+import { useGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
+import { readGroups } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultLoad } from '../client/vault.ts'
 import { locale, t } from '../i18n/index.ts'
-import { type DockSettings, type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
+import { type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { EnvPage, HostWarning } from './settings-host.tsx'
 import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
@@ -40,7 +42,8 @@ export function useVault(client: Call) {
   const [v, setV] = useState<Result<'vault.list'> | null>(null)
   const [err, setErr] = useState('')
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
-  const load = () =>
+  const load = () => (
+    src && void readGroups(client.call, src).catch(() => {}),
     vaultLoad(
       client.call,
       src,
@@ -50,21 +53,20 @@ export function useVault(client: Call) {
       (x) => (setV(x), setErr('')),
       (e: Error) => setErr(e.message),
     )
+  )
+  const groups = useGroups(src)
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   useEffect(() => void load(), [src, live.join()])
   useEffect(() => {
     const off = client.on((u) => void (u.type === 'kits' && load()))
     return () => void off()
   }, [src])
-  return { src, v, err, st, load }
+  return { src, v, err, st, load, groups }
 }
 
-// The whole page. dock: dock.json's layer (none on a paired device: the hosts' copies of it); saveDock: none where it
-// may not change (a paired device, a moved panel's copy); copy: a moved panel's copy, all of the shared list read-only.
+// The whole page. copy: a moved panel's copy, all of the shared list read-only.
 export function EnvAll({
   client,
-  dock,
-  saveDock,
   copy,
   files,
   open,
@@ -72,8 +74,6 @@ export function EnvAll({
   guard,
 }: {
   client: WsClient
-  dock: DockSettings | undefined
-  saveDock: ((patch: unknown) => Promise<unknown>) | undefined
   copy: boolean
   files: boolean
   open: string | null
@@ -91,10 +91,14 @@ export function EnvAll({
           () => {},
         ),
     )
-  useEffect(loadViews, [live.join(), JSON.stringify(dock?.env)])
-  // a paired device has no dock.json: the shared variables as the first host that answered has them
-  const env = dock?.env ?? Object.values(views).find((x) => x.app)?.app ?? {}
-  const rows = envList({ entries: vault.v?.entries ?? [], env, hosts: state.hosts, st: vault.st, views })
+  useEffect(loadViews, [live.join(), JSON.stringify(vault.groups)])
+  const rows = envList({
+    entries: vault.v?.entries ?? [],
+    groups: vault.groups,
+    hosts: state.hosts,
+    st: vault.st,
+    views,
+  })
   const reload = () => (void vault.load(), loadViews())
   return (
     <>
@@ -103,7 +107,6 @@ export function EnvAll({
         rows={rows}
         src={vault.src}
         err={vault.err}
-        saveDock={saveDock}
         copy={copy}
         reload={reload}
       />
@@ -150,7 +153,6 @@ function Shared({
   rows,
   src,
   err,
-  saveDock,
   copy,
   reload,
 }: {
@@ -158,12 +160,11 @@ function Shared({
   rows: EnvRow[]
   src: string
   err: string
-  saveDock: ((patch: unknown) => Promise<unknown>) | undefined
   copy: boolean
   reload: () => void
 }) {
   const can = envCan({ copy, remote: isRemote })
-  const w = envWrite(client.call, saveDock ?? (() => Promise.reject(new Error(t('settings.dockCopy')))))
+  const w = envWrite(client.call)
   const s = useSave()
   const [open, setOpen] = useState<string | null>(null)
   const [kind, setKind] = useState<'var' | 'secret'>(can.vars ? 'var' : 'secret')
@@ -276,10 +277,10 @@ function Shared({
                         key="all"
                         aria-label={`${t('env.allChats')}: ${r.name}`}
                         checked={r.allChats}
-                        // taken: dock.env has a variable of its own by the name, which it would replace
+                        // taken: a group of it has a variable of its own by the name, which it would replace
                         disabled={!can.vars || s.busy || !rowCan(r).allChats}
                         title={r.taken ? t('env.allChatsHint') : undefined}
-                        onChange={(e) => void go(() => w.allChats(r.name, e.target.checked))}
+                        onChange={(e) => void go(() => w.allChats(r.name, e.target.checked, r.groups))}
                       />
                     ) : (
                       <span
@@ -385,7 +386,9 @@ function Shared({
                                       : t('tui.env.removeAsk', { name: r.name, host: t('settings.allHosts') }),
                                   act: () =>
                                     go(() =>
-                                      r.kind === 'secret' ? w.removeSecret(r, can.vars) : w.setVar(r.name, null),
+                                      r.kind === 'secret'
+                                        ? w.removeSecret(r, can.vars)
+                                        : w.setVar(r.name, null, r.groups),
                                     ),
                                 })
                               }

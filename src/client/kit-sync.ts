@@ -4,10 +4,12 @@
 // (hostd/hub.ts), a client on the Mac on the rest (kitSyncClient). No timer: a host's connect, its kits notification
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
-// stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere.
+// stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. Last, the group's
+// env and MCP servers (settings.group), whole, on each run.
 import {
   type GroupId,
   groupOf,
+  type HostGroup,
   HostError,
   isKind,
   type Method,
@@ -38,7 +40,13 @@ export function kitSync(o: {
     if (lib.pending) return // the library is not whole here yet: nothing placed, nothing dropped
     const st = await o.call(host, 'kit.status', {})
     const have = new Map(st.kits.map((k) => [k.name, k]))
-    const group = groupOf(await o.call(src, 'group.list', {}), st.group)
+    // a source before 0.10.0 has no groups: its kits and entries name no group, so a run would drop them all
+    const groups = await o.call(src, 'group.list', {}).catch((e: Error) => {
+      if (isKind(e, 'unknown_method')) return null
+      throw e
+    })
+    if (!groups) return o.log(`kits on ${host}: ${src} is before 0.10.0, update it`)
+    const group = groupOf(groups, st.group)
     // first: a kit's install.sh runs with its secrets. Its failure keeps no kit off
     await vault(host, src, group).catch(refused(`vault on ${host}`, host))
     for (const k of lib.kits) {
@@ -62,6 +70,19 @@ export function kitSync(o: {
         .call(host, 'kit.drop', { name: kit })
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
+    if (skip.has(host)) return
+    await shared(host, groups.groups[group]!).catch(refused(`group settings on ${host}`, host))
+  }
+  // The group's env and MCP servers on host. A hostd before 0.10.0 has no settings.group: its app layer (settings.get's
+  // app, all of dock.json there) with the group's in it. ponytail: a dock.json edit sent there after it drops them till
+  // the host's next run; gone with the shim.
+  async function shared(host: string, g: HostGroup) {
+    const p = { env: g.env, mcp: g.mcp }
+    await o.call(host, 'settings.group', p).catch(async (e: Error) => {
+      if (!isKind(e, 'unknown_method')) throw e
+      const { app } = await o.call(host, 'settings.get', {})
+      await o.call(host, 'settings.dock', { dock: { ...app, ...p } })
+    })
   }
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left
@@ -232,7 +253,12 @@ export async function unfreeze(call: Call, hosts: string[], src: string, x: Stuc
 // The Mac's route: every connected host but the hub and its members (the hub places their kits), from the source.
 // A library that waits for another's (pending) gets its copy once that host is connected, and an old source still to be
 // wiped is wiped then.
-export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
+// dockEnv: dock.json's env and MCP servers into the source's main group, as it comes up (prefs.ts dockIntoGroup).
+export function kitSyncClient(o: {
+  client: Client
+  log: (s: string) => void
+  dockEnv?: (call: Call, src: string) => Promise<void>
+}) {
   const c = o.client
   const src = () => {
     const s = kitSource(c.hosts())
@@ -305,6 +331,8 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
       moved = source !== was
     was = source
     if (here.length || back.length || moved) void pending()
+    if (source && o.dockEnv && (moved || back.includes(source)))
+      void o.dockEnv(call, source).catch((e: Error) => o.log(`dock.json env to ${source}: ${e.message}`))
     if (!back.length && !moved) return
     if (moved) return s.all()
     if (source && back.includes(source)) s.all()

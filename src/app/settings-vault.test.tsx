@@ -39,6 +39,7 @@ test("Vault: a member's own file in the way is shown, and replaced through its h
           files: { '~/.netrc': { sha256: host === 'vps' ? 'b'.repeat(64) : '' } },
           owned: { secrets: [], files: [] },
         }
+      if (m === 'group.list') return { main: '', groups: {} } // a read
       sent.push([host, m, p])
       return {}
     },
