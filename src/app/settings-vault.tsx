@@ -17,20 +17,13 @@ import {
   rowCan,
   sourceDown,
 } from '../client/env-list.ts'
-import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
+import { assigned, kitSource, pickGroups, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
 import { takeFile } from '../client/kit-sync.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultLoad } from '../client/vault.ts'
 import { locale, t } from '../i18n/index.ts'
-import {
-  type DockSettings,
-  type KitHosts,
-  type Result,
-  VAULT_FILE,
-  type VaultEntry,
-  type VaultHostState,
-} from '../protocol.ts'
+import { type DockSettings, type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { EnvPage, HostWarning } from './settings-host.tsx'
 import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
@@ -186,7 +179,7 @@ function Shared({
     const n = name.trim()
     let was = false
     return go(() =>
-      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = e.hosts === null)),
+      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = !assigned(e))),
     ).then((ok) => ok && (setName(''), setValue(''), setHeld(was ? n : null)))
   }
   const host = (n: string) => state.hosts.find((h) => h.name === n)!
@@ -477,14 +470,18 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
         name: name.trim(),
         value: file!.data,
         mode,
-        hosts: hosts === 'all' ? 'all' : null,
+        groups: await pickGroups(client.call, src, hosts === 'all'),
       })
       setName('')
       setFile(null)
       await load()
     })
-  const assign = (e: VaultEntry, h: KitHosts | null) =>
-    s.go(() => client.call(src, 'vault.set', { kind: e.kind, name: e.name, hosts: h }).then(load))
+  const assign = (e: VaultEntry, all: boolean) =>
+    s.go(async () =>
+      client
+        .call(src, 'vault.set', { kind: e.kind, name: e.name, groups: await pickGroups(client.call, src, all) })
+        .then(load),
+    )
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
   const take = (e: VaultEntry, h: HostState) => s.go(() => takeFile(client.call, src, h, e, seen(e, h.name)).then(load))
   const keep = (e: VaultEntry, host: string) =>
@@ -520,7 +517,7 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
                 key={e.id}
                 id={e.id}
                 name={e.name}
-                off={e.hosts === null}
+                off={!assigned(e)}
                 cells={[
                   <span key="name">
                     <span className="mono">{e.name}</span>{' '}
@@ -534,7 +531,7 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
                     word={row.word}
                     hollow={row.state === 'nowhere'}
                   />,
-                  <span key="hosts">{e.hosts === null ? '—' : t('kits.all')}</span>,
+                  <span key="hosts">{assigned(e) ? t('kits.all') : '—'}</span>,
                 ]}
                 action={
                   row.state === 'conflict' ? (
@@ -552,8 +549,8 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
                       <b>{t('kits.col.hosts')}</b>
                       <Seg
                         name={`vault-hosts-${e.id}`}
-                        value={e.hosts === null ? 'none' : 'all'}
-                        onChange={(x) => void assign(e, x === 'all' ? 'all' : null)}
+                        value={assigned(e) ? 'all' : 'none'}
+                        onChange={(x) => void assign(e, x === 'all')}
                         options={[
                           { value: 'all', label: t('kits.all') },
                           { value: 'none', label: t('kits.nowhere') },

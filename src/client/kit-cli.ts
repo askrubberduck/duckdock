@@ -6,19 +6,19 @@ import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
-import type { KitHosts, LibraryKit, Method, Params } from '../protocol.ts'
+import type { LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { kitSlug, kitSource, reviewText } from './kit-look.ts'
+import { assigned, kitSlug, kitSource, pickGroups, reviewText } from './kit-look.ts'
 import { hostNames } from './prefs.ts'
 
 const USAGE = `usage: duckdock kit ls
        duckdock kit open <name> [dir]
-       duckdock kit pack <dir> [--hosts all|<host,host>]
-       duckdock kit import <file.ddkit> [--hosts all|<host,host>]
+       duckdock kit pack <dir> [--hosts all|none]
+       duckdock kit import <file.ddkit> [--hosts all|none]
        duckdock kit approve <name>
        duckdock kit export <name> [file.ddkit]
        duckdock kit capture <name> --from <host> [--agent claude|codex|opencode]   every skill, agent and command
-       duckdock kit use <name> all|none|<host,host>
+       duckdock kit use <name> all|none
        duckdock kit rm <name>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
@@ -27,7 +27,7 @@ export const kitRow = (k: LibraryKit) =>
     k.name,
     ...(k.title ? [k.title] : []),
     k.missing ? 'file gone' : shortVersion(k.version),
-    k.hosts === null ? 'on no host' : k.hosts === 'all' ? 'all hosts' : k.hosts.join(', '),
+    assigned(k) ? 'all hosts' : k.kept ? 'kept where it is, assign it again' : 'on no host',
     ...(k.approve ? [`waits for approval (duckdock kit approve ${k.name})`] : []),
     ...(k.description ? [k.description] : []),
   ].join('\t')
@@ -43,10 +43,11 @@ export async function main(argv: string[]) {
   const from = flag('--from'),
     agentFlag = flag('--agent')
   const i = argv.indexOf('--hosts')
-  let hosts: KitHosts | undefined
+  let all: boolean | undefined
   if (i >= 0) {
-    const v = argv[i + 1] ?? fail()
-    hosts = v === 'all' ? 'all' : v.split(',').filter(Boolean)
+    const v = argv[i + 1]
+    if (v !== 'all' && v !== 'none') fail()
+    all = v === 'all'
     argv.splice(i, 2)
   }
   const [cmd, arg, out] = argv
@@ -61,7 +62,8 @@ export async function main(argv: string[]) {
     const up = await uploaded(c.call.bind(c), KIT_SOURCE, {
       files: [{ name: 'kit', data: Buffer.from(bytes).toString('base64') }],
     })
-    const k = await call('kit.put', { token: up.files![0]!.token, from: kind, ...(hosts && { hosts }) })
+    const groups = all === undefined ? undefined : await pickGroups(c.call.bind(c), KIT_SOURCE, all)
+    const k = await call('kit.put', { token: up.files![0]!.token, from: kind, ...(groups && { groups }) })
     for (const w of k.warnings ?? []) console.error(`looks like a key: ${w}; check the kit with its author`)
     console.log(kitRow(k))
   }
@@ -72,11 +74,9 @@ export async function main(argv: string[]) {
     for (const k of l.kits) console.log(kitRow(k))
   } else if (cmd === 'approve' && arg && !out) {
     const r = await call('kit.review', { name: arg })
-    const hostsOf = (await call('kit.list', {})).kits.find((k) => k.name === arg)?.hosts
+    const k = (await call('kit.list', {})).kits.find((x) => x.name === arg)
     console.log(`${arg}: ${r.from ? shortVersion(r.from.version) : '—'} -> ${shortVersion(r.to.version)}`)
-    console.log(
-      `for every host of the kit: ${hostsOf === 'all' ? 'all hosts, new ones too' : (hostsOf ?? []).join(', ') || 'none yet'}`,
-    )
+    console.log(`for every host of the kit: ${k && assigned(k) ? 'all hosts, new ones too' : 'none yet'}`)
     console.log(reviewText(r))
     if (!r.to.exec) fail(`${arg} needs no approval`)
     process.stdout.write(`approve ${shortVersion(r.to.version)}? [y/N] `)
@@ -129,8 +129,8 @@ export async function main(argv: string[]) {
       .catch((e: Error) => fail(e.message))
     const bytes = Buffer.concat(await download(c.call.bind(c), from, b.token))
     await put(bytes)
-  } else if (cmd === 'use' && arg && out) {
-    await call('kit.assign', { name: arg, hosts: out === 'all' ? 'all' : out === 'none' ? null : out.split(',') })
+  } else if (cmd === 'use' && arg && (out === 'all' || out === 'none')) {
+    await call('kit.assign', { name: arg, groups: await pickGroups(c.call.bind(c), KIT_SOURCE, out === 'all') })
     console.log(`${arg}: ${out}`)
   } else if (cmd === 'rm' && arg && !out) {
     // kit.remove takes any name: a typo would read as removed

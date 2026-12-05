@@ -16,7 +16,7 @@ import {
   saveNew,
   setupCmds,
 } from '../client/kit-edit.ts'
-import { kitSlug } from '../client/kit-look.ts'
+import { assigned, kitSlug } from '../client/kit-look.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -93,12 +93,7 @@ export function KitImport({
               {t('kits.replaces', {
                 name: k.name,
                 v: k.replaces.version ? short(k.replaces.version) : '—',
-                hosts:
-                  k.replaces.hosts === null
-                    ? t('kits.hostsNone')
-                    : k.replaces.hosts === 'all'
-                      ? t('kits.all')
-                      : k.replaces.hosts.join(', '),
+                hosts: assigned(k.replaces) ? t('kits.all') : t('kits.hostsNone'),
               })}
             </div>
           )}

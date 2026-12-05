@@ -4,7 +4,7 @@ import { until } from '../test-hostd.ts'
 import { kitSyncClient as kitSync, kitSync as core, moveLibrary } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 
-test('kit-sync puts the library kits on each host, and drops one the library takes off it', async () => {
+test('kit-sync puts the library kits on each host of their group, and drops them off a host moved to another', async () => {
   const c = createMockClient()
   const log: string[] = []
   const s = kitSync({ client: c, log: (l) => log.push(l) })
@@ -13,7 +13,9 @@ test('kit-sync puts the library kits on each host, and drops one the library tak
   // each host's pass runs on its own: wait for both (a flake read local before its pass ended)
   await until(async () => (await on('server-1')).includes('vk-base') && (await on('local')).includes('vk-base'))
   expect(await on('local')).toEqual(['vk-base']) // notes is on no host
-  await c.call('local', 'kit.assign', { name: 'vk-base', hosts: ['local'] })
+  const { id } = await c.call('local', 'group.put', { name: 'Review' })
+  await c.call('server-1', 'settings.setHost', { patch: { group: id } })
+  s.sync('server-1')
   await until(async () => !(await on('server-1')).includes('vk-base'))
   expect(await on('local')).toEqual(['vk-base'])
   s.stop()
@@ -35,7 +37,8 @@ test('kit-sync sends no version that runs something before its approval; after i
   const up = await uploaded(c.call.bind(c), 'local', {
     files: [{ name: 'k', data: Buffer.from(b).toString('base64') }],
   })
-  const k = await c.call('local', 'kit.put', { token: up.files![0]!.token, hosts: 'all' })
+  const { main } = await c.call('local', 'group.list', {})
+  const k = await c.call('local', 'kit.put', { token: up.files![0]!.token, groups: [main] })
   for (const h of c.hosts()) s.sync(h.name)
   const on = async () => (await c.call('local', 'kit.status', {})).kits.map((x) => x.name)
   // A pass goes by name: once vk-base is on local, tooled's turn has come and gone.
@@ -64,10 +67,13 @@ test('a library that waits for its copy drops nothing; the copy brings its kits 
     op: 'freeze',
   })
   expect((await c.call('server-1', 'kit.list', {})).pending).toBe('local')
+  const old = (await c.call('local', 'group.list', {})).main
   await moveLibrary((h, m, p) => c.call(h, m, p), 'local', 'server-1')
   const l = await c.call('server-1', 'kit.list', {})
   expect(l.pending).toBeUndefined()
-  expect(l.kits.find((k) => k.name === 'vk-base')?.hosts).toBe('all')
+  // groups.json moves with the library: its main is the old source's
+  const { main } = await c.call('server-1', 'group.list', {})
+  expect([main, l.kits.find((k) => k.name === 'vk-base')?.groups]).toEqual([old, [main]])
   s.stop()
 })
 
@@ -90,13 +96,13 @@ test("kit-sync puts the vault's secrets and files on their hosts, leaves a host'
   const c = createMockClient()
   const s = kitSync({ client: c, log: () => {} })
   await c.call('server-1', 'secret.set', { name: 'OWN', value: 'mine' })
-  const a = await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', value: 't', hosts: 'all' })
-  await c.call('local', 'vault.set', { kind: 'secret', name: 'OWN', value: 'vault', hosts: 'all' })
+  const a = await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', value: 't' }) // a new secret: main's
+  await c.call('local', 'vault.set', { kind: 'secret', name: 'OWN', value: 'vault' })
   await c.call('local', 'vault.set', {
     kind: 'file',
     name: '~/.netrc',
     value: Buffer.from('n').toString('base64'),
-    hosts: ['server-1'],
+    groups: [(await c.call('local', 'group.list', {})).main],
   })
   for (const h of c.hosts()) s.sync(h.name)
   const secrets = async () => (await c.call('server-1', 'secret.list', {})).map((x) => `${x.name}:${x.from ?? 'own'}`)
@@ -108,12 +114,11 @@ test("kit-sync puts the vault's secrets and files on their hosts, leaves a host'
     async () =>
       !!(await c.call('server-1', 'vault.state', { secrets: [], files: ['~/.netrc'] })).files['~/.netrc']?.ours,
   )
-  // a secret goes to every host (the human, 2026-12-04): none is held anew; its delete takes it off
-  await expect(c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', hosts: null })).rejects.toThrow(
-    'none is held',
-  )
-  await c.call('local', 'vault.delete', { id: a.id })
+  // a secret off its group leaves the host; its delete takes it off the vault
+  await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', groups: [] })
+  for (const h of c.hosts()) s.sync(h.name)
   await until(async () => !(await secrets()).includes('TOK:vault'))
+  await c.call('local', 'vault.delete', { id: a.id })
   expect(a.sha256).toMatch(/^[0-9a-f]{64}$/)
   expect(await secrets()).toContain('OWN:vault')
   s.stop()

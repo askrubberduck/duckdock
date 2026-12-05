@@ -1251,7 +1251,8 @@ test("an older vault's secret with a host list goes to every host; one on none i
       entries: j.entries.map((e: { name: string }) => ({ ...e, hosts: e.name === 'NONE' ? null : ['other'] })),
     }),
   )
-  const hosts = async () => (await c.call<any>('vault.list')).entries.map((e: VaultEntry) => `${e.name}:${e.hosts}`)
+  const hosts = async () =>
+    (await c.call<any>('vault.list')).entries.map((e: VaultEntry) => `${e.name}:${e.groups.length ? 'all' : 'null'}`)
   expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])
   await c.call('vault.set', { kind: 'secret', name: 'NONE', value: 'none-second' }) // a new value: still held
   expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])

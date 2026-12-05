@@ -27,6 +27,7 @@ import type {
   HostOp,
   HostSettings,
   HostStatus,
+  Params,
   Project,
   ProjectSettings,
   SettingsSource,
@@ -146,6 +147,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     ['server-1/p2', { factory: { wip: 2, tasks: { code: [{ agent: 'codex' }] } } }],
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
+  const group = new Map<string, Params<'settings.group'>>() // by host: its group's env and MCP servers (settings.group)
+  // As hostd's settings.ts app: the group's env and MCP servers over dock.json's, once one came.
+  const appOf = (host: string): DockSettings => {
+    const d = dock.get(host) ?? {},
+      g = group.get(host)
+    if (!g) return d
+    const { env: _e, mcp: _m, ...rest } = d
+    return { ...rest, ...g }
+  }
   const useRepo = new Set<string>() // "host/project": opted in to the repo layer (settings.useRepo)
   // As hostd's approvedOf: a copy that never had an origin adopts its first; past that, settings.approveOrigin alone.
   const movedOf = (x: Project) => {
@@ -180,7 +190,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const resolves = (host: string, a: AgentKind) =>
     Object.values(
       envOver({
-        shared: repoEnv(dock.get(host)?.env, (n) => hasSecret(host, n)).env,
+        shared: repoEnv(appOf(host).env, (n) => hasSecret(host, n)).env,
         host: hostSettings.get(host),
         agent: a,
       }),
@@ -559,7 +569,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     }),
     'settings.get': (host, p) => {
       const h = hostSettings.get(host) ?? {},
-        a = dock.get(host) ?? {},
+        a = appOf(host),
         run = repoEnv(a.env, (n) => hasSecret(host, n)),
         shared = { ...a, ...(a.env && { env: run.env }) }
       if (!p.project) {
@@ -639,6 +649,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       mods()
         .joinedTo(host)
         .forEach((m) => relay(host, m))
+      return {}
+    },
+    'settings.group': (host, p) => {
+      fromHub(host)
+      group.set(host, p)
+      mods().refreshLimits(host)
       return {}
     },
     'host.forget': (host) => {

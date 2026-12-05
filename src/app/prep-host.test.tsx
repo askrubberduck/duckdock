@@ -9,6 +9,7 @@ import { type KitDraft, toggleHostSkill } from '../client/kit-edit.ts'
 import { createMockClient, mockLimits } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import { encodeKit, readKit } from '../kit.ts'
 import { all, settle } from './factory-harness.tsx'
 import type { Checks } from './hostform.tsx'
@@ -17,6 +18,8 @@ import { KitEditor } from './kit-editor.tsx'
 import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { Term } from './term.tsx'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const ok = (step: keyof Checks, detail = '', more?: Partial<CheckStep>) => ({
   step,
@@ -45,6 +48,7 @@ for (const meanwhile of [false, true])
       call: async (host: string, m: string, p: unknown) => {
         sent.push([host, m, p])
         if (m === 'kit.list') return { dir: '/k', kits: [] }
+        if (m === 'group.list') return { main: G, groups: {} }
         if (m === 'blob.write') return { token: 'tk' }
         if (m === 'blob.read') return { data: '', eof: true }
         if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
@@ -100,7 +104,7 @@ for (const meanwhile of [false, true])
         typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && !['kit.list', 'kit.status'].includes(x[1]),
     )
     expect(kitCalls).toEqual([
-      ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
+      ['local', 'kit.put', { token: 'tk', from: 'pack', groups: [G] }],
       [
         'local',
         'kit.capture',
@@ -436,7 +440,9 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
       && all(e.props.children).some((x) => x.props?.title === t('kits.state.approve')),
   )
   expect(heldStep).toBeTruthy()
-  expect((await c.call('local', 'kit.list', {})).kits.find((k) => k.name === 'held')?.hosts).toEqual(['server-1'])
+  expect((await c.call('local', 'kit.list', {})).kits.find((k) => k.name === 'held')?.groups).toEqual([
+    (await c.call('local', 'group.list', {})).main,
+  ])
   await act(async () => r.renderer.destroy())
   mockLimits.speed = had
 })

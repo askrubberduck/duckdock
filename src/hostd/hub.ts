@@ -56,7 +56,7 @@ export function createHub(
     named = join(dir, 'name'),
     leavingFile = join(dir, 'leaving'),
     removedFile = join(dir, 'removed'),
-    aliasFile = join(dir, 'alias') // its own alias on the client (hub.set self): what its kits' hosts call it
+    aliasFile = join(dir, 'alias') // its own alias on the client (hub.set self)
   let client: Client | null = null
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
   let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
@@ -198,7 +198,6 @@ export function createHub(
             .map((h) => h.name),
         ],
         source: () => SELF,
-        alias: (h) => (h === SELF && existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : h),
         log: (s) => log(`kits: ${s}`),
       })
       const up = new Set<string>()

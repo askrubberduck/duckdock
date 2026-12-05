@@ -6,16 +6,19 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import type { VaultEntry } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { useVault, VaultPage } from './settings-vault.tsx'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const e: VaultEntry = {
   id: 'v1',
   kind: 'file',
   name: '~/.netrc',
   sha256: 'a'.repeat(64),
-  hosts: 'all',
+  groups: [G],
   at: 1,
 }
 

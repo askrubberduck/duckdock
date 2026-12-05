@@ -88,7 +88,7 @@ function dockOf(at: Awaited<ReturnType<typeof world>>, own = 'local') {
     return () => fns.forEach((f) => f({ type: 'hosts' } as ClientUpdate))
   }
   const put = (h: string, name: string, value = `${name}-value`) =>
-    call(h, 'vault.set', { kind: 'secret', name, value, hosts: 'all' })
+    call(h, 'vault.set', { kind: 'secret', name, value })
   const kept = (h: string) => {
     const f = join(at[real(h)]!.home, 'vault/secrets.json')
     return existsSync(f) ? Object.keys(JSON.parse(readFileSync(f, 'utf8'))).toSorted() : []
@@ -131,7 +131,7 @@ const dock = async (...names: string[]) => dockOf(await world(...names))
 test('a copy cut half way: the old source keeps all and takes no edit, and the next client finishes the move', async () => {
   const d = await dock('local', 'a', 'b')
   await d.put('local', 'TOK')
-  await d.call('local', 'vault.set', { kind: 'file', name: '~/.netrc', value: 'bg==', hosts: null })
+  await d.call('local', 'vault.set', { kind: 'file', name: '~/.netrc', value: 'bg==' })
   d.cut.fail = (_, m) => m === 'library.import'
   await d.move('a')
   expect(await d.lib('a')).toMatchObject({ pending: 'local' })

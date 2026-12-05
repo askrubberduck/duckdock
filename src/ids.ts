@@ -2,9 +2,10 @@
 // newProjectId), the mock's, a client's decode of a key it built itself (host/project), and tests' literals. Every other
 // id comes branded: params-schema.ts parses it, a row type or a result type carries it. Zod- and node-free: the app
 // bundles it.
-import type { ChannelId, ProjectId, SessionId, WorkspaceId } from './protocol.ts'
+import type { ChannelId, GroupId, ProjectId, SessionId, WorkspaceId } from './protocol.ts'
 
 export const asSessionId = (s: string) => s as SessionId // a fresh id, or one this side stored itself
 export const asWorkspaceId = (s: string) => s as WorkspaceId // a fresh id, or one this side stored itself
 export const asProjectId = (s: string) => s as ProjectId // a fresh id, or one this side stored itself
 export const asChannelId = (s: string) => s as ChannelId // a fresh id, or one this side stored itself
+export const asGroupId = (s: string) => s as GroupId // a fresh id (hostd's group.put, the mock's)

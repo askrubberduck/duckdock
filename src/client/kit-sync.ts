@@ -1,15 +1,17 @@
-// The kits on each host as the library wants them (protocol.ts kit.*): what kit.list assigns a host against its
-// kit.status, a kit sent (kit.get, relayed blob, kit.apply) where its version differs or wants placing again, dropped
+// The kits on each host as the library wants them (protocol.ts kit.*): what kit.list assigns the host's group
+// (protocol/groups.ts groupOf of kit.status's) against its kit.status, a kit sent (kit.get, relayed blob, kit.apply) where its version differs or wants placing again, dropped
 // where the library no longer assigns it. One owner a route: the source's hostd places on itself and its hub's members
 // (hostd/hub.ts), a client on the Mac on the rest (kitSyncClient). No timer: a host's connect, its kits notification
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere.
 import {
+  type GroupId,
+  groupOf,
   HostError,
   isKind,
-  kitOn,
   type Method,
+  onGroup,
   type Params,
   reservedSecret,
   type Result,
@@ -25,10 +27,8 @@ export function kitSync(o: {
   call: Call // any host's, the source's too
   targets: () => string[] // the connected hosts this side places kits on
   source: () => string | null // the library's host; null: none to read now
-  alias?: (host: string) => string // a target's name in the kits' hosts (the hub's own: its alias on the client)
   log: (s: string) => void
 }) {
-  const as = o.alias ?? ((h: string) => h)
   const skip = new Set<string>() // refused kind hub: its hub places its kits, till its next connect
   const running = new Set<string>(),
     again = new Set<string>()
@@ -36,14 +36,15 @@ export function kitSync(o: {
   async function once(host: string, src: string) {
     const lib = await o.call(src, 'kit.list', {})
     if (lib.pending) return // the library is not whole here yet: nothing placed, nothing dropped
-    const have = new Map((await o.call(host, 'kit.status', {})).kits.map((k) => [k.name, k]))
-    const name = as(host)
+    const st = await o.call(host, 'kit.status', {})
+    const have = new Map(st.kits.map((k) => [k.name, k]))
+    const group = groupOf(await o.call(src, 'group.list', {}), st.group)
     // first: a kit's install.sh runs with its secrets. Its failure keeps no kit off
-    await vault(host, src, name).catch(refused(`vault on ${host}`, host))
+    await vault(host, src, group).catch(refused(`vault on ${host}`, host))
     for (const k of lib.kits) {
       if (skip.has(host)) return
       const r = k.ready
-      if (k.missing || !kitOn(k.hosts, name) || !r) continue
+      if (k.missing || !onGroup(k.groups, group) || !r) continue
       const h = have.get(k.name)
       if (h && h.version === r.version && !h.redo) continue
       await (async () => {
@@ -55,7 +56,8 @@ export function kitSync(o: {
     }
     for (const kit of have.keys()) {
       if (skip.has(host)) return
-      if (lib.kits.some((k) => k.name === kit && kitOn(k.hosts, name))) continue
+      // kept: an older build's, the human's to assign again (protocol/kits.ts)
+      if (lib.kits.some((k) => k.name === kit && (k.kept || onGroup(k.groups, group)))) continue
       await o
         .call(host, 'kit.drop', { name: kit })
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
@@ -64,8 +66,9 @@ export function kitSync(o: {
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left
   // for the human; one the vault put that is no longer the host's, dropped (only while it is still what the vault put).
-  async function vault(host: string, src: string, name: string) {
-    const mine = (await o.call(src, 'vault.list', {})).entries.filter((e) => kitOn(e.hosts, name))
+  async function vault(host: string, src: string, group: GroupId) {
+    const all = (await o.call(src, 'vault.list', {})).entries,
+      mine = all.filter((e) => onGroup(e.groups, group))
     // an older vault may hold a reserved name: refused there, it would keep the others off
     const secrets = mine.filter((e) => e.kind === 'secret' && !reservedSecret(e.name)),
       files = mine.filter((e) => e.kind === 'file')
@@ -89,7 +92,7 @@ export function kitSync(o: {
     }
     for (const f of st.owned.files) {
       const ours = st.files[f]?.ours
-      if (ours && !mine.some((e) => e.kind === 'file' && e.name === f))
+      if (ours && !all.some((e) => e.kind === 'file' && e.name === f && (e.kept || mine.includes(e))))
         await o.call(host, 'vault.drop', { path: f, sha256: ours }).catch(refused(`vault ${f} off ${host}`, host))
     }
   }

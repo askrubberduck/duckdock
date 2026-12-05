@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../../i18n/index.ts'
+import { asGroupId } from '../../ids.ts'
 import { pasteActs } from '../paste.ts'
 import type { Pop } from './pop.ts'
 import { envItems } from './vault.ts'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const h = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
 const sha = 'a'.repeat(64)
@@ -20,8 +23,8 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
     err: '',
     v: {
       entries: [
-        { id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, hosts: 'all' as const, at: 1 },
-        { id: 's2', kind: 'secret' as const, name: 'OLD', sha256: sha, hosts: null, at: 1 }, // held, dock.env's name too
+        { id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 },
+        { id: 's2', kind: 'secret' as const, name: 'OLD', sha256: sha, groups: [], at: 1 }, // held, dock.env's name too
       ],
     },
     st: { vps: { secrets: { GH_TOKEN: { sha256: sha } }, files: {}, owned: { secrets: ['GH_TOKEN'], files: [] } } },
@@ -40,7 +43,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
       allChats: rec('allChats'),
       setSecret: async (...x: [string, string]) => (
         did.push(['setSecret', ...x]),
-        { hosts: x[0] === 'OLD' ? null : ('all' as const) }
+        { groups: x[0] === 'OLD' ? [] : [G] }
       ),
       removeSecret: rec('removeSecret'),
       send: rec('send'),

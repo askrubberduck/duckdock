@@ -2,9 +2,12 @@ import { expect, test } from 'bun:test'
 
 import { draftOf, type KitDraft, NO_PICKS, type Picks } from '../../client/kit-edit.ts'
 import { t } from '../../i18n/index.ts'
+import { asGroupId } from '../../ids.ts'
 import type { LibraryKit, Marketplace } from '../../protocol.ts'
 import { kitEditItems, kitPartsItems, kitPickItems } from './kit-edit.ts'
 import { kitPlugItems, kitToolsItems } from './kit-sec.ts'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -13,7 +16,7 @@ const kit: LibraryKit = {
   agents: ['claude'],
   secrets: [],
   parts: { skills: 1, agents: 1, commands: 0, instructions: 0 },
-  hosts: 'all',
+  groups: [G],
 }
 const show = {
   version: kit.version,

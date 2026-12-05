@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
 import { saveDraft } from '../client/kit-edit.ts'
-import { kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
+import { assigned, kitAsk, kitHostLook, kitToolLook, kitWord, pickGroups } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import type { Role } from '../client/look.ts'
 import {
@@ -31,7 +31,7 @@ import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readKitLib } from '../client/scope.ts'
 import { msg, state, timer } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type HostKit, kitOn } from '../protocol.ts'
+import type { HostKit } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
 import { KitAsk } from './kit-ask.tsx'
@@ -354,8 +354,7 @@ function usePrepRun(
           const k = await call(src, 'kit.put', {
             token: up.files![0]!.token,
             from: 'pack',
-            hosts: [alias],
-            own: !p.saveKit,
+            groups: await pickGroups(call, src, true),
           })
           halt()
           // the editor's skills and parts: captured where they were read, then one edit of the kit just put
@@ -387,8 +386,7 @@ function usePrepRun(
             return (l && l !== was ? l : fresh).kits.find((x) => x.name === m)
           }
           const k = kitNow()
-          if (!kitOn(k?.hosts, alias))
-            await call(src, 'kit.assign', { name: m, hosts: [...(Array.isArray(k?.hosts) ? k.hosts : []), alias] })
+          if (!k || !assigned(k)) await call(src, 'kit.assign', { name: m, groups: await pickGroups(call, src, true) })
           halt()
           // no approved version (now or later): it stays assigned and installs once approved; the run goes on
           return untilKit(m, () => {

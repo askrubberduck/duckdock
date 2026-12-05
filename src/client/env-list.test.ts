@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { t } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import type { VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { canDropCopy, envList, envWrite, hostSum, saveKey } from './env-list.ts'
@@ -11,6 +12,8 @@ import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 import { patchDock, readDock } from './prefs.ts'
 import type { HostState } from './types.ts'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const host = (name: string, x: Partial<HostState> = {}): HostState => ({
   name,
@@ -49,7 +52,7 @@ test("each name's state on each host: the host's own over the shared one, a secr
     owned: { secrets: [], files: [] },
   })
   const rows = envList({
-    entries: [{ id: 's1', kind: 'secret', name: 'GH_TOKEN', sha256: sha, hosts: 'all', at: 1 }],
+    entries: [{ id: 's1', kind: 'secret', name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }],
     env: { NODE_ENV: 'development', DB_URL: 'postgres://app:${secret:DB_PASS}@db/app' },
     hosts: [host('local'), host('gpu'), host('pi', { connected: false })],
     st: { local: st({ GH_TOKEN: { sha256: sha } }), gpu: st({ GH_TOKEN: { sha256: '', own: true } }) },
@@ -78,8 +81,8 @@ test('an older secret on no host is held, not sent; a secret whose name dock.env
   const sha = 'a'.repeat(64)
   const rows = envList({
     entries: [
-      { id: 'o', kind: 'secret', name: 'OLD', sha256: sha, hosts: null, at: 1 },
-      { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, hosts: 'all', at: 1 },
+      { id: 'o', kind: 'secret', name: 'OLD', sha256: sha, groups: [], at: 1 },
+      { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 },
     ],
     env: { NPM: 'literal' },
     hosts: [host('local')],
@@ -124,7 +127,8 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   const c = createMockClient()
   const K = 'CLAUDE_API_KEY'
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
-  const shared = async () => (await c.call('local', 'vault.list', {})).entries.map((e) => `${e.name}:${e.hosts}`)
+  const shared = async () =>
+    (await c.call('local', 'vault.list', {})).entries.map((e) => `${e.name}:${e.groups.length ? 'all' : 'none'}`)
   await saveKey(c.call, c.on, 'server-1', K, 'host-key', false)
   expect([await own(), await shared()]).toEqual([[K], []])
   await saveKey(c.call, c.on, 'server-1', K, 'all-key', true)

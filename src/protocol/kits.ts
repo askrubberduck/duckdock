@@ -1,5 +1,6 @@
 // Kits, the vault, marketplaces and host kits. Free of zod and node imports: the app bundles it.
 import type { KitManifest } from '../kit-schema.ts'
+import type { GroupId } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 
 export const KIT_LOG = 256 << 10
@@ -11,8 +12,9 @@ export const logTail = (s: string, n = s.length) => {
 }
 export const VAULT_FILE = 1 << 20
 // A vault entry. A secret by its name, a file by its path under the host's home (~/…) and mode; sha256: its value's or
-// data's, to tell a host's copy from it. A secret goes to every host ('all'); an older one held (null) goes to none
-// till the human sends it (hosts 'all') or deletes it. No new secret is held.
+// data's, to tell a host's copy from it. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none).
+// kept: an older build's entry for a list of hosts (before 0.10.0): kit-sync neither puts nor drops it till the human
+// assigns it.
 export type VaultEntry = {
   id: string
   kind: 'secret' | 'file'
@@ -20,7 +22,8 @@ export type VaultEntry = {
   mode?: 0o600 | 0o644
   size?: number
   sha256: string
-  hosts: KitHosts | null
+  groups: GroupId[]
+  kept?: true
   at: number
 }
 // sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret's is the
@@ -113,10 +116,9 @@ export type Marketplace = {
   plugins: MarketPlugin[] | null
   error?: string
 }
-// The hosts a kit is on: all (new ones too), or these.
-export type KitHosts = 'all' | string[]
-export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'all' || (!!h && h.includes(host))
-// A library's kit. hosts null: on none. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
+// A library's kit. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none). kept: an older build's kit
+// for a list of hosts, or one host's own (before 0.10.0): kit-sync neither places nor drops it till the human assigns
+// it. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
 // host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
 // hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
 // install.sh's own installs are not in it. script: the ready version has an install.sh.
@@ -131,11 +133,11 @@ export type LibraryKit = {
   parts: KitParts
   tools?: KitTools
   install?: true
-  hosts: KitHosts | null
+  groups: GroupId[]
+  kept?: true
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
   approve?: true // the folder's version runs something not approved yet, or an agent made it
-  own?: true // one host's own (its hosts): no picker offers it to another host
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
 // link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).

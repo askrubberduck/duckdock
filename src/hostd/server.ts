@@ -1187,6 +1187,19 @@ export async function startServer(
     'kit.get': library.get,
     'kit.put': library.put,
     'kit.assign': library.assign,
+    // host groups: the next layer's groups.json and settings.group
+    'group.list': () => {
+      throw new HostError('unknown_method', 'host groups come with the next hostd')
+    },
+    'group.put': () => {
+      throw new HostError('unknown_method', 'host groups come with the next hostd')
+    },
+    'group.delete': () => {
+      throw new HostError('unknown_method', 'host groups come with the next hostd')
+    },
+    'settings.group': () => {
+      throw new HostError('unknown_method', 'host groups come with the next hostd')
+    },
     'kit.remove': library.remove,
     'kit.pending': library.pending,
     'library.state': library.state,
