@@ -83,8 +83,7 @@ test('two hubs and a prefs.json that does not parse: each hub gets the settings 
   const broken = '{"theme": "dark", "loadout": [,]}'
   try {
     writeFileSync(join(x.cfg, 'prefs.json'), broken)
-    // its env: a host group's (settings.group), never in settings.dock
-    writeFileSync(join(x.cfg, 'dock.json'), '{"branchPrefix":"me/","env":{"A":"1"}}')
+    writeFileSync(join(x.cfg, 'dock.json'), '{"branchPrefix":"me/"}')
     await inBunAsync(backend(4000), x.env) // past many polls of the watchers (250 ms)
     expect(readFileSync(join(x.cfg, 'prefs.json'), 'utf8')).toBe(broken)
     for (const h of [x.local, x.box]) {

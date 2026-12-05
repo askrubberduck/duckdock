@@ -171,7 +171,7 @@ export const sourceDown = (hosts: HostState[]) => {
 export const canDropCopy = (h: HostState, l: VaultLook, hosts: HostState[]) =>
   sourceDown(hosts) && h.connected && h.member?.name === kitSource(hosts) && l.k === 'ok'
 
-// The writes, one place for both frontends. A variable goes to a group's env (group.put, whole), main's by default.
+// The writes, one place for both frontends. A variable goes to a group's env (group.put, by name), main's by default.
 const src = () => {
   const s = kitSource()
   if (!s) throw new Error(t('kits.sourceUnknown'))
@@ -179,11 +179,8 @@ const src = () => {
 }
 // name's line in each group's env (null: out); groups: main when none is named
 async function putEnv(call: Call, name: string, value: string | null, groups?: readonly GroupId[]) {
-  const g = await call(src(), 'group.list', {})
-  for (const id of groups?.length ? groups : [g.main]) {
-    const { [name]: _, ...env } = g.groups[id]?.env ?? {}
-    await call(src(), 'group.put', { id, env: value === null ? env : { ...env, [name]: value } })
-  }
+  const ids = groups?.length ? groups : [(await call(src(), 'group.list', {})).main]
+  for (const id of ids) await call(src(), 'group.put', { id, env: { [name]: value } })
 }
 export const envWrite = (call: Call) => ({
   setVar: (name: string, value: string | null, groups?: readonly GroupId[]) => putEnv(call, name, value, groups),
@@ -221,11 +218,17 @@ export async function saveKey(
   const ownAt = async () =>
     (await call(host, 'secret.list', {})).find((x) => x.name === name && x.from !== 'vault')?.updatedAt
   const was = await shared() // '': none there yet
+  // an entry there keeps its groups (none sent); a new one goes to the host's group
+  const there = (await call(src(), 'vault.list', { groups: true })).entries.some(
+    (e) => e.kind === 'secret' && e.name === name,
+  )
   const e = await call(src(), 'vault.set', {
     kind: 'secret',
     name,
     value,
-    groups: await pickGroups(call, src(), true),
+    ...(!there && {
+      groups: [groupOf(await call(src(), 'group.list', {}), (await call(host, 'kit.status', {})).group)],
+    }),
   })
   const at = await ownAt()
   if (at === undefined) return

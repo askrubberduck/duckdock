@@ -74,8 +74,8 @@ export function kitSync(o: {
     await shared(host, groups.groups[group]!).catch(refused(`group settings on ${host}`, host))
   }
   // The group's env and MCP servers on host. A hostd before 0.10.0 has no settings.group: its app layer (settings.get's
-  // app, all of dock.json there) with the group's in it. ponytail: a dock.json edit sent there after it drops them till
-  // the host's next run; gone with the shim.
+  // app, all of dock.json there) with the group's in it. ponytail: once dock.json's moved into main, a dock.json edit
+  // sent there (conn.ts, a hub's relay) drops them till the host's next run; gone with the shim (before 0.10.0).
   async function shared(host: string, g: HostGroup) {
     const p = { env: g.env, mcp: g.mcp }
     await o.call(host, 'settings.group', p).catch(async (e: Error) => {

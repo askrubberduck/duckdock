@@ -304,17 +304,13 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
 // take), void once the file is gone.
 export const dockCopyMark = (file = DOCK) => `${file}.copy`
 export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
-// What a client sends (conn.ts): null for a copy. Its env and MCP servers are a host group's (settings.group).
-export const dockToSend = (log?: (s: string) => void) => {
-  if (dockCopied()) return null
-  const d = readDock(undefined, false, log)
-  if (!d) return d
-  const { env: _e, mcp: _m, ...rest } = d
-  return rest
-}
+// What a client sends (conn.ts): null for a copy. Its env and MCP servers go with it while the kits' source is before
+// 0.10.0 (dockIntoGroup moves them into a group only on a newer one): a hostd that has its group's acts on those.
+export const dockToSend = (log?: (s: string) => void) => (dockCopied() ? null : readDock(undefined, false, log))
 // dock.json's env and MCP servers into the main group of src, the kits' source, then out of dock.json (kitSyncClient,
-// as the source comes up). Each client's keys that main lacks go in; main's own keys win. A source before 0.10.0 refuses
-// group.list: they stay till it is updated. A moved panel's copy moves nothing. Shim: before 0.10.0.
+// as the source comes up). Each client's keys that main lacks go in, by name (group.put patches): main's own keys win,
+// and another client's at the same time stay. A source before 0.10.0 refuses group.list: they stay till it is updated.
+// A moved panel's copy moves nothing. Shim: before 0.10.0.
 export async function dockIntoGroup(call: Client['call'], src: string, file = DOCK) {
   if (dockCopied(file)) return
   const d = readDock(file)
@@ -322,7 +318,9 @@ export async function dockIntoGroup(call: Client['call'], src: string, file = DO
   const g = await call(src, 'group.list', {}),
     m = g.groups[g.main]
   if (!m) return
-  await call(src, 'group.put', { id: g.main, env: { ...d.env, ...m.env }, mcp: { ...d.mcp, ...m.mcp } })
+  const lacks = <T>(mine: Record<string, T> | undefined, has: Record<string, T>) =>
+    Object.fromEntries(Object.entries(mine ?? {}).filter(([k]) => !Object.hasOwn(has, k)))
+  await call(src, 'group.put', { id: g.main, env: lacks(d.env, m.env), mcp: lacks(d.mcp, m.mcp) })
   patchDock({ env: null, mcp: null }, file)
 }
 // Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.

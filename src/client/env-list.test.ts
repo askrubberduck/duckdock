@@ -147,6 +147,12 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   s.sync('server-1')
   await until(async () => !(await own()).length)
   s.stop()
+  // a later save keeps the entry's groups: it put an entry of another group back to main
+  const { id: review } = await c.call('local', 'group.put', { name: 'Review' })
+  await c.call('local', 'vault.set', { kind: 'secret', name: K, groups: [review] })
+  await saveKey(c.call, c.on, 'server-1', K, 'all-2', true)
+  const groups = (await c.call('local', 'vault.list', { groups: true })).entries.find((e) => e.name === K)?.groups
+  expect(groups).toEqual([review])
 })
 
 // B2: the wait dropped the own value saved after it, the only copy; two saves for all hosts left the first wait on.
