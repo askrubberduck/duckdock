@@ -95,15 +95,15 @@
      The glyphs are taller than the em square, so a line box of 1em clips them. A line is that box plus one
      grid step: 4px on UI sizes, 8px on text you read, none on a one-line figure. */
   --font-extent: calc(2412 / 2048);
-  --text-2xs: 12px; /* stays 12 on the phone; the UI default grows */
+  --text-2xs: 11px; /* Subheadline. The phone keeps 12. */
   --lh-2xs: calc(var(--text-2xs) * var(--font-extent) + var(--sp-1));
-  --text-sm: 12px;
-  --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default, and the metadata step */
-  --text-md: 16px;
-  --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2)); /* prose, titles, composer */
-  --text-xl: 20px;
+  --text-sm: 13px; /* Body: menus, lists, buttons, chat prose. The phone sets 16. */
+  --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default */
+  --text-md: 15px; /* Title 3: a dialog title, the settings title, prose h2 */
+  --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2));
+  --text-xl: 17px; /* Title 2 */
   --lh-xl: calc(var(--text-xl) * var(--font-extent) + var(--sp-2));
-  --text-2xl: 28px;
+  --text-2xl: 26px; /* Large Title */
   --lh-2xl: calc(var(--text-2xl) * var(--font-extent)); /* one line: the font's own box, no added interval */
   --text-code: 12px;
   --lh-code: calc(var(--text-code) * var(--font-extent) + var(--sp-2));

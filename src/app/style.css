@@ -499,9 +499,7 @@ button.board-ic .icon {
   flex-shrink: 0;
 }
 .row .branch {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 /* "Needs you": chats asking or failed, above the projects */
@@ -586,7 +584,7 @@ button.board-ic .icon {
 }
 .ws-peek .branch {
   flex: 1;
-  font-family: var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .ws-peek .peek-name {
   color: var(--fg);
@@ -1031,8 +1029,8 @@ button.board-ic .icon {
   flex: 1;
   overflow: auto;
   padding: var(--sp-6) var(--sp-4);
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
   mask-image: linear-gradient(to bottom, transparent, black var(--sp-6), black calc(100% - var(--sp-6)), transparent);
 } /* text scrolled past fades under the bar and above the strips; at either end only padding is faded */
 .chat-col {
@@ -1373,7 +1371,7 @@ details.tool {
   color: var(--fg);
 }
 details.tool > .group-body {
-  font: var(--text-md)/var(--lh-md) var(--font-sans);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg);
 } /* an Agent's steps and report */
 .tool .decided {
@@ -1383,6 +1381,7 @@ details.tool > .group-body {
   margin: var(--sp-1) 0 var(--sp-2) var(--indent);
   max-height: 300px;
   color: var(--fg-muted);
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
 }
 :is(.tool, .ask) .diff .add {
   background: var(--ok-soft);
@@ -1419,7 +1418,7 @@ details.tool > .group-body {
 .log.live {
   margin: 0 0 var(--sp-2) var(--indent);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 } /* a running command's last lines */
@@ -2426,7 +2425,7 @@ html.phone .qm-hint:not(.important) {
   outline: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--text-md)/var(--lh-md) var(--font-sans);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg);
 }
 /* A tag hostd reads (chip-text.tsx tagMarks): .tk's colour and underline, the text kept as typed */
@@ -2548,8 +2547,8 @@ html.phone .qm-hint:not(.important) {
 
 /* assistant markdown (markdown.tsx) */
 .prose {
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -2618,7 +2617,7 @@ html.phone .qm-hint:not(.important) {
   text-decoration: underline;
 }
 .prose :not(pre) > code {
-  font-size: 0.9em;
+  font-size: 1em;
   background: var(--surface-3);
   border-radius: var(--r-sm);
   padding: 0.05em 0.35em;
@@ -2647,8 +2646,6 @@ html.phone .qm-hint:not(.important) {
 .md-table table {
   border-collapse: collapse;
   width: 100%;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   font-variant-numeric: tabular-nums;
 }
 .md-table th {
@@ -4916,7 +4913,7 @@ html.phone .ctx-cell:nth-child(odd)::before {
   gap: var(--sp-2);
   align-items: center;
   min-width: 0;
-  font: 500 var(--text-md)/var(--font-extent) var(--font-mono);
+  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
 }
 .ctx-head .x {
   margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-2)) auto;
@@ -9172,6 +9169,8 @@ html.phone {
   --text-2xs: 12px;
   --text-sm: 16px;
   --text-md: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
   --touch: 44px;
 }
 html.phone,
