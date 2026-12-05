@@ -5,9 +5,10 @@ import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { GROUP, nativeOf } from '../../client/running.ts'
+import { GROUP } from '../../client/running.ts'
 import { stepOf, todoCount } from '../../client/steps.ts'
 import { lastLines, state } from '../../client/store.ts'
+import { subagentOf } from '../../client/subagents.ts'
 import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
@@ -483,7 +484,7 @@ export function popupView(m: PopupViewModel) {
       // a built-in subagent, opened: its model and the chat's, then its own steps, a line each
       const n =
         x.line?.native && x.line.call && x.id === pop.open
-          ? nativeOf(cur.session, state.events.get(cur.key) ?? [], x.line.call, cur.host.name)
+          ? subagentOf(cur.session, state.events.get(cur.key) ?? [], x.line.call, cur.host.name)
           : undefined
       if (n)
         for (const [i, l] of [
