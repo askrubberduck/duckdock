@@ -156,7 +156,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     bytes: Map<string, Uint8Array>
     ready: Map<string, Uint8Array>
     groups: Map<string, GroupId[]>
-    kept?: Set<string> // as kits.json's kept
     hg?: HostGroups // as groups.json
     approved: Map<string, Set<string>>
     marks: Marks
@@ -187,11 +186,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const k = readKit(b)
     if (!k.exec || l.approved.get(name)?.has(k.exec)) l.ready.set(name, b)
   }
-  // As hostd's kit.assign: [] none; the human's assignment takes kept off.
+  // As hostd's kit.assign: [] none.
   const assign = (l: Lib, name: string, groups: GroupId[]) => {
     if (groups.length) l.groups.set(name, groups)
     else l.groups.delete(name)
-    l.kept?.delete(name)
   }
   const local = libOf('local')
   local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
@@ -327,7 +325,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(tools && { tools }),
       ...(r && readKit(r).files.has('install.sh') && { install: true as const }),
       groups: groups ?? [],
-      ...(l.kept?.has(name) && { kept: true as const }),
       ...(!k && { missing: true as const }),
       ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
@@ -562,7 +559,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         bytes: new Map(from.bytes),
         ready: new Map(from.ready),
         groups: new Map(from.groups),
-        kept: new Set(from.kept),
         ...(from.hg && { hg: structuredClone(from.hg) }),
         approved: new Map(from.approved),
         marks,
@@ -592,7 +588,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       l.ready.delete(p.name)
       l.approved.delete(p.name)
       l.groups.delete(p.name)
-      l.kept?.delete(p.name)
       changed(host, true)
       return {}
     },
@@ -682,7 +677,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         sha256: hash(p.kind === 'secret' ? value : Buffer.from(value, 'base64')),
         // as hostd's: a new secret on main's hosts, a new file on none
         groups: p.groups ?? was?.e.groups ?? (p.kind === 'secret' ? [groupsOf(libOf(host)).main] : []),
-        ...(p.groups === undefined && was?.e.kept && { kept: true as const }),
         at: p.value === undefined && was ? was.e.at : Date.now(),
       }
       v.set(e.id, { e, value })
