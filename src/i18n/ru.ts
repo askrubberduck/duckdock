@@ -2181,6 +2181,9 @@ export const ru: Record<keyof typeof en, string> = {
   'task.models': 'Модели по порядку',
   'task.other': 'Другое семейство',
   'task.write': 'Запись',
+  'task.types': 'Типы субагентов',
+  'task.typesHint':
+    'Типы встроенных субагентов, которые берёт эта задача, через запятую. Пример: Explore. Оставьте пустым, чтобы взять значение по умолчанию.',
   'task.reset': 'Сбросить',
   'task.delete': 'Удалить',
   'task.search': 'Поиск',
@@ -2199,6 +2202,10 @@ export const ru: Record<keyof typeof en, string> = {
   'spawn.mode.on': 'Вкл',
   'spawn.native': 'Встроенные субагенты',
   'spawn.nativeHint': 'Выбирает агент: duckdock видит каждый запуск, показывает его подчатом и проверяет границы ниже.',
+  'spawn.nativeHintDuckdock':
+    'Выбирает duckdock: запуск без своей модели получает модель своей задачи. Её задаёт таблица задач.',
+  'spawn.nativeNoTasks':
+    'Для этого включите Labs › {lab}. Пока она выключена, «Выбирает duckdock» работает как «Выбирает агент».',
   'spawn.native.as-is': 'Как есть',
   'spawn.native.agent': 'Выбирает агент',
   'spawn.native.duckdock': 'Выбирает duckdock',
@@ -2251,6 +2258,9 @@ export const ru: Record<keyof typeof en, string> = {
   'sub.nativeBy': 'запустил {model}',
   'sub.nativeNote': 'Встроенный субагент. Пишет ему только его чат.',
   'sub.denied': 'запрещено duckdock',
+  'sub.route': 'duckdock: {task} → {model}',
+  'sub.routeRule': 'Задача {task}: duckdock выбрал её по типу субагента.',
+  'sub.routeAsk': 'Задача {task}: её выбрал {by}: {reason}',
   'sub.write': 'запись',
   'sub.writeTip': 'Разрешить подчату править файлы',
   'sub.readTip': 'Вернуть подчату только чтение',

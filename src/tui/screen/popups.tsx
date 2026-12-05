@@ -488,6 +488,7 @@ export function popupView(m: PopupViewModel) {
           [n.model, n.by && t('sub.nativeBy', { model: n.by }), tn('count.toolUses', n.uses)]
             .filter(Boolean)
             .join(' · '),
+          ...(n.why ? [n.why] : []),
           ...n.sub.flatMap((k) => {
             if (k.k === 'text') return [k.e.text.split('\n')[0]!]
             if (k.k !== 'tool' || !k.call) return []
@@ -501,7 +502,7 @@ export function popupView(m: PopupViewModel) {
               height={1}
               flexShrink={0}
               wrapMode="none"
-              fg={i === 0 ? C.dim : C.text}
+              fg={i < (n.why ? 2 : 1) ? C.dim : C.text}
             >
               <span fg={C.dim}>{'  │ '}</span>
               {cut(l, w - 6)}

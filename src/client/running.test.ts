@@ -2,7 +2,7 @@ import { expect, jest, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
+import { nativeOf, pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
 import { deniedBy } from './steps.ts'
 import { callsInView, collapse, groupTurns } from './transcript.ts'
 
@@ -207,6 +207,64 @@ test('built-in subagents go with the subchats with the Labs subagents on, and st
   expect(summary(on).text).toBe('waits for subchats · 4 work')
   const { groups } = tasksOf(s, on)
   expect(groups.map((g) => [g.kind, g.rows.map((x) => x.id)])).toEqual([['sub', ['sub c', 'call w', 'call a', 'b']]])
+})
+
+// spawn.native duckdock: a swap shows on its own call's row and pane only; a deny (of the family or the bounds) is not
+// a swap: the denied card tells it, the pane its reason.
+test("duckdock's swap of a built-in subagent's model shows on its row and its pane, not on another's", () => {
+  const es = log([
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'Find handlers', subagent_type: 'Explore' } },
+    {
+      type: 'subagent_route',
+      call: 'a',
+      task: 'search',
+      by: 'rule',
+      to: 'haiku', // claude's input names an alias
+      reason: 'subagent type Explore',
+    },
+    { type: 'tool_call', id: 'b', name: 'Agent', input: { description: 'Design it', subagent_type: 'Plan' } },
+    { type: 'subagent_route', call: 'b', task: 'plan', by: 'claude', agent: 'codex', reason: 'a design' },
+    {
+      type: 'tool_result',
+      id: 'b',
+      output:
+        'PreToolUse:Agent hook error: duckdock: this is a plan task, and the human runs it in codex. Start a subchat: session_start with task "plan".',
+      isError: true,
+    },
+    { type: 'tool_call', id: 'c', name: 'Agent', input: { description: 'Check docs', subagent_type: 'general' } },
+    // the bounds refused the routed model; its denied result has not come yet
+    {
+      type: 'subagent_route',
+      call: 'c',
+      task: 'search',
+      by: 'claude',
+      to: 'haiku',
+      reason: 'a lookup',
+      deny: 'duckdock: haiku is outside the bounds.',
+    },
+    // a pick of the model it runs anyway (the chat's, by its alias): no swap
+    { type: 'tool_call', id: 'd', name: 'Agent', input: { description: 'Read it', subagent_type: 'general' } },
+    { type: 'subagent_route', call: 'd', task: 'search', by: 'typesafe', to: 'opus', reason: 'a read' },
+  ])
+  const s = { ...chat('working', []), model: 'claude-opus-5-5' }
+  const on = runningOf(s, es, [], new Set(), [], { host: 'local' })
+  expect(on.map((x) => [x.call, x.text, x.step])).toEqual([
+    ['d', 'opus 5.5 · general · Read it', 'built-in · 0 tool uses'],
+    ['c', 'opus 5.5 · general · Check docs', 'built-in · 0 tool uses'],
+    ['a', 'haiku · Explore · Find handlers', 'built-in · duckdock: Search → haiku · 0 tool uses'],
+  ])
+  expect(nativeOf(s, es, 'a', 'local')?.why).toBe('Task Search: duckdock picked it by the subagent type.')
+  expect(nativeOf(s, es, 'c', 'local')?.why).toBe(
+    'duckdock: haiku is outside the bounds. · Task Search: Claude Code picked it: a lookup',
+  )
+  // the Labs' subagents off: no route on the agent's row
+  expect(nativeOf(s, es, 'd', 'local')?.why).toBe('Task Search: TypeSafe picked it: a read')
+  expect(runningOf(s, es, []).map((x) => x.step)).toEqual(['0 tool uses', '0 tool uses', '0 tool uses'])
+  const denied = es.find((e) => e.type === 'tool_result' && e.id === 'b')
+  expect(denied?.type === 'tool_result' && deniedBy(denied)).toBe(
+    'duckdock: this is a plan task, and the human runs it in codex. Start a subchat: session_start with task "plan".',
+  )
 })
 
 // hostd's check denies a start with a reason from "duckdock: "; each agent wraps it in its own hook error.

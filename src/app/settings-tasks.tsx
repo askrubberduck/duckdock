@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import { configName, configOf, slotOf } from '../client/models.ts'
-import { taskName, taskPatch, tasksUnder, type Tasks } from '../client/tasks.ts'
+import { taskName, taskPatch, tasksUnder, typesPut, typesText, type Tasks } from '../client/tasks.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
@@ -71,6 +71,7 @@ export function TasksSec({
             <tr>
               <th>{t('task.add')}</th>
               <th>{t('task.when')}</th>
+              <th title={t('task.typesHint')}>{t('task.types')}</th>
               <th>{t('task.models')}</th>
               <th>{t('task.other')}</th>
               <th>{t('task.write')}</th>
@@ -91,6 +92,16 @@ export function TasksSec({
                       name={`task-when-${k}`}
                       value={r.when ?? ''}
                       save={(x) => put(k, { when: x || null })}
+                    />
+                  </td>
+                  <td>
+                    <AutoField
+                      label=""
+                      aria-label={`${label}: ${t('task.types')}`}
+                      title={t('task.typesHint')}
+                      name={`task-types-${k}`}
+                      value={typesText(r)}
+                      save={(x) => ((p) => (p ? put(k, p) : Promise.resolve(true)))(typesPut(x, under[k], own[k]))}
                     />
                   </td>
                   <td>

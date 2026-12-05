@@ -4,10 +4,11 @@
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
-import { shortModel, usd } from './look.ts'
+import { AGENT_NAME, shortModel, TYPESAFE_NAME, usd } from './look.ts'
 import { peekModels } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, subchatAsks, taskList } from './store.ts'
+import { taskName } from './tasks.ts'
 import { groupTurns, type Tool } from './transcript.ts'
 
 // text: its name · description; step: an agent's tool uses and what it does now; task: its background task; call: an
@@ -83,16 +84,38 @@ const modelName = (s: Session, host: string, model: string) =>
 // The model a subagent runs, as its own events say (SessionEvent model), by its call.
 const ranBy = (es: SessionEvent[]) =>
   new Map(es.flatMap((e) => ('parent' in e && e.parent && 'model' in e && e.model ? [[e.parent, e.model]] : [])))
-// A built-in subagent's row: its model (its own events', else its call's, else the chat's), who (its name or type) and
-// what it does. A Workflow is "Workflow · its name", with no model of its own.
-function nativeHead(c: Pick<Call, 'name' | 'input'>, name: (m: string) => string, ran?: string, by?: string) {
+type Route = Extract<SessionEvent, { type: 'subagent_route' }>
+// duckdock's route of a start (spawn.native duckdock), by its call. Only a swap changes its row: a deny (another agent,
+// or the bounds) ends its start at once, and the denied card shows it.
+const routedBy = (es: SessionEvent[]) =>
+  new Map(es.flatMap((e) => (e.type === 'subagent_route' ? [[e.call, e] as const] : [])))
+// base: the model the start would have run (the one it named, else the chat's). A swap to it is none: the same id, the
+// same name, or claude's alias of its family (haiku for claude-haiku-5-5).
+const swapOf = (r: Route | undefined, base: string | undefined, name: (m: string) => string) => {
+  const to = r?.to && !r.agent && !r.deny ? r.to : undefined
+  const same = !!to && !!base && (to === base || name(to) === name(base) || shortModel(base).startsWith(`${to} `))
+  return same ? undefined : to
+}
+// A built-in subagent's row: its model (its own events', else duckdock's swap, else its call's, else the chat's), who
+// (its name or type) and what it does; route: duckdock's swap, short. A Workflow is "Workflow · its name", with no
+// model of its own.
+function nativeHead(
+  c: Pick<Call, 'name' | 'input'>,
+  name: (m: string) => string,
+  ran?: string,
+  by?: string,
+  route?: Route,
+) {
   const i = (c.input && typeof c.input === 'object' ? c.input : {}) as { model?: unknown },
     flow = isWorkflow(c.name),
-    model = flow ? undefined : ran || (typeof i.model === 'string' && i.model) || by
+    named = typeof i.model === 'string' ? i.model : undefined,
+    to = swapOf(route, route?.from ?? named ?? by, name),
+    model = flow ? undefined : ran || to || named || by
   return {
     model: model ? name(model) : undefined,
     who: flow ? 'Workflow' : agentWho(c.input),
     what: (flow && agentWho(c.input)) || stepOf(c).title,
+    route: route && to && t('sub.route', { task: taskName(route.task), model: name(to) }),
   }
 }
 const nativeText = (h: ReturnType<typeof nativeHead>) => withWho(h.model, withWho(h.who, h.what))
@@ -107,7 +130,8 @@ export function runningOf(
   native?: { host: string },
 ): RunLine[] {
   const name = (m: string) => (native ? modelName(s, native.host, m) : m),
-    ran = native ? ranBy(es) : undefined
+    ran = native ? ranBy(es) : undefined,
+    routes = native ? routedBy(es) : undefined
   const tasks = (s.tasks ?? []).filter((x) => x.status === 'running')
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
   const answered = new Set<string>(),
@@ -129,6 +153,7 @@ export function runningOf(
     const task = byCall.get(e.id)
     if (!task && (answered.has(e.id) || e.seq < turn)) continue
     if (task) shown.add(task.id)
+    const head = native && nativeHead(e, name, ran?.get(e.id), chatModel(s, es), routes?.get(e.id))
     const calls = kids.get(e.id) ?? [],
       step = steps.get(e.id)
     const uses = tn('count.toolUses', agentUses(calls.length, step)),
@@ -139,11 +164,11 @@ export function runningOf(
       call: e.id,
       at: task?.startedAt ?? e.ts,
       startedAt: task?.startedAt ?? e.ts,
-      ...(native
+      ...(head
         ? {
             native: true,
-            text: nativeText(nativeHead(e, name, ran?.get(e.id), chatModel(s, es))),
-            step: [t('sub.native'), uses, isWorkflow(e.name) && now].filter(Boolean).join(' · '),
+            text: nativeText(head),
+            step: [t('sub.native'), head.route, uses, isWorkflow(e.name) && now].filter(Boolean).join(' · '),
           }
         : {
             text: withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title),
@@ -185,7 +210,8 @@ export function runningOf(
 }
 
 // A built-in subagent's pane (the app's) and its opened /tasks row (the TUI's): its call's row with its own steps
-// (sub), its head as its running row has it, the chat's model (by), its tool uses.
+// (sub), its head as its running row has it, the chat's model (by), its tool uses; why: how duckdock routed it, and
+// the bounds' deny if any.
 export function nativeOf(s: Session, es: SessionEvent[], call: string, host: string) {
   const x = groupTurns(es)
     .flatMap((u) => u.items)
@@ -193,11 +219,27 @@ export function nativeOf(s: Session, es: SessionEvent[], call: string, host: str
   if (!x) return
   const by = chatModel(s, es),
     sub = x.sub ?? [],
-    name = (m: string) => modelName(s, host, m)
+    name = (m: string) => modelName(s, host, m),
+    r = routedBy(es).get(call)
   return {
     x,
     sub,
-    ...nativeHead(x.call, name, ranBy(es).get(call), by),
+    ...nativeHead(x.call, name, ranBy(es).get(call), by, r),
+    why:
+      r
+      && [
+        r.deny, // first: the TUI cuts the line at its width
+        r.by === 'rule'
+          ? t('sub.routeRule', { task: taskName(r.task) })
+          : t('sub.routeAsk', {
+              task: taskName(r.task),
+              by: r.by === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[r.by],
+              reason: r.reason,
+            }),
+        r.usd && usd(r.usd),
+      ]
+        .filter(Boolean)
+        .join(' · '),
     by: by && name(by),
     uses: agentUses(sub.filter((i) => i.k === 'tool').length, x.step),
   }
