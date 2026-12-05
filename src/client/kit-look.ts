@@ -9,7 +9,9 @@ import {
   type GroupId,
   groupOf,
   type HostGroups,
+  onGroup,
   type KitExec,
+  MAIN_NAME,
   type KitReview,
   type KitScript,
   type KitTool,
@@ -23,20 +25,54 @@ import {
 import type { Moves, Stuck } from './kit-sync.ts'
 import { AGENT_NAME, type Role } from './look.ts'
 import { dockHub, state, timer } from './store.ts'
-import type { Client, HostState } from './types.ts'
+import type { HostState } from './types.ts'
 
 // The kits' source, the library's host: the hub, if there is one, else this computer. null: a host names a hub
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some(hubPlaced) ? null : 'local')
-// A kit or a vault entry on a host: assigned to a group. Every host is main's till the pages pick a host's group
-// (HostSettings.group), so any group reads as all hosts here; kit-sync places by the host's own group.
-export const assigned = (x: { groups: readonly GroupId[] }) => x.groups.length > 0
-// The groups an "all hosts" pick (main) or a "none" pick ([]) sends (kit.assign, vault.set), read from src.
-export const pickGroups = async (call: Client['call'], src: string, all: boolean): Promise<GroupId[]> =>
-  all ? [(await call(src, 'group.list', {})).main] : []
-// A group's name to show; a group gone reads as main, as groupOf does.
-export const groupName = (g: HostGroups, id: GroupId | undefined) => g.groups[groupOf(g, id)]?.name ?? ''
+// A group's name to show; a group gone reads as main, as groupOf does. Main keeps its first name (MAIN_NAME) in the
+// human's language till the human renames it.
+export const groupName = (g: HostGroups, id: GroupId | undefined) => {
+  const x = groupOf(g, id),
+    name = g.groups[x]!.name
+  return x === g.main && name === MAIN_NAME ? t('groups.main') : name
+}
+// The groups to pick from, main first.
+export const groupList = (g: HostGroups) =>
+  [g.main, ...(Object.keys(g.groups) as GroupId[]).filter((id) => id !== g.main)].map((id) => ({
+    id,
+    name: groupName(g, id),
+  }))
+// A kit's or a vault entry's groups as one line ('—': none, or the groups not read yet).
+export const groupsWord = (g: HostGroups | null, ids: readonly GroupId[]) =>
+  (g
+    && groupList(g)
+      .filter((x) => ids.includes(x.id))
+      .map((x) => x.name)
+      .join(', '))
+  || '—'
+// The groups page's rows, the app's and the TUI's: each group's hosts (by their kit.status group, groupOf), kits, and
+// variables (its env's names and its vault secrets).
+export const groupRows = (
+  g: HostGroups,
+  o: { group: Record<string, GroupId>; kits: LibraryKit[]; entries: VaultEntry[] },
+) =>
+  groupList(g).map(({ id, name }) => ({
+    id,
+    name,
+    hosts: Object.keys(o.group).filter((h) => o.group[h] === id),
+    kits: o.kits.filter((k) => onGroup(k.groups, id)).map((k) => k.name),
+    vars: [
+      ...new Set([
+        ...Object.keys(g.groups[id]?.env ?? {}),
+        ...o.entries.filter((e) => e.kind === 'secret' && onGroup(e.groups, id)).map((e) => e.name),
+      ]),
+    ],
+  }))
+// ids with id on or off.
+export const toggleGroup = (ids: readonly GroupId[], id: GroupId) =>
+  ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
 // A hub places this host's kits: it is a hub's member and no hub itself.
 export const hubPlaced = (h: Pick<HostState, 'hub' | 'member'>) => !!h.member?.name && !h.hub?.length
 
@@ -125,8 +161,14 @@ type KitHostLook =
 // A tool waits, runs or asks, or install.sh does.
 export const kitRuns = (have: HostKit | undefined) =>
   !!have && [...have.tools, ...(have.script ? [have.script] : [])].some((x) => KIT_BUSY.has(x.state))
-export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefined): KitHostLook {
-  const on = assigned(k)
+// group: the host's (groupOf of its kit.status'); none while not read: the kit counts as its till then.
+export function kitHostLook(
+  k: LibraryKit,
+  h: HostState,
+  have: HostKit | undefined,
+  group: GroupId | undefined,
+): KitHostLook {
+  const on = !!k.groups.length && (group === undefined || onGroup(k.groups, group))
   if (!on && !have) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
   if (hubPlaced(h)) return { k: 'hub' }
@@ -178,13 +220,14 @@ export const kitRole = (l: KitHostLook): Role =>
           ? 'err'
           : 'dim'
 // A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
-// host's other trouble, then where it is (on n of its hosts, or nowhere). host: the host the word names.
+// host's other trouble, then where it is (on n of its hosts, left on its hosts by an older build: kept, or nowhere).
+// host: the host the word names.
 export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const bad = (f: (l: KitHostLook) => boolean) => on.find((x) => f(x.l))
   const conflict = bad((l) => l.k === 'conflicts'),
     other = bad((l) => kitNeeds(l))
-  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'nowhere' | 'placed' = k.missing
+  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'kept' | 'nowhere' | 'placed' = k.missing
     ? 'missing'
     : k.approve
       ? 'approve'
@@ -192,9 +235,11 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'conflict'
         : other
           ? 'trouble'
-          : !assigned(k)
-            ? 'nowhere'
-            : 'placed'
+          : k.kept
+            ? 'kept'
+            : !k.groups.length
+              ? 'nowhere'
+              : 'placed'
   const x = conflict ?? other
   const word =
     state === 'missing'
@@ -203,9 +248,11 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? t('kits.state.approve')
         : x && (state === 'conflict' || state === 'trouble')
           ? `${kitWord(x.l)} · ${x.host}`
-          : state === 'nowhere'
-            ? t('kits.hostsNone')
-            : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
+          : state === 'kept'
+            ? t('kits.kept')
+            : state === 'nowhere'
+              ? t('kits.hostsNone')
+              : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
   // Placed is green only once every host it is for has it, as a vault entry's.
   const role: Role =
     state === 'missing'
@@ -214,7 +261,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'warn'
         : x
           ? kitRole(x.l)
-          : state === 'nowhere'
+          : state === 'nowhere' || state === 'kept'
             ? 'dim'
             : on.every((y) => y.l.k === 'ok')
               ? 'ok'
@@ -385,8 +432,14 @@ export type VaultLook = {
     | 'ok'
     | 'missing'
 }
-export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
-  if (!assigned(e)) return { k: 'none' }
+// group: the host's, as kitHostLook's (none: not read yet, counted as its).
+export function vaultLook(
+  e: VaultEntry,
+  h: HostState,
+  st: VaultHostState | undefined,
+  group: GroupId | undefined,
+): VaultLook {
+  if (!e.groups.length || (group !== undefined && !onGroup(e.groups, group))) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
   const wait = { k: hubPlaced(h) ? 'hub' : 'pending' } as const
   if (e.kind === 'secret') {
@@ -411,13 +464,15 @@ export const vaultRole = (l: VaultLook): Role =>
       : l.k === 'pending'
         ? 'text'
         : 'dim'
-// A vault entry's row: a host's conflict first (host: its name), then where it is.
+// A vault entry's row: a host's conflict first (host: its name), then where it is (kept: an older build's, left on its
+// hosts).
 export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const c = on.find((x) => x.l.k === 'conflict')
   if (c)
     return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
-  if (!assigned(e)) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
+  if (e.kept) return { state: 'kept' as const, word: t('kits.kept'), role: 'dim' as Role }
+  if (!e.groups.length) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
   const ok = on.filter((x) => x.l.k === 'ok').length
   return {
     state: 'placed' as const,

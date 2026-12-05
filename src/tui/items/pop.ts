@@ -96,6 +96,7 @@ export type Pop = { up?: Pop } & (
         | 'labs'
         | 'devices'
         | 'archive'
+        | 'groups'
         | 'kits'
         | 'kitEdit'
         | 'kitSec'

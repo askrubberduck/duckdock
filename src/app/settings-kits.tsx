@@ -1,15 +1,15 @@
 /** @jsxImportSource react */
 // Settings › Kits: the kit library on its source (kit.list, again on its kits notification) and each connected host's
-// kits (kit.status, again on that host's). A kit opens to its parts and its hosts: all, chosen ones, or none
-// (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve); another kit's file is no
+// kits (kit.status, again on that host's). A kit opens to its parts, its groups (kit.assign) and its hosts' states; a conflict there takes the kit's file or keeps the host's (kit.resolve); another kit's file is no
 // conflict, one line by that kit. Import puts a .ddkit in the library on no host; serve's kit-sync places what the
 // library assigns.
 import { type ReactNode, useRef, useState } from 'react'
 
 import { kitProjects } from '../client/kit-chat.ts'
 import {
-  assigned,
   freshAsk,
+  groupList,
+  groupsWord,
   kitAsk,
   kitHostLook,
   kitRole,
@@ -23,13 +23,22 @@ import {
   kitToolsLine,
   kitWord,
   stopAsk,
+  toggleGroup,
 } from '../client/kit-look.ts'
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import type { Stuck } from '../client/kit-sync.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type HostKit, type KitConflict, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
+import {
+  type GroupId,
+  type HostKit,
+  type KitConflict,
+  type KitTool,
+  type LibraryKit,
+  onGroup,
+  type Session,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
@@ -40,7 +49,7 @@ import { isRemote } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Toggles } from './ui/menu.tsx'
 import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
@@ -63,7 +72,7 @@ export function KitsPage({
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
   const [fresh, setFresh] = useState<ReturnType<typeof freshAsk> | null>(null) // its confirm open
-  const { lib, libErr, have, moves } = useKitReads(client, true)
+  const { lib, libErr, have, moves, groups, group } = useKitReads(client, true)
   const [stop, setStop] = useState<Stuck | null>(null) // Stop the move's confirm open
   const acts = kitActs(client.call)
   const [open, setOpen] = useState<string | null>(null)
@@ -87,7 +96,7 @@ export function KitsPage({
   const [making, setMaking] = useState(false)
   const [editing, setEditing] = useState<LibraryKit | null>(null)
   const opened = (name: string) => (setOpen(name), void loadLib())
-  const assign = (name: string, all: boolean) => s.go(() => acts.assign(name, all))
+  const assign = (name: string, ids: GroupId[]) => s.go(() => acts.assign(name, ids))
   const resolve = (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
     s.go(() => acts.resolve(host, name, c, take))
 
@@ -202,19 +211,23 @@ export function KitsPage({
             className="kit-hosts"
             cols="minmax(160px, 1.4fr) minmax(152px, 1.2fr) 60px minmax(88px, 1fr)"
             act="112px"
-            head={[t('kits.col.kit'), t('kits.col.state'), t('kits.col.version'), t('kits.col.hosts')]}
+            head={[t('kits.col.kit'), t('kits.col.state'), t('kits.col.version'), t('settings.page.groups')]}
             open={open ?? undefined}
             setOpen={(x) => setOpen(x ?? null)}
           >
             {lib.kits.map((k) => {
-              const looks = state.hosts.map((h) => ({ h, host: h.name, l: kitHostLook(k, h, kitOf(h.name, k.name)) }))
+              const looks = state.hosts.map((h) => ({
+                h,
+                host: h.name,
+                l: kitHostLook(k, h, kitOf(h.name, k.name), group[h.name]),
+              }))
               const row = kitRow(k, looks)
               return (
                 <ListRow
                   key={k.name}
                   id={k.name}
                   name={k.title ?? k.name}
-                  off={!assigned(k)}
+                  off={!k.groups.length}
                   cells={[
                     <span
                       key="name"
@@ -235,7 +248,7 @@ export function KitsPage({
                     >
                       {k.missing ? '—' : short(k.version)}
                     </span>,
-                    <span key="hosts">{assigned(k) ? t('kits.all') : '—'}</span>,
+                    <span key="groups">{groupsWord(groups, k.groups)}</span>,
                   ]}
                   action={
                     row.state === 'approve' ? (
@@ -280,18 +293,17 @@ export function KitsPage({
                       {k.tools && <p className="dim small mono">{kitToolsLine(k.tools)}</p>}
                       {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
                       {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
-                      <div className="ls-acts">
-                        <b>{t('kits.col.hosts')}</b>
-                        <Seg
-                          name={`kit-hosts-${k.name}`}
-                          value={assigned(k) ? 'all' : 'none'}
-                          onChange={(v) => void assign(k.name, v === 'all')}
-                          options={[
-                            { value: 'all', label: t('kits.all') },
-                            { value: 'none', label: t('kits.nowhere') },
-                          ]}
-                        />
-                      </div>
+                      {groups && (
+                        <div className="ls-acts">
+                          <b>{t('settings.page.groups')}</b>
+                          <Toggles
+                            label={t('settings.page.groups')}
+                            on={k.groups}
+                            onChange={(id) => void assign(k.name, toggleGroup(k.groups, id))}
+                            options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
+                          />
+                        </div>
+                      )}
                       <List
                         label={t('kits.col.hosts')}
                         className="kit-host-list"
@@ -467,7 +479,12 @@ export function KitsPage({
         <KitApprove
           client={client}
           kit={lib.kits.find((k) => k.name === ask)!}
-          hosts={assigned(lib.kits.find((k) => k.name === ask)!) ? state.hosts.length : 0}
+          hosts={
+            state.hosts.filter((h) => {
+              const g = group[h.name]
+              return !!g && onGroup(lib.kits.find((k) => k.name === ask)!.groups, g)
+            }).length
+          }
           close={() => setAsk(null)}
           done={() => void loadLib()}
         />

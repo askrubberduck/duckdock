@@ -11,7 +11,7 @@ const G = asGroupId('00000000-0000-4000-8000-000000000000')
 const h = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
 const sha = 'a'.repeat(64)
 
-test("/env: All hosts first (a secret's value typed hidden, space into all chats), then each host's own over them and its variables", async () => {
+test("/env: Shared first (a secret's value typed hidden, space into all chats), then each host's own over them and its variables", async () => {
   const did: unknown[][] = []
   const at: { pop: Pop | null } = { pop: null } // set by the rows' keys
   const rec =
@@ -34,6 +34,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
       groups: { [G]: { name: 'Main', env: { NODE_ENV: 'development', OLD: 'literal' }, mcp: {}, at: 1 } },
     },
     copy,
+    group: { vps: G },
     views: { vps: { env: { NODE_ENV: 'production', B: '2' }, app: {} } },
     secrets: { vps: [] },
     lab: false,
@@ -50,6 +51,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
       ),
       removeSecret: rec('removeSecret'),
       send: rec('send'),
+      setGroups: rec('setGroups'),
       dropCopy: rec('dropCopy'),
     },
     addFile: rec('addFile'),
@@ -69,7 +71,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   }
   const rows = envItems(model(false), acts)
   expect(rows.map((r) => [r.left, r.right])).toEqual([
-    [t('settings.allHosts'), ''],
+    [t('env.shared'), ''],
     ['GH_TOKEN', ''],
     ['OLD', ''],
     ['NODE_ENV', ''],
@@ -95,7 +97,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   await rename().save(rename().q)
   rows[1]!.keys!.space!()
   // a held one whose name dock.env holds: s sends it or d deletes it, no more; a new value added keeps it held, and says so
-  expect(Object.keys(rows[2]!.keys!)).toEqual(['a', 's', 'd'])
+  expect(Object.keys(rows[2]!.keys!)).toEqual(['a', 's', 'd', 'g'])
   rows[2]!.keys!.s!()
   at.pop = null
   rows[2]!.keys!.a!()
@@ -103,7 +105,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   await rename().save('old-value')
   const p = at.pop as Pop | null
   if (p?.k !== 'choose') throw new Error('no question')
-  expect(p.text).toBe(t('env.heldSaved', { name: 'OLD' }))
+  expect(p.text).toBe(t('env.heldSaved', { name: 'OLD', group: t('groups.main') }))
   p.opts.y!()
   at.pop = null
   rows[0]!.keys!.a!()

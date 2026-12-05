@@ -124,7 +124,7 @@ let readN = 0 // a read's number: a read's answer lands unless a later read's an
 type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number; ws?: WorkspaceId }
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
-  kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
+  kits: (call, host) => call(host, 'kit.status', {}),
   kitLib: (call, host) => call(host, 'kit.list', { groups: true }),
   groups: (call, host) => call(host, 'group.list', {}),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),

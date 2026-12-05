@@ -35,6 +35,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'loadSignin'
     | 'keep'
     | 'setKeep'
+    | 'group'
+    | 'setGroup'
     | 'dock'
     | 'blocked'
     | 'setBlocked'
@@ -87,6 +89,8 @@ export function acts(m: ActsModel) {
     setPop,
     setKeep,
     keep,
+    group,
+    setGroup,
     dock,
     blocked,
     setBlocked,
@@ -214,6 +218,7 @@ export function acts(m: ActsModel) {
         host: h,
         sys,
         keep,
+        group,
         blocked,
         missing,
         signin,
@@ -237,6 +242,7 @@ export function acts(m: ActsModel) {
         install,
         signing,
         setKeep,
+        setGroup,
         setBlocked,
         openFacSettings,
         setHub,

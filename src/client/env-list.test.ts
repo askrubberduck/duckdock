@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { HostGroups, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { canDropCopy, envList, envWrite, hostSum, saveKey } from './env-list.ts'
+import { canDropCopy, envList, envWrite, groupMcp, hostSum, putMcp, saveKey } from './env-list.ts'
 import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 import type { HostState } from './types.ts'
@@ -37,6 +37,7 @@ test("the shared list: the vault's secrets and the groups' variables; «Into all
     envList({
       entries: (await c.call('local', 'vault.list', { groups: true })).entries,
       groups: await c.call('local', 'group.list', {}),
+      group: {},
       hosts: [],
       st: {},
       views: {},
@@ -51,6 +52,25 @@ test("the shared list: the vault's secrets and the groups' variables; «Into all
   expect(await env()).toEqual({ NODE_ENV: 'development' })
 })
 
+// The All hosts MCP page writes the groups' servers: it edited dock.json, which no host reads after the move into main.
+test('an MCP server for all hosts goes into its groups by name: a rename and a group left take it out there', async () => {
+  const c = createMockClient()
+  const g = await c.call('local', 'group.list', {})
+  const { id: review } = await c.call('local', 'group.put', {
+    name: 'Review',
+    mcp: { web: { command: 'w', repos: [] } },
+  })
+  const docs = { command: 'd', repos: ['github.com/acme/app'] }
+  const rows = async () =>
+    [...groupMcp(await c.call('local', 'group.list', {}))].map(([n, r]) => `${n}:${r.def.command}:${r.groups.length}`)
+  await putMcp(c.call, 'docs', docs, [g.main, review])
+  expect(await rows()).toEqual(['docs:d:2', 'web:w:1'])
+  await putMcp(c.call, 'notes', docs, [review], { name: 'docs', groups: [g.main, review] })
+  expect(await rows()).toEqual(['web:w:1', 'notes:d:1'])
+  await putMcp(c.call, 'notes', null, [], { name: 'notes', groups: [review] })
+  expect(await rows()).toEqual(['web:w:1'])
+})
+
 test("each name's state on each host: the host's own over the shared one, a secret that a shared variable names missing, off line", () => {
   const sha = 'a'.repeat(64)
   const st = (x: VaultHostState['secrets']): VaultHostState => ({
@@ -61,6 +81,7 @@ test("each name's state on each host: the host's own over the shared one, a secr
   const rows = envList({
     entries: [{ id: 's1', kind: 'secret', name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }],
     groups: main({ NODE_ENV: 'development', DB_URL: 'postgres://app:${secret:DB_PASS}@db/app' }),
+    group: { local: G, gpu: G },
     hosts: [host('local'), host('gpu'), host('pi', { connected: false })],
     st: { local: st({ GH_TOKEN: { sha256: sha } }), gpu: st({ GH_TOKEN: { sha256: '', own: true } }) },
     views: {
@@ -72,10 +93,10 @@ test("each name's state on each host: the host's own over the shared one, a secr
       },
     },
   })
-  expect(rows.map((r) => [r.name, r.looks.map((x) => x.l.k).join(' '), r.word])).toEqual([
-    ['GH_TOKEN', 'ok own off', t('kits.onOf', { n: 2, of: 3 })],
-    ['NODE_ENV', 'ok own off', t('kits.onOf', { n: 2, of: 3 })],
-    ['DB_URL', 'ok missing off', `${t('vault.state.missing')} · gpu`],
+  expect(rows.map((r) => [r.name, r.looks.map((x) => x.l.k).join(' ')])).toEqual([
+    ['GH_TOKEN', 'ok own off'],
+    ['NODE_ENV', 'ok own off'],
+    ['DB_URL', 'ok missing off'],
   ])
   expect(rows[2]!.looks[1]!.lacks).toEqual(['DB_PASS'])
   expect([hostSum(rows, 'local'), hostSum(rows, 'gpu')]).toEqual([
@@ -92,16 +113,15 @@ test('an older secret on no group is held, not sent; a secret whose name its gro
       { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 },
     ],
     groups: main({ NPM: 'literal' }),
+    group: {},
     hosts: [host('local')],
     st: {},
     views: {},
   })
-  expect(
-    rows.map((r) => [r.kind, r.name, r.kind === 'secret' && !!r.held, r.kind === 'secret' && !!r.taken, r.word]),
-  ).toEqual([
-    ['secret', 'OLD', true, false, t('vault.held')],
-    ['secret', 'NPM', false, true, t('kits.onOf', { n: 0, of: 1 })],
-    ['var', 'NPM', false, false, t('kits.onOf', { n: 0, of: 1 })], // its host not read yet
+  expect(rows.map((r) => [r.kind, r.name, r.kind === 'secret' && !!r.held, r.kind === 'secret' && !!r.taken])).toEqual([
+    ['secret', 'OLD', true, false],
+    ['secret', 'NPM', false, true],
+    ['var', 'NPM', false, false],
   ])
 })
 

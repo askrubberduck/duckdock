@@ -96,6 +96,7 @@ import { dirItems } from './items/dirs.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import { factoryItems, factoryLayout, paint, screenOf } from './items/factory.ts'
+import { groupsItems } from './items/groups.ts'
 import { kitsItems } from './items/kits.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -432,13 +433,13 @@ export function App({ deps }: { deps: AppDeps }) {
   const kits = useKits({
     call,
     client,
-    open: nav.pop?.k === 'menu' && nav.pop.kind === 'kits',
+    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'kits' || nav.pop.kind === 'groups'),
     suspended: away.suspended,
   })
   const vault = useVault({
     call,
     client,
-    open: nav.pop?.k === 'menu' && nav.pop.kind === 'env',
+    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'env' || nav.pop.kind === 'groups'),
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
   })
   const perms = usePermissions({
@@ -592,6 +593,8 @@ export function App({ deps }: { deps: AppDeps }) {
     loadSignin: host.loadSignin,
     setKeep: host.setKeep,
     keep: host.keep,
+    group: host.group,
+    setGroup: host.setGroup,
     dock: host.dock,
     blocked: host.blocked,
     setBlocked: host.setBlocked,
@@ -981,6 +984,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                   st: vault.st,
                                                                   hosts: state.hosts,
                                                                   groups: vault.groups,
+                                                                  group: vault.group,
                                                                   copy: vault.copy,
                                                                   views: vault.views,
                                                                   secrets: vault.secrets,
@@ -1008,6 +1012,8 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                     moves: kits.moves,
                                                                     have: kits.have,
                                                                     hosts: state.hosts,
+                                                                    groups: kits.groups,
+                                                                    group: kits.group,
                                                                   },
                                                                   {
                                                                     assign: kits.assign,
@@ -1040,22 +1046,41 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                     setPop,
                                                                   },
                                                                 )
-                                                              : m.kind === 'queue'
-                                                                ? queueItems(
-                                                                    { cur: nav.cur },
-                                                                    { act: actsChat.queueAct },
+                                                              : m.kind === 'groups'
+                                                                ? groupsItems(
+                                                                    {
+                                                                      groups: kits.groups,
+                                                                      group: kits.group,
+                                                                      kits: kits.lib?.kits ?? [],
+                                                                      entries: vault.v?.entries ?? [],
+                                                                    },
+                                                                    {
+                                                                      put: kits.groupPut,
+                                                                      remove: kits.groupDelete,
+                                                                      clock: Date.now,
+                                                                      run,
+                                                                      setPop,
+                                                                    },
                                                                   )
-                                                                : m.kind === 'statuses'
-                                                                    || m.kind === 'views'
-                                                                    || m.kind === 'decisions'
-                                                                    || m.kind === 'subs'
-                                                                    || m.kind === 'arts'
-                                                                    || m.kind === 'kitEdit'
-                                                                    || m.kind === 'kitSec'
-                                                                    || m.kind === 'kitPick'
-                                                                    || m.kind === 'usageLimit'
-                                                                  ? (m.rows ?? [])
-                                                                  : activity.map((a): Item => ({ left: a, right: '' }))
+                                                                : m.kind === 'queue'
+                                                                  ? queueItems(
+                                                                      { cur: nav.cur },
+                                                                      { act: actsChat.queueAct },
+                                                                    )
+                                                                  : m.kind === 'statuses'
+                                                                      || m.kind === 'views'
+                                                                      || m.kind === 'decisions'
+                                                                      || m.kind === 'subs'
+                                                                      || m.kind === 'arts'
+                                                                      || m.kind === 'kitEdit'
+                                                                      || m.kind === 'kitSec'
+                                                                      || m.kind === 'kitPick'
+                                                                      || m.kind === 'usageLimit'
+                                                                    ? (m.rows ?? [])
+                                                                    : activity.map((a): Item => ({
+                                                                        left: a,
+                                                                        right: '',
+                                                                      }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

@@ -42,6 +42,7 @@ type PopKeysModel = Pick<
 // Letter menus: a row's own keys by keyId, and no filter typed.
 const LETTERS = new Set([
   'archive',
+  'groups',
   'kits',
   'env',
   'permissions',

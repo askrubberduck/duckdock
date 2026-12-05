@@ -4,9 +4,19 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import type { EnvRow } from '../client/env-list.ts'
+import { groupList, kitSource } from '../client/kit-look.ts'
+import { setHostGroup, useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
-import { readSettings, useHostLoad, usePageRead, useSettings, loadUpdates } from '../client/scope.ts'
+import {
+  readGroups,
+  readKits,
+  readSettings,
+  useHostLoad,
+  usePageRead,
+  useSettings,
+  loadUpdates,
+} from '../client/scope.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -45,6 +55,7 @@ import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
+import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
@@ -527,6 +538,38 @@ export type HostTab = 'overview' | 'ssh' | 'env'
 const ENV_SECS: readonly string[] = ['shell', 'clean', 'retention', 'checkpoints']
 export const hostTabOf = (sec?: string): HostTab => (sec && ENV_SECS.includes(sec) ? 'env' : 'overview')
 
+// The host's group (HostSettings.group): one of the source's groups, main while it names none.
+function GroupSec({ client, h }: { client: Pick<Client, 'call'>; h: HostState }) {
+  const src = kitSource() ?? ''
+  const groups = useGroups(src),
+    id = useHostGroups(src)[h.name]
+  const s = useSave()
+  useEffect(() => void (src && readGroups(client.call, src).catch(() => {})), [src])
+  useEffect(() => void readKits(client.call, h.name).catch(() => {}), [h.name])
+  if (!groups || !id) return null
+  return (
+    <Sec
+      id="group"
+      title={t('groups.col.group')}
+      head={
+        <>
+          <span className="grow" />
+          <Seg
+            name="host-group"
+            label={t('groups.col.group')}
+            value={id}
+            onChange={(id) => void s.go(() => setHostGroup(client.call, h.name, id))}
+            options={groupList(groups).map((x) => ({ value: x.id, label: x.name, disabled: !h.connected || s.busy }))}
+          />
+        </>
+      }
+    >
+      <Err e={s.err} />
+      <p className="dim">{t('groups.hostHint')}</p>
+    </Sec>
+  )
+}
+
 export function OverviewTab({
   client,
   h,
@@ -551,6 +594,10 @@ export function OverviewTab({
   const rs = useSave()
   return (
     <>
+      <GroupSec
+        client={client}
+        h={h}
+      />
       <SystemSec h={h} />
       {host !== 'local' && (
         <Sec

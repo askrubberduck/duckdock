@@ -4,6 +4,7 @@ import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
+import { groupList, groupName } from '../../client/kit-look.ts'
 import { AGENT_NAME, daysWord, fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
@@ -445,6 +446,7 @@ export function hostItems(
     host,
     sys,
     keep,
+    group,
     blocked,
     missing,
     signin,
@@ -459,7 +461,7 @@ export function hostItems(
     arts,
   }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean; arts?: boolean } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'dock'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'dock' | 'group'>>,
   {
     call,
     run,
@@ -470,6 +472,7 @@ export function hostItems(
     install,
     signing,
     setKeep,
+    setGroup,
     setBlocked,
     openFacSettings,
     setHub,
@@ -487,6 +490,7 @@ export function hostItems(
     saveDock?: FactorySettingsHook['saveDock']
     run: Run
     setKeep: HostInfo['setKeep']
+    setGroup?: HostInfo['setGroup']
     setBlocked?: HostInfo['setBlocked']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
@@ -519,6 +523,21 @@ export function hostItems(
       : []),
     // every project's artifacts (dock.json), the Labs' artifacts on; a project's own are in its trust popup
     ...(arts && dock && saveDock ? artItems(dock, { run, saveDock }) : []),
+    // its group: the next one of the source's on each enter
+    ...(group?.host === host && setGroup
+      ? [
+          {
+            left: `${t('groups.col.group')}: ${groupName(group.groups, group.id)}`,
+            right: '↻',
+            keep: true,
+            run: () => {
+              const l = groupList(group.groups),
+                i = l.findIndex((x) => x.id === group.id)
+              void run(setGroup(host, l[(i + 1) % l.length]!.id))
+            },
+          },
+        ]
+      : []),
     ...(keep?.host === host
       ? [
           {

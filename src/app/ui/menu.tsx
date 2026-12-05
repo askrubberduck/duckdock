@@ -422,6 +422,42 @@ export function Seg<V extends string>({
   )
 }
 
+// Joined buttons that each turn on and off, several on at once (a kit's groups).
+export function Toggles<V extends string>({
+  on,
+  options,
+  onChange,
+  label,
+  disabled,
+}: {
+  on: readonly V[]
+  options: { value: V; label: string }[]
+  onChange: (v: V) => void
+  label?: string
+  disabled?: boolean
+}) {
+  return (
+    <span
+      className="seg"
+      role="group"
+      aria-label={label}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={on.includes(o.value)}
+          className={on.includes(o.value) ? 'on' : ''}
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </span>
+  )
+}
+
 // disabled: shown greyed, never picked. extra: a control at the row's end (its clicks stay its own).
 export interface PickItem {
   id: string

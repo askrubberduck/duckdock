@@ -115,8 +115,8 @@ function cmdsOf(c: KitShow['manifest']['commands'], items: SetupId[], agents: Ag
     }),
   )
 }
-// A new kit's (Settings › New kit) or a setup kit's (Prepare server): items its tools picked first.
-export const newDraft = (read: string, items: SetupId[] = []): KitDraft => ({
+// A new kit's (Settings › New kit).
+export const newDraft = (read: string): KitDraft => ({
   title: '',
   desc: '',
   agents: ['claude', 'codex'],
@@ -125,7 +125,7 @@ export const newDraft = (read: string, items: SetupId[] = []): KitDraft => ({
   put: {},
   take: [],
   fromHost: null,
-  items,
+  items: [],
   plugins: [],
   market: [],
   hostSkills: {},
