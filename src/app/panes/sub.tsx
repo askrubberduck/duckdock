@@ -3,6 +3,7 @@
 // that lists its subchats.
 import { useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 
+import { subMarks } from '../../client/look.ts'
 import { nativeOf } from '../../client/running.ts'
 import { callRuns } from '../../client/steps.ts'
 import { key, notifyError, run, taskRuns } from '../../client/store.ts'
@@ -283,7 +284,8 @@ export const subPane = ({ sub, parent, body, behind }: SubPaneModel, a: SubPaneA
         ← {parent.title.trim() || parent.id}
       </button>
       <span className="sub-name trunc">
-        ↳ <b>{t('sub.title')}</b> · {sub.session.title.trim() || sub.session.id}
+        ↳ <b>{t('sub.title')}</b> ·{' '}
+        {[sub.session.title.trim() || sub.session.id, subMarks(sub.session)].filter(Boolean).join(' · ')}
       </span>
       <span className="grow" />
       {readOnlyChip(sub, parent, a)}

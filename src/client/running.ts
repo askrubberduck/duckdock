@@ -4,11 +4,12 @@
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
-import { AGENT_NAME, shortModel, TYPESAFE_NAME, usd } from './look.ts'
+import { AGENT_NAME, shortModel, subMarks, TYPESAFE_NAME, usd } from './look.ts'
 import { peekModels } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, subchatAsks, taskList } from './store.ts'
 import { taskName } from './tasks.ts'
+import { capped } from './tools.ts'
 import { groupTurns, type Tool } from './transcript.ts'
 
 // text: its name · description; step: an agent's tool uses and what it does now; task: its background task; call: an
@@ -48,7 +49,8 @@ export function summary(all: RunLine[]) {
   const subs = all.flatMap((x) => x.sub ?? []),
     asks = subs.filter(subchatAsks).length,
     work = subs.length - asks + all.filter((x) => x.native).length,
-    xs = all.filter((x) => x.kind !== 'sub')
+    xs = all.filter((x) => x.kind !== 'sub'),
+    waited = subs.find((s) => s.child?.wait) // session.wait: the chat's turn waits on this one
   const n = { sub: 0, agent: 0, bash: 0, script: 0 }
   for (const x of xs) n[x.kind]++
   const parts = KINDS.filter((k) => n[k]).map((k) => tn(COUNT[k], n[k])),
@@ -56,7 +58,11 @@ export function summary(all: RunLine[]) {
     starts = all.flatMap((x) => (x.startedAt === undefined ? [] : [x.startedAt]))
   const subText =
     work + asks
-      ? [t('run.waitSubs'), work && tn('run.subsWork', work), asks && tn('run.subsAsk', asks)]
+      ? [
+          waited ? t('run.waitSub', { title: capped(waited.title.trim() || waited.id, 24) }) : t('run.waitSubs'),
+          work && tn('run.subsWork', work),
+          asks && tn('run.subsAsk', asks),
+        ]
           .filter(Boolean)
           .join(' · ')
       : ''
@@ -199,6 +205,7 @@ export function runningOf(
       step: [
         subchatAsks(x) && t('run.subAsks'),
         t(x.readOnly ? 'sub.readOnly' : 'run.subWrites'),
+        subMarks(x),
         x.child && usd(x.child.costUsd),
       ]
         .filter(Boolean)

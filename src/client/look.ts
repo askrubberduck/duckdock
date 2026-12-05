@@ -562,6 +562,16 @@ export const msgHead = (e: {
       : e.returned
         ? t('msg.returned', { title: e.fromTitle })
         : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+// A subchat's marks wherever it shows (its rows, its head): its parent's history, the own agent it acts as, its parent's
+// wait (Child). Empty with the Labs' subagents off: hostd sets none of them.
+export const subMarks = (s: Session) =>
+  [
+    s.child?.history && t('sub.history'),
+    s.child?.as && t('sub.as', { name: s.child.as }),
+    s.child?.wait && t('sub.parentWaits'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 // The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task).
 export const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,
@@ -569,6 +579,7 @@ export const subchatRow = (s: Session) => ({
     s.agent,
     s.child?.model,
     subchatAsks(s) ? t('run.subAsks') : t(`status.${s.status}`),
+    subMarks(s),
     s.child?.from && s.child.to && timer(s.child.to - s.child.from, false),
     s.child && usd(s.child.costUsd),
   ]

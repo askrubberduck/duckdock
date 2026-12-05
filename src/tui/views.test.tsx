@@ -27,6 +27,7 @@ import {
 } from '../protocol.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
+import { subLine } from './screen/chat.tsx'
 import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript.tsx'
 import { C } from './views.tsx'
 import { Working } from './working.tsx'
@@ -1149,4 +1150,18 @@ test('read steps in TUI: empty output hides the line count; skills and instructi
   expect(f).toContain('✦ caveman-help')
   expect(f).toContain('≡ Instruction')
   expect(f).toContain('frontends.md')
+})
+
+// A subchat's line over its composer keeps the commands before its marks, so a narrow terminal cuts the marks.
+test("a subchat's line ends with its marks, and has none without them", () => {
+  const main = { id: 'p', title: 'Main' } as Session
+  const line = (child?: Session['child']) =>
+    subLine({
+      host: { sessions: [main] },
+      session: { id: 's', parent: 'p', readOnly: true, child },
+    } as unknown as Parameters<typeof subLine>[0])
+  expect(line({ costUsd: 0, as: 'reviewer', wait: true })).toEndWith(
+    `/parent · ${t('sub.as', { name: 'reviewer' })} · ${t('sub.parentWaits')}`,
+  )
+  expect(line()).toEndWith('/parent')
 })
