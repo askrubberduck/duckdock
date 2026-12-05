@@ -316,6 +316,26 @@ export function PermissionsPage({
             )}
             {!(own?.review?.model ?? inh.review) && <span className="dim small">{t('perm.reviewerOff')}</span>}
           </div>
+          <div className="row">
+            <span className="dim">{t('perm.agentRounds')}</span>
+            {over(
+              own?.review?.agentRounds !== undefined,
+              String(inh.agentRounds),
+              roundsPatch(inh.agentRounds),
+              roundsPatch(null),
+              t('perm.agentRounds'),
+              <AutoField
+                label=""
+                type="number"
+                min={1}
+                value={own?.review?.agentRounds === undefined ? '' : String(own.review.agentRounds)}
+                placeholder={String(REVIEW_AGENT_ROUNDS)}
+                name="agent-rounds"
+                save={(x) => s.go(() => write(roundsPatch(x ? Number(x) : null)))}
+              />,
+            )}
+          </div>
+          <p className="dim small">{t('perm.agentRoundsNote')}</p>
           {(app || isRemote) && (
             <>
               <table className="perm-matrix">
@@ -348,31 +368,6 @@ export function PermissionsPage({
                 })}
               </p>
             </>
-          )}
-        </Sec>
-      )}
-      {hs && (
-        <Sec
-          id="agent-rounds"
-          title={t('perm.agentRounds')}
-          note={t('perm.agentRoundsNote')}
-          className="row"
-        >
-          {over(
-            own?.review?.agentRounds !== undefined,
-            String(inh.agentRounds),
-            roundsPatch(inh.agentRounds),
-            roundsPatch(null),
-            t('perm.agentRounds'),
-            <AutoField
-              label=""
-              type="number"
-              min={1}
-              value={own?.review?.agentRounds === undefined ? '' : String(own.review.agentRounds)}
-              placeholder={String(REVIEW_AGENT_ROUNDS)}
-              name="agent-rounds"
-              save={(x) => s.go(() => write(roundsPatch(x ? Number(x) : null)))}
-            />,
           )}
         </Sec>
       )}
