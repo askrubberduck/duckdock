@@ -38,9 +38,10 @@ const check: Checks = {
   admin: ok('admin', 'pass', { admin: 'pass' }),
 }
 
-// "From ~/.ssh/config, a group only": no system session, the host is added as it is, then it goes into the group
-// picked, and a library kit ticked goes to that group (beside its own groups); one with no approved version is skipped.
-test('Prepare server, a group only: add, the host into the group picked, a kit ticked into that group', async () => {
+// "From ~/.ssh/config, packages and a group": the system session installs the packages picked (git with them), the
+// host is added as it is, then it goes into the group picked, and a library kit ticked goes to that group (beside its
+// own groups). The setup kit is gone (host groups): no kit is put.
+test('Prepare server, packages and a group: the packages, add, the host into the group picked, a kit ticked into that group', async () => {
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
   const sent: unknown[][] = [],
     added: (string | undefined)[] = []
@@ -52,7 +53,7 @@ test('Prepare server, a group only: add, the host into the group picked, a kit t
       if (m === 'group.list') return GL
       return {}
     },
-    prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: [] }),
+    prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: ['ssh', '-tt', 'staging', 'cmd'] }),
     sshHost: async () => ({ raw: 'Host staging', own: false }),
     sshKeys: async () => [],
     on: () => () => {},
@@ -84,9 +85,16 @@ test('Prepare server, a group only: add, the host into the group picked, a kit t
       .props.onChange(),
   )
   await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await settle(r)
+  expect(sent.find((x) => x[0] === 'prep')).toEqual([
+    'prep',
+    { alias: 'staging' },
+    { steps: [], kit: { items: ['tmux'], sudo: false } },
+  ])
+  await act(async () => find((e) => e.type === Term)!.props.onExit(0))
   await settle(r, 50)
   expect(added).toEqual([undefined])
-  expect(sent.some((x) => x[0] === 'prep')).toBe(false)
+  expect(sent.some((x) => typeof x[1] === 'string' && ['kit.put', 'kit.approve'].includes(x[1]))).toBe(false)
   expect(sent.filter((x) => x[1] === 'settings.setHost' || x[1] === 'kit.assign')).toEqual([
     ['staging', 'settings.setHost', { patch: { group: R } }],
     ['local', 'kit.assign', { name: 'notes', groups: [G, R] }],
@@ -231,7 +239,16 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
   await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
   await settle(r)
   expect(made).toEqual(['box-duck_ed25519'])
-  expect(preps).toEqual([{ steps: ['user', 'sudo'], user: 'duck', key: '~/.ssh/box-duck_ed25519', sudo: 'nopass' }])
+  // the new user needs sudo: the packages take it too
+  expect(preps).toEqual([
+    {
+      steps: ['user', 'sudo'],
+      user: 'duck',
+      key: '~/.ssh/box-duck_ed25519',
+      sudo: 'nopass',
+      kit: { items: ['tmux'], sudo: true },
+    },
+  ])
   await act(async () => find((e) => e.type === Term)!.props.onExit(0))
   await settle(r, 50)
   expect(added).toEqual([{ user: 'duck', key: '~/.ssh/box-duck_ed25519' }])
@@ -306,6 +323,10 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  // no system packages here: the session is another test's
+  await act(async () =>
+    find((e) => e.props['aria-label'] === t('prep.part.pkg'))!.props.onChange({ target: { checked: false } }),
+  )
   // the group part: main, with the library's dev-tools and held ticked
   await act(async () =>
     find((e) => e.type === 'button' && text(e.props.children) === t('prep.part.group'))!.props.onClick(),
@@ -411,6 +432,10 @@ test('Prepare server: Stop during the group step ends the run stopped, never don
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  // no system packages here: the session is another test's
+  await act(async () =>
+    find((e) => e.props['aria-label'] === t('prep.part.pkg'))!.props.onChange({ target: { checked: false } }),
+  )
   const button = (label: string) => find((e) => e.type === 'button' && text(e.props.children) === label)
   await act(async () =>
     all(find((e) => e.type === 'label' && e.key === 'notes')!.props.children)

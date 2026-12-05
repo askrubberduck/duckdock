@@ -106,8 +106,10 @@ const item = (i: SetupId): Item<SetupId> => SETUP_ITEMS[i] // and a dep that is 
 // An item that install.sh installs, not [tools]: a script's, or a package named by manager.
 export const inScript = (i: SetupId) => item(i).by === 'script' || !!item(i).pm
 
-// The rows by group. nodejs, npm and unzip are no row: they come only with what needs them.
+// The rows by group. hostd is a row, not a kit item: the host gets it by its deploy. nodejs, npm and unzip are no row:
+// they come only with what needs them.
 export const SETUP_GROUPS = {
+  req: ['hostd', 'git', 'sudo', 'curl'],
   agents: ['claude', 'codex', 'opencode', 'antigravity', 'grok'],
   dd: ['gh', 'tmux', 'codegraph', 'graphify', 'floorplan'],
   rec: [
@@ -126,7 +128,7 @@ export const SETUP_GROUPS = {
   cli: ['ripgrep', 'fd', 'jq', 'fzf', 'bat', 'htop'],
   ctr: ['docker'],
   build: ['build-essential', 'pkg-config'],
-} as const satisfies Record<string, readonly SetupId[]>
+} as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
 // The recommended rows: they show a badge.
 export const REC = new Set<string>(SETUP_GROUPS.rec)
 

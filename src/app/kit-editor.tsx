@@ -53,7 +53,10 @@ import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-e
 import { Seg } from './ui/menu.tsx'
 
 type Call = Pick<WsClient, 'call'>
-const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly SetupId[]][]
+// Required is Prepare server's (prep-parts.tsx): a library kit's rows go without it
+const GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
+  .filter(([g]) => g !== 'req')
+  .map(([g, ids]) => [g, ids.filter((i): i is SetupId => i !== 'hostd')] as const)
 // the items with a row of their own: a dep among them shows there, not as a + badge
 const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
 const tog = <T,>(s: Set<T>, v: T) => {

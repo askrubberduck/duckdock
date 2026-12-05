@@ -134,6 +134,9 @@ type RunParts = Pick<
   | 'P'
   | 'sys'
   | 'sysParts'
+  | 'sysPkg'
+  | 'pkgs'
+  | 'needSudo'
   | 'rootStays'
   | 'created'
   | 'uname'
@@ -321,6 +324,7 @@ function usePrepRun(
               ...(p.server.trim() && { loginServer: p.server.trim() }),
             }),
             ...(p.P('tailscale') && p.authKey.trim() && { authKey: p.authKey.trim() }),
+            ...(p.sysPkg && { kit: { items: [...p.pkgs], sudo: p.needSudo } }),
           })
           const code = await new Promise<number>((res) => ((exited.current = res), setTerm({ argv, n: Date.now() })))
           keep(noLink(live.current))
@@ -492,6 +496,9 @@ export function PrepHost({
       P: p.P,
       sys: p.sys,
       sysParts: p.sysParts,
+      sysPkg: p.sysPkg,
+      pkgs: p.pkgs,
+      needSudo: p.needSudo,
       rootStays: p.rootStays,
       created: p.created,
       uname: p.uname,

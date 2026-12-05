@@ -8,6 +8,7 @@ import { groupList, groupName, kitSource, kitToolsLine } from '../client/kit-loo
 import { useGroups, useKitLib } from '../client/kit-reads.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readGroups, readKitLib } from '../client/scope.ts'
+import { inScript, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
 import { t } from '../i18n/index.ts'
 import { type GroupId, groupOf, type HostGroups, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -16,8 +17,14 @@ import { Group } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
-export type Part = 'user' | 'sudo' | 'tailscale' | 'group'
-export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'group']
+export type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
+export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
+// The system packages host-prep.sh installs (its pkg step: [tools] pkg, one name for each manager), by group; hostd is
+// a row of its own: its deploy brings it.
+const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
+  .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || (SETUP_ITEMS[i].by === 'pkg' && !inScript(i)))] as const)
+  .filter(([, ids]) => ids.length)
+const howBadge = (how: string) => <span className="badge how">{how}</span>
 
 const tog = <T,>(s: Set<T>, v: T) => {
   const n = new Set(s)
@@ -47,7 +54,15 @@ export function usePrepParts({
 }) {
   const root = rootLogin(check),
     admin = check.admin?.admin ?? 'none'
-  const [parts, setParts] = useState(() => new Set<Part>(root ? ['user', 'sudo', 'group'] : ['group']))
+  // no admin rights: no package installs, the human adds the part only with an admin
+  const [parts, setParts] = useState(
+    () =>
+      new Set<Part>([
+        ...(root ? (['user', 'sudo'] as const) : []),
+        ...(admin !== 'none' ? ['pkg' as const] : []),
+        'group',
+      ]),
+  )
   const [cur, setCur] = useState<Part | null>(root ? 'user' : 'group')
   const [user, setUser] = useState<'create' | 'keep'>(root && add ? 'create' : 'keep')
   const [uname, setUname] = useState('duck')
@@ -59,6 +74,8 @@ export function usePrepParts({
   const [sudo, setSudo] = useState<'nopass' | 'pass' | 'keep'>(root ? 'nopass' : 'keep')
   const [server, setServer] = useState('')
   const [authKey, setAuthKey] = useState('')
+  const [pkgs, setPkgs] = useState(() => new Set<SetupId>(['tmux'])) // the system packages picked
+  const [pkgOpen, setPkgOpen] = useState(() => new Set<string>(['req']))
   const [pick, setGroup] = useState<GroupId | null>(null) // the host's group; null: main
   const [mine, setMine] = useState(() => new Set<string>()) // library kits added to the group
   const [mineOpen, setMineOpen] = useState(true)
@@ -78,13 +95,17 @@ export function usePrepParts({
   const created = P('user') && user === 'create' && add // a user made from Settings would go unused: Add host only
   const worker = created ? uname : login
   const unameBad = created && !/^[a-z_][a-z0-9_-]{0,31}$/.test(uname)
-  const noAdmin = admin === 'none' && (P('user') || P('sudo') || P('tailscale'))
+  const needSudo = created || (P('sudo') && sudo !== 'keep')
+  // the packages as a kit computes them: the picks, what they pull in, git, and sudo when a part needs it
+  const pkgKit = setupKit({ items: [...pkgs], sudo: needSudo }, 'setup')
+  const sysPkg = P('pkg') && !!pkgKit.manifest.tools?.pkg?.length
+  const noAdmin = admin === 'none' && (P('user') || P('sudo') || P('tailscale') || P('pkg'))
   // the user part keeps the login, sudo keep: nothing for the script to do
   const sysParts = prepSteps({
     steps: (['user', 'sudo', 'tailscale'] as const).filter((p) => P(p) && (p !== 'user' || created)),
     sudo,
   })
-  const sys = sysParts.length > 0
+  const sys = sysParts.length > 0 || sysPkg
   const keyFile = wkeyFile ?? `${alias}-${uname}_ed25519`
   const keyFileBad =
     created
@@ -96,7 +117,11 @@ export function usePrepParts({
   const noKey = created && !workKey
   const rootStays = root && !created // a root login that stays: Claude's mode there
   // the passwords that the terminal may ask (serve adds the step pkg for the kit's packages)
-  const ask = prepPrompts({ steps: sysParts, sudo, ...(created && { user: uname }) }, login, root)
+  const ask = prepPrompts(
+    { steps: [...(sysPkg ? (['pkg'] as const) : []), ...sysParts], sudo, ...(created && { user: uname }) },
+    login,
+    root,
+  )
   const passwords = (ask.sudo ? 1 : 0) + (ask.passwd ? 1 : 0)
   const order = PARTS.filter(P),
     next = cur && order[order.indexOf(cur) + 1]
@@ -125,6 +150,7 @@ export function usePrepParts({
     ...(rootStays ? [[t(`prep.do.root.${claude}`), add ? 'add' : 'root']] : []),
     ...(P('sudo') ? [[t(`prep.do.sudo.${sudo}`, { user: worker }), 'sys']] : []),
     ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
+    ...(sysPkg ? [[t('prep.do.pkg', { n: pkgKit.manifest.tools!.pkg!.length }), 'sys']] : []),
     ...(add ? [[t('prep.do.add'), 'add']] : []),
     ...(P('group') && groups && group ? [[t('prep.do.group', { name: groupName(groups, group) }), 'group']] : []),
     ...(P('group') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
@@ -169,6 +195,13 @@ export function usePrepParts({
     setServer,
     authKey,
     setAuthKey,
+    pkgs,
+    setPkgs,
+    pkgOpen,
+    setPkgOpen,
+    pkgKit,
+    needSudo,
+    sysPkg,
     groups,
     group,
     setGroup,
@@ -218,6 +251,8 @@ type UserIn = Pick<
 type SudoIn = Pick<Parts, 'worker' | 'sudo' | 'setSudo' | 'created' | 'admin'>
 
 type TsIn = Pick<Parts, 'server' | 'setServer' | 'authKey' | 'setAuthKey'>
+
+type PkgIn = Pick<Parts, 'pkgs' | 'setPkgs' | 'pkgOpen' | 'setPkgOpen' | 'pkgKit' | 'needSudo'>
 
 type GroupIn = Pick<Parts, 'lib' | 'mine' | 'setMine' | 'setFile' | 'mineOpen' | 'setMineOpen' | 'setGroup'> & {
   groups: HostGroups
@@ -405,6 +440,54 @@ const tsScreen = (p: TsIn) => (
     </div>
   </>
 )
+// The system packages part: Required first (hostd by its deploy, git, sudo when a part needs it), then the packages of
+// each group; one that another pulls in is ticked and fixed.
+const pkgScreen = (p: PkgIn) => {
+  const on = new Set<string>(p.pkgKit.items)
+  const row = (i: SetupId | 'hostd') => {
+    const req = i === 'hostd' || i === 'git' || (i === 'sudo' && p.needSudo)
+    const by = i === 'hostd' ? undefined : p.pkgKit.why[i]
+    return (
+      <label
+        key={i}
+        className={`alias${req || by ? ' off' : ''}`}
+      >
+        <input
+          type="checkbox"
+          checked={req || on.has(i)}
+          disabled={req || !!by}
+          onChange={() => i !== 'hostd' && p.setPkgs((s) => tog(s, i))}
+        />
+        <span className="who">
+          <span className="nm trunc">{i}</span>
+          <span className="addr">{t(`prep.item.${i}`)}</span>
+        </span>
+        <span className="tags">
+          {req && <span className="badge">{t('prep.req')}</span>}
+          {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
+          {howBadge(t(i === 'hostd' ? 'prep.how.mac' : 'prep.how.system'))}
+        </span>
+      </label>
+    )
+  }
+  return (
+    <>
+      <h4>{t('prep.part.pkg')}</h4>
+      {PKG_GROUPS.map(([g, ids]) => (
+        <Group
+          key={g}
+          name={t(`prep.grp.${g}`)}
+          count={t('prep.kit.count', { n: ids.filter((i) => i === 'hostd' || on.has(i)).length, m: ids.length })}
+          shown={p.pkgOpen.has(g)}
+          toggle={() => p.setPkgOpen((s) => tog(s, g))}
+        >
+          {ids.map(row)}
+        </Group>
+      ))}
+    </>
+  )
+}
+
 // The group part: the host's group, then the library's kits: the group's on, another one ticked goes into it.
 const groupScreen = (p: GroupIn) => {
   const offered = p.lib?.kits ?? []
@@ -494,16 +577,25 @@ export const partScreen = (p: Parts, cur: Part) =>
       ? sudoScreen({ worker: p.worker, sudo: p.sudo, setSudo: p.setSudo, created: p.created, admin: p.admin })
       : cur === 'tailscale'
         ? tsScreen({ server: p.server, setServer: p.setServer, authKey: p.authKey, setAuthKey: p.setAuthKey })
-        : p.groups && p.group
-          ? groupScreen({
-              groups: p.groups,
-              group: p.group,
-              setGroup: p.setGroup,
-              lib: p.lib,
-              mine: p.mine,
-              setMine: p.setMine,
-              setFile: p.setFile,
-              mineOpen: p.mineOpen,
-              setMineOpen: p.setMineOpen,
+        : cur === 'pkg'
+          ? pkgScreen({
+              pkgs: p.pkgs,
+              setPkgs: p.setPkgs,
+              pkgOpen: p.pkgOpen,
+              setPkgOpen: p.setPkgOpen,
+              pkgKit: p.pkgKit,
+              needSudo: p.needSudo,
             })
-          : null
+          : p.groups && p.group
+            ? groupScreen({
+                groups: p.groups,
+                group: p.group,
+                setGroup: p.setGroup,
+                lib: p.lib,
+                mine: p.mine,
+                setMine: p.setMine,
+                setFile: p.setFile,
+                mineOpen: p.mineOpen,
+                setMineOpen: p.setMineOpen,
+              })
+            : null
