@@ -45,7 +45,7 @@ test("kitty's M-! answers the approval waiting elsewhere, then is shell mode; ne
 // N1: the oldest approval waiting anywhere, answered on the notice line; its chat never opens.
 test('! answers the approval on the notice line without opening its chat, then gives the focus back', async () => {
   const h = await fresh()
-  await h.keys('Tab', '!') // from the workspaces list
+  await h.keys('Tab', 'M-!') // from the workspaces list
   const s = await h.until(
     'the approval on the notice line',
     (s) =>
@@ -295,7 +295,7 @@ test("the approval is a prompt in the composer's place: ↑↓ enter answer, the
 
 test("a on the notice line asks which Always, as the chat's prompt; 1 grants the named scope", async () => {
   const h = await fresh()
-  await h.keys('Tab', '!')
+  await h.keys('Tab', 'M-!')
   await h.until('the approval on the notice line', (s) =>
     s.includes(' ! clean build dir · Claude Code wants to run: rm -rf build'),
   )
@@ -419,7 +419,7 @@ test('stray input answers nothing: a bare enter, a paste, a held key, slow typin
 // A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
 test('! ignores a held y on the notice line; a lone y after the pause answers', async () => {
   const h = await fresh()
-  await h.keys('Tab', '!')
+  await h.keys('Tab', 'M-!')
   await h.until('the approval on the notice line', (s) =>
     s.includes(' ! clean build dir · Claude Code wants to run: rm -rf build'),
   )
@@ -488,4 +488,33 @@ test('? on an empty draft opens the keys: a 2-line header, no key that does noth
   await h.keys('Escape', 'Enter') // the composer (enter opens the row); a draft: ? types
   await h.type('why?')
   await h.until('the ? typed', (s) => s.includes('› why?'))
+})
+
+// A chat that only owes a reply (a line's ask: Session.owes): the open one keeps M-! as shell mode (an owed reply
+// can wait for days); from another chat the line names it and M-! opens it, but ! stays shell mode.
+test('M-! opens another chat that owes a reply; ! never does', async () => {
+  const h = await fresh()
+  await h.burst('\x1b[49:33;4u')
+  await h.until('the approval on the notice line', (s) => s.includes('enter open chat'))
+  h.later(450) // CONFIRM_DELAY
+  await h.keys('y')
+  await h.until('answered, none waiting', (s) => !s.includes('enter open chat') && !s.includes('M-! answers it'))
+  await h.type('line ask')
+  await h.keys('Enter')
+  await h.until('its card', (s) => s.includes('Keep the v1 CSV columns?') && s.includes('echo: line ask'))
+  expect(await h.settled()).not.toContain('waiting for you — M-!') // no other chat waits, or M-! would open it
+  await h.burst('\x1b[49:33;4u') // the open chat is the only one that owes a reply: shell mode
+  await h.until('shell mode', (s) => s.includes('command (enter to run)'))
+  const rows = (await h.frame()).split('\n'),
+    y = rows.findIndex((l) => l.includes('Fix the login redirect loop'))
+  await h.mouse.click(rows[y]!.indexOf('Fix the login'), y) // another chat
+  const line = await h.until('its line', (s) => /! [^:\n]+: waiting for you — M-! answers it/.test(s))
+  const name = /! ([^:\n]+): waiting for you — M-! answers it/.exec(line)![1]!
+  const open = h.store.state.selected
+  expect(await h.settled()).not.toContain('command (enter to run)')
+  await h.keys('!') // another chat waits, still shell mode, in the chat that is open
+  await h.until('shell mode again', (s) => s.includes('command (enter to run)'))
+  expect(h.store.state.selected).toBe(open)
+  await h.burst('\x1b[49:33;4u')
+  await h.until('its chat open', () => h.store.sessionOf(h.store.state.selected!)?.title === name)
 })

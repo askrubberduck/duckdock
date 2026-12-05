@@ -6,6 +6,7 @@ import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/ru
 import { loadStatus } from '../../client/scope.ts'
 import {
   rows,
+  sessionOf,
   pendingApproval,
   selectedRow,
   pendingQuestion,
@@ -38,11 +39,36 @@ export function usePrompts(m: PromptsModel) {
   const { at, call, cur, focus, focusOn, focusRef, pending, pickChat, pop, popRef, quest, setPop, thePlan, view } = m
   // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === 'chats' && focus !== 'ws') || !at)
-  // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
+  // Chats waiting for the human (waits), less the one whose prompt is on screen: the approval line over the status line.
   const questing = !!quest && ((view === 'chats' && focus !== 'ws') || !at) // its question, the same way
-  const waiting = rows().filter(
-    (x) => x.session.status === 'needs-approval' && !((asking || questing) && x.key === cur?.key),
-  )
+  // !: the approvals waiting anywhere, round from the selected chat (store.ts waitingAfter), less those answered here
+  // (hostd's resolve is on its way).
+  const answered = useRef(new Set<string>())
+  const pendList = () =>
+    waitingAfter(state.selected).flatMap((x) => {
+      const p = pendingApproval(x.key)
+      return p && !answered.current.has(p.id) ? [{ key: x.key, p }] : []
+    })
+  // The chats waiting for the human, round from the selected one: the line's count and what ! goes to. Out: an
+  // approval answered here, the open chat whose prompt is on screen, and the open chat that only owes a reply (an
+  // owed reply can wait for days: its ! is the composer's shell mode).
+  const owesOnly = (k: Key) => {
+    const s = sessionOf(k)
+    return !!s?.owes && s.status !== 'needs-approval'
+  }
+  const waitList = () =>
+    waitingAfter(state.selected, asking || questing || (cur && owesOnly(cur.key)) ? cur?.key : undefined).filter(
+      (x) => {
+        const p = pendingApproval(x.key)
+        return !(p && answered.current.has(p.id))
+      },
+    )
+  const waiting = waitList()
+  // The chat that ! opens: the first approval, else the first chat waiting.
+  const next = () => {
+    const l = waitList()
+    return (l.find((x) => pendingApproval(x.key)) ?? l[0])?.key
+  }
   // !: the approval on the notice line, in full: its line, and one with what the question leaves out.
   const apRow = pop?.k === 'approve' ? rows().find((x) => x.key === pop.key) : undefined
   const apReq = apRow && pendingApproval(apRow.key)
@@ -295,14 +321,6 @@ export function usePrompts(m: PromptsModel) {
       ),
     )
   }
-  // !: the approvals waiting anywhere, round from the selected chat (store.ts waitingAfter), less those answered here
-  // (hostd's resolve is on its way).
-  const answered = useRef(new Set<string>())
-  const pendList = () =>
-    waitingAfter(state.selected).flatMap((x) => {
-      const p = pendingApproval(x.key)
-      return p && !answered.current.has(p.id) ? [{ key: x.key, p }] : []
-    })
   const approveAt = (y?: { key: Key; p: { id: string } }) =>
     setPop(y ? { k: 'approve', key: y.key, id: y.p.id, at: Date.now() } : null)
   // The notice line's keys, as the prompt's (y a n, 1 2 3: a deliberate one, CONFIRM_DELAY after it showed); then the
@@ -311,7 +329,7 @@ export function usePrompts(m: PromptsModel) {
     const l = pendList(),
       i = l.findIndex((y) => y.p.id === pop.id)
     if (id === 'escape') return setPop(null)
-    if (id === '!' || id === 'meta+!') return l.length > 1 && approveAt(l[(i + 1) % l.length])
+    if (id === 'meta+!') return l.length > 1 && approveAt(l[(i + 1) % l.length])
     if (id === 'return') return (setPop(null), pickChat(pop.key), focusOn('composer'))
     const now = Date.now(),
       quiet = now - pop.at >= CONFIRM_DELAY
@@ -342,6 +360,7 @@ export function usePrompts(m: PromptsModel) {
     asking,
     questing,
     waiting,
+    next,
     apRow,
     apReq,
     apMore,

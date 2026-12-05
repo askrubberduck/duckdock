@@ -42,19 +42,11 @@ const G: Ctx[] = ['global']
 export const KEYS: Binding[] = [
   // While a turn runs, from anywhere (route): first in every hint then.
   { id: 'interrupt', ctx: ['chats', ...LISTS, 'main'], keys: ['escape'], label: 'tui.k.interrupt', footer: true },
-  // The oldest approval waiting anywhere, answered on the notice line (live only while one waits). The composer's !
-  // is shell mode: there it is M-!.
+  // The next chat waiting for the human: an approval answered on the notice line, else its chat opened (live only while
+  // one waits). The composer's ! is shell mode, in every view: M-! is this one's key.
   {
     id: 'approvals',
-    ctx: [...LISTS, 'main'],
-    keys: ['!', 'meta+!'],
-    label: 'tui.k.approvals',
-    footer: true,
-    desc: 'tui.d.approvals',
-  },
-  {
-    id: 'approvals',
-    ctx: ['chats'],
+    ctx: [...LISTS, 'main', 'chats'],
     keys: ['meta+!'],
     label: 'tui.k.approvals',
     footer: true,

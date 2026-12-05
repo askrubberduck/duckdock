@@ -105,6 +105,8 @@ test('chat marks: one rule for the frontends: input over working over error over
     expect(marksOf('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
     state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss.slice(0, 5) }]
     expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
+    // the count of other waiting chats is the jump's rule: a chat that owes a reply counts
+    expect(waitingAfter(null, 'wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1')])
     state.hosts = []
   }
   {

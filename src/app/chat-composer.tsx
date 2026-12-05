@@ -339,7 +339,7 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 }
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
-// chats that wait for one, and how to go to the next. plan: a plan's answers (the plan is in the transcript).
+// chats waiting for the human (waits), and how to go to the next. plan: a plan's answers (the plan is in the transcript).
 // The strip's keys, as its buttons offer them: y n s, and a where it shows an Always (a rule only with SaveRule).
 const stripKeys = (ask: Ask, rule: boolean) => {
   const o = alwaysOf(ask)

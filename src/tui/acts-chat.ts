@@ -10,9 +10,8 @@ import {
   notify,
   hasOlder,
   canInterrupt,
-  waitingAfter,
+  pendingApproval,
   state,
-  pendingQuestion,
   key,
   msg,
 } from '../client/store.ts'
@@ -43,7 +42,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<Away, 'suspended'>
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
-  & Pick<Prompts, 'approveAt' | 'pendList'>
+  & Pick<Prompts, 'approveAt' | 'next'>
   & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
@@ -67,7 +66,7 @@ export function chatActs(m: ChatActsModel) {
     inputRef,
     onText,
     openRun,
-    pendList,
+    next,
     pane,
     pickChat,
     setOpen,
@@ -350,16 +349,13 @@ export function chatActs(m: ChatActsModel) {
     shell: () => pane.open('last'),
     shellNext: () => pane.open('next'),
     shellNew: () => pane.open('new'),
-    // None waiting: a list's ! is the composer's shell mode, as any letter no verb takes.
-    approvals: (id) => {
-      const l = pendList()
-      if (l.length) return approveAt(l[0])
-      const qw = waitingAfter(state.selected).find((x) => pendingQuestion(x.key)) // a question is answered in its chat
-      if (qw) return (pickChat(qw.key), focusOn('composer'))
+    // M-!: the next chat waiting. None: shell mode in an empty composer.
+    approvals: () => {
+      const k = next() // an approval is answered on the notice line; a question or a reply owed, in its chat
+      const p = k && pendingApproval(k)
+      if (k) return p ? approveAt({ key: k, p }) : (pickChat(k), focusOn('composer'))
       // M-! in an empty composer too: shell mode
-      return id === '!' || (id === 'meta+!' && focusRef.current === 'composer' && !inputRef.current?.plainText)
-        ? compose('!')
-        : notify(t('tui.ap.none'))
+      return focusRef.current === 'composer' && !inputRef.current?.plainText ? compose('!') : notify(t('tui.ap.none'))
     },
   }
   return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, openQueue, queueAct, ACT }

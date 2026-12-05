@@ -877,11 +877,12 @@ export function canInterrupt(k: Key, status: SessionStatus) {
     ended = new Set(evs.flatMap((e) => (e.type === 'shell_end' ? [e.id] : [])))
   return evs.some((e) => e.type === 'shell' && !ended.has(e.id))
 }
-// The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !).
-export function waitingAfter(from: Key | null | undefined) {
+// The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !),
+// less except. The count of "other chats waiting" is this list (app, TUI).
+export function waitingAfter(from: Key | null | undefined, except?: Key) {
   const all = rows(),
     i = all.findIndex((x) => x.key === from)
-  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => waits(x.session))
+  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.key !== except && waits(x.session))
 }
 
 // A chat's newest approval request and question still waiting (Session.approval, .question), open or not.
