@@ -31,6 +31,9 @@ type C = Awaited<ReturnType<typeof client>>
 const put = async (c: C, b: Uint8Array) =>
   (await c.call<{ token: string }>('blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })).token
 
+// The library's main host group (groups.json, made on the first read).
+const mainOf = async (c: C) => (await c.call<{ main: string }>('group.list')).main
+
 // The library of c moved to another host and back, as a hub's moves do.
 async function roundTrip(c: C) {
   const at: Record<string, C> = { c, d: await client((await start(await temp())).path) }
@@ -254,15 +257,16 @@ test("a file the kit found as its own is the human's again on a drop; a kit that
 
 test('a broken kits.json fails kit.list instead of reading as no kit on any host', async () => {
   const { c, user } = await rig()
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: 'all' })
-  writeFileSync(join(user, '.duckdock/kits/kits.json'), '{"hosts": {"vk-base": "all",}}')
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [await mainOf(c)] })
+  writeFileSync(join(user, '.duckdock/kits/kits.json'), '{"groups": {"vk-base": [],}}')
   await expect(c.call('kit.list', { groups: true })).rejects.toThrow('not valid JSON')
 })
 
 test('another kits.dir moves the library there; a folder that holds a library is refused, nothing moved', async () => {
   const { c, user } = await rig()
-  const old = join(user, '.duckdock/kits')
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: 'all' })
+  const old = join(user, '.duckdock/kits'),
+    m = await mainOf(c)
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [m] })
   writeFileSync(join(old, 'notes.txt'), 'mine')
   const taken = join(await temp(), 'taken')
   mkdirSync(taken)
@@ -286,12 +290,17 @@ test('another kits.dir moves the library there; a folder that holds a library is
   expect(existsSync(to)).toBe(false)
   await c.call('settings.setHost', { patch: { kits: { dir: to } } })
   const l = await c.call<any>('kit.list', { groups: true })
-  expect([l.dir, l.kits.map((k: any) => [k.name, k.hosts, !!k.ready])]).toEqual([to, [['vk-base', 'all', true]]])
+  expect([l.dir, l.kits.map((k: any) => [k.name, k.groups, !!k.ready]), await mainOf(c)]).toEqual([
+    to,
+    [['vk-base', [m], true]],
+    m,
+  ])
   expect([
     existsSync(join(old, 'vk-base.ddkit')),
     existsSync(join(old, 'kits.json')),
+    existsSync(join(old, 'groups.json')),
     existsSync(join(old, 'notes.txt')),
-  ]).toEqual([false, false, true])
+  ]).toEqual([false, false, false, true])
 })
 
 type Lib = { name: string; version: string; exec: string; approve?: true; ready?: { version: string; exec: string } }
@@ -806,48 +815,127 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   const TOOLS = 'name = "vk-base"\n[tools]\npkg = [{ name = "sh", cmd = "sh" }]\n'
   const a = await lib(c, kit(SKILL, TOOLS))
   await c.call('kit.approve', { name: 'vk-base', exec: a.exec })
-  await c.call('kit.assign', { name: 'vk-base', hosts: ['vps'] })
+  const m = await mainOf(c)
+  await c.call('kit.assign', { name: 'vk-base', groups: [m] })
   writeFileSync(join(user, '.duckdock/kits/broken.ddkit'), 'not a kit') // left out of the snapshot
   const move = { from: 'old-hub', id: 'other', move: 'M' }
   await expect(c.call('kit.pending', move)).rejects.toMatchObject({ kind: 'choose' }) // it holds a kit
   const self = (await c.call<any>('library.state')).id
   await c.call('kit.pending', { ...move, self, op: 'freeze' })
   expect((await c.call<any>('kit.list', { groups: true })).pending).toBe('old-hub')
-  await expect(c.call('kit.assign', { name: 'vk-base', hosts: 'all' })).rejects.toThrow('moves to old-hub')
+  await expect(c.call('kit.assign', { name: 'vk-base', groups: [] })).rejects.toThrow('moves to old-hub')
   await c.call('kit.pending', { ...move, op: 'unfreeze' })
   await roundTrip(c)
   const l = await c.call<any>('kit.list', { groups: true })
   expect(l.pending).toBeUndefined()
   expect(l.kits).toEqual([
-    expect.objectContaining({ name: 'vk-base', hosts: ['vps'], ready: { version: a.version, exec: a.exec } }),
+    expect.objectContaining({ name: 'vk-base', groups: [m], ready: { version: a.version, exec: a.exec } }),
   ])
+  expect(await mainOf(c)).toBe(m) // groups.json goes with the snapshot
   // start again: empty, the vault too
-  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: 'all' })
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value' })
   await c.call('kit.pending', { from: null })
   expect(existsSync(join(user, '.duckdock/vault/secrets.json'))).toBe(false)
   expect((await c.call<any>('vault.list', { groups: true })).entries).toEqual([])
   expect((await c.call<any>('kit.list', { groups: true })).kits).toEqual([])
 })
 
-// Prepare server's setup kit, not saved for others: one host's own in kits.json, through the snapshot; an assign by
-// hand or a put with own false makes it a library kit again, and a remove forgets it.
-test("one host's own kit: put with own, kept through a snapshot, a library kit again once assigned by hand", async () => {
+// Behaviour change (the human, 2026-12-05): kits and the vault go to host groups. An older build's kits.json and
+// vault.json read in groups once: all hosts as main's; a list of hosts, or one host's own kit, kept where it is
+// till the human assigns it; a held secret on none. The source and the host one hostd here, as a hub's own.
+test('an older library reads in groups: all hosts as main, a host list kept and not dropped, till assigned', async () => {
+  const { c, home, user } = await rig()
+  const m = await mainOf(c)
+  for (const name of ['vk-base', 'notes', 'mine'])
+    await c.call('kit.put', {
+      token: await put(
+        c,
+        encodeKit(kit({ [`skills/${name}/SKILL.md`]: `---\nname: ${name}\n---\n` }, `name = "${name}"\n`)),
+      ),
+      groups: [m],
+    })
+  await c.call('vault.set', { kind: 'secret', name: 'ALL', value: 'all-value' })
+  await c.call('vault.set', { kind: 'secret', name: 'HELD', value: 'held-value' })
+  await c.call('vault.set', { kind: 'file', name: '~/.netrc', value: Buffer.from('n').toString('base64'), groups: [m] })
+  const s = kitSync({
+    call: ((_: string, x: string, p: unknown) => c.call(x, p)) as Call,
+    targets: () => ['c'],
+    source: () => 'c',
+    log: () => {},
+  })
+  const placed = async () => (await c.call<any>('kit.status')).kits.map((k: any) => k.name).toSorted()
+  const shared = async () =>
+    (await c.call<{ name: string; from?: string }[]>('secret.list')).filter((x) => x.from).map((x) => x.name)
+  s.sync('c')
+  await until(async () => (await placed()).length === 3 && existsSync(join(user, '.netrc')))
+  // as an older build left them, groups.json not made yet
+  const kits = join(home, 'kits/kits.json'),
+    index = join(home, 'vault/vault.json')
+  const j = JSON.parse(readFileSync(kits, 'utf8')),
+    v = JSON.parse(readFileSync(index, 'utf8'))
+  writeFileSync(kits, JSON.stringify({ hosts: { 'vk-base': 'all', notes: ['c'], mine: 'all' }, own: ['mine'] }))
+  const old: Record<string, unknown> = { ALL: 'all', HELD: null, '~/.netrc': ['c'] }
+  writeFileSync(
+    index,
+    JSON.stringify({ entries: v.entries.map(({ groups: _, ...e }: any) => ({ ...e, hosts: old[e.name] })) }),
+  )
+  rmSync(join(home, 'kits/groups.json'))
+  expect(j.groups).toBeTruthy()
+  const now = async () => [
+    (await c.call<any>('kit.list', { groups: true })).kits.map((k: any) => [k.name, k.groups.length, !!k.kept]),
+    (await c.call<any>('vault.list', { groups: true })).entries.map((e: VaultEntry) => [
+      e.name,
+      e.groups.length,
+      !!e.kept,
+    ]),
+  ]
+  const want = [
+    [
+      ['mine', 0, true],
+      ['notes', 0, true],
+      ['vk-base', 1, false],
+    ],
+    [
+      ['ALL', 1, false],
+      ['HELD', 0, false],
+      ['~/.netrc', 0, true],
+    ],
+  ]
+  expect(await now()).toEqual(want)
+  const main = await mainOf(c)
+  expect((await c.call<any>('kit.list', { groups: true })).kits.find((k: any) => k.name === 'vk-base').groups).toEqual([
+    main,
+  ])
+  // written once: a second read finds groups, the same
+  expect([Object.keys(JSON.parse(readFileSync(kits, 'utf8'))), await now()]).toEqual([['groups', 'kept'], want])
+  // a pass drops no kept kit or file; the held secret leaves the shared layer, as a held one never went
+  s.sync('c')
+  await until(async () => (await shared()).join() === 'ALL')
+  expect([await placed(), existsSync(join(user, '.netrc'))]).toEqual([['mine', 'notes', 'vk-base'], true])
+  // the human's assignment takes kept off: unassigned, it leaves the host
+  await c.call('kit.assign', { name: 'notes', groups: [] })
+  s.sync('c')
+  await until(async () => !(await placed()).includes('notes'))
+  expect(await placed()).toEqual(['mine', 'vk-base'])
+})
+
+// A group's put makes or changes it; main stays, another's delete takes its kits and vault entries off it.
+test('host groups: put makes one, delete refuses main, a deleted group leaves its kits and entries', async () => {
   const { c } = await rig()
-  const own = async () =>
-    (await c.call<any>('kit.list', { groups: true })).kits.map((k: any) => [k.name, k.hosts, k.own ?? false])
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
-  expect(await own()).toEqual([['vk-base', ['box'], true]])
-  await roundTrip(c)
-  expect(await own()).toEqual([['vk-base', ['box'], true]])
-  await c.call('kit.assign', { name: 'vk-base', hosts: ['box', 'vps'] })
-  expect(await own()).toEqual([['vk-base', ['box', 'vps'], false]])
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), own: false }) // saved for others after all
-  expect(await own()).toEqual([['vk-base', ['box'], false]])
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
-  await c.call('kit.remove', { name: 'vk-base' })
-  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'] })
-  expect(await own()).toEqual([['vk-base', ['box'], false]])
+  const m = await mainOf(c)
+  const { id } = await c.call<{ id: string }>('group.put', { name: 'Review', env: { STAGE: 'review' } })
+  await c.call('group.put', { id, name: 'Reviews' })
+  expect((await c.call<any>('group.list')).groups[id]).toMatchObject({ name: 'Reviews', env: { STAGE: 'review' } })
+  await expect(c.call('group.put', { id: crypto.randomUUID() })).rejects.toThrow('no group')
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [m, id] })
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't', groups: [id] })
+  await expect(c.call('group.delete', { id: m })).rejects.toMatchObject({ kind: 'refused' })
+  await c.call('group.delete', { id })
+  expect([
+    Object.keys((await c.call<any>('group.list')).groups),
+    (await c.call<any>('kit.list', { groups: true })).kits[0].groups,
+    (await c.call<any>('vault.list', { groups: true })).entries[0].groups,
+  ]).toEqual([[m], [m], []])
 })
 
 test("vault.put writes under $HOME only: not over the host's own file unasked, not through a link, not in duckdock's home", async () => {
@@ -880,7 +968,7 @@ test("the vault takes no secret by a name of duckdock's; its files and the secre
   await c.call('secret.set', { name: 'GH', value: 'own' })
   await c.call('vault.secrets', { values: { GH2: 'v' } })
 
-  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: 'all' })
+  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok' })
   await c.call('vault.put', { path: '~/notes/key', mode: 0o600, data: Buffer.from('k').toString('base64') })
   writeFileSync(join(user, 'notes/plain'), 'p')
   for (const d of ['replaced', 'hub']) {
@@ -928,8 +1016,7 @@ test("kit-sync's shared secrets: a name of duckdock's and a lost value stop no o
   }
   const names = async () =>
     (await c.call<{ name: string; from?: string }[]>('secret.list')).filter((x) => x.from).map((x) => x.name)
-  const set = (name: string, value: string) =>
-    c.call<{ id: string }>('vault.set', { kind: 'secret', name, value, hosts: 'all' })
+  const set = (name: string, value: string) => c.call<{ id: string }>('vault.set', { kind: 'secret', name, value })
   for (const n of ['A', 'B', 'Z']) await set(n, `${n}-value`)
   // as a vault of an older build holds it
   const index = join(home, 'vault/vault.json'),
@@ -972,7 +1059,7 @@ test("kit-sync's shared secrets: a name of duckdock's and a lost value stop no o
 
 test("a broken vault.json fails the vault, never reads as empty; a second name for duckdock's home stays out of the archive", async () => {
   const { c, user } = await rig()
-  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't', hosts: 'all' })
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't' })
   writeFileSync(join(user, '.duckdock/vault/vault.json'), '{"entries": [{"id": "../../x"}]}')
   await expect(c.call('vault.list', { groups: true })).rejects.toThrow()
   symlinkSync(join(user, '.duckdock'), join(user, 'dd'))
@@ -1128,10 +1215,11 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   const TOML = 'name = "py"\n'
   const first = dirOf('kit', { 'kit.toml': TOML, 'skills/x/SKILL.md': '---\nname: x\n---\nhi\n' })
   const a = await call('save', { name: 'py', folder: first })
-  expect(a).toMatchObject({ name: 'py', exec: '', hosts: null, approve: true })
+  expect(a).toMatchObject({ name: 'py', exec: '', groups: [], approve: true })
   expect(a.ready).toBeUndefined()
   await expect(call('save', { name: 'py', folder: first })).rejects.toThrow('is there already')
-  await c.call('kit.assign', { name: 'py', hosts: ['vps'] })
+  const m = await mainOf(c)
+  await c.call('kit.assign', { name: 'py', groups: [m] })
   await expect(c.call('kit.get', { name: 'py' })).rejects.toThrow('no approved version')
   const approve = async () =>
     c.call<Lib>('kit.approve', {
@@ -1143,7 +1231,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   // read
   const l = await call('list')
   expect(l.items).toContain('uv')
-  expect(l.kits).toEqual([expect.objectContaining({ name: 'py', hosts: ['vps'] })])
+  expect(l.kits).toEqual([expect.objectContaining({ name: 'py', groups: [m] })])
   const { kit: shown } = await call('read', { name: 'py' })
   expect(shown.files.map((f: any) => f.path)).toEqual(['kit.toml', 'skills/x/SKILL.md'])
   expect((await call('read', { name: 'py', path: 'kit.toml' })).text).toBe(TOML)
@@ -1152,7 +1240,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   // edit: the folder goes over the version read; it runs nothing, and still waits
   const next = dirOf('next', { 'skills/y/SKILL.md': '---\nname: y\n---\nyo\n' })
   const b = await call('save', { name: 'py', base: shown.version, folder: next, drop: ['skills/x'] })
-  expect(b).toMatchObject({ exec: '', approve: true, hosts: ['vps'], parts: { skills: 1 } })
+  expect(b).toMatchObject({ exec: '', approve: true, groups: [m], parts: { skills: 1 } })
   expect((await c.call<any>('kit.list', { groups: true })).kits[0]).toMatchObject({
     approve: true,
     ready: { version: a.version },
@@ -1243,45 +1331,4 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   await expect(call('save', pend)).rejects.toThrow('moves to old-hub')
   await c.call('settings.setHost', { patch: { hub: { name: 'build-box', epoch: 1 } } })
   for (const m of ['list', 'read', 'save'] as const) await expect(call(m, pend)).rejects.toMatchObject({ kind: 'hub' })
-})
-
-test("an older vault's secret with a host list goes to every host; one on none is held till it is sent (the human, 2026-12-04)", async () => {
-  const { c, home } = await rig()
-  await c.call('vault.set', { kind: 'secret', name: 'NONE', value: 'none-value' })
-  await c.call('vault.set', { kind: 'secret', name: 'SOME', value: 'some-value' })
-  await expect(c.call('vault.set', { kind: 'secret', name: 'NEW', value: 'v', hosts: null })).rejects.toThrow(
-    'none is held',
-  )
-  await expect(c.call('vault.set', { kind: 'secret', name: 'NEW', value: 'v', hosts: ['c'] })).rejects.toThrow(
-    'not to a list',
-  )
-  const index = join(home, 'vault/vault.json'),
-    j = JSON.parse(readFileSync(index, 'utf8'))
-  writeFileSync(
-    index,
-    JSON.stringify({
-      entries: j.entries.map((e: { name: string }) => ({ ...e, hosts: e.name === 'NONE' ? null : ['other'] })),
-    }),
-  )
-  const hosts = async () =>
-    (await c.call<any>('vault.list', { groups: true })).entries.map(
-      (e: VaultEntry) => `${e.name}:${e.groups.length ? 'all' : 'null'}`,
-    )
-  expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])
-  await c.call('vault.set', { kind: 'secret', name: 'NONE', value: 'none-second' }) // a new value: still held
-  expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])
-  const s = kitSync({
-    call: ((_: string, m: string, p: unknown) => c.call(m, p)) as Call,
-    targets: () => ['c'],
-    source: () => 'c',
-    log: () => {},
-  })
-  const shared = async () =>
-    (await c.call<{ name: string; from?: string }[]>('secret.list')).filter((x) => x.from).map((x) => x.name)
-  s.sync('c')
-  await until(async () => (await shared()).length === 1)
-  expect(await shared()).toEqual(['SOME'])
-  await c.call('vault.set', { kind: 'secret', name: 'NONE', hosts: 'all' }) // sent
-  s.sync('c')
-  await until(async () => (await shared()).length === 2)
 })

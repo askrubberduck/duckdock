@@ -1,5 +1,5 @@
-// The vault (protocol.ts vault.*): on the kits' source, secrets and files the human puts there for the hosts they
-// name, in <home>/vault (0700): their values in a secretStore of its own, the files' data under files/, vault.json
+// The vault (protocol.ts vault.*): on the kits' source, secrets and files the human puts there for the host groups
+// they name, in <home>/vault (0700): their values in a secretStore of its own, the files' data under files/, vault.json
 // the entries; all 0600, not encrypted. On a host: its secrets are the host's shared layer (secrets.ts secretLayers);
 // a file is written under $HOME and remembered (vault_files) by its sha256, so a drop removes only the vault's own.
 // The file that the human keeps of their own (vault.keep) stays while it is the sha256 seen. Neither the vault nor its
@@ -26,7 +26,9 @@ import { dirname, join, relative, sep } from 'node:path'
 import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
+  type GroupId,
   HostError,
+  onGroup,
   type Params,
   type Result,
   reservedSecret,
@@ -38,13 +40,14 @@ import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
 import { type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 
-type Entry = Omit<VaultEntry, 'sha256' | 'size' | 'groups'> & { hosts: 'all' | string[] | null } // groups: the next layer's
+type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 
 export function createVault(o: {
   home: string // hostd's own home: no vault file goes in it
   raw: Database
   host: ReturnType<typeof secretLayers> // this host's secrets
   changed: () => void // the vault changed (kits {library: true}: kit-sync follows it)
+  main: () => GroupId // the library's main group (kit-library.ts groups)
   notPending: () => void // throws while the library waits for its copy (kit-library.ts): the copy would undo a change
 }) {
   const dir = join(o.home, 'vault')
@@ -52,6 +55,8 @@ export function createVault(o: {
   const values = secretStore(ensure())
   const index = join(dir, 'vault.json')
   // None yet: no entry. A broken one fails every call: read as none, kit-sync would take every entry off every host.
+  // An older build's entries (before 0.10.0) are written in groups once: all hosts as main's; a secret's host list as
+  // main's too (it went to every host); a file's kept (unassigned, left where it is); a held one on none.
   const read = (): Entry[] => {
     let text: string
     try {
@@ -66,7 +71,18 @@ export function createVault(o: {
     } catch {
       throw new Error(`${index} is not valid JSON; fix or remove it`)
     }
-    return parse(vaultJson, j, index).entries
+    const es = parse(vaultJson, j, index).entries
+    let old = false
+    const now = es.map((e): Entry => {
+      if (!('hosts' in e)) return e
+      old = true
+      const { hosts, ...rest } = e
+      if (hosts === null) return { ...rest, groups: [] }
+      if (hosts === 'all' || e.kind === 'secret') return { ...rest, groups: [o.main()] }
+      return { ...rest, groups: [], kept: true }
+    })
+    if (old) write(now)
+    return now
   }
   const atomic = (path: string, b: Uint8Array, mode = 0o600) => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -95,10 +111,9 @@ export function createVault(o: {
     return v
   }
   const view = (e: Entry): VaultEntry => {
-    // a secret goes to every host, an older entry's host list as well; an older one on none is held till it is sent
-    if (e.kind === 'secret') return { ...e, groups: [], sha256: sha256(values.values()[e.name] ?? '') }
+    if (e.kind === 'secret') return { ...e, sha256: sha256(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))
-    return { ...e, groups: [], sha256: sha256(b), size: b.length }
+    return { ...e, sha256: sha256(b), size: b.length }
   }
 
   table(o.raw, 'CREATE TABLE IF NOT EXISTS vault_files (path TEXT PRIMARY KEY, sha TEXT NOT NULL)')
@@ -212,11 +227,23 @@ export function createVault(o: {
         if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)
       } else form(p.name) // its form; the source's own disk is not where it goes
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
-      const fresh = !e
-      if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
+      // a new secret: main's hosts; a new file: none
+      if (!e)
+        es.push(
+          (e = {
+            id: randomUUID(),
+            kind: p.kind,
+            name: p.name,
+            groups: p.kind === 'secret' ? [o.main()] : [],
+            at: Date.now(),
+          }),
+        )
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600
-      // a secret: every host; an older held one stays held till it is sent (hosts given)
-      if (p.kind === 'secret' && fresh) e.hosts = 'all'
+      // the human's assignment takes kept off
+      if (p.groups !== undefined) {
+        e.groups = p.groups
+        delete e.kept
+      }
       if (p.value !== undefined) {
         if (p.kind === 'secret') values.set({ name: p.name, value: p.value })
         else {
@@ -246,11 +273,11 @@ export function createVault(o: {
       if (!e) throw new Error(`no vault entry ${p.id}`)
       return { value: valueOf(e) }
     },
-    // vault.take's put: a file entry for host.
-    fileFor(p: Params<'vault.take'>): Params<'vault.put'> {
+    // vault.take's put: a file entry for host, of group.
+    fileFor(p: Params<'vault.take'>, group: GroupId): Params<'vault.put'> {
       o.notPending()
       const e = read().find((x) => x.id === p.id)
-      if (!e || e.kind !== 'file' || e.hosts !== 'all') throw new Error(`no vault file ${p.id} for ${p.host}`)
+      if (!e || e.kind !== 'file' || !onGroup(e.groups, group)) throw new Error(`no vault file ${p.id} for ${p.host}`)
       return { path: e.name, mode: e.mode ?? 0o600, data: valueOf(e), over: p.seen }
     },
 
@@ -318,6 +345,12 @@ export function createVault(o: {
             .map((r) => `~/${relative(user(), r.path)}`),
         },
       }
+    },
+    // A group deleted (kit-library.ts deleteGroup): its entries go off it.
+    unassign(group: GroupId) {
+      const es = read()
+      if (!es.some((e) => e.groups.includes(group))) return
+      write(es.map((e) => ({ ...e, groups: e.groups.filter((g) => g !== group) })))
     },
     keep(p: Params<'vault.keep'>) {
       const now = diskSha(place(p.name))

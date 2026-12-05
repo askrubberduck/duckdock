@@ -29,6 +29,7 @@ import {
   AGENT_METHODS,
   LOAD_EVERY_MS,
   agentOn,
+  groupOf,
   ONCE,
   settled,
   HostError,
@@ -390,6 +391,7 @@ export async function startServer(
     // a vault secret moved: factory.list's text is redacted with it too
     changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true), factorySeen(true)),
     notPending: () => library.notPending(),
+    main: () => library.groups().main,
   })
   settings.vault.values = vault.values
   settings.vault.strays = vault.strays
@@ -406,6 +408,7 @@ export async function startServer(
     hold: blobs.hold,
     info: blobs.info,
     changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
+    unassign: (g) => vault.unassign(g),
   })
 
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env, the host settings and
@@ -986,6 +989,11 @@ export async function startServer(
       hub.copyChanged()
       return r
     },
+    'settings.group': (p) => {
+      const r = mcpChanged(settings.setGroup(p))
+      factorySeen(true)
+      return r
+    },
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
@@ -1187,19 +1195,9 @@ export async function startServer(
     'kit.get': library.get,
     'kit.put': library.put,
     'kit.assign': library.assign,
-    // host groups: the next layer's groups.json and settings.group
-    'group.list': () => {
-      throw new HostError('unknown_method', 'host groups come with the next hostd')
-    },
-    'group.put': () => {
-      throw new HostError('unknown_method', 'host groups come with the next hostd')
-    },
-    'group.delete': () => {
-      throw new HostError('unknown_method', 'host groups come with the next hostd')
-    },
-    'settings.group': () => {
-      throw new HostError('unknown_method', 'host groups come with the next hostd')
-    },
+    'group.list': () => (library.notWiped(), library.groups()),
+    'group.put': library.putGroup,
+    'group.delete': library.deleteGroup,
     'kit.remove': library.remove,
     'kit.pending': library.pending,
     'library.state': library.state,
@@ -1209,7 +1207,10 @@ export async function startServer(
     'library.wiped': library.wiped,
     'kit.apply': kits.apply,
     'kit.drop': kits.drop,
-    'kit.status': kits.status,
+    'kit.status': () => {
+      const group = db.settings('host').group
+      return { ...kits.status(), ...(group && { group }) }
+    },
     'kit.resolve': kits.resolve,
     'kit.rerun': kits.rerun,
     'kit.answer': kits.answer,
@@ -1228,7 +1229,7 @@ export async function startServer(
       if (moved.length) (mcpChanged({}, ...moved), factorySeen(true), broadcast('kits', { library: false }))
       return {}
     },
-    'vault.take': (p) => hub.put(p.host, vault.fileFor(p)),
+    'vault.take': (p) => hub.put(p.host, (group) => vault.fileFor(p, groupOf(library.groups(), group))),
     'vault.drop': vault.drop,
     'vault.state': vault.state,
     'vault.keep': vault.keep,
@@ -1269,6 +1270,7 @@ export async function startServer(
     },
     'settings.dock': fromHub,
     'settings.labs': fromHub,
+    'settings.group': fromHub,
   }
 
   function handle(s: Sock, line: string) {

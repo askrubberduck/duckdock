@@ -150,8 +150,9 @@ test("the hub places its library's kits on its members, from its own connection"
     offset: 0,
     data: Buffer.from(b).toString('base64'),
   })
-  // by name: the hub's own alias on the client (hub.set self) and its member's
-  await c.call('kit.put', { token, hosts: ['hubbox', 'm3'] })
+  // main's: the hub itself and its member, neither naming a group
+  const { main } = await c.call<{ main: string }>('group.list')
+  await c.call('kit.put', { token, groups: [main] })
   await c.call('hub.set', { members: [member('m3')], epoch: 1, self: 'hubbox' })
   await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
   await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
@@ -170,13 +171,13 @@ test("the hub places its library's kits on its members, from its own connection"
   expect([isKind(mac, 'hub'), existsSync(join(mhome, 'secrets-shared.json'))]).toEqual([true, true])
   // a file of the member's own, replaced through the hub by the sha256 the human saw alone
   writeFileSync(join(muser, '.netrc'), 'mine')
-  const put = { kind: 'file', name: '~/.netrc', value: Buffer.from('vault').toString('base64'), hosts: ['m3'] }
+  const put = { kind: 'file', name: '~/.netrc', value: Buffer.from('vault').toString('base64'), groups: [main] }
   const f = await c.call<{ id: string }>('vault.set', put)
   const netrc = () => readFileSync(join(muser, '.netrc'), 'utf8')
   const st = async () => (await m.call<any>('vault.state', { secrets: [], files: ['~/.netrc'] })).files['~/.netrc']
   const shown = (await st()).sha256
   const take = (x: object) => c.call('vault.take', { id: f.id, host: 'm3', seen: shown, ...x })
-  await expect(take({ host: 'nobox' })).rejects.toThrow('no vault file')
+  await expect(take({ host: 'nobox' })).rejects.toThrow('no connected member')
   writeFileSync(join(muser, '.netrc'), 'mine again')
   await expect(take({})).rejects.toThrow('changed since')
   expect(netrc()).toBe('mine again')
@@ -184,7 +185,7 @@ test("the hub places its library's kits on its members, from its own connection"
   expect(netrc()).toBe('vault')
   m.close()
   // and takes it off once the library does
-  await c.call('kit.assign', { name: 'vk-base', hosts: null })
+  await c.call('kit.assign', { name: 'vk-base', groups: [] })
   await until(async () => !existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
   await until(async () => !existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
   await c.call('hub.set', { members: [], epoch: 2 })
@@ -217,7 +218,7 @@ test('a vault secret changed while a member was off line reaches it once it is b
   writeFileSync(join(dir, 'm4.home'), mhome)
   Object.assign(limits, { hubLeaveMs: 600_000, prPollMs: 600_000 }) // no timer takes the join late: the connection itself must
   const c = await client((await start(await temp())).path).finally(() => Object.assign(limits, was))
-  await c.call('vault.set', { kind: 'secret', name: 'ROT', value: 'first-value', hosts: 'all' })
+  await c.call('vault.set', { kind: 'secret', name: 'ROT', value: 'first-value' })
   await c.call('hub.set', { members: [member('m4')], epoch: 1 })
   const there = () =>
     existsSync(join(mhome, 'secrets-shared.json')) ? readFileSync(join(mhome, 'secrets-shared.json'), 'utf8') : ''
@@ -307,7 +308,7 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   for (const [n, h] of Object.entries(homes)) writeFileSync(join(dir, `${n}.home`), h)
   const s = await start(await temp())
   const c = await client(s.path)
-  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'first-value', hosts: 'all' })
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'first-value' })
   await c.call('hub.set', { members: [member('m6'), member('m7'), member('m8')], epoch: 1 })
   const shared = (n: string) => {
     const f = join(homes[n]!, 'secrets-shared.json')

@@ -564,8 +564,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), wrote())
   const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), wrote())
+  // The app layer: dock.json, its env and MCP servers its host group's (settings.group) once that came. A client before
+  // 0.10.0 sends them in dock.json alone: they act till the group's come.
   const host = () => db.settings('host'),
-    app = () => db.settings('dock')
+    dock = () => db.settings('dock'),
+    app = (): DockSettings => {
+      if (!db.hasSettings('group')) return dock()
+      const { env: _e, mcp: _m, ...d } = dock()
+      return { ...d, ...db.settings('group') }
+    }
   const project = (id: ProjectId) => {
     const p = db.project(id)
     if (!p) throw new Error(`no project ${id}`)
@@ -1041,13 +1048,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(db.hasSettings('labs') && {
           labs: { board, artifacts, tasks, ...(subagents !== undefined && { subagents }) },
         }),
-        ...(db.hasSettings('dock') && { dock: app() }),
+        ...(db.hasSettings('dock') && { dock: dock() }),
       }
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
       put('dock', p.dock)
       for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
+      return {}
+    },
+    // The host group's env and MCP servers, whole (kit-sync, from the kits' source).
+    setGroup(p: Params<'settings.group'>) {
+      put('group', { ...(p.env && { env: p.env }), ...(p.mcp && { mcp: p.mcp }) })
       return {}
     },
     useRepo(p: Params<'settings.useRepo'>) {
