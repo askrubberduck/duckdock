@@ -6,6 +6,8 @@ paths:
   - "src/protocol/rpc-hub.ts"
   - "src/params-kits-schema.ts"
   - "src/params-hub-schema.ts"
+  - "src/hostd/server-kits.ts"
+  - "src/hostd/server-hub.ts"
   - "src/kit*.ts"
   - "src/hostd/kits.ts"
   - "src/hostd/vault.ts"

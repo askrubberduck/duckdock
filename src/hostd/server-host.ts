@@ -1,0 +1,297 @@
+import type { ttlCache } from '../cache.ts'
+import { AGENTS, type AgentKind, type HostSettings, type Params, type ProjectId, TYPESAFE_KEY } from '../protocol.ts'
+import { isObj } from '../settings-schema.ts'
+import type { createAgentCatalog } from './agent-catalog.ts'
+import type { createArchive } from './archive.ts'
+import type { Blobs } from './blob.ts'
+import type { Db } from './db.ts'
+import { typesafeModels } from './decide.ts'
+import type { createFactory } from './factory.ts'
+import { gitSigning } from './git.ts'
+import type { HostOps } from './host-ops.ts'
+import { hostInfo, hostStatus } from './host-status.ts'
+import type { createHubMember } from './hub-member.ts'
+import type { createHub } from './hub.ts'
+import type { createKitLibrary } from './kit-library.ts'
+import { watchLoginLoss } from './login-loss.ts'
+import { workspacePorts } from './ports.ts'
+import { reloadPath } from './proc.ts'
+import { homeOverride } from './remote.ts'
+import type { createRestore, takeRestore } from './restore.ts'
+import type { Scripts } from './scripts.ts'
+import type { Handlers, Sock } from './server.ts'
+import { listDirs } from './sessions-workspaces.ts'
+import type { Sessions } from './sessions.ts'
+import type { Broadcast, Settings } from './settings.ts'
+import { hostProcs, hostSystem } from './system.ts'
+import { hostTerms, termKill, termProcess } from './terms.ts'
+import type { createScanner } from './usage-scan.ts'
+import { usageByBranch, usageReport } from './usage.ts'
+
+type Catalog = ReturnType<typeof createAgentCatalog>
+type HostDeps = Pick<
+  Catalog,
+  'agentModels' | 'agentCommands' | 'agentUsage' | 'agentLogin' | 'agentProviders' | 'signins'
+> & {
+  home: string
+  db: Db
+  settings: Settings
+  sessions: Sessions
+  scripts: Scripts
+  hub: ReturnType<typeof createHub>
+  member: ReturnType<typeof createHubMember<Sock>>
+  line: ReturnType<typeof createFactory>
+  library: ReturnType<typeof createKitLibrary>
+  blobs: Blobs
+  archive: ReturnType<typeof createArchive>
+  restore: ReturnType<typeof createRestore>
+  scanner: ReturnType<typeof createScanner>
+  ops: HostOps
+  restored: ReturnType<typeof takeRestore>
+  conns: Set<Sock>
+  outLast: ReturnType<typeof ttlCache<Promise<AgentKind[]>>>
+  broadcast: Broadcast
+  stop: () => Promise<void> // the server's: it is made after the handlers
+  onShutdown: () => void
+  drop: (s: Sock) => void
+  termPipe: (s: Sock, term: ReturnType<typeof termProcess>) => void
+  updates: Handlers['tool.updates']
+  failure: (e: unknown, secrets: Record<string, string>) => string
+  kitsDir: (s: HostSettings) => string
+  trusted: <T>(project: ProjectId, r: T) => T
+  mcpChanged: <T>(r: T, ...secrets: string[]) => T
+  factorySeen: (all?: boolean) => void
+}
+
+// The host's own methods: its info and stop, tools, terminals, agents, usage, blobs, archive, settings and secrets.
+export function hostHandlers(d: HostDeps) {
+  const {
+    home,
+    db,
+    settings,
+    sessions,
+    scripts,
+    hub,
+    member,
+    line,
+    library,
+    blobs,
+    archive,
+    restore,
+    scanner,
+    ops,
+    restored,
+    conns,
+    stop,
+    outLast,
+    broadcast,
+    onShutdown,
+    drop,
+    termPipe,
+    updates,
+    failure,
+    kitsDir,
+    trusted,
+    mcpChanged,
+    factorySeen,
+    agentModels,
+    agentCommands,
+    agentUsage,
+    agentLogin,
+    agentProviders,
+    signins,
+  } = d
+  const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
+  const observeLogin = watchLoginLoss()
+  let loginCheck = 0
+  return {
+    'host.info': async () => {
+      const members = hub.members()
+      const joined = db.settings('host').hub
+      return {
+        ...(await hostInfo(busy())),
+        ...(members.length && { hub: members, hubSince: hub.since() }),
+        ...(joined && { member: joined }),
+        ...(restored && { restored }),
+        ...(db.settings('trees').on && { trees: true as const }),
+      }
+    },
+    'host.shutdown': (p) => {
+      const b = busy()
+      if (!p.force && b.sessions + b.scripts)
+        throw new Error(
+          `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
+        )
+      if (p.hold) db.setSettings('hold', { on: true })
+      // after the reply is written. A stop that fails leaves this hostd running: no hold for a later start.
+      setTimeout(
+        () =>
+          void stop().then(onShutdown, (e: Error) => {
+            if (p.hold) db.deleteSettings('hold')
+            console.error(`duckdock hostd: shutdown: ${e.message}`)
+          }),
+      )
+      return {}
+    },
+    'fs.mkdir': sessions.fsMkdir,
+    'gh.repos': sessions.ghRepos,
+    'fs.list': listDirs,
+    // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
+    'host.status': async (p) => {
+      const check = ++loginCheck
+      if (p?.refresh) await reloadPath(console.error)
+      if (p?.refresh) outLast.clear()
+      const host = settings.get({}).host
+      const { loginReads, ...st } = await hostStatus(
+        host,
+        () => settings.hostEnv().env,
+        (a) => settings.listEnv(a).env,
+        settings.sharedEnv(),
+        !!p?.refresh,
+      )
+      // opencode's auth list ran with the agent's resolved secrets: its output may echo one
+      const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
+      for (const a of AGENTS) {
+        const read = loginReads[a]
+        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), read?.sample ?? check, agents[a], Date.now())
+      }
+      // secrets.json does not read: no agent starts (spawn's kind settings), each says why
+      const bad = settings.secrets.error()
+      if (bad)
+        for (const a of AGENTS)
+          agents[a] = { ...agents[a], warning: [agents[a].warning, bad].filter(Boolean).join('; ') }
+      return { ...st, agents }
+    },
+    'tool.updates': updates,
+    'host.system': hostSystem,
+    'host.procs': () => hostProcs(sessions.agentPids(), scripts.pids()),
+    'host.ports': async () => ({
+      ports: await workspacePorts({
+        workspaces: db.workspaces().filter((w) => !w.archivedAt),
+        agents: sessions.agentPids(),
+        scripts: scripts.pids(),
+      }),
+    }),
+    'host.terms': () =>
+      hostTerms(
+        new Set(
+          db
+            .workspaces()
+            .filter((w) => !w.archivedAt)
+            .map((w) => w.id),
+        ),
+      ),
+    'term.attach': (p, s) => {
+      if (p.session !== undefined) {
+        // no await up to the spawn: a chat taken back meanwhile starts no agent here
+        termPipe(s, termProcess(p, p.open ? sessions.native(p.session) : undefined))
+        return {}
+      }
+      const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
+      // one that runs is attached whatever became of its workspace, and tmux says if it is gone
+      if (p.open && !w) throw new Error(`no workspace ${p.workspace}`)
+      termPipe(s, termProcess(p, w))
+      return {}
+    },
+    'term.kill': (p) => {
+      if (!db.workspaces().some((w) => w.id === p.workspace)) throw new Error(`no workspace ${p.workspace}`)
+      return termKill(p)
+    },
+    'host.load': (p, s) => ((s.data.load = p.on), {}),
+    'git.signing': () => gitSigning(),
+    'agent.models': agentModels,
+    'agent.commands': agentCommands,
+    'agent.usage': agentUsage,
+    'agent.login': agentLogin,
+    'agent.loginCancel': (p) => (signins.get(p.id)?.(), {}),
+    'agent.providers': agentProviders,
+    // its error redacted as the listings' (the key, a URL's user:pass)
+    'typesafe.models': () =>
+      (async () => typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)))().then(
+        (models) => ({ models }),
+        (e) => ({ models: [], error: failure(e, {}) }),
+      ),
+    // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
+    'usage.report': async (p) => {
+      await Promise.race([scanner.run(), Bun.sleep(2000)])
+      return {
+        ...usageReport(db.raw, p, home, settings.get({}).host.accounts),
+        missing: scanner.missing(),
+        scanning: scanner.running(),
+      }
+    },
+    'usage.byBranch': (p) => usageByBranch(db.raw, p),
+    'settings.get': settings.get,
+    // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
+    'settings.setHost': (p) => {
+      const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
+      sessions.limitsChanged()
+      factorySeen(true)
+      const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
+      broadcast('kits', { library: moved })
+      hub.kitsChanged(moved)
+      return r
+    },
+    'settings.dock': (p) => {
+      const r = mcpChanged(settings.setDock(p))
+      sessions.limitsChanged()
+      factorySeen(true)
+      hub.copyChanged()
+      return r
+    },
+    'settings.labs': (p) => {
+      const r = settings.setLabs(p)
+      hub.copyChanged()
+      return r
+    },
+    'settings.group': (p) => {
+      const r = mcpChanged(settings.setGroup(p))
+      factorySeen(true)
+      return r
+    },
+    'settings.setLocal': settings.setLocal,
+    'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
+    'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
+    'settings.useRepo': settings.useRepo,
+    'settings.approveOrigin': settings.approveOrigin,
+    // a server's secret: it runs now, or no longer; factory.list's text is redacted with it
+    'secret.set': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretSet(p), p.name)),
+    'secret.delete': (p) =>
+      ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p, member.down()), p.name)),
+    'secret.list': settings.secretList,
+    'host.forget': () => {
+      // a push of the shared secrets already under way, from any connection, comes after the erase
+      for (const c of conns) c.data.forgot = true
+      const gone = settings.secretUnshare()
+      if (gone.length) (mcpChanged({}, ...gone), factorySeen(true))
+      const hub = db.settings('host').hub?.name
+      const s = member.forget()
+      // as a hub.leave of a removed host, which may be lost: what it had not started is the other members'
+      if (hub) line.letGo(hub)
+      if (s) queueMicrotask(() => drop(s))
+      return {}
+    },
+    pong: () => ({}), // its bytes already restarted its silence timer
+    'blob.read': blobs.read,
+    'blob.write': blobs.write,
+    'archive.list': archive.list,
+    'archive.read': archive.read,
+    'archive.status': () => hub.archiveStatus(),
+    'archive.now': (p) => hub.archiveNow(p),
+    'archive.restoreTo': (p) => hub.archiveRestore(p),
+    'archive.write': restore.write,
+    'archive.clean': archive.clean,
+    'archive.restore': (p) => {
+      restore.commit(p.stamp)
+      db.setSettings('hold', { on: true })
+      setTimeout(() => void stop().then(onShutdown)) // after the reply; the next start takes it
+      return {}
+    },
+    'tool.install': ops['tool.install'],
+    'tool.terminal': ops['tool.terminal'],
+    'tool.terminalDone': ops['tool.terminalDone'],
+    'host.ops': ops['host.ops'],
+    'host.opLog': ops['host.opLog'],
+    'host.opDrop': ops['host.opDrop'],
+  } satisfies Partial<Handlers>
+}

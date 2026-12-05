@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,19 +29,15 @@ import {
   AGENT_METHODS,
   LOAD_EVERY_MS,
   agentOn,
-  groupOf,
   ONCE,
   settled,
   HostError,
   hubPlaced,
-  TYPESAFE_KEY,
   type Workspace,
-  type WorkspaceId,
   type ProjectId,
   usesSecret,
 } from '../protocol.ts'
-import { isObj, parse } from '../settings-schema.ts'
-import type { TicketView } from '../tickets.ts'
+import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
 import { createArchive } from './archive.ts'
@@ -50,12 +46,10 @@ import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb } from './db.ts'
-import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
-import { gitSigning } from './git.ts'
 import { createHostOps } from './host-ops.ts'
-import { findTools, homeEnv, hostInfo, hostStatus } from './host-status.ts'
+import { findTools, homeEnv } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createImages } from './images.ts'
@@ -63,31 +57,34 @@ import { createKitAgent } from './kit-agent.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
-import { eventBytes, fit, HEAVY, limits } from './limits.ts'
-import { watchLoginLoss } from './login-loss.ts'
+import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { workspacePorts } from './ports.ts'
 import { pipeWrite, reloadPath } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
-import { createRemote, homeOverride, type Remote } from './remote.ts'
+import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
+import { factoryHandlers } from './server-factory.ts'
+import { hostHandlers } from './server-host.ts'
+import { boardHandlers, hubHandlers } from './server-hub.ts'
+import { kitsHandlers } from './server-kits.ts'
+import { sessionHandlers } from './server-session.ts'
+import { workspaceHandlers } from './server-workspace.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
-import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings } from './settings.ts'
-import { hostProcs, hostSystem, sampleHist } from './system.ts'
-import { hostTerms, termKill, termProcess } from './terms.ts'
+import { sampleHist } from './system.ts'
+import type { termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
-import { settlePending, usageByBranch, usageReport } from './usage.ts'
+import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
 import { createViews } from './views.ts'
 
@@ -105,7 +102,8 @@ interface Conn {
 }
 const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
 export { limits }
-type Sock = Socket<Conn>
+export type Sock = Socket<Conn>
+export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
 
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
 const UPDATES_TTL_MS = 3600_000
@@ -514,23 +512,6 @@ export async function startServer(
     held,
   })
   if (held) db.deleteSettings('hold') // taken once both started held: a start that throws before keeps it
-  // A workspace's view: in its dir, stage manual; port its last.
-  const wsView = (id: WorkspaceId) => {
-    const w = db.workspace(id),
-      main = w && db.project(w.projectId)?.path
-    if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`)
-    return {
-      w,
-      main,
-      // its end told once, by the call that started it (one joined is the starter's to tell)
-      build: (name: string) => {
-        let started = false
-        return views
-          .run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }, () => (started = true))
-          .then((v) => (started && views.ended({ at: { workspace: w.id }, v, ws: w.id }), v))
-      },
-    }
-  }
   review = createReview(db, sessions, settings, () => signedOut())
   void scanner.run()
 
@@ -704,7 +685,6 @@ export async function startServer(
       .finally(() => (updRun = undefined)))
   }
 
-  const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
   // Only when they did: the servers, what they miss, the env they resolve over, or a secret one of them names (a
   // rotated value). Each client's connect sets secrets: a re-offer for each would re-sync every hub member.
@@ -719,8 +699,6 @@ export async function startServer(
     void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
     return r
   }
-  const observeLogin = watchLoginLoss()
-  let loginCheck = 0
   // The agents whose login or program is gone (host.status), kept a minute or till a login's check: a task's pick leaves them out.
   const outLast = ttlCache<Promise<AgentKind[]>>(60_000, 1)
   const signedOut = () =>
@@ -730,520 +708,61 @@ export async function startServer(
         (a) => agents[a].auth === 'missing' || (!tools[a]?.version && agents[a].auth === 'unknown' && !authProbe.fixed),
       )
     })
-  const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
-    'host.info': async () => {
-      const members = hub.members()
-      const joined = db.settings('host').hub
-      return {
-        ...(await hostInfo(busy())),
-        ...(members.length && { hub: members, hubSince: hub.since() }),
-        ...(joined && { member: joined }),
-        ...(restored && { restored }),
-        ...(db.settings('trees').on && { trees: true as const }),
-      }
-    },
-    'host.shutdown': (p) => {
-      const b = busy()
-      if (!p.force && b.sessions + b.scripts)
-        throw new Error(
-          `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
-        )
-      if (p.hold) db.setSettings('hold', { on: true })
-      // after the reply is written. A stop that fails leaves this hostd running: no hold for a later start.
-      setTimeout(
-        () =>
-          void server.stop().then(onShutdown, (e: Error) => {
-            if (p.hold) db.deleteSettings('hold')
-            console.error(`duckdock hostd: shutdown: ${e.message}`)
-          }),
-      )
-      return {}
-    },
-    'project.add': sessions.projectAdd,
-    'project.match': sessions.projectMatch,
-    'project.clone': sessions.projectClone,
-    'project.create': sessions.projectCreate,
-    'fs.mkdir': sessions.fsMkdir,
-    'gh.repos': sessions.ghRepos,
-    'project.list': sessions.projectList,
-    'fs.list': listDirs,
-    'project.remove': sessions.projectRemove,
-    'project.rename': sessions.projectRename,
-    'project.order': sessions.projectOrder,
-    'project.setTrust': (p: Params<'project.setTrust'>) => trusted(p.project, settings.setTrust(p)),
-    'project.branches': sessions.projectBranches,
-    'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),
-    'workspace.create': sessions.workspaceCreate,
-    'workspace.list': async (p) => (await sessions.workspaceList(p)).map(withViews),
-    'workspace.rename': sessions.workspaceRename,
-    'workspace.remove': sessions.workspaceRemove,
-    'workspace.archive': sessions.workspaceArchive,
-    'workspace.restore': sessions.workspaceRestore,
-    'workspace.switch': sessions.workspaceSwitch,
-    'workspace.export': sessions.workspaceExport,
-    'workspace.import': (p) => sessions.workspaceImport(p, checkModel),
-    'workspace.diff': sessions.workspaceDiff,
-    'workspace.revert': sessions.workspaceRevert,
-    'workspace.files': sessions.workspaceFiles,
-    'workspace.read': sessions.workspaceRead,
-    'workspace.blob': sessions.workspaceBlob,
-    'workspace.artifacts': sessions.workspaceArtifacts,
-    'artifact.threads': sessions.artifactThreads,
-    'artifact.comment': sessions.artifactComment,
-    'artifact.resolve': sessions.artifactResolve,
-    'workspace.status': sessions.workspaceStatus,
-    'workspace.review': (p) => review!.start(p),
-    'workspace.review_dismiss': (p) => review!.dismiss(p),
-    'workspace.git': sessions.workspaceGit,
-    'workspace.history': sessions.workspaceHistory,
-    'session.create': (p) => sessions.create(p, checkModel),
-    'session.configure': (p) => sessions.configure(p, checkModel),
-    'session.rename': sessions.rename,
-    'session.rewind': sessions.rewind,
-    'session.fork': (p) => sessions.fork(p, checkModel),
-    'session.return': sessions.return,
-    'session.import': sessions.import,
-    'session.list': sessions.list,
-    // never a relay; the human's own send
-    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })),
-    'session.queue': sessions.queue,
-    'session.image': sessions.image,
-    'session.file': sessions.file,
-    'session.shell': sessions.shell,
-    'session.interrupt': sessions.interrupt,
-    'session.resumeLimit': sessions.resumeLimit,
-    'session.scheduleLimit': sessions.scheduleLimit,
-    'session.approve': sessions.approve,
-    'session.answer': sessions.answer,
-    'session.deliver': sessions.deliver,
-    'session.compact': sessions.compact,
-    'session.commands': async (p) => {
-      const r = await sessions.commands(p),
-        s = db.get(p.session)
-      if (s) noteCommands(s.agent, s.workspace.projectId, r.commands)
-      return r
-    },
-    'session.taskOutput': sessions.taskOutput,
-    'session.stopTask': sessions.stopTask,
-    'session.mcpRestart': sessions.mcpRestart,
-    'session.search': sessions.search,
-    'session.events': (p, s) => {
-      // The newest that fit, as they go out (redacted, fitted): redaction can make stored events larger.
-      const evs = sessions.events(p, eventBytes()).map(fit)
-      let i = evs.length,
-        n = 0
-      while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--
-      const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)))
-      // same tick as the read: no gap, no duplicate; a new subscriber gets the chat's open live blocks whole (liveAgain),
-      // not a catch-up read again
-      if (p.before === undefined && !s.data.subs.has(p.session))
-        (s.data.subs.add(p.session), sessions.liveAgain(p.session))
-      return backlog
-    },
-    'session.dump': (p) => {
-      const e = sessions.events({ session: p.session, since: p.seq - 1, before: p.seq + 1 })[0] as
-        | Record<string, unknown>
-        | undefined
-      if (!e) throw new Error(`no event ${p.seq} in session ${p.session}`)
-      const path = join(tmp, `event-${p.session}-${p.seq}.txt`)
-      const text = (HEAVY[e.type as SessionEvent['type']] ?? [])
-        .filter((k) => e[k] != null)
-        .map((k) => `── ${k} ──\n${typeof e[k] === 'string' ? e[k] : JSON.stringify(e[k], null, 2)}\n`)
-      writeFileSync(path, text.join('\n'), { mode: 0o600 })
-      return { path }
-    },
-    'session.release': sessions.release,
-    'session.reclaim': sessions.reclaim,
-    'session.remove': sessions.remove,
-    async 'session.archive'(p) {
-      const s = db.get(p.session)
-      if (s && line?.onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
-      await sessions.archive(p) // its subchats too
-      for (const c of db.list()) if (c.parent === p.session) await remote.set({ session: c.id, on: false })
-      return remote.set({ session: p.session, on: false }) // Remote Control goes off with the agent
-    },
-    'session.restore': sessions.restore,
-    'session.remote': remote.set,
-    // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
-    'host.status': async (p) => {
-      const check = ++loginCheck
-      if (p?.refresh) await reloadPath(console.error)
-      if (p?.refresh) outLast.clear()
-      const host = settings.get({}).host
-      const { loginReads, ...st } = await hostStatus(
-        host,
-        () => settings.hostEnv().env,
-        (a) => settings.listEnv(a).env,
-        settings.sharedEnv(),
-        !!p?.refresh,
-      )
-      // opencode's auth list ran with the agent's resolved secrets: its output may echo one
-      const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
-      for (const a of AGENTS) {
-        const read = loginReads[a]
-        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), read?.sample ?? check, agents[a], Date.now())
-      }
-      // secrets.json does not read: no agent starts (spawn's kind settings), each says why
-      const bad = settings.secrets.error()
-      if (bad)
-        for (const a of AGENTS)
-          agents[a] = { ...agents[a], warning: [agents[a].warning, bad].filter(Boolean).join('; ') }
-      return { ...st, agents }
-    },
-    'tool.updates': updates,
-    'host.system': hostSystem,
-    'host.procs': () => hostProcs(sessions.agentPids(), scripts.pids()),
-    'host.ports': async () => ({
-      ports: await workspacePorts({
-        workspaces: db.workspaces().filter((w) => !w.archivedAt),
-        agents: sessions.agentPids(),
-        scripts: scripts.pids(),
-      }),
+  const handlers: Handlers = {
+    ...hostHandlers({
+      home,
+      db,
+      settings,
+      sessions,
+      scripts,
+      hub,
+      member,
+      line,
+      library,
+      blobs,
+      archive,
+      restore,
+      scanner,
+      ops,
+      restored,
+      conns,
+      outLast,
+      broadcast,
+      stop: () => server.stop(),
+      onShutdown,
+      drop,
+      termPipe,
+      updates,
+      failure,
+      kitsDir,
+      trusted,
+      mcpChanged,
+      factorySeen,
+      agentModels,
+      agentCommands,
+      agentUsage,
+      agentLogin,
+      agentProviders,
+      signins,
     }),
-    'host.terms': () =>
-      hostTerms(
-        new Set(
-          db
-            .workspaces()
-            .filter((w) => !w.archivedAt)
-            .map((w) => w.id),
-        ),
-      ),
-    'term.attach': (p, s) => {
-      if (p.session !== undefined) {
-        // no await up to the spawn: a chat taken back meanwhile starts no agent here
-        termPipe(s, termProcess(p, p.open ? sessions.native(p.session) : undefined))
-        return {}
-      }
-      const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
-      // one that runs is attached whatever became of its workspace, and tmux says if it is gone
-      if (p.open && !w) throw new Error(`no workspace ${p.workspace}`)
-      termPipe(s, termProcess(p, w))
-      return {}
-    },
-    'term.kill': (p) => {
-      if (!db.workspaces().some((w) => w.id === p.workspace)) throw new Error(`no workspace ${p.workspace}`)
-      return termKill(p)
-    },
-    'host.load': (p, s) => ((s.data.load = p.on), {}),
-    'git.signing': () => gitSigning(),
-    'agent.models': agentModels,
-    'agent.commands': agentCommands,
-    'agent.usage': agentUsage,
-    'agent.login': agentLogin,
-    'agent.loginCancel': (p) => (signins.get(p.id)?.(), {}),
-    'agent.providers': agentProviders,
-    // its error redacted as the listings' (the key, a URL's user:pass)
-    'typesafe.models': () =>
-      (async () => typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)))().then(
-        (models) => ({ models }),
-        (e) => ({ models: [], error: failure(e, {}) }),
-      ),
-    // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
-    'usage.report': async (p) => {
-      await Promise.race([scanner.run(), Bun.sleep(2000)])
-      return {
-        ...usageReport(db.raw, p, home, settings.get({}).host.accounts),
-        missing: scanner.missing(),
-        scanning: scanner.running(),
-      }
-    },
-    'usage.byBranch': (p) => usageByBranch(db.raw, p),
-    'pr.list': prs.list,
-    'pr.view': prs.view,
-    'pr.ready': prs.ready,
-    'pr.merge': prs.merge,
-    'pr.edit': prs.edit,
-    'pr.comment': prs.comment,
-    'pr.noteEdit': prs.noteEdit,
-    'pr.noteDelete': prs.noteDelete,
-    'pr.reply': prs.reply,
-    'pr.resolve': prs.resolve,
-    'pr.updateBranch': prs.updateBranch,
-    'pr.close': prs.close,
-    'pr.checkLog': prs.checkLog,
-    'pr.rerun': prs.rerun,
-    'settings.get': settings.get,
-    // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
-    'settings.setHost': (p) => {
-      const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
-      sessions.limitsChanged()
-      factorySeen(true)
-      const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
-      broadcast('kits', { library: moved })
-      hub.kitsChanged(moved)
-      return r
-    },
-    'mcp.offer': relay.offer,
-    'mcp.relay': relay.relay,
-    'mcp.answer': relay.answer,
-    'settings.dock': (p) => {
-      const r = mcpChanged(settings.setDock(p))
-      sessions.limitsChanged()
-      factorySeen(true)
-      hub.copyChanged()
-      return r
-    },
-    'settings.labs': (p) => {
-      const r = settings.setLabs(p)
-      hub.copyChanged()
-      return r
-    },
-    'settings.group': (p) => {
-      const r = mcpChanged(settings.setGroup(p))
-      factorySeen(true)
-      return r
-    },
-    'settings.setLocal': settings.setLocal,
-    'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
-    'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
-    'settings.useRepo': settings.useRepo,
-    'settings.approveOrigin': settings.approveOrigin,
-    // a server's secret: it runs now, or no longer; factory.list's text is redacted with it
-    'secret.set': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretSet(p), p.name)),
-    'secret.delete': (p) =>
-      ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p, member.down()), p.name)),
-    'secret.list': settings.secretList,
-    'hub.set': async (p) => {
-      const first = !hub.members().length // a hub already: the lines here may be the next hub's
-      const r = await hub.set(p)
-      if (first && p.members.length) {
-        // it joins nobody: no other hub logs in here, nor is it the hub of this one, off line as it may be
-        hubKeys(() => true)
-        const h = db.settings('host').hub
-        if (h?.name && p.epoch > h.epoch) member.leave({ hub: h.name, epoch: p.epoch, key: '' })
-      }
-      broadcast('hub', { members: hub.members().map((m) => m.name) })
-      return r
-    },
-    'hub.drop': async (p) => {
-      const r = await hub.drop(p)
-      broadcast('hub', { members: hub.members().map((m) => m.name) })
-      return r
-    },
-    'host.forget': () => {
-      // a push of the shared secrets already under way, from any connection, comes after the erase
-      for (const c of conns) c.data.forgot = true
-      const gone = settings.secretUnshare()
-      if (gone.length) (mcpChanged({}, ...gone), factorySeen(true))
-      const hub = db.settings('host').hub?.name
-      const s = member.forget()
-      // as a hub.leave of a removed host, which may be lost: what it had not started is the other members'
-      if (hub) line.letGo(hub)
-      if (s) queueMicrotask(() => drop(s))
-      return {}
-    },
-    'hub.join': member.join,
-    'hub.leave': (p) => {
-      // removed from duckdock: its keys are the other members' now
-      const was = member.hubbed()
-      const r = member.leave(p)
-      if (p.removed && was && !member.hubbed()) line.letGo(p.hub)
-      return r
-    },
-    'hub.answer': member.answer,
-    'board.relay': (p, s) => (member.check(p, s), sessions.boardRelay(p)),
-    'hub.enqueue': hub.enqueue,
-    'hub.move': hub.move,
-    'hub.resolve': hub.resolve,
-    'tracker.offer': trackers.offer,
-    'tracker.sync': (p) => {
-      settings.syncTrackers(p)
-      void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
-      return {}
-    },
-    'tracker.answer': trackers.answer,
-    'tracker.call': trackers.call,
-    pong: () => ({}), // its bytes already restarted its silence timer
-    'session.peers': sessions.peers,
-    'board.post': sessions.boardPost,
-    'board.say': sessions.boardSay,
-    'channel.create': sessions.channelCreate,
-    'channel.invite': sessions.channelInvite,
-    'channel.leave': sessions.channelLeave,
-    'channel.list': sessions.channelList,
-    'channel.join': sessions.channelJoin,
-    'channel.close': sessions.channelClose,
-    'board.read': sessions.boardRead,
-    'board.list': sessions.boardList,
-    'board.remote': sessions.boardRemoteChats,
-    'board.hide': sessions.boardHide,
-    'board.mute': sessions.boardMute,
-    'board.off': sessions.boardOff,
-    'board.workspaceOff': sessions.boardWorkspaceOff,
-    'board.seen': sessions.boardSeen,
-    'session.start': (p) =>
-      sessions.start(
-        p,
-        (key) => trackers.call({ token: p.token, op: 'get', args: { key } }) as Promise<TicketView | null>,
-        signedOut,
-        checkModel,
-      ),
-    'session.tell': sessions.tell,
-    'session.close': async (p, s) => {
-      await handlers['session.archive']({ session: sessions.closable(p) }, s)
-      return {}
-    },
-    'session.options': (p) =>
-      sessions.options(
-        p,
-        async (agent, project) => (await agentModels({ agent, project })).models.map((m) => m.id),
-        signedOut,
-      ),
-    'session.read': sessions.read,
-    'session.wait': sessions.wait,
-    'session.subagent': sessions.subagent,
-    'session.review': async (p) => {
-      const id = sessions.chatCaller(p.token),
-        s = db.get(id)!
-      const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_start')
-      const r = await review!.start(
-        {
-          id: s.workspace.id,
-          session: id,
-          ...(t?.type === 'turn_start' && { turn: t.turn }),
-        },
-        'agent',
-      )
-      return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round }
-    },
-    'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),
-    'artifact.publish': sessions.artifactPublish,
-    'artifact.threads_of': sessions.artifactThreadsOf,
-    'artifact.reply': sessions.artifactReply,
-    'kit.agent_list': kitAgent.list,
-    'kit.agent_read': kitAgent.read,
-    'kit.agent_save': kitAgent.save,
-    'factory.submit': line.submit,
-    'factory.enqueue': line.enqueue,
-    'factory.list': line.list,
-    'factory.counts': line.counts,
-    'factory.ready': line.ready,
-    'factory.room': line.room,
-    'factory.intake': line.intake,
-    'factory.release': line.release,
-    'factory.halt': line.halt,
-    'factory.resolve': line.resolve,
-    'factory.stop': line.stopItem,
-    'factory.escape': line.escape,
-    'factory.release_signoff': line.release_signoff,
-    'factory.settle': line.settle,
-    'factory.reviews': line.reviews,
-    'factory.metrics': line.metrics,
-    'factory.route': line.route,
-    'factory.verdict': (p) => {
-      const id = sessions.caller(p.token)
-      return db.sessionOpts(id).reviewOf ? review!.verdict(id, p) : line!.verdict(p)
-    },
-    'factory.propose': line.propose,
-    'factory.gate': line.gate,
-    'factory.class': line.setClass,
-    'factory.rank': line.rank,
-    'factory.result': line.result,
-    'factory.accept': line.accept,
-    'factory.ask': line.ask,
-    'factory.already': line.already,
-    'factory.role_answer': line.roleAnswer,
-    'factory.answer': line.answer,
-    'factory.dispute_open': line.disputeOpen,
-    'factory.dispute': line.dispute,
-    'factory.accept_verdict': line.acceptVerdict,
-    'factory.decide': line.decide,
-    'factory.confirm': line.confirm,
-    'factory.decisions': line.decisions,
-    'factory.resume': line.resume,
-    'factory.providerResume': line.providerResume,
-    'factory.revise': line.revise,
-    'factory.watch_eval': line.watchEval,
-    'factory.decide_eval': line.decideEval,
-    'factory.lessons': line.lessons,
-    'factory.lesson': line.lesson,
-    'view.run': (p) =>
-      p.workspace
-        ? wsView(p.workspace).build(p.name)
-        : line!.viewRun({ project: p.project!, key: p.key!, name: p.name }),
-    'view.open': async (p) => {
-      if (!p.workspace) return line!.viewOpen({ project: p.project!, key: p.key!, name: p.name })
-      const { w, build } = wsView(p.workspace)
-      if (views.state(w.dir, p.name)?.state !== 'ready') {
-        const s = await build(p.name)
-        if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
-      }
-      return { port: await views.serve(w.projectId, w.dir, p.name, w.port !== undefined ? w.port + 9 : undefined) }
-    },
-    'script.run': sessions.runScript,
-    'script.stop': scripts.stop,
-    'script.list': scripts.list,
-    'script.log': scripts.log,
-    'blob.read': blobs.read,
-    'blob.write': blobs.write,
-    'archive.list': archive.list,
-    'archive.read': archive.read,
-    'archive.status': () => hub.archiveStatus(),
-    'archive.now': (p) => hub.archiveNow(p),
-    'archive.restoreTo': (p) => hub.archiveRestore(p),
-    'archive.write': restore.write,
-    'archive.clean': archive.clean,
-    'archive.restore': (p) => {
-      restore.commit(p.stamp)
-      db.setSettings('hold', { on: true })
-      setTimeout(() => void server.stop().then(onShutdown)) // after the reply; the next start takes it
-      return {}
-    },
-    'kit.list': library.list,
-    'kit.get': library.get,
-    'kit.put': library.put,
-    'kit.assign': library.assign,
-    'group.list': () => (library.notWiped(), library.groups()),
-    'group.put': library.putGroup,
-    'group.delete': library.deleteGroup,
-    'kit.remove': library.remove,
-    'kit.pending': library.pending,
-    'library.state': library.state,
-    'library.export': library.export,
-    'library.import': library.import,
-    'library.wipe': library.wipe,
-    'library.wiped': library.wiped,
-    'kit.apply': kits.apply,
-    'kit.drop': kits.drop,
-    'kit.status': () => {
-      const group = db.settings('host').group
-      return { ...kits.status(), ...(group && { group }) }
-    },
-    'kit.resolve': kits.resolve,
-    'kit.rerun': kits.rerun,
-    'kit.answer': kits.answer,
-    'kit.capturable': kits.capturable,
-    'kit.capture': kits.capture,
-    'kit.marketplaces': markets['kit.marketplaces'],
-    'kit.marketplace': markets['kit.marketplace'],
-    'vault.list': () => (library.notWiped(), vault.list()),
-    'vault.set': vault.set,
-    'vault.delete': vault.delete,
-    'vault.get': vault.get,
-    'vault.put': vault.put,
-    'vault.secrets': (p) => {
-      const moved = settings.secretShare(p)
-      // kits: a client waits for the host's copy (env-list.ts saveKey)
-      if (moved.length) (mcpChanged({}, ...moved), factorySeen(true), broadcast('kits', { library: false }))
-      return {}
-    },
-    'vault.take': (p) => hub.put(p.host, (group) => vault.fileFor(p, groupOf(library.groups(), group))),
-    'vault.drop': vault.drop,
-    'vault.state': vault.state,
-    'vault.keep': vault.keep,
-    'kit.log': kits.log,
-    'tool.install': ops['tool.install'],
-    'tool.terminal': ops['tool.terminal'],
-    'tool.terminalDone': ops['tool.terminalDone'],
-    'host.ops': ops['host.ops'],
-    'host.opLog': ops['host.opLog'],
-    'host.opDrop': ops['host.opDrop'],
-    'kit.review': library.review,
-    'kit.show': library.show,
-    'kit.file': library.file,
-    'kit.edit': library.edit,
-    'kit.approve': library.approve,
+    ...workspaceHandlers({ db, settings, sessions, scripts, views, line, review, prs, withViews, trusted, checkModel }),
+    ...sessionHandlers({
+      tmp,
+      db,
+      sessions,
+      line,
+      review,
+      remote,
+      trackers,
+      signedOut,
+      checkModel,
+      noteCommands,
+      agentModels,
+    }),
+    ...boardHandlers({ sessions, member }),
+    ...factoryHandlers({ db, sessions, line, review }),
+    ...hubHandlers({ db, settings, hub, member, line, relay, trackers, broadcast, hubKeys }),
+    ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
   }
 
   // A hub's member takes kits, the vault and the shared settings from its hub alone: another client's would fight it.
