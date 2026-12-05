@@ -717,7 +717,14 @@ export const Entry = memo(
                 {cut(`  ⎿  ${activity}`, width)}
               </text>
             ))}
-          {no && <text fg={C.err}>{`     ${no}`}</text>}
+          {no && (
+            <text
+              fg={C.err}
+              wrapMode="none"
+            >
+              {cut(`     ${no}`, width)}
+            </text>
+          )}
           {agent && open && !r && sub && (
             <box
               flexDirection="column"
