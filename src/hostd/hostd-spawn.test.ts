@@ -1,6 +1,7 @@
 // A chat's subchats (protocol.ts session.start, tell, close): what the human's bounds let it start, and that each news of
 // a subchat reaches it once, by itself, when it is free. Scripted agents.
 import { afterEach, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Adapter, AdapterFactory, AdapterStart, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
@@ -38,8 +39,8 @@ async function rig(files: Record<string, string> = {}, git = true) {
   const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: git ? 'worktree' : 'folder' })
   const bounds = (spawn: object) => c.call('settings.setHost', { patch: { spawn } })
   // A chat whose agent ran a turn that ended: it holds a token.
-  const chat = async (permission = 'ask', plan = false) => {
-    const x = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission, plan })
+  const chat = async (permission = 'ask', plan = false, agent = 'claude') => {
+    const x = await c.call<Session>('session.create', { workspace: ws.id, agent, permission, plan })
     const n = agents.length
     await c.call('session.send', { session: x.id, text: 'hi' })
     const ag = await until(() => (agents[n]?.sends.length ? agents[n] : null), 10_000, 'the agent')
@@ -137,6 +138,122 @@ test('outside the bounds a start is refused with what they allow; a repo narrows
   r.end(me.ag) // a dollar
   await waitStatus(r.c, me.id, 'idle')
   await expect(r.go(me.token, { agent: 'claude' })).rejects.toThrow('spent their $0.5')
+}, 30_000)
+
+test("Labs subagents: the agent's own subagent starts keep to the bounds, through its hook and session.subagent", async () => {
+  const r = await rig()
+  const bounds = {
+    native: 'agent',
+    agents: [
+      { agent: 'claude', model: 'claude-sonnet-5-5' },
+      { agent: 'claude', model: 'haiku' },
+      { agent: 'codex', model: 'gpt-5.5' },
+    ],
+    max: 3,
+  }
+  await r.bounds(bounds)
+  expect((await r.chat()).ag.o.subagent).toBeUndefined() // the lab off: the agent's own subagents as they are
+  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: false, subagents: true })
+  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: false }) // a client before it: the lab stays
+  const me = await r.chat()
+  const sub = me.ag.o.subagent!
+  expect(sub.hook).toMatch(/ hook .*\.json'?$/)
+  expect(await sub.check({ tool: 'Agent', check: 'model', model: 'opus' })).toBe(
+    "duckdock: opus is outside the human's bounds for subagents. Allowed: claude-sonnet-5-5, haiku.",
+  )
+  // an alias is the id it names now, as the agent says (claude's model menu): never an older id of its family
+  const aliases = { sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5' },
+    model = async (m: string, a?: object) => !(await sub.check({ tool: 'Agent', check: 'model', model: m, ...a }))
+  expect(
+    await Promise.all([
+      model('sonnet', { aliases }),
+      model('claude-haiku-5', { aliases }),
+      model('sonnet'),
+      model('claude-haiku-4-5', { aliases }),
+      model('claude-sonnet-5', { aliases }),
+    ]),
+  ).toEqual([true, true, false, false, false])
+  expect(await sub.check({ tool: 'Agent', check: 'none' })).toBe(
+    'duckdock: only a Workflow starts without a model check.',
+  )
+  // the chat's own model (a fork): here the agent's default, which the bounds leave out
+  expect(await sub.check({ tool: 'Agent', check: 'chat' })).toStartWith(
+    "duckdock: the default model is outside the human's bounds",
+  )
+  expect(await sub.check({ tool: 'Agent', check: 'unknown', type: 'mine' })).toStartWith(
+    "duckdock: subagent type mine, whose model duckdock cannot tell, is outside the human's bounds",
+  )
+  // no alias but claude's: a model id matches exactly
+  const cx = await r.chat('ask', false, 'codex')
+  expect(await cx.ag.o.subagent!.check({ tool: 'spawn_agent', check: 'model', model: 'gpt-5.5-mini' })).toBe(
+    "duckdock: gpt-5.5-mini is outside the human's bounds for subagents. Allowed: gpt-5.5.",
+  )
+  // a role, which may set its own model, through codex's hook: refused while the bounds name models
+  const hook = (cmd: string, input: object) =>
+    new Response(Bun.spawn(['sh', '-c', cmd], { stdin: new Blob([JSON.stringify(input)]), stdout: 'pipe' }).stdout)
+      .text()
+      .then((t) => JSON.parse(t) as { hookSpecificOutput: Record<string, string> })
+  const role = await hook(cx.ag.o.subagent!.hook, {
+    tool_name: 'spawn_agent',
+    tool_input: { agent_type: 'worker', message: 'x' },
+  })
+  expect(role.hookSpecificOutput.permissionDecisionReason).toStartWith(
+    'duckdock: subagent type worker, whose model duckdock cannot tell',
+  )
+  const ask = (call: string, tool = 'Agent') =>
+    r.c.call<Result<'session.subagent'>>('session.subagent', {
+      token: me.token,
+      tool,
+      ...(tool === 'Workflow' ? { check: 'none' } : { check: 'model', model: 'haiku' }),
+      call,
+    })
+  // a session.start under way holds its place: max 1, and the agent asks while the start makes its worktree
+  await r.bounds({ ...bounds, max: 1, write: true })
+  const going = r.go(me.token, { write: true })
+  expect(await ask('b1')).toEqual({
+    deny: 'duckdock: this chat runs 1 subagents and subchats, and the human allows 1. Wait for one to end.',
+  })
+  await going
+  await r.bounds(bounds)
+  // one live subchat, then three starts in a row: each allowed one runs from its check on, so the third is over max
+  expect([await ask('a1'), await ask('a2', 'Workflow'), await ask('a3')]).toEqual([
+    {},
+    {},
+    { deny: 'duckdock: this chat runs 3 subagents and subchats, and the human allows 3. Wait for one to end.' },
+  ])
+  await expect(r.go(me.token)).rejects.toThrow('3 subchats and subagents already') // session.start counts them too
+  // a1 ends; a2, a Workflow, went to the background: its task is that call, counted once
+  me.ag.o.emit({ type: 'tool_result', id: 'a1', output: 'done', isError: false })
+  me.ag.o.emit({ type: 'tool_result', id: 'a2', output: 'running in the background', isError: false })
+  me.ag.o.emit({
+    type: 'task',
+    task: {
+      id: 'w',
+      kind: 'agent',
+      agentType: 'workflow',
+      tool: 'a2',
+      description: 'spec',
+      status: 'running',
+      startedAt: 1,
+    },
+  })
+  expect(await until(async () => ((await ask('a3')).deny ? null : true), 10_000, 'a place')).toBe(true)
+  expect((await ask('a4')).deny).toStartWith('duckdock: this chat runs 3 subagents')
+  await r.bounds({ mode: 'off' })
+  // codex's way: its hook runs the command, the call on stdin, and reads the deny on stdout
+  const input = await Bun.file(join(import.meta.dir, '../adapters/fixtures/codex-hook-input.json')).json() // recorded
+  expect(await hook(sub.hook, input)).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: "duckdock: the human's settings let no chat start a subagent.",
+    },
+  })
+  // its token file goes with the chat
+  const file = sub.hook.split(' ').at(-1)!.replaceAll("'", '')
+  expect(existsSync(file)).toBe(true)
+  await r.c.call('session.remove', { session: me.id })
+  expect(existsSync(file)).toBe(false)
 }, 30_000)
 
 test('parallel starts never pass max; a stopped subchat frees its place', async () => {

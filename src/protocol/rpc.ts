@@ -575,6 +575,10 @@ interface Methods {
     turns: number
     costUsd: number
   }
+  // The agent's own subagent start (claude's Agent or Workflow, codex's spawn_agent), as its hook asks (`duckdock hook`,
+  // AdapterStart.subagent), token as session.peers'. deny: the reason for the agent, the start refused; none: it runs.
+  // Its params: SubagentStart's (adapter.ts).
+  'session.subagent': { deny?: string }
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).
@@ -932,6 +936,7 @@ export const AGENT_METHODS: readonly Method[] = [
   'session.close',
   'session.options',
   'session.read',
+  'session.subagent',
   'session.review',
   'session.review_read',
   'artifact.publish',

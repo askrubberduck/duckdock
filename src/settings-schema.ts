@@ -201,12 +201,16 @@ export type GateConfig = z.infer<typeof gateConfig>
 // task and each message wait for the human's Deliver; on (the default), they go at once. agents: whom, a model or effort
 // left out is any (unset: every agent that is on). write: a start may ask to write (default no). max: its subchats not
 // archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
+// native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent), with the Labs' subagents on;
+// as-is (the default), they run unchecked; agent, they run in the agent and the bounds above hold for them too
+// (sessions-peers.ts subagentWhy).
 const spawn = table({
   mode: oneOf(['off', 'ask', 'on']),
   agents: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
   write: bool,
   max: intRange(1, 50),
   maxUsd: limitUsd,
+  native: oneOf(['as-is', 'agent']),
 })
 export type SpawnSettings = z.infer<typeof spawn>
 // A task of the matrix (Labs): session.start's task picks its subchat by it (protocol.ts taskPick). when: when an agent

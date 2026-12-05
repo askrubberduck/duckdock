@@ -57,6 +57,8 @@ export interface Live {
   texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
+  // the subagent starts hostd's check allowed (sessions-peers.ts subagentWhy), by call id, till their result or the turn's end
+  subs?: Set<string>
   editCalls?: Set<string> // the turn's edit and shell calls without a result yet: each result reads Session.turnStat again
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   // the asks the reviewer reads now, by id (its verdict answers that very ask, never a later one under its id): a turn's

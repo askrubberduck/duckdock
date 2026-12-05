@@ -533,7 +533,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'artifact' && !settings.artifactsOn()) return // the Labs' artifacts off: no Claude Doc on the list
     if (e.type === 'tool_result' && !bgCall(l, e.id)) outEnd(l, e.id) // a background task's call streams on
     const cuts = restartCuts(l)
-    if (e.type === 'tool_result') l.calls?.delete(e.id)
+    if (e.type === 'tool_result') (l.calls?.delete(e.id), l.subs?.delete(e.id))
     if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)
     if (e.type === 'tool_call' && (e.kind === 'edit' || e.kind === 'shell')) (l.editCalls ??= new Set()).add(e.id)
     if (e.type === 'tool_result' && l.editCalls?.delete(e.id)) mods().turnEdited(id, l.turn)
@@ -566,6 +566,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
     l.editCalls = undefined
+    l.subs = undefined // its calls ended with it: a subagent still running is its task
     mods().turnEnded(id)
     const { agent } = must(id)
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
@@ -679,7 +680,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.suggestion = undefined // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()
-    l.calls = undefined // a cut turn's calls ended with it
+    l.calls = l.subs = undefined // a cut turn's calls ended with it
     append(id, { type: 'turn_start', turn: l.turn })
     setStatus(id, 'working')
   }
@@ -705,6 +706,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     retrust,
     secretsNow,
     trustMoved,
+    dropHook,
     RESTARTS,
   } = createAgent(cx, mods, {
     lives,
@@ -850,6 +852,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const subchatsOf = (id: SessionId) => db.list().filter((c) => c.parent === id)
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
+  // The agent's own subagents that run now (sessions-peers.ts subagentWhy): the starts the check allowed with no result
+  // yet (subs), and its agent tasks that run (claude's background Agent and Workflow, codex's sub-agents), each once:
+  // a task of an allowed call is that call. A tool call the check has not seen is not counted (claude stores each call of
+  // a message before its hooks run). but: the call being checked again.
+  const nativeRunning = (id: SessionId, but?: string) => {
+    const l = lives.get(id),
+      tasks = [...(l?.tasks?.values() ?? [])].filter((x) => x.task.kind === 'agent' && x.task.status === 'running')
+    const calls = new Set(l?.subs)
+    calls.delete(but ?? '')
+    for (const x of tasks) if (x.task.tool) calls.delete(x.task.tool)
+    return tasks.length + calls.size
+  }
+  // Holds an allowed start as running, in the check's own tick: a parallel check counts it.
+  const holdSub = (id: SessionId, call: string) => {
+    const l = lives.get(id)
+    if (l) (l.subs ??= new Set()).add(call)
+  }
   const shellsOf = (id: SessionId) => lives.get(id)?.shells?.size ?? 0
   // stopAll's share: every shell and agent stopped, then the event handling under way waited for.
   async function stopTurns() {
@@ -1227,6 +1246,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
         lives.delete(s.id)
         images.drop(s.id)
+        dropHook(s.id)
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
         broadcast('removed', { session: s.id })
         return {}
@@ -1297,6 +1317,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     eventAt,
     liveSecrets,
     bgOf,
+    nativeRunning,
+    holdSub,
     shellsOf,
     sweep,
     sweepLimits: limits.sweepLimits,

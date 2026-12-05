@@ -18,6 +18,7 @@ import type {
   SessionEvent,
   SessionId,
   StopReason,
+  SubagentStart,
   TicketBefore,
   UserOrigin,
   Workspace,
@@ -131,6 +132,8 @@ export type Ctx = Deps & {
   eventAt(s: Session, seq: unknown, max: number): void
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
+  nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions-peers' check)
+  holdSub(id: SessionId, call: string): void // an allowed one, counted as running till its result
   shellsOf(id: SessionId): number
   clearQueue(id: SessionId, tell?: boolean): void
   pauseQueue(id: SessionId): void
@@ -184,6 +187,9 @@ export type Ctx = Deps & {
   holdNews(id: SessionId, on: boolean): void // the human stopped it: no news wakes it till they write
   caller(token: unknown): SessionId // the board's: a line's chat posts too
   chatCaller(token: unknown): SessionId // a chat tool's: a line's chat refused
+  // sessions-agent.ts: whether hostd checks the agent's own subagent starts (AdapterStart.subagent), and the check.
+  subagentsChecked(s: Session): boolean
+  subagentWhy(id: SessionId, x: SubagentStart): string | undefined
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post

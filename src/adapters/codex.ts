@@ -1,5 +1,6 @@
 import os from 'node:os'
 
+import { ttlCache } from '../cache.ts'
 import { capDiff, content, unified } from '../diff.ts'
 import {
   CODEX_REQUESTS,
@@ -324,6 +325,42 @@ async function userServers(call: (method: string, params: unknown) => Promise<un
   if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`)
   return names
 }
+
+// The PreToolUse hook that asks hostd about a sub-agent start (AdapterStart.subagent.hook). codex names the tool
+// collaborationspawn_agent, and a matcher must match the whole name: a substring one never fires (checked live, 0.173).
+const spawnHooks = (command: string) => ({
+  PreToolUse: [{ matcher: '^(collaboration)?spawn_agent$', hooks: [{ type: 'command', command }] }],
+})
+const flagHook = (r: unknown) =>
+  parse(CX.hooks, r, 'codex hooks/list')
+    .data.flatMap((e) => e.hooks)
+    .find((h) => h.source === 'sessionFlags' && h.eventName === 'preToolUse')
+// codex runs a hook of thread/start's config only once it is trusted: hooks.state names its key and hash, both codex's
+// own, so the human's config stays as it is. An ephemeral thread with the hook (the human's MCP servers off) learns
+// them from hooks/list, then goes. Once per app-server process and command: a reused pid fails the check after the
+// start, and is learnt again.
+const hookTrusts = ttlCache<Promise<{ key: string; hash: string }>>(Infinity, 100)
+const hookTrust = (
+  call: (method: string, params: unknown) => Promise<unknown>,
+  pid: number,
+  command: string,
+  cwd: string,
+) =>
+  hookTrusts.once(`${pid}\0${command}`, false, async () => {
+    const off = await userServers(call, cwd).catch(() => [])
+    const config = {
+      hooks: spawnHooks(command),
+      ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),
+    }
+    const t = parse(CX.thread, await call('thread/start', { cwd, ephemeral: true, config }), 'codex thread/start')
+    try {
+      const h = flagHook(await call('hooks/list', { threadId: t.thread.id }))
+      if (!h) throw new Error('codex lists no hook of its thread/start')
+      return { key: h.key, hash: h.currentHash }
+    } finally {
+      await call('thread/unsubscribe', { threadId: t.thread.id }).catch(() => {})
+    }
+  })
 
 // Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
@@ -1152,7 +1189,7 @@ export const codex: AdapterFactory = async (opts) => {
     exit: () => !stopped && opts.emit({ type: 'exit', message: 'codex app-server exited' }),
     bad: (e) => opts.emit({ type: 'error', message: `codex: ${e.message}` }),
   })
-  const { call, leave, exited } = await server.catch((e) => {
+  const { call, leave, exited, p } = await server.catch((e) => {
     stopped = true
     throw e
   })
@@ -1166,11 +1203,18 @@ export const codex: AdapterFactory = async (opts) => {
       : undefined
     // Both take these; config keys are codex's config.toml names. The policy too: a resumed thread otherwise runs
     // with codex's own defaults, an "ask" chat's commands unasked among them.
+    // Without a trusted hook the chat still starts: its sub-agents then run outside the human's bounds (said below).
+    const sub = opts.subagent
+    const trust = sub && (await hookTrust(call, p.pid, sub.hook, opts.cwd).catch(() => undefined))
+    const config = codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : [])
     const settings = {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
-      config: codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : []),
+      config:
+        sub && trust
+          ? { ...config, hooks: { ...spawnHooks(sub.hook), state: { [trust.key]: { trusted_hash: trust.hash } } } }
+          : config,
       approvalPolicy: opts.permission === 'bypass' || opts.readOnly ? 'never' : 'untrusted',
       sandbox: opts.readOnly ? 'read-only' : opts.permission === 'bypass' ? 'danger-full-access' : 'workspace-write',
     } as const
@@ -1184,6 +1228,24 @@ export const codex: AdapterFactory = async (opts) => {
       opts.resume ? 'codex thread/resume' : 'codex thread/start',
     )
     threadId = r.thread.id
+    if (
+      sub
+      && !(
+        trust
+        && (await call('hooks/list', { threadId }).then(
+          (x) => flagHook(x)?.trustStatus === 'trusted',
+          () => false,
+        ))
+      )
+    ) {
+      hookTrusts.delete(`${p.pid}\0${sub.hook}`)
+      // a notice, not an error: the chat works on, and an error would hold its queue
+      opts.emit({
+        type: 'notice',
+        kind: 'warning',
+        text: 'duckdock could not set its subagent hook in codex. Subagents of this chat run outside your bounds.',
+      })
+    }
     model = r.model ?? undefined
     effort = r.reasoningEffort ?? null
     planned = r.collaborationMode?.mode === 'plan' // a resumed thread's

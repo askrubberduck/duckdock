@@ -1083,6 +1083,7 @@ export async function startServer(
         signedOut,
       ),
     'session.read': sessions.read,
+    'session.subagent': sessions.subagent,
     'session.review': async (p) => {
       const id = sessions.chatCaller(p.token),
         s = db.get(id)!

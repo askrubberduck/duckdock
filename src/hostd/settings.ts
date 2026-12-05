@@ -908,6 +908,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     vault,
     spawnOf,
     tasksOn: () => db.settings('labs').tasks === true, // the Labs' tasks
+    subagentsOn: () => db.settings('labs').subagents === true, // the Labs' subagents (sessions-peers.ts subagentWhy)
     // The matrix in a project, null while off.
     tasksOf: (projectId: ProjectId) => (db.settings('labs').tasks === true ? taskRows(gatedOf(projectId).tasks) : null),
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
@@ -1015,17 +1016,26 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const was = db.settings('labs').board === true
-      put('labs', { board: p.board, artifacts: p.artifacts, tasks: p.tasks })
+      const old = db.settings('labs'),
+        was = old.board === true,
+        subagents = p.subagents ?? old.subagents // a client before 0.9.1 sends none: the stored one stays
+      put('labs', {
+        board: p.board,
+        artifacts: p.artifacts,
+        tasks: p.tasks,
+        ...(subagents !== undefined && { subagents }),
+      })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
     },
     // What a hub's members get from it: each as a client sent it here, absent when none did.
     copy: () => {
-      const { board = false, artifacts = false, tasks = false } = db.settings('labs')
+      const { board = false, artifacts = false, tasks = false, subagents } = db.settings('labs')
       return {
-        ...(db.hasSettings('labs') && { labs: { board, artifacts, tasks } }),
+        ...(db.hasSettings('labs') && {
+          labs: { board, artifacts, tasks, ...(subagents !== undefined && { subagents }) },
+        }),
         ...(db.hasSettings('dock') && { dock: app() }),
       }
     },

@@ -5,11 +5,13 @@
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
+import { readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { z } from 'zod'
 
+import { codexHookInput } from './external-schema.ts'
 import { lineBuffer, rpcLine } from './lines.ts'
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
@@ -873,4 +875,52 @@ export async function main() {
     }
   })
   process.stdin.on('end', () => void Promise.allSettled(inflight).then(() => process.exit(0))) // answers still due go out first
+}
+
+// `duckdock hook <file>`: an agent's PreToolUse command hook for its own subagent start (codex's spawn_agent;
+// AdapterStart.subagent.hook). stdin: the hook's JSON; stdout: a deny with hostd's reason, else nothing, which allows.
+// file: hostd's, readable by the human alone (0600), with the chat's token and duckdock's home. argv would show the
+// token to each user of the host, and a shared app-server's env belongs to no one chat. It fails open when hostd
+// cannot answer (its file gone, hostd gone or slower than HOOK_MS): a hook that blocks would freeze the turn. Input
+// of a shape it does not know (a codex update) is allowed too, with a line on stderr for codex's hook log: refusing
+// every spawn_agent for a format change would break each codex chat, and hostd has nothing to check it by.
+const HOOK_MS = 5000
+export async function hook([file]: string[]) {
+  const r = codexHookInput.safeParse(await Bun.stdin.json().catch(() => null))
+  if (!r.success) {
+    process.stderr.write(`duckdock hook: input of an unknown shape, the start allowed: ${r.error.issues[0]?.message}\n`)
+    process.exit(0)
+  }
+  const h = r.data,
+    model = h.tool_input?.model,
+    role = h.tool_input?.agent_type
+  // no model: the chat's runs, unless a role names the agent, which may set its own model
+  const at = model
+    ? { check: 'model' as const, model }
+    : role
+      ? { check: 'unknown' as const, type: role }
+      : { check: 'chat' as const }
+  const said = await (async () => {
+    const { token, home } = JSON.parse(readFileSync(file!, 'utf8')) as { token: string; home: string } // hostd's own
+    return Promise.race([
+      hostd(join(home, 'hostd.sock'))('session.subagent', {
+        token,
+        tool: h.tool_name,
+        ...at,
+        ...(h.tool_use_id && { call: h.tool_use_id }),
+      }),
+      Bun.sleep(HOOK_MS).then(() => ({ deny: undefined })),
+    ])
+  })().catch(() => ({ deny: undefined })) // fail open, as above
+  if (said.deny)
+    process.stdout.write(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: said.deny,
+        },
+      }),
+    )
+  process.exit(0)
 }

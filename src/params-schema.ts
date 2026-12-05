@@ -652,7 +652,7 @@ export const PARAMS = {
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),
-  'settings.labs': P({ board: bool, artifacts: bool, tasks: bool }),
+  'settings.labs': P({ board: bool, artifacts: bool, tasks: bool, subagents: bool.optional() }), // subagents: a client before 0.9.1 sends none
   // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
   'settings.setLocal': P({
     ...project,
@@ -802,6 +802,15 @@ export const PARAMS = {
   'session.close': P({ ...token, ...session }),
   'session.options': P(token),
   'session.read': P({ ...token, ...session }),
+  'session.subagent': P({
+    ...token,
+    tool: str,
+    check: oneOf(['model', 'chat', 'unknown', 'none']),
+    model: str.optional(),
+    type: str.optional(),
+    call: str.optional(),
+    aliases: z.record(str, str, { error: 'an object of strings' }).optional(),
+  }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),
   'artifact.publish': P({

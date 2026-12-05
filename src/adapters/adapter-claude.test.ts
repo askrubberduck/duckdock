@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { stepOf } from '../client/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import type { AdapterEvent, AdapterStart, ApprovalDecision, SessionEvent } from '../protocol.ts'
+import type { AdapterEvent, AdapterStart, ApprovalDecision, SessionEvent, SubagentStart } from '../protocol.ts'
 import {
   agentChat,
   claude,
@@ -359,6 +359,102 @@ test('claude plan: a plan chat starts in its work mode and enters plan before th
   expect(await sent(true, true)).toEqual(['default', 'exit'])
 })
 
+test("claude subagent check: the hook asks with the model a start runs and denies with hostd's reason", async () => {
+  const asked: SubagentStart[] = []
+  const o: AdapterStart = {
+    cwd: tmpdir(),
+    permission: 'ask',
+    emit: () => {},
+    beforeTool: async () => {},
+    env: { CLAUDE_CODE_SUBAGENT_MODEL: '' }, // none: hostd's own may set it
+    subagent: { hook: '', check: async (s) => (asked.push(s), s.model === 'opus' ? 'duckdock: no opus' : undefined) },
+  }
+  // the session's agent types: Explore runs haiku, a repo's own runs opus, plan inherits
+  const sdk = {
+    supportedAgents: async () => [
+      { name: 'Explore', model: 'haiku' },
+      { name: 'big', model: 'opus' },
+      { name: 'Plan', model: 'inherit' },
+    ],
+    // its model menu: hostd gets each alias with the id it names now
+    supportedModels: async () => [{ value: 'default' }, { value: 'opus', resolvedModel: 'claude-opus-5-5' }],
+  }
+  const pre = claudeOptions(o, 'claude', new Map(), undefined, undefined, sdk).hooks!.PreToolUse![0]!.hooks[0]!
+  const at = (tool_name: string, tool_input: unknown) =>
+    pre(
+      {
+        hook_event_name: 'PreToolUse',
+        session_id: 's',
+        transcript_path: '',
+        cwd: '',
+        tool_name,
+        tool_input,
+        tool_use_id: 'c1',
+      },
+      'c1',
+      { signal: new AbortController().signal },
+    )
+  expect(await at('Agent', { model: 'opus', subagent_type: 'Explore', prompt: 'look' })).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'duckdock: no opus',
+    },
+  })
+  expect(await at('Agent', { subagent_type: 'big', prompt: 'look' })).toMatchObject({
+    hookSpecificOutput: { permissionDecision: 'deny' },
+  })
+  for (const i of [
+    { subagent_type: 'fork', model: 'opus' },
+    { subagent_type: 'Explore' },
+    { subagent_type: 'Plan' },
+    {},
+    { subagent_type: 'nope' },
+  ])
+    expect(await at('Agent', { prompt: 'look', ...i })).toEqual({ continue: true })
+  expect(await at('Workflow', { script: 'x', model: 'opus' })).toEqual({ continue: true })
+  expect(await at('Bash', { command: 'ls' })).toEqual({ continue: true })
+  const c1 = { call: 'c1', aliases: { opus: 'claude-opus-5-5' } }
+  expect(asked).toEqual([
+    { ...c1, tool: 'Agent', type: 'Explore', check: 'model', model: 'opus' },
+    { ...c1, tool: 'Agent', type: 'big', check: 'model', model: 'opus' }, // its agent type's model
+    { ...c1, tool: 'Agent', type: 'fork', check: 'chat' }, // a fork runs the chat's, whatever it names
+    { ...c1, tool: 'Agent', type: 'Explore', check: 'model', model: 'haiku' },
+    { ...c1, tool: 'Agent', type: 'Plan', check: 'chat' },
+    { ...c1, tool: 'Agent', check: 'chat' },
+    { ...c1, tool: 'Agent', type: 'nope', check: 'unknown' },
+    { ...c1, tool: 'Workflow', check: 'none' }, // its agents pick their own: only counted
+  ])
+  // the human's default subagent model: a start that names none runs it; FORCE: every start but a fork
+  const again = async (o2: Partial<AdapterStart>) => {
+    Object.assign(o, o2)
+    asked.length = 0
+    for (const i of [{}, { subagent_type: 'Explore' }, { subagent_type: 'Plan' }, { subagent_type: 'fork' }])
+      await at('Agent', { prompt: 'look', ...i })
+    return asked.map((s) => (s.check === 'model' ? s.model : s.check))
+  }
+  expect(await again({ env: { CLAUDE_CODE_SUBAGENT_MODEL: 'opus' } })).toEqual(['opus', 'haiku', 'chat', 'chat'])
+  expect(await again({ env: { CLAUDE_CODE_SUBAGENT_MODEL: 'opus', CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' } })).toEqual([
+    'opus',
+    'opus',
+    'opus',
+    'chat',
+  ])
+  // a trusted repo's settings set it too
+  const repo = await temp()
+  await Bun.write(
+    join(repo, '.claude/settings.json'),
+    JSON.stringify({ env: { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' } }),
+  )
+  expect(await again({ env: { CLAUDE_CODE_SUBAGENT_MODEL: '' }, cwd: repo, trusted: true })).toEqual([
+    'sonnet',
+    'haiku',
+    'chat',
+    'chat',
+  ])
+  expect(await again({ trusted: false })).toEqual(['chat', 'haiku', 'chat', 'chat'])
+})
+
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
   const cost = { total: 0 }
   const evs = (await lines('claude-monitor.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
@@ -639,6 +735,16 @@ test("claude agent tasks carry the Agent call's name and subagent type; teammate
       description: 'Review the diff',
       task_type: 'in_process_teammate',
     },
+    // a Workflow returns at once and runs on: a background agent task (checked live, 2026-12-05)
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'w1',
+      tool_use_id: 'toolu_w',
+      description: 'spec',
+      task_type: 'local_workflow',
+      workflow_name: 'spec',
+    },
   ]
     .flatMap((m) => mapClaudeMessage(m as any, cost))
     .flatMap((e) => (e.type === 'task' ? [e.task] : []))
@@ -646,6 +752,7 @@ test("claude agent tasks carry the Agent call's name and subagent type; teammate
     { id: 'a1', kind: 'agent', name: 'freeze', agentType: 'oh-my-claudecode:executor', description: 'Fix app freeze' },
     { id: 'a2', kind: 'agent', agentType: 'Explore' },
     { id: 't1', kind: 'agent', name: 'critic', description: 'Review the diff', status: 'running' },
+    { id: 'w1', kind: 'agent', agentType: 'workflow', tool: 'toolu_w', status: 'running' },
   ])
   expect(evs[1]!.name).toBeUndefined()
 })
