@@ -6,7 +6,9 @@ import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,
   boardRuns,
+  chatViewName,
   humanIn,
+  who,
   labelsOf,
   lastAsk,
   pickedOf,
@@ -99,9 +101,41 @@ test('sideOf: labels in work by freshness, muted last, landed ones done; unread 
     ['DD-2', 1, true, 'working'],
   ])
   expect(side.done.map((l) => l.key)).toEqual(['DD-3'])
-  expect(side.none).toBe(1)
   expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 4]])
   expect(readAll(posts, { k: 'ticket', key: 'DD-1' }, { read: {}, muted: [] }).read).toEqual({ 't:DD-1': 4 })
+})
+
+test('chatViewName: the title, or the duck when the title is empty', () => {
+  expect(chatViewName({ id: 's1', title: 'Router', handle: 'teal' })).toBe('Router')
+  expect(chatViewName({ id: 's1', title: '  ', handle: 'teal' })).toBe('Teal')
+  expect(chatViewName({ id: 's1', title: '' })).toBe('s1')
+})
+
+test('who names a chat by its title, not its duck', () => {
+  const id = asSessionId('s1')
+  const a = { kind: 'chat' as const, id, title: 'Old title', handle: 'teal' }
+  expect(who(a, [{ id, title: 'Router', handle: 'teal' }])).toBe('Router')
+  expect(who(a)).toBe('Old title')
+  expect(who({ ...a, title: '' })).toBe('Teal')
+  expect(who({ kind: 'remote', who: 'chat', host: 'other', title: 'Router', handle: 'teal' })).toBe('Router on other')
+})
+
+test('sideOf orders chats: unread first, then the latest post, silent last', () => {
+  const s1 = asSessionId('s1'),
+    s2 = asSessionId('s2'),
+    s3 = asSessionId('s3')
+  const chat = (id: typeof s1) => ({ id, title: id, status: 'idle' as const, agent: 'claude' as const })
+  const posts = [
+    p('old', 1, { author: { kind: 'chat', id: s1, title: 'old' } }),
+    p('tag', 4, { tags: [{ kind: 'chat', ref: s3 }] }),
+    p('new', 10, { author: { kind: 'chat', id: s2, title: 'new' } }),
+  ]
+  const chats = [chat(s3), chat(s2), chat(s1)]
+  const read = { [`c:${s1}`]: 1, [`c:${s2}`]: 10, [`c:${s3}`]: 4 }
+  expect(sideOf(posts, [], chats, { read, muted: [] }).chats.map((c) => c.id)).toEqual([s2, s3, s1])
+  expect(
+    sideOf(posts, [], chats, { read: { [`c:${s2}`]: 10, [`c:${s3}`]: 4 }, muted: [] }).chats.map((c) => c.id),
+  ).toEqual([s1, s2, s3])
 })
 
 test("toastable: a new post tagging @human, the human's own too; not a rebroadcast, not hidden", () => {

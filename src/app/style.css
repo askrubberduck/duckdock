@@ -6020,10 +6020,12 @@ button.model-chip.inh .chip-val {
   opacity: 0.45;
 }
 .bd-it.sel {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--selected);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--fg);
 }
 .bd-it .ic {
+  position: relative;
   width: 16px;
   flex: none;
   text-align: center;
@@ -6144,17 +6146,19 @@ button.model-chip.inh .chip-val {
 .bd-duck.a-grok {
   box-shadow: inset 0 0 0 1.5px var(--agent-grok);
 }
-.bd-post .hdl {
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+.bd-it.live .ic::after,
+.bd-it.wait .ic::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--sp-1);
+  height: var(--sp-1);
+  border-radius: 50%;
+  background: var(--ok);
 }
-.bd-it.live .nm::after {
-  content: " ●";
-  color: var(--ok);
-}
-.bd-it.wait .nm::after {
-  content: " !";
-  color: var(--warn);
+.bd-it.wait .ic::after {
+  background: var(--warn);
 }
 .bd-it.reads::after {
   content: "";

@@ -126,9 +126,6 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
     <>
       {d.where?.(p)}
       <b>{who(p.author, d.chats)}</b>
-      {(s?.handle ?? (p.author.kind === 'chat' ? p.author.handle : undefined)) && (
-        <span className="hdl">@{s?.handle ?? (p.author.kind === 'chat' && p.author.handle)}</span>
-      )}
       {s?.muted && <span className="dim">{t('board.muted')}</span>}
       {to.length > 0 && <span className="dim">→</span>}
       {to}
