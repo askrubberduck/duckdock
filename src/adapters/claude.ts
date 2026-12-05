@@ -32,6 +32,7 @@ import { claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema
 import { which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,
+  MCP_CALL_SEC,
   type AdapterEvent,
   type AgentOption,
   type AdapterFactory,
@@ -900,7 +901,17 @@ export function claudeOptions(
         ...Object.fromEntries(
           Object.entries(opts.servers ?? {}).map(([n, x]) => [n, { type: 'stdio' as const, ...x }]),
         ),
-        duckdock: { type: 'stdio', command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
+        // claude's own default outlasts session_wait (AGENT_TRAITS longMcp): a timeout only over an MCP_TOOL_TIMEOUT
+        // in the chat's env that is shorter
+        duckdock: {
+          type: 'stdio',
+          command: opts.mcp.command,
+          args: opts.mcp.args,
+          env: opts.mcp.env,
+          ...(Number({ ...process.env, ...opts.env }.MCP_TOOL_TIMEOUT) < MCP_CALL_SEC * 1000 && {
+            timeout: MCP_CALL_SEC * 1000,
+          }),
+        },
       },
     }),
     extraArgs: { 'replay-user-messages': null }, // a send's replay: the agent read it (send's took)

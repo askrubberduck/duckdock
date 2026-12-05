@@ -40,7 +40,13 @@ import type { Broadcast, Settings } from './settings.ts'
 import type { createTrackers } from './trackers.ts'
 
 type Mcp = {
-  spec(session: SessionId, write: boolean, feed?: boolean, artifacts?: false | { copy?: string }): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder
+  spec(
+    session: SessionId,
+    write: boolean,
+    feed?: boolean,
+    artifacts?: false | { copy?: string },
+    subagents?: false | 'start' | 'wait',
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: the Labs' tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -110,6 +116,8 @@ export type Ctx = Deps & {
         parent?: SessionId
         readOnly?: boolean
         aside?: boolean
+        history?: boolean
+        as?: string
       },
     ): Promise<Session>
     send(p: Params<'session.send'>, via?: Via): Promise<{}>
@@ -184,6 +192,7 @@ export type Ctx = Deps & {
   notDelivering(s: Session): void
   replayRelay(id: SessionId, relay: string): Relay | undefined
   childNews(id: SessionId): void // a chat settled or asks: its news for the chat that started it, and what waits for it
+  waitedOn(id: SessionId): boolean // a subchat its parent waits for (session.wait): Child.wait
   bgEnded(id: SessionId): void // its background work ended, or went with its agent
   holdNews(id: SessionId, on: boolean): void // the human stopped it: no news wakes it till they write
   caller(token: unknown): SessionId // the board's: a line's chat posts too
@@ -265,7 +274,7 @@ export function createSessions({
   const { api: turns, sweep, sweepLimits, initQueues, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
-  const { api: peers, redrive, redriveNews, ...p } = createPeers(deps, mods)
+  const { api: peers, redrive, redriveNews, endWaits, ...p } = createPeers(deps, mods)
   const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
@@ -280,6 +289,7 @@ export function createSessions({
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     async stopAll() {
       cx.down = true
+      endWaits() // a turn that waits for a subchat gets its answer as a message after the restart
       life.stop()
       await stopTurns()
       await diffsDone() // one under way still reads the DB

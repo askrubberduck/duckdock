@@ -216,6 +216,10 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   // claude: an option that adds to the user's (and project's) MCP config, which still loads
   const c = claudeOptions(o, 'claude', new Map())
   expect(c.mcpServers).toEqual({ duckdock: { type: 'stdio', ...mcp } })
+  // a shorter MCP_TOOL_TIMEOUT in the chat's env would cut session_wait: duckdock's server gets its own
+  expect(
+    claudeOptions({ ...o, env: { MCP_TOOL_TIMEOUT: '60000' } }, 'claude', new Map()).mcpServers?.duckdock,
+  ).toMatchObject({ timeout: 660_000 })
   expect(c.allowedTools).toBeUndefined()
   expect(claudeOptions({ ...o, mcp: undefined }, 'claude', new Map()).mcpServers).toBeUndefined()
   // project MCP servers (hostd's relay) beside it, by name
@@ -237,7 +241,10 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     { type: 'approval_request', id: 'u2', tool: 'mcp__duckdock__ticket_comment', input: { text: 'x' } },
   ])
   // codex: one dotted config key, so the user's other mcp_servers stay; the effort beside it
-  expect(codexConfig({ effort: 'low', mcp })).toEqual({ model_reasoning_effort: 'low', 'mcp_servers.duckdock': mcp })
+  expect(codexConfig({ effort: 'low', mcp })).toEqual({
+    model_reasoning_effort: 'low',
+    'mcp_servers.duckdock': { ...mcp, tool_timeout_sec: 660 },
+  })
   expect(codexConfig({ effort: 'low' })).toEqual({ model_reasoning_effort: 'low' })
   expect(codexConfig({})).toBeNull()
   // the human's key: duckdock's provider reads it from env; auth.json's ChatGPT login stays
@@ -251,10 +258,13 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     },
   })
   expect(codexConfig({ mcp }, ['user_writer'])).toEqual({
-    'mcp_servers.duckdock': mcp,
+    'mcp_servers.duckdock': { ...mcp, tool_timeout_sec: 660 },
     'mcp_servers.user_writer.enabled': false,
   }) // a read-only chat: the user's servers off
-  expect(codexConfig({ mcp, servers: { far } })).toEqual({ 'mcp_servers.far': far, 'mcp_servers.duckdock': mcp })
+  expect(codexConfig({ mcp, servers: { far } })).toEqual({
+    'mcp_servers.far': far,
+    'mcp_servers.duckdock': { ...mcp, tool_timeout_sec: 660 },
+  })
   // codex asks about an MCP tool call as a form elicitation; answered accept (for the session) or decline
   const el = {
     threadId: 'th',

@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { join, sep } from 'node:path'
 
+import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import {
   AGENTS,
@@ -26,6 +29,7 @@ import {
   type GateConfig,
   type TaskRow,
   MAX_MESSAGE,
+  MAX_WAIT_SEC,
   type SessionId,
   type ProjectId,
   shelved,
@@ -33,7 +37,8 @@ import {
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
 import { titleOf } from './db.ts'
 import { ask, askerOf, gateEnv, UNCLEAR } from './decide.ts'
-import { unfence } from './handoff.ts'
+import { git } from './git.ts'
+import { handoffText, unfence } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 import { hostLayersFactory } from './settings.ts'
 
@@ -68,6 +73,9 @@ const framed = (fromTitle: string, workspace: string, text: string, why?: Why) =
 
 // session.read's result for a turn of a channel the reader is not in.
 const PRIVATE_TURN = "(a turn in a private channel of the feed: its text is its members' alone)"
+const LAB_OFF = 'history, as and session_wait work only with Labs subagents on: the human turns it on'
+const OWN_AGENT_MAX = 20_000 // characters of an own agent's instructions (session.start as)
+const OWN_AGENT_FILE = 256 << 10 // bytes of its file, read whole
 
 // Chats reading chats: session.peers, read and start, and the start task's deliver.
 export function createPeers(cx: Deps, mods: () => Ctx) {
@@ -92,7 +100,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   }
   type Msg = Extract<SessionEvent, { type: 'message' }>
   // Its resolution, in its chat and the sender's, in one transaction; its chat's Session.pending drops.
-  const resolve = (id: SessionId, m: Msg, delivered: boolean) => {
+  const resolve = (id: SessionId, m: Pick<Msg, 'id' | 'from'>, delivered: boolean) => {
     const r = { type: 'message_resolved', id: m.id, delivered } as const
     db.raw.transaction(() => {
       mods().append(id, r)
@@ -127,10 +135,23 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if (!s || shelved(s)) throw new Error(`no session ${id}`)
     return s
   }
+  // The one rule of a private turn: the last user event before its turn_start is a post of a private channel the
+  // reader is not in. A message sent mid-turn comes after the start, so the turn stays the channel's.
+  const privateBy = (by: SessionEvent | null | undefined, reader: SessionId) =>
+    by?.type === 'user' && by.origin?.kind === 'board' && mods().boardPrivate(by.origin.post, reader)
   const privateTurn = (id: SessionId, seq: number, reader: SessionId) => {
     const start = db.lastEvent(id, 'turn_start', seq)
-    const by = start && db.lastEvent(id, 'user', start.seq)
-    return by?.origin?.kind === 'board' && mods().boardPrivate(by.origin.post, reader)
+    return !!start && privateBy(db.lastEvent(id, 'user', start.seq), reader)
+  }
+  // A chat's events but its private turns (privateTurn's rule, in one pass), and each private post itself.
+  const openTo = (events: SessionEvent[], reader: SessionId) => {
+    let last: SessionEvent | undefined,
+      hid = false
+    return events.filter((e) => {
+      if (e.type === 'user') return ((last = e), !privateBy(e, reader))
+      if (e.type === 'turn_start') hid = privateBy(last, reader)
+      return !hid
+    })
   }
   const peerResult = (id: SessionId, reader: SessionId) => {
     const said = db.lastEvent(id, 'assistant_text')
@@ -146,6 +167,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       mods().append(to.id, { type: 'message', id, from: from.id, fromTitle: from.title, workspace, text: red, ...o })
       mods().append(from.id, { type: 'message_sent', id, to: to.id, toTitle: to.title, text: red })
     })()
+    return id
   }
 
   // The agent takes a message: its user event relays it, resolved once the agent took it.
@@ -241,30 +263,50 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     }
     if (went) void pump(id)
   }
-  function tell(c: Session, auto: ChildNews, text: string) {
+  // session.wait's: a parent's turn that waits for its subchat. end: the wait's outcome, once.
+  type Waited = Result<'session.wait'>['waited']
+  // done carries the news message the wait may take (absent: none left to take).
+  type Waiter = { parent: SessionId; child: SessionId; end: (why: Waited, news?: string) => void }
+  const waits = new Set<Waiter>()
+  const waitedOn = (id: SessionId) => [...waits].some((w) => w.child === id)
+  const endWaits = (which: (w: Waiter) => boolean, why: 'done' | 'stopped', news?: string) => {
+    for (const w of [...waits]) if (which(w)) w.end(why, news)
+  }
+  // A message of the parent's on its way to the subchat (session.tell): the turn that answers it is the one waited for.
+  const followUp = (c: Session) => db.waiting(c.id).some((m) => m.from === c.parent)
+  // A subchat's news: a message to its parent, which pump delivers. take (the wait's own call), or a wait for it with no
+  // follow-up on its way: the wait gets the message's id, not pump, and takes it once it has read the subchat.
+  function tell(c: Session, auto: ChildNews, text: string, take = false): string | undefined {
     const parent = c.parent && db.get(c.parent)
     if (!parent || shelved(parent)) return
-    queue(c, parent, text.slice(0, MAX_MESSAGE), { returned: true, auto })
-    void pump(parent.id)
+    const id = queue(c, parent, text.slice(0, MAX_MESSAGE), { returned: true, auto })
+    if (take) return id
+    if (waitedOn(c.id) && !followUp(c)) endWaits((w) => w.child === c.id, 'done', id)
+    else void pump(parent.id)
+    return id
+  }
+  // A news message the wait read the subchat for: delivered, unless pump got to it first.
+  const take = (parent: SessionId, child: SessionId, id: string) => {
+    if (!delivering.has(id) && db.waiting(parent).some((m) => m.id === id)) resolve(parent, { id, from: child }, true)
   }
   // Each turn's end of a subchat, and its first ask, once; a background task of it still running, its end is not yet.
-  function news(id: SessionId) {
+  // false: no news yet; else the id of its news message still waiting for the parent (null: none). wants: the wait's
+  // call, which delivers that message itself.
+  function news(id: SessionId, wants = false): string | null | false {
     const c = db.get(id)
-    if (!c?.child || c.child.own || !c.parent || shelved(c)) return
+    if (!c?.child || c.child.own || !c.parent || shelved(c)) return false
     const asks = c.status === 'needs-approval'
-    if (!asks && (!settled(c.status) || mods().bgOf(id))) return
+    if (!asks && (!settled(c.status) || mods().bgOf(id))) return false
     const start = db.lastEvent(id, 'turn_start')
-    if (!start) return
-    if (
-      db.messages(c.parent).some((m) => {
-        const a = m.from === id && typeof m.auto === 'object' ? m.auto : null
-        return a?.turn === start.seq && (a.what === 'asks') === asks
-      })
-    )
-      return
+    if (!start) return false
+    const told = db.messages(c.parent).find((m) => {
+      const a = m.from === id && typeof m.auto === 'object' ? m.auto : null
+      return a?.turn === start.seq && (a.what === 'asks') === asks
+    })
+    if (told) return db.waiting(c.parent).some((m) => m.id === told.id) ? told.id : null
     if (asks) {
       const on = c.approval?.tool ?? (c.question ? 'a question' : 'an approval')
-      return tell(c, { turn: start.seq, what: 'asks' }, `It waits for the human's answer: ${on}`)
+      return tell(c, { turn: start.seq, what: 'asks' }, `It waits for the human's answer: ${on}`, wants) ?? null
     }
     const evs = db.events(id, start.seq)
     const last = evs.findLast(
@@ -276,16 +318,24 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const limit = db.sessionOpts(id).limit
     const error =
       last?.type === 'error' ? last.message : limit ? 'its usage limit' : c.status === 'error' ? 'error' : ''
-    tell(c, { turn: start.seq, what: error ? 'failed' : 'done' }, error ? `Failed: ${error}\n\n${text}` : text)
+    return (
+      tell(c, { turn: start.seq, what: error ? 'failed' : 'done' }, error ? `Failed: ${error}\n\n${text}` : text, wants)
+      ?? null
+    )
   }
   // Its background work ended: the agent may start a turn on that by itself, whose end is the news.
   const bgEnded = (id: SessionId) =>
     void setTimeout(() => !cx.down && db.get(id)?.child && news(id), BG_GRACE_MS).unref()
+  // A chat left working: a turn of it that ended ends its waits; a subchat that went or the human took ends those on it.
   const childNews = (id: SessionId) => {
+    const s = db.get(id)
+    if (!s || shelved(s) || settled(s.status)) endWaits((w) => w.parent === id, 'stopped')
+    if (!s || shelved(s) || s.child?.own) endWaits((w) => w.child === id, 'stopped')
     news(id)
     void pump(id)
   }
   const holdNews = (id: SessionId, on: boolean) => {
+    if (on) endWaits((w) => w.parent === id, 'stopped') // the human stopped the turn that waits
     if (on) return void (db.get(id)?.child || held.add(id))
     held.delete(id)
     for (const m of db.waiting(id)) failed.delete(m.id)
@@ -488,7 +538,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (!canSubchat(from)) return checked(x) // it starts no subchat: the start as the agent chose
       log({ agent: p.agent })
       return {
-        deny: `duckdock: this is a ${r.task} task, and the human runs it in ${p.agent}. Start a subchat: session_start with task "${r.task}".`,
+        deny: `duckdock: this is a ${r.task} task, and the human runs it in ${p.agent}. Start a subchat: session_start with task "${r.task}" and history true. session_wait gets its answer in this turn.`,
       }
     }
     // as the start's input names them: the model itself or the alias that names it now, an effort it takes
@@ -539,6 +589,57 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     }
     throw why ?? new HostError('refused', 'no free branch name for a new worktree')
   }
+  // session.start as: an own agent of the chat's agent, its <name>.md in the workspace's kit dir, else in the host's
+  // (kits.ts root: CLAUDE_CONFIG_DIR and the like). Its instructions without frontmatter, its description kept; its model
+  // and tools are not carried. A file alone: no fifo, no dir.
+  // ponytail: a workspace's dir is the home one's name (.claude): opencode's own .opencode is not read.
+  function ownAgent(from: Session, name: string): string {
+    const k: AgentTraits['kit'] = AGENT_TRAITS[from.agent].kit,
+      root = k?.agents && settings.kits.root(from.agent)
+    if (!k?.agents) throw new HostError('refused', `${from.agent} has no agents of its own`)
+    // the workspace's agents dir must stay in the workspace (a repo's own links); the host's is the human's, its links
+    // (dotfiles) trusted
+    const ws = mods().dirOf(from.workspace)
+    const dirs: { dir: string; base?: string }[] = [
+      { dir: join(ws, k.dir, k.agents), base: ws },
+      ...(root ? [{ dir: join(root, k.agents) }] : []),
+    ]
+    const at = dirs.find((x) => existsSync(join(x.dir, `${name}.md`)))
+    if (!at) {
+      const names = dirs.flatMap((x) => {
+        try {
+          return readdirSync(x.dir).flatMap((n) => (n.endsWith('.md') ? [n.slice(0, -3)] : []))
+        } catch {
+          return []
+        }
+      })
+      throw new HostError(
+        'refused',
+        `no agent ${name} of ${from.agent}: ${[...new Set(names)].sort().join(', ') || 'none found'}`,
+      )
+    }
+    // in the workspace: no link out of its agents dir, nor of that dir out of the workspace. Anywhere: no fifo, no dir,
+    // no huge file. The checked path is the one read.
+    const inside = (x: string, of: string) => x.startsWith(realpathSync(of) + sep)
+    const real = realpathSync(join(at.dir, `${name}.md`)),
+      st = statSync(real)
+    if ((at.base && (!inside(real, at.dir) || !inside(realpathSync(at.dir), at.base))) || !st.isFile())
+      throw new HostError('refused', `agent ${name} is a link out of its agents dir, or no file`)
+    if (st.size > OWN_AGENT_FILE) throw new HostError('refused', `agent ${name} is over ${OWN_AGENT_FILE >> 10} KB`)
+    const text = readFileSync(real, 'utf8'),
+      front = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text)
+    const about =
+      front
+      && /^description:[ \t]*(.*)$/m
+        .exec(front[1]!)?.[1]
+        ?.trim()
+        .replace(/^(["'])(.*)\1$/, '$2')
+    const body = (front ? text.slice(front[0].length) : text).trim()
+    return [
+      `Act as the agent ${name}.${about ? ` Its description: ${about}` : ''} Its instructions:`,
+      body.length > OWN_AGENT_MAX ? `${body.slice(0, OWN_AGENT_MAX)}…` : body,
+    ].join('\n\n')
+  }
   let trees: Promise<Workspace | void> = Promise.resolve()
   // session.start past its bounds and its cap (api.start): the ticket, the workspace, the subchat and its task.
   async function startNow(
@@ -548,6 +649,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     pick: AgentConfig,
     view: (key: string) => Promise<TicketView | null>,
     check?: Check,
+    own?: string,
   ): Promise<Result<'session.start'>> {
     const project = from.workspace.projectId
     const x = p.ticket === undefined ? undefined : (await view(p.ticket.trim()))?.ticket
@@ -579,10 +681,25 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           startedBy: from.id,
           readOnly: !p.write,
           title: titleOf(redact(p.prompt, mods().liveSecrets(from.id))),
+          ...(p.history && { history: true }),
+          ...(p.as !== undefined && { as: p.as }),
         },
       )
       if (!db.has(from.id) || shelved(must(from.id))) throw new Error('the chat that started it is gone')
-      const text = `${p.prompt.trim()}${x ? `\n\n(Your ticket is ${x.key}: ticket_get reads it.)` : ''}`
+      // the parent's own events (its subchats are chats of their own) but its private channels', with today's secrets;
+      // its git status in a shared tree
+      const history =
+        p.history
+        && handoffText({
+          agent: from.agent,
+          model: db.lastEvent(from.id, 'turn_end')?.model ?? from.model,
+          events: settings.redactStored(openTo(db.events(from.id, 0), s.id), mods().liveSecrets(from.id)),
+          ...(!fresh && { status: await git(mods().dirOf(w), ['status', '--short']).catch(() => null) }),
+          follows: 'task',
+        })
+      const text = [own, history, `${p.prompt.trim()}${x ? `\n\n(Your ticket is ${x.key}: ticket_get reads it.)` : ''}`]
+        .filter(Boolean)
+        .join('\n\n')
       queue(from, must(s.id), text, b.mode === 'on' ? { auto: 'task' } : {})
     } catch (e) {
       if (s) await mods().api.remove({ session: s.id })
@@ -626,6 +743,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         throw new Error(`prompt too long (${p.prompt.length} characters, at most ${MAX_MESSAGE})`)
       const b = boundsOf(from),
         on = agentsOn()
+      if ((p.history || p.as !== undefined) && !settings.subagentsOn()) throw new HostError('refused', LAB_OFF)
+      const own = p.as === undefined ? undefined : ownAgent(from, p.as)
       const rows = settings.tasksOf(from.workspace.projectId)
       const row = p.task !== undefined && rows && Object.hasOwn(rows, p.task) ? rows[p.task] : undefined
       if (p.task !== undefined && !row)
@@ -666,7 +785,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         )
       starting.set(from.id, n + 1)
       try {
-        return await startNow({ ...p, write }, from, b, pick, view, check)
+        return await startNow({ ...p, write }, from, b, pick, view, check, own)
       } finally {
         const left = starting.get(from.id)! - 1
         if (left) starting.set(from.id, left)
@@ -763,6 +882,54 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         costUsd: db.cost(s.id),
       }
     },
+    // session.wait, see protocol.ts: at once when its news is out and no follow-up of the caller's is on its way. Only
+    // for an agent whose MCP client outlasts the wait (longMcp): another one's would give up, and the news it took
+    // would reach no one. The news is taken once the subchat is read; a read that fails leaves it a message.
+    async wait(p: Params<'session.wait'>): Promise<Result<'session.wait'>> {
+      const { from, c } = childFor(p)
+      if (!settings.subagentsOn()) throw new HostError('refused', LAB_OFF)
+      if (!AGENT_TRAITS[from.agent].longMcp)
+        throw new HostError('refused', `${from.agent} stops a tool call before a wait ends: end your turn instead`)
+      if (c.child?.own)
+        throw new HostError('refused', 'the human writes to this subchat now: session_read shows what it did')
+      if (db.waiting(c.id).some((m) => m.from === from.id && !m.auto))
+        throw new HostError('refused', 'your message waits there for the human to deliver: end your turn instead')
+      const now = followUp(c) ? false : news(c.id, true)
+      const [waited, msg] =
+        now !== false
+          ? (['done', now ?? undefined] as const)
+          : await new Promise<readonly [Waited, string?]>((res) => {
+              const w: Waiter = {
+                parent: from.id,
+                child: c.id,
+                end: (why, id) => {
+                  clearTimeout(timer)
+                  waits.delete(w)
+                  if (db.has(c.id)) broadcast('session', must(c.id))
+                  res([why, id])
+                },
+              }
+              const timer = setTimeout(() => w.end('timeout'), (p.timeoutSec ?? MAX_WAIT_SEC) * 1000)
+              waits.add(w)
+              broadcast('session', must(c.id))
+            })
+      const r = await api.read({ token: p.token, session: c.id }).catch(() => null)
+      if (msg && r) take(from.id, c.id, msg)
+      else if (msg) void pump(from.id) // not taken: it comes as a message
+      if (r) return { ...r, waited }
+      // a subchat gone meanwhile (archived, removed): what is known of it
+      const left = db.get(c.id)
+      return {
+        id: c.id,
+        title: left?.title ?? c.title,
+        status: left?.status ?? c.status,
+        result: null,
+        stat: null,
+        turns: left ? db.turns(c.id) : 0,
+        costUsd: left ? (db.cost(c.id) ?? 0) : 0,
+        waited: waited === 'done' && msg ? 'stopped' : waited, // its news left a message: not done here
+      }
+    },
     // session.return, see protocol.ts.
     return(p: Params<'session.return'>): {} {
       const s = must(p.session)
@@ -811,6 +978,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     redrive,
     redriveNews,
     childNews,
+    waitedOn,
+    endWaits: () => endWaits(() => true, 'stopped'), // hostd stops
     bgEnded,
     holdNews,
     replayRelay,

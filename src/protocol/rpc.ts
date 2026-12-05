@@ -566,6 +566,10 @@ interface Methods {
     open: number // its subchats not archived
     spentUsd: number
   }
+  // wait: the caller's turn waits for a subchat it started (Labs subagents): till its turn ends or it asks the human
+  // (done), timeoutSec passes (timeout), or the caller's turn ends or hostd stops (stopped). read's result then. done
+  // takes that turn's news: it comes no more as a message.
+  'session.wait': Methods['session.read'] & { waited: 'done' | 'timeout' | 'stopped' }
   'session.read': {
     id: SessionId
     title: string
@@ -937,6 +941,7 @@ export const AGENT_METHODS: readonly Method[] = [
   'session.close',
   'session.options',
   'session.read',
+  'session.wait',
   'session.subagent',
   'session.review',
   'session.review_read',

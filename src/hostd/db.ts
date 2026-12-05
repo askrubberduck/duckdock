@@ -347,7 +347,7 @@ export function openDb(home: string) {
       ...(o.parent && { parent: o.parent }),
       ...(o.readOnly && { readOnly: true }),
       ...(o.aside && { aside: true }),
-      ...(o.parent && o.startedBy === o.parent && !r.chat_archived_at && { child: childOf(r.id, o.model) }),
+      ...(o.parent && o.startedBy === o.parent && !r.chat_archived_at && { child: childOf(r.id, o) }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
@@ -390,11 +390,13 @@ export function openDb(home: string) {
       .get(id) !== null
   const costOf = (id: SessionId) =>
     db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(id)?.c ?? 0
-  const childOf = (id: SessionId, asked?: string): Child => {
+  const childOf = (id: SessionId, o: SessionOpts): Child => {
     const start = ownLast(id, 'turn_start'),
       end = ownLast(id, 'turn_end'),
-      model = (end?.type === 'turn_end' && end.model) || asked
+      model = (end?.type === 'turn_end' && end.model) || o.model
     return {
+      ...(o.history && { history: true as const }),
+      ...(o.as && { as: o.as }),
       costUsd: costOf(id),
       ...(model && { model }),
       ...(start && { from: start.ts }),
@@ -899,6 +901,8 @@ type SessionOpts = {
   parent?: SessionId // session.fork sub
   readOnly?: boolean
   aside?: boolean // session.fork ask
+  history?: boolean // session.start's (Child)
+  as?: string
 }
 // The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).

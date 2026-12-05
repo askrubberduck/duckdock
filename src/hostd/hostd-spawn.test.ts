@@ -1,7 +1,7 @@
 // A chat's subchats (protocol.ts session.start, tell, close): what the human's bounds let it start, and that each news of
 // a subchat reaches it once, by itself, when it is free. Scripted agents.
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { spawnBounds, TYPESAFE_CREDIT_USD } from '../protocol.ts'
@@ -131,6 +131,148 @@ test('in the bounds a chat starts a read-only subchat of another agent, which ge
   await until(() => (kid.sends.length > 1 ? true : null), 10_000, 'the message')
   r.end(kid, 'that too')
   await until(() => (me.ag.sends.length > 2 ? true : null), 10_000, 'the second answer')
+}, 30_000)
+
+const LABS = { board: false, artifacts: false, tasks: false }
+test("Labs subagents: a subchat's first message holds an own agent's instructions and the chat's redacted history", async () => {
+  const r = await rig({
+    '.claude/agents/critic.md': '---\nname: critic\ndescription: "Finds faults"\nmodel: opus\n---\nFind every fault.\n',
+  })
+  const host = await temp()
+  mkdirSync(join(host, 'agents'))
+  writeFileSync(join(host, 'agents', 'helper.md'), 'Help.\n')
+  await r.c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: host } } })
+  await r.bounds({ max: 10 })
+  // the lab off: refused, and no session_wait listed
+  const off = await r.chat()
+  expect(off.ag.o.mcp!.env.DUCKDOCK_MCP_SUBAGENTS).toBeUndefined()
+  await expect(r.go(off.token, { history: true })).rejects.toThrow('Labs subagents')
+  await expect(r.go(off.token, { as: 'critic' })).rejects.toThrow('Labs subagents')
+  const plain = await r.go(off.token)
+  await expect(r.c.call('session.wait', { token: off.token, session: plain.id })).rejects.toThrow('Labs subagents')
+  await r.c.call('settings.labs', { ...LABS, subagents: true })
+  const me = await r.chat()
+  expect(me.ag.o.mcp!.env.DUCKDOCK_MCP_SUBAGENTS).toBe('wait')
+  // another chat's subchat is no one's to wait for
+  await expect(r.c.call('session.wait', { token: me.token, session: plain.id })).rejects.toThrow('no open subchat')
+  me.ag.o.emit({ type: 'assistant_text', text: 'the key is tok-value-123' })
+  await r.c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
+  const s = await r.go(me.token, { history: true, as: 'critic', prompt: 'look at the parser' })
+  expect((await r.row(s.id)).child).toMatchObject({ history: true, as: 'critic' })
+  const first = (await until(
+    () => r.agents.find((a) => a.sends[0]?.includes('look at the parser'))?.sends[0] ?? null,
+    10_000,
+    'its first message',
+  ))!
+  const at = (x: string) => first.indexOf(x)
+  expect(at('Act as the agent critic. Its description: Finds faults Its instructions:')).toBeGreaterThan(-1)
+  expect(first).toContain('Find every fault.')
+  expect(first).not.toContain('model: opus')
+  expect(at('This is the history of the chat that started you')).toBeGreaterThan(at('Find every fault.'))
+  expect(first).toContain('HUMAN: hi')
+  expect(first).toContain('not yours to carry out')
+  expect(first).not.toContain('Last request of the human')
+  expect(first).toContain('git status --short') // its own workspace's
+  expect(first).not.toContain('tok-value-123')
+  expect(at('look at the parser')).toBeGreaterThan(at('Your own task follows the history.'))
+  // the host's own agents too; a name not found lists those there are; no path
+  await r.go(me.token, { as: 'helper' })
+  await expect(r.go(me.token, { as: 'nope' })).rejects.toThrow('no agent nope of claude: critic, helper')
+  await expect(r.go(me.token, { as: '../critic' })).rejects.toThrow('as must be a name')
+  // a link out of the agents dir, a huge file: refused
+  const agents = join(r.ws.dir, '.claude', 'agents')
+  writeFileSync(join(host, 'secret.txt'), 'not an agent\n')
+  symlinkSync(join(host, 'secret.txt'), join(agents, 'leak.md'))
+  await expect(r.go(me.token, { as: 'leak' })).rejects.toThrow('a link out of its agents dir')
+  writeFileSync(join(agents, 'big.md'), 'x'.repeat(300 << 10))
+  await expect(r.go(me.token, { as: 'big' })).rejects.toThrow('over 256 KB')
+}, 30_000)
+
+test('Labs subagents: session.wait gets a subchat answer in the turn, once; a timeout or a stop leaves it a message', async () => {
+  const r = await rig()
+  await r.c.call('settings.labs', { ...LABS, subagents: true })
+  const me = await r.chat()
+  const wait = (o: object = {}) =>
+    r.c.call<Result<'session.wait'>>('session.wait', { token: me.token, session: s.id, ...o })
+  const s = await r.go(me.token)
+  const kid = await r.taken(1)
+  const w = wait()
+  await until(async () => ((await r.row(s.id)).child?.wait ? true : null), 10_000, 'the wait')
+  r.end(kid, 'found it')
+  expect(await w).toMatchObject({ waited: 'done', result: 'found it', status: 'idle' })
+  expect((await r.row(s.id)).child?.wait).toBeUndefined()
+  r.end(me.ag)
+  await waitStatus(r.c, me.id, 'idle')
+  await Bun.sleep(200)
+  expect(me.ag.sends).toHaveLength(1) // not again as a message
+  // a timeout: the answer comes as a message after all
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'and?' })
+  await until(() => (kid.sends.length > 1 ? true : null), 10_000, 'the message')
+  expect((await wait({ timeoutSec: 1 })).waited).toBe('timeout')
+  r.end(kid, 'that too')
+  await until(() => (me.ag.sends.length > 1 ? true : null), 10_000, 'the answer')
+  expect(me.ag.sends[1]).toContain('that too')
+  // settled with its news still waiting for the busy chat: at once, and the news is taken
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'more' })
+  await until(() => (kid.sends.length > 2 ? true : null), 10_000, 'the message')
+  r.end(kid, 'third')
+  await until(
+    async () => ((await r.evs(me.id)).some((e) => e.type === 'message' && e.text === 'third') ? true : null),
+    10_000,
+    'the news',
+  )
+  const t0 = Date.now()
+  expect(await wait()).toMatchObject({ waited: 'done', result: 'third' })
+  expect(Date.now() - t0).toBeLessThan(2000)
+  r.end(me.ag)
+  await waitStatus(r.c, me.id, 'idle')
+  await Bun.sleep(200)
+  expect(me.ag.sends).toHaveLength(2)
+  // the human stops the waiting turn: the wait ends, the news comes as a message
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'four' })
+  await until(() => (kid.sends.length > 3 ? true : null), 10_000, 'the message')
+  const stopped = wait()
+  await until(async () => ((await r.row(s.id)).child?.wait ? true : null), 10_000, 'the wait')
+  await r.c.call('session.interrupt', { session: me.id })
+  expect((await stopped).waited).toBe('stopped')
+  r.end(kid, 'four done')
+  await until(
+    async () => ((await r.evs(me.id)).some((e) => e.type === 'message' && e.text === 'four done') ? true : null),
+    10_000,
+    'the news',
+  )
+  // a follow-up on its way: the turn before it does not end the wait, the turn that answers it does
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'five' })
+  await until(() => (kid.sends.length > 4 ? true : null), 10_000, 'the message')
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'six' })
+  let over = false
+  const six = wait().then((x) => ((over = true), x))
+  await until(async () => ((await r.row(s.id)).child?.wait ? true : null), 10_000, 'the wait')
+  r.end(kid, 'five done')
+  await until(() => (kid.sends.length > 5 ? true : null), 10_000, 'the follow-up')
+  expect(over).toBe(false)
+  r.end(kid, 'six done')
+  expect(await six).toMatchObject({ waited: 'done', result: 'six done' })
+  // the subchat archived: the wait ends, with what is known of it
+  await r.c.call('session.tell', { token: me.token, session: s.id, prompt: 'seven' })
+  await until(() => (kid.sends.length > 6 ? true : null), 10_000, 'the message')
+  const gone = wait()
+  await until(async () => ((await r.row(s.id)).child?.wait ? true : null), 10_000, 'the wait')
+  await r.c.call('session.archive', { session: s.id })
+  expect(await gone).toMatchObject({ waited: 'stopped', id: s.id })
+  // a task that waits for the human's Deliver: refused at once
+  await r.bounds({ mode: 'ask' })
+  const held = await r.go(me.token)
+  await expect(r.c.call('session.wait', { token: me.token, session: held.id })).rejects.toThrow(
+    'waits there for the human to deliver',
+  )
+  // an agent whose MCP client gives up sooner: no session_wait
+  const oc = await r.chat('ask', false, 'opencode')
+  expect(oc.ag.o.mcp!.env.DUCKDOCK_MCP_SUBAGENTS).toBe('start')
+  const ocKid = await r.go(oc.token)
+  await expect(r.c.call('session.wait', { token: oc.token, session: ocKid.id })).rejects.toThrow(
+    'stops a tool call before a wait ends',
+  )
 }, 30_000)
 
 test('outside the bounds a start is refused with what they allow; a repo narrows them, never widens', async () => {
@@ -335,7 +477,7 @@ test("Labs subagents, duckdock picks: an open start runs its task's model, by it
   // the classifier: a review runs in codex here, so the native start is denied with a subchat offered; a retry of the
   // same start pays no second call
   const review = {
-    deny: 'duckdock: this is a review task, and the human runs it in codex. Start a subchat: session_start with task "review".',
+    deny: 'duckdock: this is a review task, and the human runs it in codex. Start a subchat: session_start with task "review" and history true. session_wait gets its answer in this turn.',
   }
   expect(await ask({ call: 'a3', check: 'model', model: 'sonnet', open: true, about: 'review the diff' })).toEqual(
     review,

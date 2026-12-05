@@ -382,6 +382,7 @@ export async function startServer(
   })
   settings.kits.instructions = kits.instructions
   settings.kits.mcp = kits.mcp
+  settings.kits.root = kits.root
   const vault = createVault({
     home,
     raw: db.raw,
@@ -1083,6 +1084,7 @@ export async function startServer(
         signedOut,
       ),
     'session.read': sessions.read,
+    'session.wait': sessions.wait,
     'session.subagent': sessions.subagent,
     'session.review': async (p) => {
       const id = sessions.chatCaller(p.token),

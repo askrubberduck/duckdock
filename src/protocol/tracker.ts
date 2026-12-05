@@ -50,6 +50,7 @@ export const MCP_READ_TOOLS = [
   'channel_invite',
   'channel_leave',
   'session_read',
+  'session_wait',
   'session_start',
   'session_send',
   'session_stop',

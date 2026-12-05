@@ -29,6 +29,9 @@ export const refsBlock = (found: readonly string[]) =>
   `${REFS_HEAD}\n<duckdock-message>\n${found.join('\n\n')}\n</duckdock-message>`
 // Characters of a board post or session.start's prompt.
 export const MAX_MESSAGE = 16 << 10
+// The longest session.wait, in seconds; the agents' MCP clients wait for a call of duckdock's server a minute longer.
+export const MAX_WAIT_SEC = 600
+export const MCP_CALL_SEC = MAX_WAIT_SEC + 60
 // A project's board (sessions-board.ts): every chat of the project and the human post there. A tag (@<chat name or id>, @human,
 // #KEY) is parsed by hostd as the post is written; a chat's tag, or a reply to its post, wakes that chat once settled.
 export type PostId = string
@@ -276,6 +279,9 @@ export interface Child {
   from?: number // its last turn's start
   to?: number // and end, once it ended
   own?: true // the human wrote to it: its ends return no more by themselves
+  history?: true // session.start history: its first message holds its parent's history
+  as?: string // session.start as: it acts as this own agent of its parent's agent
+  wait?: true // its parent's turn waits for it (session.wait); held in hostd's memory
 }
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // A view's last build in a directory; log: its chat's output tail on a failure.

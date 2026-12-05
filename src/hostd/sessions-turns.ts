@@ -118,6 +118,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
       ...(planSeq !== undefined && { planSeq }),
       ...(reply && { reply }),
+      ...(s.child && mods().waitedOn(s.id) && { child: { ...s.child, wait: true as const } }),
     }
   }
 
@@ -1243,6 +1244,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
         db.remove(s.id)
+        mods().childNews(s.id) // a wait for it ends
         if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
         lives.delete(s.id)
         images.drop(s.id)
@@ -1262,6 +1264,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       msgQueue.clear(s.id, false)
       cancelTitle(s.id)
       db.setChatArchived(s.id, Date.now())
+      mods().childNews(s.id) // a wait for it ends
       if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')

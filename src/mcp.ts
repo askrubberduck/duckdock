@@ -24,6 +24,7 @@ import {
   DECIDE_VERDICTS,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
+  MAX_WAIT_SEC,
   MCP_READ_TOOLS,
   type Method,
   type Params,
@@ -79,11 +80,25 @@ const threadText = (t: ArtifactThread) =>
 const channelText = (verb: string) => (c: Channel) =>
   `${verb} channel ${c.name}${c.closed ? ' (archived: no live chat in it)' : ''}.`
 const withToken = <A extends object>(a: A, token: string) => ({ token, ...a })
+// session_read's answer, and session_wait's after its outcome.
+const peerText = (r: Result<'session.read'>) => {
+  const stat = !r.stat
+    ? '  diff unavailable'
+    : r.stat.length
+      ? r.stat.map((x) => `  ${x.path} +${x.added} -${x.removed}`).join('\n')
+      : '  no changes'
+  return `${PEER_DATA}\n${r.id} [${r.status}] ${r.title}\nTurns: ${r.turns}, $${r.costUsd.toFixed(2)}\nDiffstat:\n${stat}\nLast result:\n${r.result ?? '(none yet)'}`
+}
+const WAITED = {
+  done: 'The subchat ended its turn, or it waits for the human. This answer does not come again as a message.',
+  timeout: 'The wait timed out. The answer comes to you as a message once your turn has ended.',
+  stopped: 'The wait stopped. The answer comes to you as a message once your turn has ended.',
+}
 
 type Rpc = ReturnType<typeof hostd>
 // One tool of the server: all of it in one place. `for`: whose chat is offered it (a line's chat gets no chat tools but
-// the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact: only while that Labs
-// feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
+// the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
+// that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
 type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'product'
 function tool<M extends Method, A extends z.ZodType>(t: {
@@ -96,6 +111,7 @@ function tool<M extends Method, A extends z.ZodType>(t: {
   text: (r: Result<M>, a: z.output<A>) => string
   board?: true
   artifact?: true
+  wait?: true
   line?: true
   isError?: (r: Result<M>) => boolean
 }) {
@@ -264,14 +280,17 @@ const TOOLS = [
       "Read what another chat on this host did (session: its id from session_list or session_start): status, its last turn's result text, the workspace's diffstat, turns and $. No transcript.",
     args: PARAMS['session.read'].omit(noToken),
     send: (a, token) => ({ token, session: a.session }),
-    text: (r) => {
-      const stat = !r.stat
-        ? '  diff unavailable'
-        : r.stat.length
-          ? r.stat.map((x) => `  ${x.path} +${x.added} -${x.removed}`).join('\n')
-          : '  no changes'
-      return `${PEER_DATA}\n${r.id} [${r.status}] ${r.title}\nTurns: ${r.turns}, $${r.costUsd.toFixed(2)}\nDiffstat:\n${stat}\nLast result:\n${r.result ?? '(none yet)'}`
-    },
+    text: peerText,
+  }),
+  tool({
+    name: 'session_wait',
+    for: 'chat',
+    wait: true,
+    method: 'session.wait',
+    description: `Wait in this turn for a subchat you started (session: its id), at most timeoutSec (${MAX_WAIT_SEC} s). It returns when the subchat ends its turn, fails or waits for the human, with what session_read gives. Then its answer does not come as a message. A timeout, or your turn stopped: the answer comes as a message after your turn.`,
+    args: PARAMS['session.wait'].omit(noToken),
+    send: withToken,
+    text: (r) => `${WAITED[r.waited]}\n${peerText(r)}`,
   }),
   tool({
     name: 'session_start',
@@ -565,6 +584,9 @@ const TOOLS = [
   }),
 ]
 const isRead = (name: string) => MCP_READ_TOOLS.some((x) => x === name)
+// session_start's description with the Labs' subagents on: history and as; wait: session_wait too.
+const spawnLabs = (wait: boolean) =>
+  `Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat, unless you set history true: then its first message holds this chat's history before your prompt. as: the name of one of your own agents; the subchat acts by its instructions, but not with its model or tools. It only reads unless you set write or its task writes. ${wait ? 'To get its answer in this turn, call session_wait. Else its' : 'Its'} final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.`
 export const listed = (
   write: boolean,
   tickets: boolean,
@@ -575,6 +597,9 @@ export const listed = (
   product = false,
   board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
   artifacts: false | { copy?: string } = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
+  // the Labs' subagents (DUCKDOCK_MCP_SUBAGENTS): off, none of session_start's history and as; wait: session_wait too,
+  // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
+  subagents: false | 'start' | 'wait' = false,
 ) => {
   const line = reviewer || builder || role || product // a line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls)
   const on: Record<For, boolean> = {
@@ -591,7 +616,11 @@ export const listed = (
     (t) =>
       on[t.for]
       && (t.for !== 'ticket' || write || isRead(t.name))
-      && (t.for !== 'chat' || ((!line || t.line) && (board || !t.board) && (artifacts || !t.artifact))),
+      && (t.for !== 'chat'
+        || ((!line || t.line)
+          && (board || !t.board)
+          && (artifacts || !t.artifact)
+          && (subagents === 'wait' || !t.wait))),
   ).map((t) => ({
     name: t.name,
     description:
@@ -600,7 +629,9 @@ export const listed = (
         : // artifactCopy on: the agent's Claude Doc goes into the workspace as md, published with its link
           t.name === 'artifact_publish' && artifacts && artifacts.copy
           ? `${t.description} A Claude Doc you made: export it as markdown into ${artifacts.copy}/ in the workspace, publish that file with url set to the doc's link, and again after you change the doc.`
-          : t.description,
+          : t.name === 'session_start' && subagents
+            ? spawnLabs(subagents === 'wait')
+            : t.description,
     args: t.args,
     annotations: { readOnlyHint: isRead(t.name), openWorldHint: t.for === 'ticket' },
     run: t.run,
@@ -792,6 +823,8 @@ export async function main() {
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
     product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
+    labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
+    subagents = labs === 'wait' || labs === 'start' ? labs : false,
     copy = process.env.DUCKDOCK_MCP_ARTIFACT_COPY,
     artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1' && { ...(copy && { copy }) }
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
@@ -833,7 +866,7 @@ export async function main() {
         return ok({})
       case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
         return ok({
-          tools: listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts).map(
+          tools: listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts, subagents).map(
             ({ args, run: _, ...t }) => ({
               ...t,
               inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
@@ -841,7 +874,7 @@ export async function main() {
           ),
         })
       case 'tools/call': {
-        const t = listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts).find(
+        const t = listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts, subagents).find(
           (x) => x.name === m.params?.name,
         )
         if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })

@@ -21,6 +21,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'session.tell': [{ token, session: 's', prompt: ' ' }, 'prompt must be'],
   'session.close': [{ token, session: 1 }, 'session must be a string'],
   'session.read': [{ token, session: 1 }, 'session must be a string'],
+  'session.wait': [{ token, session: 's', timeoutSec: 601 }, 'timeoutSec must be an integer of 1 to 600'],
   'session.subagent': [{ token, tool: 'Agent', check: 'model', model: 1 }, 'model must be a string'],
   'session.review': [{ token, rid: '' }, 'rid must be 1 to 100 characters'],
   'artifact.publish': [{ token, path: 'a.md', url: 'https://' }, 'url must be an https URL of up to 2000 characters'],

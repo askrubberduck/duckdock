@@ -22,6 +22,7 @@ import {
   type AdapterFactory,
   type AdapterImage,
   type AdapterStart,
+  MCP_CALL_SEC,
   type AgentUsage,
   type ApprovalDecision,
   type BgTask,
@@ -314,7 +315,12 @@ export const codexConfig = (
         ...(opts.env?.CODEX_API_KEY && KEY_PROVIDER),
         ...(opts.mcp && {
           ...Object.fromEntries(Object.entries(opts.servers ?? {}).map(([n, x]) => [`mcp_servers.${n}`, x])),
-          'mcp_servers.duckdock': { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
+          'mcp_servers.duckdock': {
+            command: opts.mcp.command,
+            args: opts.mcp.args,
+            env: opts.mcp.env,
+            tool_timeout_sec: MCP_CALL_SEC, // session_wait waits up to MAX_WAIT_SEC; codex's default is 60
+          },
         }),
         ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),
       }
