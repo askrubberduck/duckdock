@@ -37,6 +37,7 @@ test("the shared list: the vault's secrets and the groups' variables; «Into all
     envList({
       entries: (await c.call('local', 'vault.list', { groups: true })).entries,
       groups: await c.call('local', 'group.list', {}),
+      group: {},
       hosts: [],
       st: {},
       views: {},
@@ -80,6 +81,7 @@ test("each name's state on each host: the host's own over the shared one, a secr
   const rows = envList({
     entries: [{ id: 's1', kind: 'secret', name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }],
     groups: main({ NODE_ENV: 'development', DB_URL: 'postgres://app:${secret:DB_PASS}@db/app' }),
+    group: { local: G, gpu: G },
     hosts: [host('local'), host('gpu'), host('pi', { connected: false })],
     st: { local: st({ GH_TOKEN: { sha256: sha } }), gpu: st({ GH_TOKEN: { sha256: '', own: true } }) },
     views: {
@@ -91,10 +93,10 @@ test("each name's state on each host: the host's own over the shared one, a secr
       },
     },
   })
-  expect(rows.map((r) => [r.name, r.looks.map((x) => x.l.k).join(' '), r.word])).toEqual([
-    ['GH_TOKEN', 'ok own off', t('kits.onOf', { n: 2, of: 3 })],
-    ['NODE_ENV', 'ok own off', t('kits.onOf', { n: 2, of: 3 })],
-    ['DB_URL', 'ok missing off', `${t('vault.state.missing')} · gpu`],
+  expect(rows.map((r) => [r.name, r.looks.map((x) => x.l.k).join(' ')])).toEqual([
+    ['GH_TOKEN', 'ok own off'],
+    ['NODE_ENV', 'ok own off'],
+    ['DB_URL', 'ok missing off'],
   ])
   expect(rows[2]!.looks[1]!.lacks).toEqual(['DB_PASS'])
   expect([hostSum(rows, 'local'), hostSum(rows, 'gpu')]).toEqual([
@@ -111,16 +113,15 @@ test('an older secret on no group is held, not sent; a secret whose name its gro
       { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 },
     ],
     groups: main({ NPM: 'literal' }),
+    group: {},
     hosts: [host('local')],
     st: {},
     views: {},
   })
-  expect(
-    rows.map((r) => [r.kind, r.name, r.kind === 'secret' && !!r.held, r.kind === 'secret' && !!r.taken, r.word]),
-  ).toEqual([
-    ['secret', 'OLD', true, false, t('vault.held')],
-    ['secret', 'NPM', false, true, t('kits.onOf', { n: 0, of: 1 })],
-    ['var', 'NPM', false, false, t('kits.onOf', { n: 0, of: 1 })], // its host not read yet
+  expect(rows.map((r) => [r.kind, r.name, r.kind === 'secret' && !!r.held, r.kind === 'secret' && !!r.taken])).toEqual([
+    ['secret', 'OLD', true, false],
+    ['secret', 'NPM', false, true],
+    ['var', 'NPM', false, false],
   ])
 })
 

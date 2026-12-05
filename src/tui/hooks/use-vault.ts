@@ -5,10 +5,10 @@ import { useEffect, useState } from 'react'
 
 import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
 import { kitSource } from '../../client/kit-look.ts'
-import { useGroups } from '../../client/kit-reads.ts'
+import { useGroups, useHostGroups } from '../../client/kit-reads.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
-import { readGroups } from '../../client/scope.ts'
+import { readGroups, readKits } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { vaultLoad } from '../../client/vault.ts'
@@ -42,6 +42,7 @@ export function useVault({
       (r) => setViews((m) => ({ ...m, [h]: r })),
       () => {},
     )
+    void readKits(call, h).catch(() => {}) // its group (useHostGroups)
     void call(h, 'secret.list', {}).then(
       (r) => setSecrets((m) => ({ ...m, [h]: r })),
       () => {},
@@ -68,13 +69,15 @@ export function useVault({
   }, [open, src(), hosts.join()])
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
   const w = envWrite(call)
-  const groups = useGroups(src())
+  const groups = useGroups(src()),
+    group = useHostGroups(src())
   const then =
     <A extends unknown[]>(f: (...a: A) => Promise<unknown>) =>
     (...a: A) =>
       f(...a).then(load)
   return {
     groups,
+    group,
     copy: 'error' in file || !!file.copy,
     views,
     secrets,

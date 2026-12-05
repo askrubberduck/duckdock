@@ -121,9 +121,12 @@ export const useGroups = (src: string) =>
   })
 
 // A host into a group (HostSettings.group): its kits notification runs its kit-sync, which places the group's kits,
-// vault entries, env and MCP servers there and takes the old group's off. Its settings read again.
+// vault entries, env and MCP servers there and takes the old group's off. Its settings and kit.status (its group,
+// useHostGroups) read again.
 export const setHostGroup = (call: Client['call'], host: string, group: GroupId) =>
-  call(host, 'settings.setHost', { patch: { group } }).then(() => readSettings(call, host))
+  call(host, 'settings.setHost', { patch: { group } }).then(() =>
+    Promise.all([readSettings(call, host), readKits(call, host)]),
+  )
 
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({

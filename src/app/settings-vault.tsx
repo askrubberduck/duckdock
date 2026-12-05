@@ -13,7 +13,6 @@ import {
   type EnvRow,
   type HostEnv,
   hostEnv,
-  hostGroup,
   hostSum,
   rowCan,
   sourceDown,
@@ -29,9 +28,9 @@ import {
   vaultRow,
   vaultWord,
 } from '../client/kit-look.ts'
-import { useGroups } from '../client/kit-reads.ts'
+import { useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
-import { readGroups } from '../client/scope.ts'
+import { readGroups, readKits } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultLoad } from '../client/vault.ts'
@@ -101,18 +100,21 @@ export function EnvAll({
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  // each host's view, and its kit.status for its group (useHostGroups)
   const loadViews = () =>
-    live.forEach(
-      (host) =>
-        void hostEnv(client.call, host).then(
-          (x) => setViews((m) => ({ ...m, [host]: x })),
-          () => {},
-        ),
-    )
+    live.forEach((host) => {
+      void hostEnv(client.call, host).then(
+        (x) => setViews((m) => ({ ...m, [host]: x })),
+        () => {},
+      )
+      void readKits(client.call, host).catch(() => {})
+    })
+  const group = useHostGroups(vault.src)
   useEffect(loadViews, [live.join(), JSON.stringify(vault.groups)])
   const rows = envList({
     entries: vault.v?.entries ?? [],
     groups: vault.groups,
+    group,
     hosts: state.hosts,
     st: vault.st,
     views,
@@ -159,7 +161,7 @@ export function EnvAll({
           <VaultPage
             client={client}
             vault={vault}
-            groupAt={(h) => hostGroup(vault.groups, views, h)}
+            groupAt={(h) => group[h]}
           />
         </fieldset>
       )}

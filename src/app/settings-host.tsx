@@ -5,16 +5,24 @@ import { useEffect, useRef, useState } from 'react'
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import type { EnvRow } from '../client/env-list.ts'
 import { groupList, kitSource } from '../client/kit-look.ts'
-import { setHostGroup, useGroups } from '../client/kit-reads.ts'
+import { setHostGroup, useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
-import { readGroups, readSettings, useHostLoad, usePageRead, useSettings, loadUpdates } from '../client/scope.ts'
+import {
+  readGroups,
+  readKits,
+  readSettings,
+  useHostLoad,
+  usePageRead,
+  useSettings,
+  loadUpdates,
+} from '../client/scope.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { CHECKPOINT_EVERY, groupOf, RETENTION_DAYS, type DockSettings, type ToolStatus } from '../protocol.ts'
+import { CHECKPOINT_EVERY, RETENTION_DAYS, type DockSettings, type ToolStatus } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { checkState, checkLabel, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -533,11 +541,12 @@ export const hostTabOf = (sec?: string): HostTab => (sec && ENV_SECS.includes(se
 // The host's group (HostSettings.group): one of the source's groups, main while it names none.
 function GroupSec({ client, h }: { client: Pick<Client, 'call'>; h: HostState }) {
   const src = kitSource() ?? ''
-  const groups = useGroups(src)
-  const { hs } = useHostSettings(client, h)
+  const groups = useGroups(src),
+    id = useHostGroups(src)[h.name]
   const s = useSave()
   useEffect(() => void (src && readGroups(client.call, src).catch(() => {})), [src])
-  if (!groups) return null
+  useEffect(() => void readKits(client.call, h.name).catch(() => {}), [h.name])
+  if (!groups || !id) return null
   return (
     <Sec
       id="group"
@@ -548,7 +557,7 @@ function GroupSec({ client, h }: { client: Pick<Client, 'call'>; h: HostState })
           <Seg
             name="host-group"
             label={t('groups.col.group')}
-            value={groupOf(groups, hs?.group)}
+            value={id}
             onChange={(id) => void s.go(() => setHostGroup(client.call, h.name, id))}
             options={groupList(groups).map((x) => ({ value: x.id, label: x.name, disabled: !h.connected || s.busy }))}
           />

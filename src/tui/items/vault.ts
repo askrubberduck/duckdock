@@ -1,13 +1,4 @@
-import {
-  canDropCopy,
-  envCan,
-  envList,
-  type EnvRow,
-  type HostEnv,
-  hostGroup,
-  hostSum,
-  rowCan,
-} from '../../client/env-list.ts'
+import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCan } from '../../client/env-list.ts'
 import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -23,6 +14,7 @@ type VaultModel = {
   st: Record<string, VaultHostState>
   hosts: HostState[]
   groups: HostGroups | null // group.list of the kits' source: the shared variables are its groups' env
+  group: Record<string, GroupId> // each host's (kit-reads.ts useHostGroups)
   copy: boolean // dock.json is a moved panel's copy (or does not parse): the shared list is read-only
   views: Record<string, HostEnv> // each connected host's own variables and the secrets it lacks
   secrets: Record<string, Result<'secret.list'>> // each connected host's
@@ -57,7 +49,14 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 // answer), then each host's own values (over the shared ones first), then the vault's files, experimental. A secret's
 // value is typed in hidden.
 export function envItems(m: VaultModel, a: VaultActions): Item[] {
-  const rows = envList({ entries: m.v?.entries ?? [], groups: m.groups, hosts: m.hosts, st: m.st, views: m.views })
+  const rows = envList({
+    entries: m.v?.entries ?? [],
+    groups: m.groups,
+    group: m.group,
+    hosts: m.hosts,
+    st: m.st,
+    views: m.views,
+  })
   const can = envCan({ copy: m.copy, remote: false })
   const ask = (text: string, save: (x: string) => Promise<unknown>, hide = false, q = '') =>
     a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save, ...(hide && { hide }) }))
@@ -107,7 +106,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
             [r.name, C.text],
             [`  ${t('vault.secret')}${r.agent ? ` · ${t('env.agentKey', { agent: r.agent })}` : ''}`, C.dim],
             [`  ${r.allChats ? `● ${t('env.allChats')}` : '○'}`, r.allChats ? C.text : C.dim],
-            [`  ${r.held ? r.word : groupsWord(m.groups, r.groups)}`, r.held ? C[r.role] : C.dim],
+            [`  ${r.held ? t('vault.held') : groupsWord(m.groups, r.groups)}`, C.dim],
           ]
         : [
             [`${r.name} = ${r.value}`, C.text],
@@ -249,7 +248,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
   return [head, ...err, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
 }
 
-function fileRows({ source, v, st, hosts, groups, views }: VaultModel, a: VaultActions): Item[] {
+function fileRows({ source, v, st, hosts, groups, group }: VaultModel, a: VaultActions): Item[] {
   const keys = {
     f: () =>
       a.setPop((p) => ({ k: 'rename', text: t('tui.vault.filePrompt'), q: '', up: p ?? undefined, save: a.addFile })),
@@ -260,7 +259,7 @@ function fileRows({ source, v, st, hosts, groups, views }: VaultModel, a: VaultA
   ]
   const files = (v?.entries ?? []).filter((e) => e.kind === 'file')
   const row = (e: VaultEntry): Item => {
-    const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name], hostGroup(groups, views, h.name)) }))
+    const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name], group[h.name]) }))
     const own = per.filter((x) => x.l.k === 'conflict')
     const status = vaultRow(
       e,

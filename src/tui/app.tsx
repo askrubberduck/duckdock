@@ -984,6 +984,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                   st: vault.st,
                                                                   hosts: state.hosts,
                                                                   groups: vault.groups,
+                                                                  group: vault.group,
                                                                   copy: vault.copy,
                                                                   views: vault.views,
                                                                   secrets: vault.secrets,

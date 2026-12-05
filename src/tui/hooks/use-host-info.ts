@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 
 import { toInstall } from '../../client/installs.ts'
 import { kitSource } from '../../client/kit-look.ts'
-import { setHostGroup, useGroups } from '../../client/kit-reads.ts'
+import { setHostGroup, useGroups, useHostGroups } from '../../client/kit-reads.ts'
 import { DOCK, dockRead, watchLoadout } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
@@ -10,6 +10,7 @@ import {
   loadStatus,
   loadUsage,
   readGroups,
+  readKits,
   readSettings,
   useDomainValue,
   useHostLoad,
@@ -23,7 +24,6 @@ import {
   type AgentKind,
   type AgentUsage,
   type GroupId,
-  groupOf,
   type HostInfo as Info,
   type HostSettings,
   type HostStatus,
@@ -168,9 +168,9 @@ export function useHostInfo(m: HostInfoModel) {
       && rows.open
       && (procE?.procs || procErr) && { host: sysHost, p: procE?.procs ?? undefined, err: procErr }),
   }
-  // the host's group (HostSettings.group) and the source's groups to pick from
-  const groups = useGroups(kitSource() ?? '')
-  const [groupAt, setGroupAt] = useState<{ host: string; id?: GroupId } | null>(null)
+  // the host's group (its kit.status', useHostGroups) and the source's groups to pick from
+  const groups = useGroups(kitSource() ?? ''),
+    groupId = useHostGroups(kitSource() ?? '')[sysHost ?? '']
   useEffect(() => {
     setMcpOpen(false)
     setHubArm(false)
@@ -188,13 +188,13 @@ export function useHostInfo(m: HostInfoModel) {
     void loadStatus(call, sysHost).catch(() => {})
     const src = kitSource()
     if (src) void readGroups(call, src).catch(() => {})
+    void readKits(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost, () => on)
     void readSettings(call, sysHost).then(
       (v) =>
         on
         && (setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
-        setGroupAt({ host: sysHost, id: v.host.group }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host, v.app?.env) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
@@ -213,8 +213,8 @@ export function useHostInfo(m: HostInfoModel) {
     missing,
     keep,
     setKeep,
-    group: groups && groupAt ? { host: groupAt.host, groups, id: groupOf(groups, groupAt.id) } : null,
-    setGroup: (host: string, id: GroupId) => setHostGroup(call, host, id).then(() => setGroupAt({ host, id })),
+    group: sysHost && groups && groupId ? { host: sysHost, groups, id: groupId } : null,
+    setGroup: (host: string, id: GroupId) => setHostGroup(call, host, id),
     dock,
     blocked,
     setBlocked,

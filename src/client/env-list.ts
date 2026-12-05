@@ -17,9 +17,8 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { groupList, kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import { groupList, kitSource, vaultLook, type VaultLook } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
-import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
 import { readSettings } from './scope.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
@@ -27,31 +26,16 @@ import type { Client, ClientUpdate, HostState } from './types.ts'
 type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 // A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
-// lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env), and its group.
-export type HostEnv = {
-  env?: Record<string, string>
-  app?: Record<string, string>
-  missing?: string[]
-  group?: GroupId
-}
+// lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).
+export type HostEnv = { env?: Record<string, string>; app?: Record<string, string>; missing?: string[] }
 export const hostEnv = (call: Client['call'], host: string): Promise<HostEnv> =>
-  readSettings(call, host).then((x) => ({
-    env: x.host.env,
-    app: x.app?.env,
-    missing: x.sharedMissing,
-    ...(x.host.group && { group: x.host.group }),
-  }))
-// A host's group, once its view and the groups are read.
-export const hostGroup = (g: HostGroups | null, views: Record<string, HostEnv>, h: string) =>
-  g && views[h] ? groupOf(g, views[h].group) : undefined
+  readSettings(call, host).then((x) => ({ env: x.host.env, app: x.app?.env, missing: x.sharedMissing }))
 type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
 // groups: the groups whose hosts get it (a secret's vault entry's; a variable's, the groups whose env holds it so)
 export type EnvRow = {
   name: string
   groups: GroupId[]
   looks: EnvLook[]
-  word: string
-  role: Role
 }
   // agent: whose key it is, by its name; held: an entry on no group, not sent till the human sends it; taken: a group of
   // the secret holds a variable of its own by the name, so «Into all chats» would replace it; allChats: each of its
@@ -68,29 +52,28 @@ const KEY_OF: Record<string, string> = {
   [TYPESAFE_KEY]: TYPESAFE_NAME,
 }
 
-// A variable on a host: off line; not read yet; not its group's; a secret it names missing there; the host's own over
-// it; else as shared.
-function varLook(name: string, h: HostState, x: HostEnv | undefined, on: (g?: GroupId) => boolean): VaultLook {
+// A variable on a host (group: the host's): off line; not read yet; not its groups'; a secret it names missing there;
+// the host's own over it; else as shared.
+function varLook(
+  name: string,
+  h: HostState,
+  x: HostEnv | undefined,
+  group: GroupId | undefined,
+  groups: readonly GroupId[],
+): VaultLook {
   if (!h.connected) return { k: 'off' }
-  if (!x) return { k: 'pending' }
-  if (!on(x.group)) return { k: 'none' }
+  if (!x || !group) return { k: 'pending' }
+  if (!groups.includes(group)) return { k: 'none' }
   if (lacking(x.app, x.missing).includes(name)) return { k: 'missing' }
   return { k: x.env && Object.hasOwn(x.env, name) ? 'own' : 'ok' }
 }
 
-// The row's word: the first host that lacks a secret, else on how many of the hosts it acts (its own value counts).
-function rowWord(looks: EnvLook[]): { word: string; role: Role } {
-  const m = looks.find((x) => x.l.k === 'missing')
-  if (m) return { word: `${vaultWord(m.l)} · ${m.host}`, role: 'warn' }
-  const on = looks.filter((x) => x.l.k !== 'none'),
-    ok = on.filter((x) => x.l.k === 'ok' || x.l.k === 'own').length
-  return { word: t('kits.onOf', { n: ok, of: on.length }), role: ok === on.length ? 'ok' : 'text' }
-}
-
-// groups: group.list of the kits' source; null: not read yet (no variables then).
+// groups: group.list of the kits' source; null: not read yet (no variables then). group: each host's (kit-reads.ts
+// useHostGroups), none while not read.
 export function envList(o: {
   entries: VaultEntry[]
   groups: HostGroups | null
+  group: Record<string, GroupId>
   hosts: HostState[]
   st: Record<string, VaultHostState>
   views: Record<string, HostEnv>
@@ -98,12 +81,10 @@ export function envList(o: {
   const g = o.groups
   const env = (id: GroupId) => g?.groups[id]?.env ?? {}
   const secrets = o.entries.filter((e) => e.kind === 'secret')
-  const groupAt = (h: string) => hostGroup(g, o.views, h)
   const names = new Set(secrets.map((e) => e.name))
   // a variable a name and value, main's first: one row for the groups that hold it so
   const vars = new Map<string, { name: string; value: string; groups: GroupId[] }>()
-  const ids = g ? [g.main, ...(Object.keys(g.groups) as GroupId[]).filter((id) => id !== g.main)] : []
-  for (const id of ids)
+  for (const { id } of g ? groupList(g) : [])
     for (const [name, value] of Object.entries(env(id))) {
       if (names.has(name) && value === secretRef(name)) continue
       const k = `${name}\0${value}`
@@ -111,7 +92,7 @@ export function envList(o: {
     }
   return [
     ...secrets.map((e): EnvRow => {
-      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name], groupAt(h.name)) })),
+      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name], o.group[h.name]) })),
         // a held one's (on no group): main's, where its «Into all chats» would go
         mine = (e.groups.length || !g ? e.groups : [g.main]).map((id) => env(id)[e.name])
       return {
@@ -123,19 +104,18 @@ export function envList(o: {
         ...(KEY_OF[e.name] && { agent: KEY_OF[e.name] }),
         ...(mine.some((v) => v !== undefined && v !== secretRef(e.name)) && { taken: true as const }),
         looks,
-        ...(!e.groups.length ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
+        ...(!e.groups.length && { held: true as const }),
       }
     }),
     ...[...vars.values()].map(({ name, value, groups }): EnvRow => {
-      const on = (id?: GroupId) => !!g && groups.includes(groupOf(g, id))
       const looks = o.hosts.map((h): EnvLook => {
         const x = o.views[h.name],
-          l = varLook(name, h, x, on)
+          l = varLook(name, h, x, o.group[h.name], groups)
         return l.k === 'missing'
           ? { host: h.name, l, lacks: x!.missing!.filter((n) => value.includes(secretRef(n))) }
           : { host: h.name, l }
       })
-      return { kind: 'var', name, value, groups, looks, ...rowWord(looks) }
+      return { kind: 'var', name, value, groups, looks }
     }),
   ]
 }
