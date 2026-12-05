@@ -225,6 +225,14 @@ const agentKit = typed(
 const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 // The host groups a kit or a vault entry goes to ([] none): kit.assign, vault.set.
 const groups = z.array(groupId, { error: 'a list of group ids' }).max(1000)
+// kit.list's, vault.list's: a client that reads groups. One before 0.10.0 sends none and is refused: its kit-sync
+// reads no hosts there, and would drop every kit and the shared secrets. Shim: before 0.10.0.
+const readsGroups = z.literal(true, { error: 'true: update this duckdock, kits go to host groups now' })
+// group.put's: a value sets a name, null takes it out; the names as the shared env's (sharedEnvSchema)
+const envPatch = z.record(z.string(), str.nullable(), { error: 'a table' }).superRefine((e, ctx) => {
+  const r = sharedEnvSchema.safeParse(Object.fromEntries(Object.keys(e).map((k) => [k, ''])))
+  if (!r.success) ctx.addIssue({ code: 'custom', message: r.error.issues[0]!.message })
+})
 // A vault file's path: under the host's home, ~/…, no . or .. segment (hostd checks the rest on the disk).
 const vaultPath = rule<string>(
   'a path under ~/, without . or .. segments',
@@ -1029,7 +1037,7 @@ export const PARAMS = {
       .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
       .max(ARCHIVE_CLEAN_MAX),
   }),
-  'kit.list': P({}),
+  'kit.list': P({ groups: readsGroups }),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
   'kit.review': P({ name: kitName }),
   'kit.approve': P({ name: kitName, exec: hex64 }),
@@ -1125,13 +1133,14 @@ export const PARAMS = {
       .optional(),
   }),
   'kit.assign': P({ name: kitName, groups }),
-  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; delete: never main.
+  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; env, mcp: patches by name (null
+  // takes one out), so two writers lose none of each other's; delete: never main.
   'group.list': P({}),
   'group.put': P({
     id: groupId.optional(),
     name: chars(1, 100).optional(),
-    env: sharedEnvSchema.optional(),
-    mcp: z.record(mcpName, mcpServer, { error: 'a table' }).optional(),
+    env: envPatch.optional(),
+    mcp: z.record(mcpName, mcpServer.nullable(), { error: 'a table' }).optional(),
   }),
   'group.delete': P({ id: groupId }),
   'kit.remove': P({ name: kitName }),
@@ -1164,7 +1173,7 @@ export const PARAMS = {
       (v) => isStr(v) && v.length <= 1000 && !/[\x00-\x1f\x7f]/.test(v),
     ),
   }),
-  'vault.list': P({}),
+  'vault.list': P({ groups: readsGroups }),
   'vault.set': P({
     kind: oneOf(['secret', 'file']),
     name: str, // a secret's name, a file's path (~/…)

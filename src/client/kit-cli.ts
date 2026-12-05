@@ -69,12 +69,12 @@ export async function main(argv: string[]) {
   }
 
   if (cmd === 'ls' && !arg) {
-    const l = await call('kit.list', {})
+    const l = await call('kit.list', { groups: true })
     console.log(`library: ${l.dir} on ${KIT_SOURCE}`)
     for (const k of l.kits) console.log(kitRow(k))
   } else if (cmd === 'approve' && arg && !out) {
     const r = await call('kit.review', { name: arg })
-    const k = (await call('kit.list', {})).kits.find((x) => x.name === arg)
+    const k = (await call('kit.list', { groups: true })).kits.find((x) => x.name === arg)
     console.log(`${arg}: ${r.from ? shortVersion(r.from.version) : '—'} -> ${shortVersion(r.to.version)}`)
     console.log(`for every host of the kit: ${k && assigned(k) ? 'all hosts, new ones too' : 'none yet'}`)
     console.log(reviewText(r))
@@ -134,7 +134,8 @@ export async function main(argv: string[]) {
     console.log(`${arg}: ${out}`)
   } else if (cmd === 'rm' && arg && !out) {
     // kit.remove takes any name: a typo would read as removed
-    if (!(await call('kit.list', {})).kits.some((k) => k.name === arg)) fail(`no kit ${arg} in the library`)
+    if (!(await call('kit.list', { groups: true })).kits.some((k) => k.name === arg))
+      fail(`no kit ${arg} in the library`)
     await call('kit.remove', { name: arg })
     console.log(`${arg}: removed`)
   } else fail()

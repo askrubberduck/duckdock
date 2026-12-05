@@ -38,6 +38,7 @@ import {
   type Marketplace,
   type MarketPlugin,
   type Params,
+  patched,
   reservedSecret,
   VAULT_FILE,
   type VaultEntry,
@@ -502,8 +503,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         was = g.groups[id]
       g.groups[id] = {
         name: p.name ?? was?.name ?? 'Group',
-        env: p.env ?? was?.env ?? {},
-        mcp: p.mcp ?? was?.mcp ?? {},
+        env: patched(was?.env ?? {}, p.env),
+        mcp: patched(was?.mcp ?? {}, p.mcp),
         at: Date.now(),
       }
       changed(host, true)
@@ -513,12 +514,14 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       notPending(host)
       const l = libOf(host),
         g = groupsOf(l)
-      if (p.id === g.main) throw new HostError('refused', 'the main group stays: its hosts have no other')
+      if (p.id === g.main) throw new HostError('refused', 'the main group stays: a host with no group is in it')
       if (!Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
       delete g.groups[p.id]
+      // as hostd's: a kit on no group left goes off kits.json's list
       for (const [n, gs] of l.groups)
         if (gs.includes(p.id))
-          l.groups.set(
+          assign(
+            l,
             n,
             gs.filter((x) => x !== p.id),
           )

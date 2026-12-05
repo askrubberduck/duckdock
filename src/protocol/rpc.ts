@@ -858,8 +858,8 @@ interface Methods {
   'kit.assign': {}
   'kit.remove': {}
   // Host groups on the kits' source (protocol/groups.ts), groups.json; made with its main on the first read. put: no id
-  // makes a group (its id returned), else changes the one named; delete: refused for main (kind refused), its kits'
-  // and entries' assignment to it gone. Each change sends kits {library: true}.
+  // makes a group (its id returned), else changes the one named, its env and MCP servers by name (null: out); delete:
+  // refused for main (kind refused), its kits' and entries' assignment to it gone. Each change sends kits {library: true}.
   'group.list': HostGroups
   'group.put': { id: GroupId }
   'group.delete': {}

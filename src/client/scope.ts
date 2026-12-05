@@ -125,7 +125,7 @@ type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: nu
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
-  kitLib: (call, host) => call(host, 'kit.list', {}),
+  kitLib: (call, host) => call(host, 'kit.list', { groups: true }),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),

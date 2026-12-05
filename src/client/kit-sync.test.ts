@@ -66,10 +66,10 @@ test('a library that waits for its copy drops nothing; the copy brings its kits 
     self: await id('local'),
     op: 'freeze',
   })
-  expect((await c.call('server-1', 'kit.list', {})).pending).toBe('local')
+  expect((await c.call('server-1', 'kit.list', { groups: true })).pending).toBe('local')
   const old = (await c.call('local', 'group.list', {})).main
   await moveLibrary((h, m, p) => c.call(h, m, p), 'local', 'server-1')
-  const l = await c.call('server-1', 'kit.list', {})
+  const l = await c.call('server-1', 'kit.list', { groups: true })
   expect(l.pending).toBeUndefined()
   // groups.json moves with the library: its main is the old source's
   const { main } = await c.call('server-1', 'group.list', {})

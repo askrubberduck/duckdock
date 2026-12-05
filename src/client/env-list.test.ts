@@ -31,7 +31,7 @@ test("the shared list: the vault's secrets and dock.env's variables; «Into all 
   await w.setSecret('GH_TOKEN', 'gh-value')
   await w.setVar('NODE_ENV', 'development')
   const rows = async () => {
-    const { entries } = await c.call('local', 'vault.list', {})
+    const { entries } = await c.call('local', 'vault.list', { groups: true })
     return envList({ entries, env: readDock(file)?.env ?? {}, hosts: [], st: {}, views: {} }).map((r) =>
       r.kind === 'secret' ? `${r.name}:secret:${r.allChats}` : `${r.name}=${r.value}`,
     )
@@ -128,7 +128,9 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   const K = 'CLAUDE_API_KEY'
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
   const shared = async () =>
-    (await c.call('local', 'vault.list', {})).entries.map((e) => `${e.name}:${e.groups.length ? 'all' : 'none'}`)
+    (await c.call('local', 'vault.list', { groups: true })).entries.map(
+      (e) => `${e.name}:${e.groups.length ? 'all' : 'none'}`,
+    )
   await saveKey(c.call, c.on, 'server-1', K, 'host-key', false)
   expect([await own(), await shared()]).toEqual([[K], []])
   await saveKey(c.call, c.on, 'server-1', K, 'all-key', true)
@@ -152,7 +154,7 @@ test("a key's wait for the shared copy keeps an own value saved after it, and on
   }
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
   const landed = async () => {
-    const e = (await c.call('local', 'vault.list', {})).entries.find((x) => x.name === K)!
+    const e = (await c.call('local', 'vault.list', { groups: true })).entries.find((x) => x.name === K)!
     return (await c.call('server-1', 'vault.state', { secrets: [K], files: [] })).secrets[K]?.sha256 === e.sha256
   }
   const s = kitSync({ client: c, log: () => {} })

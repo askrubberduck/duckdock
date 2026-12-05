@@ -370,7 +370,7 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   await Bun.sleep(limits.hubLeaveMs * 10) // the hub's ticks and joins
   expect([shared('m7'), kept('m7'), await hubIn(homes.m7!)]).toEqual(['', true, undefined])
   expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m7']) // a hub still: its library has its source
-  expect(JSON.stringify(await c.call('vault.list'))).toContain('TOK')
+  expect(JSON.stringify(await c.call('vault.list', { groups: true }))).toContain('TOK')
   m6.close()
   m7.close()
   await c.call('hub.set', { members: [], epoch: 2 })

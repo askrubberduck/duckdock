@@ -18,3 +18,11 @@ export const groupOf = (g: HostGroups, id: GroupId | undefined): GroupId =>
   id && Object.hasOwn(g.groups, id) ? id : g.main
 // A kit or a vault entry for a group's hosts. hostd, the client and the mock follow it.
 export const onGroup = (groups: readonly GroupId[] | undefined, group: GroupId) => !!groups?.includes(group)
+// group.put's env or mcp patch over a group's: a value sets its name, null takes it out (hostd and the mock).
+export function patched<T>(was: Readonly<Record<string, T>>, p: Readonly<Record<string, T | null>> | undefined) {
+  const r = { ...was }
+  for (const [k, v] of Object.entries(p ?? {}))
+    if (v === null) delete r[k]
+    else r[k] = v
+  return r
+}

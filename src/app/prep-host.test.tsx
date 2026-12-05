@@ -296,7 +296,7 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   const kit = readKit(bytes)
   // kit-sync: a library kit's ready version from the source to the host, if it has one
   const place = async (name: string) => {
-    const lib = (await c.call('local', 'kit.list', {})).kits.find((k) => k.name === name)!
+    const lib = (await c.call('local', 'kit.list', { groups: true })).kits.find((k) => k.name === name)!
     if (!lib.ready) return // none approved: nothing to place
     const got = await c.call('local', 'kit.get', { name })
     const { data } = await c.call('local', 'blob.read', { token: got.token, offset: 0 })
@@ -440,7 +440,7 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
       && all(e.props.children).some((x) => x.props?.title === t('kits.state.approve')),
   )
   expect(heldStep).toBeTruthy()
-  expect((await c.call('local', 'kit.list', {})).kits.find((k) => k.name === 'held')?.groups).toEqual([
+  expect((await c.call('local', 'kit.list', { groups: true })).kits.find((k) => k.name === 'held')?.groups).toEqual([
     (await c.call('local', 'group.list', {})).main,
   ])
   await act(async () => r.renderer.destroy())

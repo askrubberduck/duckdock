@@ -34,7 +34,7 @@ export function kitSync(o: {
     again = new Set<string>()
 
   async function once(host: string, src: string) {
-    const lib = await o.call(src, 'kit.list', {})
+    const lib = await o.call(src, 'kit.list', { groups: true })
     if (lib.pending) return // the library is not whole here yet: nothing placed, nothing dropped
     const st = await o.call(host, 'kit.status', {})
     const have = new Map(st.kits.map((k) => [k.name, k]))
@@ -67,7 +67,7 @@ export function kitSync(o: {
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left
   // for the human; one the vault put that is no longer the host's, dropped (only while it is still what the vault put).
   async function vault(host: string, src: string, group: GroupId) {
-    const all = (await o.call(src, 'vault.list', {})).entries,
+    const all = (await o.call(src, 'vault.list', { groups: true })).entries,
       mine = all.filter((e) => onGroup(e.groups, group))
     // an older vault may hold a reserved name: refused there, it would keep the others off
     const secrets = mine.filter((e) => e.kind === 'secret' && !reservedSecret(e.name)),
