@@ -11459,7 +11459,7 @@ details.more[open] summary::after {
   width: 100%;
   margin-top: var(--sp-2);
 }
-/* Settings › Permissions & runtime (settings-permissions.tsx): the flow, the rules list, a rule's form in place */
+/* Settings › Permissions (settings-permissions.tsx): the flow, the rules list, a rule's form in place */
 .perm-flow {
   display: flex;
   flex-wrap: wrap;

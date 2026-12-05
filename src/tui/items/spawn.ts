@@ -7,7 +7,7 @@ import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 
 const KEYS: SpawnKey[] = ['mode', 'agents', 'write', 'max', 'maxUsd']
-// The bounds of a chat's subchats (SpawnSettings) in /permissions and /trust, a key a row: enter changes it, and after
+// The bounds of a chat's subchats (SpawnSettings) in /subchats and /trust, a key a row: enter changes it, and after
 // its last value gives the layers' under it back (agents: a pick adds a model, or takes one off).
 export function spawnItems(
   {

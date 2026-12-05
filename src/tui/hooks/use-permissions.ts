@@ -16,7 +16,7 @@ import type { GateConfig } from '../../protocol.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
 import { dockKeeps } from './use-factory-settings.ts'
 
-// /permissions: every host's rules (dock.json; all, locked while it does not parse, or
+// /permissions and /subchats: every host's rules (dock.json; all, locked while it does not parse, or
 // it is none here and a host keeps, or may keep, a copy that a save would replace) and each connected host's
 // (readHostRules), read when the view opens or a host connects, and after a save. save writes one rule by name, review the
 // reviewer, agentRounds the review rounds; their host '': every host's, by dock.

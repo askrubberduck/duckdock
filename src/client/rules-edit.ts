@@ -12,7 +12,7 @@ import type {
   SessionEvent,
   SettingsView,
 } from '../protocol.ts'
-// A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
+// A permission rule as the app's and the TUI's editors hold it (settings › Permissions, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
 import type { PermissionRule, SpawnSettings, TaskRow } from '../settings-schema.ts'
