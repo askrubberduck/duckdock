@@ -15,6 +15,7 @@ import type { Session, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { all, html } from './factory-harness.tsx'
 import { AsideCard } from './panes/aside.tsx'
+import { subPane } from './panes/sub.tsx'
 
 afterEach(resetStore)
 
@@ -57,5 +58,18 @@ test('/btw: an aside card with its reply, out of the chat; Return waits in the p
   const waiting = row(parent)!.pending ?? 0 // the demo's chat has a message waiting already
   back.props.onClick()
   await until(() => row(parent)?.pending === waiting + 1 && !row(a.id)?.aside)
+  // the plain subchat's panel head shows its marks (session.start history and as)
+  const sub = rows().find((x) => x.key === key(host, a.id))!
+  const head = (child?: Session['child']) =>
+    html(
+      subPane(
+        { sub: { ...sub, session: { ...sub.session, child } }, parent: row(parent)!, body: null, behind: false },
+        { close: () => {}, focus: () => {}, call: c.call, setOverlay: () => {} },
+      ),
+    )
+  expect(head({ costUsd: 0, history: true, as: 'reviewer' })).toContain(
+    `${t('sub.history')} · ${t('sub.as', { name: 'reviewer' })}`,
+  )
+  expect(head()).not.toContain(t('sub.history'))
   r.renderer.destroy()
 })

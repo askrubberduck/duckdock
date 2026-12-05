@@ -2,6 +2,7 @@ import { expect, jest, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
+import { subchatRow, subMarks } from './look.ts'
 import { nativeOf, pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
 import { deniedBy } from './steps.ts'
 import { callsInView, collapse, groupTurns } from './transcript.ts'
@@ -207,6 +208,32 @@ test('built-in subagents go with the subchats with the Labs subagents on, and st
   expect(summary(on).text).toBe('waits for subchats · 4 work')
   const { groups } = tasksOf(s, on)
   expect(groups.map((g) => [g.kind, g.rows.map((x) => x.id)])).toEqual([['sub', ['sub c', 'call w', 'call a', 'b']]])
+})
+
+// session.start history and as, session.wait: each place that shows the subchat marks it, and the parent's line names
+// the one its turn waits on. Without the fields (the Labs' subagents off) nothing of it shows.
+test("a subchat's history, own agent and wait show on its rows and its parent's line, and nothing without them", () => {
+  const sub = (child: Partial<NonNullable<Session['child']>>) =>
+    ({
+      id: 'c',
+      agent: 'claude',
+      title: 'Port it',
+      status: 'working',
+      readOnly: true,
+      child: { from: 0, costUsd: 0, ...child },
+    }) as Session
+  const parent = chat('working', [])
+  const marked = sub({ history: true, as: 'reviewer', wait: true })
+  const [line] = runningOf(parent, [], [], new Set(), [marked])
+  expect(line?.step).toBe('read-only · with history · as reviewer · parent waits · $0.00')
+  expect(summary([line!]).text).toBe('waits for subchat «Port it» · 1 works')
+  expect(subchatRow(marked).note).toBe('claude · working · with history · as reviewer · parent waits · $0.00')
+  const plain = sub({})
+  const [bare] = runningOf(parent, [], [], new Set(), [plain])
+  expect(bare?.step).toBe('read-only · $0.00')
+  expect(summary([bare!]).text).toBe('waits for subchats · 1 works')
+  expect(subchatRow(plain).note).toBe('claude · working · $0.00')
+  expect(subMarks(plain)).toBe('')
 })
 
 // spawn.native duckdock: a swap shows on its own call's row and pane only; a deny (of the family or the bounds) is not

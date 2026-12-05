@@ -226,7 +226,7 @@ export interface FactorySay {
   criterion?: string
   verdict?: Disputed['verdict']
 }
-const capped = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+export const capped = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 export function factorySayOf(
   c: { name: string; input: unknown; seq: number },
   evs: readonly SessionEvent[],

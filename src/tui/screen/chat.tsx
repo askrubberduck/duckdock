@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
-import { AGENT_NAME, mcpName, shortModel, usageLimitText } from '../../client/look.ts'
+import { AGENT_NAME, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { chipTag } from '../../client/quotes.ts'
@@ -510,12 +510,18 @@ export function transcriptView(m: TranscriptViewModel) {
   return { title, body, tabbed, model, effort }
 }
 
-// A subchat's line over its composer: its parent, whether it writes, and its commands.
-const subLine = (cur: NonNullable<Nav['cur']>) =>
-  t('tui.subLine', {
-    title: cur.host.sessions.find((s) => s.id === cur.session.parent)?.title.trim() || cur.session.parent!,
-    mode: t(cur.session.readOnly ? 'sub.readOnly' : 'sub.write'),
-  })
+// A subchat's line over its composer: its parent, whether it writes, its commands, and its marks last (a narrow
+// terminal cuts them first).
+export const subLine = (cur: NonNullable<Nav['cur']>) =>
+  [
+    t('tui.subLine', {
+      title: cur.host.sessions.find((s) => s.id === cur.session.parent)?.title.trim() || cur.session.parent!,
+      mode: t(cur.session.readOnly ? 'sub.readOnly' : 'sub.write'),
+    }),
+    subMarks(cur.session),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'setQ'>
