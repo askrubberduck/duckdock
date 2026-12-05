@@ -51,6 +51,7 @@ import {
 } from '../kit.ts'
 import {
   type BlobInfo,
+  firstGroups,
   type GroupId,
   HostError,
   type HostGroups,
@@ -58,7 +59,7 @@ import {
   type KitShow,
   type LibraryKit,
   type Params,
-  patched,
+  putGroup,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
@@ -129,8 +130,7 @@ export function createKitLibrary(o: {
     const f = join(dir(), 'groups.json'),
       j = readJson(f)
     if (j !== null) return parse(groupsJson, j, f)
-    const main = asGroupId(randomUUID())
-    const g = { main, groups: { [main]: { name: 'Main', env: {}, mcp: {}, at: Date.now() } } }
+    const g = firstGroups(asGroupId(randomUUID()))
     writeGroups(g)
     return g
   }
@@ -620,12 +620,7 @@ export function createKitLibrary(o: {
       if (p.id && !Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
       const id = p.id ?? asGroupId(randomUUID()),
         was = g.groups[id]
-      g.groups[id] = {
-        name: p.name ?? was?.name ?? 'Group',
-        env: patched(was?.env ?? {}, p.env),
-        mcp: patched(was?.mcp ?? {}, p.mcp),
-        at: Date.now(),
-      }
+      g.groups[id] = putGroup(was, p)
       writeGroups(g)
       o.changed()
       return { id }

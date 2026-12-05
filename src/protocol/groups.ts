@@ -41,7 +41,7 @@ export const putGroup = (
   at: Date.now(),
 })
 // An env or mcp patch over a group's: a value sets its name, null takes it out.
-export function patched<T>(was: Readonly<Record<string, T>>, p: Readonly<Record<string, T | null>> | undefined) {
+function patched<T>(was: Readonly<Record<string, T>>, p: Readonly<Record<string, T | null>> | undefined) {
   const r = { ...was }
   for (const [k, v] of Object.entries(p ?? {}))
     if (v === null) delete r[k]
