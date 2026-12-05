@@ -316,8 +316,7 @@ export async function dockIntoGroup(call: Client['call'], src: string, file = DO
   const d = readDock(file)
   if (!d?.env && !d?.mcp) return
   const g = await call(src, 'group.list', {}),
-    m = g.groups[g.main]
-  if (!m) return
+    m = g.groups[g.main]! // groups.json holds its main (kit-schema.ts groupsJson)
   const lacks = <T>(mine: Record<string, T> | undefined, has: Record<string, T>) =>
     Object.fromEntries(Object.entries(mine ?? {}).filter(([k]) => !Object.hasOwn(has, k)))
   await call(src, 'group.put', { id: g.main, env: lacks(d.env, m.env), mcp: lacks(d.mcp, m.mcp) })
