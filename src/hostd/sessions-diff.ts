@@ -395,6 +395,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
           }
           throw new Error(`${err}; nothing reverted`)
         }
+        queueDiff(w.id)
         return {}
       })
     },
