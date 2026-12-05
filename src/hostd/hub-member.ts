@@ -21,6 +21,7 @@ import {
   hubJoins,
   hubLeaves,
   type HubEpoch,
+  inHubEpoch,
   type Notifications,
   type Params,
 } from '../protocol.ts'
@@ -116,7 +117,7 @@ export function createHubMember<S>(o: {
   // A call that only the joined hub makes: its connection, its name if given, its epoch.
   const check = (p: { hub?: string; epoch?: number }, s: S) => {
     const h = cur()
-    if (s !== sock || !h.name || (p.hub !== undefined && p.hub !== h.name) || p.epoch !== h.epoch)
+    if (s !== sock || !inHubEpoch(h, p))
       throw new HostError(
         'hub',
         `this host's hub is ${h.name ?? 'none'} in epoch ${h.epoch}, not ${p.hub ?? 'this connection'} in epoch ${p.epoch ?? 'none'}: refused`,

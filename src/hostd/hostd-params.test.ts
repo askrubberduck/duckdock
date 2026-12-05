@@ -2,7 +2,8 @@
 // Each agent method's handler resolves its token first, so a field's error under a bogus token proves it never ran.
 import { afterEach, expect, test } from 'bun:test'
 
-import { AGENT_METHODS, type Method } from '../protocol.ts'
+import { PARAMS } from '../params-schema.ts'
+import { AGENT_METHODS, type Method, ONCE } from '../protocol.ts'
 import { cleanup, client, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -72,4 +73,14 @@ test("params: an object, extra keys passing; a human method's field by its path"
   await expect(
     c.call('workspace.revert', { id: 'w', path: 'a', at: { base: 1, head: null, branch: null } }),
   ).rejects.toThrow(/^at\.base must be a string$/)
+})
+
+// once.ts keys a retry on rid: a ONCE method whose params drop it runs again on each resend.
+test('every ONCE method takes a rid', () => {
+  expect(
+    ONCE.filter((m) => {
+      const s = PARAMS[m]
+      return !('shape' in s && 'rid' in s.shape)
+    }),
+  ).toEqual([])
 })
