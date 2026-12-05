@@ -65,7 +65,8 @@ import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
 
-type Assign = KitsJson
+// kits.json of an older build (before 0.10.0): each kit's hosts. readAssign turns it into groups; an import takes it.
+const oldKits = (j: unknown) => !!j && typeof j === 'object' && 'hosts' in j
 // A name list without name; empty: none (the field goes).
 const without = (l: string[] | undefined, name: string) => {
   const r = (l ?? []).filter((n) => n !== name)
@@ -139,16 +140,16 @@ export function createKitLibrary(o: {
   // None yet: no kit on a host. A broken one fails every call: read as none, kit-sync would drop each kit everywhere.
   // An older build's (before 0.10.0) is written in groups once: all hosts as main's; a list of hosts, or a host's own,
   // kept (unassigned, left where it is); an empty list on none.
-  const readAssign = (): Assign => {
+  const readAssign = (): KitsJson => {
     const f = join(dir(), 'kits.json'),
       j = readJson(f)
     if (j === null) return { groups: {} }
-    if (!(j && typeof j === 'object' && 'hosts' in j)) return parse(kitsJson, j, f)
+    if (!oldKits(j)) return parse(kitsJson, j, f)
     const { hosts, own, ...rest } = parse(kitsJsonOld, j, f),
       { main } = readGroups()
     const all = (n: string) => hosts[n] === 'all' && !own?.includes(n)
     const kept = Object.keys(hosts).filter((n) => !all(n) && hosts[n]!.length)
-    const a: Assign = {
+    const a: KitsJson = {
       ...rest,
       groups: Object.fromEntries(Object.keys(hosts).map((n) => [n, all(n) ? [main] : []])),
       ...(kept.length && { kept }),
@@ -156,10 +157,10 @@ export function createKitLibrary(o: {
     writeAssign(a)
     return a
   }
-  const writeAssign = (a: Assign) =>
+  const writeAssign = (a: KitsJson) =>
     writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(a, null, 2) + '\n'))
   // kit.assign's, kit.put's: [] none; the human's assignment takes kept off.
-  const setGroups = (a: Assign, name: string, groups: GroupId[]) => {
+  const setGroups = (a: KitsJson, name: string, groups: GroupId[]) => {
     if (groups.length) a.groups[name] = groups
     else delete a.groups[name]
     a.kept = without(a.kept, name)
@@ -232,7 +233,7 @@ export function createKitLibrary(o: {
   }
   const readyAt = (name: string) => readAt(name, ready(name))
   // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).
-  type Marked = Pick<Assign, 'approved' | 'held'>
+  type Marked = Pick<KitsJson, 'approved' | 'held'>
   const held = (a: Marked, k: Kit | null) => !!k && !!a.held?.[k.manifest.name]?.includes(k.version)
   const key = (a: Marked, k: Kit) => (held(a, k) ? k.version : k.exec) // what kit.approve takes
   const ok = (a: Marked, k: Kit) => !held(a, k) && (!k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec))
@@ -245,7 +246,7 @@ export function createKitLibrary(o: {
   }
   // The folder's version into .approved when it may go.
   // One read: the bytes checked are the bytes copied (a sync tool may replace the file between two).
-  const promote = (name: string, a: Assign) => {
+  const promote = (name: string, a: KitsJson) => {
     const k = kitAt(name)
     if (!k || !ok(a, k) || readyAt(name)?.version === k.version) return
     const b = readFileSync(file(name))
@@ -255,14 +256,14 @@ export function createKitLibrary(o: {
     writeAtomic(ready(name), b)
   }
   // On a list: a promote that fails (a read-only or full disk) leaves that kit as it was, the list still answers.
-  const tryPromote = (name: string, a: Assign) => {
+  const tryPromote = (name: string, a: KitsJson) => {
     try {
       promote(name, a)
     } catch (e) {
       console.error(`duckdock hostd: kit ${name}: ${(e as Error).message}`)
     }
   }
-  const view = (name: string, kit: Kit | null, a: Assign): LibraryKit => {
+  const view = (name: string, kit: Kit | null, a: KitsJson): LibraryKit => {
     const r = readyAt(name)
     const m = kit?.manifest,
       tools = r && kitTools(r.manifest) // what a host gets: the ready version's
@@ -447,10 +448,7 @@ export function createKitLibrary(o: {
       if (groups) parse(groupsJson, JSON.parse(groups.toString('utf8')), 'groups.json')
       // an older source's kits.json too (before 0.10.0): readAssign turns it into groups
       const aj: unknown = json ? JSON.parse(json.toString('utf8')) : { groups: {} }
-      const a: Marked =
-        aj && typeof aj === 'object' && 'hosts' in aj
-          ? parse(kitsJsonOld, aj, 'kits.json')
-          : parse(kitsJson, aj, 'kits.json')
+      const a: Marked = oldKits(aj) ? parse(kitsJsonOld, aj, 'kits.json') : parse(kitsJson, aj, 'kits.json')
       for (const [f, b] of kitFiles) {
         const k = readKit(b),
           name = f.replace(/^\.approved\//, '').slice(0, -6)
