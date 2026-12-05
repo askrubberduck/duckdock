@@ -523,6 +523,10 @@ export const codexResult = {
     sandbox: obj({ type: z.literal('readOnly'), networkAccess: z.literal(false) }),
   }),
   turn: obj({ turn: id }), // turn/start and review/start
+  // hooks/list of a thread: its hooks, sessionFlags those of thread/start's config, trusted once state names their hash
+  hooks: obj({
+    data: list(obj({ hooks: list(obj({ key: s, source: s, eventName: s, currentHash: s, trustStatus: s })) })),
+  }),
   terminated: obj({ terminated: b }), // thread/backgroundTerminals/terminate
   skills: obj({
     data: list(
@@ -554,6 +558,14 @@ export const codexResult = {
 }
 export type CodexThread = z.infer<typeof codexResult.read>['thread']
 export const codexTitleReply = z.strictObject({ title: s, branch: s })
+// A subagent tool's input as a PreToolUse hook gets it (claude's Agent, Task, Workflow; codex's spawn_agent): what the
+// bounds' check reads (AdapterStart.subagent).
+// agent_type: codex's role, which may set its own model.
+export const subagentInput = obj({ model: s.nullish(), subagent_type: s.nullish(), agent_type: s.nullish() })
+// A claude settings file's env (user, project, local, managed): where the human may set the default subagent model.
+export const claudeSettingsEnv = obj({ env: z.record(z.string(), z.unknown()).nullish() })
+// codex's PreToolUse hook's stdin (`duckdock hook`, mcp.ts hook).
+export const codexHookInput = obj({ tool_name: s, tool_use_id: s.nullish(), tool_input: subagentInput.nullish() })
 
 // ACP's messages (Agent Client Protocol, adapters/acp.ts): session/update's updates by sessionUpdate (another is never
 // read), the tool call its updates and session/request_permission carry, and the results the adapter reads.

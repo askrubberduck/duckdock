@@ -7,6 +7,7 @@
 // turn/interrupt ends the turn (turn/completed, interrupted). thread/backgroundTerminals/terminate kills a terminal the
 // turn started: its item/completed, failed with exit code 143. A turn/start whose text is "hang" starts a turn that only
 // turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay.
+// hooks/list lists the PreToolUse hook of a thread's thread/start config, trusted once its hooks.state names the hash.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,6 +30,8 @@ const results: Record<string, unknown> = {
 };
 const threads: Record<string, { turns: unknown[] }> = process.env.FAKE_CODEX_THREADS ? await Bun.file(process.env.FAKE_CODEX_THREADS).json() : {};
 let starts = 0;
+const configs: Record<string, any> = {};
+const HOOK = "/<session-flags>/config.toml:pre_tool_use:0:0";
 for await (const line of console) {
   const m = line.trim() ? JSON.parse(line) : {};
   if (m.id === undefined) continue;
@@ -44,12 +47,20 @@ for await (const line of console) {
     if (it) console.log(JSON.stringify({ method: "item/completed", params: { threadId: m.params.threadId, turnId: "tu-1", item: { ...it, status: "failed", exitCode: 143 } } }));
     continue;
   }
+  if (m.method === "hooks/list") {
+    const h = configs[m.params.threadId]?.hooks;
+    const trusted = h?.state?.[HOOK]?.trusted_hash === "sha256:fake";
+    const hooks = h ? [{ key: HOOK, source: "sessionFlags", eventName: "preToolUse", currentHash: "sha256:fake", trustStatus: trusted ? "trusted" : "untrusted" }] : [];
+    console.log(JSON.stringify({ id: m.id, result: { data: [{ cwd: "/x", hooks, warnings: [], errors: [] }] } }));
+    continue;
+  }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
   const started = m.method === "thread/start" && { ...(results[m.method] as object), thread: { id: `th-${++starts}`, ephemeral: m.params.ephemeral ?? false },
     approvalPolicy: m.params.approvalPolicy,
     activePermissionProfile: { id: process.env.FAKE_CODEX_PROFILE ?? m.params.permissions },
     sandbox: { type: "readOnly", networkAccess: false },
   };
+  if (started) configs[started.thread.id] = m.params.config;
   console.log(JSON.stringify({ id: m.id, result: page || started || (results[m.method] ?? {}) }));
   const said = m.method === "turn/start" && m.params.input?.[0]?.text;
   if (said === "hang" || said === "die") {

@@ -5,7 +5,8 @@ import type { SpawnSettings } from '../settings-schema.ts'
 import { configName } from './models.ts'
 
 export const SPAWN_MODES = ['off', 'ask', 'on'] as const
-export type SpawnKey = keyof SpawnSettings
+// native: no control yet, the app's and the TUI's part of the Labs' subagents brings one
+export type SpawnKey = Exclude<keyof SpawnSettings, 'native'>
 // What the layers give where a layer over them says nothing, the lowest first.
 export const spawnUnder = (layers: (SpawnSettings | undefined)[]) =>
   ({

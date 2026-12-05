@@ -1,5 +1,6 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
 import type { AgentImport } from '../adapters/import.ts'
+import type { ParamsOf } from '../params-schema.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
 import type { LiveKind } from './turn.ts'
@@ -112,7 +113,18 @@ export interface AdapterStart {
   emit: (e: AdapterEvent) => void
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>
+  // hostd checks the agent's own subagent starts against the human's bounds (Labs' subagents, spawn.native "agent"):
+  // present only then. check: an in-process hook asks it (claude's PreToolUse for Agent, Task and Workflow); a string
+  // refuses the start, the reason for the agent. hook: the shell command an agent's own hook runs (codex's PreToolUse
+  // for spawn_agent): `duckdock hook <file>`, which asks hostd the same (session.subagent). Others ignore it.
+  subagent?: { check: (s: SubagentStart) => Promise<string | undefined>; hook: string }
 }
+// A subagent start as a hook sees it (session.subagent's params). tool: the agent's tool. check: what its model is:
+// model, the one it names (an alias as its tool names it); chat, the chat's own (a fork, an agent type that inherits);
+// unknown, an agent type the agent does not list; none, nothing to check (a Workflow, whose agents pick their own).
+// type: claude's subagent_type, for the reason; call: its tool call's id, which hostd holds as running once allowed.
+// aliases: the agent's model aliases and the id each names now (claude's opus: claude-opus-5-5); none: ids alone.
+export type SubagentStart = Omit<ParamsOf['session.subagent'], 'token'>
 // A sent image as an adapter gets it: path is hostd's stored copy (codex reads it from there).
 export interface AdapterImage {
   mime: ImageMime

@@ -1,0 +1,12 @@
+{
+  "session_id": "01a2442a-a3ff-7b50-810e-0f5e0cc7103d",
+  "turn_id": "01a2442a-a62b-7a52-af58-2aecd78e7fc7",
+  "transcript_path": "/home/me/.codex/sessions/2026/12/05/rollout-2026-12-05T11-06-14-01a2442a-a3ff-7b50-810e-0f5e0cc7103d.jsonl",
+  "cwd": "/tmp/dd-ljxzZ3",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "collaborationspawn_agent",
+  "tool_input": { "task_name": "say_hi", "message": "gAAAAABrE3-t…" },
+  "tool_use_id": "call_d6e36b9b8433423eb0ca90da8b29e23f"
+}

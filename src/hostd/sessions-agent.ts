@@ -1,3 +1,6 @@
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { sha256 } from '../kit.ts'
@@ -17,7 +20,9 @@ import {
   type SessionStatus,
   type StopReason,
 } from '../protocol.ts'
+import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
+import { self } from './bridge.ts'
 import { nativeCut, handoffTitle } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
@@ -133,9 +138,12 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const o = db.sessionOpts(s.id)
       const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s))
       const servers = server && mcp?.servers?.(s.id, server)
+      // only with duckdock's MCP server: the hook calls hostd with that server's token
+      const hook = server && mods().subagentsChecked(s) && subagentHook(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
       return factory(s.agent)({
         ...(server && { mcp: server }),
         ...(servers && { servers }),
+        ...(hook && { subagent: { check: async (x) => mods().subagentWhy(s.id, x), hook } }),
         ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
@@ -188,6 +196,31 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       },
     )
     return (l.adapter = p)
+  }
+
+  // The command an agent's own hook runs to ask hostd about a subagent start (mcp.ts hook): its token goes in a file
+  // that the human alone reads, never in argv. One path per chat, so a restart's command stays the same for codex's trust;
+  // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
+  const hooks = join(cx.home, 'hooks'),
+    hookFile = (id: string) => join(hooks, `${id}.json`)
+  const dropHook = (id: SessionId) => rmSync(hookFile(id), { force: true })
+  {
+    // hostd's start: the files of chats gone meanwhile
+    const ids = new Set<string>(db.list().map((s) => s.id))
+    const files = (() => {
+      try {
+        return readdirSync(hooks)
+      } catch {
+        return [] // none made yet
+      }
+    })()
+    for (const f of files) if (!ids.has(f.replace(/\.json$/, ''))) rmSync(join(hooks, f), { force: true })
+  }
+  function subagentHook(id: SessionId, token: string) {
+    const file = hookFile(id)
+    mkdirSync(hooks, { recursive: true, mode: 0o700 })
+    writeFileSync(file, JSON.stringify({ token, home: cx.home }), { mode: 0o600 })
+    return [...self(), 'hook', file].map(quoted).join(' ')
   }
 
   const RESTARTS = 'project trust changed: the agent restarts with it'
@@ -527,6 +560,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     retrust,
     secretsNow,
     trustMoved,
+    dropHook,
     RESTARTS,
   }
 }

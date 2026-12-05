@@ -2160,6 +2160,9 @@ export const en = {
   'labs.tasks': 'Task matrix',
   'labs.tasks.note':
     'A chat starts a subchat by a task name. duckdock picks the model from your table: Settings, Models.',
+  'labs.subagents': 'Subagents through duckdock',
+  'labs.subagents.note':
+    'duckdock sees the built-in subagents of Claude and Codex, shows them as subchats and checks your bounds: Settings › Subchats.',
   'task.title': 'Tasks',
   'task.note':
     'A chat names a task, duckdock takes the first model that fits. Your bounds still hold. The factory takes the models of Code and Review.',

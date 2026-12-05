@@ -621,6 +621,29 @@ test('codex shows the interrupted plan as text without offering approval', async
   }
 })
 
+test("codex subagent check: the thread starts with its spawn_agent hook, trusted by codex's own hash; without the check, no hook", async () => {
+  const dir = await temp()
+  const hook = "/bin/duckdock hook '/h/c 1.json'"
+  const run = async (o: Partial<AdapterStart>, log: string) => {
+    const { a, log: evs } = await fakeCodex(o, { FAKE_CODEX_LOG: log })
+    await a.stop()
+    return { evs, starts: (await jsonl(log)).filter((m) => m.method === 'thread/start').map((m) => m.params) }
+  }
+  const on = await run({ subagent: { hook, check: async () => undefined } }, join(dir, 'on'))
+  const hooks = {
+    PreToolUse: [{ matcher: '^(collaboration)?spawn_agent$', hooks: [{ type: 'command', command: hook }] }],
+  }
+  // first an ephemeral thread, the human's MCP servers off, whose hooks/list gives the hash
+  expect(on.starts.map((p) => [p.ephemeral ?? false, p.config.hooks])).toEqual([
+    [true, hooks],
+    [false, { ...hooks, state: { '/<session-flags>/config.toml:pre_tool_use:0:0': { trusted_hash: 'sha256:fake' } } }],
+  ])
+  expect(on.starts[0].config['mcp_servers.external.enabled']).toBe(false)
+  expect(on.evs.filter((e) => e.type === 'error')).toEqual([])
+  const off = await run({}, join(dir, 'off'))
+  expect(off.starts.map((p) => p.config?.hooks)).toEqual([undefined])
+})
+
 test('codex: /review starts a review; /skill sends the skill with the text', async () => {
   const dir = await temp()
   const { a, done } = await fakeCodex({ trusted: true }, { FAKE_CODEX_LOG: join(dir, 'log') })

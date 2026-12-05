@@ -183,6 +183,7 @@ export interface SpawnBounds {
   write: boolean
   max: number
   maxUsd?: number
+  native: 'as-is' | 'agent' // the agent's own subagents: checked against these bounds too ('agent'; Labs' subagents)
 }
 const SPAWN_MODES = ['off', 'ask', 'on'] as const
 // own: the human's layers, the lowest first. file: the repo's own, a trust boundary: it only narrows them.
@@ -195,6 +196,7 @@ export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSett
     write: !!o.write && file?.write !== false,
     max: Math.min(o.max ?? MAX_STARTS, file?.max ?? Infinity),
     ...(usd.length && { maxUsd: Math.min(...usd) }),
+    native: o.native === 'agent' || file?.native === 'agent' ? 'agent' : 'as-is',
   }
 }
 const allows = (e: AgentConfig, c: AgentConfig) =>

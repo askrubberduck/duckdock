@@ -26,6 +26,26 @@ paths:
 - The human chose no gate on posts (2026-11-15).
 - A chat starts subchats (`session.start`, `sessions-peers.ts`) inside the human's bounds (`SpawnSettings`, the human,
   2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
+- The agent's own subagents (claude's Agent, Task and Workflow, codex's `spawn_agent`) stay native (the human,
+  2026-12-05): fork, the human's own agents and skills work as before. With Labs `subagents` on and `spawn.native`
+  `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer, role, product)
+  keeps the line's own limits: the check leaves it out. `subagentWhy` (`sessions-peers.ts`) is the one check, and its count
+  (`nativeRunning`, `sessions-turns.ts`) is the one place that counts them: the starts it allowed, held from the check
+  to their result, the agent tasks that run, one each, and the `session.start` calls under way. `session.start`
+  counts the running ones too. A fork runs the chat's own model. A start with no model runs its type's, else the
+  human's default subagent model (claude's `CLAUDE_CODE_SUBAGENT_MODEL` in the env or a settings file it loads; its
+  `_FORCE` beats a named model), else the chat's. An unknown type, or codex's role (`agent_type`), is refused when
+  the bounds name models. A model matches exactly, or as the id an alias names now (`SubagentStart.aliases`, claude's
+  model menu), never an older id of its family. A Workflow alone skips the model check: it counts as one, and the
+  models of its inner agents are not checked in stage 1. A deny's reason starts with `duckdock: ` and says what is
+  allowed.
+- The check runs in the agent's PreToolUse hook (`AdapterStart.subagent`): claude's in process, codex's as the
+  command `duckdock hook <file>` (`session.subagent`). The file holds the chat's token, never argv. It goes with its
+  chat, and hostd's start sweeps the files of chats gone. The hook fails
+  open: an unreachable hostd allows the start, as a hook that blocks would freeze the agent. An input of an unknown
+  shape (a new codex) is allowed too, with a line in codex's hook log. Codex trusts the hook
+  by its own hash (`hooks.state`), never by the human's config; untrusted, the chat says its subagents run unchecked.
+  opencode, grok and antigravity keep theirs unchecked.
 - The task matrix (Labs `tasks`) picks the agent of `session.start`'s `task`. `taskPick` (`protocol.ts`) is its one
   owner. Its rows are `tasks` in `settings-schema.ts`, each key over the layers under it, `TASK_PRESETS` the lowest.
   A preset names no model. A named agent goes over the matrix, never over the bounds. With the lab off, hostd refuses

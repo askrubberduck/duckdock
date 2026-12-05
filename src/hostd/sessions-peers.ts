@@ -20,6 +20,7 @@ import {
   type Result,
   type Session,
   type SessionEvent,
+  type SubagentStart,
   MAX_MESSAGE,
   type SessionId,
   type ProjectId,
@@ -329,6 +330,62 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     return { out, author: { agent: from.agent, ...(ran && { model: ran }) } }
   }
   const agentsOn = () => AGENTS.filter(settings.agentOn)
+  // The agent's own subagent starts (AdapterStart.subagent, session.subagent) are checked with the Labs' subagents on
+  // and spawn.native "agent", in the human's chats alone: a factory chat (builder, reviewer, role, product) keeps the
+  // line's own limits. Asked at the agent's start (codex's hook is set then) and again at each check.
+  const subagentsChecked = (s: Session) =>
+    s.kind === 'chat' && settings.subagentsOn() && settings.spawnOf(s.workspace.projectId).native === 'agent'
+  // Why the human's bounds refuse a subagent start, as text for the agent; undefined: it runs, and it is held as running
+  // from this very tick (holdSub), so a parallel start counts it. Its model (x.check): the one it names, or the chat's
+  // own (as its last turn ran it), of the chat's agent; a Workflow's is not checked in stage 1, only counted. A bounds'
+  // model matches it exactly, or as the same id now through the aliases the agent sent (claude's "opus" is its
+  // current claude-opus-… id, never an older one). Effort is the agent's own here: a bounds' effort is not checked. The
+  // count: subchats not archived, session.start calls under way, and the agent's own subagents that run now
+  // (nativeRunning), as session.start counts them.
+  const starting = new Map<string, number>() // caller -> its session.start calls under way
+  const subagentWhy = (id: SessionId, x: SubagentStart): string | undefined => {
+    const from = db.get(id)
+    if (!from || shelved(from) || !subagentsChecked(from)) return
+    const b = settings.spawnOf(from.workspace.projectId),
+      agent = from.agent
+    if (x.check === 'none' && x.tool !== 'Workflow') return 'duckdock: only a Workflow starts without a model check.'
+    if (b.mode === 'off') return "duckdock: the human's settings let no chat start a subagent."
+    const ok = b.agents.length
+      ? [
+          ...new Set(
+            b.agents[0]!.filter((e) => e.agent === agent && spawnPick(b, e)).map((e) => e.model ?? 'any model'),
+          ),
+        ]
+      : ['any model']
+    const outside = (what: string) =>
+      ok.length
+        ? `duckdock: ${what} is outside the human's bounds for subagents. Allowed: ${ok.join(', ')}.`
+        : `duckdock: the human's bounds let no ${agent} subagent start.`
+    const now = (m: string) => (x.aliases && Object.hasOwn(x.aliases, m) ? x.aliases[m]! : m) // an alias: its id now
+    const fits = (m: string | undefined) =>
+      m === undefined
+        ? ((c) => !!c && c.model === undefined)(spawnPick(b, { agent }))
+        : [
+            m,
+            ...b.agents
+              .flat()
+              .flatMap((e) => (e.agent === agent && e.model && now(e.model) === now(m) ? [e.model] : [])),
+          ].some((c) => spawnPick(b, { agent, model: c }))
+    if (x.check === 'unknown' && !fits(undefined))
+      return outside(`subagent type ${x.type ?? '?'}, whose model duckdock cannot tell,`)
+    const model = x.check === 'model' ? x.model : (db.lastEvent(id, 'turn_end')?.model ?? from.model)
+    if ((x.check === 'model' || x.check === 'chat') && !fits(model)) return outside(model ?? 'the default model')
+    const n =
+      childrenOf(id).filter((s) => !shelved(s)).length + (starting.get(id) ?? 0) + mods().nativeRunning(id, x.call)
+    if (n >= b.max)
+      return `duckdock: this chat runs ${n} subagents and subchats, and the human allows ${b.max}. Wait for one to end.`
+    try {
+      inBudget(b, id)
+    } catch (e) {
+      return `duckdock: ${(e as Error).message}.`
+    }
+    if (x.call) mods().holdSub(id, x.call)
+  }
   // A subchat the caller started: no other chat's.
   const childFor = (p: { token: string; session: SessionId }) => {
     const from = must(chatCaller(p.token)),
@@ -364,7 +421,6 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     throw why ?? new HostError('refused', 'no free branch name for a new worktree')
   }
   let trees: Promise<Workspace | void> = Promise.resolve()
-  const starting = new Map<string, number>() // caller -> its session.start calls under way
   // session.start past its bounds and its cap (api.start): the ticket, the workspace, the subchat and its task.
   async function startNow(
     p: Params<'session.start'>,
@@ -479,10 +535,16 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
-      // together.
-      const n = starting.get(from.id) ?? 0
-      if (n + childrenOf(from.id).filter((s) => !shelved(s)).length >= b.max)
-        throw new HostError('refused', `this chat has ${b.max} subchats already: session_stop one that is done`)
+      // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
+      const n = starting.get(from.id) ?? 0,
+        native = subagentsChecked(from) ? mods().nativeRunning(from.id) : 0
+      if (n + native + childrenOf(from.id).filter((s) => !shelved(s)).length >= b.max)
+        throw new HostError(
+          'refused',
+          native
+            ? `this chat has ${b.max} subchats and subagents already: wait for one to end, or session_stop a subchat`
+            : `this chat has ${b.max} subchats already: session_stop one that is done`,
+        )
       starting.set(from.id, n + 1)
       try {
         return await startNow({ ...p, write }, from, b, pick, view, check)
@@ -511,6 +573,12 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       broadcast('session', must(c.id))
       if (b.mode === 'on') void pump(c.id)
       return { queued: b.mode !== 'on' }
+    },
+    // session.subagent: a hook's ask, any chat's token (a factory chat's is allowed: subagentsChecked).
+    subagent(p: Params<'session.subagent'>): Result<'session.subagent'> {
+      const { token, ...x } = p,
+        deny = subagentWhy(caller(token), x)
+      return deny ? { deny } : {}
     },
     // session.close's checks: the server archives it.
     closable(p: Params<'session.close'>): SessionId {
@@ -631,6 +699,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     caller,
     chatCaller,
     peerResult,
+    subagentsChecked,
+    subagentWhy,
     api,
   }
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
@@ -27,7 +28,7 @@ import {
 import type { AskUserQuestionInput } from '@anthropic-ai/claude-agent-sdk/sdk-tools'
 
 import { capDiff, content } from '../diff.ts'
-import { claudeLine } from '../external-schema.ts'
+import { claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,
@@ -50,6 +51,7 @@ import {
   type PermissionMode,
   type Question,
   type SlashCommand,
+  type SubagentStart,
   type UsageWindow,
   type AgentModule,
 } from '../protocol.ts'
@@ -338,9 +340,12 @@ export function mapClaudeMessage(
   } else if (m.type === 'system' && m.subtype === 'task_started') {
     if (m.tool_use_id) (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id)
     if (m.is_backgrounded && m.tool_use_id) (cost.bg ??= new Set()).add(m.tool_use_id)
-    // Bash, Agent and teammate tasks only: other kinds' output paths (mcp_task, workflows) are not the CLI's own files.
-    const mate = m.task_type === 'in_process_teammate'
-    if (m.task_id && !m.ambient && (m.task_type === 'local_bash' || m.task_type === 'local_agent' || mate)) {
+    // Bash, Agent, teammate and workflow tasks only: other kinds' output paths (mcp_task) are not the CLI's own files.
+    // A workflow is an agent task of type "workflow", always in the background: its Workflow call returns at once
+    // (checked live, 2026-12-05) and the task runs on, one subagent for hostd's count however many agents it runs.
+    const mate = m.task_type === 'in_process_teammate',
+      flow = m.task_type === 'local_workflow'
+    if (m.task_id && !m.ambient && (m.task_type === 'local_bash' || m.task_type === 'local_agent' || mate || flow)) {
       const run: Run = {
         task: {
           id: m.task_id,
@@ -349,8 +354,9 @@ export function mapClaudeMessage(
           status: 'running',
           startedAt: Date.now(),
           ...(m.tool_use_id && { tool: m.tool_use_id }),
+          ...(flow && { agentType: 'workflow' }),
         },
-        bg: mate || !!m.is_backgrounded,
+        bg: mate || flow || !!m.is_backgrounded,
       }
       const file = m.tool_use_id && cost.outs?.get(m.tool_use_id)
       if (file) run.out = file
@@ -735,6 +741,75 @@ export const claudeMcp = (ss: readonly { name: string; status: string; error?: s
     ...(x.error && { error: x.error }),
   }))
 
+// claude's tools that start its own subagents (Task: the Agent tool's older name).
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'Workflow'])
+const MANAGED =
+  process.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json'
+    : '/etc/claude-code/managed-settings.json'
+// The CLI's default subagent model, as it reads it: CLAUDE_CODE_SUBAGENT_MODEL in the chat's env or in the env of a
+// settings file it loads (user, the repo's when trusted, managed: the later wins). FORCE (on): it runs every start
+// but a fork, whatever model the start or its type names. ponytail: a model mix the server sets in the CLI is not
+// seen here; read it when the SDK reports the effective subagent model.
+function subagentDefault(o: Pick<AdapterStart, 'env' | 'cwd' | 'trusted'>) {
+  const env: Record<string, unknown> = { ...process.env, ...o.env },
+    files = [
+      join(configDir({ ...process.env, ...o.env }), 'settings.json'),
+      ...(o.trusted ? [join(o.cwd, '.claude/settings.json'), join(o.cwd, '.claude/settings.local.json')] : []),
+      MANAGED,
+    ]
+  for (const f of files) {
+    const json = (() => {
+      try {
+        return JSON.parse(readFileSync(f, 'utf8')) as unknown
+      } catch {
+        return null // none there, or not JSON: the CLI reads none either
+      }
+    })()
+    Object.assign(env, claudeSettingsEnv.safeParse(json).data?.env)
+  }
+  const m = typeof env.CLAUDE_CODE_SUBAGENT_MODEL === 'string' ? env.CLAUDE_CODE_SUBAGENT_MODEL.trim() : ''
+  return {
+    model: m && m !== 'inherit' && m !== 'default' ? m : undefined,
+    force:
+      !!env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE && !['0', 'false'].includes(String(env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE)),
+  }
+}
+// What a subagent start runs, for hostd's check (AdapterStart.subagent): a fork, the chat's model always; else the
+// model its call names, else its agent type's (agents: the session's own list, the human's .claude/agents too), else
+// the default subagent model (subagentDefault), else the chat's (inherit, no type). A type the session does not list:
+// unknown. A Workflow names none: its agents pick their own, and hostd only counts it.
+type SubagentSdk = {
+  supportedAgents: () => Promise<{ name: string; model?: string }[]>
+  supportedModels: () => Promise<{ value: string; resolvedModel?: string }[]>
+}
+async function subagentOf(
+  tool: string,
+  input: unknown,
+  call: string,
+  o: Pick<AdapterStart, 'env' | 'cwd' | 'trusted'>,
+  sdk?: SubagentSdk,
+): Promise<SubagentStart> {
+  const i = subagentInput.safeParse(input).data,
+    type = i?.subagent_type ?? undefined
+  // the model menu's aliases and the id each names now: hostd matches a model through them alone
+  const rows = (await sdk?.supportedModels().catch(() => undefined)) ?? [],
+    aliases = Object.fromEntries(
+      rows.flatMap((r) => (r.resolvedModel && r.resolvedModel !== r.value ? [[r.value, r.resolvedModel]] : [])),
+    )
+  const at = { tool, call, ...(type && { type }), ...(rows.length && { aliases }) }
+  if (tool === 'Workflow') return { ...at, check: 'none' }
+  if (type === 'fork') return { ...at, check: 'chat' } // a fork runs the chat's own model always
+  const d = subagentDefault(o),
+    or = (m: string | undefined): SubagentStart =>
+      m && m !== 'inherit' ? { ...at, check: 'model', model: m } : { ...at, check: 'chat' }
+  if (d.force) return or(d.model)
+  if (i?.model) return or(i.model)
+  if (!type) return or(d.model)
+  const def = (await sdk?.supportedAgents().catch(() => undefined))?.find((a) => a.name === type)
+  if (!def) return { ...at, check: 'unknown' }
+  return or(def.model ?? d.model)
+}
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
@@ -744,6 +819,7 @@ export function claudeOptions(
   pending: Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(),
   deny: (rules: string[]) => void = () => {},
+  sdk?: SubagentSdk, // the session's query: its agent types and its models
 ): Options {
   // "never" answers: the same tool and input again, and, for a directory grant, any later ask for a path under one
   // are refused unasked (the CLI has no deny for directories).
@@ -939,9 +1015,22 @@ export function claudeOptions(
       PreToolUse: [
         {
           hooks: [
-            async () => {
+            async (h) => {
               await opts.beforeTool()
-              return { continue: true }
+              // A subagent start, while hostd checks them (AdapterStart.subagent).
+              const sub = opts.subagent,
+                at = h.hook_event_name === 'PreToolUse' && SUBAGENT_TOOLS.has(h.tool_name) ? h : undefined
+              if (!sub || !at) return { continue: true }
+              const deny = await sub.check(await subagentOf(at.tool_name, at.tool_input, at.tool_use_id, opts, sdk))
+              return deny
+                ? {
+                    hookSpecificOutput: {
+                      hookEventName: 'PreToolUse' as const,
+                      permissionDecision: 'deny' as const,
+                      permissionDecisionReason: deny,
+                    },
+                  }
+                : { continue: true }
             },
           ],
         },
@@ -1008,12 +1097,19 @@ export const claude: AdapterFactory = async (opts) => {
   const denied: string[] = [] // "never" answers' deny rules, the session's flag settings' permissions.deny
   const q = query({
     prompt: input(),
-    options: claudeOptions(opts, exe, pending, asked, (rules) => {
-      denied.push(...rules)
-      q.applyFlagSettings({ permissions: { deny: [...denied] } }).catch((e: Error) =>
-        opts.emit({ type: 'error', message: `claude: ${e.message}` }),
-      )
-    }),
+    options: claudeOptions(
+      opts,
+      exe,
+      pending,
+      asked,
+      (rules) => {
+        denied.push(...rules)
+        q.applyFlagSettings({ permissions: { deny: [...denied] } }).catch((e: Error) =>
+          opts.emit({ type: 'error', message: `claude: ${e.message}` }),
+        )
+      },
+      { supportedAgents: () => q.supportedAgents(), supportedModels: () => q.supportedModels() },
+    ),
   })
   // The CLI runs its auto classifier in a plan entered from default, none in one entered from bypass (every write
   // tool asks): a bypass chat steps through default. Plan mode's exit returns to bypass (canUseTool's setMode).
