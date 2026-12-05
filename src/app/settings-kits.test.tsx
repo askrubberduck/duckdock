@@ -61,6 +61,7 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
       if (m === 'kit.list') return { dir: '/u/.duckdock/kits', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'vps' ? [onVps] : [] }
       if (m === 'library.state') return { id: host }
+      if (m === 'group.list') return { main: '', groups: {} } // a read
       sent.push([host, m, p])
       return {}
     },
@@ -180,6 +181,7 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
       if (m === 'kit.list') return { dir: '/k', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'ask-box' ? [asks] : [] }
       if (m === 'library.state') return { id: host }
+      if (m === 'group.list') return { main: '', groups: {} } // a read
       sent.push([host, m, p])
       return {}
     },
@@ -354,6 +356,7 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
         if (m === 'blob.read') return { data: 'AAAA', eof: true }
         if (m === 'blob.write') return { token: 'up' }
         if (m === 'kit.capturable') return { dir: '~/.claude', skills: [], agents: [], commands: [], mcp: [] }
+        if (m === 'group.list') return { main: '', groups: {} } // a read
         sent.push([host, m, p])
         return m === 'kit.capture' ? { token: 'cap' } : kit
       },

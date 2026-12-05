@@ -7,6 +7,8 @@ import {
   KIT_BUSY,
   type KitAsk,
   type GroupId,
+  groupOf,
+  type HostGroups,
   type KitExec,
   type KitReview,
   type KitScript,
@@ -33,6 +35,8 @@ export const assigned = (x: { groups: readonly GroupId[] }) => x.groups.length >
 // The groups an "all hosts" pick (main) or a "none" pick ([]) sends (kit.assign, vault.set), read from src.
 export const pickGroups = async (call: Client['call'], src: string, all: boolean): Promise<GroupId[]> =>
   all ? [(await call(src, 'group.list', {})).main] : []
+// A group's name to show; a group gone reads as main, as groupOf does.
+export const groupName = (g: HostGroups, id: GroupId | undefined) => g.groups[groupOf(g, id)]?.name ?? ''
 // A hub places this host's kits: it is a hub's member and no hub itself.
 export const hubPlaced = (h: Pick<HostState, 'hub' | 'member'>) => !!h.member?.name && !h.hub?.length
 

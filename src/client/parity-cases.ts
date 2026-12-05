@@ -39,6 +39,15 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       }
     })
 
+  on("settings.group's empty env and mcp leave the app layer without them, dock.json's gone under it", async (s) => {
+    await s.call('settings.dock', {
+      dock: { branchPrefix: 'x/', env: { A: '1' }, mcp: { docs: { command: 'd', repos: [] } } },
+    })
+    await s.call('settings.group', { env: {}, mcp: {} })
+    const { app } = await s.call('settings.get', {})
+    expect([app?.branchPrefix, app && 'env' in app, app && 'mcp' in app]).toEqual(['x/', false, false])
+  })
+
   on('a folder workspace takes no PR; the feed refuses an unknown project', async (s) => {
     const { id: project, name } = await s.call('project.add', { path: await s.repo() })
     expect(await refusal(s.call('workspace.create', { project, mode: 'folder', pr: 1 }))).toBe(

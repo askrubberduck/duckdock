@@ -126,6 +126,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
   kitLib: (call, host) => call(host, 'kit.list', { groups: true }),
+  groups: (call, host) => call(host, 'group.list', {}),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
@@ -165,6 +166,8 @@ export function readHost<K extends ReadKind>(
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
 // kit.list of the kits' source and kit.status of a host
 export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
+// group.list of the kits' source: the frontends' groups (kit-reads.ts useGroups)
+export const readGroups = (call: Client['call'], src: string) => readHost(call, src, 'groups')
 export const readKits = (call: Client['call'], host: string) => readHost(call, host, 'kits')
 export const loadStatus = (call: Client['call'], host: string, refresh = false) =>
   readHost(call, host, 'status', { refresh })

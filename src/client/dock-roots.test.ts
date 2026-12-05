@@ -114,7 +114,7 @@ test('serve sends no copied dock.json, nor the Labs with it, not on a change of 
   }
 }, 30_000)
 
-test('a copied dock.json: no write to the vault leaves this machine, the shared list is read-only there (the human, 2026-12-04)', async () => {
+test('a copied dock.json: no write to the vault or a group leaves this machine, the shared list is read-only there (the human, 2026-12-04)', async () => {
   const x = setup({ local: [], box: [] })
   try {
     writeFileSync(join(x.cfg, 'dock.json'), '{}')
@@ -123,10 +123,12 @@ test('a copied dock.json: no write to the vault leaves this machine, the shared 
       `const c = (await import(${JSON.stringify(join(import.meta.dir, 'conn.ts'))})).createClient(['local'])
 const e = await c.call('local', 'vault.set', { kind: 'secret', name: 'S', value: 'v' }).then(() => null, (e) => e)
 if (e?.kind !== 'copy') throw new Error('vault.set went through: ' + e)
+const g = await c.call('local', 'group.put', { env: { A: '1' } }).then(() => null, (e) => e)
+if (g?.kind !== 'copy') throw new Error('group.put went through: ' + g)
 process.exit(0)`,
       x.env,
     )
-    expect(x.local.count('vault.set')).toBe(0)
+    expect([x.local.count('vault.set'), x.local.count('group.put')]).toEqual([0, 0])
   } finally {
     x.stop()
   }

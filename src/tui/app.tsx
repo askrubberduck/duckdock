@@ -440,7 +440,6 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'env',
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
-    dock: facSettings.dock,
   })
   const perms = usePermissions({
     call,
@@ -981,7 +980,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                   err: vault.err,
                                                                   st: vault.st,
                                                                   hosts: state.hosts,
-                                                                  dock: vault.dock,
+                                                                  groups: vault.groups,
                                                                   copy: vault.copy,
                                                                   views: vault.views,
                                                                   secrets: vault.secrets,

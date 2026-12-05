@@ -4,18 +4,19 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { HostKit, KitConflict, Params } from '../protocol.ts'
+import type { GroupId, HostKit, KitConflict, Params } from '../protocol.ts'
 import { kitSource, pickGroups } from './kit-look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
-import { readKitLib, readKits, setRefused, useDomainValue } from './scope.ts'
+import { readGroups, readKitLib, readKits, readSettings, setRefused, useDomainValue } from './scope.ts'
 import { msg, state } from './store.ts'
 import type { Client } from './types.ts'
 
 export type Seen = NonNullable<Params<'kit.pending'>['seen']>
 const src = () => kitSource() ?? '' // '': not known yet (a hub out of view)
+// the library and its groups (both change with a library notification)
 const lib = (call: Client['call']) =>
   src()
-    ? readKitLib(call, src()).then(
+    ? Promise.all([readKitLib(call, src()), readGroups(call, src())]).then(
         () => {},
         () => {},
       )
@@ -97,6 +98,18 @@ export const useKitLib = (src: string) =>
     const e = st.by[src]
     return (e?.up && !e.reads.kitLib?.stale && e.reads.kitLib?.v) || null
   })
+
+// The source's groups as last read (lib: useKitReads reads them with the library); none as useKitLib.
+export const useGroups = (src: string) =>
+  useDomainValue('hosts', (st) => {
+    const e = st.by[src]
+    return (e?.up && !e.reads.groups?.stale && e.reads.groups?.v) || null
+  })
+
+// A host into a group (HostSettings.group): its kits notification runs its kit-sync, which places the group's kits,
+// vault entries, env and MCP servers there and takes the old group's off. Its settings read again.
+export const setHostGroup = (call: Client['call'], host: string, group: GroupId) =>
+  call(host, 'settings.setHost', { patch: { group } }).then(() => readSettings(call, host))
 
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({

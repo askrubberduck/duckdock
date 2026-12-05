@@ -1,19 +1,19 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
-import type { VaultHostState } from '../protocol.ts'
+import type { HostGroups, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { canDropCopy, envList, envWrite, hostSum, saveKey } from './env-list.ts'
 import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
-import { patchDock, readDock } from './prefs.ts'
 import type { HostState } from './types.ts'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')
+const main = (env: Record<string, string>): HostGroups => ({
+  main: G,
+  groups: { [G]: { name: 'Main', env, mcp: {}, at: 1 } },
+})
 
 const host = (name: string, x: Partial<HostState> = {}): HostState => ({
   name,
@@ -24,24 +24,31 @@ const host = (name: string, x: Partial<HostState> = {}): HostState => ({
   ...x,
 })
 
-test("the shared list: the vault's secrets and dock.env's variables; «Into all chats» on and off writes dock.env", async () => {
+test("the shared list: the vault's secrets and the groups' variables; «Into all chats» on and off writes its groups' env", async () => {
   const c = createMockClient()
-  const file = join(mkdtempSync(join(tmpdir(), 'env-list-')), 'dock.json')
-  const w = envWrite(c.call, async (p) => patchDock(p, file))
+  const w = envWrite(c.call)
   await w.setSecret('GH_TOKEN', 'gh-value')
-  await w.setVar('NODE_ENV', 'development')
-  const rows = async () => {
-    const { entries } = await c.call('local', 'vault.list', { groups: true })
-    return envList({ entries, env: readDock(file)?.env ?? {}, hosts: [], st: {}, views: {} }).map((r) =>
-      r.kind === 'secret' ? `${r.name}:secret:${r.allChats}` : `${r.name}=${r.value}`,
-    )
+  await w.setVar('NODE_ENV', 'development') // main's
+  const env = async () => {
+    const g = await c.call('local', 'group.list', {})
+    return g.groups[g.main]!.env
   }
+  const list = async () =>
+    envList({
+      entries: (await c.call('local', 'vault.list', { groups: true })).entries,
+      groups: await c.call('local', 'group.list', {}),
+      hosts: [],
+      st: {},
+      views: {},
+    })
+  const rows = async () =>
+    (await list()).map((r) => (r.kind === 'secret' ? `${r.name}:secret:${r.allChats}` : `${r.name}=${r.value}`))
   expect(await rows()).toEqual(['GH_TOKEN:secret:false', 'NODE_ENV=development'])
-  await w.allChats('GH_TOKEN', true)
-  expect(readDock(file)?.env).toEqual({ NODE_ENV: 'development', GH_TOKEN: '${secret:GH_TOKEN}' })
+  await w.allChats('GH_TOKEN', true, (await list())[0]!.groups)
+  expect(await env()).toEqual({ NODE_ENV: 'development', GH_TOKEN: '${secret:GH_TOKEN}' })
   expect(await rows()).toEqual(['GH_TOKEN:secret:true', 'NODE_ENV=development']) // its line is no variable of its own
-  await w.allChats('GH_TOKEN', false)
-  expect(readDock(file)?.env).toEqual({ NODE_ENV: 'development' })
+  await w.allChats('GH_TOKEN', false, (await list())[0]!.groups)
+  expect(await env()).toEqual({ NODE_ENV: 'development' })
 })
 
 test("each name's state on each host: the host's own over the shared one, a secret that a shared variable names missing, off line", () => {
@@ -53,7 +60,7 @@ test("each name's state on each host: the host's own over the shared one, a secr
   })
   const rows = envList({
     entries: [{ id: 's1', kind: 'secret', name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }],
-    env: { NODE_ENV: 'development', DB_URL: 'postgres://app:${secret:DB_PASS}@db/app' },
+    groups: main({ NODE_ENV: 'development', DB_URL: 'postgres://app:${secret:DB_PASS}@db/app' }),
     hosts: [host('local'), host('gpu'), host('pi', { connected: false })],
     st: { local: st({ GH_TOKEN: { sha256: sha } }), gpu: st({ GH_TOKEN: { sha256: '', own: true } }) },
     views: {
@@ -77,14 +84,14 @@ test("each name's state on each host: the host's own over the shared one, a secr
   ])
 })
 
-test('an older secret on no host is held, not sent; a secret whose name dock.env holds as a variable of its own is taken', () => {
+test('an older secret on no group is held, not sent; a secret whose name its group holds as a variable of its own is taken', () => {
   const sha = 'a'.repeat(64)
   const rows = envList({
     entries: [
       { id: 'o', kind: 'secret', name: 'OLD', sha256: sha, groups: [], at: 1 },
       { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 },
     ],
-    env: { NPM: 'literal' },
+    groups: main({ NPM: 'literal' }),
     hosts: [host('local')],
     st: {},
     views: {},
@@ -140,6 +147,12 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   s.sync('server-1')
   await until(async () => !(await own()).length)
   s.stop()
+  // a later save keeps the entry's groups: it put an entry of another group back to main
+  const { id: review } = await c.call('local', 'group.put', { name: 'Review' })
+  await c.call('local', 'vault.set', { kind: 'secret', name: K, groups: [review] })
+  await saveKey(c.call, c.on, 'server-1', K, 'all-2', true)
+  const groups = (await c.call('local', 'vault.list', { groups: true })).entries.find((e) => e.name === K)?.groups
+  expect(groups).toEqual([review])
 })
 
 // B2: the wait dropped the own value saved after it, the only copy; two saves for all hosts left the first wait on.
@@ -147,11 +160,14 @@ test("a key's wait for the shared copy keeps an own value saved after it, and on
   const c = createMockClient()
   const K = 'CLAUDE_API_KEY'
   let live = 0
-  const on: typeof c.on = (fn) => {
-    const off = c.on(fn)
-    live++
-    return () => (live--, off())
-  }
+  const onOf =
+    (x: typeof c): typeof c.on =>
+    (fn) => {
+      const off = x.on(fn)
+      live++
+      return () => (live--, off())
+    }
+  const on = onOf(c)
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
   const landed = async () => {
     const e = (await c.call('local', 'vault.list', { groups: true })).entries.find((x) => x.name === K)!
@@ -164,11 +180,16 @@ test("a key's wait for the shared copy keeps an own value saved after it, and on
   s.sync('server-1')
   await until(async () => (await landed()) && !live)
   expect(await own()).toEqual([K])
-  // two saves for all hosts before the copy lands: the second's wait alone
-  await saveKey(c.call, on, 'server-1', K, 'all-1', true)
-  await saveKey(c.call, on, 'server-1', K, 'all-2', true)
-  expect(live).toBe(1)
-  s.sync('server-1')
-  await until(async () => !live && !(await own()).length)
   s.stop()
+  // two saves for all hosts before the copy lands (no sync yet: a client of its own): the second's wait alone
+  const d = createMockClient()
+  const ownD = async () => (await d.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
+  await d.call('server-1', 'secret.set', { name: K, value: 'own' })
+  await saveKey(d.call, onOf(d), 'server-1', K, 'all-1', true)
+  await saveKey(d.call, onOf(d), 'server-1', K, 'all-2', true)
+  expect(live).toBe(1)
+  const s2 = kitSync({ client: d, log: () => {} })
+  s2.sync('server-1')
+  await until(async () => !live && !(await ownD()).length)
+  s2.stop()
 })

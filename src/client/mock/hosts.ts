@@ -627,11 +627,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
     },
     'settings.setHost': (host, p) => {
-      const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
+      const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch)),
+        was = hostSettings.get(host)?.kits?.dir
       // As hostd's library move; the mock keeps no folders, so it cannot refuse a target that holds a library.
-      if (v.kits?.dir !== hostSettings.get(host)?.kits?.dir) mods().kitsMoveDir(host)
+      if (v.kits?.dir !== was) mods().kitsMoveDir(host)
       hostSettings.set(host, v)
       mods().refreshLimits(host)
+      // as hostd: the kits' redo (a group moved: its content goes, the old group's leaves)
+      emit({ type: 'kits', host, library: !!p.patch && typeof p.patch === 'object' && 'kits' in p.patch })
       return v
     },
     'settings.labs': (host, p) => {
@@ -651,10 +654,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         .forEach((m) => relay(host, m))
       return {}
     },
+    // As hostd's setGroup: an empty env or mcp goes. No limits refreshed (the human, 2026-12-05).
     'settings.group': (host, p) => {
       fromHub(host)
-      group.set(host, p)
-      mods().refreshLimits(host)
+      const full = (t: object | undefined) => !!t && Object.keys(t).length > 0
+      group.set(host, { ...(full(p.env) && { env: p.env }), ...(full(p.mcp) && { mcp: p.mcp }) })
       return {}
     },
     'host.forget': (host) => {
