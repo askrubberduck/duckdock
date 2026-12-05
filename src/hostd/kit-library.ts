@@ -38,21 +38,13 @@ import {
   scanKit,
   sha256,
 } from '../kit.ts'
-import {
-  type BlobInfo,
-  HostError,
-  type KitHosts,
-  type KitReview,
-  type KitShow,
-  type LibraryKit,
-  type Params,
-} from '../protocol.ts'
+import { type BlobInfo, HostError, type KitReview, type KitShow, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
 
 type Assign = {
-  hosts: Record<string, KitHosts>
+  hosts: Record<string, 'all' | string[]>
   approved?: Record<string, string[]>
   held?: Record<string, string[]>
   own?: string[]
@@ -213,7 +205,6 @@ export function createKitLibrary(o: {
     }
   }
   const view = (name: string, kit: Kit | null, a: Assign): LibraryKit => {
-    const hosts = a.hosts[name]
     const r = readyAt(name)
     const m = kit?.manifest,
       tools = r && kitTools(r.manifest) // what a host gets: the ready version's
@@ -228,11 +219,10 @@ export function createKitLibrary(o: {
       parts: kitParts(kit),
       ...(tools && { tools }),
       ...(r?.files.has('install.sh') && { install: true as const }),
-      hosts: hosts ?? null,
+      groups: [], // host groups: the next layer's kits.json
       ...(!kit && { missing: true as const }),
       ...(r && { ready: { version: r.version, exec: r.exec } }),
       ...(kit && !ok(a, kit) && { approve: true as const }),
-      ...(a.own?.includes(name) && { own: true as const }),
     }
   }
   // kits.json's own list with name in it or not; empty: none (the field goes)
@@ -504,9 +494,6 @@ export function createKitLibrary(o: {
       if (agents) hold(kit)
       writeAtomic(file(name), bytes)
       const a = readAssign()
-      if (p.own !== undefined) a.own = mine(a, name, p.own)
-      if (p.hosts !== undefined) a.hosts[name] = p.hosts
-      if (p.hosts !== undefined || p.own !== undefined) writeAssign(a)
       promote(name, a)
       o.changed()
       return { ...view(name, kitAt(name), a), ...(found.length && { warnings: found }) }
@@ -549,14 +536,7 @@ export function createKitLibrary(o: {
     },
     assign: (p: Params<'kit.assign'>) => {
       notPending()
-      if (!kitAt(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name} in ${dir()}`)
-      const a = readAssign()
-      if (p.hosts === null) delete a.hosts[p.name]
-      else a.hosts[p.name] = p.hosts
-      a.own = mine(a, p.name, false) // assigned by hand: a library kit again
-      writeAssign(a)
-      o.changed()
-      return {}
+      throw new HostError('unknown_method', `host groups come with the next hostd: ${p.name} stays as it is`)
     },
     remove: (p: Params<'kit.remove'>) => {
       notPending()

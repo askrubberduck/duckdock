@@ -130,7 +130,7 @@ export function useKits({
         const now = kitOf(files)
         if (now.version === kit.version) return (rmSync(dir, { recursive: true, force: true }), false)
         if (now.manifest.name !== name) throw new Error(`kit.toml's name must stay ${name}`)
-        const there = (await call(src(), 'kit.list', {})).kits.find((k) => k.name === name)
+        const there = (await call(src(), 'kit.list', { groups: true })).kits.find((k) => k.name === name)
         if (there?.version !== kit.version) throw new Error(`${name} changed in the library meanwhile`)
         const data = Buffer.from(encodeKit(files)).toString('base64')
         const up = await uploaded(call, src(), { files: [{ name: 'kit', data }] })

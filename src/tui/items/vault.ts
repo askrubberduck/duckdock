@@ -1,5 +1,5 @@
 import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCan } from '../../client/env-list.ts'
-import { vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
+import { assigned, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
@@ -24,13 +24,13 @@ type VaultActions = {
   write: {
     setVar: (name: string, value: string | null) => Promise<unknown>
     allChats: (name: string, on: boolean) => Promise<unknown>
-    setSecret: (name: string, value: string) => Promise<Pick<VaultEntry, 'hosts'>>
+    setSecret: (name: string, value: string) => Promise<Pick<VaultEntry, 'groups'>>
     removeSecret: (r: EnvRow & { kind: 'secret' }, dock: boolean) => Promise<unknown>
     send: (name: string) => Promise<unknown>
     dropCopy: (host: string, name: string) => Promise<unknown>
   }
   addFile: (line: string) => Promise<unknown>
-  assign: (e: VaultEntry, hosts: 'all' | null) => Promise<unknown>
+  assign: (e: VaultEntry, all: boolean) => Promise<unknown>
   remove: (e: VaultEntry) => Promise<unknown>
   take: (e: VaultEntry, host: string) => Promise<unknown>
   keep: (e: VaultEntry, host: string) => Promise<unknown>
@@ -74,7 +74,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
   const putShared = (name: string, v: string) =>
     a.write
       .setSecret(name, v)
-      .then((e) => e.hosts === null && confirm(t('env.heldSaved', { name }), () => a.write.send(name)))
+      .then((e) => !assigned(e) && confirm(t('env.heldSaved', { name }), () => a.write.send(name)))
   const addShared = () =>
     ask(t('tui.env.addShared'), async (line) => {
       const i = line.indexOf('='),
@@ -273,7 +273,7 @@ function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[]
       keep: true,
       keys: {
         ...keys,
-        space: () => void a.run(a.assign(e, e.hosts === null ? 'all' : null)),
+        space: () => void a.run(a.assign(e, !assigned(e))),
         r: () =>
           own.length
           && a.setPop((m) => ({

@@ -41,6 +41,7 @@ import {
   bool,
   dockSettings,
   env,
+  groupId,
   intRange,
   isNum,
   isStr,
@@ -48,6 +49,8 @@ import {
   rule,
   str,
   mcpName,
+  mcpServer,
+  sharedEnvSchema,
   syncedTrackers,
   typed,
   httpsUrl,
@@ -220,8 +223,15 @@ const agentKit = typed(
   (v) => KIT_NAME.test(v),
 ).describe("The kit's name, as in its kit.toml")
 const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
-const kitHosts = z.union([z.literal('all'), z.array(str, { error: 'a list of hosts' }).max(1000)], {
-  error: '"all" or a list of hosts',
+// The host groups a kit or a vault entry goes to ([] none): kit.assign, vault.set.
+const groups = z.array(groupId, { error: 'a list of group ids' }).max(1000)
+// kit.list's, vault.list's: a client that reads groups. One before 0.10.0 sends none and is refused: its kit-sync
+// reads no hosts there, and would drop every kit and the shared secrets. Shim: before 0.10.0.
+const readsGroups = z.literal(true, { error: 'true: update this duckdock, kits go to host groups now' })
+// group.put's: a value sets a name, null takes it out; the names as the shared env's (sharedEnvSchema)
+const envPatch = z.record(z.string(), str.nullable(), { error: 'a table' }).superRefine((e, ctx) => {
+  const r = sharedEnvSchema.safeParse(Object.fromEntries(Object.keys(e).map((k) => [k, ''])))
+  if (!r.success) ctx.addIssue({ code: 'custom', message: r.error.issues[0]!.message })
 })
 // A vault file's path: under the host's home, ~/…, no . or .. segment (hostd checks the rest on the disk).
 const vaultPath = rule<string>(
@@ -660,6 +670,11 @@ export const PARAMS = {
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),
   'settings.labs': P({ board: bool, artifacts: bool, tasks: bool, subagents: bool.optional() }), // subagents: a client before 0.9.1 sends none
+  // The host's group's env and MCP servers (protocol/groups.ts HostGroup), from the kits' source (kit-sync).
+  'settings.group': P({
+    env: sharedEnvSchema.optional(),
+    mcp: z.record(mcpName, mcpServer, { error: 'a table' }).optional(),
+  }),
   // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
   'settings.setLocal': P({
     ...project,
@@ -1022,17 +1037,16 @@ export const PARAMS = {
       .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
       .max(ARCHIVE_CLEAN_MAX),
   }),
-  'kit.list': P({}),
+  'kit.list': P({ groups: readsGroups }),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
   'kit.review': P({ name: kitName }),
   'kit.approve': P({ name: kitName, exec: hex64 }),
   'kit.put': P({
     token: str,
-    hosts: kitHosts.optional(),
+    groups: groups.optional(),
     from: oneOf(['pack', 'import']).optional(), // none: pack
     as: kitName.optional(),
     dry: bool.optional(),
-    own: bool.optional(), // one host's own kit (true) or a library's for any host (false); absent: as it was
   }),
   'kit.capturable': P({ agent: kitAgent }),
   'kit.marketplaces': P({ agent: kitAgent }),
@@ -1118,7 +1132,17 @@ export const PARAMS = {
       )
       .optional(),
   }),
-  'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
+  'kit.assign': P({ name: kitName, groups }),
+  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; env, mcp: patches by name (null
+  // takes one out), so two writers lose none of each other's; delete: never main.
+  'group.list': P({}),
+  'group.put': P({
+    id: groupId.optional(),
+    name: chars(1, 100).optional(),
+    env: envPatch.optional(),
+    mcp: z.record(mcpName, mcpServer.nullable(), { error: 'a table' }).optional(),
+  }),
+  'group.delete': P({ id: groupId }),
   'kit.remove': P({ name: kitName }),
   // id: the library of from; move: the move's id; self: the one the caller takes this host's for
   'kit.pending': P({
@@ -1149,13 +1173,13 @@ export const PARAMS = {
       (v) => isStr(v) && v.length <= 1000 && !/[\x00-\x1f\x7f]/.test(v),
     ),
   }),
-  'vault.list': P({}),
+  'vault.list': P({ groups: readsGroups }),
   'vault.set': P({
     kind: oneOf(['secret', 'file']),
     name: str, // a secret's name, a file's path (~/…)
     mode: z.union([z.literal(0o600), z.literal(0o644)], { error: '0600 or 0644' }).optional(),
     value: str.optional(), // a secret's value, a file's data (base64); none: kept
-    hosts: kitHosts.nullable().optional(),
+    groups: groups.optional(), // none: as it was (a new secret: main's; a new file: none)
   }),
   'vault.delete': P({ id: str }),
   'vault.get': P({ id: str }),

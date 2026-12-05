@@ -6,8 +6,8 @@ import {
   type HostKit,
   KIT_BUSY,
   type KitAsk,
+  type GroupId,
   type KitExec,
-  kitOn,
   type KitReview,
   type KitScript,
   type KitTool,
@@ -21,12 +21,18 @@ import {
 import type { Moves, Stuck } from './kit-sync.ts'
 import { AGENT_NAME, type Role } from './look.ts'
 import { dockHub, state, timer } from './store.ts'
-import type { HostState } from './types.ts'
+import type { Client, HostState } from './types.ts'
 
 // The kits' source, the library's host: the hub, if there is one, else this computer. null: a host names a hub
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some(hubPlaced) ? null : 'local')
+// A kit or a vault entry on a host: assigned to a group. Every host is main's till the pages pick a host's group
+// (HostSettings.group), so any group reads as all hosts here; kit-sync places by the host's own group.
+export const assigned = (x: { groups: readonly GroupId[] }) => x.groups.length > 0
+// The groups an "all hosts" pick (main) or a "none" pick ([]) sends (kit.assign, vault.set), read from src.
+export const pickGroups = async (call: Client['call'], src: string, all: boolean): Promise<GroupId[]> =>
+  all ? [(await call(src, 'group.list', {})).main] : []
 // A hub places this host's kits: it is a hub's member and no hub itself.
 export const hubPlaced = (h: Pick<HostState, 'hub' | 'member'>) => !!h.member?.name && !h.hub?.length
 
@@ -116,7 +122,7 @@ type KitHostLook =
 export const kitRuns = (have: HostKit | undefined) =>
   !!have && [...have.tools, ...(have.script ? [have.script] : [])].some((x) => KIT_BUSY.has(x.state))
 export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefined): KitHostLook {
-  const on = kitOn(k.hosts, h.name)
+  const on = assigned(k)
   if (!on && !have) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
   if (hubPlaced(h)) return { k: 'hub' }
@@ -182,7 +188,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'conflict'
         : other
           ? 'trouble'
-          : k.hosts === null
+          : !assigned(k)
             ? 'nowhere'
             : 'placed'
   const x = conflict ?? other
@@ -376,7 +382,7 @@ export type VaultLook = {
     | 'missing'
 }
 export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
-  if (!kitOn(e.hosts, h.name)) return { k: 'none' }
+  if (!assigned(e)) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
   const wait = { k: hubPlaced(h) ? 'hub' : 'pending' } as const
   if (e.kind === 'secret') {
@@ -407,7 +413,7 @@ export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[])
   const c = on.find((x) => x.l.k === 'conflict')
   if (c)
     return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
-  if (e.hosts === null) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
+  if (!assigned(e)) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
   const ok = on.filter((x) => x.l.k === 'ok').length
   return {
     state: 'placed' as const,

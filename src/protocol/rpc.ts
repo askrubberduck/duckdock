@@ -11,7 +11,7 @@ import type {
   TrackerArgs,
   WorkspaceId,
 } from '../params-schema.ts'
-import type { FactorySettings, HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { FactorySettings, GroupId, HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentProvider, SlashCommand, SubagentAnswer } from './adapter.ts'
 import type { ArchiveFile, ArchiveStatus } from './archive.ts'
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
@@ -42,6 +42,7 @@ import type {
   PlaceNote,
   ProviderOut,
 } from './factory.ts'
+import type { HostGroups } from './groups.ts'
 import type {
   AgentUsage,
   GitSigning,
@@ -447,6 +448,9 @@ interface Methods {
   'settings.dock': {}
   // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
   'settings.labs': {}
+  // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings.ts), from the kits' source:
+  // a hub's member from its hub alone (else kind hub).
+  'settings.group': {}
   // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
   // settings as they are at the write. Returns the new local layer.
   'settings.setLocal': ProjectSettings
@@ -814,8 +818,9 @@ interface Methods {
   // The transcripts it deleted, of those named: what the archive holds whole, past days, of no chat kept here.
   'archive.clean': { files: number; bytes: number }
   // The kit library (hostd/kit-library.ts), on the kits' source: local, or the hub. list: its folder's kits and
-  // kits.json's hosts; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
-  // name replaced, its hosts kept; hosts: set them too); assign: its hosts (null: none); remove: its file and hosts.
+  // kits.json's groups; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
+  // name replaced, its groups kept; groups: set them too); assign: its groups ([] none), kept taken off; remove: its
+  // file and groups.
   // Each change sends kits {library: true}. Nothing here approves anything.
   // pending: the library moves here from that host (a hub's move, client/kit-sync.ts copyLibrary): till its copy
   // lands, kit-sync drops nothing anywhere.
@@ -853,6 +858,12 @@ interface Methods {
   'kit.agent_save': LibraryKit
   'kit.assign': {}
   'kit.remove': {}
+  // Host groups on the kits' source (protocol/groups.ts), groups.json; made with its main on the first read. put: no id
+  // makes a group (its id returned), else changes the one named, its env and MCP servers by name (null: out); delete:
+  // refused for main (kind refused), its kits' and entries' assignment to it gone. Each change sends kits {library: true}.
+  'group.list': HostGroups
+  'group.put': { id: GroupId }
+  'group.delete': {}
   // A hub's move (client/hub.ts moveHub, kit-sync.ts moveLibrary), so that the vault is always whole in one place. The
   // rules: hostd/library-marks.ts. pending: this library waits for from's copy of that move (null: the human's fresh start,
   // its kits and vault erased; refused on a frozen one, and kind stale when its marks are not the ones seen). Ops: freeze, on the old source: it moves to from; unfreeze: it
@@ -875,7 +886,7 @@ interface Methods {
   // only from its hub's connection (kind hub).
   'kit.apply': HostKit
   'kit.drop': {}
-  'kit.status': { kits: HostKit[] }
+  'kit.status': { kits: HostKit[]; group?: GroupId } // group: HostSettings.group, none when unset
   'kit.resolve': HostKit
   // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
   // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes; tail: at most that many of
@@ -884,9 +895,9 @@ interface Methods {
   // answer: text and a newline to the kit's run that asks (a tool's, by kind:name, else its install.sh); refused
   // (stale) when nothing of the kit asks now, or it asks a question other than the one at names (KitAsk.at).
   'kit.answer': {}
-  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never archived
+  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the groups it names, never archived
   // (a hub's move carries it, with the library).
-  // list: no value in it; set: a new entry, or one's value, data or hosts, no secret by a reservedSecret name; get: one's
+  // list: no value in it; set: a new entry, or one's value, data or groups, no secret by a reservedSecret name; get: one's
   // value or data (base64), for its route only (kit-sync): the one call that returns a secret's value. take: a file put
   // on a hub's member over the host's own, while that is the sha256 seen there (the human's Replace).
   'vault.list': { entries: VaultEntry[] }
@@ -1054,6 +1065,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'archive.now',
   'settings.dock',
   'settings.labs',
+  'settings.group',
   'pong',
   // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a
   // device delete a vault entry: it replaces a secret's value alone.

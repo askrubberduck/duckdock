@@ -1,4 +1,5 @@
 import {
+  assigned,
   askChoices,
   freshAsk,
   kitAsk,
@@ -31,7 +32,7 @@ type KitsModel = {
   hosts: HostState[]
 }
 type KitsActions = {
-  assign: (name: string, hosts: 'all' | string[] | null) => Promise<unknown>
+  assign: (name: string, all: boolean) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
   setDir: (dir: string) => Promise<unknown> // the library's folder on the source; its files move there
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
@@ -100,10 +101,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
         ...(k.title ? [[`  ${k.name}`, C.dim] as Cell] : []),
         [`  ${status.word}`, C[status.role]],
         ...(k.missing ? [] : [[`  ${k.version.slice(0, 4)}`, C.dim] as Cell]), // gone: the status says it
-        [
-          `  ${k.hosts === null ? t('kits.hostsNone') : k.hosts === 'all' ? t('kits.all') : k.own ? t('kits.own', { host: k.hosts.join(', ') }) : k.hosts.join(', ')}`,
-          C.dim,
-        ],
+        [`  ${assigned(k) ? t('kits.all') : t('kits.hostsNone')}`, C.dim],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),
       ],
       ...(k.tools ? [[[`  ${kitToolsLine(k.tools)}`, C.dim] as Cell]] : []),
@@ -230,22 +228,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
       ...(asks.length && { run: answer }),
       keys: {
         ...keys,
-        space: () => void a.run(a.assign(k.name, k.hosts === null ? 'all' : null)),
-        h: () =>
-          a.setPop((m) => ({
-            k: 'rename',
-            text: t('tui.kits.hostsPrompt'),
-            q: Array.isArray(k.hosts) ? k.hosts.join(', ') : '',
-            up: m ?? undefined,
-            save: (v) =>
-              a.assign(
-                k.name,
-                v
-                  .split(',')
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              ),
-          })),
+        space: () => void a.run(a.assign(k.name, !assigned(k))),
         r: pickConflict,
         p: () => !k.missing && void a.run(a.edit(k)),
         o: () =>

@@ -5,14 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
 import { type KitDraft, newDraft, setupCmds } from '../client/kit-edit.ts'
-import { kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
+import { assigned, kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
 import { useKitLib } from '../client/kit-reads.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readKitLib } from '../client/scope.ts'
 import { type SetupId, type SetupSelection, setupIn, setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { kitOn } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { Group, KitEditor, usePreview } from './kit-editor.tsx'
@@ -465,8 +464,8 @@ const tsScreen = (p: TsIn) => (
 // The kit part: the kit editor (kit-editor.tsx) under the kit's name, and My kits among its tools.
 const kitScreen = (p: KitIn) => {
   // the library's kits, but another host's own: the group's rows and its counts
-  const offered = (p.lib?.kits ?? []).filter((k) => !k.own || kitOn(k.hosts, p.alias))
-  const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || kitOn(k.hosts, p.alias)
+  const offered = p.lib?.kits ?? []
+  const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || assigned(k)
   const from = new Map<SetupId, string[]>()
   for (const k of offered.filter(mineOn))
     for (const i of setupIn(k.tools)) from.set(i, [...(from.get(i) ?? []), k.name])
@@ -531,7 +530,7 @@ const kitScreen = (p: KitIn) => {
           <input
             type="checkbox"
             checked={mineOn(k)}
-            disabled={kitOn(k.hosts, p.alias)}
+            disabled={assigned(k)}
             onChange={() => p.setMine((s) => tog(s, k.name))}
           />
           <span className="who">

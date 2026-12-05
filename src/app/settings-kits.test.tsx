@@ -17,12 +17,14 @@ import {
 import { setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog } from './ui/ui.tsx'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -31,7 +33,7 @@ const kit: LibraryKit = {
   agents: ['claude'],
   secrets: [],
   parts: { skills: 1, agents: 0, commands: 0, instructions: 0 },
-  hosts: 'all',
+  groups: [G],
 }
 const conflict = {
   path: '/h/.claude/agents/r.md',
@@ -85,7 +87,7 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
   ])
   sent.length = 0
   await act(async () => find((e) => e.type === Seg && e.props.name === 'kit-hosts-vk-base').props.onChange('none'))
-  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: null }]])
+  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', groups: [] }]])
   r.renderer.destroy() // mounted, it reads the hosts of the tests after it with its own client
 })
 
@@ -100,7 +102,6 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
     workspaces: [],
     sessions: [],
   }))
-  const some = { ...kit, hosts: ['vps', 'box'] }
   const why = 'exit 243: npm error code EACCES: permission denied'
   const placed: HostKit = {
     ...onVps,
@@ -114,7 +115,7 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   const client = {
     call: async (host: string, m: string) =>
       m === 'kit.list'
-        ? { dir: '/k', kits: [some] }
+        ? { dir: '/k', kits: [kit] }
         : m === 'kit.status'
           ? { kits: host === 'vps' || host === 'box' ? [placed] : [] }
           : {},
@@ -131,7 +132,6 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
     await r.renderOnce()
   })
   const row = (id: string) => all(el).find((e) => e.type === ListRow && e.props.id === id)!.props
-  expect(label(row('local').action)).toBe(t('kits.place', { host: 'local' }))
   expect(row('local').body).toBeUndefined()
   expect(row('vps').action).toBeUndefined()
   const text = (n: ReactNode): string =>
@@ -150,10 +150,6 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   expect(at(why)).toBeGreaterThan(at('pyright'))
   expect(at('other already puts 3 files here')).toBeGreaterThan(at(why))
   expect(at('Installed: 1 program, 1 plugin')).toBeGreaterThan(at('other already puts 3 files here'))
-  const inVps = all(row('vps').body)
-    .filter((e) => e.type === 'button')
-    .map((e) => label(e))
-  expect(inVps.at(-1)).toBe(t('kits.unplace', { host: 'vps' }))
   expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('vps')
   // Off line, the kit there or not: its row says so.
   const st = (id: string) => all(row(id).cells[2]).find((e) => e.props.word)?.props.word ?? row(id).cells[2].props.word
@@ -385,40 +381,4 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
     expect([name, sent]).toEqual([name, want])
     r.renderer.destroy()
   }
-})
-
-// Behaviour change (the human, 2026-11-23): a chosen host's switch became Place on and Remove from…; the removal asks
-// first, then assigns the list without it.
-test('Kits: Place on adds a host; Remove from… asks, then drops it', async () => {
-  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
-  const sent: unknown[][] = []
-  const some = { ...kit, hosts: ['local'] }
-  const client = {
-    call: async (host: string, m: string, p: unknown) => {
-      if (m === 'kit.list') return { dir: '/k', kits: [some] }
-      if (m === 'kit.status') return { kits: [] }
-      if (m === 'library.state') return { id: host }
-      sent.push([host, m, p])
-      return {}
-    },
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  function Host() {
-    el = KitsPage({ client, toHub: () => {} })
-    return <text>page</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const btn = (text: string) => all(el).find((e) => e.type === 'button' && label(e) === text)
-  await settle(r)
-  await act(async () => btn(t('kits.place', { host: 'vps' }))!.props.onClick())
-  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: ['local', 'vps'] }]])
-  sent.length = 0
-  await act(async () => btn(t('kits.unplace', { host: 'local' }))!.props.onClick())
-  await settle(r)
-  expect(sent).toEqual([])
-  const dialog = all(el).find((e) => e.type === ConfirmDialog)!
-  expect(dialog.props.text).toBe(t('kits.unplaceAsk', { name: 'vk-base', host: 'local' }))
-  await act(async () => dialog.props.act())
-  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: [] }]])
 })

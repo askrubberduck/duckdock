@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
 
+import { asGroupId } from '../../ids.ts'
 import type { HostKit, LibraryKit } from '../../protocol.ts'
 import { kitsItems } from './kits.ts'
 import type { Pop } from './pop.ts'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -11,7 +14,7 @@ const kit: LibraryKit = {
   agents: ['claude'],
   secrets: [],
   parts: { skills: 1, agents: 0, commands: 0, instructions: 0 },
-  hosts: 'all',
+  groups: [G],
 }
 const q = 'Reading package lists... Done\nDo you want to continue? [Y/n] '
 const c = { path: '/h/a.md', reason: 'foreign' as const, disk: 'a'.repeat(64), kit: 'b'.repeat(64) }
@@ -70,7 +73,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
   )
   const row = items.find((i) => i.left === 'vk-base')!
   row.keys!.space!()
-  expect(did).toEqual([['assign', 'vk-base', null]])
+  expect(did).toEqual([['assign', 'vk-base', false]])
   row.keys!.r!()
   ;(pop as unknown as { opts: Record<string, () => void> }).opts['1']!()
   ;(pop as unknown as { opts: Record<string, () => void> }).opts.t!()

@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import type { HostKit, KitScript, KitTool, LibraryKit, VaultEntry } from '../protocol.ts'
 import { askChoices, kitHostLook, kitToolLook, kitWord, vaultLook } from './kit-look.ts'
 import { timer } from './store.ts'
+
+const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 // The one look of a kit's tool for the wizard, Settings › Kits and the TUI. Catches a state that reads as done or
 // broken when it is not (queued as an error, a password as a plain failure), and a time on the wrong rows: a live
@@ -47,7 +50,7 @@ test('kitToolLook: a role for each tool state, a live time while it runs, a fixe
 // (it has none), a time from the wrong start, and a question or a password hidden by the run, and a run
 // hidden by what failed before it.
 test('kitHostLook: the running step, its count and start; a question and a password go first, what failed after it', () => {
-  const kit = { name: 'k', version: 'v', hosts: 'all', ready: { version: 'v', exec: '' } } as unknown as LibraryKit
+  const kit = { name: 'k', version: 'v', groups: [G], ready: { version: 'v', exec: '' } } as unknown as LibraryKit
   const host = { name: 'h', connected: true, projects: [], workspaces: [], sessions: [] }
   const word = (tools: KitTool[], script?: KitScript, conflicts: unknown[] = []) => {
     const have = { name: 'k', version: 'v', conflicts, missingSecrets: [], tools, script } as unknown as HostKit
@@ -93,8 +96,8 @@ test('kitHostLook: the running step, its count and start; a question and a passw
 // A hub that also has a member mark places its own kits (hubPlaced, the strict form): its looks are its own, never
 // "its hub places it". A member that is no hub waits for its hub.
 test('hubPlaced: a host with both hub and member is no member in its kit and vault looks', () => {
-  const kit = { name: 'k', version: 'v', hosts: 'all', ready: { version: 'v', exec: '' } } as unknown as LibraryKit
-  const secret: VaultEntry = { id: 's', kind: 'secret', name: 'GH_TOKEN', sha256: 'x', hosts: 'all', at: 1 }
+  const kit = { name: 'k', version: 'v', groups: [G], ready: { version: 'v', exec: '' } } as unknown as LibraryKit
+  const secret: VaultEntry = { id: 's', kind: 'secret', name: 'GH_TOKEN', sha256: 'x', groups: [G], at: 1 }
   const base = { connected: true, projects: [], workspaces: [], sessions: [] },
     member = { name: 'hub', epoch: 1 }
   const looks = (h: typeof base & { name: string; hub?: string[]; member?: typeof member }) => [

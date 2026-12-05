@@ -119,7 +119,7 @@ const repoEnvSchema = env.superRefine((e, ctx) => {
 })
 // The shared variables (dock.env): no EXEC_ENV name, and no agent's home dir: the hosts' differ.
 const HOME_ENV = new Set(Object.values(AGENT_TRAITS).map((a) => a.homeEnv))
-const sharedEnvSchema = env.superRefine((e, ctx) => {
+export const sharedEnvSchema = env.superRefine((e, ctx) => {
   const k = Object.keys(e).find((k) => EXEC_ENV.test(k) || HOME_ENV.has(k))
   if (k !== undefined) ctx.addIssue({ code: 'custom', message: `.${k} ${ENV_ONLY_HOST}` })
 })
@@ -495,7 +495,12 @@ const retentionDays = rule<number | 'off'>(
   'a whole number of days, 30 or more, or "off"',
   (v) => v === 'off' || (whole(v) && v >= 30),
 )
+// A host group's id (protocol/groups.ts): a uuid the source mints (group.put), a brand of its own.
+export const groupId = rule<string>('a group id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'GroupId'>()
+export type GroupId = z.infer<typeof groupId>
 export const hostSettings = table({
+  // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)
+  group: groupId,
   agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
   env,
   branchPrefix, // default "duckdock/"

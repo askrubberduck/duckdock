@@ -153,9 +153,11 @@ test('duckdock host rm: its hub lets the host go, it erases, and it is off the l
 
 test('an open serve lets go of a host that another process removes: no shared secrets there again', async () => {
   const x = setup({ local: [], box: [] })
-  const e = { id: 'e1', kind: 'secret', name: 'TOK', sha256: 'x', hosts: 'all', at: 1 }
+  const g = '00000000-0000-4000-8000-000000000000'
+  const e = { id: 'e1', kind: 'secret', name: 'TOK', sha256: 'x', groups: [g], at: 1 }
   Object.assign(x.local.answers, {
     'kit.list': { kits: [] },
+    'group.list': { main: g, groups: { [g]: { name: 'Main', env: {}, mcp: {}, at: 1 } } },
     'vault.list': { entries: [e] },
     'vault.get': { value: 'v' },
     'library.state': { id: 'lib', holds: true },

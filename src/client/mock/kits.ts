@@ -3,6 +3,7 @@
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
 import * as rules from '../../hostd/library-marks.ts'
 import type { Marks } from '../../hostd/library-marks.ts'
+import { asGroupId } from '../../ids.ts'
 import { SECRET_NAME, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
@@ -26,15 +27,19 @@ import {
   ASK_MS,
   HostError,
   type HostKit,
+  firstGroups,
   KIT_LOG,
-  type KitHosts,
-  kitOn,
+  type GroupId,
+  groupOf,
+  type HostGroups,
   type KitTool,
   type LibraryKit,
   logTail,
+  onGroup,
   type Marketplace,
   type MarketPlugin,
   type Params,
+  putGroup,
   reservedSecret,
   VAULT_FILE,
   type VaultEntry,
@@ -151,10 +156,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   type Lib = {
     bytes: Map<string, Uint8Array>
     ready: Map<string, Uint8Array>
-    hosts: Map<string, KitHosts>
+    groups: Map<string, GroupId[]>
+    hg?: HostGroups // as groups.json
     approved: Map<string, Set<string>>
     marks: Marks
-    own?: Set<string> // as kits.json's own
   }
   const libs = new Map<string, Lib>()
   const libOf = (host: string) =>
@@ -162,11 +167,18 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     ?? (libs.set(host, {
       bytes: new Map(),
       ready: new Map(),
-      hosts: new Map(),
+      groups: new Map(),
       approved: new Map(),
       marks: { id: crypto.randomUUID() },
     }),
     libs.get(host)!)
+  // As hostd's groups.json: made with its main on the first read.
+  const groupsOf = (l: Lib) => {
+    if (l.hg) return l.hg
+    return (l.hg = firstGroups(asGroupId(crypto.randomUUID())))
+  }
+  // A host's group as its source sees it (HostSettings.group).
+  const groupAt = (src: string, host: string) => groupOf(groupsOf(libOf(src)), mods().hostOf(host)?.group)
   // As hostd's promote: the folder's version is the ready one once it runs nothing or its exec is approved.
   const promote = (l: Lib, name: string) => {
     const b = l.bytes.get(name)
@@ -174,10 +186,15 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const k = readKit(b)
     if (!k.exec || l.approved.get(name)?.has(k.exec)) l.ready.set(name, b)
   }
+  // As hostd's kit.assign: [] none.
+  const assign = (l: Lib, name: string, groups: GroupId[]) => {
+    if (groups.length) l.groups.set(name, groups)
+    else l.groups.delete(name)
+  }
   const local = libOf('local')
   local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
   local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
-  local.hosts.set('vk-base', 'all')
+  local.groups.set('vk-base', [groupsOf(local).main])
   // [tools] that hit setup items by a manager's name (the wizard's "from" badges), approved as kit.approve keeps it
   const devTools = seedKit(
     'dev-tools',
@@ -289,7 +306,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
 
   const view = (l: Lib, name: string): LibraryKit => {
     const b = l.bytes.get(name),
-      hosts = l.hosts.get(name),
+      groups = l.groups.get(name),
       r = l.ready.get(name)
     let k: Kit | null = null
     try {
@@ -307,11 +324,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       parts: kitParts(k),
       ...(tools && { tools }),
       ...(r && readKit(r).files.has('install.sh') && { install: true as const }),
-      hosts: hosts ?? null,
+      groups: groups ?? [],
       ...(!k && { missing: true as const }),
       ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
-      ...(l.own?.has(name) && { own: true as const }),
     }
   }
   const holds = (host: string) => libOf(host).bytes.size > 0 || libOf(host).ready.size > 0 || vaultOf(host).size > 0
@@ -336,12 +352,12 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const api = {
     'kit.list': (host) => {
       const l = libOf(host)
-      const names = [...new Set([...l.bytes.keys(), ...l.hosts.keys()])].toSorted()
+      const names = [...new Set([...l.bytes.keys(), ...l.groups.keys()])].toSorted()
       names.forEach((n) => promote(l, n))
       const kits = names.map((n) => view(l, n))
       return {
         dir: mods().hostOf(host)?.kits?.dir ?? '/home/mock/.duckdock/kits', // its files move with it: nothing on disk here
-        kits: kits.filter((k) => !k.missing || k.hosts), // as hostd's
+        kits: kits.filter((k) => !k.missing || l.groups.has(k.name)), // as hostd's
         ...rules.stateOf(l.marks, holds(host)),
       }
     },
@@ -376,8 +392,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
           ...(was && { replaces: was }),
         }
       l.bytes.set(name, b)
-      if (p.hosts !== undefined) l.hosts.set(name, p.hosts)
-      if (p.own !== undefined) (l.own ??= new Set())[p.own ? 'add' : 'delete'](name)
+      if (p.groups !== undefined) assign(l, name, p.groups)
       promote(l, name)
       changed(host, true)
       return { ...view(l, name), ...(found.length && { warnings: found }) }
@@ -467,10 +482,42 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.assign': (host, p) => {
       notPending(host)
       const l = libOf(host)
-      if (!l.bytes.has(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name}`)
-      if (p.hosts === null) l.hosts.delete(p.name)
-      else l.hosts.set(p.name, p.hosts)
-      l.own?.delete(p.name) // as hostd's: assigned by hand, a library kit again
+      if (!l.bytes.has(p.name) && p.groups.length) throw new Error(`no kit ${p.name}`)
+      assign(l, p.name, p.groups)
+      changed(host, true)
+      return {}
+    },
+    // As hostd's kit-library.ts groups.
+    'group.list': (host) => {
+      rules.notWiped(libOf(host).marks)
+      return groupsOf(libOf(host))
+    },
+    'group.put': (host, p) => {
+      notPending(host)
+      const g = groupsOf(libOf(host))
+      if (p.id && !Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
+      const id = p.id ?? asGroupId(crypto.randomUUID()),
+        was = g.groups[id]
+      g.groups[id] = putGroup(was, p)
+      changed(host, true)
+      return { id }
+    },
+    'group.delete': (host, p) => {
+      notPending(host)
+      const l = libOf(host),
+        g = groupsOf(l)
+      if (p.id === g.main) throw new HostError('refused', 'the main group stays: a host with no group is in it')
+      if (!Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
+      delete g.groups[p.id]
+      // as hostd's: a kit on no group left goes off kits.json's list
+      for (const [n, gs] of l.groups)
+        if (gs.includes(p.id))
+          assign(
+            l,
+            n,
+            gs.filter((x) => x !== p.id),
+          )
+      for (const x of vaultOf(host).values()) x.e.groups = x.e.groups.filter((y) => y !== p.id)
       changed(host, true)
       return {}
     },
@@ -480,7 +527,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       if (now === l.marks) return {}
       // as hostd's: null starts the library again empty, its vault too
       if (p.from === null) {
-        libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map(), marks: now })
+        libs.set(host, { bytes: new Map(), ready: new Map(), groups: new Map(), approved: new Map(), marks: now })
         vaultOf(host).clear()
       } else l.marks = now
       changed(host, true)
@@ -506,9 +553,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       libs.set(host, {
         bytes: new Map(from.bytes),
         ready: new Map(from.ready),
-        hosts: new Map(from.hosts),
+        groups: new Map(from.groups),
+        ...(from.hg && { hg: structuredClone(from.hg) }),
         approved: new Map(from.approved),
-        own: new Set(from.own),
         marks,
       })
       vaults.set(host, new Map(snap.vault))
@@ -535,8 +582,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       l.bytes.delete(p.name)
       l.ready.delete(p.name)
       l.approved.delete(p.name)
-      l.hosts.delete(p.name)
-      l.own?.delete(p.name)
+      l.groups.delete(p.name)
       changed(host, true)
       return {}
     },
@@ -596,7 +642,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       changed(host, false)
       return {}
     },
-    'kit.status': (host) => ({ kits: [...placedOf(host).values()] }),
+    'kit.status': (host) => {
+      const group = mods().hostOf(host)?.group
+      return { kits: [...placedOf(host).values()], ...(group && { group }) }
+    },
     // The vault as hostd's (vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
     'vault.list': (host) => {
       rules.notWiped(libOf(host).marks)
@@ -612,10 +661,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const v = vaultOf(host)
       const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
       if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
-      if (p.kind === 'secret' && p.hosts === null)
-        throw new Error(`${p.name}: a secret goes to every host, none is held`)
-      if (p.kind === 'secret' && Array.isArray(p.hosts))
-        throw new Error(`${p.name}: a secret goes to every host, not to a list of them`)
       if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
         throw new Error(`${p.name}: a vault file is at most ${VAULT_FILE >> 20} MB`)
       const value = p.value ?? was!.value
@@ -625,15 +670,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         name: p.name,
         ...(p.kind === 'file' && { mode: p.mode ?? was?.e.mode ?? 0o600 }),
         sha256: hash(p.kind === 'secret' ? value : Buffer.from(value, 'base64')),
-        // as hostd's: a secret on every host, an older held one held till it is sent
-        hosts:
-          p.kind === 'secret'
-            ? !was || p.hosts !== undefined
-              ? ('all' as const)
-              : was.e.hosts && ('all' as const)
-            : p.hosts === undefined
-              ? (was?.e.hosts ?? null)
-              : p.hosts,
+        // as hostd's: a new secret on main's hosts, a new file on none
+        groups: p.groups ?? was?.e.groups ?? (p.kind === 'secret' ? [groupsOf(libOf(host)).main] : []),
         at: p.value === undefined && was ? was.e.at : Date.now(),
       }
       v.set(e.id, { e, value })
@@ -672,7 +710,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'vault.take': (host, p) => {
       notPending(host)
       const x = vaultOf(host).get(p.id)
-      if (x?.e.kind !== 'file' || !kitOn(x.e.hosts, p.host)) throw new Error(`no vault file ${p.id} for ${p.host}`)
+      if (x?.e.kind !== 'file' || !onGroup(x.e.groups, groupAt(host, p.host)))
+        throw new Error(`no vault file ${p.id} for ${p.host}`)
       if (!cx.H(host).hub?.includes(p.host)) throw new Error(`${p.host} is no connected member of this hub`)
       place(p.host, { path: x.e.name, mode: x.e.mode ?? 0o600, data: x.value, over: p.seen })
       return {}
@@ -778,7 +817,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   // As hostd's move of the library's folder: refused while a hub's move waits, if it has files to move.
   const moveDir = (host: string) => {
     const l = libOf(host)
-    if (l.bytes.size || l.ready.size || l.hosts.size) notPending(host)
+    if (l.bytes.size || l.ready.size || l.groups.size) notPending(host)
   }
   return { api, moveDir }
 }

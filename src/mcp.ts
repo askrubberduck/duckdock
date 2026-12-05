@@ -651,7 +651,7 @@ const kitsText = (l: Result<'kit.agent_list'>) =>
     `Setup items: ${l.items.join(', ')}`,
   ].join('\n')
 const kitLine = (k: LibraryKit) =>
-  `${k.name} ${k.version || '(file gone)'}${k.title ? ` ${quoted(k.title)}` : ''}${k.description ? ` ${quoted(k.description)}` : ''} hosts: ${k.hosts === 'all' ? 'all' : k.hosts?.length ? k.hosts.join(', ') : 'none'}${k.approve ? "; waits for the human's approval" : ''}`
+  `${k.name} ${k.version || '(file gone)'}${k.title ? ` ${quoted(k.title)}` : ''}${k.description ? ` ${quoted(k.description)}` : ''} groups: ${k.groups.length ? k.groups.join(', ') : 'none'}${k.approve ? "; waits for the human's approval" : ''}`
 const kitText = (k: KitShow) =>
   [
     `version ${k.version}`,

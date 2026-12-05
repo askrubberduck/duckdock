@@ -18,7 +18,7 @@ export const vaultLoad = (
   hosts: () => readonly string[],
   onState: (host: string, s: VaultHostState) => void,
 ): Promise<Result<'vault.list'>> =>
-  (src ? call(src, 'vault.list', {}) : Promise.reject(new Error(t('kits.sourceUnknown')))).then((x) => {
+  (src ? call(src, 'vault.list', { groups: true }) : Promise.reject(new Error(t('kits.sourceUnknown')))).then((x) => {
     for (const h of hosts())
       void vaultState(call, h, x.entries).then(
         (r) => onState(h, r),

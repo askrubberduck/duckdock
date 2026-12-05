@@ -27,7 +27,6 @@ import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
   HostError,
-  kitOn,
   type Params,
   type Result,
   reservedSecret,
@@ -39,7 +38,7 @@ import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
 import { type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 
-type Entry = Omit<VaultEntry, 'sha256' | 'size'>
+type Entry = Omit<VaultEntry, 'sha256' | 'size' | 'groups'> & { hosts: 'all' | string[] | null } // groups: the next layer's
 
 export function createVault(o: {
   home: string // hostd's own home: no vault file goes in it
@@ -97,10 +96,9 @@ export function createVault(o: {
   }
   const view = (e: Entry): VaultEntry => {
     // a secret goes to every host, an older entry's host list as well; an older one on none is held till it is sent
-    if (e.kind === 'secret')
-      return { ...e, hosts: e.hosts === null ? null : 'all', sha256: sha256(values.values()[e.name] ?? '') }
+    if (e.kind === 'secret') return { ...e, groups: [], sha256: sha256(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))
-    return { ...e, sha256: sha256(b), size: b.length }
+    return { ...e, groups: [], sha256: sha256(b), size: b.length }
   }
 
   table(o.raw, 'CREATE TABLE IF NOT EXISTS vault_files (path TEXT PRIMARY KEY, sha TEXT NOT NULL)')
@@ -214,16 +212,11 @@ export function createVault(o: {
         if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)
       } else form(p.name) // its form; the source's own disk is not where it goes
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
-      if (p.kind === 'secret' && p.hosts === null)
-        throw new Error(`${p.name}: a secret goes to every host, none is held`)
-      if (p.kind === 'secret' && Array.isArray(p.hosts))
-        throw new Error(`${p.name}: a secret goes to every host, not to a list of them`)
       const fresh = !e
       if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600
       // a secret: every host; an older held one stays held till it is sent (hosts given)
-      if (p.kind === 'secret') e.hosts = fresh || p.hosts !== undefined ? 'all' : e.hosts
-      else if (p.hosts !== undefined) e.hosts = p.hosts
+      if (p.kind === 'secret' && fresh) e.hosts = 'all'
       if (p.value !== undefined) {
         if (p.kind === 'secret') values.set({ name: p.name, value: p.value })
         else {
@@ -257,7 +250,7 @@ export function createVault(o: {
     fileFor(p: Params<'vault.take'>): Params<'vault.put'> {
       o.notPending()
       const e = read().find((x) => x.id === p.id)
-      if (!e || e.kind !== 'file' || !kitOn(e.hosts, p.host)) throw new Error(`no vault file ${p.id} for ${p.host}`)
+      if (!e || e.kind !== 'file' || e.hosts !== 'all') throw new Error(`no vault file ${p.id} for ${p.host}`)
       return { path: e.name, mode: e.mode ?? 0o600, data: valueOf(e), over: p.seen }
     },
 

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { useEffect, useState } from 'react'
 
 import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
-import { kitSource } from '../../client/kit-look.ts'
+import { kitSource, pickGroups } from '../../client/kit-look.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { state } from '../../client/store.ts'
@@ -97,10 +97,12 @@ export function useVault({
       const [to, from] = line.split('<').map((x) => x.trim())
       if (!to || !from) return Promise.reject(new Error('~/path < /local/file'))
       const data = readFileSync(resolve(from.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
-      return call(src(), 'vault.set', { kind: 'file', name: to, value: data, mode: 0o600, hosts: 'all' }).then(load)
+      return pickGroups(call, src(), true)
+        .then((groups) => call(src(), 'vault.set', { kind: 'file', name: to, value: data, mode: 0o600, groups }))
+        .then(load)
     },
-    assign: (e: VaultEntry, hosts: 'all' | null) =>
-      call(src(), 'vault.set', { kind: e.kind, name: e.name, hosts }).then(load),
+    assign: async (e: VaultEntry, all: boolean) =>
+      call(src(), 'vault.set', { kind: e.kind, name: e.name, groups: await pickGroups(call, src(), all) }).then(load),
     remove: (e: VaultEntry) => call(src(), 'vault.delete', { id: e.id }).then(load),
     take: async (e: VaultEntry, host: string) => {
       const h = state.hosts.find((x) => x.name === host)

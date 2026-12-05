@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { HostKit, KitConflict, LibraryKit, Params } from '../protocol.ts'
-import { kitSource } from './kit-look.ts'
+import type { HostKit, KitConflict, Params } from '../protocol.ts'
+import { kitSource, pickGroups } from './kit-look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
 import { readKitLib, readKits, setRefused, useDomainValue } from './scope.ts'
 import { msg, state } from './store.ts'
@@ -101,8 +101,8 @@ export const useKitLib = (src: string) =>
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({
   reread: () => lib(call),
-  assign: (name: string, hosts: LibraryKit['hosts']) =>
-    call(src(), 'kit.assign', { name, hosts }).then(() => lib(call)),
+  assign: async (name: string, all: boolean) =>
+    call(src(), 'kit.assign', { name, groups: await pickGroups(call, src(), all) }).then(() => lib(call)),
   remove: (name: string) => call(src(), 'kit.remove', { name }).then(() => lib(call)),
   // the library's folder on the source: hostd moves its files there first (kit-library.ts move)
   setDir: (dir: string) => call(src(), 'settings.setHost', { patch: { kits: { dir } } }).then(() => lib(call)),

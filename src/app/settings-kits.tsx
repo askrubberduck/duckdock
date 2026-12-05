@@ -8,6 +8,7 @@ import { type ReactNode, useRef, useState } from 'react'
 
 import { kitProjects } from '../client/kit-chat.ts'
 import {
+  assigned,
   freshAsk,
   kitAsk,
   kitHostLook,
@@ -28,7 +29,7 @@ import type { Stuck } from '../client/kit-sync.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
+import { type HostKit, type KitConflict, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
@@ -69,7 +70,6 @@ export function KitsPage({
   // A kit's open host row, by kit; till the human picks one, its first host with a conflict.
   const [hostOpen, setHostOpen] = useState<Record<string, string | undefined>>({})
   const [drop, setDrop] = useState<string | null>(null)
-  const [unplace, setUnplace] = useState<{ kit: string; host: string } | null>(null)
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
   const src = kitSource() ?? '' // '': not known yet (a hub out of view)
@@ -87,7 +87,7 @@ export function KitsPage({
   const [making, setMaking] = useState(false)
   const [editing, setEditing] = useState<LibraryKit | null>(null)
   const opened = (name: string) => (setOpen(name), void loadLib())
-  const assign = (name: string, hosts: LibraryKit['hosts']) => s.go(() => acts.assign(name, hosts))
+  const assign = (name: string, all: boolean) => s.go(() => acts.assign(name, all))
   const resolve = (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
     s.go(() => acts.resolve(host, name, c, take))
 
@@ -209,13 +209,12 @@ export function KitsPage({
             {lib.kits.map((k) => {
               const looks = state.hosts.map((h) => ({ h, host: h.name, l: kitHostLook(k, h, kitOf(h.name, k.name)) }))
               const row = kitRow(k, looks)
-              const list = Array.isArray(k.hosts) ? k.hosts : []
               return (
                 <ListRow
                   key={k.name}
                   id={k.name}
                   name={k.title ?? k.name}
-                  off={k.hosts === null}
+                  off={!assigned(k)}
                   cells={[
                     <span
                       key="name"
@@ -236,15 +235,7 @@ export function KitsPage({
                     >
                       {k.missing ? '—' : short(k.version)}
                     </span>,
-                    <span key="hosts">
-                      {k.hosts === null
-                        ? '—'
-                        : k.hosts === 'all'
-                          ? t('kits.all')
-                          : k.own
-                            ? t('kits.own', { host: k.hosts.join(', ') })
-                            : k.hosts.join(', ')}
-                    </span>,
+                    <span key="hosts">{assigned(k) ? t('kits.all') : '—'}</span>,
                   ]}
                   action={
                     row.state === 'approve' ? (
@@ -293,20 +284,10 @@ export function KitsPage({
                         <b>{t('kits.col.hosts')}</b>
                         <Seg
                           name={`kit-hosts-${k.name}`}
-                          value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
-                          onChange={(v) =>
-                            void assign(
-                              k.name,
-                              v === 'all'
-                                ? 'all'
-                                : v === 'none'
-                                  ? null
-                                  : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
-                            )
-                          }
+                          value={assigned(k) ? 'all' : 'none'}
+                          onChange={(v) => void assign(k.name, v === 'all')}
                           options={[
                             { value: 'all', label: t('kits.all') },
-                            { value: 'some', label: t('kits.some') },
                             { value: 'none', label: t('kits.nowhere') },
                           ]}
                         />
@@ -329,10 +310,8 @@ export function KitsPage({
                       >
                         {looks.map(({ h, l }) => {
                           const mine = kitOf(h.name, k.name)
-                          const on = kitOn(k.hosts, h.name)
                           // An off-line host reads off line, the kit there or not (kitRow still counts it as not here).
                           const shown: typeof l = h.connected ? l : { k: 'off' }
-                          const pick = Array.isArray(k.hosts)
                           // The slot, first match: a password, a failed run, placing it here, a run's time. Conflicts: the
                           // row opens on a click, its body has them.
                           const action =
@@ -359,13 +338,6 @@ export function KitsPage({
                               >
                                 {t('kits.rerun')}
                               </button>
-                            ) : pick && !on ? (
-                              <button
-                                className="sm"
-                                onClick={() => void assign(k.name, [...list, h.name])}
-                              >
-                                {t('kits.place', { host: h.name })}
-                              </button>
                             ) : shown.k === 'running' && shown.from !== undefined ? (
                               <span className="dim small mono">
                                 <Elapsed from={shown.from} />
@@ -375,11 +347,7 @@ export function KitsPage({
                           const conflicts = mine?.conflicts ?? []
                           const logs = !!mine && (!!mine.tools.length || !!mine.script)
                           const skipped = !!mine?.skipped.length
-                          const body = (!!conflicts.length
-                            || logs
-                            || skipped
-                            || !!mine?.shared.length
-                            || (pick && on)) && (
+                          const body = (!!conflicts.length || logs || skipped || !!mine?.shared.length) && (
                             <>
                               {q && (
                                 <KitAsk
@@ -444,14 +412,6 @@ export function KitsPage({
                                   </button>
                                 )}
                                 <span className="grow" />
-                                {pick && on && (
-                                  <button
-                                    className="sm"
-                                    onClick={() => setUnplace({ kit: k.name, host: h.name })}
-                                  >
-                                    {t('kits.unplace', { host: h.name })}
-                                  </button>
-                                )}
                               </div>
                             </>
                           )
@@ -507,7 +467,7 @@ export function KitsPage({
         <KitApprove
           client={client}
           kit={lib.kits.find((k) => k.name === ask)!}
-          hosts={state.hosts.filter((h) => kitOn(lib.kits.find((k) => k.name === ask)!.hosts, h.name)).length}
+          hosts={assigned(lib.kits.find((k) => k.name === ask)!) ? state.hosts.length : 0}
           close={() => setAsk(null)}
           done={() => void loadLib()}
         />
@@ -569,21 +529,6 @@ export function KitsPage({
           label={t('kits.fresh', { host: fresh.host })}
           close={() => setFresh(null)}
           act={() => s.go(() => acts.fresh(fresh.host, fresh.seen))}
-        />
-      )}
-      {unplace && (
-        <ConfirmDialog
-          text={t('kits.unplaceAsk', { name: unplace.kit, host: unplace.host })}
-          label={t('kits.unplaceGo')}
-          close={() => setUnplace(null)}
-          act={() => {
-            // The kit's hosts as they are now: a placement since the click stays.
-            const now = lib?.kits.find((k) => k.name === unplace.kit)?.hosts
-            return assign(
-              unplace.kit,
-              (Array.isArray(now) ? now : []).filter((x) => x !== unplace.host),
-            )
-          }}
         />
       )}
       {drop && (

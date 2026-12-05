@@ -13,7 +13,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import { assigned, kitSource, pickGroups, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
@@ -86,7 +86,7 @@ export function envList(o: {
         ...(KEY_OF[e.name] && { agent: KEY_OF[e.name] }),
         ...(mine !== undefined && mine !== secretRef(e.name) && { taken: true as const }),
         looks,
-        ...(e.hosts === null ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
+        ...(!assigned(e) ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
       }
     }),
     ...Object.entries(o.env)
@@ -149,7 +149,8 @@ export const envWrite = (call: Call, saveDock: (patch: unknown) => Promise<unkno
   setVar: (name: string, value: string | null) => saveDock({ env: { [name]: value } }),
   allChats: (name: string, on: boolean) => saveDock({ env: { [name]: on ? secretRef(name) : null } }),
   setSecret: (name: string, value: string) => call(src(), 'vault.set', { kind: 'secret', name, value }), // a held one stays held
-  send: (name: string) => call(src(), 'vault.set', { kind: 'secret', name, hosts: 'all' }),
+  send: async (name: string) =>
+    call(src(), 'vault.set', { kind: 'secret', name, groups: await pickGroups(call, src(), true) }),
   // its «Into all chats» line goes with it, if the dock may be changed here
   removeSecret: async (r: EnvRow & { kind: 'secret' }, dock: boolean) => {
     await call(src(), 'vault.delete', { id: r.e.id })
@@ -178,7 +179,12 @@ export async function saveKey(
   const ownAt = async () =>
     (await call(host, 'secret.list', {})).find((x) => x.name === name && x.from !== 'vault')?.updatedAt
   const was = await shared() // '': none there yet
-  const e = await call(src(), 'vault.set', { kind: 'secret', name, value, hosts: 'all' })
+  const e = await call(src(), 'vault.set', {
+    kind: 'secret',
+    name,
+    value,
+    groups: await pickGroups(call, src(), true),
+  })
   const at = await ownAt()
   if (at === undefined) return
   let done = false

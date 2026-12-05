@@ -88,13 +88,13 @@ function dockOf(at: Awaited<ReturnType<typeof world>>, own = 'local') {
     return () => fns.forEach((f) => f({ type: 'hosts' } as ClientUpdate))
   }
   const put = (h: string, name: string, value = `${name}-value`) =>
-    call(h, 'vault.set', { kind: 'secret', name, value, hosts: 'all' })
+    call(h, 'vault.set', { kind: 'secret', name, value })
   const kept = (h: string) => {
     const f = join(at[real(h)]!.home, 'vault/secrets.json')
     return existsSync(f) ? Object.keys(JSON.parse(readFileSync(f, 'utf8'))).toSorted() : []
   }
   const bare = (h: string) => readdirSync(join(at[real(h)]!.home, 'vault'), { recursive: true }).join() === 'files'
-  const lib = (h: string) => at[real(h)]!.c.call<Result<'kit.list'>>('kit.list')
+  const lib = (h: string) => at[real(h)]!.c.call<Result<'kit.list'>>('kit.list', { groups: true })
   const up = () =>
     hosts()
       .filter((h) => h.connected)
@@ -131,7 +131,7 @@ const dock = async (...names: string[]) => dockOf(await world(...names))
 test('a copy cut half way: the old source keeps all and takes no edit, and the next client finishes the move', async () => {
   const d = await dock('local', 'a', 'b')
   await d.put('local', 'TOK')
-  await d.call('local', 'vault.set', { kind: 'file', name: '~/.netrc', value: 'bg==', hosts: null })
+  await d.call('local', 'vault.set', { kind: 'file', name: '~/.netrc', value: 'bg==' })
   d.cut.fail = (_, m) => m === 'library.import'
   await d.move('a')
   expect(await d.lib('a')).toMatchObject({ pending: 'local' })
@@ -144,10 +144,10 @@ test('a copy cut half way: the old source keeps all and takes no edit, and the n
   d.sync()()
   await until(async () => !(await d.lib('a')).wipe && d.bare('local') && !(await d.lib('a')).pending)
   expect(d.kept('a')).toEqual(['TOK'])
-  expect((await d.call('a', 'vault.list', {})).entries.map((e) => e.name)).toEqual(['TOK', '~/.netrc'])
+  expect((await d.call('a', 'vault.list', { groups: true })).entries.map((e) => e.name)).toEqual(['TOK', '~/.netrc'])
   // wiped, it stays marked: no empty source, and no empty list that would take the secrets off the hosts
   expect(await d.lib('local')).toMatchObject({ pending: 'a', frozen: true, wiped: true })
-  await expect(d.call('local', 'vault.list', {})).rejects.toThrow('the vault moved to a')
+  await expect(d.call('local', 'vault.list', { groups: true })).rejects.toThrow('the vault moved to a')
   // and back: the same rule, hub to Mac
   await d.put('a', 'NEW')
   await d.move(null)
