@@ -54,7 +54,7 @@ test('kitHostLook: the running step, its count and start; a question and a passw
   const host = { name: 'h', connected: true, projects: [], workspaces: [], sessions: [] }
   const word = (tools: KitTool[], script?: KitScript, conflicts: unknown[] = []) => {
     const have = { name: 'k', version: 'v', conflicts, missingSecrets: [], tools, script } as unknown as HostKit
-    const l = kitHostLook(kit, host, have)
+    const l = kitHostLook(kit, host, have, G)
     return [kitWord(l), l.k === 'running' ? (l.from ?? null) : null]
   }
   const queued: KitTool = { kind: 'npm', name: 'q', state: 'queued' },
@@ -101,8 +101,8 @@ test('hubPlaced: a host with both hub and member is no member in its kit and vau
   const base = { connected: true, projects: [], workspaces: [], sessions: [] },
     member = { name: 'hub', epoch: 1 }
   const looks = (h: typeof base & { name: string; hub?: string[]; member?: typeof member }) => [
-    kitHostLook(kit, h, undefined).k,
-    vaultLook(secret, h, undefined).k,
+    kitHostLook(kit, h, undefined, G).k,
+    vaultLook(secret, h, undefined, G).k,
   ]
   expect([
     looks({ ...base, name: 'm', member }),

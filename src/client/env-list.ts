@@ -17,7 +17,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { assigned, kitSource, pickGroups, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
@@ -41,6 +41,9 @@ export const hostEnv = (call: Client['call'], host: string): Promise<HostEnv> =>
     missing: x.sharedMissing,
     ...(x.host.group && { group: x.host.group }),
   }))
+// A host's group, once its view and the groups are read.
+export const hostGroup = (g: HostGroups | null, views: Record<string, HostEnv>, h: string) =>
+  g && views[h] ? groupOf(g, views[h].group) : undefined
 type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
 // groups: the groups whose hosts get it (a secret's vault entry's; a variable's, the groups whose env holds it so)
 export type EnvRow = {
@@ -95,6 +98,7 @@ export function envList(o: {
   const g = o.groups
   const env = (id: GroupId) => g?.groups[id]?.env ?? {}
   const secrets = o.entries.filter((e) => e.kind === 'secret')
+  const groupAt = (h: string) => hostGroup(g, o.views, h)
   const names = new Set(secrets.map((e) => e.name))
   // a variable a name and value, main's first: one row for the groups that hold it so
   const vars = new Map<string, { name: string; value: string; groups: GroupId[] }>()
@@ -107,7 +111,7 @@ export function envList(o: {
     }
   return [
     ...secrets.map((e): EnvRow => {
-      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name]) })),
+      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name], groupAt(h.name)) })),
         // a held one's (on no group): main's, where its «Into all chats» would go
         mine = (e.groups.length || !g ? e.groups : [g.main]).map((id) => env(id)[e.name])
       return {
@@ -119,7 +123,7 @@ export function envList(o: {
         ...(KEY_OF[e.name] && { agent: KEY_OF[e.name] }),
         ...(mine.some((v) => v !== undefined && v !== secretRef(e.name)) && { taken: true as const }),
         looks,
-        ...(!assigned(e) ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
+        ...(!e.groups.length ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
       }
     }),
     ...[...vars.values()].map(({ name, value, groups }): EnvRow => {
@@ -189,7 +193,17 @@ export const envWrite = (call: Call) => ({
     putEnv(call, name, on ? secretRef(name) : null, groups),
   setSecret: (name: string, value: string) => call(src(), 'vault.set', { kind: 'secret', name, value }), // a held one stays held
   send: async (name: string) =>
-    call(src(), 'vault.set', { kind: 'secret', name, groups: await pickGroups(call, src(), true) }),
+    call(src(), 'vault.set', { kind: 'secret', name, groups: [(await call(src(), 'group.list', {})).main] }),
+  // a row into the groups named: a variable's line moves, a secret's entry and its «Into all chats» lines go along
+  setGroups: async (r: EnvRow, groups: GroupId[]) => {
+    const add = groups.filter((x) => !r.groups.includes(x)),
+      out = r.groups.filter((x) => !groups.includes(x))
+    if (r.kind === 'secret') await call(src(), 'vault.set', { kind: 'secret', name: r.name, groups })
+    const line = r.kind === 'var' ? r.value : r.allChats ? secretRef(r.name) : null
+    if (line === null) return
+    if (add.length) await putEnv(call, r.name, line, add)
+    if (out.length) await putEnv(call, r.name, null, out)
+  },
   // its «Into all chats» lines go with it, if the groups may be changed here (vars: envCan's)
   removeSecret: async (r: EnvRow & { kind: 'secret' }, vars: boolean) => {
     await call(src(), 'vault.delete', { id: r.e.id })

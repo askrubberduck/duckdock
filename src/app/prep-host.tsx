@@ -1,15 +1,13 @@
 /** @jsxImportSource react */
 // Prepare server (Add host after its check; Settings › host › Advanced): the parts on the left, the chosen part in the
 // middle, what will be done on the right; then the run with its terminal. One terminal session does the system parts
-// (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added, the setup
-// kit is put, approved by "Prepare and add", and assigned to this host alone. With Tailscale the HostName moves to the
+// (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
+// group, and the library kits picked go to that group. With Tailscale the HostName moves to the
 // tailnet name once this machine reaches the host by it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { uploaded } from '../client/attach.ts'
-import { saveDraft } from '../client/kit-edit.ts'
-import { assigned, kitAsk, kitHostLook, kitToolLook, kitWord, pickGroups } from '../client/kit-look.ts'
-import { kitActs, useKitReads } from '../client/kit-reads.ts'
+import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
+import { kitActs, setHostGroup, useKitReads } from '../client/kit-reads.ts'
 import type { Role } from '../client/look.ts'
 import {
   cutMarks,
@@ -31,11 +29,10 @@ import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readKitLib } from '../client/scope.ts'
 import { msg, state, timer } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { HostKit } from '../protocol.ts'
+import { type HostKit, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
 import { KitAsk } from './kit-ask.tsx'
-import { KitSide } from './kit-editor.tsx'
 import { KitImport } from './kit-new.tsx'
 import { links } from './markdown.tsx'
 import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
@@ -56,8 +53,8 @@ const ROLE_ST: Partial<Record<Role, St>> = { ok: 'ok', accent: 'run', err: 'fail
 class Skip {
   constructor(readonly why: string) {}
 }
-// The kit a run step puts on the host: kit the setup kit, mine:<name> a library kit
-const kitOf = (k: string, setup: string) => (k === 'kit' ? setup : k.startsWith('mine:') ? k.slice(5) : null)
+// The kit a run step puts on the host: mine:<name>, a library kit
+const kitOf = (k: string) => (k.startsWith('mine:') ? k.slice(5) : null)
 
 // Settings › host › Advanced: the host is added already. A check first (its admin rights and login), then the window.
 export function PrepAdded({
@@ -137,7 +134,6 @@ type RunParts = Pick<
   | 'P'
   | 'sys'
   | 'sysParts'
-  | 'sysPkg'
   | 'rootStays'
   | 'created'
   | 'uname'
@@ -149,13 +145,9 @@ type RunParts = Pick<
   | 'server'
   | 'authKey'
   | 'claude'
-  | 'd'
-  | 'sel'
-  | 'kit'
-  | 'needSudo'
-  | 'kitName'
+  | 'group'
+  | 'groups'
   | 'mine'
-  | 'saveKit'
   | 'src'
 >
 
@@ -197,7 +189,7 @@ function usePrepRun(
   // The host's kits and the library from the hosts domain while the run has a kit part. A kit step waits till the
   // host has the version it wants installed (kitDone), asked again at each check (a library kit's: the library's
   // ready one as it is now); none wanted any more skips the step. A stop rejects the wait.
-  const reads = useKitReads(client, !!rows && p.P('kit'))
+  const reads = useKitReads(client, !!rows && p.P('group'))
   const kits = reads.have[alias]
   const kitsNow = useRef(kits),
     libNow = useRef(reads.lib)
@@ -306,13 +298,13 @@ function usePrepRun(
             ts: p.P('tailscale'),
             add: !!add,
             rootStays: p.rootStays,
-            kit: p.P('kit') ? p.kitName : null,
+            group: p.P('group') && p.groups && p.group ? groupName(p.groups, p.group) : null,
             mine: p.mine,
           }),
         ))
     setErr('')
     setEnded(false)
-    const { created, wkey, keyFile, madeKey, workKey, d, needSudo, src } = p
+    const { created, wkey, keyFile, madeKey, workKey, src } = p
     try {
       if (p.sys)
         await step('sys', async () => {
@@ -329,7 +321,6 @@ function usePrepRun(
               ...(p.server.trim() && { loginServer: p.server.trim() }),
             }),
             ...(p.P('tailscale') && p.authKey.trim() && { authKey: p.authKey.trim() }),
-            ...(p.sysPkg && { kit: { items: [...d.items], sudo: needSudo } }),
           })
           const code = await new Promise<number>((res) => ((exited.current = res), setTerm({ argv, n: Date.now() })))
           keep(noLink(live.current))
@@ -345,37 +336,9 @@ function usePrepRun(
           }),
         )
       else if (p.rootStays) await step('root', () => fixRoot(call, alias, p.claude))
-      if (p.P('kit'))
-        await step('kit', async () => {
-          const f = await client.setupKit(p.sel, p.kitName)
-          halt()
-          const up = await uploaded(call, src, { files: [{ name: 'kit', data: f.data }] })
-          halt()
-          const k = await call(src, 'kit.put', {
-            token: up.files![0]!.token,
-            from: 'pack',
-            groups: await pickGroups(call, src, true),
-          })
-          halt()
-          // the editor's skills and parts: captured where they were read, then one edit of the kit just put
-          const saved = await saveDraft(
-            call,
-            src,
-            { name: k.name, agents: d.agents, ...(d.desc.trim() && { description: d.desc.trim() }) },
-            { version: k.version, manifest: p.kit.manifest },
-            { ...d, was: { items: d.items, install: f.install } },
-          )
-          halt()
-          const r = await call(src, 'kit.review', { name: k.name })
-          halt()
-          // what this saved, never another's version that came meanwhile
-          if (r.to.version !== (saved ?? k).version) throw new Error(t('prep.kit.changed'))
-          await call(src, 'kit.approve', { name: k.name, exec: r.to.exec })
-          // kit-sync places it, then hostd installs its tools and runs install.sh
-          const want = { version: r.to.version, script: f.install !== null }
-          await untilKit(k.name, () => want)
-        })
-      for (const m of p.P('kit') ? p.mine : [])
+      const group = p.P('group') ? p.group : null
+      if (group) await step('group', () => setHostGroup(call, alias, group))
+      for (const m of group ? p.mine : [])
         await step(`mine:${m}`, async () => {
           // the library read now (into the domain too); the domain's copy once a newer read lands there
           const was = libNow.current,
@@ -386,7 +349,8 @@ function usePrepRun(
             return (l && l !== was ? l : fresh).kits.find((x) => x.name === m)
           }
           const k = kitNow()
-          if (!k || !assigned(k)) await call(src, 'kit.assign', { name: m, groups: await pickGroups(call, src, true) })
+          if (k && group && !onGroup(k.groups, group))
+            await call(src, 'kit.assign', { name: m, groups: [...k.groups, group] })
           halt()
           // no approved version (now or later): it stays assigned and installs once approved; the run goes on
           return untilKit(m, () => {
@@ -442,7 +406,7 @@ function usePrepRun(
     const have = kits?.find((x) => x.name === name),
       k = reads.lib?.kits.find((x) => x.name === name),
       h = state.hosts.find((x) => x.name === alias)
-    const l = k && h && kitHostLook(k, h, have)
+    const l = k && h && kitHostLook(k, h, have, reads.group[alias])
     return { have, need: l?.k === 'password' ? kitWord(l) : '' }
   }
   return {
@@ -528,7 +492,6 @@ export function PrepHost({
       P: p.P,
       sys: p.sys,
       sysParts: p.sysParts,
-      sysPkg: p.sysPkg,
       rootStays: p.rootStays,
       created: p.created,
       uname: p.uname,
@@ -540,13 +503,9 @@ export function PrepHost({
       server: p.server,
       authKey: p.authKey,
       claude: p.claude,
-      d: p.d,
-      sel: p.sel,
-      kit: p.kit,
-      needSudo: p.needSudo,
-      kitName: p.kitName,
+      group: p.group,
+      groups: p.groups,
       mine: p.mine,
-      saveKit: p.saveKit,
       src: p.src,
     },
   )
@@ -559,7 +518,7 @@ export function PrepHost({
   const running = !!rows && !ended
   // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
   const kitList = (rows ?? []).flatMap((r) => {
-    const name = kitOf(r.k, p.kitName)
+    const name = kitOf(r.k)
     const at = name && kitAt(name)
     return name && at ? [{ k: r.k, name, ...at, q: at.have && kitAsk(at.have) }] : []
   })
@@ -795,7 +754,7 @@ export function PrepHost({
               )}
             </>
           ) : p.cur ? (
-            partScreen(p, p.cur, client)
+            partScreen(p, p.cur)
           ) : (
             <p className="help">{t('prep.none')}</p>
           )}
@@ -822,21 +781,12 @@ export function PrepHost({
               t('prep.foot.steps', { n: rows.filter((r) => r.st === 'ok').length, m: rows.length })
             ) : (
               <>
-                {tn('prep.foot.items', (p.P('kit') ? p.kit.items.length : 0) + p.parts.size - (p.P('kit') ? 1 : 0))}
+                {tn('prep.foot.items', p.parts.size)}
                 {' · '}
                 {p.passwords ? tn('prep.foot.passwords', p.passwords) : t('prep.foot.noPasswords')}
               </>
             )}
           </div>
-          {p.P('kit') && p.preview && !rows && (
-            <KitSide
-              preview={p.preview}
-              plugins={p.d.plugins}
-            >
-              <small className="help">{t('prep.kit.assigned', { host: alias })}</small>
-              <small className="help">{t('prep.kit.approveNote')}</small>
-            </KitSide>
-          )}
         </aside>
       </div>
       <div className="actions">

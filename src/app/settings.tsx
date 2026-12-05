@@ -29,6 +29,7 @@ import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settin
 import { ArchivePage } from './settings-archive.tsx'
 import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
+import { GroupsPage } from './settings-groups.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
@@ -62,7 +63,7 @@ const DOCK = [
   'factory',
 ] as const
 // Below the host list, in its group.
-const INFRA = ['hub', 'devices', 'kits', 'archive'] as const
+const INFRA = ['hub', 'devices', 'groups', 'kits', 'archive'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
@@ -108,6 +109,7 @@ const ICON = {
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
+  groups: 'layers',
   kits: 'layers',
   archive: 'folder',
   devices: 'phone',
@@ -187,6 +189,7 @@ const TERMS: Record<PageK, () => string[]> = {
     lab('artifacts') ? t('settings.overrides') : '',
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  groups: () => ['group groups hosts kits variables env', t('groups.new')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
     'archive backup copy history state.db transcripts icloud dropbox restore',
@@ -981,6 +984,7 @@ export function Settings({
                 toMcp={lab('mcp') ? hostMcp : undefined}
               />
             )}
+            {page.k === 'groups' && <GroupsPage client={client} />}
             {page.k === 'kits' && (
               <KitsPage
                 client={client}

@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { GroupId, HostKit, KitConflict, Params } from '../protocol.ts'
-import { kitSource, pickGroups } from './kit-look.ts'
+import { type GroupId, groupOf, type HostKit, type KitConflict, type Params } from '../protocol.ts'
+import { kitSource } from './kit-look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
 import { readGroups, readKitLib, readKits, readSettings, setRefused, useDomainValue } from './scope.ts'
 import { msg, state } from './store.ts'
@@ -64,12 +64,26 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
     Object.fromEntries(
       live.flatMap((h): [string, HostKit[]][] => {
         const v = st.by[h]?.reads.kits?.v
-        return v ? [[h, v]] : []
+        return v ? [[h, v.kits]] : []
       }),
     ),
   )
-  return { ...libNow, have }
+  return { ...libNow, have, groups: useGroups(s), group: useHostGroups(s) }
 }
+
+// Each host's group as its kit.status last said, by groupOf (a host not read yet: none), with the source's groups.
+export const useHostGroups = (src: string) =>
+  useDomainValue('hosts', (st) => {
+    const g = st.by[src]?.reads.groups?.v
+    return Object.fromEntries(
+      g
+        ? state.hosts.flatMap((h): [string, GroupId][] => {
+            const v = st.by[h.name]?.reads.kits?.v
+            return v ? [[h.name, groupOf(g, v.group)]] : []
+          })
+        : [],
+    )
+  })
 
 const LOG_MS = 2000 // between two reads of an open log
 // A host's kit log while its view is open (tail: its last characters alone): read again while the kit runs (live), and
@@ -114,8 +128,7 @@ export const setHostGroup = (call: Client['call'], host: string, group: GroupId)
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({
   reread: () => lib(call),
-  assign: async (name: string, all: boolean) =>
-    call(src(), 'kit.assign', { name, groups: await pickGroups(call, src(), all) }).then(() => lib(call)),
+  assign: (name: string, groups: GroupId[]) => call(src(), 'kit.assign', { name, groups }).then(() => lib(call)),
   remove: (name: string) => call(src(), 'kit.remove', { name }).then(() => lib(call)),
   // the library's folder on the source: hostd moves its files there first (kit-library.ts move)
   setDir: (dir: string) => call(src(), 'settings.setHost', { patch: { kits: { dir } } }).then(() => lib(call)),

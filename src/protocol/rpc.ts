@@ -853,7 +853,14 @@ interface Methods {
   // The MCP server's kit tools (hostd/kit-agent.ts), token as session.peers': refused to a line's or a reviewer's chat,
   // and off the library's host. They never approve, assign or remove. agent_save: a new kit from a folder of the
   // caller's workspace, or (base) a version over the one read; it waits for kit.approve, whatever it runs.
-  'kit.agent_list': { dir: string; kits: LibraryKit[]; pending?: string; items: string[] }
+  // groups: each group's name, by id
+  'kit.agent_list': {
+    dir: string
+    kits: LibraryKit[]
+    pending?: string
+    items: string[]
+    groups: Record<GroupId, string>
+  }
   'kit.agent_read': { kit: KitShow } | { version: string; text: string }
   'kit.agent_save': LibraryKit
   'kit.assign': {}

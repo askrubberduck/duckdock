@@ -57,10 +57,8 @@ export function kitToolsItems(
   const note = own ? [head(`  ${t('ke.ownInstall')}`, '')] : []
   return [
     ...note,
-    ...(Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
-      .filter(([g]) => g !== 'req')
-      .flatMap(([g, all]): Item[] => {
-        const ids = all.filter((i): i is SetupId => i !== 'hostd')
+    ...(Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly SetupId[]][]).flatMap(
+      ([g, ids]): Item[] => {
         const shut = m.open.has(`t:${g}`)
         const rows = ids.map((i): Item => {
           const na = dropped(i, picked),
@@ -94,7 +92,8 @@ export function kitToolsItems(
           ),
           ...(shut ? [] : rows),
         ]
-      }),
+      },
+    ),
   ]
 }
 

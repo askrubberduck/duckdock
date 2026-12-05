@@ -1,7 +1,7 @@
 import {
-  assigned,
   askChoices,
   freshAsk,
+  groupsWord,
   kitAsk,
   kitHostLook,
   kitRole,
@@ -20,8 +20,9 @@ import type { Moves, Stuck } from '../../client/kit-sync.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
+import type { GroupId, HostGroups, HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
+import { groupsPick } from './groups.ts'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 type KitsModel = {
@@ -30,9 +31,11 @@ type KitsModel = {
   moves: Moves
   have: Record<string, HostKit[]>
   hosts: HostState[]
+  groups: HostGroups | null
+  group: Record<string, GroupId> // each host's (kit-reads.ts useHostGroups)
 }
 type KitsActions = {
-  assign: (name: string, all: boolean) => Promise<unknown>
+  assign: (name: string, groups: GroupId[]) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
   setDir: (dir: string) => Promise<unknown> // the library's folder on the source; its files move there
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
@@ -60,7 +63,7 @@ type KitsActions = {
 const since = (l: { from?: number; time?: string }): Cell[] =>
   l.from !== undefined ? [[' ', C.dim, 'since', l.from]] : l.time ? [[` ${l.time}`, C.dim]] : []
 
-// /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
+// /kits: a row per library kit, its hosts' states under it. g: its groups (by number, each on or off);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
 // enter: answer a host's question (kitAsk), ←→ its choices; t: a tool's install that asks or wants a password, in
 // this terminal; x: run its tools and install.sh again on a host
@@ -68,7 +71,7 @@ const since = (l: { from?: number; time?: string }): Cell[] =>
 // a .ddkit by its path here; f on the source's line: the library's folder; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
 // n: a chat that makes a kit;
 // n on the move's line: start the library again (y), with two that hold one: n on the other host, o on the source; s there: stop the move that did not land (y).
-export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: KitsActions): Item[] {
+export function kitsItems({ source, lib, moves, have, hosts, groups, group }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
     a.setPop((m) => ({
       k: 'rename',
@@ -84,7 +87,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
   const row = (k: Result<'kit.list'>['kits'][number]): Item => {
     const per = hosts.map((h) => {
       const mine = have[h.name]?.find((x) => x.name === k.name)
-      return { h, mine, l: kitHostLook(k, h, mine) }
+      return { h, mine, l: kitHostLook(k, h, mine, group[h.name]) }
     })
     const status = kitRow(
       k,
@@ -101,7 +104,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
         ...(k.title ? [[`  ${k.name}`, C.dim] as Cell] : []),
         [`  ${status.word}`, C[status.role]],
         ...(k.missing ? [] : [[`  ${k.version.slice(0, 4)}`, C.dim] as Cell]), // gone: the status says it
-        [`  ${assigned(k) ? t('kits.all') : t('kits.hostsNone')}`, C.dim],
+        [`  ${groupsWord(groups, k.groups)}`, C.dim],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),
       ],
       ...(k.tools ? [[[`  ${kitToolsLine(k.tools)}`, C.dim] as Cell]] : []),
@@ -228,7 +231,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
       ...(asks.length && { run: answer }),
       keys: {
         ...keys,
-        space: () => void a.run(a.assign(k.name, !assigned(k))),
+        ...(groups && { g: () => groupsPick(groups, k.groups, (ids) => void a.run(a.assign(k.name, ids)), a) }),
         r: pickConflict,
         p: () => !k.missing && void a.run(a.edit(k)),
         o: () =>

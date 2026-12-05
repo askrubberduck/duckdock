@@ -1,15 +1,25 @@
-import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCan } from '../../client/env-list.ts'
-import { assigned, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
+import {
+  canDropCopy,
+  envCan,
+  envList,
+  type EnvRow,
+  type HostEnv,
+  hostGroup,
+  hostSum,
+  rowCan,
+} from '../../client/env-list.ts'
+import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 import { C } from '../views.tsx'
+import { groupsPick } from './groups.ts'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 type VaultModel = {
   source: string
   v: Result<'vault.list'> | undefined
-  err: string // the last vault.list failure, shown under All hosts as the app shows it; '' when it loaded
+  err: string // the last vault.list failure, shown under Shared as the app shows it; '' when it loaded
   st: Record<string, VaultHostState>
   hosts: HostState[]
   groups: HostGroups | null // group.list of the kits' source: the shared variables are its groups' env
@@ -27,10 +37,11 @@ type VaultActions = {
     setSecret: (name: string, value: string) => Promise<Pick<VaultEntry, 'groups'>>
     removeSecret: (r: EnvRow & { kind: 'secret' }, dock: boolean) => Promise<unknown>
     send: (name: string) => Promise<unknown>
+    setGroups: (r: EnvRow, groups: GroupId[]) => Promise<unknown>
     dropCopy: (host: string, name: string) => Promise<unknown>
   }
   addFile: (line: string) => Promise<unknown>
-  assign: (e: VaultEntry, all: boolean) => Promise<unknown>
+  assign: (e: VaultEntry, groups: GroupId[]) => Promise<unknown>
   remove: (e: VaultEntry) => Promise<unknown>
   take: (e: VaultEntry, host: string) => Promise<unknown>
   keep: (e: VaultEntry, host: string) => Promise<unknown>
@@ -41,8 +52,8 @@ type VaultActions = {
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-// /env, as the app's Environment: All hosts (the groups' variables, the vault's secrets: a add NAME=value or a secret's
-// NAME, e edit, d remove, space into all chats, o own for a host, x delete a host's copy while the source does not
+// /env, as the app's Environment: Shared (the groups' variables, the vault's secrets: a add NAME=value or a secret's
+// NAME, e edit, d remove, g its groups, space into all chats, o own for a host, x delete a host's copy while the source does not
 // answer), then each host's own values (over the shared ones first), then the vault's files, experimental. A secret's
 // value is typed in hidden.
 export function envItems(m: VaultModel, a: VaultActions): Item[] {
@@ -71,16 +82,17 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
           opts: Object.fromEntries(hs.slice(0, 9).map((h, i) => [String(i + 1), () => f(h.name)])),
         }))
   // a held one's new value keeps it held: said, with its send asked
+  const main = m.groups ? groupName(m.groups, m.groups.main) : '…'
   const putShared = (name: string, v: string) =>
     a.write
       .setSecret(name, v)
-      .then((e) => !assigned(e) && confirm(t('env.heldSaved', { name }), () => a.write.send(name)))
+      .then((e) => !e.groups.length && confirm(t('env.heldSaved', { name, group: main }), () => a.write.send(name)))
   const addShared = () =>
     ask(t('tui.env.addShared'), async (line) => {
       const i = line.indexOf('='),
         name = (i < 0 ? line : line.slice(0, i)).trim()
       if (!NAME.test(name)) throw new Error(t('tui.env.addShared'))
-      if (i < 0) return secretAsk(name, t('env.forAll').toLowerCase(), (v) => putShared(name, v))
+      if (i < 0) return secretAsk(name, t('env.shared').toLowerCase(), (v) => putShared(name, v))
       if (!can.vars) throw new Error(t('settings.dockCopy'))
       return a.write.setVar(name, line.slice(i + 1).trimStart())
     })
@@ -95,11 +107,11 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
             [r.name, C.text],
             [`  ${t('vault.secret')}${r.agent ? ` · ${t('env.agentKey', { agent: r.agent })}` : ''}`, C.dim],
             [`  ${r.allChats ? `● ${t('env.allChats')}` : '○'}`, r.allChats ? C.text : C.dim],
-            [`  ${r.word}`, C[r.role]],
+            [`  ${r.held ? r.word : groupsWord(m.groups, r.groups)}`, r.held ? C[r.role] : C.dim],
           ]
         : [
             [`${r.name} = ${r.value}`, C.text],
-            [`  ${r.word}`, C[r.role]],
+            [`  ${groupsWord(m.groups, r.groups)}`, C.dim],
           ],
       r.looks
         .filter((x) => x.l.k !== 'none')
@@ -126,7 +138,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
           ? {
               ...(can.secrets
                 && rowCan(r).replace && {
-                  e: () => secretAsk(r.name, t('env.forAll').toLowerCase(), (v) => putShared(r.name, v)),
+                  e: () => secretAsk(r.name, t('env.shared').toLowerCase(), (v) => putShared(r.name, v)),
                 }),
               // a held one: s sends it to every host; one whose name dock.env holds as its own: no «Into all chats»
               ...(can.vars && rowCan(r).send && { s: () => void a.run(a.write.send(r.name)) }),
@@ -139,10 +151,14 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
           : can.vars && {
               e: () => ask(`${r.name} = `, (x) => a.write.setVar(r.name, x, r.groups), false, r.value),
               d: () =>
-                confirm(t('tui.env.removeAsk', { name: r.name, host: t('settings.allHosts') }), () =>
+                confirm(t('tui.env.removeAsk', { name: r.name, host: t('env.shared') }), () =>
                   a.write.setVar(r.name, null, r.groups),
                 ),
             }),
+        ...(can.vars
+          && m.groups && {
+            g: () => groupsPick(m.groups!, r.groups, (ids) => void a.run(a.write.setGroups(r, ids)), a),
+          }),
         ...(rowCan(r).own && {
           o: () =>
             pickHost(
@@ -161,7 +177,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
     }
   }
   const head: Item = {
-    left: t('settings.allHosts'),
+    left: t('env.shared'),
     right: '',
     fg: C.text,
     keep: true,
@@ -233,7 +249,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
   return [head, ...err, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
 }
 
-function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[] {
+function fileRows({ source, v, st, hosts, groups, views }: VaultModel, a: VaultActions): Item[] {
   const keys = {
     f: () =>
       a.setPop((p) => ({ k: 'rename', text: t('tui.vault.filePrompt'), q: '', up: p ?? undefined, save: a.addFile })),
@@ -244,7 +260,7 @@ function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[]
   ]
   const files = (v?.entries ?? []).filter((e) => e.kind === 'file')
   const row = (e: VaultEntry): Item => {
-    const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name]) }))
+    const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name], hostGroup(groups, views, h.name)) }))
     const own = per.filter((x) => x.l.k === 'conflict')
     const status = vaultRow(
       e,
@@ -255,6 +271,7 @@ function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[]
         [e.name, C.text],
         [`  ${t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}`, C.dim],
         [`  ${status.word}`, C[status.role]],
+        [`  ${groupsWord(groups, e.groups)}`, C.dim],
       ],
       ...(per.some((x) => x.l.k !== 'none')
         ? [
@@ -274,7 +291,7 @@ function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[]
       keep: true,
       keys: {
         ...keys,
-        space: () => void a.run(a.assign(e, !assigned(e))),
+        ...(groups && { g: () => groupsPick(groups, e.groups, (ids) => void a.run(a.assign(e, ids)), a) }),
         r: () =>
           own.length
           && a.setPop((m) => ({

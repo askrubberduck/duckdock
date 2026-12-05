@@ -5,7 +5,8 @@ import type { HostKit, LibraryKit } from '../../protocol.ts'
 import { kitsItems } from './kits.ts'
 import type { Pop } from './pop.ts'
 
-const G = asGroupId('00000000-0000-4000-8000-000000000000')
+const G = asGroupId('00000000-0000-4000-8000-000000000000'),
+  R = asGroupId('00000000-0000-4000-8000-000000000001')
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -30,7 +31,7 @@ const vps: HostKit = {
   tools: [],
 }
 
-test('/kits: space takes a kit off every host; r picks a conflict, t takes the kit file with the sha256s shown; enter answers its question', async () => {
+test('/kits: g turns a group on or off for a kit by its number; r picks a conflict, t takes the kit file with the sha256s shown; enter answers its question', async () => {
   const did: unknown[] = []
   let pop: Pop | null = null
   const items = kitsItems(
@@ -40,6 +41,14 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       moves: { stuck: null, other: null },
       have: { vps: [{ ...vps, script: { state: 'asks', at: 1, step: 'codegraph', ask: { text: q, at: 2 } } }] },
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
+      groups: {
+        main: G,
+        groups: {
+          [G]: { name: 'Main', env: {}, mcp: {}, at: 1 },
+          [R]: { name: 'Review', env: {}, mcp: {}, at: 2 },
+        },
+      },
+      group: { vps: G },
     },
     {
       assign: async (...x) => void did.push(['assign', ...x]),
@@ -72,17 +81,23 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
     },
   )
   const row = items.find((i) => i.left === 'vk-base')!
-  row.keys!.space!()
-  expect(did).toEqual([['assign', 'vk-base', false]])
+  const pick = (n: string) => (row.keys!.g!(), (pop as unknown as { opts: Record<string, () => void> }).opts[n]!())
+  pick('2')
+  pick('1')
+  expect(did).toEqual([
+    ['assign', 'vk-base', [G, R]],
+    ['assign', 'vk-base', []],
+  ])
+  did.length = 0
   row.keys!.r!()
   ;(pop as unknown as { opts: Record<string, () => void> }).opts['1']!()
   ;(pop as unknown as { opts: Record<string, () => void> }).opts.t!()
-  expect(did[1]).toEqual(['resolve', 'vps', 'vk-base', c, 'take'])
+  expect(did[0]).toEqual(['resolve', 'vps', 'vk-base', c, 'take'])
   // install.sh's codegraph step asks: its last line under the kit, enter a prompt with its choices, sent to its input
   expect(row.lines!.flat().some((x) => x[0].includes('Do you want to continue? [Y/n]'))).toBe(true)
   row.run!()
   const p = pop as unknown as { q: string; picks: string[]; save: (v: string) => Promise<unknown> }
   expect([p.q, p.picks]).toEqual(['Y', ['Y', 'n']])
   await p.save('n')
-  expect(did[2]).toEqual(['answer', 'vps', 'vk-base', undefined, 2, 'n'])
+  expect(did[1]).toEqual(['answer', 'vps', 'vk-base', undefined, 2, 'n'])
 })

@@ -11,7 +11,7 @@ import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { encodeKit, filesOf, kitOf, readKit } from '../../kit.ts'
-import type { LibraryKit } from '../../protocol.ts'
+import type { GroupId, LibraryKit } from '../../protocol.ts'
 import { type KitEditDeps, openKitEdit } from '../items/kit-edit.ts'
 import { type Away } from './use-away.ts'
 
@@ -39,6 +39,11 @@ export function useKits({
   return {
     lib,
     have,
+    groups: k.groups,
+    group: k.group,
+    // a group named (no id: a new one) or deleted (group.list's own: main refused)
+    groupPut: (p: { id?: GroupId; name: string }) => call(src(), 'group.put', p).then(loadLib),
+    groupDelete: (id: GroupId) => call(src(), 'group.delete', { id }).then(loadLib),
     assign: acts.assign,
     remove: acts.remove,
     setDir: acts.setDir,

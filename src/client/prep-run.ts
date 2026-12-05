@@ -14,14 +14,14 @@ export const tsName = (alias: string) =>
     .replace(/^-+/, '')
     .slice(0, 63) || 'duckdock'
 
-// The run's steps in their order. kit: the setup kit's name, null without the kit part; mine: the library's kits to
-// assign too.
+// The run's steps in their order. group: the host's group's name, null without the group part; mine: the library's
+// kits to add to it.
 export const plan = (o: {
   sys: boolean
   ts: boolean
   add: boolean
   rootStays: boolean
-  kit: string | null
+  group: string | null
   mine: Iterable<string>
 }): Row[] =>
   [
@@ -29,8 +29,8 @@ export const plan = (o: {
     ...(o.ts ? [{ k: 'ts', label: t('prep.mark.tailscale') }] : []),
     ...(o.add ? [{ k: 'add', label: t('prep.run.add') }] : []),
     ...(!o.add && o.rootStays ? [{ k: 'root', label: t('prep.run.root') }] : []),
-    ...(o.kit !== null ? [{ k: 'kit', label: t('prep.run.kit', { name: o.kit }) }] : []),
-    ...(o.kit !== null ? [...o.mine] : []).map((m) => ({ k: `mine:${m}`, label: t('prep.run.mine', { name: m }) })),
+    ...(o.group !== null ? [{ k: 'group', label: t('prep.run.group', { name: o.group }) }] : []),
+    ...(o.group !== null ? [...o.mine] : []).map((m) => ({ k: `mine:${m}`, label: t('prep.run.mine', { name: m }) })),
     ...(o.ts
       ? [
           { k: 'route', label: t('prep.run.route') },

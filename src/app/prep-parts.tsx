@@ -4,22 +4,20 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
-import { type KitDraft, newDraft, setupCmds } from '../client/kit-edit.ts'
-import { assigned, kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
-import { useKitLib } from '../client/kit-reads.ts'
+import { groupList, groupName, kitSource, kitToolsLine } from '../client/kit-look.ts'
+import { useGroups, useKitLib } from '../client/kit-reads.ts'
 import type { RootFix } from '../client/rules-edit.ts'
-import { readKitLib } from '../client/scope.ts'
-import { type SetupId, type SetupSelection, setupIn, setupKit } from '../client/setup-kit.ts'
-import { state } from '../client/store.ts'
+import { readGroups, readKitLib } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
+import { type GroupId, groupOf, type HostGroups, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
-import { Group, KitEditor, usePreview } from './kit-editor.tsx'
+import { Group } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
+import { Seg } from './ui/menu.tsx'
 
-export type Part = 'user' | 'sudo' | 'tailscale' | 'kit'
-export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'kit']
-const DEFAULT: SetupId[] = ['claude', 'gh', 'tmux']
+export type Part = 'user' | 'sudo' | 'tailscale' | 'group'
+export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'group']
 
 const tog = <T,>(s: Set<T>, v: T) => {
   const n = new Set(s)
@@ -49,8 +47,8 @@ export function usePrepParts({
 }) {
   const root = rootLogin(check),
     admin = check.admin?.admin ?? 'none'
-  const [parts, setParts] = useState(() => new Set<Part>(root ? ['user', 'sudo', 'kit'] : ['kit']))
-  const [cur, setCur] = useState<Part | null>(root ? 'user' : 'kit')
+  const [parts, setParts] = useState(() => new Set<Part>(root ? ['user', 'sudo', 'group'] : ['group']))
+  const [cur, setCur] = useState<Part | null>(root ? 'user' : 'group')
   const [user, setUser] = useState<'create' | 'keep'>(root && add ? 'create' : 'keep')
   const [uname, setUname] = useState('duck')
   const [wkey, setWkey] = useState<string>('same') // the work user's key: same (the login's), a path, or new
@@ -61,13 +59,8 @@ export function usePrepParts({
   const [sudo, setSudo] = useState<'nopass' | 'pass' | 'keep'>(root ? 'nopass' : 'keep')
   const [server, setServer] = useState('')
   const [authKey, setAuthKey] = useState('')
-  // the kit's draft (kit-editor.tsx); its marketplaces and skills read on the host when it runs hostd, else here
-  const [d, setD] = useState<KitDraft>(() =>
-    newDraft(state.hosts.some((h) => h.name === alias && h.connected) ? alias : 'local', DEFAULT),
-  )
-  const [kitName, setKitName] = useState(kitSlug(`${alias}-setup`))
-  const [mine, setMine] = useState(() => new Set<string>())
-  const [saveKit, setSaveKit] = useState(false) // the setup kit for other hosts too; off: this host's own
+  const [pick, setGroup] = useState<GroupId | null>(null) // the host's group; null: main
+  const [mine, setMine] = useState(() => new Set<string>()) // library kits added to the group
   const [mineOpen, setMineOpen] = useState(true)
   const [file, setFile] = useState<{ name: string; data: string } | null>(null)
   const src = kitSource() ?? 'local'
@@ -77,34 +70,21 @@ export function usePrepParts({
       () => {},
       () => {},
     )
-  useEffect(() => void reloadLib(), [])
+  useEffect(() => (void reloadLib(), void readGroups(client.call, src).catch(() => {})), [])
   const lib = useKitLib(src)
+  const groups = useGroups(src)
+  const group = groups && groupOf(groups, pick ?? undefined)
   const P = (p: Part) => parts.has(p)
   const created = P('user') && user === 'create' && add // a user made from Settings would go unused: Add host only
   const worker = created ? uname : login
-  const needSudo = created || (P('sudo') && sudo !== 'keep')
-  const desc = d.desc.trim()
-  const sel: SetupSelection = {
-    items: d.items,
-    sudo: needSudo,
-    plugins: d.plugins,
-    head: { ...(desc && { description: desc }), agents: d.agents },
-    commands: setupCmds(d),
-  }
-  const kit = setupKit(sel, kitName)
   const unameBad = created && !/^[a-z_][a-z0-9_-]{0,31}$/.test(uname)
-  // a name in the library already: kit.put would write over that kit and take it off its other hosts
-  const kitTaken = P('kit') && !!lib?.kits.some((k) => k.name === kitName)
-  const kitBad = P('kit') && (!kitName || kitSlug(kitName) !== kitName || kitTaken)
   const noAdmin = admin === 'none' && (P('user') || P('sudo') || P('tailscale'))
   // the user part keeps the login, sudo keep: nothing for the script to do
   const sysParts = prepSteps({
     steps: (['user', 'sudo', 'tailscale'] as const).filter((p) => P(p) && (p !== 'user' || created)),
     sudo,
   })
-  // no admin rights: the packages wait for the kit's own install, which says what to ask an admin for
-  const sysPkg = P('kit') && admin !== 'none' && !!kit.manifest.tools?.pkg?.length
-  const sys = sysParts.length > 0 || sysPkg
+  const sys = sysParts.length > 0
   const keyFile = wkeyFile ?? `${alias}-${uname}_ed25519`
   const keyFileBad =
     created
@@ -116,16 +96,10 @@ export function usePrepParts({
   const noKey = created && !workKey
   const rootStays = root && !created // a root login that stays: Claude's mode there
   // the passwords that the terminal may ask (serve adds the step pkg for the kit's packages)
-  const ask = prepPrompts(
-    { steps: [...(sysPkg ? (['pkg'] as const) : []), ...sysParts], sudo, ...(created && { user: uname }) },
-    login,
-    root,
-  )
+  const ask = prepPrompts({ steps: sysParts, sudo, ...(created && { user: uname }) }, login, root)
   const passwords = (ask.sudo ? 1 : 0) + (ask.passwd ? 1 : 0)
   const order = PARTS.filter(P),
     next = cur && order[order.indexOf(cur) + 1]
-
-  const preview = usePreview(client, sel, kitName, P('kit'))
 
   const setPart = (p: Part, on: boolean) => {
     setParts((s) => (on ? new Set([...s, p]) : new Set([...s].filter((x) => x !== p))))
@@ -152,14 +126,12 @@ export function usePrepParts({
     ...(P('sudo') ? [[t(`prep.do.sudo.${sudo}`, { user: worker }), 'sys']] : []),
     ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
     ...(add ? [[t('prep.do.add'), 'add']] : []),
-    ...(P('kit') ? [[t('prep.do.kit', { name: kitName, n: kit.items.length }), 'kit']] : []),
-    ...(P('kit') && d.plugins.length ? [[t('prep.do.plugins', { n: d.plugins.length }), 'kit']] : []),
-    ...(P('kit') && saveKit ? [[t('prep.do.save', { name: kitName }), 'kit']] : []),
-    ...(P('kit') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
+    ...(P('group') && groups && group ? [[t('prep.do.group', { name: groupName(groups, group) }), 'group']] : []),
+    ...(P('group') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
     ...(P('tailscale') ? [[t('prep.do.hostname'), 'hn']] : []),
   ] as [string, string][]
 
-  const bad = unameBad || kitBad || noAdmin || noKey || keyFileBad || !parts.size || (P('kit') && !d.agents.length)
+  const bad = unameBad || noAdmin || noKey || keyFileBad || !parts.size || (P('group') && !group)
   return {
     alias,
     login,
@@ -193,34 +165,24 @@ export function usePrepParts({
     rootStays,
     sudo,
     setSudo,
-    needSudo,
     server,
     setServer,
     authKey,
     setAuthKey,
-    d,
-    setD,
-    sel,
-    kit,
-    kitName,
-    setKitName,
-    kitTaken,
-    kitBad,
-    saveKit,
-    setSaveKit,
+    groups,
+    group,
+    setGroup,
     mine,
     setMine,
     mineOpen,
     setMineOpen,
     file,
     setFile,
-    preview,
     src,
     lib,
     reloadLib,
     noAdmin,
     sysParts,
-    sysPkg,
     sys,
     passwords,
     what,
@@ -257,26 +219,10 @@ type SudoIn = Pick<Parts, 'worker' | 'sudo' | 'setSudo' | 'created' | 'admin'>
 
 type TsIn = Pick<Parts, 'server' | 'setServer' | 'authKey' | 'setAuthKey'>
 
-type KitIn = Pick<
-  Parts,
-  | 'alias'
-  | 'lib'
-  | 'kitName'
-  | 'setKitName'
-  | 'kitBad'
-  | 'kitTaken'
-  | 'saveKit'
-  | 'setSaveKit'
-  | 'mine'
-  | 'setMine'
-  | 'setFile'
-  | 'mineOpen'
-  | 'setMineOpen'
-  | 'd'
-  | 'setD'
-  | 'needSudo'
-  | 'src'
-> & { client: WsClient }
+type GroupIn = Pick<Parts, 'lib' | 'mine' | 'setMine' | 'setFile' | 'mineOpen' | 'setMineOpen' | 'setGroup'> & {
+  groups: HostGroups
+  group: GroupId
+}
 
 const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts: [V, string, string][]) => (
   <div
@@ -300,8 +246,6 @@ const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts
     ))}
   </div>
 )
-
-const howBadge = (how: string) => <span className="badge how">{how}</span>
 
 const userScreen = (p: UserIn) => (
   <>
@@ -461,110 +405,69 @@ const tsScreen = (p: TsIn) => (
     </div>
   </>
 )
-// The kit part: the kit editor (kit-editor.tsx) under the kit's name, and My kits among its tools.
-const kitScreen = (p: KitIn) => {
-  // the library's kits, but another host's own: the group's rows and its counts
+// The group part: the host's group, then the library's kits: the group's on, another one ticked goes into it.
+const groupScreen = (p: GroupIn) => {
   const offered = p.lib?.kits ?? []
-  const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || assigned(k)
-  const from = new Map<SetupId, string[]>()
-  for (const k of offered.filter(mineOn))
-    for (const i of setupIn(k.tools)) from.set(i, [...(from.get(i) ?? []), k.name])
-  const head = (
-    <>
-      <h4>{t('prep.part.kit')}</h4>
-      <p className="help">{t('prep.kit.help', { name: p.kitName })}</p>
-      <div className="hf">
-        <label htmlFor="prep-kn">{t('prep.kit.name')}</label>
-        <input
-          id="prep-kn"
-          className="mono"
-          value={p.kitName}
-          spellCheck={false}
-          aria-invalid={p.kitBad || undefined}
-          onChange={(e) => p.setKitName(e.target.value.trim())}
-        />
-        <small className={p.kitBad ? 'err' : 'dim'}>
-          {t(p.kitTaken ? 'prep.kit.nameTaken' : p.kitBad ? 'prep.kit.nameBad' : 'prep.kit.nameHint')}
-        </small>
-      </div>
-      <div className="hf">
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={p.saveKit}
-            onChange={(e) => p.setSaveKit(e.target.checked)}
-          />
-          <span>{t('prep.kit.save')}</span>
-        </label>
-        <small className="dim">{t(p.saveKit ? 'prep.kit.saveOn' : 'prep.kit.saveOff')}</small>
-      </div>
-    </>
-  )
-  const bar = (
-    <label className="sm button">
-      {t('prep.kit.import')}
-      <input
-        type="file"
-        accept=".ddkit"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) void f.arrayBuffer().then((b) => p.setFile({ name: f.name, data: new Uint8Array(b).toBase64() }))
-          e.target.value = ''
-        }}
-      />
-    </label>
-  )
-  const mine = (
-    <Group
-      name={t('prep.grp.mine')}
-      count={t('prep.kit.count', { n: offered.filter(mineOn).length, m: offered.length })}
-      shown={p.mineOpen}
-      toggle={() => p.setMineOpen(!p.mineOpen)}
-    >
-      {offered.map((k) => (
-        <label
-          key={k.name}
-          className="alias"
-        >
-          <input
-            type="checkbox"
-            checked={mineOn(k)}
-            disabled={assigned(k)}
-            onChange={() => p.setMine((s) => tog(s, k.name))}
-          />
-          <span className="who">
-            <span className="nm trunc">{k.name}</span>
-            <span className="addr">{k.title ?? k.description ?? ''}</span>
-            {k.tools && <span className="addr trunc">{kitToolsLine(k.tools)}</span>}
-          </span>
-          <span className="tags">{howBadge(t('prep.mine.badge'))}</span>
-        </label>
-      ))}
-      <div className="alias-sub">
-        <small className="dim">{t('prep.mine.note')}</small>
-      </div>
-    </Group>
-  )
+  const has = (k: (typeof offered)[number]) => onGroup(k.groups, p.group)
+  const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || has(k)
   return (
-    <KitEditor
-      client={p.client}
-      src={p.src}
-      d={p.d}
-      set={p.setD}
-      head={head}
-      name={p.kitName}
-      others={p.lib?.kits ?? []}
-      sudo={p.needSudo}
-      prep={{ from }}
-      mine={mine}
-      bar={bar}
-    />
+    <>
+      <h4>{t('groups.col.group')}</h4>
+      <Seg
+        name="prep-group"
+        label={t('groups.col.group')}
+        value={p.group}
+        onChange={(id) => (p.setGroup(id), p.setMine(new Set()))}
+        options={groupList(p.groups).map((x) => ({ value: x.id, label: x.name }))}
+      />
+      <p className="help">{t('groups.hostHint')}</p>
+      <Group
+        name={t('prep.grp.mine')}
+        count={t('prep.kit.count', { n: offered.filter(mineOn).length, m: offered.length })}
+        shown={p.mineOpen}
+        toggle={() => p.setMineOpen(!p.mineOpen)}
+      >
+        {offered.map((k) => (
+          <label
+            key={k.name}
+            className="alias"
+          >
+            <input
+              type="checkbox"
+              checked={mineOn(k)}
+              disabled={has(k)}
+              onChange={() => p.setMine((s) => tog(s, k.name))}
+            />
+            <span className="who">
+              <span className="nm trunc">{k.name}</span>
+              <span className="addr">{k.title ?? k.description ?? ''}</span>
+              {k.tools && <span className="addr trunc">{kitToolsLine(k.tools)}</span>}
+            </span>
+          </label>
+        ))}
+        <div className="alias-sub">
+          <small className="dim">{t('prep.mine.note', { group: groupName(p.groups, p.group) })}</small>
+          <label className="sm button">
+            {t('prep.kit.import')}
+            <input
+              type="file"
+              accept=".ddkit"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) void f.arrayBuffer().then((b) => p.setFile({ name: f.name, data: new Uint8Array(b).toBase64() }))
+                e.target.value = ''
+              }}
+            />
+          </label>
+        </div>
+      </Group>
+    </>
   )
 }
 
 // The chosen part's screen, given only what it reads
-export const partScreen = (p: Parts, cur: Part, client: WsClient) =>
+export const partScreen = (p: Parts, cur: Part) =>
   cur === 'user'
     ? userScreen({
         add: p.add,
@@ -591,23 +494,16 @@ export const partScreen = (p: Parts, cur: Part, client: WsClient) =>
       ? sudoScreen({ worker: p.worker, sudo: p.sudo, setSudo: p.setSudo, created: p.created, admin: p.admin })
       : cur === 'tailscale'
         ? tsScreen({ server: p.server, setServer: p.setServer, authKey: p.authKey, setAuthKey: p.setAuthKey })
-        : kitScreen({
-            client,
-            alias: p.alias,
-            lib: p.lib,
-            kitName: p.kitName,
-            setKitName: p.setKitName,
-            kitBad: p.kitBad,
-            kitTaken: p.kitTaken,
-            saveKit: p.saveKit,
-            setSaveKit: p.setSaveKit,
-            mine: p.mine,
-            setMine: p.setMine,
-            setFile: p.setFile,
-            mineOpen: p.mineOpen,
-            setMineOpen: p.setMineOpen,
-            d: p.d,
-            setD: p.setD,
-            needSudo: p.needSudo,
-            src: p.src,
-          })
+        : p.groups && p.group
+          ? groupScreen({
+              groups: p.groups,
+              group: p.group,
+              setGroup: p.setGroup,
+              lib: p.lib,
+              mine: p.mine,
+              setMine: p.setMine,
+              setFile: p.setFile,
+              mineOpen: p.mineOpen,
+              setMineOpen: p.setMineOpen,
+            })
+          : null

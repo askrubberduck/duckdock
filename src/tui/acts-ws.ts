@@ -130,6 +130,7 @@ export function wsActs(m: WsActsModel) {
       void refreshDevices()
       setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })
     },
+    groups: () => setPop({ k: 'menu', kind: 'groups', q: '', idx: 0, title: t('settings.page.groups') }),
     kits: () => setPop({ k: 'menu', kind: 'kits', q: '', idx: 0, title: t('settings.page.kits') }),
     env: () => setPop({ k: 'menu', kind: 'env', q: '', idx: 0, title: t('settings.page.env') }),
     prefs: () => setPop({ k: 'menu', kind: 'prefs', q: '', idx: 0, browsers: findBrowsers() }),

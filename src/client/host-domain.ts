@@ -16,7 +16,6 @@ import type {
   FactoryReady,
   FactoryReview,
   ModelInfo,
-  HostKit,
   HostLoad,
   HostProcs,
   HostStatus,
@@ -57,12 +56,12 @@ export type HostEntry = {
   fails: Record<string, number> // failed reads in a row, by what: usage/<agent>, models/<agent/project>
   okAt: Record<string, number> // when each last answered
 }
-// What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
+// What each read of scope.ts readHost answers: settings.get, kit.status, kit.list (on the kits' source,
 // kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.ready, workspace.artifacts, script.list,
 // factory.counts, workspace.files, board.remote, secret.list.
 export type Reads = {
   settings: SettingsView
-  kits: HostKit[]
+  kits: Result<'kit.status'> // its kits and the host's group
   kitLib: Result<'kit.list'>
   groups: Result<'group.list'> // on the kits' source
   status: HostStatus

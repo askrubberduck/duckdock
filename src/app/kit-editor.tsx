@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-// The one kit editor: Settings › Kits' Edit and New kit (kit-new.tsx KitEdit) and Prepare server's Kit step
-// (prep-parts.tsx). Under the caller's name rows: the description and agents, then Tools, Skills and plugins, and
+// The one kit editor: Settings › Kits' Edit and New kit (kit-new.tsx KitEdit). Under the caller's name rows: the description and agents, then Tools, Skills and plugins, and
 // Contents. The draft, its rules and its save are src/client/kit-edit.ts; this renders them. KitSide is its preview.
 import { type ReactNode, useEffect, useId, useState } from 'react'
 
@@ -54,7 +53,7 @@ import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-e
 import { Seg } from './ui/menu.tsx'
 
 type Call = Pick<WsClient, 'call'>
-const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][]
+const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly SetupId[]][]
 // the items with a row of their own: a dep among them shows there, not as a + badge
 const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
 const tog = <T,>(s: Set<T>, v: T) => {
@@ -200,15 +199,10 @@ type KitEditorProps = {
   set: (f: (d: KitDraft) => KitDraft) => void
   head: ReactNode // the caller's name rows
   name: string // the kit's name, for its tools
-  kit?: LibraryKit // the library kit edited (its texts); none: a new or a setup kit
+  kit?: LibraryKit // the library kit edited (its texts); none: a new kit
   show?: KitShow
   others: LibraryKit[] // the library's other kits, for From another kit
-  hosts?: string[] // the hosts to read marketplaces on; none: d.read alone (Prepare server's host)
-  sudo?: boolean // Prepare server: the user or sudo part needs sudo
-  // Prepare server: Required shows, git is required; from: the tools My kits bring; mine: its group; bar: its import
-  prep?: { from: Map<SetupId, string[]> }
-  mine?: ReactNode
-  bar?: ReactNode
+  hosts?: string[] // the hosts to read marketplaces on; none: d.read alone
 }
 
 export function KitEditor(p: KitEditorProps) {
@@ -216,12 +210,12 @@ export function KitEditor(p: KitEditorProps) {
   const [sec, setSec] = useState<Sec>('tools')
   const [ag, setAg] = useState<AgentKind>(d.agents[0] ?? 'claude')
   const a = d.agents.includes(ag) ? ag : (d.agents[0] ?? ag)
-  const [open, setOpen] = useState(() => new Set<string>(['req', 'agents', 'dd', 'rec', 'mine']))
+  const [open, setOpen] = useState(() => new Set<string>(['agents', 'dd', 'rec']))
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState<Add>(null)
   const [text, setText] = useState<{ path: string; value: string } | null>(null)
   const [textErr, setTextErr] = useState('')
-  const kit = setupKit({ items: d.items, sudo: p.sudo, lib: !p.prep }, p.name || 'kit')
+  const kit = setupKit({ items: d.items, lib: true }, p.name || 'kit')
   const view = draftParts(d, p.show ?? EMPTY)
   const nC = view.parts.filter((x) => !x.gone && x.group !== 'toml').length + view.mcp.filter((m) => !m.gone).length
   const nP = KIT_AGENTS.reduce((n, g) => n + agentPicks(d, g), 0)
@@ -335,7 +329,7 @@ export function KitEditor(p: KitEditorProps) {
 
 type Fold = { open: Set<string>; setOpen: (f: (s: Set<string>) => Set<string>) => void }
 
-// Tools: Prepare server's groups (a library kit's without Required), each item a row; Prepare server adds My kits.
+// Tools: the setup items' groups (without Required), each item a row.
 function toolsSec(
   p: KitEditorProps,
   kit: ReturnType<typeof setupKit>,
@@ -349,10 +343,8 @@ function toolsSec(
     const by = kit.why[i],
       x: { how: (typeof SETUP_ITEMS)[SetupId]['how']; deps?: readonly string[] } = SETUP_ITEMS[i],
       na = dropped(i, picked)
-    const req = (!!p.prep && i === 'git') || (i === 'sudo' && !!p.sudo)
-    const fixed = req || !!by || (own && inScript(i) && !picked.has(i))
+    const fixed = !!by || (own && inScript(i) && !picked.has(i))
     const lit = on.has(i) && !na
-    const from = p.prep?.from.get(i)
     const cmds = !na && !own, // a hand-written install.sh keeps its own commands
       shown = cmds && f.open.has(`t:${i}`)
     return (
@@ -373,9 +365,7 @@ function toolsSec(
           </span>
           <span className="tags">
             {REC.has(i) && recBadge()}
-            {req && <span className="badge">{t('prep.req')}</span>}
             {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
-            {from && <span className="badge">{t('prep.kit.from', { kit: from.join(', ') })}</span>}
             {lit && x.deps?.some((dep) => !ROWS.has(dep)) && (
               <span className="badge">+ {x.deps.filter((dep) => !ROWS.has(dep)).join(', ')}</span>
             )}
@@ -403,26 +393,6 @@ function toolsSec(
       </div>
     )
   }
-  const hostd = (
-    <label
-      key="hostd"
-      className="alias off"
-    >
-      <input
-        type="checkbox"
-        checked
-        disabled
-      />
-      <span className="who">
-        <span className="nm trunc">hostd</span>
-        <span className="addr">{t('prep.item.hostd')}</span>
-      </span>
-      <span className="tags">
-        <span className="badge">{t('prep.req')}</span>
-        {howBadge(t('prep.how.mac'))}
-      </span>
-    </label>
-  )
   return (
     <>
       <div className="tools-bar">
@@ -435,26 +405,24 @@ function toolsSec(
             onChange={(e) => f.setQ(e.target.value)}
           />
         </div>
-        {p.bar}
       </div>
       {own && <small className="dim">{t('ke.ownInstall')}</small>}
-      {GROUPS.filter(([g]) => p.prep || g !== 'req').map(([g, ids]) => {
+      {GROUPS.map(([g, ids]) => {
         const hit = ids.filter((i) => !ql || i.includes(ql))
         if (!hit.length) return null
         return (
           <Group
             key={g}
             name={t(`prep.grp.${g}`)}
-            count={t('prep.kit.count', { n: ids.filter((i) => i === 'hostd' || on.has(i)).length, m: ids.length })}
+            count={t('prep.kit.count', { n: ids.filter((i) => on.has(i)).length, m: ids.length })}
             shown={f.open.has(g) || !!ql}
             locked={!!ql}
             toggle={() => f.setOpen((s) => tog(s, g))}
           >
-            {hit.map((i) => (i === 'hostd' ? hostd : row(i)))}
+            {hit.map(row)}
           </Group>
         )
       })}
-      {!ql && p.mine}
     </>
   )
 }

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { useEffect, useState } from 'react'
 
 import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
-import { kitSource, pickGroups } from '../../client/kit-look.ts'
+import { kitSource } from '../../client/kit-look.ts'
 import { useGroups } from '../../client/kit-reads.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
@@ -12,7 +12,7 @@ import { readGroups } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { vaultLoad } from '../../client/vault.ts'
-import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
+import type { GroupId, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
@@ -92,19 +92,20 @@ export function useVault({
       setSecret: (name: string, value: string) => w.setSecret(name, value).then(async (e) => (await load(), e)),
       removeSecret: then(w.removeSecret),
       send: then(w.send),
+      setGroups: then(w.setGroups),
       dropCopy: then(w.dropCopy),
     },
-    // ~/path < /local/file: a file of this machine's for every host, 0600.
+    // ~/path < /local/file: a file of this machine's for main's hosts, 0600.
     addFile: (line: string) => {
       const [to, from] = line.split('<').map((x) => x.trim())
       if (!to || !from) return Promise.reject(new Error('~/path < /local/file'))
       const data = readFileSync(resolve(from.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
-      return pickGroups(call, src(), true)
-        .then((groups) => call(src(), 'vault.set', { kind: 'file', name: to, value: data, mode: 0o600, groups }))
+      return call(src(), 'group.list', {})
+        .then((g) => call(src(), 'vault.set', { kind: 'file', name: to, value: data, mode: 0o600, groups: [g.main] }))
         .then(load)
     },
-    assign: async (e: VaultEntry, all: boolean) =>
-      call(src(), 'vault.set', { kind: e.kind, name: e.name, groups: await pickGroups(call, src(), all) }).then(load),
+    assign: (e: VaultEntry, groups: GroupId[]) =>
+      call(src(), 'vault.set', { kind: e.kind, name: e.name, groups }).then(load),
     remove: (e: VaultEntry) => call(src(), 'vault.delete', { id: e.id }).then(load),
     take: async (e: VaultEntry, host: string) => {
       const h = state.hosts.find((x) => x.name === host)

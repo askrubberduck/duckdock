@@ -22,9 +22,10 @@ import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { List, ListRow } from './ui/list.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Toggles } from './ui/menu.tsx'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')
+const GL = { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } } // group.list
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -53,7 +54,7 @@ const onVps: HostKit = {
   tools: [],
 }
 
-test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit off every host', async () => {
+test('Kits: a conflict resolves with the sha256s shown; its group turned off takes the kit off its hosts', async () => {
   state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
   const sent: unknown[][] = []
   const client = {
@@ -61,7 +62,7 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
       if (m === 'kit.list') return { dir: '/u/.duckdock/kits', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'vps' ? [onVps] : [] }
       if (m === 'library.state') return { id: host }
-      if (m === 'group.list') return { main: '', groups: {} } // a read
+      if (m === 'group.list') return GL
       sent.push([host, m, p])
       return {}
     },
@@ -87,7 +88,9 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
     ],
   ])
   sent.length = 0
-  await act(async () => find((e) => e.type === Seg && e.props.name === 'kit-hosts-vk-base').props.onChange('none'))
+  await act(async () =>
+    find((e) => e.type === Toggles && e.props.label === t('settings.page.groups')).props.onChange(G),
+  )
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', groups: [] }]])
   r.renderer.destroy() // mounted, it reads the hosts of the tests after it with its own client
 })
@@ -119,7 +122,9 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
         ? { dir: '/k', kits: [kit] }
         : m === 'kit.status'
           ? { kits: host === 'vps' || host === 'box' ? [placed] : [] }
-          : {},
+          : m === 'group.list'
+            ? GL
+            : {},
     on: () => () => {},
   } as never
   let el: ReactNode
@@ -181,7 +186,7 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
       if (m === 'kit.list') return { dir: '/k', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'ask-box' ? [asks] : [] }
       if (m === 'library.state') return { id: host }
-      if (m === 'group.list') return { main: '', groups: {} } // a read
+      if (m === 'group.list') return GL
       sent.push([host, m, p])
       return {}
     },
@@ -356,7 +361,7 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
         if (m === 'blob.read') return { data: 'AAAA', eof: true }
         if (m === 'blob.write') return { token: 'up' }
         if (m === 'kit.capturable') return { dir: '~/.claude', skills: [], agents: [], commands: [], mcp: [] }
-        if (m === 'group.list') return { main: '', groups: {} } // a read
+        if (m === 'group.list') return GL
         sent.push([host, m, p])
         return m === 'kit.capture' ? { token: 'cap' } : kit
       },

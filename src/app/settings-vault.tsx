@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Environment: the shared list (All hosts: the groups' variables, the vault's secrets) with each one's state on
+// Settings › Environment: the shared list (Shared: the groups' variables, the vault's secrets) with each one's state on
 // every host, the hosts' own values under it (HostRows), and the vault's files last (the vault lab). The rules of the
 // list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
@@ -13,11 +13,22 @@ import {
   type EnvRow,
   type HostEnv,
   hostEnv,
+  hostGroup,
   hostSum,
   rowCan,
   sourceDown,
 } from '../client/env-list.ts'
-import { assigned, kitSource, pickGroups, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
+import {
+  groupList,
+  groupName,
+  groupsWord,
+  kitSource,
+  toggleGroup,
+  vaultLook,
+  vaultRole,
+  vaultRow,
+  vaultWord,
+} from '../client/kit-look.ts'
 import { useGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
 import { readGroups } from '../client/scope.ts'
@@ -25,13 +36,20 @@ import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultLoad } from '../client/vault.ts'
 import { locale, t } from '../i18n/index.ts'
-import { type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
+import {
+  type GroupId,
+  type HostGroups,
+  type Result,
+  VAULT_FILE,
+  type VaultEntry,
+  type VaultHostState,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { EnvPage, HostWarning } from './settings-host.tsx'
 import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Toggles } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call' | 'on'>
@@ -105,6 +123,7 @@ export function EnvAll({
       <Shared
         client={client}
         rows={rows}
+        groups={vault.groups}
         src={vault.src}
         err={vault.err}
         copy={copy}
@@ -140,6 +159,7 @@ export function EnvAll({
           <VaultPage
             client={client}
             vault={vault}
+            groupAt={(h) => hostGroup(vault.groups, views, h)}
           />
         </fieldset>
       )}
@@ -147,10 +167,11 @@ export function EnvAll({
   )
 }
 
-// All hosts: a row a name, its state on each host in its body.
+// Shared: a row a name, its groups; its state on each host in its body.
 function Shared({
   client,
   rows,
+  groups,
   src,
   err,
   copy,
@@ -158,6 +179,7 @@ function Shared({
 }: {
   client: Client
   rows: EnvRow[]
+  groups: HostGroups | null
   src: string
   err: string
   copy: boolean
@@ -180,10 +202,11 @@ function Shared({
     const n = name.trim()
     let was = false
     return go(() =>
-      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = !assigned(e))),
+      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = !e.groups.length)),
     ).then((ok) => ok && (setName(''), setValue(''), setHeld(was ? n : null)))
   }
   const host = (n: string) => state.hosts.find((h) => h.name === n)!
+  const main = groups ? groupName(groups, groups.main) : '…'
   return (
     <>
       {isRemote && <div className="banner warn">{t('env.phone')}</div>}
@@ -194,25 +217,25 @@ function Shared({
       >
         <Sec
           id="all"
-          title={t('settings.allHosts')}
+          title={t('env.shared')}
         >
           <p className="dim">{t('env.intro')}</p>
           <Err e={err || s.err} />
           {held && (
             <div className="banner warn">
-              {t('env.heldSaved', { name: held })}{' '}
+              {t('env.heldSaved', { name: held, group: main })}{' '}
               <button
                 className="sm"
                 disabled={!srcUp || !can.vars}
                 onClick={() => void go(() => w.send(held)).then((ok) => ok && setHeld(null))}
               >
-                {t('vault.toAll')}
+                {t('vault.send', { group: main })}
               </button>
             </div>
           )}
           {!!rows.length && (
             <List
-              label={t('settings.allHosts')}
+              label={t('env.shared')}
               className="kit-hosts"
               // a phone's: three columns, the value or the badge in the name's cell (the mockup's E)
               cols={
@@ -221,7 +244,9 @@ function Shared({
                   : 'minmax(150px, 1.2fr) minmax(150px, 1.4fr) minmax(130px, 1fr) 96px'
               }
               head={
-                isRemote ? undefined : [t('env.col.name'), t('env.col.value'), t('kits.col.state'), t('env.allChats')]
+                isRemote
+                  ? undefined
+                  : [t('env.col.name'), t('env.col.value'), t('settings.page.groups'), t('env.allChats')]
               }
               open={open ?? undefined}
               setOpen={(x) => setOpen(x ?? null)}
@@ -267,11 +292,7 @@ function Shared({
                         <span className="mono">{r.value}</span>
                       ),
                     ),
-                    <ListStatus
-                      key="st"
-                      role={r.role}
-                      word={r.word}
-                    />,
+                    <span key="groups">{groupsWord(groups, r.groups)}</span>,
                     r.kind === 'secret' ? (
                       <Switch
                         key="all"
@@ -293,6 +314,18 @@ function Shared({
                   ]}
                   body={
                     <>
+                      {groups && can.vars && (
+                        <div className="ls-acts">
+                          <b>{t('settings.page.groups')}</b>
+                          <Toggles
+                            label={t('settings.page.groups')}
+                            on={r.groups}
+                            disabled={s.busy}
+                            onChange={(id) => void go(() => w.setGroups(r, toggleGroup(r.groups, id)))}
+                            options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
+                          />
+                        </div>
+                      )}
                       <dl className="ls-facts">
                         {r.looks
                           .filter((x) => x.l.k !== 'none')
@@ -363,7 +396,7 @@ function Shared({
                               disabled={!srcUp}
                               onClick={() => void go(() => w.send(r.name))}
                             >
-                              {t('vault.toAll')}
+                              {t('vault.send', { group: main })}
                             </button>
                           )}
                           {r.kind === 'secret' && rowCan(r).replace && can.secrets && (
@@ -383,7 +416,7 @@ function Shared({
                                   text:
                                     r.kind === 'secret'
                                       ? t('confirm.removeSecret', { name: r.name })
-                                      : t('tui.env.removeAsk', { name: r.name, host: t('settings.allHosts') }),
+                                      : t('tui.env.removeAsk', { name: r.name, host: t('env.shared') }),
                                   act: () =>
                                     go(() =>
                                       r.kind === 'secret'
@@ -455,12 +488,20 @@ function Shared({
 }
 
 // Files: the vault's files for the hosts each names, under the vault lab.
-export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<typeof useVault> }) {
-  const { src, v, st, load } = vault
+export function VaultPage({
+  client,
+  vault,
+  groupAt,
+}: {
+  client: Call
+  vault: ReturnType<typeof useVault>
+  groupAt: (host: string) => GroupId | undefined
+}) {
+  const { src, v, st, load, groups } = vault
   const [open, setOpen] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [mode, setMode] = useState<0o600 | 0o644>(0o600)
-  const [hosts, setHosts] = useState<'all' | 'none'>('all')
+  const [to, setTo] = useState<GroupId[] | null>(null) // a new file's groups; null: main
   const [file, setFile] = useState<{ name: string; data: string; size: number } | null>(null)
   const [drop, setDrop] = useState<VaultEntry | null>(null)
   const pick = useRef<HTMLInputElement>(null)
@@ -473,18 +514,14 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
         name: name.trim(),
         value: file!.data,
         mode,
-        groups: await pickGroups(client.call, src, hosts === 'all'),
+        groups: to ?? (groups ? [groups.main] : []),
       })
       setName('')
       setFile(null)
       await load()
     })
-  const assign = (e: VaultEntry, all: boolean) =>
-    s.go(async () =>
-      client
-        .call(src, 'vault.set', { kind: e.kind, name: e.name, groups: await pickGroups(client.call, src, all) })
-        .then(load),
-    )
+  const assign = (e: VaultEntry, ids: GroupId[]) =>
+    s.go(() => client.call(src, 'vault.set', { kind: e.kind, name: e.name, groups: ids }).then(load))
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
   const take = (e: VaultEntry, h: HostState) => s.go(() => takeFile(client.call, src, h, e, seen(e, h.name)).then(load))
   const keep = (e: VaultEntry, host: string) =>
@@ -508,19 +545,19 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
           className="kit-hosts"
           cols="minmax(160px, 1.4fr) minmax(152px, 1.2fr) 100px"
           act="112px"
-          head={[t('vault.col.entry'), t('kits.col.state'), t('kits.col.hosts')]}
+          head={[t('vault.col.entry'), t('kits.col.state'), t('settings.page.groups')]}
           open={open ?? undefined}
           setOpen={(x) => setOpen(x ?? null)}
         >
           {entries.map((e) => {
-            const looks = state.hosts.map((h) => ({ h, host: h.name, l: vaultLook(e, h, st[h.name]) }))
+            const looks = state.hosts.map((h) => ({ h, host: h.name, l: vaultLook(e, h, st[h.name], groupAt(h.name)) }))
             const row = vaultRow(e, looks)
             return (
               <ListRow
                 key={e.id}
                 id={e.id}
                 name={e.name}
-                off={!assigned(e)}
+                off={!e.groups.length}
                 cells={[
                   <span key="name">
                     <span className="mono">{e.name}</span>{' '}
@@ -534,7 +571,7 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
                     word={row.word}
                     hollow={row.state === 'nowhere'}
                   />,
-                  <span key="hosts">{assigned(e) ? t('kits.all') : '—'}</span>,
+                  <span key="groups">{groupsWord(groups, e.groups)}</span>,
                 ]}
                 action={
                   row.state === 'conflict' ? (
@@ -548,18 +585,17 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
                 }
                 body={
                   <>
-                    <div className="ls-acts">
-                      <b>{t('kits.col.hosts')}</b>
-                      <Seg
-                        name={`vault-hosts-${e.id}`}
-                        value={assigned(e) ? 'all' : 'none'}
-                        onChange={(x) => void assign(e, x === 'all')}
-                        options={[
-                          { value: 'all', label: t('kits.all') },
-                          { value: 'none', label: t('kits.nowhere') },
-                        ]}
-                      />
-                    </div>
+                    {groups && (
+                      <div className="ls-acts">
+                        <b>{t('settings.page.groups')}</b>
+                        <Toggles
+                          label={t('settings.page.groups')}
+                          on={e.groups}
+                          onChange={(id) => void assign(e, toggleGroup(e.groups, id))}
+                          options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
+                        />
+                      </div>
+                    )}
                     <dl className="ls-facts">
                       {looks
                         .filter((x) => x.l.k !== 'none')
@@ -641,15 +677,14 @@ export function VaultPage({ client, vault }: { client: Call; vault: ReturnType<t
             { value: '644', label: '0644' },
           ]}
         />
-        <Seg
-          name="vault-to"
-          value={hosts}
-          onChange={setHosts}
-          options={[
-            { value: 'all', label: t('vault.toAll') },
-            { value: 'none', label: t('kits.nowhere') },
-          ]}
-        />
+        {groups && (
+          <Toggles
+            label={t('settings.page.groups')}
+            on={to ?? [groups.main]}
+            onChange={(id) => setTo(toggleGroup(to ?? [groups.main], id))}
+            options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
+          />
+        )}
         <button
           className="primary"
           disabled={!name.trim() || !file}

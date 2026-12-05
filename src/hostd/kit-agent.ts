@@ -82,7 +82,12 @@ export function createKitAgent(o: {
   return {
     list: (p: Params<'kit.agent_list'>): Result<'kit.agent_list'> => {
       caller(p.token)
-      return { ...o.library.list(), items: Object.keys(SETUP_ITEMS) }
+      const g = o.library.groups().groups
+      return {
+        ...o.library.list(),
+        items: Object.keys(SETUP_ITEMS),
+        groups: Object.fromEntries(Object.entries(g).map(([id, x]) => [id, x.name])),
+      }
     },
     read: (p: Params<'kit.agent_read'>): Result<'kit.agent_read'> => {
       caller(p.token)

@@ -16,7 +16,8 @@ import {
   saveNew,
   setupCmds,
 } from '../client/kit-edit.ts'
-import { assigned, kitSlug } from '../client/kit-look.ts'
+import { groupsWord, kitSlug } from '../client/kit-look.ts'
+import { useGroups } from '../client/kit-reads.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -46,6 +47,7 @@ export function KitImport({
   const [peek, setPeek] = useState<Result<'kit.put'>>()
   const [as, setAs] = useState<string | null>(null) // another name, while asked
   const s = useSave()
+  const groups = useGroups(src)
   useEffect(
     () =>
       void s.go(async () => {
@@ -93,7 +95,7 @@ export function KitImport({
               {t('kits.replaces', {
                 name: k.name,
                 v: k.replaces.version ? short(k.replaces.version) : '—',
-                hosts: assigned(k.replaces) ? t('kits.all') : t('kits.hostsNone'),
+                groups: groupsWord(groups, k.replaces.groups),
               })}
             </div>
           )}

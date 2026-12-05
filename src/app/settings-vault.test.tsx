@@ -12,6 +12,7 @@ import { all, label, settle } from './factory-harness.tsx'
 import { useVault, VaultPage } from './settings-vault.tsx'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')
+const GL = { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } } // group.list
 
 const e: VaultEntry = {
   id: 'v1',
@@ -39,7 +40,7 @@ test("Vault: a member's own file in the way is shown, and replaced through its h
           files: { '~/.netrc': { sha256: host === 'vps' ? 'b'.repeat(64) : '' } },
           owned: { secrets: [], files: [] },
         }
-      if (m === 'group.list') return { main: '', groups: {} } // a read
+      if (m === 'group.list') return GL
       sent.push([host, m, p])
       return {}
     },
@@ -47,7 +48,7 @@ test("Vault: a member's own file in the way is shown, and replaced through its h
   } as never
   let el: ReactNode
   function Host() {
-    el = VaultPage({ client, vault: useVault(client) })
+    el = VaultPage({ client, vault: useVault(client), groupAt: () => G })
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
