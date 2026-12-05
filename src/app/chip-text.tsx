@@ -210,7 +210,8 @@ export function ChipText({
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
         spellCheck
-        style={{ minHeight: `calc(${rows} * var(--lh-md))` }}
+        // border-box counts the padding in min-height; the line height is --lh-sm, the same as the font
+        style={{ minHeight: `calc(${rows} * var(--lh-sm) + 2 * var(--sp-1))` }}
         onInput={(ev) => !(ev.nativeEvent as InputEvent).isComposing && input_()}
         onCompositionEnd={input_}
         onKeyDown={(ev) => {
