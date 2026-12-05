@@ -27,6 +27,7 @@ import {
   ASK_MS,
   HostError,
   type HostKit,
+  firstGroups,
   KIT_LOG,
   type GroupId,
   groupOf,
@@ -38,7 +39,7 @@ import {
   type Marketplace,
   type MarketPlugin,
   type Params,
-  patched,
+  putGroup,
   reservedSecret,
   VAULT_FILE,
   type VaultEntry,
@@ -174,8 +175,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   // As hostd's groups.json: made with its main on the first read.
   const groupsOf = (l: Lib) => {
     if (l.hg) return l.hg
-    const main = asGroupId(crypto.randomUUID())
-    return (l.hg = { main, groups: { [main]: { name: 'Main', env: {}, mcp: {}, at: Date.now() } } })
+    return (l.hg = firstGroups(asGroupId(crypto.randomUUID())))
   }
   // A host's group as its source sees it (HostSettings.group).
   const groupAt = (src: string, host: string) => groupOf(groupsOf(libOf(src)), mods().hostOf(host)?.group)
@@ -498,12 +498,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       if (p.id && !Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
       const id = p.id ?? asGroupId(crypto.randomUUID()),
         was = g.groups[id]
-      g.groups[id] = {
-        name: p.name ?? was?.name ?? 'Group',
-        env: patched(was?.env ?? {}, p.env),
-        mcp: patched(was?.mcp ?? {}, p.mcp),
-        at: Date.now(),
-      }
+      g.groups[id] = putGroup(was, p)
       changed(host, true)
       return { id }
     },

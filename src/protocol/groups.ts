@@ -18,7 +18,29 @@ export const groupOf = (g: HostGroups, id: GroupId | undefined): GroupId =>
   id && Object.hasOwn(g.groups, id) ? id : g.main
 // A kit or a vault entry for a group's hosts. hostd, the client and the mock follow it.
 export const onGroup = (groups: readonly GroupId[] | undefined, group: GroupId) => !!groups?.includes(group)
-// group.put's env or mcp patch over a group's: a value sets its name, null takes it out (hostd and the mock).
+// The name main gets when groups.json is made; a page shows it in the human's language till the human renames it.
+export const MAIN_NAME = 'Main'
+// groups.json as its first read makes it (hostd and the mock): main alone.
+export const firstGroups = (main: GroupId): HostGroups => ({
+  main,
+  groups: { [main]: { name: MAIN_NAME, env: {}, mcp: {}, at: Date.now() } },
+})
+// group.put over a group (was: none for a new one): its name, else the old one, else Group; its env and MCP servers
+// patched by name (hostd and the mock).
+export const putGroup = (
+  was: HostGroup | undefined,
+  p: {
+    name?: string
+    env?: Readonly<Record<string, string | null>>
+    mcp?: Readonly<Record<string, HostGroup['mcp'][string] | null>>
+  },
+): HostGroup => ({
+  name: p.name ?? was?.name ?? 'Group',
+  env: patched(was?.env ?? {}, p.env),
+  mcp: patched(was?.mcp ?? {}, p.mcp),
+  at: Date.now(),
+})
+// An env or mcp patch over a group's: a value sets its name, null takes it out.
 export function patched<T>(was: Readonly<Record<string, T>>, p: Readonly<Record<string, T | null>> | undefined) {
   const r = { ...was }
   for (const [k, v] of Object.entries(p ?? {}))
