@@ -6,15 +6,7 @@
 import { useState } from 'react'
 
 import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
-import {
-  cancelMove,
-  dropMovesTo,
-  kitActs,
-  queueMove,
-  setHostGroup,
-  useHostMoves,
-  useKitReads,
-} from '../client/kit-reads.ts'
+import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type GroupId, onGroup } from '../protocol.ts'
@@ -174,11 +166,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
           text={t('groups.deleteAsk', { name: groupName(groups, drop), main: groupName(groups, groups.main) })}
           close={() => setDrop(null)}
           act={() =>
-            s.go(() =>
-              client
-                .call(vault.src, 'group.delete', { id: drop })
-                .then(() => (dropMovesTo(drop), setOpen(null), acts.reread())),
-            )
+            s.go(() => client.call(vault.src, 'group.delete', { id: drop }).then(() => (setOpen(null), acts.reread())))
           }
         />
       )}

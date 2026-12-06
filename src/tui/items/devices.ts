@@ -1,4 +1,4 @@
-import { accessBadge, deviceWhere, notServing } from '../../client/look.ts'
+import { accessBadge, devicePlaces, deviceWhere, notServing } from '../../client/look.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
@@ -69,7 +69,6 @@ export function devicesItems(
           .then(() => remotePanel.addr(parse(remoteAddr, a(v.trim()), 'addr')))
           .then(setAccess, (e) => setAccess(msg(e))),
     }))
-  const where = deviceWhere
   const move = (to: string) => {
     setMoving({ to })
     void remotePanel
@@ -79,7 +78,7 @@ export function devicesItems(
         (e) => setMoving({ to, missing: [msg(e)] }),
       )
   }
-  const places = [...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])]
+  const places = devicePlaces(connectedHosts(), at)
   // Every place as a row (the current one marked), picked with the cursor or the filter; then the move asked.
   const pickPlace = () =>
     setPop((m) => ({
@@ -90,7 +89,7 @@ export function devicesItems(
       title: t('devices.where'),
       up: m ?? undefined,
       rows: places.map((h): Item => ({
-        left: where(h),
+        left: deviceWhere(h),
         right: h === at ? '✓' : '',
         keep: true,
         run: () =>
@@ -100,7 +99,7 @@ export function devicesItems(
             k: 'choose',
             at: now,
             up: m ?? undefined,
-            text: t('tui.whereQ', { host: where(h) }),
+            text: t('tui.whereQ', { host: deviceWhere(h) }),
             opts: { y: () => (move(h), setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })) },
           })),
       })),
@@ -189,13 +188,13 @@ export function devicesItems(
   ]
   const advanced: Item[] = [
     heading(t('devices.advanced')),
-    { left: t('devices.where'), right: where(at), keep: true, run: pickPlace },
+    { left: t('devices.where'), right: deviceWhere(at), keep: true, run: pickPlace },
     ...(moving && !moving.missing
-      ? [{ left: moving.line ?? t('devices.where.moving', { host: where(moving.to) }), right: '', fg: C.dim }]
+      ? [{ left: moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) }), right: '', fg: C.dim }]
       : []),
     ...(moving?.missing
       ? [
-          { left: t('devices.where.missing', { host: where(moving.to) }), right: '', fg: C.err },
+          { left: t('devices.where.missing', { host: deviceWhere(moving.to) }), right: '', fg: C.err },
           ...moving.missing.map((x): Item => ({ left: `  ${x}`, right: '', fg: C.err })),
         ]
       : []),

@@ -182,7 +182,6 @@ function Shared({
   const w = envWrite(client.call)
   const s = useSave()
   const [open, setOpen] = useState<string | null>(null)
-  const [value, setValue] = useState('')
   const [edit, setEdit] = useState<string | null>(null) // the secret whose new value is typed in its body
   const [ask, setAsk] = useState<{ text: string; act: () => Promise<unknown> } | null>(null)
   const go = (p: () => Promise<unknown>) => s.go(p).then((ok) => (reload(), ok))
@@ -355,29 +354,12 @@ function Shared({
                           ))}
                       </dl>
                       {r.kind === 'secret' && edit === r.name ? (
-                        <form
-                          className="secret-add"
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            void go(() => w.setSecret(r.name, value)).then((ok) => ok && (setEdit(null), setValue('')))
-                          }}
-                        >
-                          <input
-                            type="password"
-                            autoComplete="new-password"
-                            aria-label={t('settings.secrets.newValue')}
-                            placeholder={t('settings.secrets.newValue')}
-                            value={value}
-                            onChange={(e) => setValue(e.target.value)}
-                            required
-                          />
-                          <button
-                            className="primary"
-                            disabled={s.busy}
-                          >
-                            {t('settings.secrets.replace')}
-                          </button>
-                        </form>
+                        <SecretValue
+                          name={r.name}
+                          busy={s.busy}
+                          label={t('settings.secrets.replace')}
+                          save={(v) => go(() => w.setSecret(r.name, v)).then((ok) => (ok && setEdit(null), ok))}
+                        />
                       ) : (
                         <div className="ls-acts">
                           <span className="dim small grow">{r.kind === 'secret' && t('env.allChatsHint')}</span>
@@ -392,7 +374,7 @@ function Shared({
                           {r.kind === 'secret' && rowCan(r).replace && can.secrets && (
                             <button
                               disabled={!srcUp}
-                              onClick={() => (setEdit(r.name), setValue(''))}
+                              onClick={() => setEdit(r.name)}
                             >
                               {t('settings.secrets.replace')}
                             </button>
@@ -503,6 +485,43 @@ export function EnvAdd({
         {has?.(kind, name.trim()) ? t('settings.secrets.replace') : t('vault.addGo')}
       </button>
     </div>
+  )
+}
+
+// A secret's new value, never shown (Shared's Replace, a host's own). save: true once saved, which clears the form.
+export function SecretValue({
+  name,
+  busy,
+  label,
+  save,
+}: {
+  name: string
+  busy: boolean
+  label: string
+  save: (value: string) => Promise<boolean>
+}) {
+  const [value, setValue] = useState('')
+  return (
+    <form
+      className="secret-add"
+      onSubmit={(e) => (e.preventDefault(), void save(value).then((ok) => ok && setValue('')))}
+    >
+      <input
+        type="password"
+        autoComplete="new-password"
+        aria-label={`${t('settings.secrets.newValue')}: ${name}`}
+        placeholder={t('settings.secrets.newValue')}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        required
+      />
+      <button
+        className="primary"
+        disabled={busy}
+      >
+        {label}
+      </button>
+    </form>
   )
 }
 

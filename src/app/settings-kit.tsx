@@ -665,13 +665,12 @@ export function Dirty({
 }
 
 // A per-host page's hosts (Settings' layout A): each a disclosure row, one open at a time, its form under it, loaded only
-// while open and disabled while its host is offline. guard: asks first while the open host's form has an unsaved draft.
+// while open and disabled while its host is offline.
 // Without render: summary rows, each with its link (Environment's, to the host's own tab).
 export function HostRows({
   hosts,
   open,
   setOpen,
-  guard,
   render,
   summary,
   link,
@@ -679,7 +678,6 @@ export function HostRows({
   hosts: HostState[]
   open?: string | null
   setOpen?: (host: string | null) => void
-  guard?: (go: () => void) => void
   render?: (h: HostState) => ReactNode
   summary?: (h: HostState) => string | null // after the status, a connected host's page in one line
   link?: (h: HostState) => ReactNode
@@ -695,7 +693,7 @@ export function HostRows({
         cols="minmax(140px, 1fr) minmax(160px, 2fr)"
         act={link && '220px'}
         open={open ?? undefined}
-        setOpen={setOpen && guard && ((x) => guard(() => setOpen(x ?? null)))}
+        setOpen={setOpen && ((x) => setOpen(x ?? null))}
       >
         {hosts.map((h) => {
           const look = hostLook(h),

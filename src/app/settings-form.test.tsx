@@ -18,7 +18,7 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
+import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { GhSignin, Trackers } from './settings-integrations.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
@@ -461,7 +461,12 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
     // a host's page opens on its overview; its environment on the Environment tab
     const hp = await at({ tab: 'host', host: 'server-1' })
     // on the Mac with dock.json unlocked, its cleanup and checkpoints are Archive's: a link there
-    expect(typeof hp.find((e) => e.type === OverviewTab)[0]!.props.toArchive).toBe('function')
+    const ov = await host(() => hp.find((e) => e.type === OverviewTab)[0]!)
+    expect(ov.find((e) => e.props.className === 'link').map((e) => text(e.props.children))).toContain(
+      t('settings.adv.toArchive'),
+    )
+    expect(ov.find((e) => e.type === HostKeep)).toEqual([])
+    ov.done()
     expect(tabs(hp)).toEqual([
       [t('settings.hostTab.overview'), true],
       [t('settings.hostTab.ssh'), false],

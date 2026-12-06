@@ -153,8 +153,6 @@ export const queueMove = (host: string, to: GroupId, from?: GroupId) =>
   setMoves((m) => ({ ...m, [host]: { to, ...(from && { from }) } }))
 // host's waiting move gone.
 export const cancelMove = (host: string) => setMoves((m) => without(m, (h) => h === host))
-// A group deleted: the moves into it go.
-export const dropMovesTo = (group: GroupId) => setMoves((m) => without(m, (_, x) => x.to === group))
 
 // The app's waiting moves, from store: a host's goes through setHostGroup once it connects with the kits' source (all of
 // them as the source connects). One drops unsent when its group is gone (groupOf would send the host to main) or the

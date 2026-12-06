@@ -535,8 +535,9 @@ export function Settings({
     terms: string
     only?: boolean
   }[] = [
+    // Environment: one shared page; each host's own values are its tab, listed through tabsOf
     ...shown(PAGES)
-      .filter((k) => !PER_HOST.includes(k))
+      .filter((k) => !PER_HOST.includes(k) || k === 'env')
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
     // Git's gh sign-in: one table for every host, so one entry, not one in each host's Git
     ...shown(['git']).map((k) => ({
@@ -556,7 +557,7 @@ export function Settings({
         terms: TERMS.agents().join(' '),
       })),
       ...shown(PER_HOST)
-        .filter((k) => k !== 'agents')
+        .filter((k) => k !== 'agents' && k !== 'env')
         .map((k) => ({
           page: { k } as Page,
           host: x.name,
@@ -1211,8 +1212,8 @@ export function Settings({
                   <HostRows
                     hosts={state.hosts}
                     open={openHost}
-                    setOpen={setOpenHost}
-                    guard={guard}
+                    // an unsaved draft asks before another host row opens
+                    setOpen={(x) => guard(() => setOpenHost(x))}
                     summary={page.k === 'permissions' ? sums.of : undefined}
                     render={(o) => (
                       <>

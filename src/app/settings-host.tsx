@@ -44,7 +44,7 @@ import {
   UnitField,
   useStatus,
 } from './settings-kit.tsx'
-import { EnvAdd, useVault } from './settings-vault.tsx'
+import { EnvAdd, SecretValue, useVault } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -253,8 +253,7 @@ const HOST_TOOLS = ['git', 'gh', 'tmux'] as const
 // A host's tabs: its overview (system, hostd, tools, danger), its ssh (ConnectionPage) and its environment (EnvTab).
 export type HostTab = 'overview' | 'ssh' | 'env'
 // The tab that holds a deep link's section; else the overview.
-const ENV_SECS: readonly string[] = ['env']
-export const hostTabOf = (sec?: string): HostTab => (sec && ENV_SECS.includes(sec) ? 'env' : 'overview')
+export const hostTabOf = (sec?: string): HostTab => (sec === 'env' ? 'env' : 'overview')
 
 // The host's group (HostSettings.group): one of the source's groups, main while it names none.
 function GroupSec({ client, h }: { client: Pick<Client, 'call'>; h: HostState }) {
@@ -538,17 +537,9 @@ export function EnvTab({
   const s = useSave(),
     sh = useSave()
   const [typing, setTyping] = useState<string | null>(null) // a secret whose own value is typed in
-  const [value, setValue] = useState('')
   const [del, setDel] = useState<HostRow | null>(null) // an own value, its Remove asked
   if (!h.connected && !v) return <p className="dim">{t('settings.host.noData')}</p>
-  const shared = envList({
-    entries: vault.v?.entries ?? [],
-    groups: vault.groups,
-    group: {},
-    hosts: [],
-    st: {},
-    views: {},
-  })
+  const shared = envList({ entries: vault.v?.entries ?? [], groups: vault.groups })
   // its own values as soon as its settings are known (offline: the kept ones); its group's join when the group is
   const rows = hs ? hostRows(shared, group, hs.env ?? {}, secrets ?? []) : null
   const gname = vault.groups && group && groupName(vault.groups, group)
@@ -558,8 +549,6 @@ export function EnvTab({
       ? t('env.fromGroup', { group: gname ?? '…' })
       : t(r.from === 'over' ? 'env.fromOver' : 'env.fromOwn')
   const secret = (p: () => Promise<unknown>) => s.go(() => p().then(reSecrets))
-  const setSecret = (name: string) =>
-    secret(() => client.call(host, 'secret.set', { name, value })).then((ok) => ok && (setTyping(null), setValue('')))
   const link = (r: HostRow, word: string, act: () => unknown) => (
     <button
       type="button"
@@ -624,27 +613,17 @@ export function EnvTab({
                   </span>,
                   r.kind === 'secret' ? (
                     typing === r.name ? (
-                      <form
+                      <SecretValue
                         key="v"
-                        className="secret-add"
-                        onSubmit={(e) => (e.preventDefault(), void setSecret(r.name))}
-                      >
-                        <input
-                          type="password"
-                          autoComplete="new-password"
-                          aria-label={`${t('settings.secrets.newValue')}: ${r.name}`}
-                          placeholder={t('settings.secrets.newValue')}
-                          value={value}
-                          onChange={(e) => setValue(e.target.value)}
-                          required
-                        />
-                        <button
-                          className="primary"
-                          disabled={s.busy}
-                        >
-                          {t('settings.secrets.save')}
-                        </button>
-                      </form>
+                        name={r.name}
+                        busy={s.busy}
+                        label={t('settings.secrets.save')}
+                        save={(value) =>
+                          secret(() => client.call(host, 'secret.set', { name: r.name, value })).then(
+                            (ok) => (ok && setTyping(null), ok),
+                          )
+                        }
+                      />
                     ) : (
                       <span
                         key="v"
@@ -686,7 +665,7 @@ export function EnvTab({
                 action={
                   r.from === 'group' ? (
                     link(r, t('env.own'), () =>
-                      r.kind === 'var' ? void env(r.name, r.value ?? '') : (setTyping(r.name), setValue('')),
+                      r.kind === 'var' ? void env(r.name, r.value ?? '') : setTyping(r.name),
                     )
                   ) : r.from === 'over' ? (
                     // over the group's value: the host's falls back to its group's, not every host's
@@ -700,7 +679,7 @@ export function EnvTab({
                       {r.kind === 'secret' && (
                         <button
                           className="sm"
-                          onClick={() => (setTyping(r.name), setValue(''))}
+                          onClick={() => setTyping(r.name)}
                         >
                           {t('settings.secrets.replace')}
                         </button>
