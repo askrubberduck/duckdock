@@ -2,9 +2,11 @@
 // (models.tsx links), applied here. And last.ts's store.
 import type { BoardMarks } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
+import type { HostMoves } from '../client/moves-domain.ts'
 import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
+import { asGroupId } from '../ids.ts'
 import type { AddMode } from './add-project.tsx'
 import { invoke, tauri } from './tauri.ts'
 
@@ -54,6 +56,39 @@ export const lastPref: LastStore = {
   save: (l) => {
     try {
       localStorage.setItem(LAST_KEY, JSON.stringify(l))
+    } catch {}
+  },
+}
+
+// The host moves that wait for their hosts (kit-reads.ts followMoves): host -> { to, from? }, a key of their own.
+const MOVES_KEY = 'duckdock.moves'
+
+export const movesPref = {
+  load: (): HostMoves => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(MOVES_KEY) ?? '{}')
+      if (typeof v === 'object' && v)
+        return Object.fromEntries(
+          Object.entries(v).flatMap(([h, x]: [string, unknown]) =>
+            typeof x === 'object' && x && 'to' in x && typeof x.to === 'string'
+              ? [
+                  [
+                    h,
+                    {
+                      to: asGroupId(x.to),
+                      ...('from' in x && typeof x.from === 'string' && { from: asGroupId(x.from) }),
+                    },
+                  ],
+                ]
+              : [],
+          ),
+        )
+    } catch {}
+    return {}
+  },
+  save: (m: HostMoves) => {
+    try {
+      localStorage.setItem(MOVES_KEY, JSON.stringify(m))
     } catch {}
   },
 }

@@ -1136,6 +1136,9 @@ button.chip[aria-expanded="true"] {
   font-weight: 500;
   box-shadow: var(--shadow-sm);
 }
+.seg button.off {
+  opacity: 0.45;
+}
 .split {
   display: inline-flex;
 }

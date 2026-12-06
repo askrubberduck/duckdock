@@ -7,8 +7,9 @@ import { t } from '../i18n/index.ts'
 import { type GroupId, groupOf, type HostKit, type KitConflict, type Params } from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
-import { readGroups, readKitLib, readKits, readSettings, setRefused, useDomainValue } from './scope.ts'
-import { msg, state } from './store.ts'
+import type { HostMove, HostMoves } from './moves-domain.ts'
+import { readGroups, readKitLib, readKits, readSettings, report, scope, setRefused, useDomainValue } from './scope.ts'
+import { msg, notifyError, state } from './store.ts'
 import type { Client } from './types.ts'
 
 export type Seen = NonNullable<Params<'kit.pending'>['seen']>
@@ -122,11 +123,86 @@ export const useGroups = (src: string) =>
 
 // A host into a group (HostSettings.group): its kits notification runs its kit-sync, which places the group's kits,
 // vault entries, env and MCP servers there and takes the old group's off. Its settings and kit.status (its group,
-// useHostGroups) read again.
-export const setHostGroup = (call: Client['call'], host: string, group: GroupId) =>
-  call(host, 'settings.setHost', { patch: { group } }).then(() =>
-    Promise.all([readSettings(call, host), readKits(call, host)]),
+// useHostGroups) read again. A move that waited for the host (queueMove) goes: the human's word now is the last.
+// mine (followMoves' own send): only that waiting move goes, one queued meanwhile stays.
+const moveTo = (call: Client['call'], host: string, group: GroupId, mine?: HostMove) =>
+  call(host, 'settings.setHost', { patch: { group } }).then(
+    () => (
+      setMoves((m) => without(m, (h, x) => h === host && (!mine || x === mine))),
+      Promise.all([readSettings(call, host), readKits(call, host)])
+    ),
   )
+export const setHostGroup = (call: Client['call'], host: string, group: GroupId) => moveTo(call, host, group)
+
+// The moves that wait for their hosts (moves-domain.ts), kept by the store followMoves got.
+let keepMoves: ((m: HostMoves) => void) | undefined
+const setMoves = (f: (m: HostMoves) => HostMoves) => {
+  const was = scope.read('hostMoves').by,
+    next = f(was)
+  if (next === was) return
+  void scope.emit('hostMoves.set', next).catch(report)
+  keepMoves?.(next)
+}
+const without = (m: HostMoves, drop: (h: string, x: HostMove) => boolean) =>
+  Object.entries(m).some(([h, x]) => drop(h, x))
+    ? Object.fromEntries(Object.entries(m).filter(([h, x]) => !drop(h, x)))
+    : m
+export const useHostMoves = () => useDomainValue('hostMoves', (s) => s.by)
+// host into group to once it connects; from: its group as the human saw it (none: not known).
+export const queueMove = (host: string, to: GroupId, from?: GroupId) =>
+  setMoves((m) => ({ ...m, [host]: { to, ...(from && { from }) } }))
+// host's waiting move gone.
+export const cancelMove = (host: string) => setMoves((m) => without(m, (h) => h === host))
+// A group deleted: the moves into it go.
+export const dropMovesTo = (group: GroupId) => setMoves((m) => without(m, (_, x) => x.to === group))
+
+// The app's waiting moves, from store: a host's goes through setHostGroup once it connects with the kits' source (all of
+// them as the source connects). One drops unsent when its group is gone (groupOf would send the host to main) or the
+// host left the group it was queued from (a later move elsewhere wins); a failed one stays and shows. A cancel or a new
+// move while one is read wins. A host no longer in the host list loses its move.
+export function followMoves(
+  c: Pick<Client, 'call' | 'on' | 'hosts'>,
+  store: { load(): HostMoves; save(m: HostMoves): void },
+) {
+  keepMoves = store.save
+  void scope.emit('hostMoves.set', store.load()).catch(report)
+  const up = new Set<string>(), // connected at the last look
+    busy = new Set<string>() // a move in flight
+  const apply = async (host: string, e: HostMove) => {
+    const same = () => scope.read('hostMoves').by[host] === e
+    busy.add(host)
+    try {
+      const g = await readGroups(c.call, src())
+      if (!same()) return
+      if (!Object.hasOwn(g.groups, e.to)) return cancelMove(host)
+      const k = await readKits(c.call, host)
+      if (!same()) return
+      if (e.from && groupOf(g, k.group) !== e.from) return cancelMove(host)
+      await moveTo(c.call, host, e.to, e)
+    } catch (err) {
+      notifyError(err)
+    } finally {
+      busy.delete(host)
+    }
+  }
+  const look = (listed: boolean) => {
+    const hosts = c.hosts()
+    // an empty list is a socket that dropped before its hosts came (ws.ts), never the human's removal of all
+    if (listed && hosts.length) setMoves((m) => without(m, (h) => !hosts.some((x) => x.name === h)))
+    const on = hosts.filter((h) => h.connected).map((h) => h.name)
+    const back = on.filter((h) => !up.has(h))
+    up.clear()
+    on.forEach((h) => up.add(h))
+    const s = src()
+    if (!up.has(s)) return
+    const due = back.includes(s) ? on : back
+    for (const [h, e] of Object.entries(scope.read('hostMoves').by))
+      if (due.includes(h) && !busy.has(h)) void apply(h, e)
+  }
+  look(false)
+  const off = c.on((u) => void (u.type === 'hosts' && look(true)))
+  return () => ((keepMoves = undefined), off())
+}
 
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({
