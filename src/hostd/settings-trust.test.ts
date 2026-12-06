@@ -76,11 +76,13 @@ const writeProject = (body: string) => (src: string) => {
   writeFileSync(join(src, '.duckdock/settings.toml'), body)
 }
 
-// Two hosts with a copy of one repository, its origin in two forms.
+// Two hosts with a copy of one repository, its origin in two forms. The repository has git's every transport off: a
+// worktree's base fetch (remoteBase) fails at once, as offline, and never reaches GitHub; get-url stays as written.
 async function repoHosts() {
   const withOrigin = async (url: string) => {
     const d = await repo()
     await git(d, ['remote', 'add', 'origin', url])
+    await git(d, ['config', 'protocol.allow', 'never'])
     return d
   }
   const [a, b] = [await hostd(), await hostd()]
