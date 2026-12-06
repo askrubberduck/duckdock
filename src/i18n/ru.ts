@@ -1275,7 +1275,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.d.editor': '$EDITOR в воркспейсе',
   'tui.d.log': 'журнал: каждый вызов и уведомление',
   'tui.k.approvals': 'одобрить',
-  'tui.d.approvals': 'ответить на самый старый запрос одобрения здесь, не открывая чат',
+  'tui.d.approvals': 'ответить на следующий запрос одобрения здесь или открыть чат, который ждёт',
   'tui.d.changesTab': 'вкладка изменений',
   'tui.d.scriptsTab': 'вкладка скриптов',
   'tui.d.help': 'все клавиши',

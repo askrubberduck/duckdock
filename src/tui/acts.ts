@@ -25,7 +25,7 @@ import { wsStack } from './panel.tsx'
 
 type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Changes, 'st'>
-  & Pick<Prompts, 'pendList'>
+  & Pick<Prompts, 'next'>
   & Pick<Running, 'taskRows'>
   & Pick<ChatActs, 'lostHere'>
   & Pick<
@@ -85,7 +85,7 @@ export function acts(m: ActsModel) {
     loadSignin,
     navACT,
     openFacSettings,
-    pendList,
+    next,
     setPop,
     setKeep,
     keep,
@@ -173,7 +173,7 @@ export function acts(m: ActsModel) {
       || b.id === 'approvals')
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
     && (b.id === 'approvals'
-      ? pendList().length > 0
+      ? !!next()
       : b.id === 'changesTab' || b.id === 'scriptsTab'
         ? !!w && (b.id === 'scriptsTab' || at.p.git)
         : b.id === 'interrupt'

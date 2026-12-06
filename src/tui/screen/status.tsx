@@ -12,7 +12,7 @@ import { asks, type Binding, fit, KEYS, keyText, width, cut, question } from '..
 import { shown as noticeShown, label } from '../notices.ts'
 import { C, Click } from '../views.tsx'
 
-type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | 'qRef' | 'questing' | 'waiting'>
+type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | 'next' | 'qRef' | 'questing' | 'waiting'>
   & Pick<Nav, 'also' | 'ctx' | 'cur' | 'filter' | 'focus' | 'pop' | 'setFilter' | 'view'>
   & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
   & Pick<Acts, 'live'>
@@ -47,12 +47,14 @@ export function statusView(m: StatusViewModel) {
     slashList,
     thePlan,
     view,
+    next,
     waiting,
   } = m
   // Approval line over the status line: the chat on screen under the workspaces panel (enter answers it), else the
-  // first chat waiting, the selected one too when the main view shows something else; the open chat's own is its prompt.
+  // first chat waiting, the selected one too when the main view shows something else; the open chat's own is its prompt,
+  // and an open chat that only owes a reply is not listed.
   const here = !asking && !questing && view === 'chats' && !!(pending || quest) && !!cur
-  const other = here ? cur : waiting[0]
+  const other = here ? cur : (waiting.find((x) => x.key === next()) ?? waiting[0]) // the chat that ! opens
   const otherAsk = other && pendingApproval(other.key),
     otherQ = other && !otherAsk ? pendingQuestion(other.key) : undefined
   const askLine = other
@@ -60,11 +62,11 @@ export function statusView(m: StatusViewModel) {
         agent: other.session.agent,
         tool: otherAsk?.tool ?? '',
         input: otherAsk?.input,
-        text: otherQ?.questions[0]?.text.split('\n')[0],
+        text: otherQ ? otherQ.questions[0]?.text.split('\n')[0] : otherAsk ? undefined : t('msg.waiting'), // else it owes a reply
         chat: other.session.title || other.session.id,
         more: waiting.length - 1,
         here,
-        key: focus === 'composer' ? 'M-!' : '!',
+        key: 'M-!',
       })
     : ''
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.

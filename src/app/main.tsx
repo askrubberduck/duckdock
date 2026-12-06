@@ -18,6 +18,7 @@ import {
   notify,
   notifyAct,
   rows,
+  waitingAfter,
   select,
   state,
   subagentBrief,
@@ -371,8 +372,8 @@ function App({ client }: { client: WsClient }) {
     late: { openWsFile: (f, pin) => openWsFile(f, pin) },
   })
 
-  // Other chats waiting for an approval; nextWaiting opens the next one after this chat.
-  const waiting = rows().filter((r) => r.key !== cur?.key && r.session.status === 'needs-approval')
+  // Other chats waiting for the human (waits); nextWaiting opens the next one after this chat.
+  const waiting = waitingAfter(null, cur?.key)
   // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
   const thePlan = planOf(pending)
 

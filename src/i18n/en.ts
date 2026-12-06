@@ -1269,7 +1269,7 @@ export const en = {
   'tui.d.editor': '$EDITOR in the workspace',
   'tui.d.log': 'activity: every call and notice',
   'tui.k.approvals': 'approve',
-  'tui.d.approvals': 'answer the oldest waiting approval here, without opening its chat',
+  'tui.d.approvals': 'answer the next waiting approval here, or open the chat that waits',
   'tui.d.changesTab': 'the changes tab',
   'tui.d.scriptsTab': 'the scripts tab',
   'tui.d.help': 'every key',

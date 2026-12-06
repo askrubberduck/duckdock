@@ -98,7 +98,7 @@ test('dispatch: the context first, then global; a passing action falls through',
   expect(matches(KEYS, 'scripts', 'd')).toEqual([])
   expect(matches(KEYS, 'ws', 'r').map((b) => b.id)).toEqual(['restoreWs']) // its confirm wants a y
   expect(matches(KEYS, 'scripts', 'r').map((b) => b.id)).toEqual(['restart'])
-  // ^d ^s: straight to the changes and scripts tabs, from anywhere; ! the approvals, from a list (the composer: M-!)
+  // ^d ^s: straight to the changes and scripts tabs, from anywhere; M-! the next chat waiting
   for (const c of [...LISTS, 'chats', 'main'] as Ctx[])
     expect([
       c,
@@ -106,8 +106,7 @@ test('dispatch: the context first, then global; a passing action falls through',
       matches(KEYS, c, 'ctrl+s')[0]?.id,
       matches(KEYS, c, 'meta+!')[0]?.id,
     ]).toEqual([c, 'changesTab', 'scriptsTab', 'approvals'])
-  for (const c of [...LISTS, 'main'] as Ctx[])
-    expect([c, matches(KEYS, c, '!').map((b) => b.id)]).toEqual([c, ['approvals']])
+  for (const c of [...LISTS, 'main'] as Ctx[]) expect([c, matches(KEYS, c, '!').map((b) => b.id)]).toEqual([c, []]) // shell mode: no verb takes it
   expect(matches(KEYS, 'chats', '!').map((b) => b.id)).toEqual(['shellMode'])
   expect(matches(KEYS, 'ws', 'return').map((b) => b.id)).toEqual(['open'])
   expect(dispatch(KEYS, 'main', 'y', () => false)).toBe(false)
