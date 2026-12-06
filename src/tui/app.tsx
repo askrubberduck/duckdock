@@ -1108,6 +1108,13 @@ export function App({ deps }: { deps: AppDeps }) {
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
   })
 
+  // A menu with a current value (the models' ✓): its row selected while nothing is typed or picked.
+  useEffect(() => {
+    if (pop?.k !== 'menu' || pop.sel !== undefined || pop.q) return
+    const id = menuItems(pop).find((x) => x.cur)?.id
+    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
+  })
+
   // The board: the newest post selected when it opens (or its filter or a post of the human's changes it).
   useEffect(() => {
     if (pop?.k !== 'menu' || pop.kind !== 'board' || pop.sel !== undefined) return

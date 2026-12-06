@@ -224,6 +224,7 @@ export type Item = {
   id?: string
   sticky?: boolean // shown whatever the menu's query (a message hit: the host matched it)
   head?: true // a group's heading: never selected, shown while a row under it is
+  cur?: boolean // the current value (its ✓): an unfiltered menu's selection starts on it, so every row needs an id
 }
 // A group's heading row: dim, it runs nothing.
 export const heading = (title: string): Item => ({ left: `── ${title} ──`, right: '', fg: C.dim, head: true })

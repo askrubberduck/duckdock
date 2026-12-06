@@ -34,6 +34,8 @@ export function modelItems(
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
   const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.includes(s.agent)) : []
   const row = (s: Slot, star: boolean): Item => ({
+    id: `${star ? '★' : ''}${s.agent}\0${s.model}\0${s.effort ?? ''}\0${s.fast ? 'fast' : ''}`, // two slots of a model differ
+    cur: same(s, now) || undefined,
     left: `${star ? '★' : ' '} ${AGENT_NAME[s.agent]} · ${slotLabel(host, s, project)}`,
     right: same(s, now) ? '✓' : '',
     ...pick(s),
@@ -42,6 +44,7 @@ export function modelItems(
     ...(info?.efforts.length || slot.effort
       ? [
           {
+            id: 'effort',
             left: `${t('models.effort')}: ${slot.effort || t('common.default')}`,
             right: '↻',
             ...pick({ ...slot, effort: nextEffort(info?.efforts ?? [], slot.effort ?? '') || undefined }, true),
@@ -51,6 +54,7 @@ export function modelItems(
     ...(info?.fast
       ? [
           {
+            id: 'fast',
             left: `${t('models.fast')}: ${slot.fast ? t('tui.on') : t('tui.off')}`,
             right: '↻',
             ...pick({ ...slot, fast: !slot.fast || undefined }, true),
@@ -60,6 +64,7 @@ export function modelItems(
     ...(!back && cur && AGENT_TRAITS[slot.agent].plan
       ? [
           {
+            id: 'plan',
             left: `${t('chat.plan')}: ${cur.session.plan ? t('tui.on') : t('tui.off')}`,
             right: '↻',
             keep: true,
@@ -76,6 +81,7 @@ export function modelItems(
             v,
           )
           return {
+            id: `opt:${o.id}`,
             left: `${optionName(o)}: ${o.values.find((x) => x.id === v)?.name ?? (v || (o.default ? t('models.defaultIs', { name: o.default }) : t('common.default')))}`,
             right: '↻',
             keep: true,
