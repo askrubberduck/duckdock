@@ -204,13 +204,13 @@ test("/devices: access off, then on; pair shows the code and the address as text
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('C-k')
   await h.type('devices')
-  await h.until('the devices row', (s) => /│› Remote access: pair a phone, revoke one\s+\/devices│/.test(s))
+  await h.until('the devices row', (s) => /│› Remote access: pair a device, revoke one\s+\/devices│/.test(s))
   await h.keys('Enter')
   await h.until(
     'access off',
     (s) =>
       /Access\s+off/.test(s)
-      && s.includes('Turn access on to pair a phone.')
+      && s.includes('Turn access on to pair a device.')
       && s.includes('── Connection · Tailscale ──')
       && s.includes('https://mac.example.ts.net')
       && /Old phone {2}me@example\.com\s+never seen/.test(s),
@@ -242,7 +242,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
   const s = await h.until('the code', (s) =>
     /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one try, for 5 minutes\./.test(s),
   )
-  expect(s).toContain('On the phone, open https://mac.example.ts.net/.')
+  expect(s).toContain('On the device, open https://mac.example.ts.net/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
   expect(db.pair(code, 'me@example.com')!.name).toBe('iPhone') // the one the TUI just issued
 
