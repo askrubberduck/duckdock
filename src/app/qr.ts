@@ -1,4 +1,4 @@
-// A QR code (ISO/IEC 18004) of a short text, for Settings › Devices: byte mode, error correction L, versions 1–6, after
+// A QR code (ISO/IEC 18004) of a short text, for Settings › Remote access: byte mode, error correction L, versions 1–6, after
 // Nayuki's QR Code generator (MIT). No dependency for one picture.
 // ponytail: mask 0 always (any mask is valid; the penalty pick only helps marginal scanners) and version 6 at most
 // (134 bytes, a long tailnet URL fits): a longer text gets no QR (undefined). Versions 7+ need the version blocks.

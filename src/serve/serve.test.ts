@@ -860,7 +860,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
   }
 }, 30_000)
 
-test('devices (Settings › Devices): a code, the paired list, revoke, in remote.db beside the prefs', async () => {
+test('devices (Settings › Remote access): a code, the paired list, revoke, in remote.db beside the prefs', async () => {
   const c = await connect(s.url)
   try {
     const db = openDevices(join(home, 'duckdock-mock'))

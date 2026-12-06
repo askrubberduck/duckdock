@@ -1,6 +1,6 @@
 // `duckdock remote`: pair, list and revoke the devices of `serve --remote` (devices.ts), read their journal, and turn
 // remote access on or off: its service (a LaunchAgent on macOS, a systemd user unit on Linux) running, with its own
-// tailnet node (tsnode.ts) and `tailscale serve` there in front, or neither (setRemote, also Settings › Devices and the
+// tailnet node (tsnode.ts) and `tailscale serve` there in front, or neither (setRemote, also Settings › Remote access and the
 // TUI's /devices). export, take and forget move the panel between machines (panel.ts, which runs them on a host over
 // ssh with --json answers). Under DUCKDOCK_MOCK only the service file: no launchctl, systemctl or tailscaled.
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -74,7 +74,7 @@ WantedBy=default.target
 `
 }
 
-// Remote access as Settings › Devices shows it: on, its service file written; running, launchd or systemd runs it; why,
+// Remote access as Settings › Remote access shows it: on, its service file written; running, launchd or systemd runs it; why,
 // the reason it serves no phone while on (not running, its node not signed in or not approved, no HTTPS certificates,
 // tailscale serve not in front); login, the node's sign-in link while it waits for one; at, the machine it runs on
 // (panel.ts: "local" or a host alias). port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.

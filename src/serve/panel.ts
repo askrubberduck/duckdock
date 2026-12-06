@@ -1,5 +1,5 @@
 // Where the remote panel (serve --remote) runs, a setting of the client's (prefs "remoteAt"): this machine, or one
-// connected host that stays up when a MacBook sleeps. Settings › Devices and the TUI's /devices go through here: on a
+// connected host that stays up when a MacBook sleeps. Settings › Remote access and the TUI's /devices go through here: on a
 // host each is `duckdock remote … --json` over ssh, run by the host build deployed beside its hostd (PANEL).
 // The panel's address is its own tailnet node's (tsnode.ts), so it is the same wherever the panel runs: phones keep it.
 // move checks the target first and refuses with every missing thing, the target as it was. Then the old panel stops

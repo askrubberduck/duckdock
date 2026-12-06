@@ -1,6 +1,6 @@
 # The remote panel and what it trusts
 
-`duckdock remote` (also Settings › Devices, the TUI's `/devices`) runs a web panel for a paired
+`duckdock remote` (also Settings › Remote access, the TUI's `/devices`) runs a web panel for a paired
 device, a phone, over your tailnet: its own tailnet node with `tailscale serve` in front, the panel
 itself listening on `127.0.0.1` only. Over the tailnet, a request needs the Tailscale login the device
 paired with (the `Tailscale-User-Login` header that `tailscale serve` sets) and the device's token.

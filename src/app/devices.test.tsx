@@ -326,7 +326,7 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, no
   expect(replaced).toEqual(['/']) // the code leaves the address bar
 })
 
-test('Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there', async () => {
+test('Settings › Remote access › Runs on: a host that lacks something lists it and stays; a move answers the status there', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let st: RemoteStatus = { on: true, running: true, port: 7787, origin: ORIGIN, own: {}, at: 'local' }
   const moves: string[] = []
