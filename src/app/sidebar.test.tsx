@@ -6,12 +6,16 @@ import { afterEach, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
+import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
+import { useSidebar } from './hooks/use-sidebar.ts'
+import type { WsRow } from './hooks/use-workspace.ts'
 import { setLinks } from './models.tsx'
+import { host } from './phone-harness.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
 
@@ -293,4 +297,38 @@ test('DD-165: the Factory row shows its Needs you count, the Factory screen open
   ])
   expect(row(true, 0)).not.toContain('badge')
   setLinks({ labs: [] })
+})
+
+// A pick on a phone (the drawer's rows past the fold): the quiet project that held the selection folded at once, the
+// list above the tapped row got shorter, its scroll jumped, and the tap seemed lost. A pick folds nothing now.
+test('a quiet project that held the open workspace stays open after a pick in another project', async () => {
+  state.hosts = [h]
+  let wsRow: WsRow = { host: h, ws: h.workspaces[3]! }, // lib's main: lib is quiet
+    s!: ReturnType<typeof useSidebar>
+  const r = await host(
+    () => (
+      (s = useSidebar({
+        overlay: null,
+        card: null,
+        setCard: () => {},
+        peekTimer: { current: undefined },
+        bare: undefined,
+        wsRow,
+        project: undefined,
+        curH: h,
+        curHost: 'local',
+      })),
+      null
+    ),
+  )
+  try {
+    const lib = () => s.side.find((g) => g.name === 'lib')!
+    expect(s.projOpen(lib())).toBe(true)
+    wsRow = { host: h, ws: h.workspaces[1]! } // brin, in web
+    await r.settle()
+    expect(s.projOpen(lib())).toBe(true)
+  } finally {
+    r.done()
+    state.hosts = []
+  }
 })
