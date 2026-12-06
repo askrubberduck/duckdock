@@ -2419,7 +2419,7 @@ html.phone .qm-hint:not(.important) {
 }
 .composer .chip-text {
   position: relative;
-  padding: var(--sp-1) 0;
+  padding: var(--sp-1);
   max-height: 40vh;
   overflow-y: auto;
   outline: none;
