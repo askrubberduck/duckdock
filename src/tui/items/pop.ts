@@ -96,6 +96,7 @@ export type Pop = { up?: Pop } & (
         | 'modelPick'
         | 'labs'
         | 'devices'
+        | 'wherePick' // /devices' Runs on: the places
         | 'archive'
         | 'groups'
         | 'kits'

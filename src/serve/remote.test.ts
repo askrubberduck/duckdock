@@ -9,15 +9,19 @@ import { join } from 'node:path'
 import type { ServerWebSocket } from 'bun'
 
 import { item } from '../client/lane-fixture.ts'
+import { notServing } from '../client/look.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { setLang, t } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
+import { remoteStatus } from '../serve-schema.ts'
+import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../tmux.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
 import { needsNow } from './push.ts'
+import { nodeWhy, type RemoteCause, type Why } from './remote-cli.ts'
 import { MAIN, spawnServe } from './serve-fixture.ts'
 import { errorFrame, Refused, REVOKED } from './wire.ts'
 
@@ -443,20 +447,58 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   expect(existsSync(f)).toBe(false)
 })
 
-test('whyNotServed: no tailnet HTTPS certificates, then no serve config, else none', () => {
+test('nodeWhy and whyNotServed: each reason gives its why and its cause from the same input', () => {
   const ok = (out: unknown) => ({ ok: true, out: typeof out === 'string' ? out : JSON.stringify(out) })
   const certs = ok({ CertDomains: ['mac.example.ts.net'] })
   const proxy = (to: string) => ok(`https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:${to}`)
-  const cases: [Parameters<typeof whyNotServed>[0], Parameters<typeof whyNotServed>[1], string | undefined][] = [
-    [ok({ CertDomains: null }), ok(''), 'HTTPS certificates are not enabled'],
-    [{ ok: false, out: 'tailscale not found' }, ok(''), 'tailscale not found'],
-    [certs, ok('No serve config'), 'tailscale serve --bg 7787'],
-    [certs, proxy('77870'), 'does not proxy'],
-    [certs, proxy('7787'), undefined],
+  const cases: [Why | undefined, string | undefined, RemoteCause | undefined][] = [
+    [nodeWhy('Running', '', 'dd'), undefined, undefined],
+    [nodeWhy('NeedsLogin', '', 'dd'), 'not signed in', { kind: 'login' }],
+    [nodeWhy('NeedsMachineAuth', '', 'dd'), 'approve the device dd', { kind: 'approval', name: 'dd' }],
+    [nodeWhy('Stopped', '', 'dd'), 'node is Stopped', { kind: 'node', text: 'Stopped' }],
+    [nodeWhy(undefined, '', 'dd'), 'does not answer', { kind: 'node' }],
+    [whyNotServed(ok({ CertDomains: null }), ok(''), 7787), 'HTTPS certificates are not enabled', { kind: 'https' }],
+    [
+      whyNotServed({ ok: false, out: 'tailscale not found' }, ok(''), 7787),
+      'tailscale not found',
+      { kind: 'node', text: 'tailscale not found' },
+    ],
+    [whyNotServed(certs, ok('No serve config'), 7787), 'tailscale serve --bg 7787', { kind: 'serve', port: 7787 }],
+    [whyNotServed(certs, proxy('77870'), 7787), 'does not proxy', { kind: 'serve', port: 7787 }],
+    [whyNotServed(certs, proxy('7787'), 7787), undefined, undefined],
   ]
-  expect(cases.map(([status, served]) => whyNotServed(status, served, 7787))).toEqual(
-    cases.map(([, , why]) => (why === undefined ? undefined : expect.stringContaining(why))),
+  const got: unknown[] = cases.map(([w]) => w)
+  expect(got).toEqual(
+    cases.map(([, why, cause]) => (why === undefined ? undefined : { why: expect.stringContaining(why), cause })),
   )
+})
+
+test("a host panel's sign-in link that is not Tailscale's: the status still parses, no link or QR; a bad port refuses it", () => {
+  const base = { on: true, running: true, port: 7787, own: {}, why: 'w' }
+  const foreign = [
+    { ...base, cause: { kind: 'login' as const }, login: 'javascript:alert(1)' },
+    { ...base, cause: { kind: 'login' as const }, login: 'file:///etc/passwd' },
+    { ...base, login: 'https://login.tailscale.com.evil.example/a/1' }, // a panel before 0.10.0: why and login alone
+    { ...base, cause: { kind: 'login' as const }, login: 'https://hs.example.com/register/abc' }, // its own login server
+  ]
+  for (const s of foreign) {
+    const st = parse(remoteStatus, s, 'box: status')
+    expect([st.login, notServing(st)?.act]).toEqual([s.login, { kind: 'none' }])
+  }
+  // Turned off on a host with a custom login server: its answer parses, so the off holds.
+  expect(parse(remoteStatus, { ...foreign[3], on: false, running: false }, 'box: status').on).toBe(false)
+  for (const s of [
+    { ...base, cause: { kind: 'serve', port: '7787; rm -rf ~' } },
+    { ...base, port: 'x' },
+    { ...base, port: 70000 },
+  ])
+    expect(() => parse(remoteStatus, s, 'box: status')).toThrow(/^box: status\b.* must be /)
+  // A panel before 0.10.0 with Tailscale's link: its sign-in QR stays.
+  const old = { ...base, login: 'https://login.tailscale.com/a/1a2b' }
+  expect(notServing(parse(remoteStatus, old, 'box: status'))).toMatchObject({
+    note: t('devices.access.login'),
+    act: { kind: 'qr', url: old.login },
+  })
 })
 
 test("DD-63: each phone control's method works; what opens on the Mac is refused", async () => {

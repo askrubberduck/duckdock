@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import { VERSION } from '../protocol.ts'
-import { type RemoteAddr, remoteAddr } from '../serve-schema.ts'
+import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from './devices.ts'
@@ -74,20 +74,16 @@ WantedBy=default.target
 `
 }
 
-// Remote access as Settings › Remote access shows it: on, its service file written; running, launchd or systemd runs it; why,
-// the reason it serves no phone while on (not running, its node not signed in or not approved, no HTTPS certificates,
-// tailscale serve not in front); login, the node's sign-in link while it waits for one; at, the machine it runs on
+// Remote access as Settings › Remote access shows it (RemoteStatus, serve-schema.ts): on, its service file written;
+// running, launchd or systemd runs it; why, the reason it serves no phone while on (not running, its node not signed in
+// or not approved, not ready, no HTTPS certificates, tailscale serve not in front), in English for the CLI; cause, the
+// same as a kind both UIs translate (look.ts notServing; a panel before 0.10.0 sends why alone): stopped (log: its log
+// file), login, approval (name: the node's), node (text: its state or tailscale's answer), https, serve (port: the one
+// tailscale serve must proxy to); login, the node's sign-in link while it waits for one; at, the machine it runs on
 // (panel.ts: "local" or a host alias). port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
-export type RemoteStatus = {
-  on: boolean
-  running: boolean
-  port: number
-  origin?: string
-  own: { origin?: string; port?: number }
-  why?: string
-  login?: string
-  at?: string
-}
+export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
+// A reason in both forms, built in one place from one condition.
+export type Why = { why: string; cause: RemoteCause }
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
   const r = Bun.spawnSync(argv, { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
@@ -101,12 +97,19 @@ function running() {
   const agent = launchctl('print', `${gui()}/${LABEL}`)
   return agent.ok && /\bstate = running\b/.test(agent.out)
 }
+const stoppedWhy = (log: string): Why => ({ why: `not running: see ${log}`, cause: { kind: 'stopped', log } })
 // Why the node serves no phone, by its state; none: Running (then HTTPS and serve are asked).
-export function nodeWhy(state: string | undefined, out: string, name: string): string | undefined {
+export function nodeWhy(state: string | undefined, out: string, name: string): Why | undefined {
   if (state === 'Running') return
-  if (state === 'NeedsLogin') return `its tailnet node ${name} is not signed in: open the link to sign it in`
-  if (state === 'NeedsMachineAuth') return `a tailnet admin has to approve the device ${name} (device approval is on)`
-  return state ? `its tailnet node is ${state}` : out || 'its tailnet node does not answer'
+  if (state === 'NeedsLogin')
+    return { why: `its tailnet node ${name} is not signed in: open the link to sign it in`, cause: { kind: 'login' } }
+  if (state === 'NeedsMachineAuth')
+    return {
+      why: `a tailnet admin has to approve the device ${name} (device approval is on)`,
+      cause: { kind: 'approval', name },
+    }
+  if (state) return { why: `its tailnet node is ${state}`, cause: { kind: 'node', text: state } }
+  return { why: out || 'its tailnet node does not answer', cause: { kind: 'node', text: out || undefined } }
 }
 // The service file is this config's when it names this config's log (plist, unit): a client with another config (a
 // test's XDG_CONFIG_HOME) sees it off, and so never stops it.
@@ -126,16 +129,16 @@ export function remoteStatus(): RemoteStatus {
   if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin, own }
   const up = on && running()
   if (!on) return { on, running: false, port, origin, own }
-  if (!up) return { on, running: false, port, origin, own, why: `not running: see ${LOG()}` }
-  const n = nodeState(),
-    why = nodeWhy(n.state, n.out, name)
+  if (!up) return { on, running: false, port, origin, own, ...stoppedWhy(LOG()) }
+  const n = nodeState()
   return {
     on,
     running: up,
     port,
     origin,
     own,
-    why: why ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), port),
+    ...(nodeWhy(n.state, n.out, name)
+      ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), port)),
     login: n.state === 'NeedsLogin' ? n.url : undefined,
   }
 }

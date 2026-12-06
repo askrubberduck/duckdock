@@ -536,20 +536,24 @@ export function DaysField({
 }
 
 // A folded block: chevron, title and a chip for each value; the head or a chip opens it. empty: the text with no chip.
+// fold: its open state when the page opens it too (a link elsewhere), else its own.
 export function ChipFold({
   title,
   chips,
   empty: none,
   mark,
+  fold,
   children,
 }: {
   title: string
   chips: string[]
   empty?: string
   mark?: ReactNode
+  fold?: [boolean, (open: boolean) => void]
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const own = useState(false)
+  const [open, setOpen] = fold ?? own
   return (
     <div className={`arc-sub${open ? ' open' : ''}`}>
       <div

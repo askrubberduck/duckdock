@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
+import { TAILNET_DNS } from '../client/tailscale-links.ts'
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -10,6 +11,7 @@ import { until } from '../test-hostd.ts'
 import { DevicesPage, pairUrl, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
 import { qr } from './qr.ts'
+import { ChipFold } from './settings-kit.tsx'
 import { ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 
@@ -74,7 +76,8 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   ]
   let expires = 5 * 60_000
   const pairs: string[] = [],
-    revoked: string[] = []
+    revoked: string[] = [],
+    terms: [string, boolean][] = []
   const api = {
     list: async () => devs,
     pair: async (name: string) => (
@@ -82,12 +85,13 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
       { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, login: 'me@x' }
     ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
-    term: async () => {},
+    term: async (id: string, on: boolean) =>
+      void (terms.push([id, on]), (devs = devs.map((d) => (d.id === id ? { ...d, term: on } : d)))),
     status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
     setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN, own: {} }),
     addr: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
   }
-  const p = await host(() => DevicesPage({ api }))
+  const p = await host(() => DevicesPage({ api, open: () => {} }))
   const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
   expect(rows()).toEqual([
     `iPhone 15 | me@x | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
@@ -99,7 +103,7 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   await p.settle()
   expect(pairs).toEqual(['iPhone'])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
-  expect(text(p.find(by('mono pair-addr'))[0]!.props.children)).toBe(ORIGIN)
+  expect(text(p.find(by('dim small')).map((e) => e.props.children))).toContain(ORIGIN)
   expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one try · expires in [45]:\d\d$/)
   const q = p.find((e) => e.type === Qr)[0]!
   expect(q.props.text).toBe(`${ORIGIN}/#pair=KX7PM3QD`)
@@ -131,6 +135,30 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   expect(rows().length).toBe(3)
   expect(p.find(by('mono pair-code'))).toEqual([])
 
+  // Terminal on asks first: cancelled, it stays off; confirmed, it goes on. Off goes at once.
+  const termSw = () =>
+    all(p.find((e) => e.type === ListRow)[0]!.props.cells).find((e) => e.props.name === 'device-term-d1')!
+  const termAsk = () => p.find((e) => typeof e.props.act === 'function' && e.props.label === t('devices.termOn'))[0]
+  await act(async () => termSw().props.onChange({ target: { checked: true } }))
+  await p.settle()
+  await act(async () => termAsk()!.props.close())
+  await p.settle()
+  expect([terms, termSw().props.checked, termAsk()]).toEqual([[], false, undefined])
+  await act(async () => termSw().props.onChange({ target: { checked: true } }))
+  await p.settle()
+  await act(async () => (termAsk()!.props.close(), termAsk()!.props.act()))
+  await p.settle()
+  expect([terms, termSw().props.checked]).toEqual([[['d1', true]], true])
+  await act(async () => termSw().props.onChange({ target: { checked: false } }))
+  await p.settle()
+  expect([terms, termAsk()]).toEqual([
+    [
+      ['d1', true],
+      ['d1', false],
+    ],
+    undefined,
+  ])
+
   // Revoke: a confirm first, then the row is gone.
   const revoke = p.find((e) => e.type === ListRow)[0]!.props.action // the row's one action
   expect(revoke.props.children).toBe(t('devices.revoke'))
@@ -146,7 +174,7 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   p.done()
 }, 10_000)
 
-test('Settings › Remote access: remote access off hides pairing; on shows it; on but not serving says why', async () => {
+test('Settings › Remote access: off and not serving hold pairing back; a cause shows its act, an old panel its raw why', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let st: RemoteStatus = { on: false, running: false, port: 7787, origin: ORIGIN, own: {} }
   const sets: boolean[] = []
@@ -156,38 +184,47 @@ test('Settings › Remote access: remote access off hides pairing; on shows it; 
     revoke: async () => {},
     term: async () => {},
     status: async () => st,
+    // A panel before 0.10.0: why alone, no cause.
     setOn: async (on: boolean) => (
       sets.push(on),
       (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
     ),
     addr: async () => st,
   }
-  const p = await host(() => DevicesPage({ api }))
+  const opened: string[] = []
+  const p = await host(() => DevicesPage({ api, open: (u) => void opened.push(u) }))
   const sw = () =>
     all(p.find((e) => e.props.id === 'access')[0]!.props.head).find((e) => e.props.name === 'remote-access')! // in its Sec's head
   const banner = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e) // <Err e>
-  expect(sw().props.checked).toBe(false)
-  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(true)
-  expect(text(p.find(by('badge'))[0]!.props.children)).toBe(t('devices.state.off'))
+  const add = () => p.find(button(t('devices.add')))[0]!.props.disabled
+  expect([sw().props.checked, add()]).toEqual([false, true])
 
   await act(async () => sw().props.onChange({ target: { checked: true } }))
   await p.settle()
-  expect(sets).toEqual([true])
-  expect(sw().props.checked).toBe(true)
-  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(false)
+  expect([sets, sw().props.checked, add()]).toEqual([[true], true, true]) // on, not serving: no pairing yet
   expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
-  // Asked again while it is not serving: once it does, the reason goes.
-  st = { ...st, why: undefined }
+  expect(text(p.find(by('badge err'))[0]!.props.children)).toBe(t('devices.state.down'))
+  // A cause: its text, and its act (here the command to copy) instead of the raw why.
+  st = { ...st, why: 'tailscale serve does not proxy to port 7787', cause: { kind: 'serve', port: 7787 } }
+  await until(async () => (await p.settle(), p.find(by('trunc')).length > 0), 5000)
+  expect(text(p.find(by('trunc'))[0]!.props.children)).toBe('tailscale serve --bg 7787')
+  expect(banner()).not.toContain(t('devices.access.why', { why: st.why! }))
+  // A link opens through the app's opener (Tauri ignores target=_blank).
+  st = { ...st, why: 'HTTPS certificates are not enabled', cause: { kind: 'https' } }
+  await until(async () => (await p.settle(), p.find(button(t('devices.cause.httpsOn'))).length > 0), 5000)
+  await act(async () => p.find(button(t('devices.cause.httpsOn')))[0]!.props.onClick())
+  expect(opened).toEqual([TAILNET_DNS])
+  // Asked again while it is not serving: once it does, the reason goes and pairing opens.
+  st = { ...st, why: undefined, cause: undefined }
   await until(async () => (await p.settle(), banner().length === 0), 5000)
+  expect(add()).toBe(false)
   expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: t('devices.where.mac') }))
-  expect(text(p.find((e) => e.props.id === 'connection')[0]!.props.children)).toContain(ORIGIN)
 
   await act(async () => sw().props.onChange({ target: { checked: false } }))
   await p.settle()
-  expect(sets).toEqual([true, false])
-  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(true)
+  expect([sets, add()]).toEqual([[true, false], true])
   p.done()
-}, 10_000)
+}, 15_000)
 
 const WHO: Who = { node: 'mac', login: 'me@x', owner: true, paired: false }
 const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h2')[0]?.props.children)
@@ -345,7 +382,7 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
       return { missing: [], status: (st = { ...st, origin: 'https://box.example.ts.net', at: to }) }
     },
   }
-  const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'] }))
+  const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'], open: () => {} }))
   const pick = () => p.find((e) => e.type === Seg && e.props.name === 'remote-where')[0]!
   expect(pick().props.value).toBe('local')
   expect(pick().props.options.map((o: { label: string }) => o.label)).toEqual([t('devices.where.mac'), 'box', 'bare'])
@@ -356,6 +393,13 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
   ])
   expect(p.find((e) => text(e.props.children) === t('devices.where.missing', { host: 'bare' })).length).toBe(1)
   expect(pick().props.value).toBe('local') // nothing moved
+  // The failure opened Advanced once; its chevron closes it, and it stays closed while the failure still shows.
+  const fold = () => p.find((e) => e.type === ChipFold)[0]!.props.fold
+  expect(fold()[0]).toBe(true)
+  await act(async () => fold()[1](false))
+  await p.settle()
+  await p.settle()
+  expect(fold()[0]).toBe(false)
 
   await act(async () => pick().props.onChange('box'))
   await p.settle()
@@ -363,6 +407,6 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
   expect(pick().props.value).toBe('box')
   expect(p.find((e) => e.type === 'li')).toEqual([])
   expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: 'box' }))
-  expect(text(p.find((e) => e.props.id === 'connection')[0]!.props.children)).toContain('https://box.example.ts.net')
+  expect(p.find((e) => e.type === ChipFold)[0]!.props.chips).toContain('box.example.ts.net')
   p.done()
 }, 10_000)

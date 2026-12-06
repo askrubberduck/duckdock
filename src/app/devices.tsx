@@ -1,16 +1,15 @@
 /** @jsxImportSource react */
 // Settings › Remote access (beta): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
-// serve's machine. First access itself, on or off (remote-cli.ts setRemote), its state and where it runs in the head,
-// and why it serves no phone while on. Then where it runs: this Mac or one connected host (panel.ts move; what the host
-// lacks listed, then nothing moved). Then the connection: the transport, its address and all that is its own (Tailscale:
-// the node's sign-in link, the tailnet login a phone needs), read-only, and its address and port in the prefs, editable
-// (remote-cli.ts setAddr); another transport would add its fields there. Then the paired devices, last seen, each revocable
-// (its sockets close at once), each with its terminals on or off (off until set); Add device in their head makes a one-time code (one try, five minutes) with the node's
-// address and a QR of both, and the phone types or scans it. The phone's side: pair.tsx.
-import { useEffect, useState } from 'react'
+// serve's machine, in the order of the human's task. Access: on or off (remote-cli.ts setRemote), where it runs, and
+// while on but serving no phone, why and what to do (look.ts notServing). Devices: Add a device makes a one-time code
+// (one try, five minutes) with the node's address and a QR of both, the phone types or scans it (pair.tsx); the paired
+// ones, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
+// first). Advanced, folded: where it runs, this Mac or one connected host (panel.ts move; what the host lacks listed,
+// then nothing moved), and its address and port in the prefs (remote-cli.ts setAddr).
+import { useEffect, useRef, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { accessBadge, deviceWhere } from '../client/look.ts'
+import { accessBadge, deviceWhere, notServing } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr } from '../serve-schema.ts'
@@ -19,10 +18,11 @@ import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
-import { AutoField, Err, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, ChipFold, Err, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { copy } from './tauri.ts'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
+import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
 type DevicesApi = {
   pair: (name: string) => Promise<Issued>
@@ -57,7 +57,16 @@ export function Qr({ text }: { text: string }) {
 }
 
 // hosts: the connected ones, where the panel may move.
-export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: string[] }) {
+// open: a link in the system browser (overlays.tsx sysOpen).
+export function DevicesPage({
+  api,
+  hosts = [],
+  open,
+}: {
+  api: DevicesApi
+  hosts?: string[]
+  open: (url: string) => void
+}) {
   const [list, err, reload] = useLoad(() => api.list(), [])
   const [st, setSt] = useState<RemoteStatus | null>(null)
   const acc = useSave()
@@ -102,6 +111,24 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
       })
       .then((ok) => !ok && setMoving(null))
   const where = [...new Set(['local', ...hosts, at])]
+  const down = st ? notServing(st) : undefined,
+    act = down?.act
+  // Move to a host: Advanced opens, then its Runs on takes the focus. A move under way or failed, or an address that
+  // failed to save, opens it once as it comes; the chevron closes it again.
+  const adv = useState(false),
+    setAdv = adv[1]
+  const trouble = !!moving || !!mv.err || !!ad.err
+  useEffect(() => void (trouble && setAdv(true)), [trouble])
+  const whereRef = useRef<HTMLDivElement>(null)
+  const toWhere = () => {
+    setAdv(true)
+    requestAnimationFrame(() => {
+      whereRef.current?.scrollIntoView({ block: 'nearest' })
+      whereRef.current?.querySelector<HTMLElement>('[role=radio]')?.focus()
+    })
+  }
+  const [termAsk, setTermAsk] = useState<Device | null>(null)
+  const term = (d: Device, on: boolean) => s.go(() => api.term(d.id, on).then(reload))
   return (
     <>
       <p className="dim">{t('devices.intro')}</p>
@@ -110,7 +137,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         title={t('devices.access')}
         head={
           <>
-            {st && <span className={`badge${st.on ? ' ok' : ''}`}>{accessBadge(st)}</span>}
+            {st && <span className={`badge${st.on ? (down ? ' err' : ' ok') : ''}`}>{accessBadge(st)}</span>}
             <span className="grow" />
             <Switch
               name="remote-access"
@@ -122,88 +149,60 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           </>
         }
       >
-        {st?.on && st.why && <Err e={t('devices.access.why', { why: st.why })} />}
-        <p className="dim small">{t('devices.access.note')}</p>
+        {st?.on && (
+          <p className="small">
+            {t('devices.runsOn', { host: deviceWhere(at) })}
+            {at === 'local' && api.move && (
+              <>
+                {' '}
+                <span className="dim">· {t('devices.sleeps')}</span>{' '}
+                <button
+                  className="link"
+                  onClick={toWhere}
+                >
+                  {t('devices.moveToHost')}
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {down && (
+          <>
+            <Err e={down.text} />
+            {down.note && <p className="small">{down.note}</p>}
+            {down.detail && <p className="dim small mono">{down.detail}</p>}
+            {act?.kind === 'qr' && (
+              <div className="pair">
+                <Qr text={act.url} />
+                <div className="pair-text">
+                  <div className="mono pair-addr">{act.url}</div>
+                </div>
+              </div>
+            )}
+            {act?.kind === 'link' && (
+              <p className="small">
+                <button
+                  className="link"
+                  onClick={() => open(act.url)}
+                >
+                  {act.label}
+                </button>
+              </p>
+            )}
+            {act?.kind === 'copy' && (
+              <div className="cmd">
+                <code className="trunc">{act.text}</code>
+                <IconButton
+                  icon="copy"
+                  label={act.label}
+                  onClick={() => void copy(act.text)}
+                />
+              </div>
+            )}
+          </>
+        )}
         <Err e={acc.err} />
       </Sec>
-      {api.move && (
-        <Sec
-          id="where"
-          title={t('devices.where')}
-        >
-          <Seg
-            name="remote-where"
-            label={t('devices.where')}
-            value={at}
-            options={where.map((h) => ({ value: h, label: deviceWhere(h), disabled: !st || mv.busy }))}
-            onChange={(h) => h !== at && move(h)}
-          />
-          {mv.busy && moving && (
-            <p className="dim small">
-              <span className="spin" />
-              {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
-            </p>
-          )}
-          {moving?.missing && (
-            <div
-              className="err small"
-              role="alert"
-            >
-              <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
-              <ul>
-                {moving.missing.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className="dim small">{t('devices.where.note')}</p>
-          <Err e={mv.err} />
-        </Sec>
-      )}
-      {st && (
-        <Sec
-          id="connection"
-          title={t('devices.connection')}
-          head={<span className="badge">{t('devices.connection.tailscale')}</span>}
-        >
-          <div className="mono pair-addr">{st.origin ?? t('devices.noAddress')}</div>
-          <p className="dim small">{t('devices.connection.note')}</p>
-          <AutoField
-            label={t('devices.addr')}
-            name="remote-origin"
-            value={st.own.origin ?? ''}
-            placeholder={st.own.origin ? undefined : st.origin}
-            hint={t('devices.addr.hint')}
-            save={(x) => addr({ origin: x || null })}
-          />
-          <AutoField
-            label={t('devices.port')}
-            name="remote-port"
-            inputMode="numeric"
-            value={st.own.port === undefined ? '' : String(st.own.port)}
-            placeholder="7787"
-            hint={t('devices.port.hint')}
-            // Not a number: refused here, as JSON would send it as null (unset). The rest the server checks.
-            save={(x) =>
-              Number.isNaN(Number(x))
-                ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
-                : addr({ port: x ? Number(x) : null })
-            }
-          />
-          <Err e={ad.err} />
-          {st?.on && st.login && (
-            <div className="pair">
-              <Qr text={st.login} />
-              <div className="pair-text">
-                <p className="small">{t('devices.access.login')}</p>
-                <div className="mono pair-addr">{st.login}</div>
-              </div>
-            </div>
-          )}
-          {code?.login && <p className="dim small">{t('devices.login', { login: code.login })}</p>}
-        </Sec>
-      )}
       <Sec
         id="paired"
         title={t('devices.paired')}
@@ -213,7 +212,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
             <span className="grow" />
             <button
               className="sm primary"
-              disabled={!st?.on || s.busy}
+              disabled={!st?.on || !!down || s.busy}
               onClick={() => void issue()}
             >
               {t('devices.add')}
@@ -222,11 +221,14 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         }
       >
         {st && !st.on && <p className="dim small">{t('devices.access.pairOff')}</p>}
+        {down && <p className="dim small">{t('devices.pairWait')}</p>}
         {code && (
           <div className="pair">
             {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
             <div className="pair-text">
-              <p className="dim small">{t('devices.step')}</p>
+              <p className="dim small">
+                {code.origin ? t('devices.step', { origin: code.origin }) : t('devices.noAddress')}
+              </p>
               <div className="dim small mono">{t('devices.code')}</div>
               <div
                 className="mono pair-code"
@@ -237,6 +239,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               <span className={`badge ${left > 0 ? 'warn' : 'err'}`}>
                 {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
               </span>
+              {code.login && <p className="dim small">{t('devices.login', { login: code.login })}</p>}
               <div className="row-actions">
                 <label className="dim small">
                   {t('devices.name')}{' '}
@@ -262,7 +265,6 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           e={err}
           retry={reload}
         />
-        {!!list?.length && <p className="dim small">{t('devices.termNote')}</p>}
         {list && !list.length && <Empty>{t('devices.none')}</Empty>}
         {!!list?.length && (
           <List
@@ -289,10 +291,8 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                       aria-label={`${t('devices.term')}: ${d.name}`}
                       checked={d.term}
                       disabled={s.busy}
-                      onChange={(e) => {
-                        const on = e.target.checked
-                        void s.go(() => api.term(d.id, on).then(reload))
-                      }}
+                      // On asks first, as the TUI does; off at once.
+                      onChange={(e) => (e.target.checked ? setTermAsk(d) : void term(d, false))}
                     />
                     {t('devices.term')}
                   </label>,
@@ -310,6 +310,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
             ))}
           </List>
         )}
+        {!!list?.length && <p className="dim small">{t('devices.termNote')}</p>}
         {del && (
           <ConfirmDialog
             text={t('devices.revokeQ', { name: del.name })}
@@ -318,7 +319,95 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
             act={() => s.go(() => api.revoke(del.id).then(reload))}
           />
         )}
+        {termAsk && (
+          <ConfirmDialog
+            text={
+              <>
+                <b>{t('devices.termQ', { name: termAsk.name })}</b>
+                <br />
+                {t('devices.termNote')}
+              </>
+            }
+            label={t('devices.termOn')}
+            close={() => setTermAsk(null)}
+            act={() => term(termAsk, true)}
+          />
+        )}
       </Sec>
+      {st && (
+        <section className="card">
+          <ChipFold
+            title={t('devices.advanced')}
+            chips={[
+              deviceWhere(at),
+              ...(st.origin ? [st.origin.replace(/^https:\/\//, '')] : []),
+              t('devices.chipPort', { port: st.port }),
+            ]}
+            fold={adv}
+          >
+            {api.move && (
+              <div ref={whereRef}>
+                <p className="small">
+                  <b>{t('devices.where')}</b>
+                </p>
+                <Seg
+                  name="remote-where"
+                  label={t('devices.where')}
+                  value={at}
+                  options={where.map((h) => ({ value: h, label: deviceWhere(h), disabled: mv.busy }))}
+                  onChange={(h) => h !== at && move(h)}
+                />
+                {mv.busy && moving && (
+                  <p className="dim small">
+                    <span className="spin" />
+                    {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
+                  </p>
+                )}
+                {moving?.missing && (
+                  <div
+                    className="err small"
+                    role="alert"
+                  >
+                    <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
+                    <ul>
+                      {moving.missing.map((x) => (
+                        <li key={x}>{x}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className="dim small">{t('devices.where.note')}</p>
+                <Err e={mv.err} />
+              </div>
+            )}
+            <AutoField
+              label={t('devices.addr')}
+              name="remote-origin"
+              value={st.own.origin ?? ''}
+              placeholder={st.own.origin ? undefined : st.origin}
+              hint={t('devices.addr.hint')}
+              save={(x) => addr({ origin: x || null })}
+            />
+            <AutoField
+              label={t('devices.port')}
+              name="remote-port"
+              inputMode="numeric"
+              value={st.own.port === undefined ? '' : String(st.own.port)}
+              placeholder="7787"
+              hint={t('devices.port.hint')}
+              // Not a number: refused here, as JSON would send it as null (unset). The rest the server checks.
+              save={(x) =>
+                Number.isNaN(Number(x))
+                  ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
+                  : addr({ port: x ? Number(x) : null })
+              }
+            />
+            <Err e={ad.err} />
+            <p className="dim small">{t('devices.access.note')}</p>
+            <p className="dim small">{t('devices.connection.note')}</p>
+          </ChipFold>
+        </section>
+      )}
     </>
   )
 }

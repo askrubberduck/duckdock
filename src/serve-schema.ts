@@ -89,6 +89,32 @@ export const remoteAddr = z.object({
 })
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
+// Remote access's status (remote-cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
+// names a command to copy. Cause kinds as remote-cli.ts says them. login: any string (a custom login server's too);
+// look.ts notServing decides whether it is a link to offer (tailscale-links.ts).
+const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
+const remoteCause = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('stopped'), log: str }),
+  z.object({ kind: z.literal('login') }),
+  z.object({ kind: z.literal('approval'), name: str }),
+  z.object({ kind: z.literal('node'), text: str.optional() }),
+  z.object({ kind: z.literal('https') }),
+  z.object({ kind: z.literal('serve'), port: panelPort }),
+])
+export type RemoteCause = z.infer<typeof remoteCause>
+export const remoteStatus = z.object({
+  on: bool,
+  running: bool,
+  port: panelPort,
+  origin: str.optional(),
+  own: z.object({ origin: str.optional(), port: panelPort.optional() }),
+  why: str.optional(),
+  cause: remoteCause.optional(),
+  login: str.optional(),
+  at: str.optional(),
+})
+export type RemoteStatus = z.infer<typeof remoteStatus>
+
 const method = str.refine((m): m is Method => Object.hasOwn(PARAMS, m), { error: 'a known method' })
 const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
   z.object({ op: z.literal(op), ...shape })

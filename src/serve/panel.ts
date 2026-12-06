@@ -18,7 +18,8 @@ import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import type { RemoteAddr } from '../serve-schema.ts'
+import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
+import { parse } from '../settings-schema.ts'
 import { type Device, noHttps, openDevices, systemTailscale, tailscale } from './devices.ts'
 import {
   type Bundle,
@@ -108,6 +109,9 @@ export function panel(
     return r.out
   }
   const json = async <T>(alias: string, args: string, stdin?: string) => JSON.parse(await on(alias, args, stdin)) as T
+  // A host panel's status: parsed here, as it names a link to open and a command to copy.
+  const status = async (alias: string, args: string, stdin?: string) =>
+    parse(remoteStatusSchema, JSON.parse(await on(alias, args, stdin)), `${alias}: status`)
   const at = () => readRemote().at ?? 'local'
   // The machine's side: this one in-process, a host through its panel binary.
   const side = (m: string) =>
@@ -123,11 +127,11 @@ export function panel(
           forget: async () => forgetNode(),
         }
       : {
-          status: () => json<RemoteStatus>(m, 'status --json'),
-          setOn: (v: boolean) => json<RemoteStatus>(m, `${v ? 'enable' : 'disable'} --json`),
-          addr: (a: RemoteAddr) => json<RemoteStatus>(m, 'addr --json', JSON.stringify(a)),
+          status: () => status(m, 'status --json'),
+          setOn: (v: boolean) => status(m, `${v ? 'enable' : 'disable'} --json`),
+          addr: (a: RemoteAddr) => status(m, 'addr --json', JSON.stringify(a)),
           export: () => json<Pick<Bundle, 'devices' | 'node' | 'vapid'>>(m, 'export'),
-          take: (b: Bundle, v: boolean) => json<RemoteStatus>(m, `take${v ? ' --on' : ''}`, JSON.stringify(b)),
+          take: (b: Bundle, v: boolean) => status(m, `take${v ? ' --on' : ''}`, JSON.stringify(b)),
           untake: () => on(m, 'untake').then(() => {}),
           kept: () => on(m, 'kept').then(() => {}),
           forget: () => on(m, 'forget').then(() => {}),
