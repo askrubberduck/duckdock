@@ -853,6 +853,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const subchatsOf = (id: SessionId) => db.list().filter((c) => c.parent === id)
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
+  // A chat's stored files: its images and its attachments (a gone worktree dir: nothing to drop). One owner for remove
+  // and the prune.
+  const dropFiles = (s: Session) => {
+    images.drop(s.id)
+    attachments.drop(s.workspace.dir, s.id)
+  }
   // The agent's own subagents that run now (sessions-peers.ts subagentWhy): the starts the check allowed with no result
   // yet (subs), and its agent tasks that run (claude's background Agent and Workflow, codex's sub-agents), each once:
   // a task of an allowed call is that call. A tool call the check has not seen is not counted (claude stores each call of
@@ -1247,9 +1253,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         mods().childNews(s.id) // a wait for it ends
         if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
         lives.delete(s.id)
-        images.drop(s.id)
+        dropFiles(s)
         dropHook(s.id)
-        attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
         broadcast('removed', { session: s.id })
         return {}
       })
@@ -1320,6 +1325,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     eventAt,
     liveSecrets,
     bgOf,
+    dropFiles,
     nativeRunning,
     holdSub,
     shellsOf,

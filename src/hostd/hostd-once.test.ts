@@ -215,8 +215,15 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     item('K-2', 'deferred', 'roles', JSON.stringify({ qa: line.role.id }))
     item('K-3', 'closed', 'session', line.offline.id)
     for (const s of [ss.idle, ss.busy]) {
-      mkdirSync(join(home, 'images', s.id), { recursive: true })
-      writeFileSync(join(home, 'images', s.id, 'a.png'), 'x')
+      for (const [dir, file] of [
+        ['images', 'a.png'],
+        ['files', 'a.txt'],
+      ] as const) {
+        mkdirSync(join(home, dir, s.id), { recursive: true })
+        writeFileSync(join(home, dir, s.id, file), 'x')
+      }
+      mkdirSync(join(s.workspace.dir, '.duckdock/attachments', s.id), { recursive: true }) // the agent's copy
+      writeFileSync(join(s.workspace.dir, '.duckdock/attachments', s.id, 'a.txt'), 'x')
     }
     db.raw.run('DELETE FROM once')
     db.raw
@@ -250,6 +257,11 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
         .query('SELECT count(*) AS n FROM chat_search WHERE rowid NOT IN (SELECT rowid FROM events)')
         .get(),
       images: [ss.idle, ss.busy].map((s) => existsSync(join(home, 'images', s.id))),
+      // attached files go with the images: hostd's own copy and the agent's in the workspace
+      files: [ss.idle, ss.busy].map((s) => [
+        existsSync(join(home, 'files', s.id)),
+        existsSync(join(s.workspace.dir, '.duckdock/attachments', s.id)),
+      ]),
       once: db.raw.query('SELECT rid FROM once ORDER BY rid').all(),
     }
     db.close()
@@ -261,6 +273,10 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     emptied: [],
     orphans: { n: 0 },
     images: [true, true],
+    files: [
+      [true, true],
+      [true, true],
+    ],
     once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }],
   })
   seed(undefined, 30) // none of the host's own: every host's
@@ -269,6 +285,10 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     emptied: ['idle', 'offline'],
     orphans: { n: 0 },
     images: [false, true],
+    files: [
+      [false, false],
+      [true, true],
+    ],
     once: [{ rid: 'cut' }, { rid: 'new' }],
   })
   // The pruned chat numbers on from its last seq, and keeps its turns' count and dollars (both seeds' turns).
