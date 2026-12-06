@@ -213,19 +213,17 @@ test("/devices: access off, then on; pair shows the code and the address as text
   await h.until('the devices row', (s) => /│› Remote access: pair a device, revoke one\s+\/devices│/.test(s))
   await h.keys('Enter')
   await h.until(
-    'access off',
+    'access off: devices, then the advanced rows last',
     (s) =>
-      /Access\s+off/.test(s)
+      /›\s*Access\s+off/.test(s) // the cursor opens on the access row, not a heading
       && s.includes('Turn access on to pair a device.')
-      && s.includes('── Connection · Tailscale ──')
-      && s.includes('https://mac.example.ts.net')
-      && /Old phone {2}me@example\.com\s+never seen/.test(s),
+      && /── Devices ──[\s\S]*Old phone {2}me@example\.com\s+never seen[\s\S]*── Advanced ──/.test(s)
+      && /Runs on\s+This Mac/.test(s),
   )
-  await h.until(
-    'where it runs: this Mac, then the connected hosts',
-    (s) => s.includes('── Runs on ──') && /This Mac\s+✓/.test(s) && s.includes('server-1'),
-  )
-  await h.type('server-1') // the filter: its row alone
+  await h.type('Runs on') // the filter: its row alone
+  await h.keys('Enter')
+  await h.until('the places', (s) => /› This Mac\s+✓/.test(s) && s.includes('server-1'))
+  await h.type('server-1')
   await h.keys('Enter')
   await h.until('the question', (s) => s.includes('Move the remote panel to server-1?'))
   h.later(400) // CONFIRM_DELAY
@@ -236,13 +234,14 @@ test("/devices: access off, then on; pair shows the code and the address as text
     (s) =>
       s.includes('Not moved: server-1 lacks')
       && s.includes('server-1 is not one of the hosts')
-      && /This Mac\s+✓/.test(s),
+      && /Runs on\s+This Mac/.test(s),
   )
   await h.keys('Enter') // the access row: on (mock: the plist beside the prefs only)
   await h.until('access on', (s) => /Access\s+on · This Mac/.test(s) && s.includes('+ Add a device'))
   expect(existsSync(join(PREFS_DIR, 'dev.askrubberduck.duckdock.remote.plist'))).toBe(true)
 
-  await h.keys('Down', 'Enter') // + Add a device: its name first
+  await h.type('Add a device') // its name first
+  await h.keys('Enter')
   await h.until('the name', (s) => s.includes('Device name') && s.includes('iPhone'))
   await h.keys('Enter')
   const s = await h.until('the code', (s) =>
@@ -257,13 +256,55 @@ test("/devices: access off, then on; pair shows the code and the address as text
   await h.type('devices')
   await h.keys('Enter')
   await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}me@example\.com/.test(s))
-  await h.keys('Down', 'Down', 'Enter') // Old phone
+  await h.type('Old phone')
+  await h.keys('Enter')
   await h.until('the question', (s) => s.includes('Revoke Old phone?'))
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')
   await h.until('the list without it', (s) => s.includes('+ Add a device') && !s.includes('Old phone'))
   expect(db.list().map((d) => d.name)).toEqual(['iPhone'])
   db.close()
+})
+
+// Access turned on returns while the node still starts: the popup polls, so Add comes with no key pressed (it stayed
+// "pairs once access works" until /devices was opened again).
+test('/devices: not serving, then serving with no key pressed: the Add row comes', async () => {
+  const base = { on: true, running: true, port: 7787, own: {} }
+  let up = false
+  const h = await appHarness({
+    remoteStatus: async () => (up ? base : { ...base, cause: { kind: 'serve' as const, port: 7787 } }),
+  })
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('C-k')
+  await h.type('devices')
+  await h.keys('Enter')
+  await h.until('not serving', (s) => s.includes('The device pairs once access works.') && !s.includes('Add a device'))
+  up = true
+  await h.until('the Add row', (s) => s.includes('+ Add a device'))
+})
+
+// A poll's slow answer that comes after the human turned access off: dropped (it brought "not serving" back, and with
+// it the poll).
+test('/devices: a slow status answer after access went off does not bring "not serving" back', async () => {
+  const down = { on: true, running: true, port: 7787, own: {}, cause: { kind: 'serve' as const, port: 7787 } }
+  let calls = 0,
+    answer = () => {}
+  const h = await appHarness({
+    remoteStatus: () => (++calls === 1 ? Promise.resolve(down) : new Promise((r) => void (answer = () => r(down)))),
+  })
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('C-k')
+  await h.type('devices')
+  await h.keys('Enter')
+  await h.until('not serving', (s) => /›\s*Access\s+not serving/.test(s))
+  await h.until('the poll asks', () => calls === 2)
+  await h.keys('Enter') // the access row: off (the mock panel's own answer)
+  await h.until('off', (s) => /Access\s+off/.test(s))
+  answer()
+  await Promise.resolve()
+  const s = await h.frame()
+  expect(s).toMatch(/Access\s+off/)
+  expect(s).not.toContain('The device pairs once access works.')
 })
 
 // → on a /factory ticket opens its ticket page; the builder's question to the human is the needs-you bar, a answers it in
@@ -476,10 +517,11 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
 })
 
 test("/prefs' row for every host turns step groups off and on; the open chat follows dock.json", async () => {
-  const h = await fresh()
+  // 50 rows: at 40 the subagent's block, streamed in last, pushes the group above the transcript's view.
+  const h = await fresh({ height: 50 })
   const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
   const group = /▸ \d+ tool uses/
-  await h.until('a group of steps', (s) => group.test(s))
+  await h.until('a group of steps, all streamed', (s) => group.test(s) && s.includes('e2e suite: 48 passed'))
   const press = async (was: string) => {
     await h.keys('C-k')
     await h.type('/prefs')

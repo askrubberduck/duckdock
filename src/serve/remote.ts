@@ -529,7 +529,7 @@ export async function main() {
           { stdout: 'ignore', stderr: 'ignore', env: { ...process.env, TS_BE_CLI: '1' } },
         )
       }
-      let why = nodeWhy(n.state, n.out, readRemote().name)
+      let why = nodeWhy(n.state, n.out, readRemote().name)?.why
       if (!why) {
         let served = await cliAsync('serve', 'status')
         if (!stopped && !proxies(served.out, server.port!)) {
@@ -537,7 +537,7 @@ export async function main() {
           if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`)
           else served = await cliAsync('serve', 'status')
         }
-        why = whyNotServed(st, served, server.port!)
+        why = whyNotServed(st, served, server.port!)?.why
       }
       due = Date.now() + (why ? 5000 : 60_000)
       if ((why ?? '') !== said) (said = why ?? '') && console.error(`serve --remote: ${why}`)

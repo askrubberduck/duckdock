@@ -8,6 +8,7 @@ import { useState } from 'react'
 
 import type { LastOpen } from '../client/last.ts'
 import type { Client } from '../client/types.ts'
+import type { RemoteStatus } from '../serve/remote-cli.ts'
 
 // The TUI's App in-process: OpenTUI's test renderer on the mock client, the boot main.tsx does without its terminal
 // (no watchdog, no process handlers, no clipboard). Faster than tui-harness.ts's tmux, and keys are bytes on its stdin.
@@ -60,6 +61,7 @@ export async function appHarness(
     last?: LastOpen
     client?: Client
     archiveHome?: string // the home /archive's status says of server-1
+    remoteStatus?: () => Promise<RemoteStatus> // /devices' remote access, in place of the mock panel's
   } = {},
 ) {
   const [
@@ -139,7 +141,7 @@ export async function appHarness(
     lastStore: { load: () => o.last, save() {} },
     activity,
     logActivity,
-    remotePanel: panel(),
+    remotePanel: o.remoteStatus ? { ...panel(), status: o.remoteStatus } : panel(),
     copyOut() {},
     archive: {
       now: async (host: string) => void archived.push(host),

@@ -1,4 +1,4 @@
-import { accessBadge, deviceWhere } from '../../client/look.ts'
+import { accessBadge, deviceWhere, notServing } from '../../client/look.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
@@ -25,11 +25,13 @@ type DevicesActions = {
   setMoving: (m: Moving | null) => void
   refreshDevices: () => Promise<unknown>
   connectedHosts: () => string[]
+  openLink: (url: string) => unknown
+  copyOut: (s: string) => unknown
 }
 
 export function devicesItems(
   { devList, access, moving, remotePanel, now }: DevicesModel,
-  { clock, setPop, setAccess, setMoving, refreshDevices, connectedHosts }: DevicesActions,
+  { clock, setPop, setAccess, setMoving, refreshDevices, connectedHosts, openLink, copyOut }: DevicesActions,
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
@@ -77,89 +79,73 @@ export function devicesItems(
         (e) => setMoving({ to, missing: [msg(e)] }),
       )
   }
-  const head: Item[] = [
-    { left: t('devices.access'), right: st ? accessBadge(st) : t('tui.off'), keep: true, run: toggle },
-    ...(typeof access === 'string' ? [{ left: access, right: '', fg: C.err }] : []),
-    ...(st?.on && st.why ? [{ left: t('devices.access.why', { why: st.why }), right: '', fg: C.err }] : []),
-  ]
-  // The transport's own group: Tailscale, its address, its node's sign-in link.
-  const connection: Item[] = st
+  const places = [...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])]
+  // Every place as a row (the current one marked), picked with the cursor or the filter; then the move asked.
+  const pickPlace = () =>
+    setPop((m) => ({
+      k: 'menu',
+      kind: 'wherePick',
+      q: '',
+      idx: places.indexOf(at),
+      title: t('devices.where'),
+      up: m ?? undefined,
+      rows: places.map((h): Item => ({
+        left: where(h),
+        right: h === at ? '✓' : '',
+        keep: true,
+        run: () =>
+          h !== at
+          && !(moving && !moving.missing)
+          && setPop((m) => ({
+            k: 'choose',
+            at: now,
+            up: m ?? undefined,
+            text: t('tui.whereQ', { host: where(h) }),
+            opts: { y: () => (move(h), setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })) },
+          })),
+      })),
+    }))
+  // On and not serving: why, and its act as a row (a link opens, a command or a path copies). No QR here.
+  const down = st && notServing(st)
+  const act = down?.act
+  const cause: Item[] = down
     ? [
-        heading(`${t('devices.connection')} · ${t('devices.connection.tailscale')}`),
-        { left: st.origin ?? t('devices.noAddress'), right: '', fg: C.text },
-        {
-          left: `  ${t('devices.addr')}`,
-          right: st.own.origin ?? t('devices.auto'),
-          keep: true,
-          run: () =>
-            edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({ origin: v || null })),
-        },
-        {
-          left: `  ${t('devices.port')}`,
-          right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
-          keep: true,
-          run: () =>
-            edit(
-              t('devices.port'),
-              t('devices.port.hint'),
-              st.own.port === undefined ? '' : String(st.own.port),
-              (v) => ({
-                port: v ? Number(v) : null,
-              }),
-            ),
-        },
-        ...(st.on && st.login
+        { left: down.text, right: '', fg: C.err },
+        ...(down.note ? [{ left: down.note, right: '', fg: C.dim }] : []),
+        ...(down.detail ? [{ left: `  ${down.detail}`, right: '', fg: C.dim }] : []),
+        ...(act?.kind === 'link' || act?.kind === 'qr'
           ? [
-              { left: t('devices.access.login'), right: '', fg: C.warn },
-              { left: `  ${st.login}`, right: '', fg: C.text },
+              {
+                left: `  ${act.url}`,
+                right: act.kind === 'link' ? act.label : '',
+                keep: true,
+                run: () => openLink(act.url),
+              },
             ]
-          : []),
+          : act?.kind === 'copy'
+            ? [{ left: `  ${act.text}`, right: act.label, keep: true, run: () => copyOut(act.text) }]
+            : []),
       ]
     : []
-  const machines: Item[] = [
-    heading(t('devices.where')),
-    ...[...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])].map((h): Item => ({
-      left: where(h),
-      right: h === at ? '✓' : '',
-      keep: true,
-      run: () =>
-        h !== at
-        && !(moving && !moving.missing)
-        && setPop((m) => ({
-          k: 'choose',
-          at: now,
-          up: m ?? undefined,
-          text: t('tui.whereQ', { host: where(h) }),
-          opts: { y: () => (move(h), setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })) },
-        })),
-    })),
-    ...(moving && !moving.missing
-      ? [{ left: moving.line ?? t('devices.where.moving', { host: where(moving.to) }), right: '', fg: C.dim }]
-      : []),
-    ...(moving?.missing
-      ? [
-          { left: t('devices.where.missing', { host: where(moving.to) }), right: '', fg: C.err },
-          ...moving.missing.map((x): Item => ({ left: `  ${x}`, right: '', fg: C.err })),
-        ]
-      : []),
-  ]
-  return [
-    ...head,
-    st?.on
-      ? {
-          left: `+ ${t('devices.add')}`,
-          right: '',
-          keep: true,
-          run: () =>
-            setPop((m) => ({
-              k: 'rename',
-              text: t('devices.name'),
-              q: 'iPhone',
-              up: m ?? undefined,
-              save: async (v) => void (await pair(v)),
-            })),
-        }
-      : { left: t('devices.access.pairOff'), right: '', fg: C.dim },
+  const devices: Item[] = [
+    heading(t('devices.paired')),
+    !st?.on
+      ? { left: t('devices.access.pairOff'), right: '', fg: C.dim }
+      : down
+        ? { left: t('devices.pairWait'), right: '', fg: C.dim }
+        : {
+            left: `+ ${t('devices.add')}`,
+            right: '',
+            keep: true,
+            run: () =>
+              setPop((m) => ({
+                k: 'rename',
+                text: t('devices.name'),
+                q: 'iPhone',
+                up: m ?? undefined,
+                save: async (v) => void (await pair(v)),
+              })),
+          },
     ...(list.length
       ? list.flatMap((d): Item[] => [
           {
@@ -200,7 +186,48 @@ export function devicesItems(
           },
         ])
       : [{ left: t('devices.none'), right: '', fg: C.dim }]),
-    ...machines,
-    ...connection,
+  ]
+  const advanced: Item[] = [
+    heading(t('devices.advanced')),
+    { left: t('devices.where'), right: where(at), keep: true, run: pickPlace },
+    ...(moving && !moving.missing
+      ? [{ left: moving.line ?? t('devices.where.moving', { host: where(moving.to) }), right: '', fg: C.dim }]
+      : []),
+    ...(moving?.missing
+      ? [
+          { left: t('devices.where.missing', { host: where(moving.to) }), right: '', fg: C.err },
+          ...moving.missing.map((x): Item => ({ left: `  ${x}`, right: '', fg: C.err })),
+        ]
+      : []),
+    ...(st
+      ? [
+          {
+            left: t('devices.addr'),
+            right: st.own.origin ?? t('devices.auto'),
+            keep: true,
+            run: () =>
+              edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({ origin: v || null })),
+          },
+          {
+            left: t('devices.port'),
+            right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
+            keep: true,
+            run: () =>
+              edit(
+                t('devices.port'),
+                t('devices.port.hint'),
+                st.own.port === undefined ? '' : String(st.own.port),
+                (v) => ({ port: v ? Number(v) : null }),
+              ),
+          },
+        ]
+      : []),
+  ]
+  return [
+    { left: t('devices.access'), right: st ? accessBadge(st) : t('tui.off'), keep: true, run: toggle },
+    ...(typeof access === 'string' ? [{ left: access, right: '', fg: C.err }] : []),
+    ...cause,
+    ...devices,
+    ...advanced,
   ]
 }

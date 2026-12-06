@@ -31,12 +31,13 @@ import type {
   ToolStatus,
 } from '../protocol.ts'
 import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
-import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, subchatAsks, timer, tokens, type Mark } from './store.ts'
+import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -509,9 +510,69 @@ export const findingNote = (f: ChatReviewFinding) =>
 
 // Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
-// Remote access's state in a word, with where the panel runs while on: the page's badge, the TUI's row.
-export const accessBadge = ({ on, at = 'local' }: RemoteStatus) =>
-  on ? t('devices.state.on', { where: deviceWhere(at) }) : t('devices.state.off')
+// Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
+// badge, whose Runs on line says where).
+export const accessBadge = (st: RemoteStatus, short = false) =>
+  !st.on
+    ? t('devices.state.off')
+    : notServing(st)
+      ? t('devices.state.down')
+      : short
+        ? t('devices.state.onShort')
+        : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
+// What a frontend does about a cause: open a link, copy a command or a path, show a QR of the link, or nothing.
+export type CauseAct =
+  | { kind: 'link'; url: string; label: string }
+  | { kind: 'copy'; text: string; label: string }
+  | { kind: 'qr'; url: string }
+  | { kind: 'none' }
+// Why remote access that is on serves no phone, as both frontends show it: text; note, a second sentence; detail,
+// tailscale's own words (plain text); the act. None: off or serving. A status with why alone (a panel before 0.10.0)
+// gives its raw why, and its sign-in QR while it has a link.
+export function notServing(
+  st: RemoteStatus,
+): { text: string; note?: string; detail?: string; act: CauseAct } | undefined {
+  if (!st.on) return
+  const c = st.cause,
+    login = tailscaleLogin(st.login) ? st.login : undefined
+  const qr: CauseAct = login ? { kind: 'qr', url: login } : { kind: 'none' }
+  if (!c)
+    return st.why
+      ? {
+          text: t('devices.access.why', { why: st.why }),
+          ...(login && { note: t('devices.access.login') }),
+          act: qr,
+        }
+      : undefined
+  switch (c.kind) {
+    case 'stopped':
+      return { text: t('devices.cause.stopped'), act: { kind: 'copy', text: c.log, label: t('menu.copyPath') } }
+    case 'login':
+      return { text: t('devices.cause.login'), note: t('devices.access.login'), act: qr }
+    case 'approval':
+      return {
+        text: t('devices.cause.approval', { name: c.name }),
+        act: { kind: 'link', url: TAILNET_ADMIN, label: t('devices.cause.admin') },
+      }
+    case 'node':
+      return {
+        text: t('devices.cause.node', { host: deviceWhere(st.at ?? 'local') }),
+        note: t('devices.cause.nodeHint'),
+        ...(c.text && { detail: c.text }),
+        act: { kind: 'none' },
+      }
+    case 'https':
+      return {
+        text: t('devices.cause.https'),
+        act: { kind: 'link', url: TAILNET_DNS, label: t('devices.cause.httpsOn') },
+      }
+    case 'serve':
+      return {
+        text: t('devices.cause.serve', { port: c.port }),
+        act: { kind: 'copy', text: `tailscale serve --bg ${c.port}`, label: t('host.copyCmd') },
+      }
+  }
+}
 
 // Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can
 // (a folder outside git: no bundle to take; a project without an origin). Else every other host, with its project of

@@ -418,7 +418,10 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const factory = useFactory({ call, client, tickets, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
   const facSettings = useFactorySettings({ call, client, pop: nav.pop, setPop: nav.setPop })
-  const devices = useDevices({ remotePanel })
+  const devices = useDevices({
+    remotePanel,
+    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'devices' || nav.pop.kind === 'wherePick'),
+  })
   const archiveHub = useArchiveHub({
     call,
     hub: dockHub(),
@@ -924,6 +927,8 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           setMoving: devices.setMoving,
                                                           refreshDevices: devices.refreshDevices,
                                                           connectedHosts,
+                                                          openLink: (u) => links.openLink(u, 'app'),
+                                                          copyOut,
                                                         },
                                                       )
                                                     : m.kind === 'permissions'
@@ -1082,6 +1087,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                       || m.kind === 'kitSec'
                                                                       || m.kind === 'kitPick'
                                                                       || m.kind === 'usageLimit'
+                                                                      || m.kind === 'wherePick'
                                                                     ? (m.rows ?? [])
                                                                     : activity.map((a): Item => ({
                                                                         left: a,

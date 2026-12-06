@@ -10,6 +10,8 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { PREFS, readRemote } from '../client/prefs.ts'
+import { TAILNET_DNS } from '../client/tailscale-links.ts'
+import type { Why } from './remote-cli.ts'
 import { cli } from './tsnode.ts'
 
 export const CODE_MS = 5 * 60_000
@@ -235,16 +237,20 @@ export function systemTailscale(...args: string[]): { ok: boolean; out: string }
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() }
 }
 // Why `tailscale status --json`'s node can't serve HTTPS; none if it can.
-export function noHttps(status: string): string | undefined {
+function httpsWhy(status: string): Why | undefined {
   let certs: unknown
   try {
     certs = JSON.parse(status)?.CertDomains
   } catch {
-    return `tailscale status failed: ${status}`
+    return { why: `tailscale status failed: ${status}`, cause: { kind: 'node', text: status || undefined } }
   }
   if (!Array.isArray(certs) || !certs.length)
-    return 'HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns'
+    return {
+      why: `HTTPS certificates are not enabled in the tailnet: turn on HTTPS at ${TAILNET_DNS}`,
+      cause: { kind: 'https' },
+    }
 }
+export const noHttps = (status: string) => httpsWhy(status)?.why
 // Whether `tailscale serve status` shows a proxy to this port.
 export const proxies = (status: string, port: number) =>
   new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(status)
@@ -253,12 +259,16 @@ export function whyNotServed(
   status: { ok: boolean; out: string },
   serve: { ok: boolean; out: string },
   port: number,
-): string | undefined {
-  const no = noHttps(status.out)
+): Why | undefined {
+  const no = httpsWhy(status.out)
   if (no) return no
-  if (!serve.ok) return `tailscale serve status failed: ${serve.out}`
+  if (!serve.ok)
+    return { why: `tailscale serve status failed: ${serve.out}`, cause: { kind: 'node', text: serve.out || undefined } }
   if (!proxies(serve.out, port))
-    return `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`
+    return {
+      why: `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`,
+      cause: { kind: 'serve', port },
+    }
 }
 // tailscale's answer: kept once it names both, else asked again at most every 5 s.
 let asked: { at: number; origin?: string; login?: string } | undefined

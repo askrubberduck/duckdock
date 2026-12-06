@@ -23,6 +23,7 @@ import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
+import { sysOpen } from './menus/overlays.tsx'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
@@ -1012,6 +1013,7 @@ export function Settings({
             {page.k === 'devices' && shown(INFRA).includes('devices') && (
               <DevicesPage
                 api={client.devices}
+                open={(u) => sysOpen(client, u)}
                 hosts={client
                   .hosts()
                   .filter((h) => h.name !== 'local' && h.connected)
