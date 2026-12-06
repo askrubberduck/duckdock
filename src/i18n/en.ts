@@ -4338,6 +4338,13 @@ export const en = {
   'groups.newHost': 'A new host joins the group "{name}".',
   'groups.deleteAsk': 'Delete the group "{name}"? Its hosts go to the group "{main}".',
   'groups.hostHint': 'The host gets the kits and variables of its group.',
+  'groups.hostsHint':
+    'A host gets the kits and variables of its group. A host is in only one group: click a host to move it here.',
+  'groups.kitsHint': 'The hosts of the group get the selected kits.',
+  'groups.hostOff': 'No connection to {host}. A click moves it when it is online.',
+  'groups.moveWaits': '{host} moves here when it is online. Click to cancel.',
+  'groups.varsCount': '{n} variable|{n} variables',
+  'groups.toEnv': 'Open Environment',
   'env.shared': 'Shared',
   'vault.send': 'Send to "{group}"',
   'kits.intro':

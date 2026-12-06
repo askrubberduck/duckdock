@@ -8,4 +8,4 @@ export const asSessionId = (s: string) => s as SessionId // a fresh id, or one t
 export const asWorkspaceId = (s: string) => s as WorkspaceId // a fresh id, or one this side stored itself
 export const asProjectId = (s: string) => s as ProjectId // a fresh id, or one this side stored itself
 export const asChannelId = (s: string) => s as ChannelId // a fresh id, or one this side stored itself
-export const asGroupId = (s: string) => s as GroupId // a fresh id (hostd's group.put, the mock's)
+export const asGroupId = (s: string) => s as GroupId // a fresh id (hostd's group.put, the mock's), or one this side stored itself

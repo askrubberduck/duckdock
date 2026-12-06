@@ -991,7 +991,12 @@ export function Settings({
                 toMcp={lab('mcp') ? hostMcp : undefined}
               />
             )}
-            {page.k === 'groups' && <GroupsPage client={client} />}
+            {page.k === 'groups' && (
+              <GroupsPage
+                client={client}
+                toEnv={() => go({ k: 'env' })}
+              />
+            )}
             {page.k === 'kits' && (
               <KitsPage
                 client={client}

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
+import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
@@ -105,7 +106,7 @@ import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side
 import { NativePane, subButton, subChat, subPane } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
-import { lastPref, prefs } from './prefs.ts'
+import { lastPref, movesPref, prefs } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
 import type { SettingsTab } from './settings.tsx'
 import { type SideActions, Sidebar } from './side.tsx'
@@ -430,6 +431,7 @@ function App({ client }: { client: WsClient }) {
     wsRow
     && (openFile(wsRow.host.name, wsRow.ws.id, { ...f, path: inWorkspace(wsRow.ws.dir, f.path, wsRow.host.home) }, pin),
     phone && drawers.close())
+  useEffect(() => followMoves(client, movesPref), [client]) // a host's move into a group that waits for the host
   useEffect(() => followOps(client, opSteps), [client]) // its steps hold refs and setters only: the first render's do
   // The update waited for (the offer's When they go quiet): installed once no chat works.
   const update = hostBrowsing().update

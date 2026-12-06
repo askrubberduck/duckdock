@@ -1,41 +1,64 @@
 /** @jsxImportSource react */
 // Settings › Groups: the host groups on the kits' source (group.list), each one's hosts, kits and variables. A row
-// opens to its name and its delete; main is never deleted. A host picks its group on its own page.
+// opens to where the group is assembled: its name (saved by itself), its hosts (a click moves one here, as the host's
+// own page does; one off line moves once it connects, followMoves), its kits (kit.assign, as the Kits page does), its
+// variables (a count, edited on Environment) and its delete; main is never deleted.
 import { useState } from 'react'
 
-import { groupName, groupRows } from '../client/kit-look.ts'
-import { kitActs, useKitReads } from '../client/kit-reads.ts'
-import { t } from '../i18n/index.ts'
-import type { GroupId } from '../protocol.ts'
+import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
+import {
+  cancelMove,
+  dropMovesTo,
+  kitActs,
+  queueMove,
+  setHostGroup,
+  useHostMoves,
+  useKitReads,
+} from '../client/kit-reads.ts'
+import { state } from '../client/store.ts'
+import { t, tn } from '../i18n/index.ts'
+import { type GroupId, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Err, Field, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
 import { List, ListRow } from './ui/list.tsx'
+import { Toggles } from './ui/menu.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
 const names = (xs: string[], mono = false) => (
   <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ') || '—'}</span>
 )
 
-export function GroupsPage({ client }: { client: Pick<WsClient, 'call' | 'on'> }) {
+export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 'on'>; toEnv: () => void }) {
   const { lib, groups, group } = useKitReads(client, true)
   const vault = useVault(client)
   const acts = kitActs(client.call)
+  const moves = useHostMoves()
   const s = useSave()
   const [open, setOpen] = useState<GroupId | null>(null)
-  const [draft, setDraft] = useState<string | null>(null) // the open row's name as typed
   const [drop, setDrop] = useState<GroupId | null>(null)
+  const [blank, setBlank] = useState(0) // a name cleared: its field again, showing the group's name
   const put = (id: GroupId, name: string) =>
-    s.go(() => client.call(vault.src, 'group.put', { id, name }).then(acts.reread))
+    name
+      ? s.go(() => client.call(vault.src, 'group.put', { id, name }).then(acts.reread))
+      : (setBlank((n) => n + 1), Promise.resolve(true))
   // a group named New group, open to its name
   const add = () =>
     s.go(async () => {
       const { id } = await client.call(vault.src, 'group.put', { name: t('groups.newName') })
       await acts.reread()
       setOpen(id)
-      setDraft(null)
     })
-  const rows = groups ? groupRows(groups, { group, kits: lib?.kits ?? [], entries: vault.v?.entries ?? [] }) : []
+  // A host into group id: at once while it is connected; else its move waits (a click on it again cancels it). Its own
+  // group's chip does nothing: a host is in one group.
+  const moveHost = (h: string, id: GroupId) => {
+    if (state.hosts.find((x) => x.name === h)?.connected)
+      return void (group[h] !== id && s.go(() => setHostGroup(client.call, h, id)))
+    if (moves[h]?.to === id) return cancelMove(h)
+    if (group[h] !== id) queueMove(h, id, group[h])
+  }
+  const kits = lib?.kits ?? []
+  const rows = groups ? groupRows(groups, { group, kits, entries: vault.v?.entries ?? [] }) : []
   return (
     <Sec
       id="groups"
@@ -60,7 +83,7 @@ export function GroupsPage({ client }: { client: Pick<WsClient, 'call' | 'on'> }
           cols="minmax(120px, 1fr) minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(140px, 1.4fr)"
           head={[t('groups.col.group'), t('kits.col.hosts'), t('settings.page.kits'), t('groups.col.vars')]}
           open={open ?? undefined}
-          setOpen={(x) => (setOpen((x as GroupId | undefined) ?? null), setDraft(null))}
+          setOpen={(x) => setOpen((x as GroupId | undefined) ?? null)}
         >
           {rows.map((r) => (
             <ListRow
@@ -69,28 +92,77 @@ export function GroupsPage({ client }: { client: Pick<WsClient, 'call' | 'on'> }
               name={r.name}
               cells={[r.name, names(r.hosts, true), names(r.kits), names(r.vars, true)]}
               body={
-                <div className="ls-acts">
-                  <Field
+                <>
+                  <AutoField
+                    key={blank}
                     label={t('groups.name')}
-                    value={draft ?? r.name}
-                    set={setDraft}
+                    value={r.name}
+                    save={(v) => put(r.id, v)}
+                    name="group-name"
                   />
-                  <button
-                    disabled={s.busy || !(draft ?? r.name).trim() || (draft ?? r.name) === r.name}
-                    onClick={() => void put(r.id, (draft ?? r.name).trim()).then((ok) => ok && setDraft(null))}
+                  <Row
+                    id="group-hosts"
+                    title={t('kits.col.hosts')}
+                    desc={t('groups.hostsHint')}
                   >
-                    {t('common.save')}
-                  </button>
-                  <span className="grow" />
-                  {r.id !== groups!.main && (
+                    <Toggles
+                      label={t('kits.col.hosts')}
+                      on={state.hosts.map((h) => h.name).filter((h) => group[h] === r.id)}
+                      onChange={(h) => moveHost(h, r.id)}
+                      options={state.hosts.map((h) => {
+                        const wait = !h.connected && moves[h.name]?.to === r.id
+                        return {
+                          value: h.name,
+                          label: h.name,
+                          off: !h.connected,
+                          wait,
+                          title: wait
+                            ? t('groups.moveWaits', { host: h.name })
+                            : h.connected
+                              ? undefined
+                              : t('groups.hostOff', { host: h.name }),
+                        }
+                      })}
+                    />
+                  </Row>
+                  <Row
+                    id="group-kits"
+                    title={t('settings.page.kits')}
+                    desc={t('groups.kitsHint')}
+                  >
+                    <Toggles
+                      label={t('settings.page.kits')}
+                      on={kits.filter((k) => onGroup(k.groups, r.id)).map((k) => k.name)}
+                      onChange={(name) =>
+                        void s.go(() => acts.assign(name, toggleGroup(kits.find((k) => k.name === name)!.groups, r.id)))
+                      }
+                      options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
+                    />
+                  </Row>
+                  <Row
+                    id="group-vars"
+                    title={t('groups.col.vars')}
+                    desc={tn('groups.varsCount', r.vars.length)}
+                  >
                     <button
-                      className="danger"
-                      onClick={() => setDrop(r.id)}
+                      className="ghost"
+                      onClick={toEnv}
                     >
-                      {t('kits.removeGo')}
+                      {t('groups.toEnv')}
                     </button>
+                  </Row>
+                  {r.id !== groups!.main && (
+                    <div className="ls-acts">
+                      <span className="grow" />
+                      <button
+                        className="danger"
+                        onClick={() => setDrop(r.id)}
+                      >
+                        {t('kits.removeGo')}
+                      </button>
+                    </div>
                   )}
-                </div>
+                </>
               }
             />
           ))}
@@ -102,7 +174,11 @@ export function GroupsPage({ client }: { client: Pick<WsClient, 'call' | 'on'> }
           text={t('groups.deleteAsk', { name: groupName(groups, drop), main: groupName(groups, groups.main) })}
           close={() => setDrop(null)}
           act={() =>
-            s.go(() => client.call(vault.src, 'group.delete', { id: drop }).then(() => (setOpen(null), acts.reread())))
+            s.go(() =>
+              client
+                .call(vault.src, 'group.delete', { id: drop })
+                .then(() => (dropMovesTo(drop), setOpen(null), acts.reread())),
+            )
           }
         />
       )}

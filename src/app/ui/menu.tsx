@@ -434,7 +434,8 @@ export function Toggles<V extends string>({
   disabled,
 }: {
   on: readonly V[]
-  options: { value: V; label: string }[]
+  // off: shown faint, still picked; wait: shown on and faint, not on yet; title: also in its accessible name
+  options: { value: V; label: string; title?: string; off?: boolean; wait?: boolean }[]
   onChange: (v: V) => void
   label?: string
   disabled?: boolean
@@ -450,7 +451,9 @@ export function Toggles<V extends string>({
           key={o.value}
           type="button"
           aria-pressed={on.includes(o.value)}
-          className={on.includes(o.value) ? 'on' : ''}
+          className={`${on.includes(o.value) || o.wait ? 'on' : ''}${o.off || o.wait ? ' off' : ''}`}
+          title={o.title}
+          aria-label={o.title && `${o.label}: ${o.title}`}
           disabled={disabled}
           onClick={() => onChange(o.value)}
         >
