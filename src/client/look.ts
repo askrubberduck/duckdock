@@ -308,6 +308,10 @@ export function hostToolLook(h: HostState, x: ToolStatus | null | undefined, aut
   const who = signInLook('gh', auth).who
   return { ...l, word: [t('agents.status.ok'), who].filter(Boolean).join(' · ') }
 }
+// The link that gives a project layer's own value back: a copy (copy) of a repository (origin) falls to the
+// repository's layer, else to back (the host's, or a row's default).
+export const projectInherit = (copy: boolean, origin: boolean, back = t('settings.asHost')) =>
+  copy && origin ? t('settings.project.asRepo') : back
 // Days or never (archive clean, retentionDays; undefined: never), and checkpoints' every or off, as both frontends say them.
 export const daysWord = (v: number | 'off' | undefined) =>
   v === undefined || v === 'off' ? t('archive.neverBox') : t('archive.days', { n: v })

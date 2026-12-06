@@ -158,14 +158,15 @@ export const Field = ({
   </label>
 )
 
-// One-line field saved on blur or Enter when its trimmed text differs from the saved value. A failed
-// save leaves the text unsaved (marked; blur, Enter or unmount try again); an edit still pending when
+// One-line field saved on blur or Enter when its trimmed text (raw: as typed, an env value) differs from the saved value.
+// A failed save leaves the text unsaved (marked; blur, Enter or unmount try again); an edit still pending when
 // the screen closes or the page changes is saved on unmount, with a toast if that fails too.
 export function AutoField({
   label,
   value,
   save,
   hint,
+  raw,
   className = '',
   ...rest
 }: {
@@ -173,20 +174,21 @@ export function AutoField({
   value: string
   save: (v: string) => Promise<boolean>
   hint?: string
+  raw?: boolean
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const [v, setV] = useState(value)
   const [bad, setBad] = useState(false)
   useEffect(() => setV(value), [value])
   const sent = useRef<string | null>(null) // in flight or saved, so blur and unmount do not send it twice
   const commit = () => {
-    const x = v.trim()
+    const x = raw ? v : v.trim()
     if (x === value || x === sent.current) return
     sent.current = x
     void save(x).then((ok) => (setBad(!ok), ok || (sent.current = null)))
   }
   const flush = useRef(() => {})
   flush.current = () => {
-    const x = v.trim()
+    const x = raw ? v : v.trim()
     if (x !== value && x !== sent.current)
       void save(x).then(
         (ok) => ok || notify(`${label || rest['aria-label'] || rest.name}: ${t('settings.failed')}`, 'error'),
@@ -270,10 +272,6 @@ export function KV({
     </div>
   )
 }
-
-// Text with a "\0" where ${secret:NAME} goes, shown as code.
-export const withRef = (s: string) =>
-  s.split('\0').flatMap((x, i) => (i ? [<code key={i}>${'{secret:NAME}'}</code>, x] : [x]))
 
 // retry: a failed load's, next to its message
 export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
@@ -427,14 +425,14 @@ export const TextRow = ({
 )
 
 // A host's value over every host's (the human, 2026-11-28): none of its own, the inherited value as text and
-// «Change»; its own, the control and «Same as all hosts». words: another layer's two links; label:
+// «Own for this host»; its own, the control and «Same as all hosts». words: another layer's two links; label:
 // the setting's name, for the link's accessible one.
 export function Over({
   own,
   inherited,
   onOwn,
   onInherit,
-  words = { own: t('archive.own'), inherit: t('archive.inherit') },
+  words = { own: t('env.own'), inherit: t('settings.asAllHosts') },
   label,
   children,
 }: {
@@ -668,6 +666,7 @@ export function Dirty({
 
 // A per-host page's hosts (Settings' layout A): each a disclosure row, one open at a time, its form under it, loaded only
 // while open and disabled while its host is offline. guard: asks first while the open host's form has an unsaved draft.
+// Without render: summary rows, each with its link (Environment's, to the host's own tab).
 export function HostRows({
   hosts,
   open,
@@ -675,13 +674,15 @@ export function HostRows({
   guard,
   render,
   summary,
+  link,
 }: {
   hosts: HostState[]
-  open: string | null
-  setOpen: (host: string | null) => void
-  guard: (go: () => void) => void
-  render: (h: HostState) => ReactNode
+  open?: string | null
+  setOpen?: (host: string | null) => void
+  guard?: (go: () => void) => void
+  render?: (h: HostState) => ReactNode
   summary?: (h: HostState) => string | null // after the status, a connected host's page in one line
+  link?: (h: HostState) => ReactNode
 }) {
   return (
     <Sec
@@ -692,8 +693,9 @@ export function HostRows({
         label={t('agents.hosts')}
         className="host-rows"
         cols="minmax(140px, 1fr) minmax(160px, 2fr)"
+        act={link && '220px'}
         open={open ?? undefined}
-        setOpen={(x) => guard(() => setOpen(x ?? null))}
+        setOpen={setOpen && guard && ((x) => guard(() => setOpen(x ?? null)))}
       >
         {hosts.map((h) => {
           const look = hostLook(h),
@@ -715,13 +717,16 @@ export function HostRows({
                   {sum && <span className="dim">{` · ${sum}`}</span>}
                 </Fragment>,
               ]}
+              action={link?.(h)}
               body={
-                <fieldset
-                  className="host-page"
-                  disabled={!h.connected}
-                >
-                  {render(h)}
-                </fieldset>
+                render && (
+                  <fieldset
+                    className="host-page"
+                    disabled={!h.connected}
+                  >
+                    {render(h)}
+                  </fieldset>
+                )
               }
             />
           )

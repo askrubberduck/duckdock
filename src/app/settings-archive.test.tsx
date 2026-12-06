@@ -208,7 +208,7 @@ test('Archive: a host’s own history is a chip, As on all hosts drops it; off, 
     return <text>page</text>
   }
   function Keep() {
-    keep = HostKeep({ client, h: state.hosts[0]!, dock, saveDock: async () => {}, fold: true })
+    keep = HostKeep({ client, h: state.hosts[0]!, dock, saveDock: async () => {} })
     return <text>keep</text>
   }
   const r = await testRender(

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Settings › Environment: the shared list (Shared: the groups' variables, the vault's secrets) with each one's state on
-// every host, the hosts' own values under it (HostRows), and the vault's files last (the vault lab). The rules of the
+// every host, a row for each host with a link to its own values (its tab Environment), and the vault's files last (the
+// vault lab). The rules of the
 // list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
@@ -44,7 +45,6 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { EnvPage, HostWarning } from './settings-host.tsx'
 import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -81,21 +81,17 @@ export function useVault(client: Call) {
   return { src, v, err, st, load, groups }
 }
 
-// The whole page. copy: a moved panel's copy, all of the shared list read-only.
+// The whole page. copy: a moved panel's copy, all of the shared list read-only. toHost: a host's own tab Environment.
 export function EnvAll({
   client,
   copy,
   files,
-  open,
-  setOpen,
-  guard,
+  toHost,
 }: {
   client: WsClient
   copy: boolean
   files: boolean
-  open: string | null
-  setOpen: (host: string | null) => void
-  guard: (go: () => void) => void
+  toHost: (host: string) => void
 }) {
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
@@ -133,24 +129,19 @@ export function EnvAll({
       />
       <HostRows
         hosts={state.hosts}
-        open={open}
-        setOpen={setOpen}
-        guard={guard}
-        summary={(h) => hostSum(rows, h.name)}
-        render={(o) => (
-          <>
-            <HostWarning
-              client={client}
-              h={o}
-            />
-            <EnvPage
-              key={o.name}
-              client={client}
-              h={o}
-              shared={rows.filter((r) => rowCan(r).own)}
-              changed={reload}
-            />
-          </>
+        summary={(h) =>
+          [vault.groups && group[h.name] && groupName(vault.groups, group[h.name]), hostSum(rows, h.name)]
+            .filter(Boolean)
+            .join(' · ') || null
+        }
+        link={(h) => (
+          <button
+            type="button"
+            className="link"
+            onClick={() => toHost(h.name)}
+          >
+            {t('env.hostLink', { host: h.name })}
+          </button>
         )}
       />
       {files && (
@@ -191,8 +182,6 @@ function Shared({
   const w = envWrite(client.call)
   const s = useSave()
   const [open, setOpen] = useState<string | null>(null)
-  const [kind, setKind] = useState<'var' | 'secret'>(can.vars ? 'var' : 'secret')
-  const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [edit, setEdit] = useState<string | null>(null) // the secret whose new value is typed in its body
   const [ask, setAsk] = useState<{ text: string; act: () => Promise<unknown> } | null>(null)
@@ -200,12 +189,11 @@ function Shared({
   const srcUp = state.hosts.some((h) => h.name === src && h.connected)
   const down = sourceDown(state.hosts)
   const [held, setHeld] = useState<string | null>(null) // a held one's new value: saved, still not sent
-  const add = () => {
-    const n = name.trim()
+  const add = (kind: 'var' | 'secret', n: string, v: string) => {
     let was = false
-    return go(() =>
-      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = !e.groups.length)),
-    ).then((ok) => ok && (setName(''), setValue(''), setHeld(was ? n : null)))
+    return go(() => (kind === 'var' ? w.setVar(n, v) : w.setSecret(n, v).then((e) => (was = !e.groups.length)))).then(
+      (ok) => (ok && setHeld(was ? n : null), ok),
+    )
   }
   const host = (n: string) => state.hosts.find((h) => h.name === n)!
   const main = groups ? groupName(groups, groups.main) : '…'
@@ -440,40 +428,12 @@ function Shared({
             </List>
           )}
           {can.secrets && (
-            <div className="secret-add">
-              <Seg
-                name="env-kind"
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { value: 'var', label: t('env.kindVar'), disabled: !can.vars },
-                  { value: 'secret', label: t('env.kindSecret') },
-                ]}
-              />
-              <input
-                className="mono"
-                value={name}
-                placeholder={t('vault.namePh')}
-                aria-label={t('env.col.name')}
-                spellCheck={false}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <input
-                type={kind === 'secret' ? 'password' : 'text'}
-                autoComplete={kind === 'secret' ? 'new-password' : 'off'}
-                value={value}
-                placeholder={t('vault.value')}
-                aria-label={t('env.col.value')}
-                onChange={(e) => setValue(e.target.value)}
-              />
-              <button
-                className="primary"
-                disabled={!name.trim() || (kind === 'secret' && (!value || !srcUp)) || s.busy}
-                onClick={() => void add()}
-              >
-                {t('vault.addGo')}
-              </button>
-            </div>
+            <EnvAdd
+              vars={can.vars}
+              secrets={srcUp}
+              busy={s.busy}
+              add={add}
+            />
           )}
           <p className="dim small">{t('vault.secretHint')}</p>
         </Sec>
@@ -486,6 +446,63 @@ function Shared({
         />
       )}
     </>
+  )
+}
+
+// The one add form of a variable or a secret (Shared's, a host's tab's). vars: a variable may be added; secrets: a secret
+// may be (its writer answers). has: the name is there of that kind, so the form replaces it. add: true once saved, which
+// clears the form.
+export function EnvAdd({
+  vars = true,
+  secrets = true,
+  has,
+  busy,
+  add,
+}: {
+  vars?: boolean
+  secrets?: boolean
+  has?: (kind: 'var' | 'secret', name: string) => boolean
+  busy: boolean
+  add: (kind: 'var' | 'secret', name: string, value: string) => Promise<boolean>
+}) {
+  const [kind, setKind] = useState<'var' | 'secret'>(vars ? 'var' : 'secret')
+  const [name, setName] = useState('')
+  const [value, setValue] = useState('')
+  return (
+    <div className="secret-add">
+      <Seg
+        name="env-kind"
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'var', label: t('env.kindVar'), disabled: !vars },
+          { value: 'secret', label: t('env.kindSecret') },
+        ]}
+      />
+      <input
+        className="mono"
+        value={name}
+        placeholder={t('vault.namePh')}
+        aria-label={t('env.col.name')}
+        spellCheck={false}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <input
+        type={kind === 'secret' ? 'password' : 'text'}
+        autoComplete={kind === 'secret' ? 'new-password' : 'off'}
+        value={value}
+        placeholder={t('vault.value')}
+        aria-label={t('env.col.value')}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <button
+        className="primary"
+        disabled={!name.trim() || (kind === 'secret' && (!value || !secrets)) || busy}
+        onClick={() => void add(kind, name.trim(), value).then((ok) => ok && (setName(''), setValue('')))}
+      >
+        {has?.(kind, name.trim()) ? t('settings.secrets.replace') : t('vault.addGo')}
+      </button>
+    </div>
   )
 }
 

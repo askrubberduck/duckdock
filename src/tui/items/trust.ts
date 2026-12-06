@@ -1,3 +1,4 @@
+import { projectInherit } from '../../client/look.ts'
 import { spawnUnder } from '../../client/spawn.ts'
 import { notify } from '../../client/store.ts'
 import { tasksUnder } from '../../client/tasks.ts'
@@ -12,6 +13,7 @@ import {
   type Params,
   type TrustMode,
   type ProjectId,
+  repoKey,
   TRUST_MODES,
 } from '../../protocol.ts'
 import { type ProjectTrust } from '../hooks/use-trust.ts'
@@ -124,6 +126,7 @@ export function trustItems(
             label: p.name,
             host,
             project,
+            inherit: projectInherit(true, !!repoKey(p?.approvedOrigin ?? null)),
             own: trustV?.local?.spawn,
             under: spawnUnder([
               trustV?.app?.spawn,
