@@ -15,6 +15,7 @@ import {
   type AdapterFactory,
   type AgentLogin,
   type AgentKind,
+  chatKind,
   type HostSettings,
   type ListCommands,
   type ListModels,
@@ -273,10 +274,10 @@ export async function startServer(
     verdict: (id) => db.sessionOpts(id).reviewer === true || !!db.sessionOpts(id).reviewOf, // a review's reviewer answers as the factory's
     reviewer: (id) => !!db.sessionOpts(id).reviewOf,
 
-    builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).reviewer && !db.sessionOpts(id).role,
+    builder: (id) => chatKind(db.sessionOpts(id)) === 'builder',
     doc: (id) => !!line?.documents(id),
-    role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
-    product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
+    role: (id) => chatKind(db.sessionOpts(id)) === 'role',
+    product: (id) => chatKind(db.sessionOpts(id)) === 'product',
     once,
   })
   const runner = createMcpRunner(
@@ -296,7 +297,10 @@ export async function startServer(
         p = s && db.project(s.workspace.projectId)
       return p && settings.approvedOrigin(p)
     },
-    allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf && !db.sessionOpts(id).readOnly, // read-only chats: none
+    allowed: (id) => {
+      const o = db.sessionOpts(id)
+      return !o.role && !o.reviewOf && !o.readOnly // read-only chats: none
+    },
     skipped: () => {
       const { all, missing } = settings.mcp()
       return Object.entries(missing).map(([name, m]) => ({ name, repos: all[name]!.repos, missing: m }))

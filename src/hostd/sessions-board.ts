@@ -18,6 +18,7 @@ import {
   type PostId,
   type ProjectId,
   type BoardChat,
+  chatKind,
   type Disputed,
   type Session,
   type SessionId,
@@ -134,7 +135,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // A line's reviewer, role or product chat: it judges on its own (judging, reader).
   const judge = (id: SessionId) => {
     const o = db.sessionOpts(id)
-    return !!(o.factory && (o.reviewer || o.role || o.product))
+    return !!o.factory && chatKind(o) !== 'builder'
   }
   // The ticket a judge reads the posts of: its item's (its branch's key); '' (none: a product's) reads none.
   const judgeTicket = (s: Session) => (judge(s.id) ? (keyOf(s.workspace.branch) ?? '') : undefined)
@@ -484,7 +485,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   const kindOf = (id: SessionId): BoardChat['kind'] => {
     const o = db.sessionOpts(id)
-    return !o.factory ? 'chat' : o.product ? 'product' : o.role ? 'role' : o.reviewer ? 'reviewer' : 'builder'
+    return o.factory ? chatKind(o) : 'chat'
   }
 
   // A line reviewer's posts (its calls, the factory's messages to it) go in its builder's thread: the review belongs to
