@@ -8,6 +8,53 @@ body,
   margin: 0;
   height: 100%;
 }
+/* The launch (index.html): the logo, its bill slides in, then the word; ~0.9 s. The delay keeps a fast start blank.
+   The app fades in when it replaces it. Reduced motion: the rule below shows the last frame at once. */
+.splash {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+.splash svg {
+  width: 56px;
+  height: 56px;
+  animation: splash-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 150ms both;
+}
+.splash .bill {
+  animation: splash-bill 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 450ms both;
+}
+.splash span {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  animation: splash-word 360ms ease-out 520ms both;
+}
+#root > :not(.splash) {
+  animation: splash-fade 180ms ease-out;
+}
+@keyframes splash-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes splash-bill {
+  from {
+    transform: translateX(22px);
+  }
+}
+@keyframes splash-word {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes splash-fade {
+  from {
+    opacity: 0;
+  }
+}
 html,
 body {
   overscroll-behavior: none;

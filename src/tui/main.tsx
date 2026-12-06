@@ -31,6 +31,7 @@ import { App } from './app.tsx'
 import { copyText } from './clip.ts'
 import { PUSH_TITLE, POP_TITLE } from './hooks/use-away.ts'
 import { take } from './notices.ts'
+import { Splash } from './splash.tsx'
 import { synced } from './synced.ts'
 import { watchdog } from './watchdog.ts'
 
@@ -166,8 +167,11 @@ class Guard extends Component<{ children: ReactNode }> {
     return fatal ? null : this.props.children
   }
 }
-createRoot(renderer).render(
-  <Guard>
-    <App deps={{ client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive }} />
-  </Guard>,
-)
+const root = createRoot(renderer)
+const app = () =>
+  root.render(
+    <Guard>
+      <App deps={{ client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive }} />
+    </Guard>,
+  )
+root.render(<Splash done={app} />)
