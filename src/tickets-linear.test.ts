@@ -514,7 +514,7 @@ describe('Linear create, its other teams and failures', () => {
 
   test("no team mapped and no parent says where to set one; a mapped team that isn't there fails, never the parent's", async () => {
     await expect(tickets({ linear: { apiKey: LIN } }).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow(
-      "linear: no team: set this repo's team in Settings › Integrations",
+      "linear: no team: set this repo's team in Settings › Trackers",
     )
     await expect(
       tickets({ linear: { apiKey: LIN }, jira: JIRA }).create([{ ref: 'a', title: 'A', body: '' }]),

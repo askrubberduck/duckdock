@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
-// agents & environment (per host till their app layer lands: a host picker in the head, whose All hosts edits the app
-// layer on MCP, Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; a page in tabs,
-// SUBS, a copy picked in its head), hosts (one page each, in tabs: overview, ssh, behaviour) and more. Atomic values (segments,
+// Settings screen (⌘,): full screen. On the left search and pages in groups: app (this browser, every host), agents,
+// work, projects (one row per repo across hosts, sidebar.ts's groups; a page in tabs, SUBS, a copy picked in its head),
+// hosts (one page each, in tabs: overview, ssh, behaviour; then the hub), host groups and access. Per-host pages
+// (PER_HOST) show a row per host (HOST_ROWS, an All hosts form above on APP_ROWS) or a host picker in the head, whose
+// All hosts edits the app layer (APP_LAYER); a pick never switches the app's current host. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
@@ -35,7 +36,7 @@ import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { IntegrationsPage, type TicketsApi } from './settings-integrations.tsx'
+import { GhSignin, Trackers, type TicketsApi } from './settings-integrations.tsx'
 import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
@@ -49,26 +50,18 @@ import { StatusDot } from './ui/list.tsx'
 import { Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
+// The nav's groups, in its order (the human, 2026-12-06); the repositories go after WORK, the host list before HOSTS.
 const PERSONAL = ['general', 'appearance', 'notifications'] as const
-const DOCK = [
-  'agents',
-  'models',
-  'subchats',
-  'permissions',
-  'integrations',
-  'mcp',
-  'board',
-  'artifacts',
-  'git',
-  'env',
-  'factory',
-] as const
-// Below the host list, in its group.
-const INFRA = ['hub', 'devices', 'groups', 'kits', 'archive'] as const
+const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
+const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
+const HOSTS = ['hub'] as const // below the host list and Add host
+const HOST_GROUPS = ['groups', 'env', 'kits', 'archive'] as const
+const ACCESS = ['devices'] as const
+const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...HOSTS, ...HOST_GROUPS, ...ACCESS]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
-type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
+type PageK = (typeof PAGES)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'mcp', 'factory', 'git']
 // Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
@@ -106,7 +99,7 @@ const ICON = {
   appearance: 'sparkles',
   notifications: 'bell',
   models: 'listChecks',
-  integrations: 'puzzle',
+  trackers: 'puzzle',
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
@@ -172,10 +165,9 @@ const TERMS: Record<PageK, () => string[]> = {
     'font',
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
-  integrations: () => [
-    'github gh login linear jira atlassian ticket issue token api key',
+  trackers: () => [
+    'linear jira atlassian ticket issue token api key',
     'agents mcp relay sync repo repository project team filter',
-    t('agents.signin'),
     t('trackers.test'),
     t('trackers.agents'),
     t('trackers.repos'),
@@ -259,6 +251,8 @@ const TERMS: Record<PageK, () => string[]> = {
     'subchats spawn subagents agents start tasks подчаты',
   ],
   git: () => [
+    'github gh login',
+    t('agents.signin'),
     t('settings.project.branchPrefix'),
     'branch prefix',
     t('settings.project.autoArchive'),
@@ -536,7 +530,7 @@ export function Settings({
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
   // own entry, its Overview, once).
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
-    ...shown([...PERSONAL, ...DOCK, ...INFRA])
+    ...shown(PAGES)
       .filter((k) => !PER_HOST.includes(k))
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
     ...state.hosts.flatMap((x) => [
@@ -723,7 +717,8 @@ export function Settings({
         ) : (
           <>
             {group(t('settings.group.personal'), PERSONAL)}
-            {group(t('settings.group.dock'), DOCK)}
+            {group(t('settings.group.agents'), AGENTS_PAGES)}
+            {group(t('settings.group.work'), WORK)}
             {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
             {repos.map((g) => {
               const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
@@ -825,7 +820,9 @@ export function Settings({
                 {t('cmd.addHost')}
               </button>
             )}
-            {items(INFRA)}
+            {items(HOSTS)}
+            {group(t('settings.group.hostGroups'), HOST_GROUPS)}
+            {group(t('settings.group.access'), ACCESS)}
           </>
         )}
       </nav>
@@ -953,15 +950,7 @@ export function Settings({
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
-            {page.k === 'integrations' && (
-              <IntegrationsPage
-                api={tickets}
-                client={client}
-                login={login}
-                logout={logout}
-                install={install}
-              />
-            )}
+            {page.k === 'trackers' && <Trackers api={tickets} />}
             {page.k === 'board' && (
               <>
                 <LabRow lab="board" />
@@ -981,7 +970,7 @@ export function Settings({
               <HubPage
                 api={client.hub}
                 call={(...x) => client.call(...x)}
-                toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'integrations' }))}
+                toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'trackers' }))}
                 toMcp={lab('mcp') ? hostMcp : undefined}
               />
             )}
@@ -1010,7 +999,7 @@ export function Settings({
                 />
               </fieldset>
             )}
-            {page.k === 'devices' && shown(INFRA).includes('devices') && (
+            {page.k === 'devices' && shown(ACCESS).length > 0 && (
               <DevicesPage
                 api={client.devices}
                 open={(u) => sysOpen(client, u)}
@@ -1134,6 +1123,15 @@ export function Settings({
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
                   {page.k === 'permissions' && <PermFlow />}
+                  {/* gh's sign-in on every host: one table above the app layer and the hosts' rows */}
+                  {page.k === 'git' && (
+                    <GhSignin
+                      client={client}
+                      login={login}
+                      logout={logout}
+                      install={install}
+                    />
+                  )}
                   {APP_ROWS.includes(page.k) && !isRemote && (
                     <fieldset
                       className="host-page"
