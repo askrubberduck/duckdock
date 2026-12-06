@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { HostGroups, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { canDropCopy, envList, envWrite, groupMcp, hostSum, putMcp, saveKey } from './env-list.ts'
+import { canDropCopy, envList, envWrite, groupMcp, hostRows, hostSum, putMcp, saveKey } from './env-list.ts'
 import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 import type { HostState } from './types.ts'
@@ -122,6 +122,65 @@ test('an older secret on no group is held, not sent; a secret whose name its gro
     ['secret', 'OLD', true, false],
     ['secret', 'NPM', false, true],
     ['var', 'NPM', false, false],
+  ])
+})
+
+// A host's tab's one list: a shared name with the host's own value is one row (not a shared row and an own one), and
+// the host's copy of a vault secret is the shared row, never an own one. Regression (review): rows keyed by name alone
+// hid an own secret behind its own variable GH_TOKEN=${secret:GH_TOKEN}, and a taken secret's variable.
+test("a host's list: its group's shared names, each one row with the host's own over it; then its own names", () => {
+  const sha = 'a'.repeat(64),
+    other = asGroupId('11111111-1111-4111-8111-111111111111')
+  const g: HostGroups = {
+    main: G,
+    groups: {
+      [G]: { name: 'Main', env: { NODE_ENV: 'development', CUDA: '/opt/cuda', NPM: 'literal' }, mcp: {}, at: 1 },
+      [other]: { name: 'GPU', env: { GPU_ONLY: '1' }, mcp: {}, at: 1 },
+    },
+  }
+  const shared = envList({
+    entries: [
+      { id: 'o', kind: 'secret', name: 'OLD', sha256: sha, groups: [], at: 1 }, // held: on no host
+      { id: 'g', kind: 'secret', name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 },
+      { id: 'h', kind: 'secret', name: 'HF_TOKEN', sha256: sha, groups: [G], at: 1 },
+      { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 }, // its group holds NPM as a variable too
+    ],
+    groups: g,
+    group: {},
+    hosts: [],
+    st: {},
+    views: {},
+  })
+  const env = {
+    CUDA: '/home/cuda',
+    MINE: 'x',
+    GPU_ONLY: '2',
+    GH_TOKEN: '${secret:GH_TOKEN}',
+    LINEAR_KEY: '${secret:LINEAR_KEY}',
+  }
+  const rows = hostRows(shared, G, env, [
+    { name: 'GH_TOKEN', from: 'vault' }, // the shared copy
+    { name: 'HF_TOKEN' }, // own over the shared
+    { name: 'LINEAR_KEY' },
+    { name: 'OLD' }, // own: the held one is no host's
+  ])
+  expect(rows.map((r) => [r.name, r.kind, r.from, r.value])).toEqual([
+    ['GH_TOKEN', 'secret', 'group', undefined],
+    ['HF_TOKEN', 'secret', 'over', undefined],
+    ['NPM', 'secret', 'group', undefined],
+    ['NODE_ENV', 'var', 'group', 'development'],
+    ['CUDA', 'var', 'over', '/home/cuda'],
+    ['NPM', 'var', 'group', 'literal'], // the taken secret's variable: a row of its own
+    ['MINE', 'var', 'own', 'x'],
+    ['GPU_ONLY', 'var', 'own', '2'], // another group's name: the host's own here
+    ['GH_TOKEN', 'var', 'own', '${secret:GH_TOKEN}'], // beside the shared secret
+    ['LINEAR_KEY', 'var', 'own', '${secret:LINEAR_KEY}'], // an own variable and an own secret of one name: two rows
+    ['LINEAR_KEY', 'secret', 'own', undefined],
+    ['OLD', 'secret', 'own', undefined],
+  ])
+  // its group not known yet: its own names alone
+  expect(hostRows(shared, undefined, { MINE: 'x' }, [{ name: 'GH_TOKEN', from: 'vault' }])).toEqual([
+    { name: 'MINE', kind: 'var', from: 'own', value: 'x' },
   ])
 })
 

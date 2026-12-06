@@ -24,7 +24,15 @@ export function spawnItems(
     project,
     own,
     under,
-  }: { label: string; host?: string; project?: ProjectId; own: SpawnSettings | undefined; under: SpawnSettings },
+    inherit = t('settings.asAllHosts'),
+  }: {
+    label: string
+    host?: string
+    project?: ProjectId
+    own: SpawnSettings | undefined
+    under: SpawnSettings
+    inherit?: string // the link back's word: a host's by default; a project's, projectInherit's
+  },
   { write, run, setPop }: { write: (patch: object) => Promise<unknown>; run: Run; setPop: SetPop },
 ): Item[] {
   const eff = { ...under, ...own }
@@ -60,7 +68,13 @@ export function spawnItems(
           cur: null,
           head: [
             ...(own?.agents
-              ? [{ label: t('archive.inherit'), checked: false, pick: () => write(spawnPatch('agents', null)) }]
+              ? [
+                  {
+                    label: inherit,
+                    checked: false,
+                    pick: () => write(spawnPatch('agents', null)),
+                  },
+                ]
               : []),
             ...agents.map((c) => ({
               label: `${t('factorySettings.pool.remove')}: ${spawnWord('agents', { agents: [c] })}`,

@@ -22,6 +22,7 @@ export function SpawnSec({
   write,
   base,
   off,
+  inherit,
 }: {
   call: Client['call']
   host: string // whose models the menus list
@@ -31,6 +32,7 @@ export function SpawnSec({
   write: (patch: unknown) => Promise<unknown>
   base?: boolean // the lowest layer: its controls alone
   off?: boolean
+  inherit?: string // a project layer's link back (projectInherit); none: a host's, the host pair
 }) {
   const s = useSave()
   const put = <K extends SpawnKey>(k: K, v: SpawnSettings[K] | null) => s.go(() => write(spawnPatch(k, v)))
@@ -55,7 +57,7 @@ export function SpawnSec({
             own={own?.[k] !== undefined}
             inherited={spawnWord(k, under)}
             label={t(`spawn.${k}`)}
-            words={{ own: t(project ? 'spawn.ownProject' : 'archive.own'), inherit: t('archive.inherit') }}
+            words={inherit ? { own: t('settings.ownProject'), inherit } : undefined}
             onOwn={() => void put(k, (under[k] ?? (k === 'agents' ? [] : k === 'maxUsd' ? 10 : undefined)) as never)}
             onInherit={() => void put(k, null)}
           >

@@ -145,6 +145,37 @@ export const rowCan = (r: EnvRow) => {
   return { send: held, replace: !held, own: !held, allChats: r.kind === 'secret' && !held && !r.taken }
 }
 
+// A host's tab's one list: each shared name of its group (from 'group': the group's value; 'over': the host's own value
+// over it), then the host's own names. A kind and a name are one row, as envList's: a secret and a variable of one name
+// (GH_TOKEN=${secret:GH_TOKEN}) are two. A held secret is on no host; a vault copy (secret.list's from 'vault') is the
+// shared one, not an own row. value: a variable's, as it acts. group: none while it is not known (its own names alone
+// then; its group's join once it is).
+export type HostRow = { name: string; kind: 'var' | 'secret'; from: 'group' | 'over' | 'own'; value?: string }
+export const hostRowId = (r: Pick<HostRow, 'kind' | 'name'>) => `${r.kind}/${r.name}`
+export function hostRows(
+  shared: EnvRow[],
+  group: GroupId | undefined,
+  env: Record<string, string>,
+  secrets: readonly { name: string; from?: 'vault' }[],
+): HostRow[] {
+  const own = new Set(secrets.filter((x) => x.from !== 'vault').map((x) => x.name))
+  const rows = new Map<string, HostRow>()
+  const put = (r: HostRow) => rows.has(hostRowId(r)) || rows.set(hostRowId(r), r)
+  for (const r of shared) {
+    if (!rowCan(r).own || !group || !r.groups.includes(group)) continue
+    const over = r.kind === 'var' ? Object.hasOwn(env, r.name) : own.has(r.name)
+    put({
+      name: r.name,
+      kind: r.kind,
+      from: over ? 'over' : 'group',
+      ...(r.kind === 'var' && { value: over ? env[r.name] : r.value }),
+    })
+  }
+  for (const [name, value] of Object.entries(env)) put({ name, kind: 'var', from: 'own', value })
+  for (const name of own) put({ name, kind: 'secret', from: 'own' })
+  return [...rows.values()]
+}
+
 // The kits' source does not answer, and a host is its member.
 export const sourceDown = (hosts: HostState[]) => {
   const src = kitSource(hosts)

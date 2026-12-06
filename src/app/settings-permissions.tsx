@@ -162,10 +162,10 @@ export function PermissionsPage({
                 <button
                   type="button"
                   className="link"
-                  aria-label={`${t('archive.inherit')}: ${ruleText(r)}`}
+                  aria-label={`${t('settings.asAllHosts')}: ${ruleText(r)}`}
                   onClick={() => void save(x.k, null)}
                 >
-                  {t('archive.inherit')}
+                  {t('settings.asAllHosts')}
                 </button>
               </>
             )}

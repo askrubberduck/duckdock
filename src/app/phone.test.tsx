@@ -21,6 +21,7 @@ import { linkVia } from './open-ask.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { OverviewTab } from './settings-host.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
@@ -156,6 +157,24 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   expect(pages).toContain(t('settings.page.agents'))
   expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
+  // no Archive here: a host's own history and checkpoints stay on its Overview (HostKeep), not a link to nowhere
+  const hp = await host(() =>
+    Settings({
+      client: { call: mock.call, ...noDock } as never,
+      tickets: mockTickets() as never,
+      init: { tab: 'host', host: 'local' },
+      close() {},
+      login() {},
+      logout() {},
+      install() {},
+      addHost() {},
+      reconnect() {},
+      openFile() {},
+      fileItems: () => [],
+    }),
+  )
+  expect(hp.find((e) => e.type === OverviewTab)[0]!.props.toArchive).toBeUndefined()
+  hp.done()
   setLinks({ labs: [] })
   const ap = await host(() =>
     Settings({
@@ -211,9 +230,7 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
       client: { call: mock.call, on: mock.on } as never,
       copy: false,
       files: false,
-      open: null,
-      setOpen() {},
-      guard: (go) => go(),
+      toHost() {},
     }),
   )
   await r.settle()

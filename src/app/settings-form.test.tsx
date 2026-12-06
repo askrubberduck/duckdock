@@ -11,6 +11,7 @@ import type { ClientUpdate } from '../client/types.ts'
 import { merge, underOf } from '../hostd/settings.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { settle } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
@@ -24,6 +25,7 @@ import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
+import { ListRow } from './ui/list.tsx'
 import { ConfirmDialog, Switch, Tab } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -331,8 +333,8 @@ test("the project's auto-archive: off saves false over the app layer's on; a sav
   expect(saved).toEqual({ autoArchiveOnMerge: null })
 })
 
-// An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its behaviour tab is read-only.
-test('an offline host: its overview acts, its behaviour tab says it has no data', async () => {
+// An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its Environment tab is read-only.
+test('an offline host: its overview acts, its Environment tab says it has no data', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts().map((h) => (h.name === 'server-1' ? { ...h, connected: false } : h))
   // as the store tells the hosts domain: server-1 up, then dropped, which lets go of its answers
@@ -378,7 +380,7 @@ test('an offline host: its overview acts, its behaviour tab says it has no data'
     btn(t('settings.hosts.disable'))!.props.onClick()
     expect(off).toBe(1)
     r.done()
-    const e = await open('checkpoints')
+    const e = await open('env')
     expect(page(e).disabled).toBe(true)
     const env = e.find((x) => x.type === EnvTab)[0]!.props as Parameters<typeof EnvTab>[0]
     e.done()
@@ -456,14 +458,16 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
       expect(tabs(x).filter(([, on]) => on)).toEqual([[t(`settings.repo.${sub}`), true]])
       expect(x.find((e) => e.type === ProjectPage)[0]!.props.sub).toBe(sub)
     }
-    // a host's page opens on its overview; its checkpoints on the behaviour tab
+    // a host's page opens on its overview; its environment on the Environment tab
     const hp = await at({ tab: 'host', host: 'server-1' })
+    // on the Mac with dock.json unlocked, its cleanup and checkpoints are Archive's: a link there
+    expect(typeof hp.find((e) => e.type === OverviewTab)[0]!.props.toArchive).toBe('function')
     expect(tabs(hp)).toEqual([
       [t('settings.hostTab.overview'), true],
       [t('settings.hostTab.ssh'), false],
       [t('settings.hostTab.env'), false],
     ])
-    const c = await at({ tab: 'host', host: 'server-1', sec: 'checkpoints' })
+    const c = await at({ tab: 'host', host: 'server-1', sec: 'env' })
     expect(tabs(c).filter(([, on]) => on)).toEqual([[t('settings.hostTab.env'), true]])
     expect(c.find((e) => e.type === EnvTab)).toHaveLength(1)
   } finally {
@@ -694,7 +698,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
   const [on, off] = [t('settings.switchOn'), t('settings.switchOff')]
   try {
     await settle(r, 40)
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('archive.own')])
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('settings.ownProject')])
     expect(text(all(form).find((e) => e.props.id === 'feed')!.props.children)).toBe(off) // its Labs are off
     await does(() => plan().onOwn())
     expect(plan().value).toBe('false') // the inherited value, now its own
@@ -703,12 +707,12 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
     await save()
     expect([sent.at(-1), plan().words.inherit, note()]).toEqual([
       { repos: { 'github.com/me/demo': { plan: true } } },
-      t('settings.asAllHosts'),
+      t('settings.asHost'),
       undefined,
     ])
     // The copy inherits the repository's, and takes its own over it.
     await layer('here')
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('archive.own')])
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.ownProject')])
     await does(() => plan().onOwn())
     await does(() => plan().pick('false'))
     await save()
@@ -1227,8 +1231,9 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
   }
 })
 
-// A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it.
-test('env and git pages open with no host row open', async () => {
+// A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it. Environment's
+// rows open nothing: each links to its host's own tab Environment.
+test("git opens with no host row open; Environment's host link opens that host's tab Environment", async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts()
@@ -1250,9 +1255,19 @@ test('env and git pages open with no host row open', async () => {
           fileItems: () => [],
         }),
       )
-      const rows = r.find((e) => e.type === HostRows || e.type === EnvAll) // env's are under its own page
-      expect(rows.length).toBeGreaterThan(0)
-      expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
+      if (tab === 'env') {
+        await act(async () => r.find((e) => e.type === EnvAll)[0]!.props.toHost('server-1'))
+        await r.settle()
+        expect(text(r.find((e) => e.type === 'h2')[0]!.props.children)).toBe('server-1')
+        expect(r.find((e) => e.type === Tab && e.props.on).map((e) => text(e.props.children))).toEqual([
+          t('settings.hostTab.env'),
+        ])
+        expect(r.find((e) => e.type === EnvTab)).toHaveLength(1)
+      } else {
+        const rows = r.find((e) => e.type === HostRows)
+        expect(rows.length).toBeGreaterThan(0)
+        expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
+      }
       r.done()
     }
   } finally {
@@ -1357,4 +1372,52 @@ test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they 
   await settle(r)
   expect(dirty().on).toBe(false)
   setLinks({ labs: [] })
+})
+
+// A host's tab Environment: «Same as the group» on its own secret over a shared one deletes the own one
+// (secret.delete), and the row turns back into the group's. Regression (review): Remove on an own variable deleted it
+// at once, with no Dirty bar any more between a misclick and the loss; it asks first, as a secret's does.
+test("a host's Environment: «Same as the group» on an own secret deletes it; an own variable's Remove asks first", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  const sent: unknown[] = []
+  const call = (async (h: string, m: string, p: unknown) => {
+    if (m === 'secret.delete' || m === 'settings.setHost') sent.push([h, m, p])
+    return mock.call(h as never, m as never, p as never)
+  }) as typeof mock.call
+  const main = (await mock.call('local', 'group.list', {})).main
+  await mock.call('local', 'vault.set', { kind: 'secret', name: 'HF_TOKEN', value: 'shared', groups: [main] })
+  await mock.call('local', 'secret.set', { name: 'HF_TOKEN', value: 'own' })
+  await mock.call('local', 'settings.setHost', { patch: { env: { MINE: 'x' } } })
+  const h = state.hosts.find((x) => x.name === 'local')!
+  const r = await host(() => EnvTab({ client: { call, on: () => () => true }, h, toEnv() {} }))
+  const row = (id: string) => r.find((e) => e.type === ListRow && e.props.id === id)[0]
+  try {
+    await until(
+      // over the group's once the group is known (before it, the host's own alone)
+      async () => (
+        await r.settle(),
+        row('secret/HF_TOKEN')?.props.action.props['aria-label'] === `${t('env.asGroup')}: HF_TOKEN`
+      ),
+      5000,
+      'the own secret over the shared',
+    )
+    await act(async () => row('secret/HF_TOKEN')!.props.action.props.onClick())
+    await until(async () => (await r.settle(), row('secret/HF_TOKEN')!.props.off), 5000, "the group's row")
+    expect(sent).toEqual([['local', 'secret.delete', { name: 'HF_TOKEN' }]])
+    expect(text(row('secret/HF_TOKEN')!.props.action.props.children)).toBe(t('env.own'))
+    const remove = all(row('var/MINE')!.props.action).find(
+      (e) => e.type === 'button' && text(e.props.children) === t('common.remove'),
+    )!
+    await act(async () => remove.props.onClick())
+    await r.settle()
+    expect(sent).toHaveLength(1) // nothing gone till the confirm
+    await act(async () => r.find((e) => e.type === ConfirmDialog)[0]!.props.act())
+    await until(async () => (await r.settle(), !row('var/MINE')), 5000, 'the variable gone')
+    expect(sent.at(-1)).toEqual(['local', 'settings.setHost', { patch: { env: { MINE: null } } }])
+  } finally {
+    r.done()
+    state.hosts = was
+  }
 })

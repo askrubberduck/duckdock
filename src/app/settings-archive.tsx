@@ -3,7 +3,7 @@
 // host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
 // 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore to…: a host's archive onto
 // another connected host of its home (archive-pick.ts), confirmed first. Cleanup and checkpoints: every host's here,
-// a host's own in its row (HostKeep), as on its Behaviour tab.
+// a host's own in its row (HostKeep), on the host's Overview where Archive can not edit it.
 import { useEffect, useState } from 'react'
 
 import { useArchiveOnHub } from '../client/archive-hub.ts'
@@ -369,7 +369,6 @@ export function ArchivePage({
                       h={h}
                       dock={dock}
                       saveDock={save}
-                      fold
                     />
                   </>
                 }

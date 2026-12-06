@@ -230,11 +230,9 @@ const TERMS: Record<PageK, () => string[]> = {
   ],
   env: () => [
     'environment variables PATH secret token key password ssh netrc',
-    t('settings.tab.secrets'),
-    t('settings.secrets.value'),
+    t('env.kindSecret'),
     t('settings.allHosts'),
     t('env.allChats'),
-    t('env.own'),
     ...(lab('vault') ? ['vault file files', t('vault.files')] : []),
   ],
   permissions: () => [
@@ -300,12 +298,11 @@ const HOST_TERMS: Record<HostTab, () => string[]> = {
     t('host.ex.bin'),
   ],
   env: () => [
+    'environment variables PATH secret token key password',
+    t('env.kindSecret'),
+    t('env.own'),
     t('settings.adv.shell'),
-    t('archive.clean'),
-    t('archive.history'),
-    'shell retention history prune days cleanup',
-    t('archive.checkpoints'),
-    'checkpoint checkpoints interval minutes origin',
+    'shell',
   ],
 }
 // A project's tabs' search terms beyond their titles.
@@ -445,6 +442,7 @@ export function Settings({
     })
   }
   const hostMcp = (to: string) => go({ k: 'mcp' }, to, undefined, to) // that host's own MCP row (a hub's), open
+  const hostEnv = (to: string) => go({ k: 'host', tab: 'env' }, to) // that host's own values
   const leave = () => {
     const f = leaving
     setLeaving(null)
@@ -1085,8 +1083,7 @@ export function Settings({
                         <EnvTab
                           client={client}
                           h={h!}
-                          dock={layer}
-                          saveDock={isRemote || locked ? undefined : saveDock}
+                          toEnv={() => go({ k: 'env' })}
                         />
                       ) : (
                         <OverviewTab
@@ -1094,6 +1091,8 @@ export function Settings({
                           h={h!}
                           install={(x, up) => guard(() => install(host, x, up))}
                           toAgents={() => go({ k: 'agents' })}
+                          // the Archive page edits them, but not on a paired device or in a locked dock.json
+                          toArchive={isRemote || locked ? undefined : () => go({ k: 'archive' })}
                           remove={() =>
                             client.removeHost(host).then(
                               () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
@@ -1138,9 +1137,7 @@ export function Settings({
                   client={client}
                   copy={locked}
                   files={lab('vault')}
-                  open={openHost}
-                  setOpen={setOpenHost}
-                  guard={guard}
+                  toHost={hostEnv}
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
@@ -1286,7 +1283,7 @@ export function Settings({
                       p={proj}
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
-                      toEnv={() => go({ k: 'env' })}
+                      toEnv={() => hostEnv(host)}
                       toChats={() => go({ ...page, sub: 'chats' })}
                       dock={isRemote ? undefined : saveDock}
                       layer={layer}

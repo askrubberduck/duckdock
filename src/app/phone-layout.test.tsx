@@ -6,6 +6,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { act, createElement, type ReactNode } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
+import { readHost, readSettings } from '../client/scope.ts'
 import { rows, state } from '../client/store.ts'
 import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
@@ -54,6 +55,8 @@ const SELECTORS = [
   '.bcell',
   '.settings-nav',
   '.settings-main',
+  '.ls-row',
+  '.ls-row > *',
   'aside.right',
   '.panel',
   '.dock',
@@ -274,6 +277,29 @@ async function render() {
   )
   const settings = html(s.el())
   s.done()
+  // a host's tab Environment on the phone: an own variable with a long value, an own secret with its two buttons
+  await mock.call('local', 'settings.setHost', {
+    patch: { env: { DATABASE_URL_FOR_THE_STAGING_REPLICA: 'postgres://app:${secret:DB_PASS}@db.example.com/app' } },
+  })
+  await mock.call('local', 'secret.set', { name: 'DB_PASS', value: 'p' })
+  await Promise.all([readSettings(mock.call, 'local'), readHost(mock.call, 'local', 'secrets')])
+  const he = await host(() =>
+    Settings({
+      client: { call: mock.call, ...noDock } as never,
+      tickets: mockTickets() as never,
+      init: { tab: 'host', host: 'local', sec: 'env' },
+      close() {},
+      login() {},
+      logout() {},
+      install() {},
+      addHost() {},
+      reconnect() {},
+      openFile() {},
+      fileItems: () => [],
+    }),
+  )
+  const hostEnv = html(he.el())
+  he.done()
   asRemote(false) // the dock is the desktop's
   // the main bar as main.tsx builds it: a workspace with a long name, its chats' tabs, the panel's button pressed
   const h0 = state.hosts[0]!,
@@ -377,6 +403,7 @@ async function render() {
     floor,
     boardView,
     settings,
+    hostEnv,
     right,
     rightOpen,
     status,
@@ -400,6 +427,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     floor,
     boardView,
     settings,
+    hostEnv,
     right,
     pair,
   } = await markup()
@@ -412,6 +440,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     floor: shell('on-work', side, '', floor),
     board: shell('on-work', side, '', boardView),
     settings: shell('', side, `${barPhone}${chat}${composer}`, settings),
+    hostEnv: shell('', side, `${barPhone}${chat}${composer}`, hostEnv),
     side: shell('pane-side', side, '<div class="bar"></div>', right),
     pair,
     pairKb: pair,
@@ -425,6 +454,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     ['board', '.bcell'],
     ['work', '.wcard'],
     ['ticket', '.wi-grid > *'],
+    ['hostEnv', '.ls-row'],
   ] as const)
     expect([k, sel, L[k]!.boxes[sel]!.length > 0]).toEqual([k, sel, true])
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390]) // the phone's width, nothing scrolls sideways
@@ -467,6 +497,9 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // settings: the nav over the page
   const [nav, page] = [b('settings', '.settings-nav')[0]!, b('settings', '.settings-main')[0]!]
   expect([nav.w, page.w, nav.y + nav.h <= page.y]).toEqual([390, 390, true])
+  // a host's tab Environment: each row and its action inside the phone, nothing cut off at the right
+  for (const sel of ['.ls-row', '.ls-row > *'])
+    for (const x of b('hostEnv', sel)) expect(x.x + x.w).toBeLessThanOrEqual(390)
   // the right column's pane: alone, full width, the panel over the dock sharing the height
   expect([b('side', '.main').length, b('side', 'aside.right').map((x) => x.w)]).toEqual([0, [390]])
   const [panel, dock] = [b('side', '.panel')[0]!, b('side', '.dock')[0]!]

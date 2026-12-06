@@ -7,7 +7,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
-import { restartText, TRUST_LOOK } from '../client/look.ts'
+import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { spawnUnder } from '../client/spawn.ts'
 import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
@@ -364,8 +364,8 @@ export function LocalForm({
             onOwn={() => set(inherited)}
             onInherit={() => set(undefined)}
             words={{
-              own: t('archive.own'),
-              inherit: layer === 'local' && origin ? t('settings.project.asRepo') : back,
+              own: t('settings.ownProject'),
+              inherit: projectInherit(layer === 'local', origin, back),
             }}
           >
             {off ? (
@@ -438,7 +438,7 @@ export function LocalForm({
             t('settings.project.autoArchive'),
             t('settings.project.autoArchiveHint'),
             onOff,
-            t('settings.asAllHosts'),
+            t('settings.asHost'),
           )}
           {git && (
             <>
@@ -448,7 +448,7 @@ export function LocalForm({
                 t('settings.project.deleteBranch'),
                 t('settings.project.deleteBranchHint'),
                 onOff,
-                t('settings.asAllHosts'),
+                t('settings.asHost'),
               )}
               {over(
                 'pushUpstream',
@@ -456,7 +456,7 @@ export function LocalForm({
                 t('settings.project.pushUpstream'),
                 t('settings.project.pushUpstreamHint'),
                 onOff,
-                t('settings.asAllHosts'),
+                t('settings.asHost'),
               )}
             </>
           )}
@@ -631,7 +631,7 @@ export function LocalForm({
                 className="link"
                 onClick={toEnv}
               >
-                {t('settings.project.envLink', { host })}
+                {t('env.hostLink', { host })}
               </button>
             </small>
           </Sec>
@@ -660,7 +660,7 @@ export function LocalForm({
               t('settings.project.plan'),
               t('settings.project.planHint'),
               onOff,
-              t('settings.asAllHosts'),
+              t('settings.asHost'),
             )}
             {over(
               'style',
@@ -672,7 +672,7 @@ export function LocalForm({
                 label: v === 'none' ? t('settings.style.none') : v,
                 title: t(`settings.style.${v}Hint`),
               })),
-              t('settings.asAllHosts'),
+              t('settings.asHost'),
             )}
           </section>
           <Sec
@@ -729,7 +729,7 @@ export function LocalForm({
                 t('settings.project.artifactCopy'),
                 t('settings.project.artifactCopyHint'),
                 onOff,
-                t('settings.asAllHosts'),
+                t('settings.asHost'),
               )}
               <TextRow
                 id="artifactDir"
@@ -754,7 +754,7 @@ export function LocalForm({
                   { v: 'always', label: t('settings.project.wakeAlways') },
                   { v: 'idle', label: t('settings.project.wakeIdle') },
                 ],
-                t('settings.asAllHosts'),
+                t('settings.asHost'),
               )}
             </Sec>
           )}
@@ -1245,6 +1245,7 @@ export function ProjectPage({
             call={client.call}
             host={host}
             project={p.id}
+            inherit={projectInherit(onHost, !!repoKey(p.approvedOrigin))}
             own={(onHost ? v.local : layer?.repos?.[repo!])?.spawn}
             under={spawnUnder([v.app?.spawn, v.host.spawn, onHost && !v.repoHeld ? v.repo?.spawn : undefined])}
             write={(patch) =>

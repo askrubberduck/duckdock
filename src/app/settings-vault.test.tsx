@@ -58,5 +58,7 @@ test("Vault: a member's own file in the way is shown, and replaced through its h
     find((x) => x.type === 'button' && label(x) === t('vault.take', { host: 'vps' })).props.onClick(),
   )
   expect(sent).toEqual([['box', 'vault.take', { id: 'v1', host: 'vps', seen: 'b'.repeat(64) }]])
+  // unmounted: a page left mounted reads the next file's hosts through this fake client
+  r.renderer.destroy()
   state.hosts = had
 })

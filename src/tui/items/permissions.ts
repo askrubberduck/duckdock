@@ -180,7 +180,7 @@ export function permissionItems(
     // Off: at All hosts none, on a host over theirs; a host's own can go back to theirs
     const pick = gatePick(hr.review ?? inh.review, hr.typesafe, (c) => review(h.name, c ?? (common ? null : false)))
     const back = {
-      label: `${t('archive.inherit')} (${configLabel(inh.review, hr.typesafe)})`,
+      label: `${t('settings.asAllHosts')} (${configLabel(inh.review, hr.typesafe)})`,
       checked: hr.review === undefined,
       pick: () => review(h.name, null),
     }
