@@ -62,7 +62,7 @@ test("no command mode: the lists' hint says esc interrupts; the composer types t
   const h = await fresh({ speed: 1 })
   await h.keys('Tab')
   await h.until('the hint', (s) =>
-    s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  ! approve  R restart hostd  enter open'),
+    s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  M-! approve  R restart hostd  enter open'),
   )
   await h.keys('Tab')
   await h.until('the composer', (s) => !s.includes('» workspaces') && s.includes('› message (enter to send)'))
