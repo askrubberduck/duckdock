@@ -288,6 +288,7 @@ function ModelPicker({
         q={q}
         setQ={setQ}
         placeholder={t('models.search')}
+        cur={value && items.find((x) => same(value, x.slot))?.id}
         onPick={(x) => (close(), pick(x.slot))}
         empty={loading ? t('common.loading') : errors || undefined}
       />
@@ -545,6 +546,7 @@ function MenuPanel({
         q={q}
         setQ={setQ}
         placeholder={t('models.searchAll')}
+        cur={bare ? head?.find((h) => h.checked)?.id : items.find((x) => x.slot && same(x.slot, value))?.id}
         onPick={(x) => !x.disabled && (x.act ? (close(), x.act()) : pick(x.slot!))}
         empty={slots.length ? t('pick.empty') : t('loadout.emptyMenu')}
       />

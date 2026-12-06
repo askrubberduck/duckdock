@@ -168,7 +168,10 @@ export function Menu({
   first?: boolean // its first item highlighted: Enter picks it
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
-  const [idx, setIdx] = useState(() => (first ? items.findIndex((x) => x && !x.disabled) : -1)),
+  // first: the checked item (a radio menu's current value), else the first live one
+  const firstAt = (c = items.findIndex((x) => x?.checked && !x.disabled)) =>
+    c >= 0 ? c : items.findIndex((x) => x && !x.disabled)
+  const [idx, setIdx] = useState(() => (first ? firstAt() : -1)),
     [moved, setMoved] = useState(!first)
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null)
   const radio = items.some((x) => x?.checked !== undefined)
@@ -514,6 +517,7 @@ export function PickList<T extends PickItem>({
   onKey,
   placeholder,
   empty,
+  cur,
 }: {
   items: T[]
   q: string
@@ -523,17 +527,20 @@ export function PickList<T extends PickItem>({
   onKey?: (e: React.KeyboardEvent<HTMLInputElement>, sel: T | undefined) => void
   placeholder?: string
   empty?: ReactNode
+  cur?: string // the current value's id: highlighted while nothing is typed
 }) {
-  const [idx, setIdx] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const f = filter.toLowerCase()
   const shown = ranked(
     items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ''}`)),
     f,
   )
+  const at = shown.findIndex((x) => x.id === cur),
+    start = () => (f || at < 0 ? 0 : at)
+  const [idx, setIdx] = useState(start)
   const i = Math.max(0, Math.min(idx, shown.length - 1))
   const sel = shown[i]
-  useEffect(() => setIdx(0), [f, items.length])
+  useEffect(() => setIdx(start()), [f, items.length, cur])
   useLayoutEffect(() => void list.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }), [i, f])
   return (
     <div className="pick">
