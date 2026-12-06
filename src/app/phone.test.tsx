@@ -149,6 +149,10 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   const pages = nav(r.el())
   expect(pages).not.toContain(t('cmd.addHost'))
   for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
+  // Remote access is the access group's one page: no empty heading over nothing (the 2026-12-06 regroup)
+  const heads = r.find((e) => e.props.className === 'nav-group').map((e) => text(e.props.children))
+  expect(heads).toContain(t('settings.group.hostGroups'))
+  expect(heads).not.toContain(t('settings.group.access'))
   expect(pages).toContain(t('settings.page.agents'))
   expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()

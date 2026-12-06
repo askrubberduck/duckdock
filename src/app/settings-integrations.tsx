@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// Settings › Integrations: gh's sign-in on every host, Linear's and Jira's tokens, then the trackers' agents mode and
-// the repos mapped to their projects.
+// gh's sign-in on every host (on Settings › Git), and Settings › Trackers: Linear's and Jira's tokens, then the
+// trackers' agents mode and the repos mapped to their projects.
 import { useState } from 'react'
 
 import { loadTickets, state } from '../client/store.ts'
@@ -22,36 +22,29 @@ import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
-export function IntegrationsPage({
-  api,
+export function GhSignin({
   client,
   login,
   logout,
   install,
-}: {
-  api: TicketsApi
-  client: Client
-} & Pick<Parameters<typeof AgentsPage>[0], 'login' | 'logout' | 'install'>) {
+}: { client: Client } & Pick<Parameters<typeof AgentsPage>[0], 'login' | 'logout' | 'install'>) {
   const { sts, ask } = useHostStatuses(client)
   return (
-    <>
-      {state.hosts.length > 0 && (
-        <HostsTable
-          id="gh"
-          hosts={state.hosts}
-          sts={sts}
-          recheck={(n) => void ask(n, true)}
-          login={(on, device) => login(on, 'gh', device)}
-          logout={(on) => logout(on, 'gh')}
-          install={install}
-        />
-      )}
-      <Trackers api={api} />
-    </>
+    state.hosts.length > 0 && (
+      <HostsTable
+        id="gh"
+        hosts={state.hosts}
+        sts={sts}
+        recheck={(n) => void ask(n, true)}
+        login={(on, device) => login(on, 'gh', device)}
+        logout={(on) => logout(on, 'gh')}
+        install={install}
+      />
+    )
   )
 }
 
-function Trackers({ api }: { api: TicketsApi }) {
+export function Trackers({ api }: { api: TicketsApi }) {
   // each read (a save reloads) sets the repo map the ticket keys link by (ticket-links.ts)
   const [v, err, reload] = useLoad(() => api.config().then((x) => (setTicketRepos(x.repos), x)), [])
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({})

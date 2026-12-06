@@ -750,7 +750,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     writeFileSync(prefs, JSON.stringify({ hostBrowser: 'typo', browserProfile: 'weird' })) // a hand edit: ignored
     expect(readHostBrowser(prefs)).toEqual({ browser: undefined, profile: 'host' })
 
-    // Settings › Integrations: trackers.json (0600), get and set answer without secrets; the mock's tickets.
+    // Settings › Trackers: trackers.json (0600), get and set answer without secrets; the mock's tickets.
     const trackers = join(conf, 'trackers.json')
     const key = 'lin_api_serveSECRET789',
       token = 'ATATTserveJIRA000'

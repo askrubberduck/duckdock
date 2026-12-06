@@ -239,7 +239,7 @@ export function linearTracker(req: Req): TrackerPort {
         parents.set(k, p.id)
         team ??= p.team.id
       }
-      if (!team) throw new Error("linear: no team: set this repo's team in Settings › Integrations")
+      if (!team) throw new Error("linear: no team: set this repo's team in Settings › Trackers")
       for (const x of items) {
         const parentId = x.parent && (ids.get(x.parent) ?? parents.get(x.parent))
         const r = await gql(

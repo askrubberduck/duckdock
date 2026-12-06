@@ -422,7 +422,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         ?? (set(c).length === 1 ? set(c)[0] : ext ? ((await ownerOf(c, ext, origin)) ?? (await has(ext))) : undefined)
       if (!tracker)
         throw new Error(
-          set(c).length ? 'which tracker? map this repo to one in Settings › Integrations' : 'no tracker is set up',
+          set(c).length ? 'which tracker? map this repo to one in Settings › Trackers' : 'no tracker is set up',
         )
       if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`)
       try {

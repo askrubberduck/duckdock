@@ -18,6 +18,8 @@ import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
+import { HubPage } from './settings-hub.tsx'
+import { GhSignin, Trackers } from './settings-integrations.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { EnvAll } from './settings-vault.tsx'
@@ -1253,6 +1255,59 @@ test('env and git pages open with no host row open', async () => {
       expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
       r.done()
     }
+  } finally {
+    state.hosts = was
+  }
+})
+
+// The nav's regroup (the human, 2026-12-06): Integrations split into Git (gh's sign-in) and Trackers.
+// Regressions: the gh table rendered once per host row on a host-rows page; the hub's Trackers link opened a page key
+// that no longer exists.
+test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at its agents section", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  const settings = (tab: 'git' | 'hub') => () =>
+    Settings({
+      client: { call: mock.call, ...noDock } as never,
+      tickets: mockTickets() as never,
+      init: { tab, host: 'local' },
+      close() {},
+      login() {},
+      logout() {},
+      install() {},
+      addHost() {},
+      reconnect() {},
+      openFile() {},
+      fileItems: () => [],
+    })
+  try {
+    const g = await host(settings('git'))
+    const rows = g.find((e) => e.type === HostRows)
+    expect(rows).toHaveLength(1)
+    const inRows = state.hosts.flatMap((o) => all(rows[0]!.props.render(o)))
+    expect([...g.find((e) => e.type === GhSignin), ...inRows.filter((e) => e.type === GhSignin)]).toHaveLength(1)
+    g.done()
+    // a search for it: one entry, not one per host's Git; it opens Git at the table
+    expect(state.hosts.length).toBeGreaterThan(1)
+    const s = await host(settings('hub'))
+    await act(async () => s.find((e) => e.type === 'input')[0]!.props.onChange({ target: { value: 'github' } }))
+    await s.settle()
+    const found = s
+      .find((e) => e.props.className === 'found')[0]!
+      .props.children[0].filter((b: ReactElement<any>) => text(b.props.children).startsWith(t('settings.page.git')))
+    expect(found).toHaveLength(1) // General's About matches "github" too
+    await act(async () => found[0].props.onClick())
+    await s.settle()
+    expect(text(s.find((e) => e.type === 'h2')[0]!.props.children)).toBe(t('settings.page.git'))
+    expect(s.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('gh')
+    s.done()
+    const h = await host(settings('hub'))
+    await act(async () => h.find((e) => e.type === HubPage)[0]!.props.toTrackers())
+    await h.settle()
+    expect(h.find((e) => e.type === Trackers)).toHaveLength(1)
+    expect(h.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('trackerAgents')
+    h.done()
   } finally {
     state.hosts = was
   }
