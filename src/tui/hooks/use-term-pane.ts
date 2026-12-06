@@ -4,7 +4,7 @@ import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from 
 import { useEffect, useRef, useState } from 'react'
 
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
-import { freeTerm, useTerms } from '../../client/scope.ts'
+import { pickTerm, useTerms } from '../../client/scope.ts'
 import { msg, notify } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -73,7 +73,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
         if (how === 'new' || !ns.length) {
           return show(
             p,
-            freeTerm((n) => ns.includes(n)),
+            pickTerm(p.host, p.ws, (n) => ns.includes(n)),
             true,
           )
         }

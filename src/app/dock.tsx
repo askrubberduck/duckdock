@@ -8,7 +8,7 @@ import { useSlowTick, useTick } from '../client/clock.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
-import { clearEnds, dyingUntil, freeTerm, goneUntil, setDying, setGone, waitPort } from '../client/scope.ts'
+import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -111,8 +111,7 @@ export function useDock(
       const tid = next.current++
       setTerms((ts) => {
         const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
-        const taken = (k: string) => goneUntil(k) === Infinity || Date.now() < dyingUntil(k)
-        const n = freeTerm((n) => used.has(n) || there.has(n) || taken(id({ ...at, n })))
+        const n = pickTerm(at.host, at.id, (n) => used.has(n) || there.has(n))
         setGone(id({ ...at, n }), null)
         return [...ts, { ...at, tid, n, opened: true }]
       })
