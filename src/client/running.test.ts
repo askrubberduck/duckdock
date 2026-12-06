@@ -3,8 +3,9 @@ import { expect, jest, test } from 'bun:test'
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
 import { subchatRow, subMarks } from './look.ts'
-import { nativeOf, pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
+import { pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
 import { deniedBy } from './steps.ts'
+import { subagentOf } from './subagents.ts'
 import { callsInView, collapse, groupTurns } from './transcript.ts'
 
 const log = (es: AgentEvent[]) =>
@@ -281,12 +282,12 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
     ['c', 'opus 5.5 · general · Check docs', 'built-in · 0 tool uses'],
     ['a', 'haiku · Explore · Find handlers', 'built-in · duckdock: Search → haiku · 0 tool uses'],
   ])
-  expect(nativeOf(s, es, 'a', 'local')?.why).toBe('Task Search: duckdock picked it by the subagent type.')
-  expect(nativeOf(s, es, 'c', 'local')?.why).toBe(
+  expect(subagentOf(s, es, 'a', 'local')?.why).toBe('Task Search: duckdock picked it by the subagent type.')
+  expect(subagentOf(s, es, 'c', 'local')?.why).toBe(
     'duckdock: haiku is outside the bounds. · Task Search: Claude Code picked it: a lookup',
   )
   // the Labs' subagents off: no route on the agent's row
-  expect(nativeOf(s, es, 'd', 'local')?.why).toBe('Task Search: TypeSafe picked it: a read')
+  expect(subagentOf(s, es, 'd', 'local')?.why).toBe('Task Search: TypeSafe picked it: a read')
   expect(runningOf(s, es, []).map((x) => x.step)).toEqual(['0 tool uses', '0 tool uses', '0 tool uses'])
   const denied = es.find((e) => e.type === 'tool_result' && e.id === 'b')
   expect(denied?.type === 'tool_result' && deniedBy(denied)).toBe(

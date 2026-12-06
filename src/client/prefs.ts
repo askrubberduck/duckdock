@@ -1,6 +1,16 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and how the TUI notifies), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
-import { existsSync, renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  renameSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unwatchFile,
+  watchFile,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -92,8 +102,23 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
     profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : 'host',
   }
 }
-export const readLabs = (file = PREFS): Lab[] =>
-  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs)
+// The TUI reads the labs on each render: the parse is kept while the file stays the same (its inode, mtime and size),
+// so a stat, not a read and a parse. Any writer changes them: this process's write() (a rename), another's, a hand edit.
+let labsAt: { file: string; stamp: string; labs: Lab[] } | undefined
+export function readLabs(file = PREFS): Lab[] {
+  let stamp = '' // none or unreadable: no labs
+  try {
+    const st = statSync(file)
+    stamp = `${st.ino} ${st.mtimeMs} ${st.size}`
+  } catch {}
+  if (labsAt?.file !== file || labsAt.stamp !== stamp)
+    labsAt = {
+      file,
+      stamp,
+      labs: ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs),
+    }
+  return labsAt.labs
+}
 // The TUI chat's status line (tui keys.ts statusSegs): its fields in order, the drop order when it does not fit.
 // "statusLine": unknown names drop; missing or empty is the default, the line as it was before the list.
 export const STATUS_FIELDS = [
