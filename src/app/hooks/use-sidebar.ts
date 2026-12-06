@@ -76,12 +76,13 @@ export function useSidebar({
   const chatsOf = (g: Group) => groupLayout(g, curHost) === 'chats'
   const projChats = (g: Group) => chatRows(g, shelf().chatPins, state.selected)
   const hereChats = !!here && side.some((g) => g.on.some((x) => x.p === here.p) && chatsOf(g)) // ⌘N's: a new chat there
-  // A workspace opened elsewhere (palette, search, Needs you) shows its row: its folded project or the archive opens.
+  // A workspace opened shows its row: its folded project or the archive opens. Its project stays open after a pick
+  // elsewhere: folding it would shorten the list above that pick and throw the scroll (a phone's drawer).
   useEffect(() => {
     if (!wsRow) return
     if (wsRow.ws.archivedAt) return void (prefs().archOpen || setPrefs({ archOpen: true }))
     const g = side.find(selIn)
-    if (g && prefs().projOpen?.[g.key] === false) setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: true } })
+    if (g && prefs().projOpen?.[g.key] !== true) setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: true } })
   }, [selKey])
   // Workspaces in sidebar order, for ⌘1…9: a folded project's are hidden, as a collapsed group's; s: a chat's row.
   const wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] = [
