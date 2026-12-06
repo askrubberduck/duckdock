@@ -36,6 +36,7 @@ import {
   wsLabel,
   type Mark,
   run,
+  tilde,
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -54,7 +55,7 @@ import { ProcsButton } from './procs.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { Chev, Icon } from './ui/icons.tsx'
-import { type Anchor, MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
+import { MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
 
 // A host's dot class and status word: the host switcher and the status bar.
@@ -246,8 +247,8 @@ export interface SideActions {
   newWsIn: (host: string, p: Project) => void
   canAddWs: (h: HostState, p: Project) => boolean
   addable: (g: Group) => { h: HostState; p: Project }[]
-  newWs: (g: Group, at: Anchor) => void
-  newChat: (g: Group, at: Anchor) => void // the chats layout's + (acts/workspace.ts)
+  newWs: (g: Group) => void
+  newChat: (g: Group) => void // the chats layout's + (acts/workspace.ts)
   pickChat: (host: string, s: Session) => void
   pickWs: (host: string, wsId: string) => void
   pickProject: (host: string, id: string) => void
@@ -1022,6 +1023,10 @@ export function Sidebar({
                     {g.name}
                   </span>
                 )}
+                {/* two clones under one name: each row shows its folder */}
+                {side.some((x) => x !== g && x.name === g.name) && (
+                  <span className="dim small trunc">{tilde(h0.name, p0.path)}</span>
+                )}
                 {ask && (
                   <TrustIcon
                     p={ask.p}
@@ -1054,7 +1059,7 @@ export function Sidebar({
                         icon="plus"
                         className="add-ws reveal"
                         label={`${t('cmd.newChat')} (${kbd('n')})`}
-                        onClick={(e) => (e.stopPropagation(), newChat(g, e.currentTarget.getBoundingClientRect()))}
+                        onClick={(e) => (e.stopPropagation(), newChat(g))}
                       />
                     )
                   : addable(g).length > 0 && (
@@ -1062,7 +1067,7 @@ export function Sidebar({
                         icon="plus"
                         className="add-ws reveal"
                         label={t('side.newWsTip')}
-                        onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))}
+                        onClick={(e) => (e.stopPropagation(), newWs(g))}
                       />
                     )}
                 {dots(() => groupMenu(g))}
@@ -1087,7 +1092,7 @@ export function Sidebar({
                           type="button"
                           className="ghost sm"
                           disabled={!g.on.some((x) => x.h.connected)}
-                          onClick={(e) => newChat(g, e.currentTarget.getBoundingClientRect())}
+                          onClick={() => newChat(g)}
                         >
                           <Icon
                             name="plus"

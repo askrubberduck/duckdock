@@ -13,6 +13,7 @@ import type {
   WorkspaceId,
 } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
+import { C } from '../views.tsx'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
 export type Cur = NonNullable<ReturnType<typeof selectedRow>>
@@ -117,6 +118,7 @@ export type Pop = { up?: Pop } & (
       q: string
       idx: number
       sel?: string
+      home?: true // a sel gone (its row went as rows loaded) selects the first row that runs, not nothing
       back?: FormPop
       host?: string
       project?: ProjectId
@@ -220,4 +222,12 @@ export type Item = {
   keys?: Record<string, () => unknown> // a letter menu's row (/archive): its own keys, by keyId
   id?: string
   sticky?: boolean // shown whatever the menu's query (a message hit: the host matched it)
+  head?: true // a group's heading: never selected, shown while a row under it is
 }
+// A group's heading row: dim, it runs nothing.
+export const heading = (title: string): Item => ({ left: `── ${title} ──`, right: '', fg: C.dim, head: true })
+// A menu's filter: a heading is shown with a row under it, not by its own text.
+export const underHead = (x: Item, i: number, a: Item[]) => !x.head || (!!a[i + 1] && !a[i + 1]!.head)
+// The groups' rows, each under its heading; a group without rows has no heading.
+export const grouped = (gs: [string, Item[]][]): Item[] =>
+  gs.flatMap(([h, rows]) => (rows.length ? [heading(h), ...rows] : []))

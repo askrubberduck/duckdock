@@ -16,14 +16,14 @@ import {
 } from '../../protocol.ts'
 import { type ProjectTrust } from '../hooks/use-trust.ts'
 import { findProject } from '../nav.ts'
-import { type Run, type SetPop, type Item } from './pop.ts'
+import { grouped, type Run, type SetPop, type Item } from './pop.ts'
 import { spawnItems } from './spawn.ts'
 import { taskItems } from './tasks.ts'
 
-// The trust popup's rows: the three modes (trusted and unsafe ask a y first), then approving the exact file; then the
-// project's layout (this copy's own setting, settings.setLocal; default: by git), the picked one ✓ with the layer the
-// layout in effect comes from; with the Labs' artifacts (arts), the Claude Doc copy (enter: as below, on, off) and its
-// folder (the app or the settings file edits it). The bounds of its chats' subchats then (spawnItems), the Labs' tasks last.
+// The project popup's rows, by group: trust, the three modes (trusted and unsafe ask a y first), then approving the exact
+// file; layout (this copy's own setting, settings.setLocal; default: by git), the picked one ✓ with the layer the layout
+// in effect comes from; launch, the bounds of its chats' subchats (spawnItems), then the Labs' tasks; with the Labs'
+// artifacts (arts), the Claude Doc copy (enter: as below, on, off) and its folder (the app or the settings file edits it).
 export function trustItems(
   {
     host,
@@ -92,49 +92,43 @@ export function trustItems(
         },
       ]
     : []
-  return [
-    ...TRUST_MODES.map((m) => ({
-      left: t(`trust.mode.${m}`),
-      right: m === p.trustMode ? '✓' : '',
-      run: go[m],
-    })),
-    {
-      left: t('tui.k.approve'),
-      right: tr ? `${t(`settings.project.state.${tr.state}`)}${tr.hash ? ` · ${tr.hash.slice(0, 12)}` : ''}` : '',
-      run: approve,
-    },
-    ...[null, ...LAYOUTS].map((l) => ({
-      left: `${t('menu.layout')}: ${l ? t(`layout.${l}`) : t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(p.git)}`) })}`,
-      right: trustV && (trustV.local?.layout ?? null) === l ? `✓ ${from}` : '',
-      run: local({ layout: l }),
-    })),
-    ...artRows,
-    ...spawnItems(
-      {
-        label: p.name,
-        host,
-        project,
-        own: trustV?.local?.spawn,
-        under: spawnUnder([trustV?.app?.spawn, trustV?.host.spawn, trustV?.repoHeld ? undefined : trustV?.repo?.spawn]),
-      },
-      {
-        write: (patch) => call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
-        run,
-        setPop,
-      },
-    ),
-    ...(tasks
-      ? taskItems(
+  return grouped([
+    [
+      t('settings.sec.trust'),
+      [
+        ...TRUST_MODES.map((m) => ({
+          left: t(`trust.mode.${m}`),
+          right: m === p.trustMode ? '✓' : '',
+          run: go[m],
+        })),
+        {
+          left: t('tui.k.approve'),
+          right: tr ? `${t(`settings.project.state.${tr.state}`)}${tr.hash ? ` · ${tr.hash.slice(0, 12)}` : ''}` : '',
+          run: approve,
+        },
+      ],
+    ],
+    [
+      t('menu.layout'),
+      [null, ...LAYOUTS].map((l) => ({
+        left: l ? t(`layout.${l}`) : t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(p.git)}`) }),
+        right: trustV && (trustV.local?.layout ?? null) === l ? `✓ ${from}` : '',
+        run: local({ layout: l }),
+      })),
+    ],
+    [
+      t('tui.group.launch'),
+      [
+        ...spawnItems(
           {
             label: p.name,
             host,
             project,
-            own: trustV?.local?.tasks,
-            under: tasksUnder([
-              trustV?.app?.tasks,
-              trustV?.host.tasks,
-              trustV?.repoHeld ? undefined : trustV?.repo?.tasks,
-              p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
+            own: trustV?.local?.spawn,
+            under: spawnUnder([
+              trustV?.app?.spawn,
+              trustV?.host.spawn,
+              trustV?.repoHeld ? undefined : trustV?.repo?.spawn,
             ]),
           },
           {
@@ -142,7 +136,31 @@ export function trustItems(
             run,
             setPop,
           },
-        )
-      : []),
-  ]
+        ),
+        ...(tasks
+          ? taskItems(
+              {
+                label: p.name,
+                host,
+                project,
+                own: trustV?.local?.tasks,
+                under: tasksUnder([
+                  trustV?.app?.tasks,
+                  trustV?.host.tasks,
+                  trustV?.repoHeld ? undefined : trustV?.repo?.tasks,
+                  p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
+                ]),
+              },
+              {
+                write: (patch) =>
+                  call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
+                run,
+                setPop,
+              },
+            )
+          : []),
+      ],
+    ],
+    [t('settings.page.artifacts'), artRows],
+  ])
 }

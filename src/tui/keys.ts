@@ -503,14 +503,26 @@ export function cutStart(s: string, n: number): string {
 export const sideCols = (cols: number) => Math.min(44, Math.max(28, Math.round(cols / 3)))
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
-// A menu's selected row: by id once picked from a live list (a gone row is -1, nothing), else by index.
-// A menu's first row that nothing runs and every query shows (the message group's heading and notes) is not where its
-// selection starts: the first row after them is.
-export const selAt = (m: { idx: number; sel?: string }, items: { id?: string; sticky?: boolean; run?: unknown }[]) => {
-  if (m.sel !== undefined) return items.findIndex((x) => x.id === m.sel)
-  if (m.idx) return m.idx
-  const i = items.findIndex((x) => !x.sticky || !!x.run)
-  return i < 0 ? 0 : i
+// A menu's selected row: by id once picked from a live list (a gone row is -1, nothing; home: the first row that
+// runs), else by index. A menu's first row that nothing runs and every query shows (the message group's heading and
+// notes) is not where its selection starts: the first row after them is. A group's heading is never selected: the row
+// after it is.
+export const selAt = (
+  m: { idx: number; sel?: string; home?: true },
+  items: { id?: string; sticky?: boolean; run?: unknown; head?: true }[],
+) => {
+  if (m.sel !== undefined) {
+    const i = items.findIndex((x) => x.id === m.sel)
+    return i >= 0 || !m.home ? i : items.findIndex((x) => !!x.run)
+  }
+  const i =
+      m.idx
+      || Math.max(
+        0,
+        items.findIndex((x) => !x.sticky || !!x.run),
+      ),
+    row = items.findIndex((x, n) => n >= i && !x.head)
+  return row < 0 ? i : row
 }
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height))

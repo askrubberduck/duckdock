@@ -156,7 +156,7 @@ export function popupView(m: PopupViewModel) {
                       : p.kind === 'queue'
                         ? `${t('queue.title')}${cur?.session.queue?.length ? ` (${cur.session.queue.length})` : ''}`
                         : p.kind === 'trust'
-                          ? t('tui.trust', { name: findProject(p.host!, p.project!)?.name ?? '' })
+                          ? `${t('factorySettings.project')} · ${findProject(p.host!, p.project!)?.name ?? ''}`
                           : p.kind === 'tickets'
                             ? t('tui.ticketsTitle')
                             : p.kind === 'newWs'
@@ -275,7 +275,8 @@ export function popupView(m: PopupViewModel) {
                                                     : 'queue.tuiKeys',
                                                 )
                                               : t('tui.menuKeys')
-    const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
+    const pick = (idx: number) =>
+      items[idx]?.head || (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected; a heading: nothing
     // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
     // view's head; the posts; the reply's line and the prompt.
     const boardBody = (b: typeof pop) => {

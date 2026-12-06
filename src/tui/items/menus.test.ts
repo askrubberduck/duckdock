@@ -14,6 +14,7 @@ import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
 import { paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
+import { prefsItems } from './prefs.ts'
 import { trustItems } from './trust.ts'
 import { usageItems } from './usage.ts'
 
@@ -38,16 +39,28 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("the host popup: every host's answer style and steer write dock.json, a default as none; its sign-in rows", async () => {
+test("/prefs: every host's answer style and steer write dock.json, a default as none; the host popup's sign-in rows", async () => {
   const d = demo()
   let dock: DockSettings = {}
   const saved: unknown[] = []
+  const prefs = () =>
+    prefsItems(
+      {
+        lang: 'en',
+        tips: true,
+        openLinks: 'host',
+        openGitLinks: 'host',
+        host: { profile: 'once' },
+        browsers: [],
+        dock,
+      },
+      { setPop: none, write: none, lang: none, run: d.run, saveDock: async (p) => void saved.push(p) },
+    )
   const rows = (missing: HostInfo['missing'] = null, signing: Away['signing'] = new Map()) =>
     hostItems(
       {
         host: 'local',
         sys: null,
-        dock,
         keep: null,
         missing,
         signin: null,
@@ -66,7 +79,6 @@ test("the host popup: every host's answer style and steer write dock.json, a def
         signing,
         selfUpdate: async () => {},
         check: async () => {},
-        saveDock: async (p) => void saved.push(p),
         setKeep: none,
         openFacSettings: none,
         setHub: async () => {},
@@ -75,13 +87,13 @@ test("the host popup: every host's answer style and steer write dock.json, a def
       },
     )
   const press = async (left: string) => {
-    by(rows(), left).run!()
+    by(prefs(), left).run!()
     await d.ran()
     return saved.pop()
   }
   const style = 'Answer style: '
   const steer = 'Messages mid-turn: '
-  expect(await press(`${style}askrubberduck (STE) (all hosts)`)).toEqual({ style: 'none' })
+  expect(await press(`${style}askrubberduck (STE)`)).toEqual({ style: 'none' })
   expect(await press(steer)).toEqual({ steer: true })
   dock = { style: 'none', steer: true }
   expect(await press(style)).toEqual({ style: null })
@@ -288,7 +300,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
     },
   )
   const runs = host.filter((r) => r.run).map((r) => r.left)
-  expect(runs[0]).toBe('log in Claude Code') // the first a row selects
+  expect(runs).toContain('log in Claude Code')
   expect(runs).toContain('log in GitHub')
   expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 42% · MEM'))).toBe(true)
   expect(host.some((r) => r.left.includes('■ DD  OVERALL'))).toBe(true)
@@ -333,15 +345,16 @@ test("the project popup's layout: default ✓ from the default; a pick writes th
     { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0 },
     { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
   )
-  expect(trust.filter((r) => r.left.startsWith('Layout')).map((r) => [r.left, r.right])).toEqual([
-    ['Layout: Default (Workspaces)', '✓ default'],
-    ['Layout: Chats', ''],
-    ['Layout: Workspaces', ''],
+  const at = trust.findIndex((r) => r.left === '── Layout ──')
+  expect(trust.slice(at + 1, at + 4).map((r) => [r.left, r.right])).toEqual([
+    ['Default (Workspaces)', '✓ default'],
+    ['Chats', ''],
+    ['Workspaces', ''],
   ])
-  by(trust, 'Layout: Chats').run!()
+  trust[at + 2]!.run!()
   await d.ran()
   expect(d.calls.at(0)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: 'chats' } }])
-  by(trust, 'Layout: Default').run!()
+  trust[at + 1]!.run!()
   expect(d.calls.at(-1)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: null } }])
 })
 

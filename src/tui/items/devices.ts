@@ -7,7 +7,7 @@ import type { panel } from '../../serve/panel.ts'
 import type { RemoteStatus } from '../../serve/remote-cli.ts'
 import { parse } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
-import type { Item, SetPop } from './pop.ts'
+import { heading, type Item, type SetPop } from './pop.ts'
 
 export type Moving = { to: string; line?: string; missing?: string[] }
 // access, devList: a string is its error.
@@ -85,7 +85,7 @@ export function devicesItems(
   // The transport's own group: Tailscale, its address, its node's sign-in link.
   const connection: Item[] = st
     ? [
-        { left: `── ${t('devices.connection')} · ${t('devices.connection.tailscale')} ──`, right: '', fg: C.dim },
+        heading(`${t('devices.connection')} · ${t('devices.connection.tailscale')}`),
         { left: st.origin ?? t('devices.noAddress'), right: '', fg: C.text },
         {
           left: `  ${t('devices.addr')}`,
@@ -117,7 +117,7 @@ export function devicesItems(
       ]
     : []
   const machines: Item[] = [
-    { left: `── ${t('devices.where')} ──`, right: '', fg: C.dim },
+    heading(t('devices.where')),
     ...[...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])].map((h): Item => ({
       left: where(h),
       right: h === at ? '✓' : '',

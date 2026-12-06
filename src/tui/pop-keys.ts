@@ -141,7 +141,9 @@ export function popKeys(m: PopKeysModel) {
         pop.legend || pop.metrics ? setPop({ ...pop, legend: undefined, metrics: undefined }) : popBack(pop) // the legend or the numbers shown: they close
       else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
       else if (dir) {
-        const idx = Math.max(0, Math.min(items.length - 1, at + dir))
+        let idx = at + dir
+        while (items[idx]?.head) idx += dir // a heading: the row past it
+        if (!items[idx]) idx = Math.max(0, Math.min(items.length - 1, at))
         setPop({ ...pop, idx, sel: items[idx]?.id })
       } else if (pop.kind === 'add' && id === 'shift+tab') cycle(pop)
       else if (pop.kind === 'add' && id === 'ctrl+o') nextOwner(pop)

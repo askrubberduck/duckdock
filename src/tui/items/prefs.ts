@@ -10,9 +10,13 @@ import {
   profileLabel,
 } from '../../client/look.ts'
 import type { Links } from '../../client/prefs.ts'
+import { notify } from '../../client/store.ts'
 import { langOf, t } from '../../i18n/index.ts'
+import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, STYLE_DEFAULT, STYLES } from '../../protocol.ts'
+import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
+import { type HostInfo } from '../hooks/use-host-info.ts'
 import { C } from '../views.tsx'
-import { type SetPop, type Item } from './pop.ts'
+import { type Run, type SetPop, type Item } from './pop.ts'
 
 type PrefsModel = {
   lang: PrefLang
@@ -22,6 +26,56 @@ type PrefsModel = {
   openGitLinks: OpenLinks
   host: { browser?: string; profile: BrowserProfile } // the browser through the host
   browsers: { id: string; name: string }[] // installed on this machine
+  dock?: HostInfo['dock'] // every host's (dock.json): chats, artifacts
+  groupSteps?: boolean // this client's chats fold steps
+  arts?: boolean // the Labs' artifacts on; a project's own are in its popup
+}
+type Dock = NonNullable<HostInfo['dock']>
+type SaveDock = { run: Run; saveDock: FactorySettingsHook['saveDock'] }
+// Every host's chats (dock.json): the answer style, each in turn, and the human's send mid-turn.
+const chatItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
+  const style = app.style ?? STYLE_DEFAULT,
+    next = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length]!
+  return [
+    {
+      left: `${t('settings.style')}: ${t(`settings.style.${style}`)}`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ style: next === STYLE_DEFAULT ? null : next })),
+    },
+    {
+      left: `${t('settings.steer')}: ${t(`settings.steer.${app.steer ? 'steer' : 'queue'}`)}`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ steer: !app.steer || null })),
+    },
+  ]
+}
+// Every project's artifact values (dock.json).
+const artItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
+  const copy = app.artifactCopy ?? ARTIFACT_COPY,
+    wake = app.commentWake ?? COMMENT_WAKE,
+    next = wake === 'always' ? 'idle' : 'always'
+  return [
+    {
+      left: `${t('settings.project.artifactCopy')}: ${t(copy ? 'tui.on' : 'tui.off')}`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ artifactCopy: !copy === ARTIFACT_COPY ? null : !copy })),
+    },
+    {
+      left: `${t('settings.project.artifactDir')}: ${app.artifactDir ?? ARTIFACT_DIR}`,
+      right: '',
+      keep: true,
+      run: () => notify(t('settings.project.artifactDirHint')),
+    },
+    {
+      left: `${t('settings.project.commentWake')}: ${t(wake === 'idle' ? 'settings.project.wakeIdle' : 'settings.project.wakeAlways')}`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ commentWake: next === COMMENT_WAKE ? null : next })),
+    },
+  ]
 }
 const next = <T>(all: readonly T[], cur: T) => all[(all.indexOf(cur) + 1) % all.length]!
 
@@ -29,7 +83,13 @@ const next = <T>(all: readonly T[], cur: T) => all[(all.indexOf(cur) + 1) % all.
 // language picked applied (setLang and a render).
 export function prefsItems(
   m: PrefsModel,
-  { setPop, write, lang }: { setPop: SetPop; write: (v: Links) => unknown; lang: () => unknown },
+  {
+    setPop,
+    write,
+    lang,
+    run,
+    saveDock,
+  }: { setPop: SetPop; write: (v: Links) => unknown; lang: () => unknown } & SaveDock,
 ): Item[] {
   const set = (v: Links) => (write(v), setPop((p) => p && { ...p }))
   const browser = m.browsers.find((b) => b.id === m.host.browser) ?? m.browsers[0]
@@ -73,6 +133,18 @@ export function prefsItems(
       keep: true,
       run: () => set({ browserProfile: next(BROWSER_PROFILES, m.host.profile) }),
     },
+    ...(m.dock ? chatItems(m.dock, { run, saveDock }) : []),
+    ...(m.groupSteps !== undefined
+      ? [
+          {
+            left: `${t('settings.groupSteps')}: ${t(m.groupSteps ? 'settings.switchOn' : 'settings.switchOff')}`,
+            right: '↻',
+            keep: true,
+            run: () => void run(saveDock({ groupSteps: m.groupSteps ? false : null })),
+          },
+        ]
+      : []),
+    ...(m.arts && m.dock ? artItems(m.dock, { run, saveDock }) : []),
     // they nest under this one (use-nav.ts setPop)
     {
       left: `${t('statusline.title')} ›`,

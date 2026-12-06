@@ -25,13 +25,21 @@ export const hostProjects = (h: Pick<HostState, 'projects'>) =>
   [...h.projects].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
 
 // In host order (local first), each project where it first appears, each host's in hostProjects' order; only: just
-// that host's.
+// that host's, where each clone of one origin is a project of its own: the lowest id keeps the origin's key, the others
+// take their folder's (an id never changes, so a key stays with its project when the human reorders them).
 export function groups(hosts: HostState[], only?: string | null): Group[] {
   const m = new Map<string, Group>()
   for (const h of hosts) {
     if (only && h.name !== only) continue
+    const keeper = new Map<string, string>()
+    for (const p of only ? h.projects : []) {
+      const k = groupKey(h.name, p),
+        id = keeper.get(k)
+      if (id === undefined || p.id < id) keeper.set(k, p.id)
+    }
     for (const p of hostProjects(h)) {
-      const k = groupKey(h.name, p)
+      let k = groupKey(h.name, p)
+      if (only && keeper.get(k) !== p.id) k = `f:${h.name}:${p.path}`
       if (!m.has(k)) m.set(k, { key: k, name: p.name, on: [] })
       m.get(k)!.on.push({ h, p })
     }
@@ -161,8 +169,10 @@ export function landing(h: HostState, last: string | undefined, mark = chatMark,
   return { ws: (ws.find((w) => w.id === last) ?? ws[0])?.id }
 }
 
-// The group as it is on every host (g may be one host's view of it): where "Add to host…" need not offer.
-export const everywhere = (hosts: HostState[], g: Group) => groups(hosts).find((x) => x.key === g.key) ?? g
+// The group as it is on every host (g may be one host's view of it, or its second clone's row): where "Add to host"
+// need not offer.
+export const everywhere = (hosts: HostState[], g: Group) =>
+  groups(hosts).find((x) => x.on.some((y) => y.h.name === g.on[0]!.h.name && y.p.id === g.on[0]!.p.id)) ?? g
 
 // Where "Add to host…" clones, as the move dialog does.
 export const cloneDir = (name: string) => `~/code/${name}`
