@@ -1288,6 +1288,20 @@ test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at 
     const inRows = state.hosts.flatMap((o) => all(rows[0]!.props.render(o)))
     expect([...g.find((e) => e.type === GhSignin), ...inRows.filter((e) => e.type === GhSignin)]).toHaveLength(1)
     g.done()
+    // a search for it: one entry, not one per host's Git; it opens Git at the table
+    expect(state.hosts.length).toBeGreaterThan(1)
+    const s = await host(settings('hub'))
+    await act(async () => s.find((e) => e.type === 'input')[0]!.props.onChange({ target: { value: 'github' } }))
+    await s.settle()
+    const found = s
+      .find((e) => e.props.className === 'found')[0]!
+      .props.children[0].filter((b: ReactElement<any>) => text(b.props.children).startsWith(t('settings.page.git')))
+    expect(found).toHaveLength(1) // General's About matches "github" too
+    await act(async () => found[0].props.onClick())
+    await s.settle()
+    expect(text(s.find((e) => e.type === 'h2')[0]!.props.children)).toBe(t('settings.page.git'))
+    expect(s.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('gh')
+    s.done()
     const h = await host(settings('hub'))
     await act(async () => h.find((e) => e.type === HubPage)[0]!.props.toTrackers())
     await h.settle()

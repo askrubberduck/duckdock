@@ -251,8 +251,6 @@ const TERMS: Record<PageK, () => string[]> = {
     'subchats spawn subagents agents start tasks подчаты',
   ],
   git: () => [
-    'github gh login',
-    t('agents.signin'),
     t('settings.project.branchPrefix'),
     'branch prefix',
     t('settings.project.autoArchive'),
@@ -529,10 +527,28 @@ export function Settings({
   // Every page, a per-host one of every host, for search; a pick switches the host.
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
   // own entry, its Overview, once).
-  const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
+  // sec: the section a pick scrolls to.
+  const all: {
+    page: Page
+    host: string
+    agent?: AgentKind
+    sec?: string
+    path: string
+    terms: string
+    only?: boolean
+  }[] = [
     ...shown(PAGES)
       .filter((k) => !PER_HOST.includes(k))
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
+    // Git's gh sign-in: one table for every host, so one entry, not one in each host's Git
+    ...shown(['git']).map((k) => ({
+      page: { k } as Page,
+      host,
+      sec: 'gh',
+      path: `${pageTitle(k)} › GitHub`,
+      terms: `github gh login ${t('agents.signin')}`,
+      only: true,
+    })),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,
@@ -581,7 +597,8 @@ export function Settings({
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
   // A found host's entry on a host-rows page opens that host's row.
   const pick = (x: (typeof all)[number]) => (
-    go(x.page, x.host, x.agent, HOST_ROWS.includes(x.page.k) ? x.host : undefined),
+    x.sec && (sec.current = x.sec),
+    go(x.page, x.host, x.agent, !x.sec && HOST_ROWS.includes(x.page.k) ? x.host : undefined),
     setQ('')
   )
   const navBtn = (
@@ -705,7 +722,7 @@ export function Settings({
           <div className="found">
             {found.map((x) => (
               <button
-                key={JSON.stringify([x.page, x.host, x.agent])}
+                key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
                 className="ghost nav-item"
                 onClick={() => pick(x)}
               >
@@ -1127,8 +1144,8 @@ export function Settings({
                   {page.k === 'git' && (
                     <GhSignin
                       client={client}
-                      login={login}
-                      logout={logout}
+                      login={(on, a, device, target) => guard(() => login(on, a, device, target))}
+                      logout={(on, a, target) => guard(() => logout(on, a, target))}
                       install={install}
                     />
                   )}
