@@ -651,7 +651,7 @@ export const chatKind = (o: {
   reviewOf?: SessionId
   factory?: boolean
 }): ChatKind =>
-  o.role ? 'role' : o.product ? 'product' : o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
+  o.product ? 'product' : o.role ? 'role' : o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 
 export interface Session {
   id: SessionId

@@ -107,6 +107,8 @@ describe("a builder's question", () => {
     await ask('human', 'Drop legacy_id?')
     expect((await chat()).asking).toMatchObject({ to: 'human', product: true })
     const pm = await until(() => (a.products[0]?.sends.length ? a.products[0] : null), 10_000, "the product's chat")
+    // A product chat starts with a role and a product: its kind is product (the human, 2026-12-06)
+    expect((await c.call<Session[]>('session.list')).map((s) => s.kind)).toContain('product')
     await c.call('factory.decide', { token: pm.token, subject: 'ENG-1', verdict: 'escalate', reason: "the owner's" })
     await until(async () => ((await chat()).asking?.product ? null : true), 10_000, "the human's")
     expect((await chat()).asking).toMatchObject({ to: 'human', question: 'Drop legacy_id?' })
