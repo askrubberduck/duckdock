@@ -406,10 +406,16 @@ test('new below: entries after the last one seen at the bottom', () => {
   expect(newBelow([1, 2], undefined)).toBe(0)
 })
 
-// A live list (hosts, chats) shifts under an open popup: the pick follows its row, a gone row selects nothing.
-test('selAt follows the picked row as a live list shifts; a gone row selects nothing', () => {
+// A live list (hosts, chats) shifts under an open popup: the pick follows its row, a gone row selects nothing (home:
+// the first row that runs). A group's heading is never the selected row: the row after it is.
+test('selAt follows the picked row as a live list shifts; a gone row selects nothing; a heading is skipped', () => {
   const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   expect(selAt({ idx: 1 }, rows)).toBe(1)
   expect(selAt({ idx: 1, sel: 'b' }, rows.slice(1))).toBe(0) // host a dropped: still b, not c
   expect(selAt({ idx: 1, sel: 'b' }, [rows[0]!, rows[2]!])).toBe(-1)
+  const run = () => {}
+  const grouped = [{ head: true as const }, { id: 'a' }, { head: true as const }, { id: 'b', run }]
+  expect(selAt({ idx: 0 }, grouped)).toBe(1) // opened, or a filter typed
+  expect(selAt({ idx: 2 }, grouped)).toBe(3)
+  expect(selAt({ idx: 0, sel: 'x', home: true }, grouped)).toBe(3)
 })

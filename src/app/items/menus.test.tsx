@@ -9,7 +9,6 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { Result } from '../../protocol.ts'
 import { links } from '../markdown.tsx'
-import { setLinks } from '../models.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
@@ -60,7 +59,7 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
   ])
 })
 
-test("a project group's menu on one host is its project's, with add-to-host and rename after the new-workspace items", () => {
+test("a project's menu: New workspace opens its dialog, Rename renames this row's project", () => {
   const did: unknown[][] = []
   const rec =
     (k: string) =>
@@ -71,12 +70,10 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     async (...a: unknown[]) =>
       void did.push([k, ...a])
   const deps: SidebarMenuDeps = {
-    wsRow: undefined,
     setOverlay: rec('setOverlay'),
     openEditor: run('openEditor'),
     projectSettings: rec('projectSettings'),
     newWsIn: run('newWsIn'),
-    setTrust: async (_h, p) => p,
     removeProject: rec('removeProject'),
     setRenaming: rec('setRenaming'),
     addTo: rec('addTo'),
@@ -108,19 +105,13 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     prFor: () => undefined,
     portsOf: () => [],
   }
-  const g = groups(hosts, h.name).find((x) => x.on.length === 1)!
+  const g = groups(hosts, h.name)[0]!
   const items = sidebarMenus(deps).groupMenu(g)
-  expect(labels(items).slice(0, 4)).toEqual([t('menu.newWs'), t('side.addToHost'), t('menu.rename'), null])
   press(items, t('menu.newWs')) // the one way in: its dialog (acts/workspace.ts newWsIn)
   expect(did).toEqual([['newWsIn', g.on[0]!.h.name, g.on[0]!.p]])
   did.length = 0
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
-  expect(labels(items)).not.toContain(t('board.title')) // the Labs' board off
-  setLinks({ labs: ['board'] })
-  press(sidebarMenus(deps).groupMenu(g), t('board.title'))
-  setLinks({ labs: [] })
-  expect(did.at(-1)).toEqual(['setOverlay', { k: 'board', host: g.on[0]!.h.name, project: g.on[0]!.p.id }])
 })
 
 test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {
@@ -186,7 +177,7 @@ test("a backlog chip's menu: last in the queue of each project of its tracker", 
   expect(put).toEqual([ps[0]!.id])
 })
 
-test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote; its settings, agents and browser rows", () => {
+test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote; its settings and browser rows", () => {
   const did: unknown[][] = []
   const acts = {
     client: {
@@ -204,7 +195,7 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
     false,
     true,
   ])
-  // One Agents row instead of the logins; Host settings opens the host's page; a browser only through a remote host
+  // Host settings opens the host's page; a browser only through a remote host
   expect([labels(local).includes(t('menu.hostBrowser')), labels(box).includes(t('menu.hostBrowser'))]).toEqual([
     false,
     true,
@@ -212,13 +203,11 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
   press(local, t('side.disableLocal'))
   press(box, t('side.disableHost'))
   press(box, t('menu.hostSettings'))
-  press(box, t('menu.agents'))
   press(box, t('menu.hostBrowser'))
   expect(did).toEqual([
     ['setOverlay', 'confirm', t('confirm.disableLocal')],
     ['enableHost', 'box', false],
     ['settings', 'host', 'box'],
-    ['settings', 'agents', 'box'],
     ['openUrl', undefined, 'box'],
   ])
 })
@@ -226,7 +215,7 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
 test("the chats layout: the project's menu starts with New chat, its Layout writes the copy's setting; a chat row's menu", () => {
   const did: unknown[][] = []
   const deps = new Proxy(
-    { wsRow: undefined, curHost: h.name, pinnedChat: () => false, prFor: () => undefined } as Record<string, unknown>,
+    { curHost: h.name, pinnedChat: () => false, prFor: () => undefined } as Record<string, unknown>,
     {
       get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => (did.push([k, ...a]), Promise.resolve())),
     },
@@ -313,7 +302,6 @@ test("a workspace's menu opens its listening ports: one an item, more a group, n
       sidebarMenus(
         new Proxy(
           {
-            wsRow: undefined,
             curHost: h.name,
             prFor: () => undefined,
             portsOf: () => ports,

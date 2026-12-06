@@ -36,7 +36,6 @@ import {
   type Project,
   type WorkspaceId,
   type ProjectLayout,
-  type TrustMode,
 } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
@@ -473,7 +472,6 @@ function App({ client }: { client: WsClient }) {
     call,
     flashWs,
     client,
-    setCtx,
     addProject,
     setRenaming,
     setCompose,
@@ -638,7 +636,6 @@ function App({ client }: { client: WsClient }) {
       </button>
     )
   }
-  const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, 'project.setTrust', { project: p.id, mode })
   const setLayout = (h: string, p: Project, layout: ProjectLayout) =>
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
@@ -723,7 +720,6 @@ function App({ client }: { client: WsClient }) {
     openEditor,
     projectSettings,
     newWsIn,
-    setTrust,
     removeProject,
     setRenaming,
     addTo,

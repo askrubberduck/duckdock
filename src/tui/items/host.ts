@@ -16,18 +16,7 @@ import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
-import {
-  AGENTS,
-  ARTIFACT_COPY,
-  ARTIFACT_DIR,
-  COMMENT_WAKE,
-  RETENTION_DAYS,
-  VERSION,
-  STYLE_DEFAULT,
-  STYLES,
-  secretRef,
-  type HostSettings,
-} from '../../protocol.ts'
+import { AGENTS, RETENTION_DAYS, VERSION, secretRef, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
@@ -35,7 +24,7 @@ import { width } from '../keys.ts'
 import { run } from '../nav.ts'
 import { C } from '../views.tsx'
 import { hostLoadLines } from './host-load.ts'
-import { type Item, type Run, type SetPop } from './pop.ts'
+import { grouped, type Item, type Run, type SetPop } from './pop.ts'
 
 const KEEP = [90, 180, 365]
 // The help and host popups' first rows: this client's and the host's hostd's full versions.
@@ -51,9 +40,11 @@ export function verItems({ host }: { host?: string }): Item[] {
 export type Ver = { update?: SelfUpdate | null }
 export type VerActs = Pick<Away, 'selfUpdate'> & { check: () => Promise<unknown> }
 export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): Item[] {
-  if (!update) return [{ left: t('tui.selfUpdate.check'), right: '⏎', keep: true, run: () => run(check()) }]
+  if (!update)
+    return [{ id: 'update/check', left: t('tui.selfUpdate.check'), right: '⏎', keep: true, run: () => run(check()) }]
   const { latest, brew } = update
   const row = {
+    id: 'update',
     left: t('tui.selfUpdate.row', { version: latest }),
     right: '⏎',
     run: () => (brew ? run(selfUpdate(latest, brew)) : notify(byHand(latest))),
@@ -63,8 +54,13 @@ export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): It
   return [
     row,
     offer.waiting === latest
-      ? { left: t('tui.selfUpdate.unwaitRow', { version: latest }), right: '⏎', run: unwait }
-      : { left: t('tui.selfUpdate.waitRow', { version: latest }), right: '⏎', run: () => wait(latest) },
+      ? { id: 'update/wait', left: t('tui.selfUpdate.unwaitRow', { version: latest }), right: '⏎', run: unwait }
+      : {
+          id: 'update/wait',
+          left: t('tui.selfUpdate.waitRow', { version: latest }),
+          right: '⏎',
+          run: () => wait(latest),
+        },
   ]
 }
 // The host popup's hub row: this host the hub (its members, ⏎ stops it), a member (its hub), else ⏎ makes it one: a
@@ -80,7 +76,9 @@ function hubItems(
   const me = state.hosts.find((h) => h.name === host)
   // A first ⏎ arms the row (keep: the popup stays), a second one acts.
   const two = (left: string, right: string, armed: string, act: () => unknown): Item =>
-    hubArm ? { left: armed, right: '⏎', run: act } : { left, right, keep: true, run: () => setHubArm(true) }
+    hubArm
+      ? { id: 'hub', left: armed, right: '⏎', run: act }
+      : { id: 'hub', left, right, keep: true, run: () => setHubArm(true) }
   if (me?.hub?.length) {
     const ms = (mcp?.host === host && mcp.members) || me.hub.map((name) => ({ name, connected: false }))
     const mark = (m: { connected: boolean; error?: string }) => (m.connected ? '●' : m.error ? '✕' : '○')
@@ -124,6 +122,7 @@ function mcpItems(
   }
   return [
     {
+      id: 'mcp',
       left: t('tui.mcp.row', { names: names.join(' · ') || t('tui.mcp.none') }),
       right: `⏎ ${t('tui.mcp.list')}`,
       keep: true,
@@ -164,6 +163,7 @@ function procItems(
   const cpu = rows?.[0],
     mem = rows?.[1]
   const head: Item = {
+    id: 'procs',
     left:
       cpu && mem
         ? `${t('procs.title')}: CPU ${cpu.ownText} ${cpu.allText}${cpu.level === 'err' ? ' HOT' : ''} · MEM ${mem.ownText} ${mem.allText}${mem.level === 'err' ? ' HOT' : ''}`
@@ -177,6 +177,7 @@ function procItems(
   if (!p) return [head, { left: `  ${t('common.loading')}`, right: '', fg: C.dim, keep: true }]
   const names = procNames(state.hosts.find((x) => x.name === host))
   const view: Item = {
+    id: 'procs/view',
     left: `  ${[t('procs.tree'), t('procs.chats')].map((x, i) => ((i === 0) === (procs.view === 'tree') ? `[${x}]` : x)).join(' ')}`,
     right: '↻',
     keep: true,
@@ -196,7 +197,7 @@ function procItems(
       right: `${cpuText(r.cpu).padStart(7)} ${memText(r.rss).padStart(10)}`,
       fg: C.dim,
       keep: true,
-      ...(r.kids && { run: () => fold(r.key) }),
+      ...(r.kids && { id: `procs/${r.key}`, run: () => fold(r.key) }),
     })),
   ]
 }
@@ -210,8 +211,14 @@ function rootItems(
   const fix = (how: RootFix) => () => run(fixRoot(call, host, how).then(() => setBlocked?.({ host, agents: [] })))
   return [
     { left: t('host.root.banner'), right: '', fg: C.warn, keep: true },
-    { left: `  ${t('host.root.toAuto')}`, right: '⏎', run: fix('auto') },
-    { left: `  ${t('host.root.bypass')}`, right: t('host.root.bypassNote'), fg: C.err, run: fix('bypass') },
+    { id: 'root/auto', left: `  ${t('host.root.toAuto')}`, right: '⏎', run: fix('auto') },
+    {
+      id: 'root/bypass',
+      left: `  ${t('host.root.bypass')}`,
+      right: t('host.root.bypassNote'),
+      fg: C.err,
+      run: fix('bypass'),
+    },
   ]
 }
 // The host popup's sign-in rows, one per tool its status found: signed in, log out (red, the account beside it); else
@@ -228,6 +235,7 @@ function authItems(
     if (on)
       return [
         {
+          id: `auth/${kind}`,
           left: t('tui.signinGoing', { agent: loginName(kind) }),
           right: on.code ?? '',
           fg: C.accentText,
@@ -242,6 +250,7 @@ function authItems(
       const info = new Map(a.info)
       return [
         {
+          id: `auth/${kind}`,
           left: t('tui.logoutRow', { agent: loginName(kind) }),
           right: info.get('email') ?? info.get('account') ?? a.detail,
           fg: C.err,
@@ -253,9 +262,21 @@ function authItems(
     if (a?.auth === 'ok') return why
     if (!allows(a, 'login')) return why
     return [
-      { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
+      {
+        id: `auth/${kind}`,
+        left: t('tui.loginRow', { agent: loginName(kind) }),
+        right: '',
+        run: () => run(login(host, kind)),
+      },
       ...(kind !== 'gh' && deviceRow(host, kind)
-        ? [{ left: t('tui.deviceRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind, true)) }]
+        ? [
+            {
+              id: `device/${kind}`,
+              left: t('tui.deviceRow', { agent: loginName(kind) }),
+              right: '',
+              run: () => run(login(host, kind, true)),
+            },
+          ]
         : []),
       ...why,
     ]
@@ -294,6 +315,7 @@ function signinItems(
       keyOnly = !allows(st?.agents[a], 'login') // the config forbids the CLI login: the key stays
     return [
       {
+        id: `signin/${a}`,
         left: t('tui.signinRow', { agent: AGENT_NAME[a] }),
         right: t(used ? 'agents.api' : 'agents.cli'),
         keep: true,
@@ -307,6 +329,7 @@ function signinItems(
       ...(saved
         ? [
             {
+              id: `key/${a}`,
               left: `  ${t('tui.keyReplace', { env: key.env })}`,
               right: used ? '' : t('tui.keyUnused'),
               fg: C.dim,
@@ -329,6 +352,7 @@ function installRow(
   const cur = v.current ?? '—'
   if (v.state === 'run')
     return {
+      id: `install/${tool}`,
       left: tool,
       right: '',
       keep: true,
@@ -346,6 +370,7 @@ function installRow(
     }
   if (v.state === 'fail')
     return {
+      id: `install/${tool}`,
       left: tool,
       right: t('install.showLog'),
       run: v.run!.show,
@@ -359,6 +384,7 @@ function installRow(
     }
   if (v.state === 'done')
     return {
+      id: `install/${tool}`,
       left: tool,
       right: '',
       keep: true,
@@ -371,6 +397,7 @@ function installRow(
     }
   const arrow = v.state === 'missing' ? '↓' : '↑'
   return {
+    id: `install/${tool}`,
     left: tool,
     right: '',
     keep: true,
@@ -384,63 +411,9 @@ function installRow(
     ],
   }
 }
-// Every project's artifact values (dock.json).
-const artItems = (
-  app: NonNullable<HostInfo['dock']>,
-  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['saveDock'] },
-): Item[] => {
-  const copy = app.artifactCopy ?? ARTIFACT_COPY,
-    wake = app.commentWake ?? COMMENT_WAKE,
-    next = wake === 'always' ? 'idle' : 'always'
-  const row = (title: string, word: string) => `${title}: ${word} (${t('accounts.scope')})`
-  return [
-    {
-      left: row(t('settings.project.artifactCopy'), t(copy ? 'tui.on' : 'tui.off')),
-      right: '↻',
-      keep: true,
-      run: () => void run(saveDock({ artifactCopy: !copy === ARTIFACT_COPY ? null : !copy })),
-    },
-    {
-      left: row(t('settings.project.artifactDir'), app.artifactDir ?? ARTIFACT_DIR),
-      right: '',
-      keep: true,
-      run: () => notify(t('settings.project.artifactDirHint')),
-    },
-    {
-      left: row(
-        t('settings.project.commentWake'),
-        t(wake === 'idle' ? 'settings.project.wakeIdle' : 'settings.project.wakeAlways'),
-      ),
-      right: '↻',
-      keep: true,
-      run: () => void run(saveDock({ commentWake: next === COMMENT_WAKE ? null : next })),
-    },
-  ]
-}
-// Every host's chats (dock.json): the answer style, each in turn, and the human's send mid-turn.
-const chatItems = (
-  app: NonNullable<HostInfo['dock']>,
-  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['saveDock'] },
-): Item[] => {
-  const style = app.style ?? STYLE_DEFAULT,
-    next = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length]!
-  return [
-    {
-      left: `${t('settings.style')}: ${t(`settings.style.${style}`)} (${t('accounts.scope')})`,
-      right: '↻',
-      keep: true,
-      run: () => void run(saveDock({ style: next === STYLE_DEFAULT ? null : next })),
-    },
-    {
-      left: `${t('settings.steer')}: ${t(`settings.steer.${app.steer ? 'steer' : 'queue'}`)} (${t('accounts.scope')})`,
-      right: '↻',
-      keep: true,
-      run: () => void run(saveDock({ steer: !app.steer || null })),
-    },
-  ]
-}
-// The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
-// its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
+// The host popup's rows, by group: the host (versions, the machine's facts, its load, a browser through a remote host,
+// a root hostd's fix), its agents' sign-in, its own settings (group, history, hub, MCP servers, the factory's with its
+// lab on), then installs and updates. Each row that runs has an id: the popup opens on one, and the facts load above it.
 export function hostItems(
   {
     host,
@@ -456,12 +429,9 @@ export function hostItems(
     hubArm,
     update,
     procs,
-    groupSteps,
-    dock,
-    arts,
-  }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean; arts?: boolean } & Pick<Ver, 'update'>
+  }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'dock' | 'group'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group'>>,
   {
     call,
     run,
@@ -481,13 +451,11 @@ export function hostItems(
     selfUpdate,
     check,
     setProcs,
-    saveDock,
   }: {
     call: Client['call']
     setPop: SetPop
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
-    saveDock?: FactorySettingsHook['saveDock']
     run: Run
     setKeep: HostInfo['setKeep']
     setGroup?: HostInfo['setGroup']
@@ -501,88 +469,105 @@ export function hostItems(
   const facts: [string, string][] =
     sys?.host !== host ? [[t('common.loading'), '']] : sys.err ? [[sys.err, '']] : systemRows(sys.s!)
   const pad = Math.max(...facts.map(([k]) => width(k)))
-  return [
-    ...verItems({ host }),
-    ...(host !== 'local'
-      ? [{ left: t('tui.browserRow'), right: '', run: () => run(hostBrowse(host, undefined, undefined, loginLog)) }]
-      : []),
-    ...rootItems({ host, blocked }, { call, run, setBlocked }),
-    ...authItems({ host, missing }, { run, login, logout, signing }),
-    ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
-    ...(dock && saveDock ? chatItems(dock, { run, saveDock }) : []),
-    // every host's (dock.json): this client's chats fold steps
-    ...(groupSteps !== undefined && saveDock
-      ? [
-          {
-            left: `${t('settings.groupSteps')}: ${t(groupSteps ? 'settings.switchOn' : 'settings.switchOff')} (${t('accounts.scope')})`,
-            right: '↻',
-            keep: true,
-            run: () => void run(saveDock({ groupSteps: groupSteps ? false : null })),
-          },
-        ]
-      : []),
-    // every project's artifacts (dock.json), the Labs' artifacts on; a project's own are in its trust popup
-    ...(arts && dock && saveDock ? artItems(dock, { run, saveDock }) : []),
-    // its group: the next one of the source's on each enter
-    ...(group?.host === host && setGroup
-      ? [
-          {
-            left: `${t('groups.col.group')}: ${groupName(group.groups, group.id)}`,
-            right: '↻',
-            keep: true,
-            run: () => {
-              const l = groupList(group.groups),
-                i = l.findIndex((x) => x.id === group.id)
-              void run(setGroup(host, l[(i + 1) % l.length]!.id))
-            },
-          },
-        ]
-      : []),
-    ...(keep?.host === host
-      ? [
-          {
-            left: `${t('settings.adv.keep')}: ${
-              keep.own === 'off'
-                ? t('tui.off')
-                : keep.own === undefined
-                  ? `${daysWord(keep.app ?? RETENTION_DAYS)} (${t('settings.asAllHosts')})`
-                  : t('settings.adv.keepDays', { n: keep.own })
-            }`,
-            right: '↻',
-            keep: true,
-            // the default (off), then each of KEEP longer than the host's own, then back (the app sets any other)
-            run: () => {
-              const cur = keep.own
-              const own = cur === undefined ? KEEP[0] : cur === 'off' ? undefined : KEEP.find((d) => d > cur)
-              void run(
-                call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
-                  setKeep({ ...keep, own }),
-                ),
-              )
-            },
-          },
-        ]
-      : []),
-    ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
-    ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
-    ...(procs && setProcs ? procItems({ host, procs, sys }, { setProcs }) : []),
-    ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
-    ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
-      installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
-    ),
-    ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Installable, string][]) : [])
-      .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
-      .map(([tool]) =>
-        installRow(host, tool, missing!.st.tools[tool], () =>
-          run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
+  return grouped([
+    [
+      t('agents.col.host'),
+      [
+        ...verItems({ host }),
+        ...facts.map(([k, v]) => ({
+          left: `${k.padEnd(pad)}  ${v}`,
+          right: '',
+          fg: sys?.err ? C.err : C.dim,
+          keep: true,
+        })),
+        ...(procs && setProcs ? procItems({ host, procs, sys }, { setProcs }) : []),
+        ...(host !== 'local'
+          ? [
+              {
+                id: 'browser',
+                left: t('tui.browserRow'),
+                right: '',
+                run: () => run(hostBrowse(host, undefined, undefined, loginLog)),
+              },
+            ]
+          : []),
+        ...rootItems({ host, blocked }, { call, run, setBlocked }),
+      ],
+    ],
+    [
+      t('settings.page.agents'),
+      [
+        ...authItems({ host, missing }, { run, login, logout, signing }),
+        ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
+      ],
+    ],
+    [
+      t('menu.hostSettings'),
+      [
+        // its group: the next one of the source's on each enter
+        ...(group?.host === host && setGroup
+          ? [
+              {
+                id: 'group',
+                left: `${t('groups.col.group')}: ${groupName(group.groups, group.id)}`,
+                right: '↻',
+                keep: true,
+                run: () => {
+                  const l = groupList(group.groups),
+                    i = l.findIndex((x) => x.id === group.id)
+                  void run(setGroup(host, l[(i + 1) % l.length]!.id))
+                },
+              },
+            ]
+          : []),
+        ...(keep?.host === host
+          ? [
+              {
+                id: 'keep',
+                left: `${t('settings.adv.keep')}: ${
+                  keep.own === 'off'
+                    ? t('tui.off')
+                    : keep.own === undefined
+                      ? `${daysWord(keep.app ?? RETENTION_DAYS)} (${t('settings.asAllHosts')})`
+                      : t('settings.adv.keepDays', { n: keep.own })
+                }`,
+                right: '↻',
+                keep: true,
+                // the default (off), then each of KEEP longer than the host's own, then back (the app sets any other)
+                run: () => {
+                  const cur = keep.own
+                  const own = cur === undefined ? KEEP[0] : cur === 'off' ? undefined : KEEP.find((d) => d > cur)
+                  void run(
+                    call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
+                      setKeep({ ...keep, own }),
+                    ),
+                  )
+                },
+              },
+            ]
+          : []),
+        ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
+        ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
+        ...(lab
+          ? [{ id: 'factory', left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }]
+          : []),
+      ],
+    ],
+    [
+      t('tui.group.updates'),
+      [
+        ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
+          installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
         ),
-      ),
-    ...updateItems({ update }, { selfUpdate, check }),
-    ...facts.map(([k, v]) => ({
-      left: `${k.padEnd(pad)}  ${v}`,
-      right: '',
-      fg: sys?.err ? C.err : C.dim,
-      keep: true,
-    })),
-  ]
+        ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Installable, string][]) : [])
+          .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
+          .map(([tool]) =>
+            installRow(host, tool, missing!.st.tools[tool], () =>
+              run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
+            ),
+          ),
+        ...updateItems({ update }, { selfUpdate, check }),
+      ],
+    ],
+  ])
 }

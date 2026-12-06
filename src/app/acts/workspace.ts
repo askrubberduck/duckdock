@@ -27,13 +27,12 @@ import type { WsClient } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
-import { addable, chatable, hostPickItems } from '../items/sidebar.tsx'
+import { addable, chatable } from '../items/sidebar.tsx'
 import type { WsParams } from '../new-workspace.tsx'
 import { ok, undoable } from '../notices.ts'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
-import type { Anchor, MenuItems } from '../ui/menu.tsx'
 
 // What workspaceActs reads from App.
 export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
@@ -46,7 +45,6 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
     call: WsClient['call']
     flashWs: (k: string) => void
     client: WsClient
-    setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
     addProject: (host?: string, q?: string) => void
     setRenaming: Dispatch<SetStateAction<string | null>>
     setCompose: Dispatch<SetStateAction<boolean>>
@@ -202,13 +200,10 @@ export function workspaceActs(deps: WorkspaceDeps) {
       act: () => deps.call(h.name, 'project.remove', { id: p.id, force: true }),
     })
   }
-  // The group's new workspace (on: where one may be added) or new chat (any connected copy): on its one host at once,
-  // else on the host picked.
-  const inGroup = (go: (host: string, p: Project) => unknown, ok: typeof addable) => (g: Group, at: Anchor) => {
-    const on = ok(g),
-      pick = (h: HostState, p: Project) => void go(h.name, p)
-    if (on.length === 1) pick(on[0]!.h, on[0]!.p)
-    else if (on.length) deps.setCtx({ at, items: hostPickItems(g, pick, deps.wsRow, on) })
+  // A sidebar row's new workspace (where one may be added) or new chat (a connected copy): on its one copy.
+  const inGroup = (go: (host: string, p: Project) => unknown, ok: typeof addable) => (g: Group) => {
+    const x = ok(g)[0]
+    if (x) void go(x.h.name, x.p)
   }
   const newWs = inGroup(newWsIn, addable),
     newChat = inGroup(newChatIn, chatable)

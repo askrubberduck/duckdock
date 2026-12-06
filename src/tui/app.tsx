@@ -105,7 +105,7 @@ import { newProjectItems } from './items/new-project.ts'
 import { newWsItems } from './items/new-ws.ts'
 import { decisionItems, paletteItems } from './items/palette.ts'
 import { permissionItems, subchatItems } from './items/permissions.ts'
-import { type Pop, type Item } from './items/pop.ts'
+import { type Pop, type Item, underHead } from './items/pop.ts'
 import { prefsItems } from './items/prefs.ts'
 import { queueItems } from './items/queue.ts'
 import { searchItems, messageRows } from './items/search.ts'
@@ -595,7 +595,6 @@ export function App({ deps }: { deps: AppDeps }) {
     keep: host.keep,
     group: host.group,
     setGroup: host.setGroup,
-    dock: host.dock,
     blocked: host.blocked,
     setBlocked: host.setBlocked,
     sys: host.sys,
@@ -614,8 +613,6 @@ export function App({ deps }: { deps: AppDeps }) {
     update: selfUp.update,
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
-    groupSteps: chat.groupSteps,
-    saveDock: facSettings.saveDock,
   })
   const { hostRows, helpRows } = act
   // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat
@@ -882,8 +879,17 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       host: readHostBrowser(),
                                                       browsers: m.browsers ?? [],
                                                       envLang: process.env.DUCKDOCK_LANG,
+                                                      dock: host.dock,
+                                                      groupSteps: chat.groupSteps,
+                                                      arts: readLabs().includes('artifacts'),
                                                     },
-                                                    { setPop, write: writeLinks, lang: () => setLang(tuiLang()) },
+                                                    {
+                                                      setPop,
+                                                      write: writeLinks,
+                                                      lang: () => setLang(tuiLang()),
+                                                      run,
+                                                      saveDock: facSettings.saveDock,
+                                                    },
                                                   )
                                                 : m.kind === 'accounts'
                                                   ? accountsItems(
@@ -1081,7 +1087,9 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                         left: a,
                                                                         right: '',
                                                                       }))
-            ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
+            )
+              .filter((x) => x.head || x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
+              .filter(underHead)
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {
     if (pop?.k !== 'menu' || pop.kind !== 'search' || !allHits.found.more) return

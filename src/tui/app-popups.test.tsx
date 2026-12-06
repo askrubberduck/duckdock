@@ -6,6 +6,12 @@ import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // The TUI's popups in-process (app-harness.tsx): the palette's stack, questions, tasks, tickets, devices, a ticket page.
 const count = (s: string, x: string) => s.split(x).length - 1
+// A letter menu (/prefs) takes no filter: its cursor walked down to the row that starts with row.
+async function to(h: Awaited<ReturnType<typeof appHarness>>, row: string) {
+  const on = (s: string) => s.includes(`│› ${row}`)
+  for (let i = 0; i < 24 && !on(await h.frame()); i++) await h.keys('Down')
+  expect(await h.frame()).toContain(`│› ${row}`)
+}
 
 test('popups stack: palette → host shows its path, esc goes back with the query kept, esc on the first closes, esc esc all; the keys show once', async () => {
   const h = await fresh()
@@ -344,7 +350,7 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   await h.keys('Escape')
   await h.type('/trust')
   await h.keys('Enter')
-  await h.until('the trust popup', (s) => s.includes('trust · demo') && /│[› ] trusted\s/.test(s))
+  await h.until('the project popup', (s) => s.includes('Project · demo') && /│› trusted\s/.test(s)) // not on its heading
 })
 
 // Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.
@@ -469,18 +475,17 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   await h.until('the default again', today)
 })
 
-test("the host popup's row for every host turns step groups off and on; the open chat follows dock.json", async () => {
+test("/prefs' row for every host turns step groups off and on; the open chat follows dock.json", async () => {
   const h = await fresh()
   const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
   const group = /▸ \d+ tool uses/
   await h.until('a group of steps', (s) => group.test(s))
   const press = async (was: string) => {
     await h.keys('C-k')
-    await h.type('/host')
+    await h.type('/prefs')
     await h.keys('Enter')
-    await h.until('the host popup', (s) => s.includes('host · local'))
-    await h.type('Step groups')
-    await h.until('its row', (s) => s.includes(`Step groups: ${was} (all hosts)`))
+    await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
+    await to(h, `Step groups: ${was}`)
     await h.keys('Enter')
     await h.until('the row turned', (s) => s.includes(`Step groups: ${was === 'On' ? 'Off' : 'On'}`))
     h.later(1100) // not an esc esc (ESC_AGAIN)
@@ -490,39 +495,37 @@ test("the host popup's row for every host turns step groups off and on; the open
   }
   await press('On')
   expect(dock()).toEqual({ groupSteps: false })
-  await h.until('no group', (s) => !s.includes('host · local') && !group.test(s))
+  await h.until('no group', (s) => !s.includes('Step groups') && !group.test(s))
   await press('Off')
   expect(dock()).toEqual({})
-  await h.until('the group again', (s) => !s.includes('host · local') && group.test(s))
+  await h.until('the group again', (s) => !s.includes('Step groups') && group.test(s))
 })
 
-test("the host popup's artifact row writes dock.json, its default as none, and follows the file", async () => {
+test("/prefs' artifact row writes dock.json, its default as none, and follows the file", async () => {
   const h = await appHarness({ prefs: { labs: ['artifacts'] } })
   const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
   await h.keys('C-k')
-  await h.type('/host')
+  await h.type('/prefs')
   await h.keys('Enter')
-  await h.until('the host popup', (s) => s.includes('host · local'))
-  await h.type('Claude Doc')
-  await h.until('its row, on', (s) => s.includes('Claude Doc copy: on (all hosts)'))
+  await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
+  await to(h, 'Claude Doc copy: on')
   await h.keys('Enter')
-  await h.until('off', (s) => s.includes('Claude Doc copy: off (all hosts)'))
+  await h.until('off', (s) => s.includes('Claude Doc copy: off'))
   expect(dock()).toEqual({ artifactCopy: false })
   await h.keys('Enter')
-  await h.until('on again', (s) => s.includes('Claude Doc copy: on (all hosts)'))
+  await h.until('on again', (s) => s.includes('Claude Doc copy: on'))
   expect(dock()).toEqual({})
 })
 
-test("the host popup's row for every host writes nothing while dock.json is missing and a host keeps a copy", async () => {
+test("/prefs' row for every host writes nothing while dock.json is missing and a host keeps a copy", async () => {
   rmSync(join(PREFS_DIR, 'dock.json'), { force: true }) // the test before left an empty one
   const client = (await import('../client/mock.ts')).createMockClient()
   const h = await appHarness({ client })
   await client.call('server-1', 'settings.dock', { dock: { branchPrefix: 'kept/' } })
-  await h.type('/host')
+  await h.type('/prefs')
   await h.keys('Enter')
-  await h.until('the host popup', (s) => s.includes('host · local'))
-  await h.type('Answer style')
-  await h.until('its row', (s) => s.includes('Answer style: askrubberduck (STE) (all hosts)'))
+  await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
+  await to(h, 'Answer style: askrubberduck (STE)')
   await h.keys('Enter')
   await h.until('refused', (s) => s.includes('has no app settings file'))
   expect(existsSync(join(PREFS_DIR, 'dock.json'))).toBe(false)

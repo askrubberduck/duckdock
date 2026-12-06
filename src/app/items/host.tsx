@@ -49,17 +49,21 @@ export const hostActs = (h: HostState, { client, setOverlay }: Pick<HostActions,
 export const hostMenu = (h: HostState, { client, setOverlay, addProject, settings }: HostActions): MenuItems => {
   const acts = hostActs(h, { client, setOverlay })
   return [
-    ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),
-    ...(!h.connected ? [{ label: t('menu.reconnect'), act: acts.reconnect }] : []),
-    ...(h.connected ? [{ label: acts.restartLabel, act: acts.restart }, ...(h.outdated ? [null] : [])] : []),
+    ...(!h.connected
+      ? [
+          ...(h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }] : []),
+          { label: t('menu.reconnect'), act: acts.reconnect },
+          null,
+        ]
+      : []),
     { label: t('menu.addProjectHere'), disabled: !h.connected, act: () => addProject(h.name) },
-    { label: t('menu.hostSettings'), act: () => settings('host', { host: h.name }) },
-    { label: t('menu.agents'), act: () => settings('agents', { host: h.name }) },
     ...(acts.browser ? [{ label: t('menu.hostBrowser'), disabled: !h.connected, act: acts.browser }] : []),
+    { label: t('menu.hostSettings'), act: () => settings('host', { host: h.name }) },
+    ...(h.connected || !isRemote ? [null] : []),
+    ...(h.connected ? [{ label: acts.restartLabel, act: acts.restart }] : []),
     ...(isRemote
       ? []
       : [
-          null,
           h.name === 'local'
             ? {
                 label: t('side.disableLocal'),

@@ -11,7 +11,6 @@ import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
-import { type Chat } from './hooks/use-chat.ts'
 import { type FactorySettingsHook } from './hooks/use-factory-settings.ts'
 import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -37,7 +36,6 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'setKeep'
     | 'group'
     | 'setGroup'
-    | 'dock'
     | 'blocked'
     | 'setBlocked'
     | 'sys'
@@ -51,11 +49,9 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
   & Pick<FactorySettingsHook, 'openFacSettings'>
-  & Pick<Chat, 'groupSteps'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
     call: Client['call']
-    saveDock: FactorySettingsHook['saveDock']
     chatACT: ChatActs['ACT']
     navACT: NavActs['ACT']
     wsACT: WsActs['ACT']
@@ -91,7 +87,6 @@ export function acts(m: ActsModel) {
     keep,
     group,
     setGroup,
-    dock,
     blocked,
     setBlocked,
     st,
@@ -104,8 +99,6 @@ export function acts(m: ActsModel) {
     setProcs,
     hubArm,
     setHubArm,
-    groupSteps,
-    saveDock,
   } = m
   // The dock's hub from now on (null: none), set up over this client's ssh.
   const setHub = (hub: string | null, own = false): Promise<unknown> => {
@@ -138,18 +131,12 @@ export function acts(m: ActsModel) {
     ...navACT,
     hostInfo: () => {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0]
-      return host
-        ? setPop({
-            k: 'menu',
-            kind: 'host',
-            q: '',
-            idx: Math.max(
-              0,
-              hostRows(host).findIndex((x) => x.run),
-            ),
-            host,
-          })
-        : false
+      if (!host) return false
+      // the first row that runs past the resources' (procs) rows, held by its id as rows load above it; gone, the first
+      // row that runs (home)
+      const rows = hostRows(host),
+        i = rows.findIndex((x) => x.run && !x.id?.startsWith('procs'))
+      return setPop({ k: 'menu', kind: 'host', q: '', idx: Math.max(0, i), sel: rows[i]?.id, home: true, host })
     },
     help: () =>
       setPop({
@@ -228,9 +215,6 @@ export function acts(m: ActsModel) {
         hubArm,
         update,
         procs,
-        groupSteps,
-        dock,
-        arts: readLabs().includes('artifacts'),
       },
       {
         call,
@@ -251,7 +235,6 @@ export function acts(m: ActsModel) {
         selfUpdate,
         check,
         setProcs,
-        saveDock,
       },
     )
   const helpRows = () =>

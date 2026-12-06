@@ -72,6 +72,33 @@ test('grouping: by origin, not name; repos without an origin and folders stay pe
   ])
 })
 
+test("two clones of one origin on one host: one group across hosts, two rows in that host's view", () => {
+  const a = host('local', [
+    proj('1', '/a/web', { origin: 'git@github.com:me/web.git' }),
+    proj('2', '/b/web', { origin: 'https://github.com/me/web' }),
+  ])
+  const b = host('box', [proj('1', '/c/web', { origin: 'git@github.com:me/web.git' })])
+  expect(view([a, b])).toEqual([['web', ['local', 'local', 'box']]])
+  const side = groups([a, b], 'local')
+  expect(side.map((g) => [g.key, g.on.map((x) => x.p.path)])).toEqual([
+    ['o:github.com/me/web', ['/a/web']],
+    ['f:local:/b/web', ['/b/web']],
+  ])
+  // the second clone's row still sees the copy on box, after an update replaced the host's projects too: Add to host
+  // need not offer it
+  const fresh = { ...a, projects: a.projects.map((p) => ({ ...p })) }
+  expect(everywhere([fresh, b], side[1]!).on.map((x) => x.h.name)).toEqual(['local', 'local', 'box'])
+  // the human drags the second clone above the first: the rows swap, each keeps its key (its fold, its rename)
+  const dragged = host('local', [
+    proj('1', '/a/web', { origin: 'git@github.com:me/web.git', rank: 1 }),
+    proj('2', '/b/web', { origin: 'https://github.com/me/web', rank: 0 }),
+  ])
+  expect(groups([dragged, b], 'local').map((g) => [g.key, g.on.map((x) => x.p.path)])).toEqual([
+    ['f:local:/b/web', ['/b/web']],
+    ['o:github.com/me/web', ['/a/web']],
+  ])
+})
+
 test("needs you: asking, then failed chats, never unread ones, across hosts; the filter keeps one host's", () => {
   const p = proj('1', '/a/web'),
     q = proj('1', '/b/api')
