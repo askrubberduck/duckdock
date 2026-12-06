@@ -372,7 +372,7 @@ export function createWsClient(
         rpc({ op: 'hub.check', hub }),
       set: (hub: string | null, own?: boolean): Promise<{}> => rpc({ op: 'hub.set', hub, ...(own && { own }) }),
     },
-    // serve --remote's paired devices (Settings › Devices).
+    // serve --remote's paired devices (Settings › Remote access).
     devices: {
       pair: (name: string): Promise<Issued> => rpc({ op: 'devices.pair', name }),
       list: (): Promise<Device[]> => rpc({ op: 'devices.list' }),

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The phone's side of pairing (serve --remote, remote.ts): the page has no device token, or its token no longer
 // pairs. GET /pair names the node and the tailnet login the request came with; POST /pair spends the code the Mac
-// shows (Settings › Devices, devices.tsx) for a token, kept in localStorage. One refusal for a wrong, expired or used
+// shows (Settings › Remote access, devices.tsx) for a token, kept in localStorage. One refusal for a wrong, expired or used
 // code: the server says no more.
 import { type ReactNode, useState } from 'react'
 

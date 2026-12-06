@@ -8696,7 +8696,7 @@ button.alias[aria-selected="true"] {
 .lane-tag.declined {
   color: var(--fg-muted);
 }
-/* Settings › Devices (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
+/* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
 .pair-card.on {
   border-color: var(--accent);
   background: var(--accent-soft);
