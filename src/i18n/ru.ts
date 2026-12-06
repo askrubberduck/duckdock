@@ -3743,6 +3743,7 @@ export const ru: Record<keyof typeof en, string> = {
     'У панели свой узел в tailnet, за его tailscale serve: панель видна только из tailnet. Узел переезжает с панелью, поэтому адрес не меняется.',
   'devices.access.why': 'Не работает: {why}',
   'devices.access.pairOff': 'Включите доступ, чтобы привязать устройство.',
+  'devices.state.onShort': 'вкл',
   'devices.state.down': 'не работает',
   'devices.cause.stopped': 'Панель не запущена.',
   'devices.cause.login': 'Узел панели не вошёл в Tailscale.',

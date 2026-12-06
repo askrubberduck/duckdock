@@ -137,7 +137,7 @@ export function DevicesPage({
         title={t('devices.access')}
         head={
           <>
-            {st && <span className={`badge${st.on ? (down ? ' err' : ' ok') : ''}`}>{accessBadge(st)}</span>}
+            {st && <span className={`badge${st.on ? (down ? ' err' : ' ok') : ''}`}>{accessBadge(st, true)}</span>}
             <span className="grow" />
             <Switch
               name="remote-access"

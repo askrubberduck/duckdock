@@ -218,7 +218,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
   st = { ...st, why: undefined, cause: undefined }
   await until(async () => (await p.settle(), banner().length === 0), 5000)
   expect(add()).toBe(false)
-  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: t('devices.where.mac') }))
+  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.onShort'))
 
   await act(async () => sw().props.onChange({ target: { checked: false } }))
   await p.settle()
@@ -406,7 +406,10 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
   expect(moves).toEqual(['bare', 'box'])
   expect(pick().props.value).toBe('box')
   expect(p.find((e) => e.type === 'li')).toEqual([])
-  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: 'box' }))
+  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.onShort'))
+  expect(p.find((e) => text(e.props.children).startsWith(t('devices.runsOn', { host: 'box' }))).length).toBeGreaterThan(
+    0,
+  )
   expect(p.find((e) => e.type === ChipFold)[0]!.props.chips).toContain('box.example.ts.net')
   p.done()
 }, 10_000)

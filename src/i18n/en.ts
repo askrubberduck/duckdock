@@ -3728,6 +3728,7 @@ export const en = {
     'The panel has a tailnet node of its own, behind its tailscale serve: only the tailnet reaches it. The node moves with the panel, so the address stays.',
   'devices.access.why': 'Not serving: {why}',
   'devices.access.pairOff': 'Turn access on to pair a device.',
+  'devices.state.onShort': 'on',
   'devices.state.down': 'not serving',
   'devices.cause.stopped': 'The panel is not running.',
   'devices.cause.login': "The panel's node is not signed in to Tailscale.",

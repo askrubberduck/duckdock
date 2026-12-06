@@ -510,13 +510,16 @@ export const findingNote = (f: ChatReviewFinding) =>
 
 // Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
-// Remote access's state in a word, with where the panel runs while on: the page's badge, the TUI's row.
-export const accessBadge = (st: RemoteStatus) =>
+// Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
+// badge, whose Runs on line says where).
+export const accessBadge = (st: RemoteStatus, short = false) =>
   !st.on
     ? t('devices.state.off')
     : notServing(st)
       ? t('devices.state.down')
-      : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
+      : short
+        ? t('devices.state.onShort')
+        : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
 // What a frontend does about a cause: open a link, copy a command or a path, show a QR of the link, or nothing.
 export type CauseAct =
   | { kind: 'link'; url: string; label: string }
