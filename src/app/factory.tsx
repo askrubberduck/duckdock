@@ -171,18 +171,20 @@ export function Factory({
   // each host's list that lands, set against the last one its readers saw (factory-reads.ts onLanded, as the motion)
   useEffect(() => onLanded((_, was, r) => outside(was, r)), [])
   useEffect(() => up.forEach((h) => void readSettings(client.call, h).catch(() => {})), [up.join()])
-  // after an act, each host's list again
-  const reread = () => up.forEach((h) => void readFactory(client.call, h).catch(() => {}))
-  const act = (p: Promise<unknown>) =>
+  // after an act, its host's list again (null: an act on several hosts, each host's). Another host's list that the act
+  // changes later (a hub's move) comes with that host's push.
+  const reread = (host: string | null = null) =>
+    up.forEach((h) => void ((host === null || h === host) && readFactory(client.call, h).catch(() => {})))
+  const act = (host: string | null, p: Promise<unknown>) =>
     p.then(
-      () => (setErr(''), reread()),
+      () => (setErr(''), reread(host)),
       (e) => setErr(msg(e)),
     )
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
   const resolve = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => {
     if (to === 'pr') setGoing(k)
-    return act(client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
+    return act(host, client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
       setGoing((g) => (g === k ? '' : g)),
     )
   }
@@ -256,6 +258,7 @@ export function Factory({
     (x.i.writes ?? []).flatMap((w, n) => (!w.changed !== !!off[x.k]?.includes(flipId(w, n)) ? [n] : []))
   const verdict = (x: GateEntry, v: GateVerdict) =>
     act(
+      x.p.host,
       client
         .call(x.p.host, 'factory.gate', {
           project: x.p.id,
@@ -286,7 +289,7 @@ export function Factory({
       rest: object = {},
     ) =>
     () =>
-      act(client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as never))
+      act(x.p.host, client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as never))
   // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
     const { p, i } = x,
@@ -295,7 +298,7 @@ export function Factory({
       ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
     const card = () => setOpen(x.k),
       confirm = (ok: boolean) => () =>
-        act(client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
+        act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
     const ACT: Record<CardAct, () => InspectAct[]> = {
       answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
       keep: () => [{ label: t('factory.keep'), act: call(x, 'factory.dispute', { verdict: 'keep' }) }],
@@ -331,14 +334,18 @@ export function Factory({
       signoff: () => [
         {
           label: t('factory.signoff', { sha: short(p.signoff!) }),
-          act: () => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+          act: () => act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
         },
       ],
       refine: () => [
         {
           label: t('factory.refine'),
           title: t('factory.refineTip'),
-          act: () => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s))),
+          act: () =>
+            act(
+              p.host,
+              refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
+            ),
         },
       ],
       rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
@@ -442,7 +449,7 @@ export function Factory({
           <button
             className="sm primary"
             onClick={prim(() =>
-              act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+              act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
             )}
           >
             {t('factory.signoff', { sha: short(p.signoff) })}
@@ -468,6 +475,7 @@ export function Factory({
             disabled={!escaping.why.trim()}
             onClick={() =>
               act(
+                p.host,
                 client
                   .call(p.host, 'factory.escape', { project: p.id, key: i.key, reason: escaping.why.trim() })
                   .then(() => setEscaping({ k: '', why: '' })),
@@ -494,7 +502,8 @@ export function Factory({
         x.f.detail === 'confirm' && d
           ? {
               label: t('factory.confirm'),
-              act: () => act(client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
+              act: () =>
+                act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
             }
           : i.state === 'proposed' && !i.writes && !i.notReady
             ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
@@ -506,7 +515,8 @@ export function Factory({
               : x.f.phase === 'RELEASE' && p.signoff
                 ? {
                     label: t('factory.signoff', { sha: short(p.signoff) }),
-                    act: () => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+                    act: () =>
+                      act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
                   }
                 : i.report
                   ? { label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }) }
@@ -577,18 +587,22 @@ export function Factory({
   })
 
   const halt = (ps: FactoryProject[], on: boolean) =>
-    act(haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), ps, on))
+    act(
+      null,
+      haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), ps, on),
+    )
   const lineItems = () =>
     lineMenu(
       { projects: every, form },
       {
         toggleForm: () => setForm((f) => !f),
         halt,
-        resumeAuto: (p) => act(client.call(p.host, 'factory.resume', { project: p.id })),
+        resumeAuto: (p) => act(p.host, client.call(p.host, 'factory.resume', { project: p.id })),
         setUp,
         models: (p, k) => gateChoices(loadout(), p.config?.[k]?.model, typesafe[p.host]),
         setModel: (p, k, model) =>
           act(
+            p.host,
             client.call(p.host, 'settings.setLocal', {
               project: p.id,
               patch: { factory: { [k]: { model: model ?? false } } },
@@ -647,6 +661,7 @@ export function Factory({
                   .join('\n')}
                 onClick={() =>
                   act(
+                    null,
                     Promise.all(
                       outs
                         .filter((p) => p.agent === c.agent)
@@ -899,7 +914,7 @@ export function Factory({
           })),
           open: openUsageChat,
           menu,
-          rank: (p, key, before) => act(client.call(p.host, 'factory.rank', { project: p.id, key, before })),
+          rank: (p, key, before) => act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before })),
           enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
           backMenu: (b, at) =>
             setCtx({
@@ -952,7 +967,10 @@ export function Factory({
                     label: t('factory.signoff', { sha: short(relP.signoff) }),
                     title: relP.signoff,
                     act: () =>
-                      act(client.call(relP.host, 'factory.release_signoff', { project: relP.id, sha: relP.signoff! })),
+                      act(
+                        relP.host,
+                        client.call(relP.host, 'factory.release_signoff', { project: relP.id, sha: relP.signoff! }),
+                      ),
                   },
                 ]
               : []

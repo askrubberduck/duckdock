@@ -37,7 +37,7 @@ type NeedsModel = {
 type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
-  act: (p: Promise<unknown>) => Promise<void>
+  act: (host: string | null, p: Promise<unknown>) => Promise<void>
   resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
@@ -65,7 +65,7 @@ export const inboxOf = (
       <div className="fac-acts">
         <button
           className="sm primary"
-          onClick={prim(() => act(client.call(p.host, 'factory.watch_eval', { project: p.id })))}
+          onClick={prim(() => act(p.host, client.call(p.host, 'factory.watch_eval', { project: p.id })))}
         >
           {t('factory.evalAgain')}
         </button>
@@ -85,7 +85,7 @@ export const inboxOf = (
         client,
         p.host,
         l,
-        act,
+        (q) => act(p.host, q),
         notes[`${p.host}/L${l.id}`] ?? l.text,
         (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })),
         prim,
@@ -109,7 +109,7 @@ export const inboxOf = (
               <button
                 className="sm primary"
                 onClick={prim(() =>
-                  act(client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
+                  act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
                 )}
               >
                 {t('factory.confirm')}
@@ -117,7 +117,7 @@ export const inboxOf = (
               <button
                 className="sm"
                 onClick={() =>
-                  act(client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: false }))
+                  act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: false }))
                 }
               >
                 {t('factory.rejectDecision')}
@@ -167,6 +167,7 @@ export const inboxOf = (
                   {(['accept', 'reject'] as const).map((v) => {
                     const f = () =>
                       act(
+                        p.host,
                         client
                           .call(p.host, 'factory.accept', {
                             project: p.id,
@@ -198,7 +199,7 @@ export const inboxOf = (
                 <button
                   className="sm primary"
                   onClick={prim(() =>
-                    act(client.call(p.host, 'factory.accept', { project: p.id, key: i.key, verdict: 'seen' })),
+                    act(p.host, client.call(p.host, 'factory.accept', { project: p.id, key: i.key, verdict: 'seen' })),
                   )}
                 >
                   {t('factory.seen')}
@@ -223,6 +224,7 @@ export const inboxOf = (
                   {(['keep', 'drop'] as const).map((v) => {
                     const f = () =>
                       act(
+                        p.host,
                         client
                           .call(p.host, 'factory.dispute', {
                             project: p.id,
@@ -262,7 +264,7 @@ export const inboxOf = (
                   : (text) => {
                       // the card's the call itself (refused: its text stays), the error shown aside
                       const a = client.call(p.host, 'factory.answer', { project: p.id, key: i.key, text })
-                      void act(a)
+                      void act(p.host, a)
                       return a
                     }
               }
@@ -287,7 +289,7 @@ export const inboxOf = (
                 ts: i.ask.ts,
               }}
               answer={(answers) =>
-                act(client.call(p.host, 'session.answer', { session: i.session!, id: i.ask!.id, answers }))
+                act(p.host, client.call(p.host, 'session.answer', { session: i.session!, id: i.ask!.id, answers }))
               }
             />
           )}
@@ -309,6 +311,7 @@ export const inboxOf = (
                         className="sm primary"
                         onClick={prim(() =>
                           act(
+                            p.host,
                             client
                               .call(p.host, 'factory.resolve', {
                                 project: p.id,
@@ -334,7 +337,12 @@ export const inboxOf = (
                     <button
                       className="sm"
                       title={t('factory.refineTip')}
-                      onClick={() => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s)))}
+                      onClick={() =>
+                        act(
+                          p.host,
+                          refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
+                        )
+                      }
                     >
                       {t('factory.refine')}
                     </button>
