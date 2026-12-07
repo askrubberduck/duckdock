@@ -154,6 +154,7 @@ export function popKeys(m: PopKeysModel) {
           i = srcs.indexOf(pop.src ?? 'new') + (id === 'tab' ? 1 : -1)
         setPop({ ...pop, src: srcs[(i + srcs.length) % srcs.length], q: '', idx: 0, sel: undefined })
       } else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
+      else if (pop.kind === 'subs' && id === 'tab' && it?.add) (setPop(parentOf(pop) ?? null), it.add()) // as enter: closed first
       else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
       else if (pop.kind === 'facSettings' && id === 'tab') {

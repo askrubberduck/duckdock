@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 
 import { chatFile, exportChat } from '../client/chat-md.ts'
-import { asidesOf } from '../client/children.ts'
+import { asidesOf, parentOf } from '../client/children.ts'
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
@@ -30,7 +30,7 @@ import { type Running } from './hooks/use-running.ts'
 import { type TermPane } from './hooks/use-term-pane.ts'
 import { copyAt, hostPick } from './host-pick.ts'
 import { type Item, type TurnsHow } from './items/pop.ts'
-import { subsItems } from './items/subs.ts'
+import { subsItems, subsOn } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { run } from './nav.ts'
 import { type synced } from './synced.ts'
@@ -298,21 +298,31 @@ export function chatActs(m: ChatActsModel) {
     rewind: () => turnsPick('reset'),
     sub: () => (cur && canSubchat(cur.session) ? turnsPick('sub') : false),
     subs: () =>
-      cur && canSubchat(cur.session)
+      subsOn(cur)
         ? setPop({
             k: 'menu',
             kind: 'subs',
             q: '',
             idx: 0,
             title: t('sub.list'),
-            rows: subsItems({ cur }, { pickChat, cont: subFromAgent }),
+            rows: subsItems(
+              { cur },
+              {
+                pickChat,
+                cont: subFromAgent,
+                steps: (a) => setPop({ k: 'tasks', at: a.id, open: a.id, ended: a.status !== 'running' }),
+              },
+            ),
           })
         : false,
     subReturn,
     subWrite,
     btw,
     subRead: () => (cur?.session.parent && !cur.session.readOnly ? void run(setReadOnly(true)) : false),
-    subParent: () => (cur?.session.parent ? pickChat(key(cur.host.name, cur.session.parent)) : false),
+    subParent: () => {
+      const p = cur && parentOf(cur.session)
+      return p ? pickChat(key(cur.host.name, p)) : false
+    },
     review: () => review(),
     reviewTurn: () => turnsPick('review'),
     findings: () => (cur ? setPop({ k: 'menu', kind: 'findings', q: '', idx: 0 }) : false),

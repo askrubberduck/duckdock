@@ -1,4 +1,5 @@
 import { liveTurn } from '../client/changes.ts'
+import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { readLabs } from '../client/prefs.ts'
 import { hubMove, silentAsk } from '../client/scope.ts'
@@ -18,6 +19,7 @@ import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
 import { hostItems, type Ver, type VerActs } from './items/host.ts'
 import { helpItems } from './items/palette.ts'
+import { subsOn } from './items/subs.ts'
 import { type Binding } from './keys.ts'
 import { connectedHosts, run } from './nav.ts'
 import { wsStack } from './panel.tsx'
@@ -170,9 +172,9 @@ export function acts(m: ActsModel) {
             : b.id === 'sub'
               ? !!cur && canSubchat(cur.session)
               : b.id === 'subs'
-                ? !!cur && canSubchat(cur.session)
+                ? subsOn(cur)
                 : b.id === 'subReturn' || b.id === 'subParent'
-                  ? !!cur?.session.parent
+                  ? !!cur && !!(b.id === 'subParent' ? parentOf(cur.session) : cur.session.parent)
                   : b.id === 'subWrite' || b.id === 'subRead'
                     ? !!cur?.session.parent && !!cur.session.readOnly === (b.id === 'subWrite')
                     : b.id === 'restoreWs'
