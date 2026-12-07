@@ -31,7 +31,9 @@ import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
+import { createFiles } from './sessions-files.ts'
 import { createPeers } from './sessions-peers.ts'
+import { createProjects } from './sessions-projects.ts'
 import { createReferences } from './sessions-refs.ts'
 import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
@@ -147,21 +149,23 @@ export type Ctx = Deps & {
   shellsOf(id: SessionId): number
   clearQueue(id: SessionId, tell?: boolean): void
   pauseQueue(id: SessionId): void
-  // sessions-workspaces.ts: projects, workspaces and their git worktrees, one op at a time per workspace (serial).
-  mustWs(id: WorkspaceId): Workspace
+  // sessions-projects.ts: projects, one removal at a time per project.
   mustProject(id: string): ProjectRow
   liveProject(id: string): ProjectRow
-  liveWs(id: WorkspaceId): Workspace
-  dirOf(w: Workspace): string
-  ownFile(real: string): boolean
-  fileIn(w: Workspace, path: string): { root: string; real: string } // sessions-artifacts' publish
-  // sessions-artifacts.ts: the Labs' artifacts for an agent's start, its copies' folder excluded from git.
-  artifactsFor(s: Session): false | { copy?: string }
-  holdsHome(w: Workspace): void
-  serial<T>(id: string, f: () => Promise<T>, block?: boolean): Promise<T>
-  wsRemoving(id: WorkspaceId): boolean
   projectRemoving(id: string): boolean
   addProject(path: string): Promise<Project>
+  // sessions-files.ts: a workspace's files, duckdock's own kept out.
+  ownFile(real: string): boolean
+  fileIn(w: Workspace, path: string): { root: string; real: string } // sessions-artifacts' publish
+  holdsHome(w: Workspace): void
+  // sessions-artifacts.ts: the Labs' artifacts for an agent's start, its copies' folder excluded from git.
+  artifactsFor(s: Session): false | { copy?: string }
+  // sessions-workspaces.ts: workspaces and their git worktrees, one op at a time per workspace (serial).
+  mustWs(id: WorkspaceId): Workspace
+  liveWs(id: WorkspaceId): Workspace
+  dirOf(w: Workspace): string
+  serial<T>(id: string, f: () => Promise<T>, block?: boolean): Promise<T>
+  wsRemoving(id: WorkspaceId): boolean
   checkedOut(dir: string): Promise<string | null>
   syncBranch(w: Workspace, branch: string | null): Workspace
   wtDir(repo: string, n: string): string
@@ -271,7 +275,9 @@ export function createSessions({
   } satisfies Deps
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
-  const { api: workspaces, ...w } = createWorkspaces(deps, mods) // first: a missing home throws before any timer starts
+  const { api: files, ...f } = createFiles(deps, mods) // first: a missing home throws before any timer starts
+  const { api: workspaces, ...w } = createWorkspaces(deps, mods)
+  const { api: projects, ...pr } = createProjects(deps, mods)
   const { api: turns, sweep, sweepLimits, initQueues, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
@@ -285,6 +291,8 @@ export function createSessions({
     ...turns,
     ...transfer,
     ...workspaces,
+    ...projects,
+    ...files,
     ...diff,
     ...artifacts,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
@@ -297,7 +305,7 @@ export function createSessions({
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b, ...refs, ...a }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).

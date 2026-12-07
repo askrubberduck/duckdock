@@ -1,29 +1,10 @@
-import {
-  closeSync,
-  constants,
-  type Dirent,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readSync,
-  realpathSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { existsSync, realpathSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
-import { flights, ttlCache } from '../cache.ts'
-import { archiveRoot } from '../client/archive-run.ts'
-import { CONFIG } from '../client/hosts.ts'
+import { flights } from '../cache.ts'
 import { DUCK_NAMES } from '../ducks.ts'
 import {
-  byteType,
   cleanName,
-  dirName,
-  MAX_READ_BYTES,
-  ghShorthand,
   HostError,
   midTurn,
   type Params,
@@ -38,94 +19,29 @@ import {
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
 import { copyIgnored } from './copy-ignored.ts'
-import { defaultNamed, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
-import { repoClone, repoCreate, repoList, repoMissing, repoOwners, resolveTarget } from './gh.ts'
+import { defaultNamed, newWorkspaceId, type ProjectRow } from './db.ts'
+import { resolveTarget } from './gh.ts'
 import {
   checkBranch,
   checkpoint,
   cleanOrigin,
   git,
   gitBusy,
-  gitNames,
   gitOp,
   hasRef,
   netEnv,
-  originKey,
   removeCheckpoints,
   snapshot,
-  toplevel,
   tryGit,
   worktreeAdd,
   worktreeRemove,
 } from './git.ts'
-import { runFile, userHome } from './proc.ts'
+import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { inside } from './settings.ts'
 import { repoDir } from './views.ts'
 
-const MAX_FILES = 20000
-export const MAX_READ = 1 << 20
-const MAX_DIRS = 500
-const TCC_DIRS = new Set(['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
-
-const expandHome = (p: string) => (p === '~' ? userHome() : p.startsWith('~/') ? join(userHome(), p.slice(2)) : p)
-// p with ~ expanded; refused unless absolute.
-function absPath(p: string) {
-  const abs = expandHome(p)
-  if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${p}`)
-  return abs
-}
-// abs's target, symlinks resolved; refused when there is none.
-function realPath(p: string, abs = absPath(p)) {
-  try {
-    return realpathSync(abs)
-  } catch {
-    throw new Error(`no such directory: ${p}`)
-  }
-}
-
-// The folder picker's view of the host: what the hostd user could `ls` over ssh anyway.
-export function listDirs(p: Params<'fs.list'>): Result<'fs.list'> {
-  const raw = p.path ?? '~'
-  const abs = absPath(raw)
-  const real = realPath(raw, abs)
-  if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${raw}`)
-  // No stat per entry: dirent types sort out plain dirs and files; only symlinks met before the bound
-  // are stat'ed. readdir itself still reads every name.
-  const byName = new Intl.Collator('en').compare
-  const cands = readdirSync(real, { withFileTypes: true })
-    .filter((d) => d.name.length <= 255 && (d.isDirectory() || d.isSymbolicLink()))
-    .sort((a, b) => Number(a.name.startsWith('.')) - Number(b.name.startsWith('.')) || byName(a.name, b.name))
-  const isDir = (d: Dirent) => {
-    if (d.isDirectory()) return true
-    try {
-      return statSync(join(real, d.name)).isDirectory() // symlink: a link to a dir counts
-    } catch {
-      return false // dangling
-    }
-  }
-  const picked: Dirent[] = []
-  let truncated = false
-  for (const d of cands) {
-    if (!isDir(d)) continue
-    if (picked.length === MAX_DIRS) {
-      truncated = true
-      break
-    }
-    picked.push(d)
-  }
-  // macOS asks for consent on the first look inside these (TCC), so their git flag is never probed; nor
-  // through a symlink, which may lead into one.
-  const mac = process.platform === 'darwin'
-  const inHome = real === userHome() || abs === userHome()
-  const guarded = (d: Dirent) => mac && (d.isSymbolicLink() || real === '/Volumes' || (inHome && TCC_DIRS.has(d.name)))
-  const dirs = picked.map((d) => ({ name: d.name, git: !guarded(d) && existsSync(join(real, d.name, '.git')) }))
-  dirs.sort((a, b) => Number(b.git) - Number(a.git)) // stable: name order kept within each group
-  return { path: real, home: userHome(), git: existsSync(join(real, '.git')), dirs, truncated }
-}
-
-// Projects and workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
+// Workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, scripts, redact, broadcast } = cx
   const mustWs = (id: WorkspaceId) => {
@@ -133,13 +49,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     if (!w) throw new Error(`no workspace ${id}`)
     return w
   }
-  const mustProject = (id: ProjectId) => {
-    const p = db.project(id)
-    if (!p) throw new Error(`no project ${id}`)
-    return p
-  }
 
-  const removingProjects = flights<{}>()
   const removingWorkspaces = flights<{}>()
 
   // Archive, restore, switch and remove of one workspace run one at a time, in call order; liveWs refuses chat
@@ -162,11 +72,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     })
     return p
   }
-  const liveProject = (id: ProjectId) => {
-    const p = mustProject(id)
-    if (removingProjects.has(id)) throw new Error(`project ${p.name} is being removed`)
-    return p
-  }
 
   const liveWs = (id: WorkspaceId) => {
     const w = mustWs(id)
@@ -178,26 +83,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const dirOf = (w: Workspace) => {
     if (!existsSync(w.dir)) throw new Error(`workspace dir missing: ${w.dir}`)
     return w.dir
-  }
-  // duckdock's own files (secrets.json, the db) never leave through a workspace; its worktrees are workspaces.
-  const homeReal = realpathSync(home)
-  const ownFile = (real: string) => inside(homeReal, real) && !inside(join(homeReal, 'wt'), real)
-  // A host-wide read (hostFile) also leaves out this machine's client config and its archive of the hosts' databases.
-  // ponytail: an archive that settings.dock puts elsewhere is not known here.
-  const ownDirs = [CONFIG, archiveRoot()]
-  const ownAnywhere = (real: string) =>
-    ownFile(real)
-    || ownDirs.some((d) => {
-      try {
-        return inside(realpathSync(d), real)
-      } catch {
-        return false // none on this host
-      }
-    })
-  // A diff snapshots untracked files too: a dir holding the home would show them. Export takes worktrees only.
-  const holdsHome = (w: Workspace) => {
-    if (inside(realpathSync(dirOf(w)), homeReal))
-      throw new Error(`workspace ${w.name} holds duckdock's own files (${home}); use a workspace without them`)
   }
 
   // A duck worktree's first auto-titled chat renames its placeholder branch (prefix + duck name) to prefix + slug,
@@ -240,26 +125,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       },
       false,
     )
-  }
-
-  async function addProject(path: string) {
-    if (!path) throw new Error('path is required')
-    const real = realPath(path)
-    if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${real}`)
-    const gitRoot = (await toplevel(real)) === real
-    const known = db.projectByPath(real) // after the await: a concurrent add may have won
-    if (known) return settings.view(known)
-    const row: ProjectRow = {
-      id: newProjectId(),
-      path: real,
-      name: basename(real) || real,
-      git: gitRoot,
-      createdAt: Date.now(),
-    }
-    db.insertProject(row)
-    const p = settings.view(row)
-    broadcast('project', p)
-    return p
   }
 
   // A step its project's settings did not read for (a broken trusted file): skipped, and the workspace says why.
@@ -473,7 +338,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
       throw new Error('pr takes a worktree workspace and no branch')
     const label = p.label === undefined ? undefined : cleanName(redact(p.label), 'label') // redacted first: cleanName joins whitespace
-    const proj = liveProject(p.project)
+    const proj = mods().liveProject(p.project)
     const id = newWorkspaceId()
     let w: Workspace
     let ownsBranch = false
@@ -558,17 +423,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       }
       if (eff.files?.length) {
         // Best effort: the worktree is usable without them.
-        await copyIgnored(proj.path, dir, eff.files, ownFile).catch((e: Error) => void (unfiled = e.message))
+        await copyIgnored(proj.path, dir, eff.files, mods().ownFile).catch((e: Error) => void (unfiled = e.message))
       }
       w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: 'worktree', branch, baseBranch }
       try {
-        liveProject(proj.id) // project.remove may have started (or finished) while git ran
+        mods().liveProject(proj.id) // project.remove may have started (or finished) while git ran
       } catch (e) {
         await dropWorktree(proj.path, dir, branch, ownsBranch)
         throw e
       }
     } else throw new Error(`unknown mode ${p.mode}`)
-    liveProject(proj.id)
+    mods().liveProject(proj.id)
     w.port = scripts.allocPort() // same tick as the insert, see allocPort
     w.createdAt = Date.now()
     db.insertWorkspace(w, ownsBranch)
@@ -720,7 +585,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         unread(w, 'files not copied, push upstream not set', e) // a broken trusted file: setup skips too
       }
       if (files?.length)
-        await copyIgnored(w.repoPath, w.dir, files, ownFile).catch((e: Error) =>
+        await copyIgnored(w.repoPath, w.dir, files, mods().ownFile).catch((e: Error) =>
           broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: files not copied: ${e.message}` }),
         )
       db.setPort(w.id, scripts.allocPort()) // same tick, see allocPort
@@ -851,205 +716,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
 
   const wsRemoving = (id: WorkspaceId) => removingWorkspaces.has(id)
-  const projectRemoving = (id: string) => removingProjects.has(id)
   const markImported = (id: WorkspaceId, x: { branch: string; tip: string | null }) => void imported.set(id, x)
-
-  // e's text redacted for the client, its kind kept.
-  const hidden = (secrets: Record<string, string>, e: unknown) => {
-    const m = capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head', '').trim()
-    return e instanceof HostError ? new HostError(e.kind, m) : new Error(m)
-  }
-  // One new folder in an existing one, never one that is there. shown: the path as the client gave it.
-  const mkdirOne = (abs: string, shown: string) => {
-    try {
-      mkdirSync(abs)
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code
-      if (code === 'EEXIST') throw new Error(`${shown} exists already`)
-      if (code === 'ENOENT') throw new Error(`no such directory: ${dirname(shown)}`)
-      throw e
-    }
-  }
-  // gh.repos by owner ('': the login's), 60 s; a create clears its owner's.
-  const ghLists = ttlCache<Promise<Result<'gh.repos'>>>(60_000, 50)
 
   const api = {
     wsChanged,
-    fileIn, // kit.agent_save's
-    projectAdd: (p: Params<'project.add'>) => addProject(p.path),
-    async projectMatch(p: Params<'project.match'>) {
-      const want = originKey(p.origin)
-      const out = []
-      for (const x of db.projects()) {
-        const o = x.git && want ? settings.approvedOrigin(x) : null // a moved copy is its approved repository's
-        if (o && originKey(o) === want) out.push(settings.view(x))
-      }
-      return out
-    },
-    // With the host env (its credentials); errors redacted like target()'s. The folder is made first (its leading
-    // ones too, kept: another call may share them), so a failed clone removes only that folder. A github.com URL git
-    // cannot clone (a host with no ssh key or known_hosts entry for GitHub) goes through gh's login next.
-    async projectClone(p: Params<'project.clone'>) {
-      if (!p.path) throw new Error('path is required')
-      const abs = absPath(p.path)
-      if (existsSync(abs)) throw new Error(`${p.path} exists already`)
-      const h = settings.hostEnv()
-      mkdirSync(dirname(abs), { recursive: true })
-      mkdirOne(abs, p.path)
-      try {
-        if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
-        else {
-          const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
-            env: netEnv(h.env),
-            timeoutMs: 10 * 60_000,
-          })
-          if (r.code !== 0) {
-            const why = r.stderr.trim()
-              ? r.stderr
-              : r.code === null
-                ? 'git clone: no answer within 10 min'
-                : `git clone: exit ${r.code}`
-            const gh = /^github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(originKey(p.url) ?? '')?.[1]
-            if (!gh) throw new Error(why)
-            rmSync(abs, { recursive: true, force: true })
-            mkdirOne(abs, p.path)
-            await repoClone(h.env, gh, abs).catch((e: Error) => {
-              throw new Error(`${why.trimEnd()}\n${e.message}`)
-            })
-          }
-        }
-      } catch (e) {
-        rmSync(abs, { recursive: true, force: true })
-        throw hidden(h.secrets, e)
-      }
-      return addProject(abs)
-    },
-    fsMkdir(p: Params<'fs.mkdir'>): Result<'fs.mkdir'> {
-      const abs = absPath(p.path)
-      if (!dirName(basename(abs))) throw new Error(`not a folder name: ${basename(abs)}`)
-      mkdirOne(abs, p.path)
-      return { path: realpathSync(abs) }
-    },
-    // gh's errors keep their kind, redacted like target()'s.
-    ghRepos(p: Params<'gh.repos'>) {
-      const h = settings.hostEnv()
-      return ghLists
-        .once(p.owner ?? '', false, async (): Promise<Result<'gh.repos'>> => {
-          const owners = await repoOwners(h.env)
-          return { owners, repos: await repoList(h.env, p.owner ?? owners[0]!) }
-        })
-        .catch((e: unknown) => {
-          throw hidden(h.secrets, e)
-        })
-    },
-    // In order: nothing is written till the name and GitHub's name are checked; the git identity is read in the new
-    // repo (global, system and includeIf config, never a parent repo's) and its lack is a failed git step, which
-    // removes the folder; a failed GitHub step keeps the project.
-    async projectCreate(p: Params<'project.create'>): Promise<Result<'project.create'>> {
-      const parent = realPath(p.parent)
-      const dir = join(parent, p.name)
-      if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
-      const h = settings.hostEnv()
-      const repo = p.github && `${p.github.owner}/${p.name}`
-      if (repo) {
-        const missing = await repoMissing(h.env, repo).catch((e: unknown) => {
-          throw hidden(h.secrets, e)
-        })
-        if (!missing) throw new Error(`${repo} exists on GitHub already`)
-      }
-      mkdirOne(dir, join(p.parent, p.name))
-      try {
-        await git(dir, ['init', '-q', '-b', 'main'], h.env, 60_000)
-        const who = await Promise.all(
-          ['user.name', 'user.email'].map((k) => tryGit(dir, ['config', '--get', k], h.env)),
-        )
-        if (!who.every(Boolean))
-          throw new Error('git user.name and user.email are not set on this host; set them with `git config --global`')
-        await git(
-          dir,
-          ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'chore: init'],
-          h.env,
-          60_000,
-        )
-      } catch (e) {
-        rmSync(dir, { recursive: true, force: true })
-        throw hidden(h.secrets, e)
-      }
-      let project = await addProject(dir)
-      if (!repo) return { project }
-      const github = await repoCreate(h.env, repo, dir).then(
-        (url) => ({ url }),
-        (e: unknown) => ({ error: hidden(h.secrets, e).message }),
-      )
-      ghLists.clear((k) => k === '' || k === p.github!.owner)
-      const row = db.project(project.id) // its origin now set
-      if (row) broadcast('project', (project = settings.view(row)))
-      return { project, github }
-    },
-    projectList: () => db.projects().map(settings.view),
-    projectRename(p: Params<'project.rename'>) {
-      const proj = mustProject(p.id)
-      db.setProjectName(proj.id, cleanName(p.name, 'name'))
-      const v = settings.view(mustProject(proj.id))
-      broadcast('project', v)
-      return v
-    },
-    projectOrder(p: Params<'project.order'>) {
-      for (const id of p.ids) mustProject(id)
-      db.setProjectRanks(p.ids)
-      for (const row of db.projects()) broadcast('project', settings.view(row))
-      return {}
-    },
-    projectRemove(p: Params<'project.remove'>) {
-      return removingProjects.run(p.id, async () => {
-        const proj = mustProject(p.id)
-        const n = db.workspaces(proj.id).length
-        if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`)
-        // Re-read each time: liveProject refuses new workspaces, so this ends.
-        for (let w; (w = db.workspaces(proj.id)[0]);) await removeWorkspace(w.id, false, true) // force: checked above
-        db.removeProject(proj.id)
-        settings.forget(proj.id)
-        broadcast('projectRemoved', { project: proj.id })
-        return {}
-      })
-    },
-
-    async projectBranches(p: Params<'project.branches'>): Promise<Result<'project.branches'>> {
-      const proj = mustProject(p.project)
-      if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
-      const o = settings.remote(proj.id)
-      let error: string | undefined
-      if (p.fetch) {
-        // A missing secret fails the fetch alone: the local branches still come.
-        const r = await Promise.resolve()
-          .then(() =>
-            runFile(['git', 'fetch', '-q', '--prune', o], {
-              cwd: proj.path,
-              env: netEnv(settings.hostEnv().env),
-              timeoutMs: 60_000,
-            }),
-          )
-          .catch((e: Error) => ({ code: 1, stderr: e.message }))
-        if (r.code !== 0)
-          error =
-            redact(r.stderr).trim().split('\n')[0]
-            || (r.code === null ? 'git fetch: no answer within 60 s' : `git fetch: exit ${r.code}`)
-      }
-      const refs = (
-        await git(proj.path, [
-          'for-each-ref',
-          '--sort=-committerdate',
-          '--count=500',
-          '--format=%(refname)',
-          'refs/heads',
-          `refs/remotes/${o}`,
-        ])
-      ).split('\n')
-      const under = (pre: string) =>
-        refs.flatMap((r) => (r.startsWith(pre) && r !== `refs/remotes/${o}/HEAD` ? [r.slice(pre.length)] : []))
-      const remotes = (await git(proj.path, ['remote'])).split('\n').filter(Boolean)
-      return { local: under('refs/heads/'), remote: under(`refs/remotes/${o}/`), remotes, ...(error && { error }) }
-    },
     workspaceCreate: (p: Params<'workspace.create'>) => createWorkspace(p),
     workspaceList: (p: Params<'workspace.list'>) =>
       Promise.all(
@@ -1119,88 +789,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       )
     },
 
-    async workspaceFiles(p: Params<'workspace.files'>) {
-      const w = mustWs(p.id)
-      const out = await gitNames(dirOf(w), ['ls-files', '--cached', '--others', '--exclude-standard'])
-      if (out !== null) {
-        const files = [...new Set(out)] // a conflicted path is listed per stage
-        return { files: files.slice(0, MAX_FILES), truncated: files.length > MAX_FILES }
-      }
-      const files: string[] = []
-      let truncated = false
-      const walk = (rel: string) => {
-        let entries
-        try {
-          entries = readdirSync(join(w.dir, rel), { withFileTypes: true })
-        } catch {
-          return // unreadable: skip
-        }
-        for (const e of entries) {
-          if (files.length >= MAX_FILES) return void (truncated = true)
-          const r = rel ? `${rel}/${e.name}` : e.name
-          if (!e.isDirectory()) files.push(r) // symlinks are listed, never followed
-          else if (e.name !== '.git' && e.name !== 'node_modules') walk(r)
-        }
-      }
-      walk('')
-      return { files, truncated }
-    },
-
-    async workspaceRead(p: Params<'workspace.read'>) {
-      const w = mustWs(p.id),
-        abs = expandHome(p.path),
-        outside = isAbsolute(abs) // the human's alone: an agent may not call this (AGENT_METHODS)
-      const { root, real } = outside ? { root: '/', real: hostFile(abs, p.path) } : fileIn(w, p.path)
-      // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
-      let fd: number
-      try {
-        fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-      } catch {
-        throw new Error(`no such file: ${p.path}`)
-      }
-      try {
-        const st = fstatSync(fd)
-        // O_NOFOLLOW guards only the last component: a parent swapped for a link after the
-        // realpath check would escape. Re-resolve and require the same, still-contained inode.
-        let again: string, st2
-        try {
-          again = realpathSync(resolve(root, abs))
-          st2 = statSync(again)
-        } catch {
-          throw new Error(`no such file: ${p.path}`)
-        }
-        if (
-          (outside ? ownAnywhere(again) : !inside(root, again) || ownFile(again))
-          || st2.dev !== st.dev
-          || st2.ino !== st.ino
-        ) {
-          throw new Error(outside ? `file changed or not readable: ${p.path}` : `path escapes the workspace: ${p.path}`)
-        }
-        if (!st.isFile()) throw new Error(`not a file: ${p.path}`)
-        const bytes = p.as === 'bytes',
-          at = { path: p.path, ...(outside && { real }) }
-        if (bytes && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
-        // Past the cap: none of it, so a client shows the binary stub with its size.
-        if (bytes && st.size > MAX_READ_BYTES)
-          return { ...at, size: st.size, binary: true, truncated: true, text: null }
-        const buf = Buffer.alloc(bytes ? st.size : Math.min(st.size, MAX_READ))
-        let n = 0
-        for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, n));) n += r
-        const data = buf.subarray(0, n)
-        const binary = data.subarray(0, 8000).includes(0)
-        if (bytes) return { ...at, size: st.size, binary, truncated: false, text: null, data: data.toString('base64') }
-        return {
-          ...at,
-          size: st.size,
-          binary,
-          truncated: st.size > MAX_READ,
-          text: binary ? null : data.toString('utf8'),
-        }
-      } finally {
-        closeSync(fd)
-      }
-    },
-
     async workspaceHistory(p: Params<'workspace.history'>) {
       const w = mustWs(p.id)
       const { agentSessions } = await import('../adapters/import.ts')
@@ -1262,47 +850,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       )
     },
   }
-  // The real path of a host's file, refused when it is duckdock's own.
-  function hostFile(abs: string, path: string) {
-    let real: string
-    try {
-      real = realpathSync(abs)
-    } catch {
-      throw new Error(`no such file: ${path}`)
-    }
-    if (ownAnywhere(real)) throw new Error(`duckdock's own files are not readable: ${path}`)
-    return real
-  }
-  // A path of w's tree as a client or an agent names it: its real path, refused when it leaves the tree or is
-  // duckdock's own. A reader opens it with its own checks against a swap (workspaceRead).
-  function fileIn(w: Workspace, path: string) {
-    if (!path || isAbsolute(path)) throw new Error('path must be relative to the workspace')
-    const root = realpathSync(dirOf(w))
-    let real: string
-    try {
-      real = realpathSync(resolve(root, path))
-    } catch {
-      throw new Error(`no such file: ${path}`)
-    }
-    // realpath resolves .. and symlinks, so this also catches links pointing outside.
-    if (!inside(root, real)) throw new Error(`path escapes the workspace: ${path}`)
-    if (ownFile(real)) throw new Error(`duckdock's own files are not readable: ${path}`)
-    return { root, real }
-  }
 
   return {
     mustWs,
-    mustProject,
-    fileIn,
-    liveProject,
     liveWs,
     dirOf,
-    ownFile,
-    holdsHome,
     serial,
     wsRemoving,
-    projectRemoving,
-    addProject,
     checkedOut,
     syncBranch,
     wtDir,
