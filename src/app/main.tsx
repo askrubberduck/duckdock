@@ -6,10 +6,12 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
+import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
+import { chatPane, panelPane } from '../client/layout.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
@@ -36,7 +38,7 @@ import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
 import { usePanelView } from './hooks/use-panel-view.tsx'
-import { childOf, childPane, panelOf, panelPane, usePanes } from './hooks/use-panes.ts'
+import { childPane, panelOf, usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
@@ -182,6 +184,7 @@ function App({ client }: { client: WsClient }) {
     pinChat,
     chats,
     chatTabs,
+    tops,
     checked,
     dragChat,
     setDragChat,
@@ -190,15 +193,23 @@ function App({ client }: { client: WsClient }) {
   } = workspace
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
-  const panes = usePanes({ wsKey, wsRow, tabs, wsTabs, phone, late: { restore: (...a) => restoreTab(...a) } })
-  const { view, setView, shown } = panes // view: the focused group's shown pane, "chat" or "t<id>"
+  const panes = usePanes({
+    wsKey,
+    wsRow,
+    tabs,
+    wsTabs,
+    tops,
+    phone,
+    late: { restore: (...a) => restoreTab(...a), leave: () => chat.s.resetComposer() },
+  })
+  const { view, setView, shown } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
   const onChanges = wsTabs.some((x) => x.changes && shown.includes(`t${x.id}`)),
-    chatOn = shown.includes('chat')
+    chatOn = !!cur && shown.includes(chatPane(cur.key))
   const kids = useChildren({ cur, pinned: pinnedChat, panes })
-  // a moved-out child pinned leaves its pane: its tab shows it (Pin and Move out exclusive)
+  // a child pinned or unpinned leaves its pane: pinned, its tab's pane shows it; unpinned, its parent's slot
   const pinHere = (k: Key) => (
-    !pinnedChat(k) && panes.has(childPane({ sub: k })) && panes.drop(childPane({ sub: k })),
+    chats.some((c) => c.key === k && parentOf(c.session)) && panes.drop(chatPane(k)),
     pinChat(k)
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
@@ -218,16 +229,23 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
+  const topOn = !kids.focus && !compose && panes.tops.has(panes.pane) // a chat's pane has the keys and the files
   const chat = useChatPane(
     cur,
-    !kids.focus && (chatOn || onChanges), // the composer is under All changes too
+    !kids.focus && !topOn && (view === 'chat' || onChanges), // the new chat; the composer is under All changes too
     paneDeps,
     { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel },
   )
   const childChats = useRef<ChildChats>(new Map()).current
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
     chat.s
-  const { input } = chat
+  const focused = () => (kids.focus ? childChats.get(kids.focus) : !composing && childChats.get(panes.pane))
+  // the focused chat's composer: a chat's pane, else App's (the new chat, under All changes)
+  const input = {
+    get current() {
+      return (focused() || chat).keys.input.current
+    },
+  }
   const settled = useLastOpen(
     lastPref,
     wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null,
@@ -700,7 +718,7 @@ function App({ client }: { client: WsClient }) {
       checkUpdate,
       hostCard,
       putWs,
-      split: (dir) => panes.split(view, dir),
+      split: (dir) => panes.split(panes.pane, dir), // the pane as it is: a chat's view is "chat"
     },
   )
   const menuAlert = phone && needs.length + otherN + (facLab ? facN.needs : 0) > 0 // what waits behind the phone's menu
@@ -869,7 +887,24 @@ function App({ client }: { client: WsClient }) {
     tabs: changesAndTermsActs,
     panes,
   }
-  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock }, mainAreaActs) // a dock terminal's, a panel tab's
+  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock, tops: panes.tops }, mainAreaActs) // a dock terminal's, a panel tab's
+  // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
+  const childDeps: ChildDeps = {
+    pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
+    view: chatViewModel,
+    viewActs: chatViewActs,
+    chats: childChats,
+    behind,
+    focus: kids.focus,
+    top: topOn ? panes.pane : null,
+    setFocus: kids.setFocus,
+    typeIn: kids.typeIn,
+    call,
+    setOverlay,
+    pin: pinChat,
+    detach: (c) => (kids.close(), panes.detach(childPane(c))),
+    close: kids.close,
+  }
   const mainAreaModel: MainAreaModel = {
     client,
     l,
@@ -877,23 +912,13 @@ function App({ client }: { client: WsClient }) {
     bar: barModel,
     banners,
     chat: chatEl,
+    tops: panes.tops,
+    kids: childDeps,
     tabs: changesAndTermsModel,
     dock,
     away: panes.away,
     dragged: panes.dragged,
     panel: panelView,
-    child: (p) => {
-      const c = childOf(p)
-      return (
-        c && (
-          <ChildPane
-            c={c}
-            place={p}
-            d={childDeps}
-          />
-        )
-      )
-    },
   }
   const sidePaneModel: SidePaneModel = {
     client,
@@ -986,24 +1011,8 @@ function App({ client }: { client: WsClient }) {
   useKeys(
     { view, onChanges, overlay, wsOrder, cmds },
     { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
-    () => (kids.focus ? childChats.get(kids.focus)?.keys : chat.keys),
+    () => (focused() || chat).keys,
   )
-  // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
-  const childDeps: ChildDeps = {
-    pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
-    view: chatViewModel,
-    viewActs: chatViewActs,
-    chats: childChats,
-    behind,
-    focus: kids.focus,
-    setFocus: kids.setFocus,
-    typeIn: kids.typeIn,
-    call,
-    setOverlay,
-    pin: pinChat,
-    detach: (c) => (kids.close(), panes.detach(childPane(c))),
-    close: kids.close,
-  }
   const page =
     working
     || overlay?.k === 'report'

@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import { download } from '../../client/attach.ts'
+import type { PendingSend } from '../../client/composer-domain.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
@@ -36,7 +37,6 @@ import { Deliver, OpenEvent, PendingBubble } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import type { FileView, TabFile } from '../file-view.tsx'
-import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
@@ -198,9 +198,10 @@ export type ChangesAndTermsActions = {
   dots: (items: () => MenuItems) => JSX.Element
 }
 
-export const chatBanners = (
-  { client, view, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
-  { restoreWs, restoreChat, showPanel, chatLink }: ChatBannersActions,
+// The window's: the connection, the workspace's host, the workspace archived. Once, over the main area's groups.
+export const windowBanners = (
+  { client, wsRow, hostDown }: Pick<ChatBannersModel, 'client' | 'wsRow' | 'hostDown'>,
+  { restoreWs }: Pick<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
     {!client.connected() && (
@@ -247,6 +248,14 @@ export const chatBanners = (
         </button>
       </div>
     )}
+  </>
+)
+// A chat's own: archived, its lost draft, its kind line and pins. Over the chat in its pane.
+export const chatBanners = (
+  { client, view, wsRow, cur, composing, draftFor, lane }: Omit<ChatBannersModel, 'hostDown'>,
+  { restoreChat, showPanel, chatLink }: Omit<ChatBannersActions, 'restoreWs'>,
+) => (
+  <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
       <div className="banner warn flat">
         <span className="grow">{t('side.chatArchivedNote')}</span>

@@ -3,6 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, open event).
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
+import type { PendingSend } from '../client/composer-domain.ts'
 import { stepLook } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
@@ -30,7 +31,6 @@ import { type AgentKind, type Session, type SessionEvent, type SessionStatus } f
 import { AttChip } from './attach.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
 import { str } from './chat-composer.tsx'
-import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { ItemView } from './item-body.tsx'
 import { LiveMarkdown, Markdown, TicketText } from './markdown.tsx'

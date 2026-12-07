@@ -3,7 +3,7 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { type Attention, noteOf, watchAttention } from '../../client/attention.ts'
-import { key, loadPrs, rows, state, wsLabel, type Key } from '../../client/store.ts'
+import { beside, key, loadPrs, rows, state, wsLabel, type Key } from '../../client/store.ts'
 import { setTicketRepos } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
 import type { Project, Session } from '../../protocol.ts'
@@ -18,7 +18,8 @@ import type { WsRow } from './use-workspace.ts'
 function onAttention(host: string, s: Session, kind: Attention) {
   // a question and another chat's message (it waits for Deliver) go by the approvals' switch
   if (!prefs().notify[kind === 'question' || kind === 'message' ? 'approval' : kind]) return
-  if (key(host, s.id) === state.selected && document.hasFocus()) return
+  const k = key(host, s.id) // on screen: the selected chat, or one beside it (a chat's pane, a child)
+  if ((k === state.selected || beside.has(k)) && document.hasFocus()) return
   // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
   invoke('notify', noteOf(host, s, kind))
 }

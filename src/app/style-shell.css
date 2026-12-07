@@ -914,6 +914,13 @@ button.board-ic .icon {
   min-width: 0;
   flex: 1;
 }
+/* the group with the focus: its shown tab's underline in the accent, another group's grey (panes-split.html 6a) */
+.pane-group > .bar .tab.on {
+  box-shadow: inset 0 -2px var(--fg-muted);
+}
+.pane-group.focused > .bar .tab.on {
+  box-shadow: inset 0 -2px var(--accent);
+}
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
    pointer where the pane would go, as the sidebar's drop target */
 .pane-body {

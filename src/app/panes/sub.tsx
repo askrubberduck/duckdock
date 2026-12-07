@@ -31,6 +31,7 @@ export type ChildDeps = {
   chats: ChildChats
   behind: boolean
   focus: string | null // the child pane with the focus (SLOT, or a moved-out child's pane)
+  top: string | null // the workspace chat's pane with the focus, none on a child's (chat-pane.tsx ChatPane top)
   setFocus: Dispatch<SetStateAction<string | null>>
   typeIn: MutableRefObject<boolean>
   call: WsClient['call']

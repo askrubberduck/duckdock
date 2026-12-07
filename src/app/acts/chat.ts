@@ -401,10 +401,14 @@ export function chatActs(deps: ChatDeps) {
         progress: hasFiles ? { done: 0, total: 1 } : null,
         ...(queued && { queued: true as const, rid: queued.rid }),
       })
+      // in the chain from its start: a throw in uploaded() too ends in the finally that clears sending
       void run(
-        uploaded(deps.call, host, atts, (done, total) =>
-          deps.setPendingSend(k, (was) => (was ? { ...was, progress: { done, total } } : null)),
-        )
+        Promise.resolve()
+          .then(() =>
+            uploaded(deps.call, host, atts, (done, total) =>
+              deps.setPendingSend(k, (was) => (was ? { ...was, progress: { done, total } } : null)),
+            ),
+          )
           .then((up) => {
             if (hasFiles) {
               const baseSeq = seqNow()

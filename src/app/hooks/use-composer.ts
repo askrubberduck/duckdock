@@ -1,28 +1,22 @@
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect } from 'react'
 
+import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
+import { composerOf, putComposer, sweepComposers, useComposerSlot } from '../../client/scope.ts'
+import { rows } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
-import { type Att, useAttachments } from '../attach.tsx'
+import { useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
 import { useQuotes } from '../quote.tsx'
 import { drafts as currentDrafts } from '../shared.ts'
 import { isRemote } from '../tauri.ts'
 
-// A message the human just sent, shown at the bottom of the chat until hostd broadcasts its user event (or rolls back
-// on error). progress: blob.write bytes while attachments upload, null once waiting on session.send/create.
-export type PendingSend = {
-  text: string
-  atts: Att[]
-  baseSeq: number
-  progress: { done: number; total: number } | null
-  queued?: true // shown in the queue strip, till Session.queue holds its rid
-  rid?: string // its session.send's
-}
+let pulses = 0 // each send's pulse, told apart
 
 // One composer's text: the draft of draftFor, its attachments and quotes, whether it runs as a shell command, and its
-// in-flight send state. attachTo: where dropped and pasted files go (undefined: nowhere). App calls it once per
-// composer it shows.
+// in-flight send state (client/composer-domain.ts: each composer of one draft sees the same). attachTo: where dropped
+// and pasted files go (undefined: nowhere). Called once per composer on screen.
 export function useComposer({
   client,
   draftFor,
@@ -50,52 +44,32 @@ export function useComposer({
   )
   const quotes = useQuotes(draftFor, text, input, setDraft, (k) => currentDrafts().get(k) ?? '')
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
-  // Per-draft sending guard (ref for synchronous double-Enter prevention + state for UI spinner) and optimistic bubble.
-  const sendingRef = useRef(new Set<string>())
-  const [sendingSet, setSendingSet] = useState(() => new Set<string>())
-  const [pendingMap, setPendingMap] = useState(() => new Map<string, PendingSend>())
-  const [handoffs, setHandoffs] = useState(() => new Map<string, Handoff>()) // a new chat's plan, handed off, by its draft's key
-  const [pulseKey, setPulseKey] = useState<string | null>(null)
-  const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(pulseTimer.current), [])
-  const isSending = (k: string | undefined) => !!k && sendingRef.current.has(k)
-  const setSending = (k: string | undefined, on: boolean) => {
-    if (!k) return
-    if (on) sendingRef.current.add(k)
-    else sendingRef.current.delete(k)
-    setSendingSet(new Set(sendingRef.current))
-  }
+  // the draft's send in flight (the guard read at once: a second Enter sees it), its bubble, its handed-off plan
+  const slot = useComposerSlot(draftFor)
+  const isSending = (k: string | undefined) => !!k && !!composerOf(k).sending
+  const setSending = (k: string | undefined, on: boolean) =>
+    k && putComposer(k, (s) => (!!s.sending === on ? s : { ...s, sending: on || undefined }))
   const setPendingSend = (
     k: string | undefined,
     v: PendingSend | null | ((was: PendingSend | undefined) => PendingSend | null),
-  ) => {
-    if (!k) return
-    setPendingMap((m) => {
-      const next = typeof v === 'function' ? v(m.get(k)) : v
-      if (next === null) {
-        if (!m.has(k)) return m
-        const n = new Map(m)
-        n.delete(k)
-        return n
-      }
-      return new Map(m).set(k, next)
+  ) =>
+    k
+    && putComposer(k, (s) => {
+      const next = typeof v === 'function' ? v(s.pending) : v
+      return !next && !s.pending ? s : { ...s, pending: next ?? undefined }
     })
-  }
   // rid: cleared only while that hand-off is still the form's
   const setHandoff = (k: string | undefined, h: Handoff | null, rid?: string) =>
-    k
-    && setHandoffs((m) => {
-      if (rid && m.get(k)?.rid !== rid) return m
-      const n = new Map(m)
-      h ? n.set(k, h) : n.delete(k)
-      return n
-    })
+    k && putComposer(k, (s) => (rid && s.handoff?.rid !== rid ? s : { ...s, handoff: h ?? undefined }))
   const pulseSend = (k: string | undefined) => {
-    clearTimeout(pulseTimer.current)
-    setPulseKey(k ?? null)
-    if (k) pulseTimer.current = setTimeout(() => setPulseKey(null), 260)
+    if (!k) return
+    const at = (pulses += 1)
+    putComposer(k, (s) => ({ ...s, pulse: at }))
+    setTimeout(() => putComposer(k, (s) => (s.pulse === at ? { ...s, pulse: undefined } : s)), 260)
   }
   const draftNow = (k: string | undefined) => (k ? (currentDrafts().get(k) ?? '') : '')
+  // attachments untagged or of a removed chat go (scope.ts sweepComposers): a big unsent file does not outlive them
+  useEffect(() => sweepComposers((k) => (k.startsWith('new:') || rows().some((r) => r.key === k) ? draftNow(k) : '')))
   return {
     text,
     setDraft,
@@ -104,11 +78,11 @@ export function useComposer({
     att,
     quotes,
     bang,
-    sending: !!draftFor && sendingSet.has(draftFor),
-    pendingSend: draftFor ? (pendingMap.get(draftFor) ?? null) : null,
-    handoff: draftFor ? handoffs.get(draftFor) : undefined,
+    sending: !!slot.sending,
+    pendingSend: slot.pending ?? null,
+    handoff: slot.handoff,
     setHandoff,
-    sentPulse: !!draftFor && pulseKey === draftFor,
+    sentPulse: !!slot.pulse,
     isSending,
     setSending,
     setPendingSend,

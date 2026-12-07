@@ -266,7 +266,6 @@ test("New chat: a git project asks where (its dialog); outside git it opens the 
       setOverlay: (o: unknown) => did.push(['overlay', o]),
       setCompose: (v: unknown) => did.push(['compose', v]),
       setWsSel: (k: unknown) => did.push(['wsSel', k]),
-      lastChat: { current: new Map() },
       call: async (...a: unknown[]) => (did.push(['call', ...a]), a[1] === 'workspace.list' ? [] : fNotes),
     } as Record<string, unknown>,
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },

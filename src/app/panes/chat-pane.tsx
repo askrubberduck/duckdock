@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-// A chat on screen, any chat row: its own chat state (useChat), acts, composer and the keys of what waits in it. The
-// selected chat's pane (App's) holds the new-chat form and shows the chat's lane, its /btw cards, its ⑂ list and the
-// banners over the main area; a child's (panes/sub.tsx) shows beside it.
+// A chat on screen, any chat row: its own chat state (useChat), acts, composer and the keys of what waits in it. App's
+// (the selected chat's) holds the new-chat form and the banners over the main area; a workspace's chat in its pane (top)
+// shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
 import { asidesOf, subchatsOf } from '../../client/children.ts'
@@ -24,12 +24,19 @@ import { prefs } from '../prefs.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { asideCards } from './aside.tsx'
-import { chatBanners, chatBody, type ChatBannersActions, type ChatBodyActions, type ChatBodyModel } from './chat.tsx'
+import {
+  chatBanners,
+  chatBody,
+  windowBanners,
+  type ChatBannersActions,
+  type ChatBodyActions,
+  type ChatBodyModel,
+} from './chat.tsx'
 import { agentMissing, composerOf, type ComposerPaneActions, type ComposerPaneModel } from './composer.tsx'
 import type { ChildDeps } from './sub.tsx'
 
 type ChatArgs = Parameters<typeof useChat>[0]
-// The new-chat form (App's): the selected chat's pane holds it, a child's has none.
+// The new-chat form (App's): App's chat holds it, a top chat's pane a form that does nothing, a child's none.
 type ChatForm = Pick<ChatArgs, 'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel'> & {
   perm: '' | PermissionMode
 }
@@ -174,6 +181,8 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
               ),
           }
         : { beside: true, lane: null, waiting: [] }), // the open chat's asides, not a child's
+      // another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's lane not its
+      ...(form && cur && cur.key !== state.selected && { beside: true, lane: null, waiting: [] }),
     },
     {
       ...a,
@@ -222,30 +231,25 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
     ) : (
       body
     ),
-    banners: (view: string) =>
-      chatBanners(
-        {
-          client: m.client,
-          view,
-          wsRow: m.wsRow,
-          cur,
-          composing: s.composing,
-          draftFor: s.draftFor,
-          hostDown: s.hostDown,
-          lane: m.lane,
-        },
-        { restoreWs: a.restoreWs, restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink },
-      ),
+    banners: {
+      // the window's (App's: once over the groups), and the chat's own (view: the main area's)
+      window: windowBanners({ client: m.client, wsRow: m.wsRow, hostDown: s.hostDown }, a),
+      chat: (view: string) =>
+        chatBanners(
+          { client: m.client, view, wsRow: m.wsRow, cur, composing: s.composing, draftFor: s.draftFor, lane: m.lane },
+          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink },
+        ),
+    },
   }
 }
 
-// Each child chat pane's keys and drafts, by its focus id (SLOT, or a moved-out child's pane): App's keys read the
-// focused one's, a reply chip's click finds its composer (use-chip-go.ts).
+// Each chat pane's keys and drafts, by its focus id (SLOT, or its pane's key): App's keys read the focused one's, a reply
+// chip's click finds its composer (use-chip-go.ts).
 export type ChildChats = Map<string, Pick<ChatState, 'quotes' | 'draftFor'> & { keys: ChatKeys }>
 
-// A child's chat in its pane: its own state, its keys live while its pane has the focus.
-export function ChatPane({ row, id, d }: { row: Row; id: string; d: ChildDeps }) {
-  const p = useChatPane(row, d.focus === id, d.pane)
+// A chat in its pane, a child's or a workspace's (top): its own state, its keys live while its pane has the focus.
+export function ChatPane({ row, id, d, top }: { row: Row; id: string; d: ChildDeps; top?: boolean }) {
+  const p = useChatPane(row, (top ? d.top : d.focus) === id, d.pane, top ? NO_FORM : undefined)
   useEffect(
     () => (
       d.chats.set(id, { quotes: p.s.quotes, draftFor: p.s.draftFor, keys: p.keys }),
@@ -255,10 +259,21 @@ export function ChatPane({ row, id, d }: { row: Row; id: string; d: ChildDeps })
   // opened by an act: its composer takes the focus, after App's effect has put it on the open chat's (a parent effect
   // runs after its children's)
   useEffect(() => {
+    if (top) return
     if (d.typeIn.current) (setTimeout(() => p.input.current?.focus()), d.setFocus(id))
     d.typeIn.current = false
   }, [row.key])
-  return chatView(p, d.view, d.viewActs).body
+  const v = chatView(p, d.view, d.viewActs)
+  // a workspace's chat is full where it shows: its own banners over it (archived, lost draft, pins), the window's once
+  // over the groups (layout/main-area.tsx)
+  return top ? (
+    <>
+      {v.banners.chat('chat')}
+      {v.body}
+    </>
+  ) : (
+    v.body
+  )
 }
 
 // The ⑂ button: how many subchats the chat has, its list on a click; none: no button.

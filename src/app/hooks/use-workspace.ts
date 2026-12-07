@@ -1,8 +1,9 @@
-// The workspace App shows: the picked one (or the selected chat's), its project, its chats in their tab order, the open
-// chat, and the chat open last in each workspace.
-import { useRef, useState } from 'react'
+// The workspace App shows: the picked one (or the selected chat's), its project, its chats in their tab order and the open
+// chat.
+import { useState } from 'react'
 
 import { checkOf, parentOf, withChecks, tabbed } from '../../client/children.ts'
+import { chatPane } from '../../client/layout.ts'
 import { key, rows, selectedRow, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Session, Workspace } from '../../protocol.ts'
@@ -48,9 +49,11 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
   }
   const cur = chats.find((r) => r.key === state.selected)
   const chatTabs = chats.filter((c) => tabbed(c.session, c === cur, pinnedChat(c.key))) // children.ts tabbed
-  // The chat open last in each workspace, reopened on coming back to it (this run only, as the TUI's).
-  const lastChat = useRef(new Map<string, string>())
-  if (wsRow && cur) lastChat.current.set(key(wsRow.host.name, wsRow.ws.id), cur.key)
+  // the chats in their own panes (layout.ts chatPane): a child only pinned or with no parent here, else beside its parent
+  const tops = chatTabs.flatMap((c) => {
+    const p = parentOf(c.session)
+    return !p || pinnedChat(c.key) || !chats.some((x) => x.key === key(c.host.name, p)) ? [chatPane(c.key)] : []
+  })
   return {
     wsKey,
     bare,
@@ -60,12 +63,12 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     pinChat,
     chats,
     chatTabs,
+    tops,
     checked,
     dragChat,
     setDragChat,
     dropChat,
     cur,
-    lastChat,
   }
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>

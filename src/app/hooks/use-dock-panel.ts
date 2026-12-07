@@ -2,6 +2,7 @@
 // fold, a phone's pane, a tablet's drawer) for a run, a panel tab or a dock tab asked for from outside it.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
+import { panelPane } from '../../client/layout.ts'
 import { useTerms, type usePorts } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
@@ -11,7 +12,7 @@ import type { Overlay } from '../overlay.ts'
 import type { PanelTab } from '../panes/registry.tsx'
 import { setPrefs } from '../prefs.ts'
 import type { useLayout } from './use-layout.ts'
-import { panelPane, type Panes } from './use-panes.ts'
+import type { Panes } from './use-panes.ts'
 import type { WsRow } from './use-workspace.ts'
 
 export function useDockPanel({

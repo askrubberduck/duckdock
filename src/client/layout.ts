@@ -6,6 +6,20 @@ export type Split = { dir: 'row' | 'col'; at: number[]; kids: Layout[] }
 export type Layout = Group | Split
 
 export const isGroup = (l: Layout): l is Group => 'panes' in l
+
+// Pane keys, one grammar: "chat:<host/id>" any chat (a workspace's own, a subchat, a checker), "agent:<chat>#<call>" a
+// chat's built-in subagent, "t<id>" a tab (app acts/tabs.ts), "term:<n>" a dock terminal, "panel:<kind>" a panel tab.
+export const chatPane = (k: string) => `chat:${k}`
+export const chatOf = (p: string) => (p.startsWith('chat:') ? p.slice(5) : undefined)
+export const agentPane = (chat: string, call: string) => `agent:${chat}#${call}`
+export function agentOf(p: string) {
+  const i = p.indexOf('#')
+  return p.startsWith('agent:') && i > 0 ? { parent: p.slice(6, i), call: p.slice(i + 1) } : undefined
+}
+export const isTabPane = (p: string) => /^t\d+$/.test(p)
+export const isTermPane = (p: string) => p.startsWith('term:')
+export const panelPane = (kind: string) => `panel:${kind}`
+export const panelKind = (p: string) => (p.startsWith('panel:') ? p.slice(6) : undefined)
 export const single = (pane: string): Group => ({ panes: [pane], active: pane })
 
 // The groups in order: left to right, top to bottom.
@@ -64,6 +78,21 @@ export function open(l: Layout, pane: string, near?: string, show = true): Layou
           active: show || !g.active ? pane : g.active,
         },
   )
+}
+
+// The chats' home group, as one of its panes: the group of the chat focused last (last), else the first group that holds
+// one of chats; none: the first group.
+const homeOf = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
+  (last && groupOf(l, last) ? last : undefined) ?? panesOf(l).find((p) => chats.has(p))
+
+// Membership applied to a stored tree: only the live panes stay (live: a pane of a disconnected host counts as live),
+// and each chat of chats (the workspace's tabbed chats, in their order) that the tree does not place joins the chats'
+// home group, at its end, not shown (shown in an empty tree).
+export function fit(l: Layout, live: ReadonlySet<string>, chats: string[], last?: string): Layout {
+  const all = new Set(chats)
+  let tree = prune(l, new Set([...live, ...chats]))
+  for (const p of chats) if (!groupOf(tree, p)) tree = open(tree, p, homeOf(tree, all, last), false)
+  return tree
 }
 
 export const close = (l: Layout, pane: string) => tidy(mapGroups(l, (g) => keep(g, (p) => p !== pane)))
