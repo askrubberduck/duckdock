@@ -1,9 +1,10 @@
 // The main area's split tree (layout.ts): one table over its operations, each case the bug it catches.
 import { expect, test } from 'bun:test'
 
-import { focusIn, lastChatOf, type WsLayout } from './layout-domain.ts'
+import { focusIn, lastChatOf, sideIn, type WsLayout } from './layout-domain.ts'
 import {
   close,
+  columnOf,
   fit,
   isLayout,
   move,
@@ -13,7 +14,9 @@ import {
   refocus,
   rename,
   resize,
+  resizeIn,
   split,
+  strands,
   type Group,
   type Layout,
 } from './layout.ts'
@@ -160,6 +163,95 @@ test('layout: fit places each tabbed chat once and keeps what is live', () => {
   for (const [name, got, want] of fits) expect({ name, got }).toEqual({ name, got: want })
 })
 
+// fit for the panel's tabs (want: the ones the workspace lists; live: the ones not known yet, a disconnected host's),
+// and the right column they make (columnOf).
+const P1 = 'panel:changes',
+  P2 = 'panel:checks',
+  P3 = 'panel:files'
+const panels: [string, Layout, Layout][] = [
+  [
+    'no group of panel tabs: a new one right of all, its first tab shown',
+    fit(g(A, A), new Set([A]), [P1, P2]),
+    row([0.5, 0.5], g(A, A), g(P1, P1, P2)),
+  ],
+  [
+    'a panel tab joins the last group that holds one, not a group a tab of it moved to',
+    fit(row([0.5, 0.5], g(A, A, P1), g(P2, P2)), new Set([A]), [P1, P2, P3]),
+    row([0.5, 0.5], g(A, A, P1), g(P2, P2, P3)),
+  ],
+  [
+    'a panel tab the workspace no longer has (dead) goes; its group closes once empty',
+    fit(row([0.5, 0.5], g(A, A), g(P2, P2)), new Set([A]), [P1]),
+    row([0.5, 0.5], g(A, A), g(P1, P1)),
+  ],
+  [
+    'a panel tab not known yet, or of a disconnected host, is kept (in live), where it was',
+    fit(row([0.5, 0.5], g(A, A, P2), g(P1, P1)), new Set([A, P2]), [P1]),
+    row([0.5, 0.5], g(A, A, P2), g(P1, P1)),
+  ],
+  [
+    'a chat with no group of chats comes left of the column, not into it',
+    fit(g(P1, P1), new Set(), [A, P1]),
+    row([0.5, 0.5], g(A, A), g(P1, P1)),
+  ],
+  [
+    'a tab opened with no focus goes left of the column, not into it',
+    open(g(P1, P1), 't1'),
+    row([0.5, 0.5], g('t1', 't1'), g(P1, P1)),
+  ],
+]
+test('layout: fit places each panel tab in the column and keeps what is live', () => {
+  for (const [name, got, want] of panels) expect({ name, got }).toEqual({ name, got: want })
+})
+
+test('layout: the right column is the root row from its last group of panel tabs on; the main area keeps the first', () => {
+  const t3 = row([0.5, 0.25, 0.25], g(A, A), g(B, B), g(P1, P1)),
+    cases: [string, Layout, ReturnType<typeof columnOf>][] = [
+      ['the default look', row([0.5, 0.5], g(A, A), g(P1, P1)), { main: g(A, A), side: g(P1, P1), cut: 1 }],
+      [
+        'two chats left of it: a node of their own',
+        t3,
+        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B)), side: g(P1, P1), cut: 2 },
+      ],
+      [
+        'split right in it: both groups of panel tabs stay its, none goes to the main area',
+        row([0.5, 0.25, 0.25], g(A, A), g(P1, P1), g(P2, P2)),
+        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(P2, P2)), cut: 1 },
+      ],
+      [
+        'a chat dropped on its edge joins it',
+        row([0.5, 0.25, 0.25], g(A, A), g(P1, P1), g(B, B)),
+        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(B, B)), cut: 1 },
+      ],
+      [
+        'a chat down in it joins it',
+        row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B))),
+        { main: g(A, A), side: col([0.5, 0.5], g(P1, P1), g(B, B)), cut: 1 },
+      ],
+      ['no chat: all of it, the main area empty', g(P1, P1, P2), { main: g(''), side: g(P1, P1, P2), cut: 0 }],
+      [
+        'no chat and it split down: still all of it',
+        col([0.5, 0.5], g(P1, P1), g(P2, P2)),
+        { main: g(''), side: col([0.5, 0.5], g(P1, P1), g(P2, P2)), cut: 0 },
+      ],
+      [
+        'its tabs all moved to the chats: none',
+        row([0.5, 0.5], g(A, A, P1), g(B, B)),
+        { main: row([0.5, 0.5], g(A, A, P1), g(B, B)), cut: 2 },
+      ],
+      ['a group of a chat and panel tabs is the main area', g(A, A, P1), { main: g(A, A, P1), cut: 1 }],
+    ]
+  for (const [name, l, want] of cases) expect({ name, got: columnOf(l) }).toEqual({ name, got: want })
+  // a resize in the main area keeps the column's share, one in the column the main area's
+  expect([resizeIn(t3, 0, 2, [], [1, 1]), resizeIn(t3, 2, Infinity, [], [1])]).toEqual([
+    row([0.375, 0.375, 0.25], g(A, A), g(B, B), g(P1, P1)),
+    t3,
+  ])
+  // the main area's last chat into the column would merge all into one group of the main area: refused; one of two goes
+  const one = row([0.5, 0.5], g(A, A), g(P1, P1))
+  expect([strands(one, A, P1), strands(t3, A, P1), strands(one, P1, A)]).toEqual([true, false, false])
+})
+
 test("layout: a workspace's own chat focused becomes its chat; any other pane keeps the chat focused last", () => {
   const l: WsLayout = { tree: g(A, A, 't1'), focus: A, chat: A }
   const steps: [string, WsLayout, WsLayout, string | undefined][] = [
@@ -167,6 +259,15 @@ test("layout: a workspace's own chat focused becomes its chat; any other pane ke
     ['another chat focused is the chat', focusIn(l, B, true), { ...l, focus: B, chat: B }, 'h/b'],
     ['a child focused (not top) is not', focusIn(l, B, false), { ...l, focus: B }, 'h/a'],
     ['none focused yet: no chat', { tree: g(''), focus: '' }, { tree: g(''), focus: '' }, undefined],
+    // a column pane marked keeps the main area's focus: a tab, the new chat's form (''); a column pane focused: the chat
+    ...(() => {
+      const c: WsLayout = { tree: row([0.5, 0.5], g(A, A, 't1'), g(P1, P1)), focus: 't1', chat: A }
+      return [
+        ['a column pane marked keeps a tab', sideIn(c, P1), { ...c, side: P1 }, 'h/a'],
+        ['and the new chat form', sideIn({ ...c, focus: '' }, P1), { ...c, focus: '', side: P1 }, 'h/a'],
+        ['not a column pane: the chat', sideIn({ ...c, focus: P1 }, P1), { ...c, focus: A, side: P1 }, 'h/a'],
+      ] satisfies [string, WsLayout, WsLayout, string][]
+    })(),
   ]
   for (const [name, got, want, last] of steps)
     expect({ name, got, last: lastChatOf(got) }).toEqual({ name, got: want, last })

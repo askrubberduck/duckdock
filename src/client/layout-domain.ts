@@ -1,12 +1,13 @@
 // The layouts domain (eddy): each workspace's main area (layout.ts), its focused pane and the pane of its chat focused
 // last (chat: the workspace's open chat, reopened on coming back), by "host/workspaceId". The app loads them from its
-// storage and saves after each write (app/hooks/use-panes.ts); the TUI has none.
+// storage and saves after each write (app/hooks/use-panes.ts); the TUI has none. side: a pane of the right column clicked
+// last, its group marked focused; focus stays the main area's (the app's view, keys and new chat's form are its).
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import { chatOf, type Layout } from './layout.ts'
+import { chatOf, columnOf, groupOf, type Layout } from './layout.ts'
 
-export type WsLayout = { tree: Layout; focus: string; chat?: string }
+export type WsLayout = { tree: Layout; focus: string; chat?: string; side?: string }
 type LayoutsState = { by: Record<string, WsLayout> }
 type LayoutsActions = { set: Reduce<Record<string, WsLayout>> }
 
@@ -25,8 +26,16 @@ export const layouts = defineDomain('layouts', [], {
 // pane keeps the chat focused last.
 export const focusIn = (l: WsLayout, pane: string, top: boolean): WsLayout => ({
   ...l,
+  side: undefined,
   focus: pane,
   ...(top && { chat: pane }),
+})
+// A pane of the right column marked (side): the main area's focus kept, the new chat's form ('') too; else its chat's.
+export const sideIn = (l: WsLayout, pane: string): WsLayout => ({
+  ...l,
+  side: pane,
+  focus:
+    !l.focus || groupOf(columnOf(l.tree).main, l.focus) ? l.focus : l.chat && groupOf(l.tree, l.chat) ? l.chat : '',
 })
 // The chat open last in a workspace (its layout's chat), to reopen there.
 export const lastChatOf = (l: WsLayout | undefined) => (l?.chat ? chatOf(l.chat) : undefined)

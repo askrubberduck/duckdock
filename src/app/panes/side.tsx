@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
-// The right column: the panel over the dock (dock.tsx Side).
-import type { Dispatch, SetStateAction } from 'react'
+// The right column: its groups over the dock (dock.tsx Side).
+import type { ReactNode } from 'react'
 
-import { panelPane } from '../../client/layout.ts'
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ScriptState, WorkspacePort } from '../../protocol.ts'
@@ -14,11 +13,9 @@ import { kbd } from '../keys.ts'
 import { dragTab } from '../layout/split.tsx'
 import type { MenuOn } from '../main.tsx'
 import { terminals } from '../models.tsx'
-import { panelBody, type PanelView } from '../panel.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
-import type { PanelTab } from './registry.tsx'
 export type SidePaneModel = {
   client: WsClient
   rightOpen: boolean
@@ -32,17 +29,14 @@ export type SidePaneModel = {
   defScript: ScriptState | undefined
   behind: boolean
   away: (x: DockTerm) => boolean // a terminal moved into the main area
-  panelView: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
-  awayPanel: (x: PanelTab) => boolean // a panel tab moved into the main area
+  column: ReactNode // its groups (layout/main-area.tsx side)
 }
 export type SidePaneActions = {
-  setPanel: Dispatch<SetStateAction<PanelTab>>
   closeSide: () => void
   cmd: (id: string) => Cmd
   menuOn: MenuOn
   termMenu: (x: DockTerm) => MenuItems
-  panelMenu: (x: PanelTab) => MenuItems // a panel tab's: Move to the main area's groups
-  dragPane: ((pane: string | null) => void) | undefined // a terminal's or a panel tab dragged onto a group (layout/split.tsx dragTab)
+  dragPane: ((pane: string | null) => void) | undefined // a terminal dragged onto a group (layout/split.tsx dragTab)
 }
 
 export const sidePane = (
@@ -59,10 +53,9 @@ export const sidePane = (
     defScript,
     behind,
     away,
-    panelView,
-    awayPanel,
+    column,
   }: SidePaneModel,
-  { setPanel, closeSide, cmd, menuOn, termMenu, panelMenu, dragPane }: SidePaneActions,
+  { closeSide, cmd, menuOn, termMenu, dragPane }: SidePaneActions,
 ) => {
   const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
   return (
@@ -121,18 +114,7 @@ export const sidePane = (
           </button>
         )
       }
-      panel={
-        panelView && (
-          <Boundary key={wsKey}>
-            {panelBody(
-              panelView,
-              setPanel,
-              awayPanel,
-              phone ? undefined : (x) => ({ ...menuOn(() => panelMenu(x)), ...dragTab(panelPane(x), dragPane) }),
-            )}
-          </Boundary>
-        )
-      }
+      panel={column && <Boundary key={wsKey}>{column}</Boundary>}
     />
   )
 }

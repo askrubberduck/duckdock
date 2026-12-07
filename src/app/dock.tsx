@@ -202,7 +202,7 @@ type DockProps = {
   termMenu?: (x: DockTerm) => ReturnType<MenuOn> // its tab's right click: Move to; its drag onto a group (layout/split.tsx dragTab)
 }
 
-// The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
+// The right column: its groups (panel: layout/main-area.tsx side) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
 // hidden, it stays mounted for the terminals.
 // open: it shows (main.tsx rightOpen: sideOpen, unless a narrow window folds it; a tablet's drawer). head: a phone's pane of its own (main.tsx), this bar
 // over it, shown whatever sideOpen and full width.

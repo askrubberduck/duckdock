@@ -3,7 +3,7 @@
 // in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the branch's, tickets.ts), Artifacts, Files,
 // Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (manual refresh, a turn_end or a script
 // exit in this workspace, or a script run).
-import { Fragment, type ReactNode, useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 
 import { useArtifacts, useThreads } from '../client/artifacts.ts'
 import type { Client } from '../client/types.ts'
@@ -21,19 +21,17 @@ import { PANEL_ORDER, panelPanes, type PanelTab } from './panes/registry.tsx'
 import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 // st, stErr: use-workspace-git.ts's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
-// in a main-area tab. shown: the side column is open, or a panel tab shows in the main area (moved there). want: the
-// tab the panel would show.
+// in a main-area tab. shown: the side column is open, or a panel tab shows in the main area.
 export type PanelProps = {
   host: string
   ws: Workspace
   shown: boolean
   tick: number
-  want: PanelTab
-  wantArts: boolean // the Artifacts tab shows in the main area
+  wantArts: boolean // the Artifacts tab shows
   git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
   pr: { list?: Result<'pr.list'>; others: Workspace[]; acts: PrActs }
@@ -56,7 +54,7 @@ export type PanelProps = {
 // The panel's reads and its tabs (registry.tsx panelPanes), for the panel and for a tab moved into the main area; none
 // without a workspace. Its reads start again with each workspace (key).
 export function usePanel(client: Client, c: PanelProps | undefined, key: string | null) {
-  const { host, ws, shown, tick, want, wantArts, git, pr, ticket, work, lane, thePr } = c ?? {}
+  const { host, ws, shown, tick, wantArts, git, pr, ticket, work, lane, thePr } = c ?? {}
   // one read for the head and Checks; in a closed column nothing moves, so it reads nothing and keeps its view
   const seen = useRef({ key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr })
   if (shown || seen.current.key !== key) seen.current = { key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr }
@@ -72,8 +70,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
   const failed = v?.checks.filter((x) => x.state === 'fail').length ?? 0
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
   // read while the Artifacts tab shows: its rows' counts
-  const threads =
-    useThreads(client, lab('artifacts') && (want === 'artifacts' || wantArts) ? host : undefined, ws)?.v ?? undefined
+  const threads = useThreads(client, lab('artifacts') && wantArts ? host : undefined, ws)?.v ?? undefined
   if (!c) return undefined
   // Its tab is there while it lists one.
   const hasArts = lab('artifacts') && !!arts?.length
@@ -133,70 +130,46 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
   // chat's lane); undefined while it is not known yet (the artifacts not read).
   const has = (k: PanelTab): boolean | undefined =>
     k === 'artifacts' && arts === null && lab('artifacts') ? undefined : (p[k].open ?? p[k].listed)
-  return { ...c, p, v, failed, menuWork, has }
+  // the tabs it lists, in their order: a group's (layout.ts fit)
+  return { ...c, p, v, failed, menuWork, has, tabs: PANEL_ORDER.filter((k) => p[k].listed) }
 }
 export type PanelView = NonNullable<ReturnType<typeof usePanel>>
 
-// The panel: the PR's head over its tabs. away: a tab moved into the main area (its tab is gone here); tabOf: a tab's
-// menu and drag (items/panes.ts, layout/split.tsx dragTab).
-export function panelBody(
-  c: PanelView,
-  setTab: (t: PanelTab) => void,
-  away: (x: PanelTab) => boolean,
-  tabOf?: (x: PanelTab) => object,
-) {
-  const { host, ws, want, refresh, pr, thePr, stack, branch, p, v, failed, menuWork } = c
-  const { others, acts } = pr
-  const listed = PANEL_ORDER.filter((x) => p[x].listed && !away(x))
-  const tab = (p[want].open ?? p[want].listed) && !away(want) ? want : listed[0]
-  return (
-    <LinkHost.Provider value={host}>
-      <div className="panel">
-        <PrHead
-          host={host}
-          ws={ws}
-          pr={thePr}
-          sum={thePr ? viewSum(thePr, v) : null}
-          failed={failed}
-          stack={stack}
-          others={others}
-          branch={branch}
-          acts={acts}
-        />
-        <div className="bar">
-          <Tabs>
-            {listed.map((x) => (
-              <Tab
-                key={x}
-                on={tab === x}
-                onClick={() => setTab(x)}
-                {...tabOf?.(x)}
-              >
-                {p[x].title}
-              </Tab>
-            ))}
-          </Tabs>
-          <div className="acts">
-            {menuWork ? (
-              <MenuButton
-                className="x"
-                label={t('menu.more')}
-                first
-                items={() => panelItems(menuWork.key, { refresh, openWork: menuWork.open })}
-              >
-                <Icon name="more" />
-              </MenuButton>
-            ) : (
-              <IconButton
-                icon="refresh"
-                label={t('common.refresh')}
-                onClick={refresh}
-              />
-            )}
-          </div>
-        </div>
-        {tab && <Fragment key={tab}>{p[tab].render()}</Fragment>}
-      </div>
-    </LinkHost.Provider>
-  )
-}
+// The right column's head: the PR's, over its groups (layout/main-area.tsx).
+export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed }: PanelView) => (
+  <LinkHost.Provider value={host}>
+    <PrHead
+      host={host}
+      ws={ws}
+      pr={thePr}
+      sum={thePr ? viewSum(thePr, v) : null}
+      failed={failed}
+      stack={stack}
+      others={pr.others}
+      branch={branch}
+      acts={pr.acts}
+    />
+  </LinkHost.Provider>
+)
+
+// A group of panel tabs' acts, after its tab row: refresh, or the ⋯ menu with the work item.
+export const panelActs = ({ refresh, menuWork }: PanelView) => (
+  <div className="acts">
+    {menuWork ? (
+      <MenuButton
+        className="x"
+        label={t('menu.more')}
+        first
+        items={() => panelItems(menuWork.key, { refresh, openWork: menuWork.open })}
+      >
+        <Icon name="more" />
+      </MenuButton>
+    ) : (
+      <IconButton
+        icon="refresh"
+        label={t('common.refresh')}
+        onClick={refresh}
+      />
+    )}
+  </div>
+)

@@ -67,9 +67,21 @@ function tidy(l: Layout): Layout {
 // Only the panes in live; then tidy.
 export const prune = (l: Layout, live: ReadonlySet<string>) => tidy(mapGroups(l, (g) => keep(g, (p) => live.has(p))))
 
-// pane shown (show) in its group; one not in the tree joins the group of near (else the first group) at its end.
+// The default look (panes-split.html 1): the panel's tabs in a column right of all, the rest left of it. A pane with no
+// group to join: a panel tab joins the last group that holds one, any other pane the first group not of panel tabs
+// only; none there, it gets a new group on its side of the tree (an empty tree: the tree).
+export const isPanel = (p: string) => panelKind(p) !== undefined
+const homeOf = (l: Layout, pane: string) =>
+  isPanel(pane)
+    ? groups(l).findLast((g) => g.panes.some(isPanel))
+    : groups(l).find((g) => !g.panes.length || !g.panes.every(isPanel))
+const slot = (l: Layout, pane: string): Layout =>
+  tidy({ dir: 'row', at: [0.5, 0.5], kids: isPanel(pane) ? [l, single(pane)] : [single(pane), l] })
+
+// pane shown (show) in its group; one not in the tree joins the group of near (else its home) at its end.
 export function open(l: Layout, pane: string, near?: string, show = true): Layout {
-  const at = groupOf(l, pane) ?? (near === undefined ? undefined : groupOf(l, near)) ?? groups(l)[0]!
+  const at = groupOf(l, pane) ?? (near === undefined ? undefined : groupOf(l, near)) ?? homeOf(l, pane)
+  if (!at) return slot(l, pane)
   return mapGroups(l, (g) =>
     g !== at
       ? g
@@ -81,18 +93,58 @@ export function open(l: Layout, pane: string, near?: string, show = true): Layou
 }
 
 // The chats' home group, as one of its panes: the group of the chat focused last (last), else the first group that holds
-// one of chats; none: the first group.
-const homeOf = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
+// one of chats; none: open's home.
+const chatHome = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
   (last && groupOf(l, last) ? last : undefined) ?? panesOf(l).find((p) => chats.has(p))
 
 // Membership applied to a stored tree: only the live panes stay (live: a pane of a disconnected host counts as live),
-// and each chat of chats (the workspace's tabbed chats, in their order) that the tree does not place joins the chats'
-// home group, at its end, not shown (shown in an empty tree).
-export function fit(l: Layout, live: ReadonlySet<string>, chats: string[], last?: string): Layout {
-  const all = new Set(chats)
-  let tree = prune(l, new Set([...live, ...chats]))
-  for (const p of chats) if (!groupOf(tree, p)) tree = open(tree, p, homeOf(tree, all, last), false)
+// and each pane of want (the workspace's tabbed chats or its panel tabs, in their order) that the tree does not place
+// joins its home group (a chat: the chats'), at its end, not shown (shown in a new group).
+export function fit(l: Layout, live: ReadonlySet<string>, want: string[], last?: string): Layout {
+  const chats = new Set(want.filter((p) => !isPanel(p)))
+  let tree = prune(l, new Set([...live, ...want]))
+  for (const p of want)
+    if (!groupOf(tree, p)) tree = open(tree, p, isPanel(p) ? undefined : chatHome(tree, chats, last), false)
   return tree
+}
+
+// The right column (the app's: a width of its own, over the dock, ⌘D hides it): the root row from the first kid of its
+// last run of kids that hold a panel tab to its end (a group dropped on its right joins it), its first kid left to the
+// main area; or the whole tree when its groups hold panel tabs only. main: the rest (an empty group: none); cut: the
+// root's kids before the column.
+export function columnOf(l: Layout): { main: Layout; side?: Layout; cut: number } {
+  if (groups(l).every((g) => g.panes.length && g.panes.every(isPanel)))
+    return { main: { panes: [], active: '' }, side: l, cut: 0 }
+  if (isGroup(l) || l.dir !== 'row') return { main: l, cut: isGroup(l) ? 1 : l.kids.length }
+  const has = (k: Layout) => panesOf(k).some(isPanel)
+  let i = l.kids.findLastIndex(has)
+  if (i < 1) return { main: l, cut: l.kids.length }
+  while (i > 1 && has(l.kids[i - 1]!)) i--
+  return { main: part(l, 0, i), side: part(l, i, l.kids.length), cut: i }
+}
+// Whether pane into the group of to would leave the column all the tree: the main area's last pane going there. The
+// tree could no longer tell its column from its main area, so that move is refused.
+export function strands(l: Layout, pane: string, to: string) {
+  const { main, side } = columnOf(l),
+    rest = panesOf(main)
+  return !!side && !!groupOf(side, to) && rest.length === 1 && rest[0] === pane
+}
+// The root's kids from..to as a tree of their own.
+function part(l: Split, from: number, to: number): Layout {
+  const kids = l.kids.slice(from, to)
+  return kids.length === 1 ? kids[0]! : { dir: l.dir, at: norm(l.at.slice(from, to)), kids }
+}
+// The tree with the node at path of the part of its root's kids from..to (columnOf's main or column) given new shares.
+export function resizeIn(l: Layout, from: number, upTo: number, path: number[], at: number[]): Layout {
+  if (isGroup(l)) return l
+  const to = Math.min(upTo, l.kids.length)
+  if (!from && to === l.kids.length) return resize(l, path, at)
+  if (to - from === 1) return resize(l, [from, ...path], at)
+  if (path.length) return resize(l, [from + path[0]!, ...path.slice(1)], at)
+  if (at.length !== to - from) return l
+  const sum = l.at.slice(from, to).reduce((a, b) => a + b, 0),
+    n = norm(at)
+  return { ...l, at: l.at.map((x, i) => (i >= from && i < to ? n[i - from]! * sum : x)) }
 }
 
 export const close = (l: Layout, pane: string) => tidy(mapGroups(l, (g) => keep(g, (p) => p !== pane)))

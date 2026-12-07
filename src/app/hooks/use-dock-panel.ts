@@ -20,8 +20,6 @@ export function useDockPanel({
   wsRow,
   ports,
   scripts,
-  panel,
-  setPanel,
   setTick,
   setSeen,
   setOverlay,
@@ -32,12 +30,10 @@ export function useDockPanel({
   wsRow: WsRow | undefined
   ports: ReturnType<typeof usePorts>
   scripts: ReturnType<typeof useScripts>
-  panel: PanelTab
-  setPanel: Dispatch<SetStateAction<PanelTab>>
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
-  panes: Pick<Panes, 'awayPanel' | 'setView'>
+  panes: Pick<Panes, 'inMain' | 'setView' | 'show'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -56,16 +52,17 @@ export function useDockPanel({
       }),
   )
   const shown = useRef(false)
-  useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])
+  useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [dock.tab])
   // the right column shown though a narrow window folded it; a phone or tablet's: its right pane/drawer opened
   const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
   const showRun = () => (unfoldSide(), dock.show('run'))
-  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too; one moved into
-  // the main area shows there
+  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too; one in the main
+  // area shows there
   const showPanel = (x: PanelTab) => {
-    if (panes.awayPanel(x)) return panes.setView(panelPane(x))
+    const p = panelPane(x)
+    if (panes.inMain(p)) return panes.setView(p)
     if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
-    setPanel(x)
+    panes.show(p)
     unfoldSide()
     setPrefs({ sideOpen: true })
   }

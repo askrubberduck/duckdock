@@ -16,7 +16,7 @@ import { FileView, type TabFile } from './file-view.tsx'
 import { ItemView } from './item-body.tsx'
 import { Markdown, OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
-import { Panel } from './panel-fixture.ts'
+import { Panel } from './panel-fixture.tsx'
 import { tabBodies } from './panes/chat.tsx'
 
 afterEach(resetStore)
