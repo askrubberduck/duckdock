@@ -102,8 +102,11 @@ export function viewsOf(side: Side): View[] {
     ...side.done.map((l) => label(l, true)),
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
-      glyph: c.handle ? '▟' : memberLook(c.status).glyph,
-      name: chatViewName(c) + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
+      glyph: memberLook(c.status).glyph,
+      name:
+        (c.handle ? '▟ ' : '')
+        + chatViewName(c)
+        + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
       fg: c.feedOff ? C.dim : (C[`agent-${c.agent}`] ?? C.text),
       n: c.unread,
     })),

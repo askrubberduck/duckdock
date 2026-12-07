@@ -137,7 +137,7 @@ export function boardSide(
           />,
           chatViewName(c),
           c.unread,
-          c.feedOff ? ' mute' : memberLook(c.status).cls,
+          memberLook(c.status).cls + (c.feedOff ? ' mute' : ''),
           false,
           c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
         ),
