@@ -52,7 +52,7 @@ export interface Workspace {
   id: WorkspaceId
   projectId: ProjectId
   name: string
-  // workspace.rename's, else its first titled chat's while name is the default (a duck name, optionally -N, or the id on older workspaces). Absent: show name (older hostds too).
+  // workspace.rename's, else its first titled chat's while name is the default (a duck name, optionally -N, or the id on older workspaces). Absent: show name.
   label?: string
   repoPath: string // the project path
   dir: string // where the agents run

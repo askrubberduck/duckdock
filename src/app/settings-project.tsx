@@ -1003,7 +1003,7 @@ export function ProjectPage({
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
     buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notifyError)
-  // Git, Scripts and Chats: what this build's hostd sends and the layer's own values; an older hostd sends no text fields.
+  // Git, Scripts and Chats: what this build's hostd sends and the layer's own values; a hostd before 0.9.0 sends no text fields.
   const formTab = sub === 'git' || sub === 'scripts' || sub === 'chats',
     under = v?.under?.local.scripts && v.under,
     old = !!v && !under,

@@ -78,7 +78,7 @@ export function Work({
   const [col, setCol] = useState<Column>('needs')
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
   const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => (setTicketRepos(v.repos), v.repos)), [])
-  // usage.byBranch: unknown to older hostds, their items show no $
+  // a host that fails usage.byBranch adds none: its items show no $
   const [usage] = useLoad(
     () => Promise.all(up.map((h) => client.call(h, 'usage.byBranch', {}).catch(() => []))).then((x) => x.flat()),
     [up.join()],

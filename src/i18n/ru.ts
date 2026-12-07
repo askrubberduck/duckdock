@@ -3043,7 +3043,6 @@ export const ru: Record<keyof typeof en, string> = {
   'report.kind.apiKey': 'API-ключ',
   'report.kind.other': 'другое',
   'report.offline': 'Не в сети, не учтены: {hosts}',
-  'report.outdated': 'Для отчёта нужен более новый hostd: {hosts}',
   'report.scanning': 'Ещё читаем транскрипты на {hosts}; цифры дополняются',
   'report.missing':
     'У {n} старого чата не осталось транскрипта; его расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён',
@@ -3079,7 +3078,6 @@ export const ru: Record<keyof typeof en, string> = {
   'report.clearFilter': 'Сбросить фильтр: {filter}',
   'report.clearAll': 'Сбросить все',
   'report.offlineHint': 'Подключите хост, чтобы учесть его расход',
-  'report.outdatedHint': 'Обновите на нём hostd и откройте отчёт снова',
   'report.scanningHint': 'Цифры вырастут, когда чтение закончится',
   'accounts.scope': 'все хосты',
   'usage.tab.report': 'Расход',

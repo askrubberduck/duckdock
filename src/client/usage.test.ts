@@ -1,14 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import {
-  type Account,
-  type AgentUsage,
-  HostError,
-  type SessionEvent,
-  type UsageReport,
-  type UsageRow,
-} from '../protocol.ts'
+import { type Account, type AgentUsage, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
 import { accountsOf } from './accounts.ts'
 import type { Client } from './types.ts'
 import { fetchReport, spentOf, table, totals } from './usage.ts'
@@ -48,18 +41,11 @@ test('two hosts merge; a shared account is one; an offline host is named, the re
         missing: 0,
         scanning: true,
       },
-      old: new HostError('unknown_method', 'unknown method usage.report'),
+      old: new Error('boom'),
     }),
     { from: 0, to: 1, by: 'week', tz: 'UTC' },
   )
-  expect([m.rows.length, m.accounts.length, m.offline, m.outdated, m.missing, m.scanning]).toEqual([
-    2,
-    1,
-    [],
-    ['old'],
-    1,
-    ['box'],
-  ])
+  expect([m.rows.length, m.accounts.length, m.offline, m.missing, m.scanning]).toEqual([2, 1, ['old'], 1, ['box']])
   const t = totals(m.rows)
   expect([t.sessions, t.messages, t.tokens.in, t.costUsd, t.unpriced]).toEqual([2, 4, 20, 0.5, true])
   expect(table(m, { by: 'project' })).toContain('duck')

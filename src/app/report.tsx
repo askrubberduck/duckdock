@@ -241,12 +241,11 @@ export function Report({
   const rename = async (rs: HostRow[], name: string) => {
     setNaming(null)
     // Every connected host keeps its own names, so the account is named on each, rows in range or not (the key
-    // is harmless where it never shows); an empty name drops it, the account's charge day stays. Outdated hostds know
-    // no account names.
+    // is harmless where it never shows); an empty name drops it, the account's charge day stays.
     const accounts = Object.fromEntries(
       [...new Set(rs.map((r) => accountKey(r.agent, r.account)))].map((k) => [k, { name: name.trim() || null }]),
     )
-    const hosts = client.hosts().filter((h) => h.connected && !m?.outdated.includes(h.name))
+    const hosts = client.hosts().filter((h) => h.connected)
     const res = await Promise.allSettled(
       hosts.map((h) => client.call(h.name, 'settings.setHost', { patch: { accounts } })),
     )
@@ -438,12 +437,6 @@ export function Report({
           <div className="banner warn">
             {t('report.offline', { hosts: m.offline.join(', ') })}
             <div className="dim small">{t('report.offlineHint')}</div>
-          </div>
-        ) : null}
-        {m?.outdated.length ? (
-          <div className="banner warn">
-            {t('report.outdated', { hosts: m.outdated.join(', ') })}
-            <div className="dim small">{t('report.outdatedHint')}</div>
           </div>
         ) : null}
         {m?.scanning.length ? (

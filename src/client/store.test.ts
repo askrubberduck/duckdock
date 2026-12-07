@@ -57,7 +57,7 @@ import {
 } from './store.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
-test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
+test("background tasks: running count, running listed first, output's last lines", () => {
   const task = (id: string, status: 'running' | 'completed', startedAt: number) => ({
     id,
     kind: 'bash' as const,

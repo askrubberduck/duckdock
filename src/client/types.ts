@@ -25,7 +25,7 @@ export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
 // A path as the editor takes it: its folder and its name.
 export const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
 export const key = (host: string, id: string): Key => `${host}/${id}`
-export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
+export const wsLabel = (w: Workspace) => w.label || w.name // label: absent while the workspace has no title
 // conn's refusal of a call to a host that is down
 export const downText = (host: string) => `${host} is disconnected`
 
@@ -36,7 +36,7 @@ export interface HostState {
   // { force }) replaces it. "client": hostd is the newer build; left alone.
   outdated?: 'hostd' | 'client'
   version?: string // the connected hostd's VERSION (host.info), from its last connect
-  home?: string // the hostd user's home dir (host.info), from its last connect; absent from older hostds
+  home?: string // the hostd user's home dir (host.info), from its last connect; absent before the first
   root?: true // hostd runs as root (host.info), from its last connect
   trees?: true // a restore's trees not all back: host.info's at connect, then its trees notification
   error?: string // why the last connect failed before hostd answered; cleared on connect

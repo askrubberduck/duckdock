@@ -77,7 +77,7 @@ export interface AgentUsage {
 export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>
   agents: Record<AgentKind, AgentAuth>
-  gh?: AgentAuth // gh's github.com login (its own or GH_TOKEN); absent from an older hostd
+  gh: AgentAuth // gh's github.com login (its own or GH_TOKEN)
 }
 // Live host CPU, memory and GPU load alongside duckdock's own tree share.
 export interface HostLoad {

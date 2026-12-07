@@ -113,7 +113,7 @@ export function useChanges({
   const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res])
   const order = fileOrder(files, asTree)
   // One chip over client/changes.ts diffPicks; its branch stop is one per base (or the workspace's own).
-  // An older hostd ignores base and sends no at: no bases then, so no diff is labeled with one it wasn't taken against.
+  // No at (a non-base view, a failed ask, or no base): the branch stop is not labeled with a base.
   const known = bases.length > 0 && (pick.startsWith('b:') || !res || !!res.at)
   const branchOpts = known
     ? bases.map((b) => ({ value: b.value === undefined ? '' : `b:${b.value}`, label: b.label, hint: b.hint }))
@@ -381,7 +381,7 @@ export function useDiff(
   onCount: ((n: number) => void) | undefined,
   on = true,
 ) {
-  // workspace.diff's result (commits may be absent: an older answer's), and what was asked
+  // workspace.diff's result (commits: absent while no ask has answered; a failed one keeps the last list), and what was asked
   const [res, setRes] = useState<{
     patch: string
     stat: DiffStat[]

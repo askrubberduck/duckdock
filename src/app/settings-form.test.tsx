@@ -1075,8 +1075,8 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
   }
 })
 
-// Regression: hostd is replaced only once quiet; under an older one the Git, Scripts and Chats tabs were silently empty.
-test('a project page over an older hostd says so and restarts it, its asked confirm first', async () => {
+// Regression: hostd is replaced only once quiet; under one before 0.9.0 the Git, Scripts and Chats tabs were silently empty.
+test('a project page over a hostd before 0.9.0 says so and restarts it, its asked confirm first', async () => {
   const mock = createMockClient(),
     was = state.hosts
   state.hosts = mock.hosts()
