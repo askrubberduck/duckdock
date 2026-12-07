@@ -23,7 +23,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import { newWorkspaceId } from './db.ts'
-import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, hasRef, noPrompt, tryGit } from './git.ts'
+import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, hasRef, netEnv, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -243,7 +243,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           const h = settings.hostEnv()
           await runFile(['git', 'fetch', '-q', settings.remote(proj.id)], {
             cwd: repo,
-            env: noPrompt(h.env),
+            env: netEnv(h.env),
             timeoutMs: 60_000,
           })
           bad = await verify()

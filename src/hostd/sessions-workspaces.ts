@@ -49,7 +49,7 @@ import {
   gitNames,
   gitOp,
   hasRef,
-  noPrompt,
+  netEnv,
   originKey,
   removeCheckpoints,
   snapshot,
@@ -305,7 +305,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv()
     const r = await runFile(['git', ...args], {
       cwd: dir,
-      env: { ...noPrompt(h.env), GIT_EDITOR: 'true' },
+      env: { ...netEnv(h.env), GIT_EDITOR: 'true' },
       timeoutMs: 60_000,
     })
     if (r.code === 0) return
@@ -900,7 +900,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
-            env: noPrompt(h.env),
+            env: netEnv(h.env),
             timeoutMs: 10 * 60_000,
           })
           if (r.code !== 0) {
@@ -1020,11 +1020,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const o = settings.remote(proj.id)
       let error: string | undefined
       if (p.fetch) {
-        const r = await runFile(['git', 'fetch', '-q', '--prune', o], {
-          cwd: proj.path,
-          env: noPrompt(),
-          timeoutMs: 60_000,
-        })
+        // A missing secret fails the fetch alone: the local branches still come.
+        const r = await Promise.resolve()
+          .then(() =>
+            runFile(['git', 'fetch', '-q', '--prune', o], {
+              cwd: proj.path,
+              env: netEnv(settings.hostEnv().env),
+              timeoutMs: 60_000,
+            }),
+          )
+          .catch((e: Error) => ({ code: 1, stderr: e.message }))
         if (r.code !== 0)
           error =
             redact(r.stderr).trim().split('\n')[0]
