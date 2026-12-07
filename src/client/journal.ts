@@ -1,4 +1,4 @@
-// Shared client state ops (state.ts applies them) and a TUI's journal of them. No node or DOM here: the app sends
+// Shared client state ops (state.ts applies them), a writer's journal of them and its sync loop. No node or DOM here: the app sends
 // them too.
 import { place, placeOf, rekey, type Place, type Shelf, type UserGroup } from './sidebar.ts'
 import type { Snapshot } from './state.ts'
@@ -91,6 +91,52 @@ export function journal(j: Journal = { id: newId(), next: 1, ops: [] }) {
       flying = false
     },
     pending: (key: string) => j.ops.some((op) => op.t === 'draft' && op.key === key),
+  }
+}
+
+// How a writer's batches reach the store: the app's to serve (async, BUSY), a TUI's to its own state.db (sync).
+interface Transport<R extends { hi: number }> {
+  ready(): boolean // false: a later event flushes (the app's next snapshot, a TUI's exit)
+  apply(b: Batch): R | { busy: true } | Promise<R | { busy: true }>
+  pushed(): void // after an edit's ops: when to flush
+  done?(b: Batch, r: R): void // after the ack
+  failed(e: unknown): void // the batch is kept; when to try again
+  busy?(): void // the same
+  stopOnGap?: boolean // a reply that acks nothing ends the loop until the next flush
+}
+// One writer's sync loop, the app's (shared.ts) and a TUI's (synced.ts): its journal, the seen seqs the store has or
+// was sent (newSeen, mergeSeen), and one batch at a time to the store until none is left.
+export function sync<R extends { hi: number }>(t: Transport<R>) {
+  const jr = journal(),
+    known = new Map<string, number>()
+  function flush(): void {
+    if (!t.ready()) return
+    const b = jr.take()
+    if (!b) return
+    const fail = (e: unknown) => void (jr.fail(), t.failed(e))
+    const got = (r: R | { busy: true }) => {
+      if ('busy' in r) return void (jr.fail(), t.busy?.())
+      const acked = jr.ack(r.hi)
+      t.done?.(b, r)
+      if (acked.length || !t.stopOnGap) flush()
+    }
+    let r: ReturnType<typeof t.apply>
+    try {
+      r = t.apply(b)
+    } catch (e) {
+      return fail(e)
+    }
+    if (r instanceof Promise) return void r.then(got, fail)
+    got(r)
+  }
+  return {
+    jr,
+    known,
+    flush,
+    push(...ops: Op[]) {
+      for (const op of ops) jr.push(op)
+      t.pushed()
+    },
   }
 }
 
