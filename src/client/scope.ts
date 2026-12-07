@@ -4,8 +4,11 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
+import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
+  AGENTS,
+  agentOn,
   isKind,
   silentSource,
   type AgentKind,
@@ -167,6 +170,14 @@ export function readHost<K extends ReadKind>(
   )
 }
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
+// The agents turned off on a host, as its settings say (agentOn), read as a render asks and again LIST_RETRY after: the
+// models menu hides them. A setting, not host.status: that one probes every agent's login.
+const offAsks = ttlCache<Promise<unknown>>(LIST_RETRY, 100)
+export function agentsOff(call: Client['call'], host: string): AgentKind[] {
+  const e = scope.read('hosts').by[host]
+  if (!(e && off(e))) void offAsks.once(host, false, () => readSettings(call, host)).catch(() => {})
+  return AGENTS.filter((x) => !agentOn(e?.reads.settings?.v?.host, x))
+}
 // kit.list of the kits' source and kit.status of a host
 export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
 // group.list of the kits' source: the frontends' groups (kit-reads.ts useGroups)
@@ -265,7 +276,9 @@ export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updat
 // The hosts' answers that the peek reads above return: each frontend's root subscribes with this, and its tree's
 // renders peek. A load tick keeps these references, so it renders nothing.
 export const useHostReads = () =>
-  useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.reads.status?.v, e.updates, e.models]))
+  useDomainValue('hosts', (s) =>
+    Object.values(s.by).flatMap((e) => [e.reads.status?.v, e.reads.settings?.v, e.updates, e.models]),
+  )
 
 // A read of host for a page, read again as host or its key changes, as host comes back, and as again changes: its
 // answer as the page shows it: while host is down, the kept one with the down text (read-only); back up, none till a

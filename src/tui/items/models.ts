@@ -1,12 +1,11 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { type Slot, same, nextEffort } from '../../client/models.ts'
-import { modelsOf, optionsOf } from '../../client/scope.ts'
+import { agentsOff, modelsOf, optionsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t, optionName } from '../../i18n/index.ts'
 import { AGENTS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
-import { offOn } from '../listing.ts'
 import { C } from '../views.tsx'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
@@ -27,7 +26,7 @@ export function modelItems(
   const tg = modelTarget(back)
   if (!tg) return []
   const { host, project, slot } = tg
-  const off = offOn(call, host)
+  const off = agentsOff(call, host)
   const info = modelsOf(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
