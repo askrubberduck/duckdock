@@ -8,6 +8,7 @@ import * as claude from '../adapters/claude.ts'
 import {
   type AdapterFactory,
   AGENT_METHODS,
+  isAgentMethod,
   type FactoryItem,
   type FactoryLesson,
   type FactoryMetrics,
@@ -918,10 +919,7 @@ describe('lessons', () => {
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
-    expect([AGENT_METHODS.includes('factory.lesson'), AGENT_METHODS.includes('factory.lessons')]).toEqual([
-      false,
-      false,
-    ]) // the human's alone
+    expect([isAgentMethod('factory.lesson'), isAgentMethod('factory.lessons')]).toEqual([false, false]) // the human's alone
     const l = await line('held')
     seed(l, 1, 'proposed', 'Run the e2e suite.')
     seed(l, 2, 'proposed', 'Mock the session store everywhere.')

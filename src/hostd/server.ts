@@ -27,7 +27,7 @@ import {
   type RpcRequest,
   type Session,
   type SessionEvent,
-  AGENT_METHODS,
+  isAgentMethod,
   LOAD_EVERY_MS,
   agentOn,
   ONCE,
@@ -823,7 +823,7 @@ export async function startServer(
     // pong: anyone's, an agent's MCP server too; it does nothing.
     if (
       req.method !== 'pong'
-      && !AGENT_METHODS.includes(req.method as Method)
+      && !isAgentMethod(req.method)
       && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))
     ) {
       return send(s, {
