@@ -1,0 +1,661 @@
+/* Add host (add-host.tsx) and Settings › host › Connection: the host form and Check connection (hostform.tsx) */
+.modal.add-host {
+  width: min(600px, 92vw);
+  max-height: 84vh;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.add-host .dlg-head {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+.add-host .dlg-head h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.add-host .dlg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.add-host .dlg-src {
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+}
+.add-host .dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--sp-4) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.add-host .dlg-body > details .log {
+  margin-top: var(--sp-2);
+}
+.modal.add-host .actions {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+  justify-content: flex-start;
+}
+.add-host .actions button {
+  gap: var(--sp-2);
+}
+.add-host button .spin,
+.settings button .spin,
+.step .spin {
+  color: inherit;
+}
+.modal .expert-t {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.search-box {
+  position: relative;
+}
+.search-box > .icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fg-faint);
+}
+.search-box > input:not([type="checkbox"]):not([type="radio"]) {
+  width: 100%;
+  padding-left: var(--sp-6);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+}
+.alias-list {
+  display: grid;
+  gap: 1px;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+button.alias {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  justify-content: stretch;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-1) var(--sp-2);
+  border-color: transparent;
+  border-radius: var(--r-sm);
+  background-color: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+button.alias[aria-selected="true"] {
+  background-color: var(--selected);
+}
+.alias .radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+}
+.alias[aria-selected="true"] .radio {
+  box-shadow: inset 0 0 0 4px var(--fg);
+}
+.alias .who {
+  display: grid;
+  min-width: 0;
+}
+.alias .nm {
+  font: 600 var(--text-sm)/var(--lh-sm) var(--font-mono);
+}
+.alias .addr {
+  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  color: var(--fg-muted);
+}
+.alias .tags {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+}
+.alias .badge.mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  gap: var(--sp-1);
+}
+.alias .key {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.foot-note {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.empty-box {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-6) var(--sp-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  color: var(--fg-muted);
+}
+.empty-box b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.empty-box button {
+  gap: var(--sp-1);
+}
+/* a field: its label over the control, help or the error under it (not .field: the settings page lays those out as rows) */
+.hf {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  align-content: start;
+  color: var(--fg);
+}
+.modal .hf label,
+.settings .hf label {
+  display: block;
+  font-weight: 500;
+  color: var(--fg);
+}
+.hf .req {
+  color: var(--fg-faint);
+  font-weight: 400;
+}
+.hf small {
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.hf > input,
+.hf-grid input {
+  width: 100%;
+  min-width: 0;
+}
+.hf input.mono {
+  font-size: var(--text-sm);
+}
+.hf input[readonly] {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--fg-muted);
+}
+.hf .lbl {
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+  letter-spacing: 0.02em;
+}
+.hf label.chk {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 400;
+}
+.combo.prefixed .pre {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+/* Add host's password login and Prepare server's run: a terminal in the dialog */
+.dlg-term {
+  height: 140px;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.dlg-term.tall {
+  flex: 1;
+  min-height: 260px;
+}
+/* Prepare server: parts | the part's screen | what duckdock does (prep-host.tsx) */
+.modal.add-host.prep {
+  width: min(1112px, 96vw);
+}
+.prep-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 300px;
+  height: min(680px, 70vh);
+  border-top: 1px solid var(--border);
+}
+/* the kit editor in Settings (kit-new.tsx KitEdit): the editor and its preview, no parts column */
+.prep-grid.ke-grid {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.prep-main .ke-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.prep-grid .settings-nav {
+  width: auto;
+  overflow: auto;
+  padding: var(--sp-2);
+  border-right: 1px solid var(--border);
+}
+.prep-grid .nav-item:disabled {
+  opacity: 0.45;
+}
+.prep-grid .part {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-1);
+}
+.prep-grid .part.off .nav-item {
+  color: var(--fg-muted);
+}
+.run-steps .step {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  min-height: 28px;
+}
+.run-steps .step.sub {
+  padding-left: var(--sp-6);
+  min-height: 24px;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.prep-main {
+  overflow: auto;
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.prep-main > h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.prep-side {
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.prep-side .sec,
+.prep-side .lbl {
+  font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+}
+.prep-side .sec {
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+}
+.prep-side .plan {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0 var(--sp-3);
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.prep-side .toml {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.prep-side .toml pre.log {
+  font-size: var(--text-2xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.prep-main .tools-bar {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.prep-main .tools-bar .search-box {
+  flex: 1;
+}
+.prep-main .grp {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.prep-main .grp-h {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  font-weight: 600;
+}
+.prep-main .grp-h .cnt {
+  margin-left: auto;
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+.prep-main .grp .alias-list {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.hf-grid {
+  display: grid;
+  gap: var(--sp-3);
+}
+.hf-grid.addr {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 84px;
+}
+.hf-grid.route {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.combo {
+  display: flex;
+  min-width: 0;
+}
+.combo > input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.combo > input.agent {
+  font-family: var(--font-sans);
+}
+.combo > button {
+  width: var(--h-md);
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  color: var(--fg-muted);
+}
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
+}
+.cmd .p {
+  color: var(--fg-muted);
+}
+.cmd code,
+.settings .cmd code {
+  flex: 1;
+  font-size: inherit;
+}
+.cmd .arg {
+  color: var(--fg-muted);
+}
+.expert {
+  display: grid;
+  gap: var(--sp-4);
+}
+.modal .expert {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.ex-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.ex-h b {
+  font-weight: 600;
+}
+.editor {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  overflow: hidden;
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
+}
+.editor:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.editor .gutter {
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) 0;
+  text-align: right;
+  color: var(--fg-faint);
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.editor .gutter .bad {
+  color: var(--err);
+  font-weight: 600;
+}
+.ed-wrap {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.editor .hl,
+.editor textarea.raw {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  white-space: pre;
+  font: inherit;
+  tab-size: 2;
+}
+.editor .hl {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--fg);
+}
+.editor .hl .k {
+  color: var(--agent-codex);
+}
+.editor .hl .h {
+  font-weight: 600;
+}
+.editor .hl .c {
+  color: var(--fg-faint);
+}
+.editor .hl .x {
+  background: var(--err-soft);
+}
+.editor textarea.raw {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.editor textarea.raw::selection {
+  background: var(--accent-soft);
+  color: transparent;
+}
+.ed-err {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  color: var(--err);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.ed-err .icon {
+  margin-top: var(--sp-1);
+}
+.check {
+  display: grid;
+  gap: var(--sp-1);
+}
+.check-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.check-head b {
+  font-weight: 600;
+}
+.check-done {
+  font-size: var(--text-sm);
+}
+.check-done.ok {
+  color: var(--ok);
+}
+.check-done.fail {
+  color: var(--err);
+}
+.steps {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+.step {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+}
+.step + .step,
+.step + .fix,
+.fix + .step {
+  border-top: 1px solid var(--border);
+}
+.step .n {
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  text-align: right;
+}
+.step .gl {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-faint);
+}
+.step.ok {
+  color: var(--fg);
+}
+.step.ok .gl {
+  color: var(--ok);
+}
+.step.fail .gl {
+  color: var(--err);
+}
+.step .t {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.step .t > span:first-child {
+  white-space: nowrap;
+}
+.step.pending .t,
+.step.skip .t {
+  color: var(--fg-muted);
+}
+.step .r {
+  color: var(--fg-muted);
+  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+}
+.step.fail .r {
+  color: var(--err);
+}
+.step .ms {
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: right;
+}
+.fix {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) 56px;
+  background: color-mix(in srgb, var(--err) 5%, transparent);
+}
+.fix .hint {
+  font-size: var(--text-sm);
+}
+.fix .log {
+  margin-top: var(--sp-2);
+}
+.step.warn {
+  color: var(--fg);
+}
+.step.warn .gl,
+.step.warn .r {
+  color: var(--warn);
+}
+.fix.warn {
+  background: color-mix(in srgb, var(--warn) 5%, transparent);
+}
+.root-pick {
+  display: grid;
+  gap: var(--sp-2);
+}
+.root-pick label {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: start;
+  padding: var(--sp-2) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.root-pick label.on {
+  border-color: var(--accent);
+}
+.root-pick label.on.danger {
+  border-color: var(--err);
+}
+.root-pick input {
+  margin: var(--sp-1) 0 0;
+}
+.root-pick .d {
+  grid-column: 2;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.root-pick .d.e {
+  color: var(--err);
+}
+.s-file {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+}
+@media (max-width: 1000px) {
+  .hf-grid.addr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px;
+  }
+  .alias .badge.via {
+    display: none;
+  }
+}

@@ -33,6 +33,6 @@ paths:
    (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/server.ts`), and the mock's hosts and
    seed (`src/client/mock/`).
 6. Add its look: `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its colour
-   `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/style.css`, `src/tui/views.tsx`), and its i18n keys in
+   `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/style-*.css`, `src/tui/views.tsx`), and its i18n keys in
    `en.ts` and `ru.ts`. Typecheck does not find the i18n keys: grep for an existing agent's.
 7. With transcripts, add its scanner to `src/hostd/usage-scan.ts`.
