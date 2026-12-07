@@ -31,15 +31,16 @@ interface Opts {
 const cache = ttlCache<Promise<Account>>(60_000, 100)
 export const resetAccounts = () => cache.clear()
 
+// The one run of `claude auth status --json`, for each reader to parse. Without the key, so the status shows the login
+// itself.
+export const claudeAuthRun = (exe: string, env: Env, timeoutMs: number) =>
+  runFile([exe, 'auth', 'status', '--json'], { env: { ANTHROPIC_API_KEY: undefined, ...env }, timeoutMs })
+
 async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
   const exe = which(AGENT_TRAITS.claude.exe)
   if (!exe) return null
-  // Without the key, so the status shows the login itself.
   try {
-    const r = await runFile([exe, 'auth', 'status', '--json'], {
-      env: { ANTHROPIC_API_KEY: undefined, ...env },
-      timeoutMs: 5000,
-    })
+    const r = await claudeAuthRun(exe, env, 5000)
     return parse(claudeAuthStatus, JSON.parse(r.stdout.trim()), 'claude auth status')
   } catch {
     return null

@@ -28,6 +28,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { claudeAuthRun } from './accounts.ts'
 import { authProbe } from './auth-probe.ts'
 import { agentHome, runFile, which } from './proc.ts'
 import { claudeHome, envOf, homeOverride } from './remote.ts'
@@ -80,13 +81,14 @@ async function toolVersion(
 // home: the agent's home-dir override (homeEnv), so a status reads the login its chats use.
 async function claudeAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: 'unknown', detail: 'claude not found' }
-  // Without the key, so the result shows the login itself; the key is reported as a warning.
-  const r = await run([path, 'auth', 'status', '--json'], { ANTHROPIC_API_KEY: undefined, ...home })
+  // ANTHROPIC_API_KEY, if set, shows as a warning below, not as the login.
+  const r = await claudeAuthRun(path, home, 15000).catch(() => null)
+  const out = r ? r.stdout.trim() || r.stderr.trim() : ''
   let j
   try {
-    j = parse(claudeAuthStatus, JSON.parse(r!.out), 'claude auth status')
+    j = parse(claudeAuthStatus, JSON.parse(out), 'claude auth status')
   } catch {
-    return { auth: 'unknown', detail: firstLine(r?.out ?? '') || 'claude auth status failed' }
+    return { auth: 'unknown', detail: firstLine(out) || 'claude auth status failed' }
   }
   // A key alone signs claude in: its chats get the key.
   if (!j.loggedIn && keySet) return { auth: 'ok', detail: 'API key', info: [['login', 'ANTHROPIC_API_KEY']] }
