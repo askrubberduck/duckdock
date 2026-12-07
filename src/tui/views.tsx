@@ -92,8 +92,8 @@ export const prChip = (p: PullRequest) => (
     #{p.number}{' '}
   </span>
 )
-export function Elapsed({ from, to, pad = 0 }: ElapsedTime & { pad?: number }) {
-  return useElapsed(from, to).padStart(pad)
+export function Elapsed({ from, to, pad = 0, whole }: ElapsedTime & { pad?: number; whole?: boolean }) {
+  return useElapsed(from, to, whole).padStart(pad)
 }
 
 // A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working and bg

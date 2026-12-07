@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
+import { useElapsed } from '../client/clock.ts'
 import { goodUsage } from '../client/host-domain.ts'
 import { AGENT_NAME, ctxHint, usd } from '../client/look.ts'
 import {
@@ -19,7 +20,7 @@ import {
   windowTicks,
 } from '../client/models.ts'
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level } from '../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
@@ -145,7 +146,8 @@ export function ContextChip({
   const R = 6,
     L = 2 * Math.PI * R
   const toAgent = () => (setOpen(false), details())
-  const age = session && span(Date.now() - session.createdAt)
+  // A title, not a component: Elapsed's format and ticker, in whole seconds, while the strip is open.
+  const age = useElapsed(open ? session?.createdAt : undefined, undefined, true)
   return (
     <span className="usage-chip-wrap">
       <button
@@ -239,7 +241,7 @@ export function ContextChip({
               <div className="ctx-val dim">—</div>
             )}
           </div>
-          {session && age !== undefined && (
+          {session && (
             <Cell
               k="usage"
               title={`${t('ctx.age', { d: age })} · ${t('ctx.reportTip')}`}
