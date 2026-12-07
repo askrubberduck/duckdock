@@ -26,6 +26,7 @@ import {
   MAX_FACTORY_RESULT,
   MAX_WAIT_SEC,
   MCP_READ_TOOLS,
+  type AgentMethod,
   type Method,
   type Params,
   type Result,
@@ -101,7 +102,7 @@ type Rpc = ReturnType<typeof hostd>
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
 type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'product'
-function tool<M extends Method, A extends z.ZodType>(t: {
+function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   name: string
   for: For
   method: M

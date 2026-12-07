@@ -33,7 +33,7 @@ export type Method = keyof Methods
 // neither approve its own work nor talk to another chat as the user: what these let an agent put on the line
 // (factory.propose, factory.submit) waits for the user's go (or the owner's auto rule), and what it puts in a subchat
 // (session.start, session.tell) stays in the human's bounds (SpawnBounds).
-export const AGENT_METHODS: readonly Method[] = [
+export const AGENT_METHODS = [
   'mcp.relay',
   'session.peers',
   'board.post',
@@ -68,7 +68,10 @@ export const AGENT_METHODS: readonly Method[] = [
   'factory.accept_verdict',
   'factory.decide',
   'factory.revise',
-]
+] as const satisfies readonly Method[]
+export type AgentMethod = (typeof AGENT_METHODS)[number]
+const AGENT_SET: ReadonlySet<string> = new Set(AGENT_METHODS)
+export const isAgentMethod = (m: string): m is AgentMethod => AGENT_SET.has(m)
 // What a second run would do again (a chat, a send, a script, a pull, a factory move). Their params take rid, the
 // client's uuid for one call: hostd runs a rid once and keeps it the host's retentionDays (hostd/once.ts), and a client
 // that lost the answer sends it again with the same rid (client/conn.ts). A retry gets the first run's result for
