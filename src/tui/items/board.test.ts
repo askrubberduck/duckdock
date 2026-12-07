@@ -58,6 +58,10 @@ test("board views: the list walks @you, All, No label, labels, chats, Hidden; ta
     ['Hidden', 0],
   ])
   const vs = viewsOf(side)
+  // A duck out of the feed keeps its status glyph; ▟ marks the duck beside its name (the human, 2026-12-07).
+  const off = { ...clean, status: 'working' as const, handle: 'teal', feedOff: 'chat' as const }
+  const duck = viewsOf(sideOf(posts, [], [router, off], { read: {}, muted: [] })).find((v) => v.f.k === 'chat')!
+  expect([duck.glyph, duck.name]).toEqual(['●', `▟ clean build dir  ${t('board.outOf', { why: t('board.off.chat') })}`])
   expect(stepView(vs, 'all', 1).f).toEqual({ k: 'none' })
   expect(stepView(vs, 'you', -1).f).toEqual({ k: 'you' })
   expect(text(boardList(vs, 't:DD-148', true, 20)[3]!)).toBe('# DD-148           2')
