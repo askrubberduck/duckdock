@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { classNames, gateVerdicts, whyLine } from '../client/lane.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryItem, FactoryKind } from '../protocol.ts'
+import type { FactoryItem, FactoryKind, GateVerdict } from '../protocol.ts'
 import { WriteRows } from './factory-enqueue.tsx'
 import { ViewButtons, type FactoryProject } from './factory-parts.tsx'
 import { kbd } from './keys.ts'
@@ -26,7 +26,7 @@ type GateActions = {
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
   checked: (x: GateEntry) => number[]
-  verdict: (x: GateEntry, v: 'go' | 'clarify' | 'defer' | 'research' | 'kill') => Promise<void>
+  verdict: (x: GateEntry, v: GateVerdict) => Promise<void>
 }
 
 export const gateForm = (

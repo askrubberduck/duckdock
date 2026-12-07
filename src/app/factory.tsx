@@ -40,6 +40,7 @@ import {
   OFF_LINE,
   type FactoryItem,
   type FactoryKind,
+  type GateVerdict,
   type ProjectId,
   type Result,
   type Session,
@@ -253,7 +254,7 @@ export function Factory({
   // The gate (factory-gate.tsx): a proposal's verdict with its note, kind, class and a write batch's rows.
   const checked = (x: GateEntry) =>
     (x.i.writes ?? []).flatMap((w, n) => (!w.changed !== !!off[x.k]?.includes(flipId(w, n)) ? [n] : []))
-  const verdict = (x: GateEntry, v: 'go' | 'clarify' | 'defer' | 'research' | 'kill') =>
+  const verdict = (x: GateEntry, v: GateVerdict) =>
     act(
       client
         .call(x.p.host, 'factory.gate', {

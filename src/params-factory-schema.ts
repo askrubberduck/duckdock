@@ -23,7 +23,7 @@ import {
   ticketKey,
   token,
 } from './params-base-schema.ts'
-import { FACTORY_KINDS, MAX_ASK, type Method } from './protocol.ts'
+import { FACTORY_KINDS, GATE_VERDICTS, MAX_ASK, type Method } from './protocol.ts'
 import { bool, intRange, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 export const FACTORY_PARAMS = {
@@ -68,7 +68,7 @@ export const FACTORY_PARAMS = {
   'factory.gate': P({
     ...rid,
     ...item,
-    verdict: oneOf(['go', 'clarify', 'defer', 'kill', 'research']),
+    verdict: oneOf(GATE_VERDICTS),
     note: str.optional(),
     kind: str.optional(),
     class: str.optional(),
