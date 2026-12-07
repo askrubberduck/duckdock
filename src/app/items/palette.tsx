@@ -13,6 +13,7 @@ import { kbd } from '../keys.ts'
 import type { WsParams } from '../new-workspace.tsx'
 import { prefs } from '../prefs.ts'
 import type { SettingsTab } from '../settings.tsx'
+import { shelf } from '../shared.ts'
 import { MarkGlyph } from '../side.tsx'
 import { isRemote } from '../tauri.ts'
 import type { PickItem } from '../ui/menu.tsx'
@@ -93,12 +94,13 @@ export function paletteItems(
             marksOf(
               h.name,
               h.sessions.filter((s) => s.workspace.id === w.id),
+              shelf().chatPins,
             ).mark
           }
         />
       ),
     })
-  const found = find(q),
+  const found = find(q, undefined, shelf().chatPins),
     now = Date.now()
   return [
     ...(q.startsWith('/') || q.startsWith('~')

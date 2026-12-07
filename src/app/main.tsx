@@ -49,20 +49,20 @@ import { openTool } from './chat.tsx'
 import type { TextBox } from './chip-text.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
-import { useChat } from './hooks/use-chat.ts'
+import { type ChatState, useChat } from './hooks/use-chat.ts'
+import { SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
 import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
-import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
+import { type KeysActions, type KeysModel, useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
-import { usePanes } from './hooks/use-panes.ts'
+import { childOf, childPane, usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { useSub } from './hooks/use-sub.ts'
 import { useViews } from './hooks/use-views.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
@@ -100,12 +100,13 @@ import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import type { PanelTab } from './panes/registry.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { NativePane, subButton, subChat, subPane } from './panes/sub.tsx'
+import { ChildPane, subButton, type ChildDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
 import { lastPref, movesPref, prefs } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
 import type { SettingsTab } from './settings.tsx'
+import { shelf } from './shared.ts'
 import { type SideActions, Sidebar } from './side.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -170,7 +171,7 @@ function App({ client }: { client: WsClient }) {
     return () => removeEventListener('focus', back)
   }, [])
   // The Dock icon's badge: chats waiting for the human (input marks; an unread reply does not count; no-op in a browser).
-  const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0)
+  const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions, shelf().chatPins).waiting, 0)
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
   useEffect(() => {
@@ -220,7 +221,12 @@ function App({ client }: { client: WsClient }) {
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
   const onChanges = wsTabs.some((x) => x.changes && shown.includes(`t${x.id}`)),
     chatOn = shown.includes('chat')
-  const sub = useSub(cur)
+  const kids = useChildren({ cur, pinned: pinnedChat, panes })
+  // a moved-out child pinned leaves its pane: its tab shows it (Pin and Move out exclusive)
+  const pinHere = (k: Key) => (
+    !pinnedChat(k) && panes.has(childPane({ sub: k })) && panes.drop(childPane({ sub: k })),
+    pinChat(k)
+  )
   const chatState = useChat({
     input,
     client,
@@ -238,29 +244,9 @@ function App({ client }: { client: WsClient }) {
     wsRow,
     project,
     cur,
-    attach: !sub.focus && (chatOn || onChanges), // the composer is under All changes too
+    attach: !kids.focus && (chatOn || onChanges), // the composer is under All changes too
   })
-  const none = () => {}
-  // The subchat panel's chat, as the open chat's: its composer, what waits in it, its send.
-  const subState = useChat({
-    input: sub.input,
-    client,
-    setView,
-    overlay,
-    compose: false,
-    setCompose: none,
-    setPerm: none,
-    plan: '',
-    setPlan: none,
-    sel: null,
-    setSel: none,
-    call,
-    wsKey,
-    wsRow: sub.row && wsRow,
-    project,
-    cur: sub.row,
-    attach: sub.focus,
-  })
+  const childDrafts = useRef(new Map<string, Pick<ChatState, 'quotes' | 'draftFor'>>()).current
   const {
     composing,
     draftFor,
@@ -361,7 +347,7 @@ function App({ client }: { client: WsClient }) {
   const { comment, goChip, focus, replyEdit, setReplyEdit, artComment } = useChipGo({
     quotes,
     draftFor,
-    subState,
+    childDrafts,
     wsRow,
     cur,
     setView,
@@ -555,30 +541,6 @@ function App({ client }: { client: WsClient }) {
     pickWs,
     setCompose,
   })
-  // The subchat's own acts: its send, approvals, history and forks (Return to chat).
-  const subActs = chatActs({
-    ...workspace,
-    ...subState,
-    cur: sub.row,
-    wsRow: sub.row && wsRow,
-    setNoted,
-    call,
-    copyChat: (...a) => client.copyChat(...a),
-    setOverlay,
-    pickChat,
-    setSel: none,
-    thePlan: planOf(subState.pending),
-    remoteBusy,
-    setRemoteBusy,
-    hist: sub.hist,
-    input: sub.input,
-    perm: '',
-    plan: '',
-    form: chatState, // the new-chat form is the open chat's composer
-    createWs,
-    pickWs,
-    setCompose,
-  })
   const sidebar = useSidebar({ overlay, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
   const {
     here,
@@ -720,8 +682,8 @@ function App({ client }: { client: WsClient }) {
       queueAct,
       settings,
       mcpLogin,
-      openSub: (x) => cur && sub.open(cur.key, key(cur.host.name, x.id)),
-      openNative: (call) => cur && sub.openNative(cur.key, call),
+      openSub: (x) => cur && kids.open(cur.key, { sub: key(cur.host.name, x.id) }),
+      openNative: (call) => cur && lab('subagents') && kids.open(cur.key, { parent: cur.key, call }),
     },
   )
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
@@ -756,7 +718,7 @@ function App({ client }: { client: WsClient }) {
     setLayout,
     setFeed,
     pinnedChat,
-    pinChat,
+    pinChat: pinHere,
     remove,
     archiveChat,
     restoreChat,
@@ -765,7 +727,7 @@ function App({ client }: { client: WsClient }) {
   const chatMenuActs: ChatMenuActions = {
     setRenaming,
     pinnedChat,
-    pinChat,
+    pinChat: pinHere,
     pickChat,
     busy,
     continueWith,
@@ -810,7 +772,7 @@ function App({ client }: { client: WsClient }) {
     projChats,
     chatRowMenu,
     pinnedChat,
-    pinChat,
+    pinChat: pinHere,
     archiveChat,
     restoreChat,
     archivedChatMenu,
@@ -968,7 +930,7 @@ function App({ client }: { client: WsClient }) {
       cur
       && asideCards(
         { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
-        { call, open: (k) => sub.open(cur.key, k) },
+        { call, open: (k) => kids.open(cur.key, { sub: k }) },
       ),
   }
   const chatBodyActs: ChatBodyActions = {
@@ -997,45 +959,13 @@ function App({ client }: { client: WsClient }) {
     },
     setText,
   }
-  const subBody =
-    sub.row
-    && subChat(
-      {
-        row: sub.row,
-        input: sub.input,
-        state: subState,
-        replyEdit:
-          replyEdit && replyEdit.k === subState.draftFor && subState.quotes.replies.includes(replyEdit.c)
-            ? replyEdit
-            : null,
-        body: chatBodyModel,
-        client,
-        overlay,
-        phone,
-        noted,
-        wsRow,
-        project,
-      },
-      {
-        acts: subActs,
-        body: chatBodyActs,
-        openEvent: (seq) => openEvent(seq, sub.row),
-        endEdit: () => setReplyEdit(null),
-        setOverlay,
-        setNoted,
-        call,
-        settings,
-        install,
-        mcpLogin,
-      },
-    )
   const subsHere = cur ? subchatsOf(cur.host, cur.session.id) : []
   const subMenu = () =>
     cur
       ? subchatMenu(
           { host: cur.host, chat: cur.session, subagents: prefs().subagents !== false },
           {
-            open: (x) => sub.open(cur.key, key(cur.host.name, x.id)),
+            open: (x) => kids.open(cur.key, { sub: key(cur.host.name, x.id) }),
             create: () => subAt(cur),
             show: (a) => openTool(cur.key, a) || notify(t('sub.notLoaded')),
             cont: (a) => subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], a)),
@@ -1104,6 +1034,18 @@ function App({ client }: { client: WsClient }) {
     sub: !composing && subButton(subsHere, subMenu),
     dock,
     away: panes.away,
+    child: (p) => {
+      const c = childOf(p)
+      return (
+        c && (
+          <ChildPane
+            c={c}
+            place={p}
+            d={childDeps}
+          />
+        )
+      )
+    },
   }
   const mainAreaActs: MainAreaActions = {
     bar: barActs,
@@ -1244,7 +1186,41 @@ function App({ client }: { client: WsClient }) {
     planAct,
     cmd,
   }
-  useAppKeys(keysModel, keysActs, sub, subState, subActs)
+  useKeys(keysModel, keysActs, !kids.focus)
+  // A chat's children on screen (panes/sub.tsx): each its own chat state and keys, the open chat's context lent.
+  const childDeps: ChildDeps = {
+    chat: { client, setView, overlay, call, wsKey, wsRow, project },
+    acts: {
+      ...workspace,
+      setNoted,
+      call,
+      copyChat: (...a) => client.copyChat(...a),
+      setOverlay,
+      pickChat,
+      remoteBusy,
+      setRemoteBusy,
+      form: chatState, // the new-chat form is the open chat's composer
+      createWs,
+      pickWs,
+      setCompose,
+    },
+    view: { body: chatBodyModel, client, overlay, phone, noted, wsRow, project },
+    viewActs: { body: chatBodyActs, setOverlay, setNoted, call, settings, install, mcpLogin },
+    openEvent,
+    replyEdit,
+    endEdit: () => setReplyEdit(null),
+    keys: { model: keysModel, acts: keysActs },
+    drafts: childDrafts,
+    behind,
+    focus: kids.focus,
+    setFocus: kids.setFocus,
+    typeIn: kids.typeIn,
+    call,
+    setOverlay,
+    pin: pinChat,
+    detach: (c) => (kids.close(), panes.detach(childPane(c))),
+    close: kids.close,
+  }
   const page =
     working
     || overlay?.k === 'report'
@@ -1288,29 +1264,18 @@ function App({ client }: { client: WsClient }) {
         <main
           className="main"
           inert={behind}
-          onFocusCapture={() => sub.setFocus(false)}
-          onPointerDownCapture={() => sub.setFocus(false)}
+          onFocusCapture={() => kids.setFocus(null)}
+          onPointerDownCapture={() => kids.setFocus(null)}
         >
           {mainArea(mainAreaModel, mainAreaActs)}
         </main>
 
-        {chatOn
-          && !composing
-          && sub.row
-          && cur
-          && subPane(
-            { sub: sub.row, parent: cur.session, body: subBody, behind },
-            { close: sub.close, focus: sub.setFocus, call, setOverlay },
-          )}
-        {chatOn && !composing && sub.native && cur && lab('subagents') && (
-          <NativePane
-            host={cur.host.name}
-            parent={cur.session}
-            call={sub.native}
-            behind={behind}
-            close={sub.close}
-            focus={sub.setFocus}
-            stop={(task) => call(cur.host.name, 'session.stopTask', { session: cur.session.id, task })}
+        {chatOn && !composing && kids.slot && (
+          <ChildPane
+            key={childPane(kids.slot)}
+            c={kids.slot}
+            place={SLOT}
+            d={childDeps}
           />
         )}
 

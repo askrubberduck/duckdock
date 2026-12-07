@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The main area under its bar: the workspace's groups (client/layout.ts), each a tab row over its shown pane: the chat,
-// All changes, a tab's body or a dock terminal moved in. One group (and a phone, always) looks as the area did before
+// All changes, a tab's body, a dock terminal or a chat's child moved in. One group (and a phone, always) looks as the area did before
 // groups: the tabs in the bar. Each body is mounted once (split.tsx PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
@@ -10,7 +10,7 @@ import { groupOf, groups, type Group, type Layout } from '../../client/layout.ts
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Docked, DockTerm } from '../dock.tsx'
-import { isTermPane, type Panes } from '../hooks/use-panes.ts'
+import { childOf, isTermPane, type Panes } from '../hooks/use-panes.ts'
 import { paneMenu } from '../items/panes.ts'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import {
@@ -27,6 +27,7 @@ import {
   type ChatBodyModel,
 } from '../panes/chat.tsx'
 import { diffPane, termPane } from '../panes/registry.tsx'
+import { childTab } from '../panes/sub.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary } from '../ui/ui.tsx'
 import { PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
@@ -42,6 +43,7 @@ export type MainAreaModel = {
   sub: ReactNode // the ⑂ list over the chat
   dock: Docked
   away: (x: DockTerm) => boolean // a terminal in a group of its workspace, not in the dock
+  child: (pane: string) => ReactNode // a chat's child moved out (panes/sub.tsx ChildPane)
 }
 export type MainAreaActions = {
   bar: BarActions
@@ -69,6 +71,9 @@ export function paneMenuOf(
       d = term(p)
     if (x) return x.file ? (artName(x.file) ?? x.file.path) : x.changes ? t('diff.allChanges') : t(...x.title)
     if (d) return dock.nameOf(d)
+    const c = childOf(p),
+      ct = c && childTab(c)
+    if (ct) return `${ct.mark} ${ct.title}`
     return bar.cur?.session.title.trim() || t('cmd.newChat')
   }
   return (pane) =>
@@ -79,6 +84,7 @@ export function paneMenuOf(
         close: (p) => {
           const x = tab(p)
           if (x) a.tabs.closeTab(x.id)
+          else if (childOf(p)) a.panes.drop(p)
         },
       },
       pane,
@@ -94,7 +100,11 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   const shown = new Set(gs.map((g) => g.active)),
     chatOn = shown.has('chat')
   const hostKey = (p: string) =>
-    tab.has(p) || (p === 'chat' && chatOn) ? [p] : term.has(p) ? [`d${term.get(p)!.tid}`] : []
+    tab.has(p) || (p === 'chat' && chatOn) || (childOf(p) && shown.has(p))
+      ? [p]
+      : term.has(p)
+        ? [`d${term.get(p)!.tid}`]
+        : []
   const menu = paneMenuOf(m, a)
   // each shown file's row of its group's files, in their open order (the preview tab last, acts/tabs.ts openFile)
   const strips = new Map<number, ReactNode>()
@@ -138,6 +148,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
           ]
         : [k, el]
     }),
+    // a moved-out child while shown, as the chat: on screen, it reads its events (store.ts seeBeside)
+    ...[...shown].filter((p) => childOf(p)).map((p): [string, ReactNode] => [p, m.child(p)]),
     ...dock.terms.filter(m.away).map((x): [string, ReactNode] => {
       const on = shown.has(termKey(x)) && dock.mine.includes(x)
       return [
@@ -153,10 +165,14 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   ]
   const placed = new Set(gs.flatMap((g) => g.panes.flatMap(hostKey)))
   const barActs = { ...a.bar, paneMenu: menu }
+  // a group's dock terminals and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
     g.panes.flatMap((p) => {
-      const x = term.get(p)
-      return x ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
+      const x = term.get(p),
+        c = childOf(p),
+        y = c && childTab(c)
+      if (x) return [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }]
+      return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
     })
   const body = (g: Group) => {
     const x = tab.get(g.active)

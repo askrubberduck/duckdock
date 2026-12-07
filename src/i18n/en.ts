@@ -200,6 +200,7 @@ export const en = {
   'pane.main': 'Main area',
   'pane.dock': 'Dock',
   'pane.resize': 'Group size',
+  'pane.detach': 'Move out',
   'tab.exited': 'exited {code}',
   'tab.overflow': 'The page could not keep up. duckdock stopped this terminal.',
   'tab.reconnecting': 'Connection lost. duckdock reconnects this terminal.',

@@ -1,5 +1,5 @@
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
-import { checkOf, tabbed, withChecks } from './children.ts'
+import { parentOf, tabbed, withChecks } from './children.ts'
 import { chatMark, key, lastActive, MARKS } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'
@@ -88,7 +88,7 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
       return w.projectId === p.id
         && !w.archivedAt
         && !s.archivedAt
-        && (tabbed(s, k === open) || (!!p.subchats && !!s.parent && !s.aside))
+        && (tabbed(s, k === open, pins.includes(k)) || (!!p.subchats && !!s.parent && !s.aside))
         ? [{ h, p, w, s, key: k, folder: w.mode === 'folder' }]
         : []
     }),
@@ -99,7 +99,7 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
     (r) => r.s,
     (r) => r.key,
     (r) => {
-      const of = checkOf(r.s) ?? r.s.parent
+      const of = parentOf(r.s)
       return of && key(r.h.name, of)
     },
   )

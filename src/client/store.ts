@@ -171,12 +171,12 @@ export function select(k: Key | undefined) {
   opened?.(k)
   bump('tree')
 }
-// A chat on screen beside the selected one (the app's subchat panel), as see() for that one: it reads its events once,
-// counts as seen, and keeps its loaded pages (evict).
-let beside: Key | null = null
-export function seeBeside(k: Key | null) {
-  beside = k
-  if (!k) return
+// Chats on screen beside the selected one (the app's child panes: a chat's slot, a moved-out child), each as see() for
+// that one while on: it reads its events once, counts as seen, and keeps its loaded pages (evict).
+const beside = new Set<Key>()
+export function seeBeside(k: Key, on: boolean) {
+  if (!on) return void beside.delete(k)
+  beside.add(k)
   opened?.(k)
   if (markSeen(k)) bump('tree')
 }
@@ -435,10 +435,12 @@ export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark
             : undefined
 // A workspace, project or host: its chats' most urgent mark, how many chats have an unread reply (a working or asking
 // one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not). A chat
-// without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot read it there.
-export function marksOf(host: string, ss: Session[]) {
-  const ms = ss.map((s) => (tabbed(s, false) ? chatMark(host, s) : sessionMark(s, false)))
-  const unread = ss.filter((s) => tabbed(s, false) && unreadOf(key(host, s.id), s)).length
+// without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot read it there. pins: the
+// pinned chats' keys (Shelf.chatPins; the TUI pins none), a pinned child has its tab.
+export function marksOf(host: string, ss: Session[], pins: readonly string[] = []) {
+  const tab = (s: Session) => tabbed(s, false, pins.includes(key(host, s.id)))
+  const ms = ss.map((s) => (tab(s) ? chatMark(host, s) : sessionMark(s, false)))
+  const unread = ss.filter((s) => tab(s) && unreadOf(key(host, s.id), s)).length
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
@@ -554,7 +556,7 @@ export interface Hit {
   unread: number
   at: number
 }
-export function find(q: string, hosts = state.hosts): Hit[] {
+export function find(q: string, hosts = state.hosts, pins: readonly string[] = []): Hit[] {
   q = q.trim().toLowerCase()
   const rank = (fields: (string | null | undefined)[]) => {
     const fs = fields.filter((f): f is string => !!f).map((f) => f.toLowerCase())
@@ -570,7 +572,15 @@ export function find(q: string, hosts = state.hosts): Hit[] {
       const where = [wsLabel(w), w.name, w.branch, project.name, h.name]
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
       return [
-        { host: h, project, ws: w, key: key(h.name, w.id), ...marksOf(h.name, ss), at: wsActive(h, w), r: rank(where) },
+        {
+          host: h,
+          project,
+          ws: w,
+          key: key(h.name, w.id),
+          ...marksOf(h.name, ss, pins),
+          at: wsActive(h, w),
+          r: rank(where),
+        },
         ...ss.map((s) => ({
           host: h,
           project,
@@ -796,7 +806,7 @@ function evict() {
   for (const [k, arr] of state.events) {
     if (
       k === state.selected
-      || k === beside
+      || beside.has(k)
       || reaching.has(k)
       || arr.length <= TAIL
       || now - (viewed.get(k) ?? 0) < EVICT_MS
@@ -1070,7 +1080,7 @@ export function connect(client: Client, seen?: SeenStore) {
           for (const s of h.sessions) markSeen(key(h.name, s.id))
         }
     if (shown) markSeen(shown)
-    if (beside) markSeen(beside)
+    for (const k of beside) markSeen(k)
     // the open chat read first
     for (const { host, session, key: k } of rows().sort(
       (a, b) => Number(b.key === state.selected) - Number(a.key === state.selected),
@@ -1175,7 +1185,8 @@ export function resetStore() {
   for (const m of [expiry, noticeActs, received, loading, lanes, viewed]) m.clear()
   flushing = saving = evicting = undefined
   seenStore = current = opened = undefined
-  shown = beside = bottom = state.target = null
+  shown = bottom = state.target = null
+  beside.clear()
   reaching.clear()
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
   bindHosts(undefined)

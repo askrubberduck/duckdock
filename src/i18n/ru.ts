@@ -200,6 +200,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pane.main': 'Основная область',
   'pane.dock': 'Док',
   'pane.resize': 'Размер группы',
+  'pane.detach': 'Вынести',
   'tab.exited': 'завершён с кодом {code}',
   'tab.overflow': 'Страница не успевала читать вывод. duckdock остановил этот терминал.',
   'tab.reconnecting': 'Связь потеряна. duckdock переподключает этот терминал.',

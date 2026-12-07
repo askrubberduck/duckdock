@@ -49,9 +49,12 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
     setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) })
-    // its chats with tabs (store.ts tabbed): a reviewer's reply never reopens over the human's chat
+    // its chats with tabs (children.ts tabbed): a reviewer's reply never reopens over the human's chat; a pinned one does
     const here = rows().filter(
-      (r) => r.host.name === host && r.session.workspace.id === wsId && tabbed(r.session, false),
+      (r) =>
+        r.host.name === host
+        && r.session.workspace.id === wsId
+        && tabbed(r.session, false, shelf().chatPins.includes(r.key)),
     )
     const open = reopen(
       here.map((r) => r.key),

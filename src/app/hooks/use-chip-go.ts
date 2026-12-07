@@ -20,7 +20,7 @@ import type { WsRow } from './use-workspace.ts'
 export function useChipGo({
   quotes,
   draftFor,
-  subState,
+  childDrafts,
   wsRow,
   cur,
   setView,
@@ -29,7 +29,7 @@ export function useChipGo({
 }: {
   quotes: ChatState['quotes']
   draftFor: ChatState['draftFor']
-  subState: Pick<ChatState, 'quotes' | 'draftFor'>
+  childDrafts: ReadonlyMap<string, Pick<ChatState, 'quotes' | 'draftFor'>> // each child pane's composer (panes/sub.tsx)
   wsRow: WsRow | undefined
   cur: Row | undefined
   setView: (v: string) => void
@@ -45,16 +45,14 @@ export function useChipGo({
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
   const [focus, setFocus] = useState<Focus>(null)
   // A reply chip's click: the chat, its mark, the field over it to edit (the open chat's composer only).
-  // k: the composer the chip is in, the chat's or the subchat's; a chat switch drops it.
+  // k: the composer the chip is in, the chat's or a child's; a chat switch drops it.
   const [replyEdit, setReplyEdit] = useState<(NonNullable<QuoteActs['editing']> & { k: string }) | null>(null)
   useEffect(() => setReplyEdit(null), [draftFor])
   const goChip = (c: Chip) => {
     if (c.kind === 'reply') {
       const k = quotes.replies.includes(c)
         ? draftFor
-        : subState.quotes.replies.includes(c)
-          ? subState.draftFor
-          : undefined
+        : [...childDrafts.values()].find((x) => x.quotes.replies.includes(c))?.draftFor
       if (k === draftFor) setView('chat')
       return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
     }

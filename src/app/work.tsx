@@ -35,6 +35,7 @@ import { TicketBadge } from './panel-ticket.tsx'
 import { usePhone } from './phone.tsx'
 import { PrBadge, prAct } from './pr-parts.tsx'
 import { useLoad } from './settings-kit.tsx'
+import { shelf } from './shared.ts'
 import { MarkGlyph } from './side.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -619,7 +620,7 @@ export function Work({
                               disabled={!s}
                               onClick={() => s && openChat(h.name, s)}
                             >
-                              <MarkGlyph m={marksOf(h.name, sessions).mark} />
+                              <MarkGlyph m={marksOf(h.name, sessions, shelf().chatPins).mark} />
                               <span className="nm trunc">{ws.branch ?? ws.name}</span>
                               <span className="dim">{h.name}</span>
                             </button>
