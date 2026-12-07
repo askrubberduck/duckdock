@@ -47,7 +47,8 @@ export type BarModel = {
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
-  terms?: { pane: string; title: ReactNode; mark?: string; close: () => void }[] // dock terminals moved into this group, a chat's children moved out (mark: ⑂ or ◇)
+  // dock terminals and panel tabs (panel) moved into this group, a chat's children moved out (mark: ⑂ or ◇)
+  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; close: () => void }[]
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
@@ -355,10 +356,10 @@ export const tabRow = (
             on={view === x.pane}
             onClick={() => setView(x.pane)}
             close={x.close}
-            closeLabel={t(x.mark ? 'tab.close' : 'term.end')}
+            closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
             {...more(x.pane)}
           >
-            {x.mark ? (
+            {x.panel ? null : x.mark ? (
               <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
             ) : (
               <Icon

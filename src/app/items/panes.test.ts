@@ -4,7 +4,7 @@ import type { Layout } from '../../client/layout.ts'
 import { paneMenu } from './panes.ts'
 
 // A tab's menu (panes-split.html 3) over the cases: a group's tab, the last tab of a group, a terminal moved in, a dock
-// terminal, a phone.
+// terminal, a panel tab, a phone.
 test("a tab's menu: split while its group keeps a tab, move to the other groups (a terminal: the dock), close", () => {
   const two: Layout = {
     dir: 'row',
@@ -27,7 +27,7 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
         tree: o.tree ?? two,
         phone: !!o.phone,
         title: (p) => p,
-        term: pane.startsWith('term:'),
+        home: pane.startsWith('term:') ? 'dock' : pane.startsWith('panel:') ? 'panel' : null,
         closable: pane !== 'chat',
       },
       acts,
@@ -76,6 +76,17 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
       ],
     ],
   ])
+  expect(menu('panel:files')).toEqual([
+    [
+      'Move to',
+      false,
+      [
+        ['Left', 'chat', false],
+        ['Right', 'term:1', false],
+        ['Panel', null, true],
+      ],
+    ],
+  ])
   expect(menu('t1', { phone: true })).toEqual([['Close tab', false, null]])
   expect(menu('chat', { tree: { panes: ['chat', 't1'], active: 'chat' } })).toEqual([
     ['Split right', false, null],
@@ -91,6 +102,8 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
     'drop term:1',
     'move term:2 chat',
     'move term:2 term:1',
+    'move panel:files chat',
+    'move panel:files term:1',
     'close t1',
     'split chat row',
     'split chat col',

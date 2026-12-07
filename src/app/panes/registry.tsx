@@ -4,7 +4,7 @@
 import { lazy, type ReactNode, Suspense } from 'react'
 
 import { wsLabel } from '../../client/store.ts'
-import { split } from '../../client/types.ts'
+import { type Client, split } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { tmuxNew, termName } from '../../tmux.ts'
 import type { TermTab } from '../acts/tabs.ts'
@@ -15,7 +15,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import { Artifacts, Files } from '../panel-files.tsx'
 import { Status } from '../panel-status.tsx'
 import { TicketView } from '../panel-ticket.tsx'
-import type { Panel } from '../panel.tsx'
+import type { PanelProps } from '../panel.tsx'
 import { Checks } from '../pr-checks.tsx'
 import { PrPage } from '../pr-page.tsx'
 import type { usePrView } from '../pr-parts.tsx'
@@ -134,8 +134,7 @@ export const PANEL_ORDER: PanelTab[] = ['changes', 'checks', 'ticket', 'artifact
 
 type View = ReturnType<typeof usePrView>
 type PanelCtx = Pick<
-  Parameters<typeof Panel>[0],
-  | 'client'
+  PanelProps,
   | 'host'
   | 'ws'
   | 'tick'
@@ -153,8 +152,9 @@ type PanelCtx = Pick<
   | 'menu'
   | 'openFile'
 > & {
-  list: Parameters<typeof Panel>[0]['pr']['list']
-  acts: Parameters<typeof Panel>[0]['pr']['acts']
+  client: Client
+  list: PanelProps['pr']['list']
+  acts: PanelProps['pr']['acts']
   v: View[0]
   vErr: View[1]
   again: View[2]

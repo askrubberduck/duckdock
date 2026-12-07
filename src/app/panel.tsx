@@ -25,39 +25,15 @@ import { IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 // st, stErr: use-workspace-git.ts's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
-// in a main-area tab. shown: the side column is open.
-export function Panel({
-  client,
-  host,
-  ws,
-  shown,
-  openFile,
-  tick,
-  tab: want,
-  setTab,
-  git,
-  refresh,
-  pr,
-  ticket,
-  work,
-  lane,
-  confirm,
-  st,
-  stErr,
-  branch,
-  thePr,
-  stack,
-  changes,
-  open,
-  menu,
-}: {
-  client: Client
+// in a main-area tab. shown: the side column is open, or a panel tab shows in the main area (moved there). want: the
+// tab the panel would show.
+export type PanelProps = {
   host: string
   ws: Workspace
   shown: boolean
   tick: number
-  tab: PanelTab
-  setTab: (t: PanelTab) => void
+  want: PanelTab
+  wantArts: boolean // the Artifacts tab shows in the main area
   git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
   pr: { list?: Result<'pr.list'>; others: Workspace[]; acts: PrActs }
@@ -75,16 +51,30 @@ export function Panel({
   open: (path: string) => void
   menu: RowMenu
   openFile: (f: TabFile, pin?: boolean) => void // pin: a double click keeps its tab
-}) {
-  const { list, others, acts } = pr
+}
+
+// The panel's reads and its tabs (registry.tsx panelPanes), for the panel and for a tab moved into the main area; none
+// without a workspace. Its reads start again with each workspace (key).
+export function usePanel(client: Client, c: PanelProps | undefined, key: string | null) {
+  const { host, ws, shown, tick, want, wantArts, git, pr, ticket, work, lane, thePr } = c ?? {}
   // one read for the head and Checks; in a closed column nothing moves, so it reads nothing and keeps its view
-  const seen = useRef<{ tick: number; hard: number; pr?: PullRequest }>({ tick, hard: acts.hard })
-  if (shown) seen.current = { tick, hard: acts.hard, pr: thePr }
-  const [v, vErr, again] = usePrView(client, host, ws.projectId, seen.current.pr, seen.current.tick, seen.current)
-  const failed = v?.checks.filter((c) => c.state === 'fail').length ?? 0
+  const seen = useRef({ key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr })
+  if (shown || seen.current.key !== key) seen.current = { key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr }
+  const [v, vErr, again] = usePrView(
+    client,
+    host ?? '',
+    ws?.projectId,
+    seen.current.pr,
+    seen.current.tick,
+    seen.current,
+    key ?? undefined,
+  )
+  const failed = v?.checks.filter((x) => x.state === 'fail').length ?? 0
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
   // read while the Artifacts tab shows: its rows' counts
-  const threads = useThreads(client, lab('artifacts') && want === 'artifacts' ? host : undefined, ws)?.v ?? undefined
+  const threads =
+    useThreads(client, lab('artifacts') && (want === 'artifacts' || wantArts) ? host : undefined, ws)?.v ?? undefined
+  if (!c) return undefined
   // Its tab is there while it lists one.
   const hasArts = lab('artifacts') && !!arts?.length
   const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
@@ -105,8 +95,8 @@ export function Panel({
     </button>
   )
   // Status: conflicts, else what is to pull and push.
-  const s = st?.sync,
-    conflicts = st?.conflicts?.length ?? 0
+  const s = c.st?.sync,
+    conflicts = c.st?.conflicts?.length ?? 0
   const sync = conflicts ? (
     <span
       className="count err"
@@ -125,25 +115,10 @@ export function Panel({
     </span>
   ) : null
   const p = panelPanes({
+    ...c,
     client,
-    host,
-    ws,
-    tick,
-    git,
-    refresh,
-    ticket,
-    lane,
-    confirm,
-    st,
-    stErr,
-    branch,
-    thePr,
-    changes,
-    open,
-    menu,
-    openFile,
-    list,
-    acts,
+    list: c.pr.list,
+    acts: c.pr.acts,
     v,
     vErr,
     again,
@@ -154,7 +129,26 @@ export function Panel({
     sync,
     workLink,
   })
-  const tab = (p[want].open ?? p[want].listed) ? want : git ? 'changes' : 'files'
+  // Whether it has each tab, as the panel opens one (Ticket: in git, with no ticket or lane too; its listing follows the
+  // chat's lane); undefined while it is not known yet (the artifacts not read).
+  const has = (k: PanelTab): boolean | undefined =>
+    k === 'artifacts' && arts === null && lab('artifacts') ? undefined : (p[k].open ?? p[k].listed)
+  return { ...c, p, v, failed, menuWork, has }
+}
+export type PanelView = NonNullable<ReturnType<typeof usePanel>>
+
+// The panel: the PR's head over its tabs. away: a tab moved into the main area (its tab is gone here); tabOf: a tab's
+// menu and drag (items/panes.ts, layout/split.tsx dragTab).
+export function panelBody(
+  c: PanelView,
+  setTab: (t: PanelTab) => void,
+  away: (x: PanelTab) => boolean,
+  tabOf?: (x: PanelTab) => object,
+) {
+  const { host, ws, want, refresh, pr, thePr, stack, branch, p, v, failed, menuWork } = c
+  const { others, acts } = pr
+  const listed = PANEL_ORDER.filter((x) => p[x].listed && !away(x))
+  const tab = (p[want].open ?? p[want].listed) && !away(want) ? want : listed[0]
   return (
     <LinkHost.Provider value={host}>
       <div className="panel">
@@ -171,11 +165,12 @@ export function Panel({
         />
         <div className="bar">
           <Tabs>
-            {PANEL_ORDER.filter((x) => p[x].listed).map((x) => (
+            {listed.map((x) => (
               <Tab
                 key={x}
                 on={tab === x}
                 onClick={() => setTab(x)}
+                {...tabOf?.(x)}
               >
                 {p[x].title}
               </Tab>
@@ -200,7 +195,7 @@ export function Panel({
             )}
           </div>
         </div>
-        <Fragment key={tab}>{p[tab].render()}</Fragment>
+        {tab && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       </div>
     </LinkHost.Provider>
   )
