@@ -610,9 +610,10 @@ export function createClient(
         memberNoted = false
         info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
+        // A hub's link (via) reads only the chats: its archive watches their turns (archive-run.ts).
         await Promise.all([
-          rpc('project.list', {}, (r) => set({ projects: r })),
-          rpc('workspace.list', {}, (r) => set({ workspaces: r })),
+          !via && rpc('project.list', {}, (r) => set({ projects: r })),
+          !via && rpc('workspace.list', {}, (r) => set({ workspaces: r })),
           rpc('session.list', {}, (r) => set({ sessions: r })),
         ])
         const v = verdict(info!.version)
