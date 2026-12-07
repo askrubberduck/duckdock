@@ -20,7 +20,7 @@ paths:
 - Act groups (`src/app/acts/`) and menu sets whose builders call each other (`sidebarMenus`) are factories of their
   deps. App keeps no wrapper that only forwards. Its state, the effects that must keep their place, short
   derivations and the composition stay in it.
-- The TUI's `App` (`src/tui/main.tsx`) calls its hooks in the order that their effects run, composes and renders.
+- The TUI's `App` (`src/tui/app.tsx`) calls its hooks in the order that their effects run, composes and renders.
   `src/tui/hooks/` holds one concern for each hook (`useNav`, `useChat`, `useComposer`, `useKeys`…). A hook returns
   only what its callers read.
 - The key bindings' acts are factories by context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in
