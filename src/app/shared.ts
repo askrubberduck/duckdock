@@ -10,7 +10,6 @@ import {
   newSeen,
   sync,
   tooLong,
-  undismissed,
   validOp,
   type Batch,
   type Op,
@@ -78,7 +77,7 @@ function show(seen = false) {
   const next = {
     drafts: d,
     shelf: ops.reduce(applyShelf, at.shelf),
-    lost: undismissed(at.lost, ops),
+    lost: sj.undismissed(at.lost),
   }
   // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no frame. The revs move
   // all the same, onto the drafts map the composer renders. A drafts change bumps drafts, not app: App reads the open
