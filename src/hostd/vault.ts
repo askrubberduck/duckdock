@@ -20,7 +20,6 @@ import {
   statSync,
   writeSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
 import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
@@ -37,6 +36,7 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { userHome } from './proc.ts'
 import { table } from './schema.ts'
 import { type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 
@@ -128,7 +128,6 @@ export function createVault(o: {
     keep: o.raw.query('INSERT OR REPLACE INTO vault_keep (key, sha) VALUES (?, ?)'),
   }
 
-  const user = () => process.env.HOME || homedir()
   const idOf = (st: { dev: number | bigint; ino: number | bigint }) => `${st.dev}:${st.ino}`
   const homeId = () => {
     try {
@@ -140,15 +139,15 @@ export function createVault(o: {
   // A ~/ path's form: under ~/, no . or .. segment.
   function form(p: string) {
     vaultFile(p)
-    return join(user(), p.slice(2))
+    return join(userHome(), p.slice(2))
   }
   // A ~/ path on this host, its parents checked: no link and nothing but dirs between $HOME and it, and none of them
   // hostd's own home (by its device and inode: a letter case or a second name for it is the same folder).
   function place(p: string) {
     const abs = form(p)
     const home = homeId()
-    let at = user()
-    for (const part of relative(user(), abs).split(sep).filter(Boolean)) {
+    let at = userHome()
+    for (const part of relative(userHome(), abs).split(sep).filter(Boolean)) {
       at = join(at, part)
       let st
       try {
@@ -342,8 +341,8 @@ export function createVault(o: {
           secrets: Object.keys(hs),
           files: q.files
             .all()
-            .filter((r) => r.path.startsWith(user() + sep))
-            .map((r) => `~/${relative(user(), r.path)}`),
+            .filter((r) => r.path.startsWith(userHome() + sep))
+            .map((r) => `~/${relative(userHome(), r.path)}`),
         },
       }
     },

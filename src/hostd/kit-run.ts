@@ -41,8 +41,9 @@ import {
   logTail,
   type Params,
 } from '../protocol.ts'
-import { binDir, exec as run, kill, runPath, sys, userHome as user } from './host-ops.ts'
+import { binDir, exec as run, runPath, sys } from './host-ops.ts'
 import type { Marketplaces } from './marketplaces.ts'
+import { killGroup, userHome } from './proc.ts'
 import { table } from './schema.ts'
 
 type Run = {
@@ -394,7 +395,7 @@ export function createKitRun(o: {
       if (
         m !== 'brew'
         && !root()
-        && (await exec(name, ['sudo', '-n', 'true'], user(), env.env, env.secrets, PKG_MS)) !== 0
+        && (await exec(name, ['sudo', '-n', 'true'], userHome(), env.env, env.secrets, PKG_MS)) !== 0
       ) {
         mark(name, { ...x, state: 'password', argv: pkgTermArgv(m, p.name) })
         continue
@@ -402,7 +403,7 @@ export function createKitRun(o: {
       let ok = true
       const a = askOf(name, x, pkgTermArgv(m, p.name))
       for (const argv of pkgArgv(m, p.name, { root: root(), hidden: true }))
-        if (!a.pw && (await ran(name, a, () => exec(name, argv, user(), env.env, env.secrets, PKG_MS, a))) !== 0)
+        if (!a.pw && (await ran(name, a, () => exec(name, argv, userHome(), env.env, env.secrets, PKG_MS, a))) !== 0)
           ok = false
       end(name, x, a, ok && has(p.cmd ?? p.name))
     }
@@ -416,7 +417,7 @@ export function createKitRun(o: {
       const npm = sys('npm') // by its path: the argv's sh finds ~/.local/bin first
       const a = askOf(name, x, npmArgv(p.name, npm ?? undefined))
       const code = npm
-        ? await ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
+        ? await ran(name, a, () => exec(name, a.argv, userHome(), env.env, env.secrets, PKG_MS, a))
         : (say(name, 'no npm here\n'), (a.code = null), 1)
       end(name, x, a, code === 0 && has(p.cmd ?? p.name))
     }
@@ -458,7 +459,7 @@ export function createKitRun(o: {
       const a = askOf(name, x, [cli])
       const step = (argv: string[]) => (
         (a.argv = [cli, ...argv.slice(1)]),
-        ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
+        ran(name, a, () => exec(name, a.argv, userHome(), env.env, env.secrets, PKG_MS, a))
       )
       let ok = true
       if (tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace))
@@ -610,7 +611,7 @@ export function createKitRun(o: {
     // dropEnd, the drop's end, done or failed. A run queued before the drop does nothing.
     kill: (name: string) => {
       dropping.add(name)
-      live.get(name)?.forEach(kill)
+      live.get(name)?.forEach((pid) => killGroup(pid, 'SIGKILL'))
     },
     dropEnd: (name: string) => void dropping.delete(name),
     state: (name: string, kit: Kit): { tools: KitTool[]; script?: KitScript } => {

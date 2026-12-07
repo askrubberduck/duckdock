@@ -6,7 +6,6 @@
 // before its last move here.
 import { Database } from 'bun:sqlite'
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -44,6 +43,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
+import { userHome } from './proc.ts'
 import { type Bind, sqlIn } from './schema.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 import { repoDir } from './views.ts'
@@ -398,10 +398,9 @@ function grokFold(path: string, st: GrokState = { n: 0 }): Fold {
 // Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
 export const vendorData = {
   // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
-  opencode: () =>
-    join(process.env.XDG_DATA_HOME || join(process.env.HOME || homedir(), '.local/share'), 'opencode/opencode.db'),
+  opencode: () => join(process.env.XDG_DATA_HOME || join(userHome(), '.local/share'), 'opencode/opencode.db'),
   // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
-  antigravity: () => join(process.env.HOME || homedir(), '.gemini/antigravity-cli/conversations'),
+  antigravity: () => join(userHome(), '.gemini/antigravity-cli/conversations'),
 }
 
 // A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.

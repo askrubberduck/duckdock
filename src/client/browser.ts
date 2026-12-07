@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { z } from 'zod'
 
 import { browserPrefs } from '../client-schema.ts'
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, userHome } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { alive, commandOf } from './held.ts'
 import { readHostBrowser, type BrowserProfile } from './prefs.ts'
@@ -60,7 +60,7 @@ export function browserProfile(b?: HostBrowser, host = '') {
     !b || b.profile === 'once'
       ? mkdtempSync(join(tmpdir(), 'duckdock-login-'))
       : join(
-          process.env.HOME || homedir(),
+          userHome(),
           '.duckdock',
           'browser',
           b.id,

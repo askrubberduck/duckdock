@@ -4,7 +4,7 @@
 // Which plugins an agent has (present) reads its files, and codex's and agy's CLI lists as last read: a kit's status
 // asks often.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import type { z } from 'zod'
 
@@ -25,10 +25,11 @@ import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MAR
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { noPrompt } from './git.ts'
-import { runPath, userHome } from './host-ops.ts'
-import { runFile, which } from './proc.ts'
+import { runPath } from './host-ops.ts'
+import { runFile, userHome, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import { homeOverride } from './remote.ts'
+import { inside } from './settings.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
 const GIT_MS = 5 * 60_000 // a clone or fetch at most
@@ -157,7 +158,7 @@ export function createMarketplaces(o: {
     try {
       const r = realpathSync(root),
         d = realpathSync(path)
-      return d === r || d.startsWith(r + sep) ? d : null
+      return inside(r, d) ? d : null
     } catch {
       return null
     }

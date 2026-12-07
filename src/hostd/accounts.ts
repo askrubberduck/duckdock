@@ -15,7 +15,7 @@ import {
 import { sha256 } from '../kit.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { agentHome, runFile, which } from './proc.ts'
+import { agentHome, runFile, userHome, which } from './proc.ts'
 
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
 export const keyId = (key: string) => 'key:' + sha256(key).slice(0, 8)
@@ -56,7 +56,7 @@ const readText = (p: string) => {
 // The login's profile Claude Code caches in its global config: the plan's display name ("Ultra" where auth status
 // says "max"), its tier and billing start. null: no file, or not of its shape.
 function claudeProfile(env: Env) {
-  const text = readText(join(env.CLAUDE_CONFIG_DIR ?? (env.HOME || homedir()), '.claude.json'))
+  const text = readText(join(env.CLAUDE_CONFIG_DIR ?? userHome(env), '.claude.json'))
   try {
     return text ? (parse(claudeConfig, JSON.parse(text), '.claude.json').oauthAccount ?? null) : null
   } catch {
@@ -192,7 +192,7 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
   const v = AGENT_TRAITS[agent].homeEnv,
     dir = env[v],
     def = AGENT_TRAITS[agent].homeDir
-  if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined }
+  if (dir && def && absolute(dir) === join(userHome(env), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
   const k = sha256(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
   const run = () => {

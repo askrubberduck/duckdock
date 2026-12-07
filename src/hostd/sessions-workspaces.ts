@@ -12,7 +12,6 @@ import {
   rmSync,
   statSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { flights, ttlCache } from '../cache.ts'
@@ -59,7 +58,7 @@ import {
   worktreeAdd,
   worktreeRemove,
 } from './git.ts'
-import { runFile } from './proc.ts'
+import { runFile, userHome } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { inside } from './settings.ts'
@@ -70,7 +69,6 @@ export const MAX_READ = 1 << 20
 const MAX_DIRS = 500
 const TCC_DIRS = new Set(['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
 
-const userHome = () => process.env.HOME || homedir()
 const expandHome = (p: string) => (p === '~' ? userHome() : p.startsWith('~/') ? join(userHome(), p.slice(2)) : p)
 // p with ~ expanded; refused unless absolute.
 function absPath(p: string) {

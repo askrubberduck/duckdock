@@ -18,7 +18,6 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
 import { fileSha } from '../archive.ts'
@@ -27,9 +26,9 @@ import { archiveRoots } from './archive.ts'
 import { restoreRef, unattended } from './checkpoints.ts'
 import type { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
+import { userHome } from './proc.ts'
 import type { TranscriptRoots } from './usage-scan.ts'
 
-const user = () => process.env.HOME || homedir()
 const restoreDir = (home: string) => join(home, 'restore')
 const STAGE = /^\d{1,16}$/ // a stage's dir: its stamp
 const DONE = '.done' // in a stage: archive.restore marked it
@@ -38,7 +37,8 @@ const OWN = new Set([DONE, OK])
 const STALE_MS = 3_600_000 // a stage not done this long: a restore cut short, dropped by the next one
 const BEFORE_MS = 7 * 86_400_000 // what a restore replaced, kept this long (before-<stamp>)
 // A staged file's path in its stage: the target's, under $HOME relative, else under _root.
-const staged = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : join('_root', abs))
+const staged = (abs: string) =>
+  abs.startsWith(userHome() + '/') ? abs.slice(userHome().length + 1) : join('_root', abs)
 
 export function createRestore(o: { home: string; roots: () => TranscriptRoots }) {
   const dir = restoreDir(o.home),
@@ -48,10 +48,10 @@ export function createRestore(o: { home: string; roots: () => TranscriptRoots })
   // the archive's state.db names). Only an agent's projects or sessions dir: an archive names no other place to write.
   const target = (path: string, theirs: string[] = []) => {
     if (path.split('/').includes('..')) return undefined
-    const abs = path.startsWith('/') ? path : join(user(), path)
+    const abs = path.startsWith('/') ? path : join(userHome(), path)
     const { dirs, dbs } = archiveRoots(o.home, o.roots())
     const extra = theirs
-      .map((d) => (d.startsWith('~/') ? join(user(), d.slice(2)) : d))
+      .map((d) => (d.startsWith('~/') ? join(userHome(), d.slice(2)) : d))
       .filter((d) => /\/(projects|sessions)$/.test(d))
     return dbs.includes(abs) || [...dirs, ...extra].some((d) => abs.startsWith(d + '/')) ? abs : undefined
   }
@@ -129,7 +129,7 @@ export function takeRestore(home: string) {
     }
     for (const rel of files(stage)) {
       if (OWN.has(rel)) continue
-      const abs = rel.startsWith('_root/') ? rel.slice('_root'.length) : join(user(), rel)
+      const abs = rel.startsWith('_root/') ? rel.slice('_root'.length) : join(userHome(), rel)
       // A SQLite file goes with its -wal and -shm: a stale WAL left beside another DB would replay onto it.
       const db = rel.endsWith('.db')
       // Kept first, the backup stays as it is (a start cut mid-way already moved it); what is still beside the target then

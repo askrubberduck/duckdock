@@ -35,7 +35,7 @@ import { relay } from '../client/relay.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { SelfUpdate, Terminal } from '../client/types.ts'
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, killGroup } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE } from '../protocol.ts'
@@ -207,9 +207,7 @@ export async function main() {
     if (killed.has(p)) return
     killed.add(p)
     p.terminal?.close() // SIGHUP to the pty's foreground group
-    try {
-      process.kill(-p.pid, 'SIGTERM') // its own session: the whole group
-    } catch {}
+    killGroup(p.pid) // its own session: the whole group
   }
   const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
   const terms = new Map<number, Terminal>() // the pages' duckdock terminals, by pty id
