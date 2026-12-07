@@ -3,10 +3,7 @@ import { t } from '../../i18n/index.ts'
 import { ghShorthand, originKey, type Project } from '../../protocol.ts'
 import { type AddProject } from '../hooks/use-add-project.ts'
 import { C } from '../views.tsx'
-import { type Item, type Pop } from './pop.ts'
-
-// A row that is only a note (loading, gh's error, the owners): enter does nothing.
-const note = (left: string, fg: string): Item => ({ left, right: '', fg, sticky: true, keep: true })
+import { type Item, note, type Pop } from './pop.ts'
 
 // Add project's clone tab: the host gh's repos of the owner (ctrl+o the next), filtered by the source typed, then the
 // source itself (owner/repo or any git URL). Without gh its error is a note and a URL still clones. here: a repo the

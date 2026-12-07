@@ -4,14 +4,11 @@ import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Params, Project, Result, Workspace } from '../../protocol.ts'
 import { C } from '../views.tsx'
-import { type Item, NEW_WS_SRC, type NewWsSrc } from './pop.ts'
+import { type Item, NEW_WS_SRC, type NewWsSrc, note } from './pop.ts'
 
 export type NewWs = Omit<Params<'workspace.create'>, 'project' | 'rid'>
 // The sources n's tab cycles: a folder project has only a new (folder) workspace.
 export const newWsSrcs = (p: Project | undefined): readonly NewWsSrc[] => (p?.git ? NEW_WS_SRC : ['new'])
-// A row that is only a note (loading, an error, nothing to make): kept whatever is typed, enter does nothing.
-const note = (left: string, fg: string): Item => ({ left, right: '', fg, sticky: true, keep: true })
-
 // n's rows, by source (the app's NewWorkspace; client/new-ws.ts the lists): new, a row to create (q its name) and the
 // folder workspace while the project has none; branch, its branches; pr, its open PRs; ticket, ticketItems' (passed in).
 // A branch or PR some workspace already has opens that one instead.

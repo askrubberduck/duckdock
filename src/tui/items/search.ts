@@ -11,7 +11,7 @@ import {
 import { ago, hitPath } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { C } from '../views.tsx'
-import type { Cell, Item } from './pop.ts'
+import { type Cell, type Item, note } from './pop.ts'
 
 // A message hit, one line cut on the right: its chat, the author and the snippet (plain text, the matches lit), then
 // agent and age. sticky: the host matched it, the menu's filter does not.
@@ -27,7 +27,6 @@ function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
   ]
   return { left: hitPath(x.x), right, lines: [cells], sticky: true, run: () => open(x) }
 }
-const note = (left: string): Item => ({ left, right: '', fg: C.dim, sticky: true })
 const notes = (f: Found) => searchNotes(f).map((n) => note(n.text))
 
 // The palette's group: its heading, the best hits, the full list's row. Nothing found: none.

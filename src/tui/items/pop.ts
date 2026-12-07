@@ -228,6 +228,8 @@ export type Item = {
 }
 // A group's heading row: dim, it runs nothing.
 export const heading = (title: string): Item => ({ left: `── ${title} ──`, right: '', fg: C.dim, head: true })
+// A note in a menu (loading, an error, a hint): shown whatever the query, enter keeps the menu open.
+export const note = (left: string, fg = C.dim): Item => ({ left, right: '', fg, sticky: true, keep: true })
 // A menu's filter: a heading is shown with a row under it, not by its own text.
 export const underHead = (x: Item, i: number, a: Item[]) => !x.head || (!!a[i + 1] && !a[i + 1]!.head)
 // The groups' rows, each under its heading; a group without rows has no heading.
