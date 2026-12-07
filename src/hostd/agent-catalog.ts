@@ -163,7 +163,7 @@ export function createAgentCatalog(o: {
 
   // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
   const usageCache = ttlCache<AgentUsage>(Infinity, 50) // by agent; a stale one still carries a live update (peek)
-  const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
+  const usageRuns = flights<AgentUsage>()
   // Credits with nothing to show: no balance, nothing used, no limit. A reading carries none then.
   const blank = (c: NonNullable<AgentUsage['credits']>) =>
     !c.unlimited && !Number(c.balance ?? 0) && !c.used && !c.limit
@@ -178,11 +178,10 @@ export function createAgentCatalog(o: {
   function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
     const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return withSpent(p.agent, hit)
-    let run = usageRuns.get(p.agent)
-    if (!run) {
+    const run = usageRuns.run(p.agent, () => {
       const { env, binary, secrets } = settings.listEnv(p.agent)
       const who = hostAccount(p.agent).catch(() => null)
-      run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
+      return timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
         .then(
           (u) => redact(u, secrets),
           (e) => ({ windows: [], error: failure(e, secrets) }),
@@ -193,9 +192,7 @@ export function createAgentCatalog(o: {
           usageCache.set(p.agent, r)
           return r
         })
-        .finally(() => usageRuns.delete(p.agent))
-      usageRuns.set(p.agent, run)
-    }
+    })
     return run.then((u) => withSpent(p.agent, u))
   }
   // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
