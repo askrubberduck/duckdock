@@ -7,7 +7,7 @@ import type { AdapterEvent } from '../protocol.ts'
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude.ts'
-import { mapCodexNotification } from './codex.ts'
+import { mapCodexNotification } from './codex-events.ts'
 import { mapOpencodeEvent, newState } from './opencode.ts'
 
 export const lines = async (name: string): Promise<any[]> =>

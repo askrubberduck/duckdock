@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { claudeOptions } from '../adapters/claude.ts'
-import { approvalOf } from '../adapters/codex.ts'
+import { approvalOf } from '../adapters/codex-approvals.ts'
 import { opencodeRules } from '../adapters/opencode.ts'
 import { duckdockAsk } from '../client/tools.ts'
 import {
