@@ -7685,14 +7685,6 @@ html.phone .fac-stages-in.strip {
   }
 }
 
-/* a release just tagged: its stamp in green, stamped on */
-.stamp.tagged {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-.stamp.enter {
-  animation: fac-stamp 380ms var(--ease) backwards;
-}
 /* just done: its line slides onto the shelf */
 
 @keyframes fac-sh-in {
@@ -7700,14 +7692,6 @@ html.phone .fac-stages-in.strip {
     opacity: 0;
     transform: translateX(-24px);
   }
-}
-.stamp {
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--fg-muted);
-  border-radius: var(--r-sm);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  white-space: nowrap;
 }
 /* a joined run's card: under its release, a little in */
 
