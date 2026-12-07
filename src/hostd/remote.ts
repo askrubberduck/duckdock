@@ -30,6 +30,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
+import { userHome } from './proc.ts'
 
 const BASE = 'https://api.anthropic.com'
 
@@ -46,7 +47,8 @@ export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined 
   return v && !usesSecret(v) ? v : undefined
 }
 // The claude home the host's chats get: its override, else ~/.claude.
-export const claudeHome = (s: HostSettings) => homeOverride(s, 'claude') ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
+export const claudeHome = (s: HostSettings) =>
+  homeOverride(s, 'claude') ?? join(userHome(), AGENT_TRAITS.claude.homeDir)
 
 // The keychain service Claude Code keeps its login under (2.1.330, its m8): CLAUDE_SECURESTORAGE_CONFIG_DIR, when
 // defined, decides: empty, the plain name; else suffixed by its hash. Else the plain name without a CLAUDE_CONFIG_DIR,

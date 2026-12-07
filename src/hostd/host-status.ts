@@ -264,7 +264,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
   const ok = (p: string) => (usesSecret(p) ? undefined : p)
   return {
     claude: undefined,
-    codex: ok(join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')),
+    codex: ok(join(agentHome('codex', env), 'config.toml')),
     opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
     antigravity: undefined,
     grok: ok(join(agentHome('grok', env), 'config.toml')),
