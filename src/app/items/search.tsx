@@ -1,6 +1,14 @@
 /** @jsxImportSource react */
 import { AGENT_NAME } from '../../client/look.ts'
-import { searchable, snippetParts, authorOf, type Found, type MsgRow } from '../../client/search.ts'
+import {
+  listNotes,
+  searchable,
+  searchNotes,
+  snippetParts,
+  authorOf,
+  type Found,
+  type MsgRow,
+} from '../../client/search.ts'
 import { ago, hitPath } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { MarkGlyph } from '../side.tsx'
@@ -35,11 +43,7 @@ const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void,
 })
 
 // The hosts not searched, failed and still answering, as rows nothing runs.
-const notes = (f: Found, group: string): Item[] => [
-  ...(f.waiting ? [note('m-wait', t('pal.searching'), group)] : []),
-  ...(f.offline.length ? [note('m-off', t('pal.searchOffline', { hosts: f.offline.join(', ') }), group)] : []),
-  ...f.failed.map((x) => note(`m-fail${x.host}`, t('pal.searchFailed', { host: x.host }), group)),
-]
+const notes = (f: Found, group: string): Item[] => searchNotes(f).map((n) => note(n.id, n.text, group))
 
 // The palette's group: the best hits, then the link to all of them. Nothing found: no group.
 export function messageItems(f: Found, { open, all }: SearchActions): Item[] {
@@ -56,9 +60,10 @@ export function messageItems(f: Found, { open, all }: SearchActions): Item[] {
 // The full list: every hit newest first, its notes above it, a short query's hint, the page still coming below.
 export function allItems(f: Found, { open }: SearchActions): Item[] {
   if (!searchable(f.q)) return [note('m-hint', t('pal.searchHint'), '')]
+  const { head, more } = listNotes(f)
   return [
-    ...notes({ ...f, waiting: f.waiting && !f.rows.length }, ''),
+    ...head.map((n) => note(n.id, n.text, '')),
     ...f.rows.map((x) => hitItem(x, '', f.q, open)),
-    ...(f.more || (f.loading && f.rows.length) ? [note('m-more', t('pal.loadingMore'), '')] : []),
+    ...more.map((n) => note(n.id, n.text, '')),
   ]
 }

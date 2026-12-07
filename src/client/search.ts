@@ -92,6 +92,17 @@ export interface Found {
   more: boolean
   loading: boolean
 }
+// The notes a search shows besides its hits: hosts not searched, failed, still answering. id is the app's row key.
+export const searchNotes = (f: Found) => [
+  ...(f.waiting ? [{ id: 'm-wait', text: t('pal.searching') }] : []),
+  ...(f.offline.length ? [{ id: 'm-off', text: t('pal.searchOffline', { hosts: f.offline.join(', ') }) }] : []),
+  ...f.failed.map((x) => ({ id: `m-fail${x.host}`, text: t('pal.searchFailed', { host: x.host }) })),
+]
+// The full list's notes: the wait counts only while no hit shows; then the page still coming.
+export const listNotes = (f: Found) => ({
+  head: searchNotes({ ...f, waiting: f.waiting && !f.rows.length }),
+  more: f.more || (f.loading && f.rows.length) ? [{ id: 'm-more', text: t('pal.loadingMore') }] : [],
+})
 const NO_FOUND: Found = {
   q: '',
   rows: [],

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-import { addToHost, groups, repoDir } from '../../client/sidebar.ts'
+import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
 import { msg, notify, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -95,24 +95,15 @@ export function useAddProject(m: AddProjectModel) {
   async function pickSrc(m: Menu, src: string) {
     const host = m.host!,
       origin = ghShorthand(src) ?? src
-    const found = (
-      await Promise.all(
-        connectedHosts().map((h) =>
-          call(h, 'project.match', { origin }).then(
-            (ps) => ps.map((p) => ({ h, p })),
-            () => [],
-          ),
-        ),
-      )
-    ).flat()
+    const found = await matchOn(call, connectedHosts(), origin)
     if (popRef.current !== m) return // the menu moved on (a key, a host, a tab, esc) while it matched
-    const here = found.find((x) => x.h === host)
+    const here = found.find((x) => x.host === host)
     if (here) return (setPop(null), openProject(host, here.p))
     const other = found[0],
-      g = other && groups(state.hosts).find((x) => x.on.some((o) => o.h.name === other.h && o.p.id === other.p.id))
+      g = other && groups(state.hosts).find((x) => x.on.some((o) => o.h.name === other.host && o.p.id === other.p.id))
     setPop({
       k: 'rename',
-      text: other ? t('tui.add.cloneFrom', { src, host: other.h }) : t('tui.add.cloneInto', { src }),
+      text: other ? t('tui.add.cloneFrom', { src, host: other.host }) : t('tui.add.cloneInto', { src }),
       q: inDir(rootOf(m), repoDir(src)),
       up: m,
       save: async (path) => {

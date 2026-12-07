@@ -43,6 +43,24 @@ export function fits(ops: Op[]) {
   return n
 }
 
+// The seen ops of all that the store has not (known, the seqs it has or was sent, takes them).
+export const newSeen = (known: Map<string, number>, all: Record<string, number>) =>
+  Object.entries(all)
+    .filter(([k, n]) => n > (known.get(k) ?? 0))
+    .map(([k, n]): Op => (known.set(k, n), { t: 'seen', key: k, seq: n }))
+// A seen that moved on another device: known takes it, and shown (the tree's marks) when it is ahead. True: shown moved.
+export function mergeSeen(known: Map<string, number>, shown: Map<string, number>, seen: Record<string, number> = {}) {
+  let more = false
+  for (const [k, n] of Object.entries(seen)) {
+    if (n > (known.get(k) ?? 0)) known.set(k, n)
+    if (n > (shown.get(k) ?? 0)) (shown.set(k, n), (more = true))
+  }
+  return more
+}
+// The texts a draft write replaced unseen (state.ts lost), less those dismissed in ops.
+export const undismissed = <T extends { id: number }>(lost: T[], ops: Op[]) =>
+  lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id))
+
 // Ordered pending ops, one batch in flight, at most MAX_OPS and MAX_BYTES; ack(hi) drops what the store has (seq <= hi)
 // and returns it. An op once sent is never changed (the store may have it under that seq), so a draft merges into its
 // key's one not sent yet: unsent typing is one op per key.

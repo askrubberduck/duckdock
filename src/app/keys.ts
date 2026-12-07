@@ -1,4 +1,5 @@
 // Key gating shared by the window handler (main.tsx), pure so it is tested without a DOM.
+import { ANSWER_KEY } from '../client/tools.ts'
 type Mods = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }
 // The pressed key as a character: what it types on a Latin layout (Dvorak, AZERTY: e.key), its US position (e.code)
 // only where it types no Latin character (a Russian layout types "н" on y). Digits by position: AZERTY types "&" on 1.
@@ -42,8 +43,16 @@ export function approvalKey(
 ): 'allow' | 'deny' | 'stop' | 'askAlways' | 'never' | null {
   if (editable || e.metaKey || e.ctrlKey || e.altKey) return null
   const k = letter(e)
-  if (k === 'n' && e.shiftKey) return always ? 'never' : null
-  return k === 'y' ? 'allow' : k === 'n' ? 'deny' : k === 's' ? 'stop' : k === 'a' ? 'askAlways' : null
+  if (k === ANSWER_KEY.deny && e.shiftKey) return always ? 'never' : null
+  return k === ANSWER_KEY.allow
+    ? 'allow'
+    : k === ANSWER_KEY.deny
+      ? 'deny'
+      : k === ANSWER_KEY.stop
+        ? 'stop'
+        : k === ANSWER_KEY.always
+          ? 'askAlways'
+          : null
 }
 
 // An IME is mid-composition: WebKit can deliver the confirming Enter with isComposing false but keyCode 229
