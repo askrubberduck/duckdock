@@ -3,7 +3,7 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { snippetOf } from '../../hostd/chat-search.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
-import { SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
+import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
 import type { MessageHit } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import type { Core, Later } from './sessions-core.ts'
@@ -115,7 +115,7 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
         x = s.tasks?.find((x) => x.id === p.task)
       if (x?.status !== 'running') throw new Error(`no running task ${p.task} in session ${p.session}`)
       Object.assign(x, { status: 'stopped', endedAt: Date.now() })
-      s.bg = s.tasks!.filter((x) => x.status === 'running').length || undefined
+      s.bg = runningBg(s.tasks) || undefined
       emit(row(host, s))
       return {}
     },
