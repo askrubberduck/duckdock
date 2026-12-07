@@ -78,6 +78,7 @@ export type Deps = {
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
+  tick: (id: SessionId) => void
   down: boolean // stopAll began
 }
 // What the session modules share: createSessions' arguments and helpers (Deps), then each module's API to the others.
@@ -243,6 +244,7 @@ export function createSessions({
   done = () => {},
   held = false,
 }: SessionsArgs) {
+  const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
     db,
     home,
@@ -255,7 +257,8 @@ export function createSessions({
     mcp,
     done,
     down: false,
-    broadcast: (m, p, clients) =>
+    broadcast: (m, p, clients) => {
+      if (m === 'session') ticks.delete((p as Session).id) // a row read after its appends: newer than a tick's
       notify(
         m,
         m === 'session'
@@ -264,7 +267,15 @@ export function createSessions({
             ? (scripts.withRuns(p as Workspace) as typeof p)
             : p,
         clients,
-      ),
+      )
+    },
+    // A reply event's row, to the clients once the tick ends. A row sent before that carries it: a turn's start, end or
+    // ask sets the status in the same tick, so one row goes out, not two.
+    tick: (id: SessionId) => {
+      if (ticks.has(id)) return
+      ticks.add(id)
+      queueMicrotask(() => void (ticks.delete(id) && db.has(id) && deps.broadcast('session', deps.must(id), true)))
+    },
     must: (id: SessionId) => {
       const s = db.get(id)
       if (!s) throw new Error(`no session ${id}`)
