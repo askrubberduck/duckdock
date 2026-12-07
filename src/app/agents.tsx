@@ -3,7 +3,7 @@
 // API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
 // and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
 // app-wide (models.tsx).
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
@@ -13,16 +13,13 @@ import { toInstall } from '../client/installs.ts'
 import { AGENT_NAME, TYPESAFE_NAME, agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
-import { loadModels, loadStatus, useDomainValue, usePageRead, loadUpdates } from '../client/scope.ts'
-import { ago, msg, state } from '../client/store.ts'
+import { loadModels, usePageRead } from '../client/scope.ts'
+import { ago, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
-import { locale, t, type MsgKey } from '../i18n/index.ts'
+import { t, type MsgKey } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import {
   AGENTS,
-  TYPESAFE_KEY,
-  TYPESAFE_MODEL,
-  TYPESAFE_URL,
   STYLES,
   secretRef,
   type AgentAuth,
@@ -32,14 +29,15 @@ import {
   type HostSettings,
   type HostStatus,
   type LimitMode,
-  type Result,
   limitModeOf,
   planOn,
   type ToolStatus,
   STYLE_DEFAULT,
 } from '../protocol.ts'
-import { providerRefs, Providers, useKeyScope } from './agent-providers.tsx'
-import { HostWarning, useHostSettings } from './settings-host.tsx'
+import { KeyField, providerRefs, Providers } from './agent-providers.tsx'
+import { TypeSafeHosts } from './agents-typesafe.tsx'
+import { useHostStatuses, type Known } from './hooks/use-host-statuses.ts'
+import { useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
   Dirty,
@@ -52,7 +50,6 @@ import {
   Row,
   rowsOf,
   Sec,
-  useLoad,
   useSave,
   empty,
   type Rows,
@@ -60,8 +57,8 @@ import {
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
+import { Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 import { Usage, useUsage } from './usage.tsx'
 
@@ -84,111 +81,8 @@ function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
   return false
 }
 
-// A write-only key: a secret plus the agent env entry referencing it, saved together with one mark.
-function KeyField({
-  name,
-  envVar,
-  secrets,
-  used,
-  noRef,
-  save,
-}: {
-  name: string
-  envVar: string
-  secrets: Result<'secret.list'> | null
-  used: boolean
-  noRef?: boolean // read by its name: no env reference to it
-  // value undefined: the secret stays as it is; all: into the shared list, else this host's own
-  save: (value: string | null | undefined, use: boolean, all?: boolean) => Promise<boolean>
-}) {
-  const [v, setV] = useState('')
-  const [edit, setEdit] = useState(false)
-  const [ask, setAsk] = useState(false)
-  const scope = useKeyScope()
-  const set = secrets?.find((x) => x.name === name)
-  // The vault's secret is not this host's to remove: only the reference to it goes.
-  const shared = set?.from === 'vault'
-  const del =
-    shared && (noRef || !used) ? null : (
-      <>
-        <button
-          type="button"
-          onClick={() => (shared ? void save(undefined, false) : setAsk(true))}
-        >
-          {t('common.remove')}
-        </button>
-        {ask && (
-          <ConfirmDialog
-            text={t('confirm.removeSecret', { name })}
-            act={() => save(null, false)}
-            close={() => setAsk(false)}
-          />
-        )}
-      </>
-    )
-  if (set && used && !edit) {
-    return (
-      <div className="key-row">
-        <span className="mono">{envVar}</span>
-        <span className="dim small grow">
-          {`${t('agents.keySet', { date: new Date(set.updatedAt).toLocaleDateString(locale()) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
-        </span>
-        {set.over && <span className="badge accent">{t('env.over')}</span>}
-        <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>
-        {del}
-      </div>
-    )
-  }
-  return (
-    <>
-      <form
-        className="key-row"
-        onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
-      >
-        <span className="mono">{envVar}</span>
-        <input
-          type="password"
-          className="grow"
-          autoComplete="new-password"
-          name={`key-${envVar}`}
-          placeholder={t('agents.keyPlaceholder')}
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          required={!set || used}
-        />
-        {scope.el}
-        {set && !used && !v ? (
-          <>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => save(undefined, true)}
-            >
-              {t('agents.useSaved')}
-            </button>
-            {del}
-          </>
-        ) : (
-          <button className="primary">{t('common.save')}</button>
-        )}
-        {edit && (
-          <button
-            type="button"
-            onClick={() => setEdit(false)}
-          >
-            {t('common.cancel')}
-          </button>
-        )}
-      </form>
-      <p className="dim small">{t('env.keyHint')}</p>
-    </>
-  )
-}
-
 export type AgentTab = AgentKind | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'typesafe']
-type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
-const CHIP_CLASS: Record<Chip, string> = { unknown: '', offline: '', keySet: 'ok', noKey: 'warn' }
 const shortVersion = (v: string) => v.match(/\d+(\.\d+)+/)?.[0] ?? v
 
 // One host's sections of an agent, under its open row: its sign-in choice, usage, defaults, paths and env. A fieldset
@@ -576,7 +470,6 @@ export function AgentBody({
   )
 }
 
-type Known = { st: HostStatus | null; err: string; at?: number }
 type HostRowProps = {
   id: LoginKind
   h: HostState
@@ -952,46 +845,6 @@ const limitModes = () =>
     label: t(`usageLimit.mode.${value}`),
   }))
 
-// Every host's host.status for a HostsTable, read as a host connects; ask reads one again.
-export function useHostStatuses(client: Client) {
-  // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
-  // beside this page's own failed reads (another page's failure is not this page's)
-  const got = useDomainValue('hosts', (s) =>
-    state.hosts.flatMap((o) => {
-      const e = s.by[o.name],
-        a = e?.reads.status,
-        v = e?.up && a?.stale ? null : a?.v // kept from before a drop: not live till a read after the return lands
-      return [v ?? null, v && a ? a.at : 0]
-    }),
-  )
-  const [errs, setErrs] = useState<Record<string, string>>({})
-  const sts: Record<string, Known> = Object.fromEntries(
-    state.hosts.flatMap((o, i): [string, Known][] => {
-      const st = got[2 * i] as HostStatus | null,
-        err = errs[o.name] ?? ''
-      return st || err ? [[o.name, { st, err, at: (got[2 * i + 1] as number) || undefined }]] : []
-    }),
-  )
-  const asked = useRef(new Map<string, boolean>()),
-    updated = useRef(new Set<string>())
-  const ask = (n: string, refresh = false) =>
-    loadStatus(client.call, n, refresh).then(
-      () => setErrs(({ [n]: _, ...o }) => o),
-      (e: unknown) => setErrs((o) => ({ ...o, [n]: msg(e) })),
-    )
-  const links = state.hosts.map((o) => `${o.name}:${o.connected}`).join()
-  useEffect(() => {
-    for (const o of state.hosts) {
-      if (asked.current.get(o.name) !== o.connected) {
-        asked.current.set(o.name, o.connected)
-        if (o.connected) void ask(o.name)
-      }
-      if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
-    }
-  }, [links])
-  return { sts, ask }
-}
-
 // Settings › Agents: plan mode and answer style for every host (the app layer, dock.json), then a tab per
 // agent and TypeSafe. An agent's tab lists every host; a click on a row opens that host's sections under it, one host at
 // a time. TypeSafe lists every host too. A tool on no host, or an agent off on all of them, dims its tab.
@@ -1228,187 +1081,5 @@ export function AgentsPage({
         table(agent)
       )}
     </>
-  )
-}
-// TypeSafe on every host, as the agents' tabs list them: a row per host with its key chip and model; a click opens
-// that host's sections (TypeSafe) under it.
-function TypeSafeHosts({
-  client,
-  open,
-  setOpen,
-}: {
-  client: Client
-  open: string | null
-  setOpen: (host: string | undefined) => void
-}) {
-  return (
-    <Sec
-      id="hosts"
-      title={t('agents.hosts')}
-    >
-      <List
-        label={t('agents.hosts')}
-        cols="minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 2fr)"
-        head={[t('agents.col.host'), t('agents.col.status'), t('agents.typesafe.model')]}
-        open={open ?? undefined}
-        setOpen={setOpen}
-      >
-        {state.hosts.map((h) => (
-          <TypeSafeRow
-            key={h.name}
-            client={client}
-            h={h}
-          />
-        ))}
-      </List>
-    </Sec>
-  )
-}
-
-// One host's row: its settings and secrets, read here so the chip follows a key saved in the body.
-export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
-  const host = h.name
-  const { hs, err, setHost } = useHostSettings(client, h)
-  const { v: secrets, err: secretsErr, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
-  const set = !!secrets?.some((x) => x.name === TYPESAFE_KEY)
-  const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
-  return (
-    <ListRow
-      id={host}
-      name={host}
-      cells={[
-        host,
-        <span
-          key="status"
-          className={`badge ${CHIP_CLASS[chip]}`}
-          title={h.error || secretsErr || undefined}
-        >
-          {t(`agents.chip.${chip}`)}
-        </span>,
-        <span
-          key="model"
-          className="dim mono"
-        >
-          {hs ? (hs.typesafe?.model ?? TYPESAFE_MODEL) : '—'}
-        </span>,
-      ]}
-      body={
-        <fieldset
-          className="host-page"
-          disabled={!h.connected}
-        >
-          <HostWarning
-            client={client}
-            h={h}
-          />
-          <Err e={err} />
-          <TypeSafe
-            client={client}
-            h={h}
-            hs={hs ?? {}}
-            setHost={setHost}
-            set={set}
-            reloadSecrets={reloadSecrets}
-            secrets={secrets}
-          />
-        </fieldset>
-      }
-    />
-  )
-}
-
-// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
-// chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
-function TypeSafe({
-  client,
-  h,
-  hs,
-  setHost,
-  secrets,
-  set,
-  reloadSecrets,
-}: {
-  client: Client
-  h: HostState
-  hs: HostSettings
-  setHost: (p: unknown) => Promise<unknown>
-  secrets: Result<'secret.list'> | null
-  set: boolean
-  reloadSecrets: () => Promise<void>
-}) {
-  const host = h.name,
-    s = useSave(),
-    sign = useSave()
-  const save = (value: string | null | undefined, all?: boolean) =>
-    sign.go(async () => {
-      if (value) await saveKey(client.call, client.on, host, TYPESAFE_KEY, value, all ?? true)
-      if (value === null) await client.call(host, 'secret.delete', { name: TYPESAFE_KEY })
-      await reloadSecrets()
-    })
-  // The models the API lists, asked each time the tab opens with a key set (and when the URL or the key changes); a
-  // failure keeps the text field.
-  const url = hs.typesafe?.url
-  const [listed, listErr] = useLoad(
-    (): Promise<Result<'typesafe.models'> | null> =>
-      h.connected && set ? client.call(host, 'typesafe.models', {}) : Promise.resolve(listed),
-    [host, h.connected, url, set],
-    [host, url, set],
-  )
-  const model = hs.typesafe?.model ?? '',
-    names = listed?.models ?? [],
-    listFail = listed?.error || listErr
-  const field = (k: 'model' | 'url', placeholder: string) => (
-    <AutoField
-      label={t(`agents.typesafe.${k}`)}
-      value={hs.typesafe?.[k] ?? ''}
-      save={(v) => s.go(() => setHost({ typesafe: { [k]: v || null } }))}
-      placeholder={placeholder}
-      className="mono"
-      name={`typesafe-${k}`}
-    />
-  )
-  return (
-    <Sec
-      id="signin"
-      title={t('agents.signin')}
-      head={
-        <>
-          <span className="grow" />
-          <Mark s={sign} />
-          <Mark s={s} />
-        </>
-      }
-    >
-      <KeyField
-        name={TYPESAFE_KEY}
-        envVar={TYPESAFE_KEY}
-        secrets={secrets}
-        used={set}
-        noRef
-        save={(v, _, all) => save(v, all)}
-      />
-      {names.length ? (
-        <div className="field">
-          <span>{t('agents.typesafe.model')}</span>
-          <Chip
-            name="typesafe-model"
-            value={model}
-            options={[
-              { value: '', label: `${t('common.default')} · ${TYPESAFE_MODEL}` },
-              ...(model && !names.includes(model) ? [model] : []).concat(names).map((m) => ({ value: m, label: m })),
-            ]}
-            onChange={(v) => void s.go(() => setHost({ typesafe: { model: v || null } }))}
-          />
-        </div>
-      ) : (
-        <>
-          {field('model', TYPESAFE_MODEL)}
-          {listFail && <small className="dim">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
-        </>
-      )}
-      {field('url', TYPESAFE_URL)}
-      <small className="dim">{t('agents.typesafe.note')}</small>
-      <Err e={sign.err || s.err} />
-    </Sec>
   )
 }

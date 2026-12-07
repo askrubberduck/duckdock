@@ -5,12 +5,12 @@
 import { useContext, useState } from 'react'
 
 import type { Client } from '../client/types.ts'
-import { t } from '../i18n/index.ts'
-import { secretRef, type AgentKind, type AgentProvider } from '../protocol.ts'
+import { locale, t } from '../i18n/index.ts'
+import { secretRef, type AgentKind, type AgentProvider, type Result } from '../protocol.ts'
 import { Ctx, Err, useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { ConfirmDialog, Dialog } from './ui/ui.tsx'
 
 const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
 // The env names of the agent's env that reference their provider secret: the keys duckdock gives it.
@@ -38,7 +38,7 @@ const Mark = ({ name }: { name: string }) => <span className="prov-mark">{name.s
 
 // Where a key goes: the shared list (every host) or this host's own (client/env-list.ts saveKey). A moved panel's copy
 // of dock.json (Ctx.copy) takes this host's alone: the shared list is read-only there.
-export function useKeyScope() {
+function useKeyScope() {
   const copy = !!useContext(Ctx)?.copy
   const [want, set] = useState(true)
   const all = want && !copy
@@ -54,6 +54,107 @@ export function useKeyScope() {
     />
   )
   return { all, el }
+}
+
+// A write-only key: a secret plus the agent env entry referencing it, saved together with one mark.
+export function KeyField({
+  name,
+  envVar,
+  secrets,
+  used,
+  noRef,
+  save,
+}: {
+  name: string
+  envVar: string
+  secrets: Result<'secret.list'> | null
+  used: boolean
+  noRef?: boolean // read by its name: no env reference to it
+  // value undefined: the secret stays as it is; all: into the shared list, else this host's own
+  save: (value: string | null | undefined, use: boolean, all?: boolean) => Promise<boolean>
+}) {
+  const [v, setV] = useState('')
+  const [edit, setEdit] = useState(false)
+  const [ask, setAsk] = useState(false)
+  const scope = useKeyScope()
+  const set = secrets?.find((x) => x.name === name)
+  // The vault's secret is not this host's to remove: only the reference to it goes.
+  const shared = set?.from === 'vault'
+  const del =
+    shared && (noRef || !used) ? null : (
+      <>
+        <button
+          type="button"
+          onClick={() => (shared ? void save(undefined, false) : setAsk(true))}
+        >
+          {t('common.remove')}
+        </button>
+        {ask && (
+          <ConfirmDialog
+            text={t('confirm.removeSecret', { name })}
+            act={() => save(null, false)}
+            close={() => setAsk(false)}
+          />
+        )}
+      </>
+    )
+  if (set && used && !edit) {
+    return (
+      <div className="key-row">
+        <span className="mono">{envVar}</span>
+        <span className="dim small grow">
+          {`${t('agents.keySet', { date: new Date(set.updatedAt).toLocaleDateString(locale()) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
+        </span>
+        {set.over && <span className="badge accent">{t('env.over')}</span>}
+        <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>
+        {del}
+      </div>
+    )
+  }
+  return (
+    <>
+      <form
+        className="key-row"
+        onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
+      >
+        <span className="mono">{envVar}</span>
+        <input
+          type="password"
+          className="grow"
+          autoComplete="new-password"
+          name={`key-${envVar}`}
+          placeholder={t('agents.keyPlaceholder')}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          required={!set || used}
+        />
+        {scope.el}
+        {set && !used && !v ? (
+          <>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => save(undefined, true)}
+            >
+              {t('agents.useSaved')}
+            </button>
+            {del}
+          </>
+        ) : (
+          <button className="primary">{t('common.save')}</button>
+        )}
+        {edit && (
+          <button
+            type="button"
+            onClick={() => setEdit(false)}
+          >
+            {t('common.cancel')}
+          </button>
+        )}
+      </form>
+      <p className="dim small">{t('env.keyHint')}</p>
+    </>
+  )
 }
 
 // A key's form: one password field and Save; done runs after a save that went through.
