@@ -19,12 +19,13 @@ export const chipOf = (drag: string) => {
 // not take, said (the result's notes).
 export const enqueueAt = (
   client: WsClient,
-  act: (p: Promise<unknown>) => Promise<void>,
+  act: (host: string | null, p: Promise<unknown>) => Promise<void>,
   p: Pick<FactoryProject, 'host' | 'id'>,
   key: string,
   before: string | null,
 ) =>
   act(
+    p.host,
     client
       .call(p.host, 'factory.enqueue', { project: p.id, key, before })
       .then((r) =>

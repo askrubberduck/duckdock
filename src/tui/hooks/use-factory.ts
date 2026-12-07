@@ -1,16 +1,10 @@
-import { useEffect, useRef } from 'react'
-
 import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
-import { lineProjects } from '../../client/lane.ts'
 import { useMetrics } from '../../client/metrics.ts'
-import { peekTickets } from '../../client/scope.ts'
-import { loadTickets } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useViewEnds } from '../../client/views.ts'
 import { type Result } from '../../protocol.ts'
-import { type Tickets } from '../../tickets.ts'
-import { connectedHosts, findProject, run } from '../nav.ts'
+import { connectedHosts, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -18,11 +12,10 @@ type FactoryModel = Pick<Nav, 'pop'>
   & Pick<ViewsLab, 'viewSaid' | 'viewsOn'> & {
     call: Client['call']
     client: Client
-    tickets: Tickets
   }
 
 export function useFactory(m: FactoryModel) {
-  const { call, client, pop, tickets, viewSaid, viewsOn } = m
+  const { call, client, pop, viewSaid, viewsOn } = m
 
   // /factory: every connected host's line (factory.list, read while open: factory-reads.ts), by project: its andon, then its
   // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
@@ -33,22 +26,9 @@ export function useFactory(m: FactoryModel) {
   // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
-  // Each shown project's tickets too, for its backlog (tickets.ts caches them).
   // a dropped host's list goes with its drop (host-domain.ts), so its reconnect is a first read (nothing moves)
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   const fac = useFactoryLists(client, connectedHosts(), facOpen)
-  // An origin's tickets once a minute (tickets.ts's cache), one ask at a time: each landing re-renders the TUI.
-  const asking = useRef(new Set<string>())
-  useEffect(() => {
-    if (!facOpen) return
-    for (const [h, r] of Object.entries(fac))
-      for (const id of lineProjects(r)) {
-        const o = findProject(h, id)?.approvedOrigin
-        if (!o || asking.current.has(o) || Date.now() - (peekTickets(o)?.fetchedAt ?? 0) < 60_000) continue
-        asking.current.add(o)
-        void loadTickets((x) => tickets.list(x), o).finally(() => asking.current.delete(o))
-      }
-  }, [fac, facOpen])
   // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
   const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
   // The views lab: each build's end that hostd says (as the app's toast), whichever client started it.

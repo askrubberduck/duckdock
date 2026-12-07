@@ -4,7 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
-import { ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
   AGENTS,
@@ -165,23 +165,30 @@ export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'
   return sub ? `${kind}/${sub}` : kind
 }
 // A read of a host, its answer kept in the hosts domain for every reader by kind, or kind/project; a failure shows
-// only while no later answer landed. The call goes out at once; one that throws is a rejection.
+// only while no later answer landed. The call goes out at once; one that throws is a rejection. The same read asked
+// again in the same tick (several readers' effects of one render) joins it: only within the tick, so a read after an
+// act never gets an answer sent before it.
+const sameTick = flights<unknown>()
 export function readHost<K extends ReadKind>(
   call: Client['call'],
   host: string,
   kind: K,
   o: ReadOpts = {},
 ): Promise<Reads[K]> {
-  const n = ++readN,
-    key = readKey(kind, o)
-  scope.emit('hosts.ask', { host, kind: key }).catch(report)
-  return new Promise<Reads[K]>((r) => r(READ[kind](call, host, o))).then(
-    (v) => (scope.emit('hosts.answer', { host, kind: key, n, v, at: Date.now() }).catch(report), v),
-    (e: unknown) => {
-      scope.emit('hosts.answer', { host, kind: key, n, err: msg(e), at: Date.now() }).catch(report)
-      throw e
-    },
-  )
+  const key = readKey(kind, o),
+    k = `${host}\n${key}${o.refresh ? '\nrefresh' : ''}`
+  return sameTick.run(k, () => {
+    queueMicrotask(() => sameTick.drop(k)) // by the call that started the flight only: a joiner's drop would take a newer one
+    const n = ++readN
+    scope.emit('hosts.ask', { host, kind: key }).catch(report)
+    return new Promise<Reads[K]>((r) => r(READ[kind](call, host, o))).then(
+      (v) => (scope.emit('hosts.answer', { host, kind: key, n, v, at: Date.now() }).catch(report), v),
+      (e: unknown) => {
+        scope.emit('hosts.answer', { host, kind: key, n, err: msg(e), at: Date.now() }).catch(report)
+        throw e
+      },
+    )
+  }) as Promise<Reads[K]>
 }
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
 // The agents turned off on a host, as its settings say (agentOn), read as a render asks and again LIST_RETRY after: the

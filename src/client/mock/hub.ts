@@ -128,12 +128,14 @@ export function createHub(cx: Deps, mods: () => Ctx) {
         throw e
       }
       const p = proj(c.from!)!
+      cx.emit({ type: 'factory', host: c.from!, project: p.project }) // as hostd's push: its readers re-read
       p.keys = p.keys.filter((k) => k !== c.key)
       c.state = 'moving'
     }
     const p = proj(c.to!)!
     try {
       cx.wire(c.to!, 'factory.enqueue', { project: p.project, key: c.key, hub, epoch: epochOf(hub) })
+      cx.emit({ type: 'factory', host: c.to!, project: p.project })
       p.keys.push(c.key) // the tick's other choices see it
       return setClaim(hub, { origin: c.origin, key: c.key, state: 'held', host: c.to })
     } catch (e) {
