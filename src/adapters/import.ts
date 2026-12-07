@@ -1,25 +1,12 @@
-import type { AdapterEvent, AgentEvent, AgentKind } from '../protocol.ts'
+import type { AdapterEvent, AgentEvent, AgentKind, ImportOpts as Opts, Step } from '../protocol.ts'
 import { modules } from './index.ts'
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
 export const IMPORT_EVENTS = 5000
 
-export type Step =
-  | Extract<AgentEvent, { type: 'user' | 'assistant_text' | 'thinking' | 'tool_call' | 'tool_result' | 'todos' }>
-  | { type: 'model'; model: string }
 export const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> =>
   ['assistant_text', 'thinking', 'tool_call', 'tool_result', 'todos'].includes(e.type)
-export type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void }
-type Opts = { binary?: string; env?: Record<string, string> }
-
-// An agent's own stored sessions, as its adapter module exports them (AgentModule.importer). session null: its conversations
-// cannot be read; no list: it has none to list; rename null: there is no way to name one.
-export interface AgentImport {
-  session: ((id: string, o: Opts) => Promise<Found | null>) | null
-  list?: (dir: string, o: Opts, limit: number) => Promise<{ id: string; title: string; at: number }[]>
-  rename: ((id: string, title: string, o: Opts) => Promise<unknown>) | null
-}
 // The agent's own session through its own API: its cwd, its name for it, and (history) its conversation as a chat's
 // events, laid out as a send's: each user message, then a turn that ends before the next one. null: the agent has no
 // such session; an unreadable history is an Error in events. o: the agent's binary and env from the host layers.

@@ -7,10 +7,10 @@ import type {
   ListUsage,
   ModelInfo,
   UsageWindow,
+  AgentImport,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acpAdapter, mapAcpUpdate, type AcpPlanNotes, type AcpState, type AcpToolCall } from './acp.ts'
-import type { AgentImport } from './import.ts'
 import { limitReset } from './usage-limit.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, adapters/acp.ts): its tool names, plan artifacts, quota text,

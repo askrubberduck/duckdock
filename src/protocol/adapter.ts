@@ -1,5 +1,4 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
-import type { AgentImport } from '../adapters/import.ts'
 import type { ParamsOf } from '../params-schema.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
@@ -245,6 +244,20 @@ export type ListUsage = (o: {
   cwd: string
   signal?: AbortSignal
 }) => Promise<Omit<AgentUsage, 'fetchedAt'>>
+export type Step =
+  | Extract<AgentEvent, { type: 'user' | 'assistant_text' | 'thinking' | 'tool_call' | 'tool_result' | 'todos' }>
+  | { type: 'model'; model: string }
+export type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void }
+export type ImportOpts = { binary?: string; env?: Record<string, string> }
+
+// An agent's own stored sessions, as its adapter module exports them (AgentModule.importer). session null: its conversations
+// cannot be read; no list: it has none to list; rename null: there is no way to name one.
+export interface AgentImport {
+  session: ((id: string, o: ImportOpts) => Promise<Found | null>) | null
+  list?: (dir: string, o: ImportOpts, limit: number) => Promise<{ id: string; title: string; at: number }[]>
+  rename: ((id: string, title: string, o: ImportOpts) => Promise<unknown>) | null
+}
+
 // An agent's adapter module (src/adapters/<agent>.ts exports it as module, adapters/index.ts loads it lazily): its
 // chats, lists, usage and own stored sessions. fork: its own session forks at a turn; login: hostd runs its sign-in
 // (AGENT_TRAITS.hostLogin); loginPolicy: its config can limit its sign-in ways (AGENT_TRAITS.loginPolicy); providers:
