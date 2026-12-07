@@ -1,10 +1,10 @@
 // A host's PRs: pr.list and pr.view, cached by project, the PR edits (pr.ready, pr.merge, pr.edit…), pr.rerun and
-// pr.checkLog, and the PR
-// poll for autoArchiveOnMerge. gh runs with the host env (GH_TOKEN may be a secret).
+// pr.checkLog, through the project's forge (forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
+// the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../cache.ts'
-import { actionsRun, isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
+import type { ForgeCx } from '../forges.ts'
+import { isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { checkLog, gh, listPrs, prChecks, rerunCheck, viewPr } from './gh.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -16,6 +16,11 @@ export function createPrs(o: {
   failure: (e: unknown, secrets: Record<string, string>) => string // an error's text, redacted and capped
 }) {
   const { db, settings, sessions, failure } = o
+  // The project's forge, and a call's context on it: the host env with the project's GH_REPO.
+  const on = (proj: { id: ProjectId; path: string }, env: Record<string, string>) => ({
+    f: settings.forge(proj.id).f,
+    cx: { cwd: proj.path, env: { ...env, ...settings.ghEnv(proj.id) } } satisfies ForgeCx,
+  })
   // pr.list: per project. One listing per project at a time.
   type Prs = Result<'pr.list'>
   const prCache = ttlCache<Prs>(Infinity, 500) // by project
@@ -35,7 +40,8 @@ export function createPrs(o: {
       return (async () => {
         const h = settings.hostEnv()
         secrets = h.secrets
-        return listPrs(proj.path, { ...h.env, ...settings.ghEnv(proj.id) })
+        const { f, cx } = on(proj, h.env)
+        return f.list(cx)
       })()
         .then(
           (prs) => {
@@ -81,7 +87,9 @@ export function createPrs(o: {
     const run = viewRuns.run(k, () => {
       const h = settings.hostEnv()
       const g = gen(proj.id)
-      return viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
+      const { f, cx } = on(proj, h.env)
+      return f
+        .view(cx, p.number)
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
           (e): View => ({
@@ -113,37 +121,14 @@ export function createPrs(o: {
     viewCache.delete(`${id}#${n}`)
     viewRuns.drop(`${id}#${n}`)
   }
-  // A PR edit: gh with args (stdin: what it reads), then the project's PRs are fetched fresh.
-  async function prRun(p: Params<'pr.ready'>, args: string[], stdin?: string) {
+  // A PR edit through the project's forge, then the project's PRs are fetched fresh.
+  async function prRun(p: Params<'pr.ready'>, act: (x: ReturnType<typeof on>) => Promise<void>) {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
-    await gh(proj.path, args, { ...h.env, ...settings.ghEnv(proj.id) }, undefined, stdin).catch((e) =>
-      Promise.reject(new Error(failure(e, h.secrets))),
-    )
+    await act(on(proj, h.env)).catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
     dropPr(proj.id, p.number)
     return {}
-  }
-  // pr.ready, pr.merge, pr.updateBranch, pr.close: gh pr <sub> <n> ...extra.
-  const prAct =
-    (sub: string, ...extra: string[]) =>
-    (p: Params<'pr.ready'>) =>
-      prRun(p, ['pr', sub, String(p.number), ...extra])
-  // A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
-  const gql = (p: Params<'pr.ready'>, query: string, variables: Record<string, string>) =>
-    prRun(p, ['api', 'graphql', '--input', '-'], JSON.stringify({ query, variables }))
-  function prEdit(p: Params<'pr.edit'>) {
-    return prRun(
-      p,
-      [
-        'pr',
-        'edit',
-        String(p.number),
-        ...(p.title !== undefined ? ['--title', p.title] : []),
-        ...(p.body !== undefined ? ['--body-file', '-'] : []),
-      ],
-      p.body,
-    )
   }
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
   // Actions checks, read fresh, once with --failed.
@@ -153,25 +138,15 @@ export function createPrs(o: {
     const n = p.number,
       k = `${proj.id}#${n}`
     const h = settings.hostEnv(),
-      env = { ...h.env, ...settings.ghEnv(proj.id) }
+      { f, cx } = on(proj, h.env)
     // The checks it reruns (rerunPicks), from a fresh view: their startedAt marks them pending. Each rerun's checks are
     // marked once it succeeds, and the caches drop after any of them (a later run's rerun may fail).
     try {
-      const picked = rerunPicks(await prChecks(proj.path, n, env), p.url)
+      const picked = rerunPicks(await f.checks(cx, n), p.url)
       if (p.url) {
-        await rerunCheck(proj.path, p.url, env)
+        await f.rerun(cx, p.url)
         picked.forEach((c) => rerunMark(k, c))
-      } else {
-        const jobs = picked.flatMap((c) => {
-          const a = c.url ? actionsRun(c.url) : null
-          return a ? [{ a, c }] : []
-        })
-        for (const run of Map.groupBy(jobs, ({ a }) => `${a.repo}#${a.run}`).values()) {
-          const { a } = run[0]!
-          await gh(proj.path, ['run', 'rerun', a.run, '--failed', '-R', a.repo], env)
-          run.forEach(({ c }) => rerunMark(k, c))
-        }
-      }
+      } else await f.rerunFailed(cx, picked, (group) => group.forEach((c) => rerunMark(k, c)))
     } catch (e) {
       throw new Error(failure(e, h.secrets))
     } finally {
@@ -183,9 +158,10 @@ export function createPrs(o: {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
-    const tail = await checkLog(proj.path, p.url, h.env, p.all).catch((e) =>
-      Promise.reject(new Error(failure(e, h.secrets))),
-    )
+    const { f } = settings.forge(proj.id)
+    const tail = await f
+      .checkLog({ cwd: proj.path, env: h.env }, p.url, p.all)
+      .catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
     return { tail: settings.redact(tail, h.secrets) }
   }
 
@@ -225,31 +201,16 @@ export function createPrs(o: {
   return {
     list: prList,
     view: prView,
-    ready: prAct('ready'),
-    merge: prAct('merge', '--squash'),
-    updateBranch: prAct('update-branch'),
-    close: prAct('close'),
-    edit: prEdit,
-    comment: (p: Params<'pr.comment'>) => prRun(p, ['pr', 'comment', String(p.number), '--body-file', '-'], p.body),
-    noteEdit: (p: Params<'pr.noteEdit'>) =>
-      gql(p, 'mutation($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id}}}', {
-        id: p.id,
-        body: p.body,
-      }),
-    noteDelete: (p: Params<'pr.noteDelete'>) =>
-      gql(p, 'mutation($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}', { id: p.id }),
-    reply: (p: Params<'pr.reply'>) =>
-      gql(
-        p,
-        'mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}',
-        { thread: p.thread, body: p.body },
-      ),
-    resolve: (p: Params<'pr.resolve'>) =>
-      gql(
-        p,
-        `mutation($thread:ID!){${p.resolved ? 'resolveReviewThread' : 'unresolveReviewThread'}(input:{threadId:$thread}){thread{id}}}`,
-        { thread: p.thread },
-      ),
+    ready: (p: Params<'pr.ready'>) => prRun(p, ({ f, cx }) => f.ready(cx, String(p.number))),
+    merge: (p: Params<'pr.merge'>) => prRun(p, ({ f, cx }) => f.merge(cx, String(p.number), { squash: true })),
+    updateBranch: (p: Params<'pr.updateBranch'>) => prRun(p, ({ f, cx }) => f.updateBranch(cx, String(p.number))),
+    close: (p: Params<'pr.close'>) => prRun(p, ({ f, cx }) => f.close(cx, String(p.number))),
+    edit: (p: Params<'pr.edit'>) => prRun(p, ({ f, cx }) => f.edit(cx, p.number, p)),
+    comment: (p: Params<'pr.comment'>) => prRun(p, ({ f, cx }) => f.comment(cx, String(p.number), p.body, true)),
+    noteEdit: (p: Params<'pr.noteEdit'>) => prRun(p, ({ f, cx }) => f.noteEdit(cx, p.id, p.body)),
+    noteDelete: (p: Params<'pr.noteDelete'>) => prRun(p, ({ f, cx }) => f.noteDelete(cx, p.id)),
+    reply: (p: Params<'pr.reply'>) => prRun(p, ({ f, cx }) => f.reply(cx, p.thread, p.body)),
+    resolve: (p: Params<'pr.resolve'>) => prRun(p, ({ f, cx }) => f.resolve(cx, p.thread, p.resolved)),
     rerun: prRerun,
     checkLog: prCheckLog,
     poll,

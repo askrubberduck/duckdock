@@ -261,7 +261,7 @@ export const gh = {
     reviewThreads: nodes(obj({ isResolved: b.nullish() })).nullish(),
   }),
   prs: list(ghPr),
-  // mergedAt, headRefName, isDraft, mergeable, statusCheckRollup: the factory's poll (factory.ts prPoll, mergeWait).
+  // gh pr view: the factory's poll and merge facts, a merged PR's diff, a PR's checkout (forge-github.ts pr).
   merged: obj({
     state: s,
     headRefOid: z.unknown().optional(),
@@ -272,6 +272,7 @@ export const gh = {
     isDraft: b.nullish(),
     mergeable: s.nullish(),
     statusCheckRollup: rollup,
+    isCrossRepository: b.nullish(),
   }),
   // gh pr list --head <branch> --state merged: the factory's landed check (factory-release.ts landedOf).
   landed: list(
@@ -283,21 +284,12 @@ export const gh = {
       isCrossRepository: b.nullish(),
     }),
   ),
-  // headRefName and baseRefName go to checkBranch, which checks them.
-  target: obj({
-    state: s,
-    headRefName: z.unknown().optional(),
-    baseRefName: z.unknown().optional(),
-    isCrossRepository: b.nullish(),
-  }),
   // gh repo list --json nameWithOwner,isPrivate,updatedAt,description; gh api user; gh api user/orgs (gh.repos).
   repos: list(obj({ nameWithOwner: s, isPrivate: b, updatedAt: s.nullish(), description: s.nullish() })),
   user: obj({ login: s }),
   orgs: list(obj({ login: s })),
 }
 export type GhView = z.infer<typeof gh.view>
-export type GhMerged = z.infer<typeof gh.merged>
-export type GhLanded = z.infer<typeof gh.landed>[number]
 
 // codex app-server's notification and request params, by method. An item of a type not listed here is never read.
 const id = obj({ id: s })

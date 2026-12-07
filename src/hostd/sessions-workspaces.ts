@@ -147,13 +147,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   // The live worktree workspace at dir (as `git worktree list` prints it).
   // resolveTarget with the host env for gh; its errors (gh's stderr among them) redacted like pr.list's.
-  const target = (project: ProjectId, repo: string, t: Parameters<typeof resolveTarget>[1]) => {
+  const target = (project: ProjectId, repo: string, t: Parameters<typeof resolveTarget>[2]) => {
     const h = settings.hostEnv()
-    return resolveTarget(repo, t, () => ({ ...h.env, ...settings.ghEnv(project) }), settings.remote(project)).catch(
-      (e: Error) => {
-        throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
-      },
-    )
+    return resolveTarget(
+      settings.forge(project).f,
+      repo,
+      t,
+      () => ({ ...h.env, ...settings.ghEnv(project) }),
+      settings.remote(project),
+    ).catch((e: Error) => {
+      throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
+    })
   }
   const checkedOut = async (dir: string) =>
     (await tryGit(dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '') || null

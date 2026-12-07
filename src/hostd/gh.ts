@@ -2,6 +2,7 @@
 import { homedir } from 'node:os'
 
 import { gh as GH, type GhCheck, type GhPr, type GhReviews, type GhView } from '../external-schema.ts'
+import type { ForgePort } from '../forges.ts'
 import {
   actionsRun,
   checksSum,
@@ -399,25 +400,21 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
   ]
 }
 
-// A merged PR's head and merge commit, both fetched here when missing; refused unless merged. gh's answer is kept:
-// a merged PR never changes.
+// A merged PR's head and merge commit, both fetched here when missing; refused unless merged. The forge's answer is
+// kept: a merged PR never changes.
 const merged = new Map<string, { head: string; merge: string; base: string }>()
 // o: the project's remote; env carries its GH_REPO (settings.ghEnv).
-export async function mergedPr(repo: string, n: number, env: Record<string, string>, o: string) {
+export async function mergedPr(f: ForgePort, repo: string, n: number, env: Record<string, string>, o: string) {
   const key = `${repo}#${o}#${n}`
   let m = merged.get(key)
   if (!m) {
-    const v = parse(
-      GH.merged,
-      JSON.parse(await gh(repo, ['pr', 'view', String(n), '--json', 'state,headRefOid,mergeCommit,baseRefName'], env)),
-      'gh pr view',
-    )
-    if (v.state !== 'MERGED') throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}, not merged`)
+    const v = await f.pr({ cwd: repo, env }, String(n), 'merged')
+    if (v.state !== 'merged') throw new Error(`PR #${n} is ${v.state}, not merged`)
     const sha = (x: unknown) => (typeof x === 'string' && GIT_SHA.test(x) ? x : null)
-    const head = sha(v.headRefOid),
-      merge = sha(v.mergeCommit?.oid)
+    const head = sha(v.headSha),
+      merge = sha(v.mergeSha)
     if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`)
-    merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.baseRefName) }))
+    merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.base) }))
   }
   const net = netEnv(env)
   const has = async (c: string) =>
@@ -425,7 +422,7 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
       () => true,
       () => false,
     )
-  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, `pull/${n}/head`], net)
+  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, f.refspec(n)], net)
   if (!(await has(m.merge))) {
     // The base branch may be gone from o (or moved off the merge); then the merge commit itself, by sha.
     await git(repo, ['fetch', '-q', o, `+refs/heads/${m.base}:refs/remotes/${o}/${m.base}`], net).catch(() => {})
@@ -473,6 +470,7 @@ async function remoteBase(
 // env: for gh (with the project's GH_REPO), asked only for a PR; o: the project's remote. cut: a new branch starts at
 // o's base (remoteBase), base: the project's choice.
 export async function resolveTarget(
+  f: ForgePort,
   repo: string,
   t: { branch?: string; pr?: number; cut?: boolean; base?: string },
   env: () => Record<string, string>,
@@ -484,21 +482,15 @@ export async function resolveTarget(
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr
-    const v = parse(
-      GH.target,
-      JSON.parse(
-        await gh(repo, ['pr', 'view', String(n), '--json', 'headRefName,baseRefName,isCrossRepository,state'], env()),
-      ),
-      'gh pr view',
-    )
-    if (v.state !== 'OPEN') throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`)
-    const head = await checkBranch(repo, v.headRefName)
-    const base = await checkBranch(repo, v.baseRefName)
+    const v = await f.pr({ cwd: repo, env: env() }, String(n), 'target')
+    if (v.state !== 'open') throw new Error(`PR #${n} is ${v.state}`)
+    const head = await checkBranch(repo, v.head)
+    const base = await checkBranch(repo, v.base)
     await fetch(`refs/heads/${base}`, `refs/remotes/${o}/${base}`)
-    if (v.isCrossRepository) {
+    if (v.crossRepo) {
       r = { branch: `pr/${n}`, prBase: base }
       if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
-        await git(repo, ['fetch', '-q', o, `pull/${n}/head:refs/heads/pr/${n}`], netEnv(env()))
+        await git(repo, ['fetch', '-q', o, `${f.refspec(n)}:refs/heads/pr/${n}`], netEnv(env()))
     } else {
       r = { branch: head, prBase: base }
       if (!(await hasRef(repo, `refs/heads/${head}`))) {

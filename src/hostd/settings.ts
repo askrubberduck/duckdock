@@ -15,6 +15,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
+import { forgeOf } from '../forges.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
@@ -1148,11 +1149,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const approved = approvedRow(projectId)
       return urls.find((u) => u && !originMoved(approved, cleanOrigin(u))) ?? null
     },
-    // gh's --repo: the approved repository (a network origin's host/owner/repo), whatever gh's default; none for a
-    // local origin.
-    ghRepo: (projectId: ProjectId) => {
-      const k = repoKey(approvedRow(projectId))
-      return k ? ['--repo', k] : []
+    // The project's forge (forges.ts), and repo: the approved repository (a network origin's host/owner/repo), whatever
+    // the forge CLI's default; null for a local origin.
+    forge: (projectId: ProjectId) => {
+      const repo = repoKey(approvedRow(projectId))
+      return { f: forgeOf(repo), repo }
     },
     // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
     // {owner}/{repo}, on the approved repository, not gh's own pick among the remotes. On origin, none: gh picks as it

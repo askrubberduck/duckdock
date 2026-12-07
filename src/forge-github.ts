@@ -1,0 +1,166 @@
+// GitHub and GHES through the host's `gh` (src/hostd/gh.ts): its own login, or GH_TOKEN in the host env.
+import { gh as GH } from './external-schema.ts'
+import type { ForgeCx, ForgePort, ForgePr, PrNeed } from './forges.ts'
+import {
+  checkList,
+  checkLog,
+  gh,
+  listPrs,
+  prChecks,
+  prOpenReview,
+  prReviews,
+  repoClone,
+  repoCreate,
+  repoList,
+  repoMissing,
+  repoOwners,
+  rerunCheck,
+  viewPr,
+} from './hostd/gh.ts'
+import { actionsRun } from './protocol.ts'
+import { parse } from './settings-schema.ts'
+
+// gh's --repo: the approved repository, whatever gh's default.
+const on = (cx: ForgeCx) => (cx.repo ? ['--repo', cx.repo] : [])
+const run = (cx: ForgeCx, args: string[], stdin?: string) => gh(cx.cwd, args, cx.env, undefined, stdin)
+// A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
+const gql = (cx: ForgeCx, query: string, variables: Record<string, string>) =>
+  run(cx, ['api', 'graphql', '--input', '-'], JSON.stringify({ query, variables })).then(() => {})
+const POLL = 'state,mergeCommit,mergedAt,baseRefName,headRefName,headRefOid'
+const FIELDS: Record<PrNeed, string> = {
+  state: 'state,headRefName',
+  merged: 'state,headRefOid,mergeCommit,baseRefName',
+  target: 'headRefName,baseRefName,isCrossRepository,state',
+  poll: POLL,
+  merge: `${POLL},isDraft,mergeable,statusCheckRollup`,
+}
+const STATE: Record<string, ForgePr['state']> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' }
+const MERGEABLE: Record<string, ForgePr['mergeable']> = {
+  MERGEABLE: 'mergeable',
+  CONFLICTING: 'conflicting',
+  UNKNOWN: 'unknown',
+}
+const str = (x: unknown) => (typeof x === 'string' ? x : null)
+
+export const githubForge: ForgePort = {
+  kind: 'github',
+  list: (cx) => listPrs(cx.cwd, cx.env),
+  view: (cx, n) => viewPr(cx.cwd, n, cx.env),
+  async pr(cx, pr, need) {
+    const v = parse(GH.merged, JSON.parse(await run(cx, ['pr', 'view', pr, '--json', FIELDS[need]])), 'gh pr view')
+    return {
+      state: STATE[v.state] ?? 'closed',
+      head: v.headRefName ?? null,
+      headSha: str(v.headRefOid),
+      base: str(v.baseRefName),
+      mergeSha: str(v.mergeCommit?.oid),
+      mergedAt: v.mergedAt ?? null,
+      draft: v.isDraft ?? null,
+      mergeable: v.mergeable ? (MERGEABLE[v.mergeable] ?? 'unknown') : null,
+      crossRepo: !!v.isCrossRepository,
+      checks: checkList(v.statusCheckRollup),
+    }
+  },
+  async landed(cx, head) {
+    const out = await run(cx, [
+      'pr',
+      'list',
+      '--head',
+      head,
+      '--state',
+      'merged',
+      '--json',
+      'number,mergeCommit,mergedAt,baseRefName,isCrossRepository',
+      ...on(cx),
+    ])
+    return parse(GH.landed, JSON.parse(out), 'gh pr list').map((p) => ({
+      number: p.number,
+      mergeSha: p.mergeCommit?.oid ?? null,
+      mergedAt: p.mergedAt ?? null,
+      base: p.baseRefName ?? null,
+      crossRepo: !!p.isCrossRepository,
+    }))
+  },
+  checks: (cx, n) => prChecks(cx.cwd, n, cx.env),
+  checkLog: (cx, url, all) => checkLog(cx.cwd, url, cx.env, all),
+  rerun: (cx, url) => rerunCheck(cx.cwd, url, cx.env),
+  // An Actions run's failed jobs, once a run.
+  async rerunFailed(cx, picked, done) {
+    const jobs = picked.flatMap((c) => {
+      const a = c.url ? actionsRun(c.url) : null
+      return a ? [{ a, c }] : []
+    })
+    for (const group of Map.groupBy(jobs, ({ a }) => `${a.repo}#${a.run}`).values()) {
+      const { a } = group[0]!
+      await run(cx, ['run', 'rerun', a.run, '--failed', '-R', a.repo])
+      done(group.map(({ c }) => c))
+    }
+  },
+  // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
+  // another base's.
+  async create(cx, head) {
+    const out = await run(cx, ['pr', 'create', '--draft', '--fill', '--head', head, ...on(cx)]).catch((e) => {
+      const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? '')?.[1]
+      if (!url) throw e
+      return url
+    })
+    return out.trim().split('\n').findLast(Boolean)
+  },
+  edit: (cx, n, e) =>
+    run(
+      cx,
+      [
+        'pr',
+        'edit',
+        String(n),
+        ...(e.title !== undefined ? ['--title', e.title] : []),
+        ...(e.body !== undefined ? ['--body-file', '-'] : []),
+      ],
+      e.body,
+    ).then(() => {}),
+  ready: (cx, pr) => run(cx, ['pr', 'ready', pr]).then(() => {}),
+  close: (cx, pr, comment) =>
+    run(cx, ['pr', 'close', pr, ...(comment === undefined ? [] : ['--comment', comment])]).then(() => {}),
+  updateBranch: (cx, pr) => run(cx, ['pr', 'update-branch', pr, ...on(cx)]).then(() => {}),
+  merge: (cx, pr, o) =>
+    run(cx, [
+      'pr',
+      'merge',
+      pr,
+      ...(o.squash ? ['--squash'] : []),
+      ...(o.sha ? ['--match-head-commit', o.sha] : []),
+      ...(o.admin ? ['--admin'] : []),
+      ...on(cx),
+    ]).then(() => {}),
+  comment: (cx, pr, body, long) =>
+    (long
+      ? run(cx, ['pr', 'comment', pr, '--body-file', '-'], body)
+      : run(cx, ['pr', 'comment', pr, '--body', body])
+    ).then(() => {}),
+  noteEdit: (cx, id, body) =>
+    gql(cx, 'mutation($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id}}}', {
+      id,
+      body,
+    }),
+  noteDelete: (cx, id) => gql(cx, 'mutation($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}', { id }),
+  reply: (cx, thread, body) =>
+    gql(
+      cx,
+      'mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}',
+      { thread, body },
+    ),
+  resolve: (cx, thread, resolved) =>
+    gql(
+      cx,
+      `mutation($thread:ID!){${resolved ? 'resolveReviewThread' : 'unresolveReviewThread'}(input:{threadId:$thread}){thread{id}}}`,
+      { thread },
+    ),
+  reviews: (cx, n) => prReviews(cx.cwd, n, cx.env),
+  openReview: (cx, n) => prOpenReview(cx.cwd, n, cx.env),
+  refspec: (n) => `pull/${n}/head`,
+  owners: repoOwners,
+  repos: repoList,
+  missing: repoMissing,
+  clone: repoClone,
+  createRepo: repoCreate,
+}

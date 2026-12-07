@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
-import { gh as GH, type GhLanded, type GhMerged } from '../external-schema.ts'
+import type { ForgeCx, ForgeLanded, ForgePort, ForgePr } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
   because,
@@ -25,7 +25,6 @@ import {
   type ProjectId,
   SYNCED,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
 import { COMMENT_MAX, FP } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
@@ -49,7 +48,6 @@ import {
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { GIT_SHA, git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
@@ -111,6 +109,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   } = cx
   // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
   // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
+  // The project's forge and a call's context on it in dir: the host env with the project's GH_REPO.
+  const forge = (project: ProjectId, dir: string, env: Record<string, string>) => {
+    const { f, repo } = settings.forge(project)
+    return { f, cx: { cwd: dir, env: { ...env, ...settings.ghEnv(project) }, repo } satisfies ForgeCx }
+  }
   const fresh = ttlCache<true>(REVIEWS_MS, 500),
     kept = new Map<string, { url: string; v: FactoryReview[] }>()
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
@@ -157,9 +160,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       hit = had && had.url === url ? had.v : undefined
     if (hit && fresh.get(url!)) return hit
     const h = settings.hostEnv()
-    const rounds = await prReviews(w.dir, n, { ...h.env, ...settings.ghEnv(project) }).catch((e) =>
-      hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
-    )
+    const { f, cx } = forge(project, w.dir, h.env)
+    const rounds = await f
+      .reviews(cx, n)
+      .catch((e) => (hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     if (!rounds) return hit!
     const v: FactoryReview[] = []
     for (const x of rounds) {
@@ -346,25 +350,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
-    // The run's own PR already (rereview: its head moved, reviewed again): the same PR, no gh pr create.
-    const had = store.prOf(r)
+    // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
+    const had = store.prOf(r),
+      { f, repo } = settings.forge(r.project)
     // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
-    // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
-    // another base's.
-    const out: string =
+    const out: string | undefined =
       had
-      ?? (await gh(
-        w.dir,
-        ['pr', 'create', '--draft', '--fill', '--head', w.branch, ...settings.ghRepo(r.project)],
-        h.env,
-      )
-        .catch((e) => {
-          const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? '')?.[1]
-          if (!url) throw e
-          return url
-        })
+      ?? (await f
+        .create({ cwd: w.dir, env: h.env, repo }, w.branch)
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
-    const url = out.trim().split('\n').findLast(Boolean)
+    const url = out?.trim().split('\n').findLast(Boolean)
     move(r, 'pr', url ? because('pr', { url, n: /\/pull\/(\d+)$/.exec(url)?.[1] ?? '' }) : null, {
       comment: v ? tableOf(v) : null,
     })
@@ -378,10 +373,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       body: string = r.comment!
     set(r, { comment: null }) // once: a failure is not retried
-    await gh(db.workspace(r.workspace!)!.dir, ['pr', 'comment', r.reason!, '--body', body], {
-      ...h.env,
-      ...settings.ghEnv(r.project),
-    }).catch((e) => log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
+    const { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env)
+    await f
+      .comment(cx, r.reason!, body)
+      .catch((e) => log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
   }
   // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
   // gh failing (missing, logged out, offline) leaves it in pr till a later poll. A merged one is held: a revert of its
@@ -611,22 +606,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function mergeWait(
     r: ItemRow,
     m: FactoryMerge,
-    v: GhMerged,
-    dir: string,
-    env: Record<string, string>,
+    v: ForgePr,
+    f: ForgePort,
+    cx: ForgeCx,
   ): Promise<FactoryWhy | null> {
     const at = r.sha?.slice(0, 12) ?? '?',
       c = config(r.project)
     // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
     // later seat), nor is an earlier round's
     const last = Math.max(0, seatsOf(r, c!, false) - 1)
-    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headRefOid, checkList(v.statusCheckRollup))
+    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headSha, v.checks)
     if (head) return head
     const sha = r.sha!
     const pr = whyOf(r.why)
-    const o = await prOpenReview(dir, Number(pr?.code === 'pr' ? pr.args.n : NaN), env).catch(
-      (e) => `${(e as Error)?.message ?? e}`,
-    )
+    const o = await f
+      .openReview(cx, Number(pr?.code === 'pr' ? pr.args.n : NaN))
+      .catch((e) => `${(e as Error)?.message ?? e}`)
     if (typeof o === 'string') return because('M4unread', { text: o })
     if (o.unresolved) return because('M4', { n: o.unresolved })
     if (o.changes.includes(sha)) return because('M4changes', { sha: at })
@@ -653,14 +648,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const keys = [...new Set([...keysOf(r.blocked_by), ...links.map((x) => x.key.toUpperCase())])]
     const held = mergeBlockers(keys, new Map(keys.map((k) => [k, get(r.project, k)])), links)
     if (held.length) return because('blockers', { keys: held.join(', ') })
-    if (v.mergeable !== 'MERGEABLE') return because('M9', { state: String(v.mergeable ?? 'unknown').toLowerCase() })
+    if (v.mergeable !== 'mergeable') return because('M9', { state: v.mergeable ?? 'unknown' })
     return null
   }
   // Its rule's facts all met and it heads its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
   // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
-  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, fetched: Fetched, head?: string) {
+  async function mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
-      ge = { ...h.env, ...settings.ghEnv(r.project) },
+      { f, cx } = forge(r.project, dir, h.env),
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
     // its args redacted: an error's or the tracker's text may hold a secret
     const redacted = (w: FactoryWhy): FactoryWhy => ({
@@ -669,21 +664,17 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         Object.entries(w.args).map(([k, x]) => [k, typeof x === 'string' ? settings.redact(x, h.secrets) : x]),
       ),
     })
-    let wait = await mergeWait(r, m, v, dir, ge).then(
+    let wait = await mergeWait(r, m, v, f, cx).then(
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
     // The head alone moves its branch: a conflict goes to its builder, a clean one behind the base is updated (a
     // merge commit; its new head is rereview's, which keeps the review on the same patch).
-    const base =
-        (typeof v.baseRefName === 'string' && v.baseRefName)
-        || r.base
-        || db.workspace(r.workspace!)?.baseBranch
-        || 'main',
+    const base = v.base || r.base || db.workspace(r.workspace!)?.baseBranch || 'main',
       mine = !head || head === r.key
     if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base)
     if (mine && !wait && (await behind(dir, settings.remote(r.project), base, r.sha!, fetched))) {
-      wait = await gh(dir, ['pr', 'update-branch', r.reason!, ...settings.ghRepo(r.project)], ge).then(
+      wait = await f.updateBranch(cx, r.reason!).then(
         () => because('updating', { base }),
         (e) => because('ghFailed', { text: err(e) }),
       )
@@ -692,21 +683,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
-        if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], ge)
-        await gh(
-          dir,
-          [
-            'pr',
-            'merge',
-            r.reason!,
-            '--squash',
-            '--match-head-commit',
-            r.sha!,
-            ...(m.admin ? ['--admin'] : []),
-            ...settings.ghRepo(r.project),
-          ],
-          ge,
-        )
+        if (v.draft !== false) await f.ready(cx, r.reason!)
+        await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
         log(r, 'pr', 'pr', `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
         wait = because('ghFailed', { text: err(e) })
@@ -925,45 +903,31 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     r: ItemRow,
     dir: string,
     heads: Map<string, Promise<string>>,
-    pr?: Pick<GhMerged, 'state' | 'headRefName'>,
+    pr?: Pick<ForgePr, 'state' | 'head'>,
   ) {
     if (settings.isMoved(r.project)) return 'failed' // git's origin unapproved: undecided till confirmed
     const start = store.runStart(r)
     if (start === null) return null
     const h = settings.hostEnv(),
-      ge = { ...h.env, ...settings.ghEnv(r.project) },
+      { f, cx } = forge(r.project, dir, h.env),
       own = store.prOf(r) ?? null
     if (own && !pr) {
-      const out = await gh(dir, ['pr', 'view', own, '--json', 'state,headRefName'], ge).catch(() => null)
-      if (out === null) return 'failed'
-      pr = parse(GH.merged, JSON.parse(out), 'gh pr view')
+      const v = await f.pr(cx, own, 'state').catch(() => null)
+      if (v === null) return 'failed'
+      pr = v
     }
-    const prs: GhLanded[] = []
-    for (const b of new Set([db.workspace(r.workspace!)?.branch, pr?.headRefName])) {
+    const prs: ForgeLanded[] = []
+    for (const b of new Set([db.workspace(r.workspace!)?.branch, pr?.head])) {
       if (!b) continue
-      const out = await gh(
-        dir,
-        [
-          'pr',
-          'list',
-          '--head',
-          b,
-          '--state',
-          'merged',
-          '--json',
-          'number,mergeCommit,mergedAt,baseRefName,isCrossRepository',
-          ...settings.ghRepo(r.project),
-        ],
-        ge,
-      ).catch(() => null)
+      const out = await f.landed(cx, b).catch(() => null)
       if (out === null) return 'failed'
-      prs.push(...parse(GH.landed, JSON.parse(out), 'gh pr list'))
+      prs.push(...out)
     }
     if (!prs.length) return null
     const base = await headOf(dir, settings.remote(r.project), heads, gitEnv(h))
     if (base === 'HEAD') return 'failed' // origin's default branch unread (headOf's fallback): undecided
     const hit = landedOutside(prs, Number(/\/pull\/(\d+)$/.exec(own ?? '')?.[1]) || null, base, start)
-    return hit && { ...hit, base, url: own, own: pr?.state === 'OPEN' ? own : null } // url: its own PR, as read
+    return hit && { ...hit, base, url: own, own: pr?.state === 'open' ? own : null } // url: its own PR, as read
   }
   // Its own open PR closed first (a failure: the next poll's, the item stays); then merged as its own PR's merge would
   // be (held from the merge, its ticket done), and its chats mid-turn interrupted after the move, as factory.stop: their
@@ -983,10 +947,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     if (!ok()) return
     if (l.own) {
-      const closed = await gh(dir, ['pr', 'close', l.own, '--comment', `landed in #${l.n}`], {
-        ...settings.hostEnv().env,
-        ...settings.ghEnv(r.project),
-      }).then(
+      const { f, cx } = forge(r.project, dir, settings.hostEnv().env)
+      const closed = await f.close(cx, l.own, `landed in #${l.n}`).then(
         () => true,
         () => false,
       )
@@ -1056,40 +1018,25 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       void mods().serial(r, async () => {
         const h = settings.hostEnv(),
           m = config(r.project)?.merge // a rule: what its facts read too
-        const out = await gh(
-          dir,
-          [
-            'pr',
-            'view',
-            r.reason!,
-            '--json',
-            `state,mergeCommit,mergedAt,baseRefName,headRefName,headRefOid${m ? ',isDraft,mergeable,statusCheckRollup' : ''}`,
-          ],
-          { ...h.env, ...settings.ghEnv(r.project) },
-        ).catch(() => null)
-        if (out === null) return // gh failed: the next poll
-        const v = parse(GH.merged, JSON.parse(out), 'gh pr view') // unreadable: serial's error path, as a bad JSON
+        const { f, cx } = forge(r.project, dir, h.env)
+        const v = await f.pr(cx, r.reason!, m ? 'merge' : 'poll').catch(() => null)
+        if (v === null) return // the forge failed: the next poll
         const moved =
-          v.state === 'OPEN'
-          && typeof v.headRefOid === 'string'
-          && GIT_SHA.test(v.headRefOid)
-          && v.headRefOid !== r.sha
+          v.state === 'open'
+          && typeof v.headSha === 'string'
+          && GIT_SHA.test(v.headSha)
+          && v.headSha !== r.sha
           && !halted(r.project)
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
-        if (v.state === 'MERGED')
+        if (v.state === 'merged')
           return void (
-            move(
-              r,
-              'merged',
-              typeof v.mergeCommit?.oid === 'string' ? because('landed', { sha: v.mergeCommit.oid }) : null,
-              {
-                merged_at: at,
-                held_until: at + heldDaysOf(r.project) * 86_400_000,
-                held_days: heldDaysOf(r.project),
-                pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
-              },
-            ),
+            move(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
+              merged_at: at,
+              held_until: at + heldDaysOf(r.project) * 86_400_000,
+              held_days: heldDaysOf(r.project),
+              pr_base: v.base || null,
+            }),
             ticket(r, 'done')
           )
         if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
@@ -1099,10 +1046,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const l = await landedOf(r, dir, heads, v)
         if (l === 'failed') return // undecided: not closed on a failed read
         if (l) return land(r, l, dir)
-        if (v.state === 'CLOSED') return move(r, 'closed', whyOf(r.why))
-        const prBase = typeof v.baseRefName === 'string' ? v.baseRefName : undefined
-        if (moved && (await rereview(r, String(v.headRefOid), fetched, prBase))) return // moved: a sha
-        if (v.state !== 'OPEN') return
+        if (v.state === 'closed') return move(r, 'closed', whyOf(r.why))
+        const prBase = v.base ?? undefined
+        if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
+        if (v.state !== 'open') return
         if (m) await mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
       })
     }

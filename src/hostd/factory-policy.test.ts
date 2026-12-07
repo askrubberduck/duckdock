@@ -724,18 +724,18 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
     start = Date.parse('2026-11-15T12:00:00Z')
   const pr = (o: object = {}) => ({
     number: 8,
-    mergeCommit: { oid: sha },
+    mergeSha: sha,
     mergedAt: '2026-11-15T13:00:00Z',
-    baseRefName: 'main',
-    isCrossRepository: false,
+    base: 'main',
+    crossRepo: false,
     ...o,
   })
   const hit = (o: object) => landedOutside([pr(o)], 7, 'main', start)
   expect(hit({})).toEqual({ n: 8, sha, at: Date.parse('2026-11-15T13:00:00Z') })
   expect(hit({ mergedAt: '2026-11-15T12:00:00Z' })?.n).toBe(8) // at the run's start counts
   expect(hit({ number: 7 })).toBeNull() // its own: prPoll's own path
-  expect(hit({ isCrossRepository: true })).toBeNull() // a fork's branch of the same name
-  expect(hit({ baseRefName: 'stack' })).toBeNull() // stacked into another branch
+  expect(hit({ crossRepo: true })).toBeNull() // a fork's branch of the same name
+  expect(hit({ base: 'stack' })).toBeNull() // stacked into another branch
   expect(hit({ mergedAt: '2026-11-15T11:59:59Z' })).toBeNull() // an earlier run's, on the same branch name
   expect(landedOutside([pr({ number: 7 }), pr({ number: 9 })], 7, 'main', start)?.n).toBe(9)
 })
