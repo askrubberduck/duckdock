@@ -46,10 +46,12 @@ import {
   type SlashCommand,
   type TokenCounts,
   type AgentModule,
+  type AgentImport,
+  type Found,
+  type Step,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { shownCommand, words } from '../shell-words.ts'
-import { type AgentImport, type Found, type Step } from './import.ts'
 import { fieldContent, fieldQuestion, type Field } from './questions.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'

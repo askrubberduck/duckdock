@@ -9,6 +9,7 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { usesSecret } from '../protocol.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
 export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
@@ -317,3 +318,18 @@ export const userHome = (env: Record<string, string | undefined> = process.env) 
 // An agent's home dir in env, its homeEnv's or its default (AGENT_TRAITS; only an agent with a default has one here).
 export const agentHome = (a: 'claude' | 'codex' | 'grok', env: Record<string, string | undefined>) =>
   env[AGENT_TRAITS[a].homeEnv] || join(userHome(env), AGENT_TRAITS[a].homeDir)
+
+type Layer = Record<string, string | undefined> | undefined
+// Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env and each of the agent's
+// layers (host, project, repo, chat) set it; unset in hostd's env, the default under $HOME. A ${secret:…} one is no path.
+const agentHomes = (a: 'claude' | 'codex' | 'grok', layers: Layer[]) => {
+  const set = [process.env, ...layers]
+    .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
+    .filter((v): v is string => !!v && !usesSecret(v))
+  return process.env[AGENT_TRAITS[a].homeEnv] ? set : [...set, agentHome(a, process.env)]
+}
+export const transcriptRoots = (layers: (a: 'claude' | 'codex' | 'grok') => Layer[]) => ({
+  claude: agentHomes('claude', layers('claude')).map((d) => join(d, 'projects')),
+  codex: agentHomes('codex', layers('codex')).map((d) => join(d, 'sessions')),
+  grok: agentHomes('grok', layers('grok')).map((d) => join(d, 'sessions')),
+})

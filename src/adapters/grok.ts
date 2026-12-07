@@ -12,10 +12,10 @@ import type {
   ListUsage,
   ModelInfo,
   UsageWindow,
+  AgentImport,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acpAdapter, type AcpAsk, type AcpNamedTool, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
-import type { AgentImport } from './import.ts'
 import { rpcLines } from './rpc.ts'
 import { grokUsage } from './turn-usage.ts'
 import { limitReset } from './usage-limit.ts'

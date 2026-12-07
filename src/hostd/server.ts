@@ -35,7 +35,6 @@ import {
   hubPlaced,
   type Workspace,
   type ProjectId,
-  usesSecret,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
@@ -62,7 +61,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { pipeWrite, reloadPath, userHome } from './proc.ts'
+import { pipeWrite, reloadPath, transcriptRoots, userHome } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
@@ -416,23 +415,6 @@ export async function startServer(
     unassign: (g) => vault.unassign(g),
   })
 
-  // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env, the host settings and
-  // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
-  // under $HOME. A ${secret:…} one is no path.
-  const agentHomes = (a: 'claude' | 'codex' | 'grok') => {
-    const h = db.settings('host')
-    const set = [
-      process.env,
-      h.env,
-      h.agents?.[a]?.env,
-      ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
-      ...settings.repoLayers().map((r) => r.env),
-      ...db.chatEnvs(),
-    ]
-      .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
-      .filter((v): v is string => !!v && !usesSecret(v))
-    return process.env[AGENT_TRAITS[a].homeEnv] ? set : [...set, join(userHome(), AGENT_TRAITS[a].homeDir)]
-  }
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {
     let env: Record<string, string> = {}
@@ -445,11 +427,18 @@ export async function startServer(
       ...(dir && { [AGENT_TRAITS[a].homeEnv]: dir }),
     })
   }
-  const roots = () => ({
-    claude: agentHomes('claude').map((d) => join(d, 'projects')),
-    codex: agentHomes('codex').map((d) => join(d, 'sessions')),
-    grok: agentHomes('grok').map((d) => join(d, 'sessions')),
-  })
+  // Each chat's agent layers: the host settings, each project's local ones, each repo's and each chat's own (live or archived).
+  const roots = () =>
+    transcriptRoots((a) => {
+      const h = db.settings('host')
+      return [
+        h.env,
+        h.agents?.[a]?.env,
+        ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
+        ...settings.repoLayers().map((r) => r.env),
+        ...db.chatEnvs(),
+      ]
+    })
   const archive = createArchive({ home, db: db.raw, roots, hidden: () => vault.hidden() })
   const restore = createRestore({ home, roots })
   const scanner = createScanner({

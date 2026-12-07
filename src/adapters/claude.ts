@@ -55,11 +55,14 @@ import {
   type SubagentStart,
   type UsageWindow,
   type AgentModule,
+  type AgentImport,
+  type Found,
+  type Step,
 } from '../protocol.ts'
 import { isObj, parse } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
 import { login } from './claude-login.ts'
-import { isStep, type AgentImport, type Found, type Step } from './import.ts'
+import { isStep } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
 import { claudeAcc } from './turn-usage.ts'
