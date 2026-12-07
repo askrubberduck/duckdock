@@ -7,6 +7,7 @@ import { download, uploaded } from '../../client/attach.ts'
 import { captureHosts, dec, draftOf, saveDraft } from '../../client/kit-edit.ts'
 import { kitSlug, kitSource } from '../../client/kit-look.ts'
 import { kitActs, useKitReads } from '../../client/kit-reads.ts'
+import { readKitLib } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -135,7 +136,7 @@ export function useKits({
         const now = kitOf(files)
         if (now.version === kit.version) return (rmSync(dir, { recursive: true, force: true }), false)
         if (now.manifest.name !== name) throw new Error(`kit.toml's name must stay ${name}`)
-        const there = (await call(src(), 'kit.list', { groups: true })).kits.find((k) => k.name === name)
+        const there = (await readKitLib(call, src())).kits.find((k) => k.name === name)
         if (there?.version !== kit.version) throw new Error(`${name} changed in the library meanwhile`)
         const data = Buffer.from(encodeKit(files)).toString('base64')
         const up = await uploaded(call, src(), { files: [{ name: 'kit', data }] })

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Settings › Artifacts: the lab's switch and every project's values (dock.json); and the projects that set their own,
 // which the Feed page lists too.
+import { readHost } from '../client/scope.ts'
 import { originOf, type Group } from '../client/sidebar.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -56,7 +57,7 @@ export function ProjectOverrides({
     const origin = originOf(g)
     const repo: Own = (origin !== null && dock?.repos?.[origin]) || {}
     if (!h.connected) return { v: repo, unread: h.name }
-    const v = await client.call(h.name, 'settings.get', { project: p.id }).catch(() => null)
+    const v = await readHost(client.call, h.name, 'settings', { project: p.id }).catch(() => null)
     return v
       ? { v: Object.fromEntries(KEYS.filter((k) => OWN_LAYERS.includes(v.from?.[k])).map((k) => [k, v.effective[k]])) }
       : { v: repo, unread: h.name }

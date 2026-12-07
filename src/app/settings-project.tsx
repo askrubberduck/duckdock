@@ -9,6 +9,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
+import { readHost } from '../client/scope.ts'
 import { spawnUnder } from '../client/spawn.ts'
 import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
@@ -890,7 +891,7 @@ export function ProjectPage({
   const kept = useRef<SettingsView>(undefined)
   const [got, failed, reload] = useLoad(
     () =>
-      client.call(host, 'settings.get', { project: p.id }).then(
+      readHost(client.call, host, 'settings', { project: p.id }).then(
         (x) => ({ v: (kept.current = x), late: '' }),
         (e) => {
           if (kept.current) return { v: kept.current, late: msg(e) }

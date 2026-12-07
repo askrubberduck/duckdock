@@ -8,7 +8,7 @@ import { kitSource } from '../../client/kit-look.ts'
 import { useGroups, useHostGroups } from '../../client/kit-reads.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
-import { readGroups, readKits } from '../../client/scope.ts'
+import { readGroups, readHost, readKits } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { vaultLoad } from '../../client/vault.ts'
@@ -43,7 +43,7 @@ export function useVault({
       () => {},
     )
     void readKits(call, h).catch(() => {}) // its group (useHostGroups)
-    void call(h, 'secret.list', {}).then(
+    void readHost(call, h, 'secrets').then(
       (r) => setSecrets((m) => ({ ...m, [h]: r })),
       () => {},
     )
@@ -103,7 +103,7 @@ export function useVault({
       const [to, from] = line.split('<').map((x) => x.trim())
       if (!to || !from) return Promise.reject(new Error('~/path < /local/file'))
       const data = readFileSync(resolve(from.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
-      return call(src(), 'group.list', {})
+      return readGroups(call, src())
         .then((g) => call(src(), 'vault.set', { kind: 'file', name: to, value: data, mode: 0o600, groups: [g.main] }))
         .then(load)
     },
