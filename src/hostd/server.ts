@@ -417,20 +417,15 @@ export async function startServer(
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env, the host settings and
   // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
   // under $HOME. A ${secret:…} one is no path.
-  const chatEnvs = db.raw.query(`
-    SELECT json_extract(opts, '$.env') AS env FROM sessions
-    WHERE json_extract(opts, '$.env') IS NOT NULL
-  `)
   const agentHomes = (a: 'claude' | 'codex' | 'grok') => {
     const h = db.settings('host')
-    const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>)
     const set = [
       process.env,
       h.env,
       h.agents?.[a]?.env,
       ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
       ...settings.repoLayers().map((r) => r.env),
-      ...chats,
+      ...db.chatEnvs(),
     ]
       .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
       .filter((v): v is string => !!v && !usesSecret(v))

@@ -434,6 +434,15 @@ export function openDb(home: string) {
     raw: db, // usage.ts takes the Database itself
     ranOf,
     close: () => db.close(),
+    // Every chat's own env (live or archived).
+    chatEnvs: () =>
+      db
+        .query<{ env: string }, []>(`
+          SELECT json_extract(opts, '$.env') AS env FROM sessions
+          WHERE json_extract(opts, '$.env') IS NOT NULL
+        `)
+        .all()
+        .map((r): Record<string, string> => JSON.parse(r.env)),
     has: (id: SessionId) => db.query('SELECT 1 FROM sessions WHERE id = ?').get(id) !== null,
     get: (id: SessionId) => {
       const r = db.query<SessionJoinRow, Bind>(`${sessionSql} WHERE s.id = ?`).get(id)
