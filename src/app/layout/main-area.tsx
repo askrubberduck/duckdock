@@ -1,20 +1,20 @@
 /** @jsxImportSource react */
-// The main area under its bar: the workspace's groups (client/layout.ts), each a tab row over its shown pane: a chat,
-// All changes, a tab's body, a dock terminal or a chat's child moved in; the new chat in place of its group's chat. One
-// group (and a phone, always) looks as the area did before groups: the tabs in the bar. Each body is mounted once
-// (split.tsx PaneHosts) and shown in its group.
+// The main area under its bar and the right column over the dock: the workspace's groups (client/layout.ts), each a tab
+// row over its shown pane: a chat, All changes, a tab's body, a panel tab, a dock terminal or a chat's child moved in;
+// the new chat in place of its group's chat. One group in the main area (and a phone, always) looks as the area did
+// before groups: the tabs in the bar. Each body is mounted once (split.tsx PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import type { WsLayout } from '../../client/layout-domain.ts'
-import { chatPane, groupOf, groups, isTermPane, type Group, type Layout } from '../../client/layout.ts'
+import { chatPane, groupOf, groups, isPanel, isTermPane, type Group, type Layout } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Docked, DockTerm } from '../dock.tsx'
-import { childOf, panelOf, type Panes } from '../hooks/use-panes.ts'
+import { areaOf, childOf, panelOf, type Panes } from '../hooks/use-panes.ts'
 import { paneMenu } from '../items/panes.ts'
 import { LinkHost } from '../markdown.tsx'
-import type { PanelView } from '../panel.tsx'
+import { panelActs, panelHead, type PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import { ChatPane } from '../panes/chat-pane.tsx'
 import {
@@ -24,7 +24,7 @@ import {
   type ChangesAndTermsActions,
   type ChangesAndTermsModel,
 } from '../panes/chat.tsx'
-import { diffPane, termPane } from '../panes/registry.tsx'
+import { diffPane, PANEL_ORDER, termPane } from '../panes/registry.tsx'
 import { ChildPane, childTab, type ChildDeps } from '../panes/sub.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary } from '../ui/ui.tsx'
@@ -45,25 +45,18 @@ export type MainAreaModel = {
   dock: Docked
   away: (x: DockTerm) => boolean // a terminal in a group of its workspace, not in the dock
   dragged: string | null // a tab's pane on its way to a group (usePanes)
-  panel: PanelView | undefined // the panel's tabs (panel.tsx usePanel), one moved in shows here
+  panel: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
 }
 export type MainAreaActions = {
   bar: BarActions
   tabs: ChangesAndTermsActions
-  panes: Pick<Panes, 'focus' | 'split' | 'move' | 'drop' | 'resize' | 'reset' | 'drag' | 'canDrop' | 'dropAt'>
+  panes: Pick<Panes, 'focus' | 'show' | 'split' | 'move' | 'drop' | 'resize' | 'reset' | 'drag' | 'canDrop' | 'dropAt'>
 }
 
 const termKey = (x: DockTerm) => `term:${x.n}`
-// The tree as it shows: a phone's is one group of all the panes but the panel's (its panel has them), the focused one's
-// shown.
-function shownTree({ l, phone }: Pick<MainAreaModel, 'l' | 'phone'>): Layout {
-  if (!phone) return l.tree
-  const active = groupOf(l.tree, l.focus)?.active
-  return {
-    panes: groups(l.tree).flatMap((g) => g.panes.filter((p) => !panelOf(p))),
-    active: active !== undefined && !panelOf(active) ? active : (l.chat ?? ''),
-  }
-}
+// a group's panes, its panel tabs after the rest and in the panel's order, whatever order they came in (fit appends)
+const rank = (p: string) => PANEL_ORDER.indexOf(panelOf(p)!)
+const inOrder = (ps: string[]) => [...ps].sort((a, b) => rank(a) - rank(b))
 // The group that shows the new chat in place of its chat: the focused one, else (no pane focused) the chats' home.
 function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   const gs = groups(tree),
@@ -98,41 +91,45 @@ export function paneMenuOf(
   return (pane) =>
     paneMenu(
       {
-        tree: shownTree(m),
+        tree: m.l.tree,
         phone: m.phone,
         title,
-        home: isTermPane(pane) ? 'dock' : panelOf(pane) ? 'panel' : null,
-        closable: !m.tops.has(pane),
+        dock: isTermPane(pane),
+        closable: !m.tops.has(pane) && !isPanel(pane), // a panel tab is there while its workspace has it
       },
       {
         ...a.panes,
         close: (p) => {
           const x = tab(p)
           if (x) a.tabs.closeTab(x.id)
-          else if ((childOf(p) && !m.tops.has(p)) || panelOf(p)) a.panes.drop(p)
+          else if (childOf(p) && !m.tops.has(p)) a.panes.drop(p)
         },
       },
       pane,
     )
 }
 
-export function mainArea(m: MainAreaModel, a: MainAreaActions) {
+// main: the main area's bar and groups; side: the right column's groups under the PR's head (dock.tsx Side), none
+// without a panel tab in it.
+export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNode; side: ReactNode } {
   const { client, phone, bar, dock } = m
-  const tree = shownTree(m),
-    gs = groups(tree)
+  const { main: tree, side, cut } = areaOf(m.l, phone),
+    gs = groups(tree),
+    ss = side ? groups(side) : []
   const tab = new Map(bar.wsTabs.map((x) => [`t${x.id}`, x])),
     term = new Map(dock.mine.map((x) => [termKey(x), x]))
   const into = composeIn(m, tree),
     isTop = (p: string) => m.tops.has(p)
-  const shown = new Set(gs.flatMap((g) => (g === into ? ['compose'] : [g.active]))),
+  // a hidden column's too: its bodies stay mounted
+  const shown = new Set([...gs.flatMap((g) => (g === into ? ['compose'] : [g.active])), ...ss.map((g) => g.active)]),
     chatOn = shown.has('compose') || (!!bar.cur && shown.has(chatPane(bar.cur.key)))
   const hostKey = (p: string) =>
-    tab.has(p) || ((childOf(p) || panelOf(p)) && shown.has(p)) ? [p] : term.has(p) ? [`d${term.get(p)!.tid}`] : []
+    tab.has(p) || ((childOf(p) || isPanel(p)) && shown.has(p)) ? [p] : term.has(p) ? [`d${term.get(p)!.tid}`] : []
   const keysOf = (g: Group) => [...(g === into ? ['compose'] : []), ...g.panes.flatMap(hostKey)]
   const menu = paneMenuOf(m, a)
   // each shown file's row of its group's files, in their open order (the preview tab last, acts/tabs.ts openFile)
   const strips = new Map<number, ReactNode>()
-  for (const g of gs) {
+  for (const g of [...gs, ...ss]) {
     const x = tab.get(g.active)
     if (x?.file)
       strips.set(
@@ -203,7 +200,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
           ]
         : []
     }),
-    // a panel tab moved in while shown, as in the panel (registry.tsx panelPanes)
+    // a panel tab while shown (registry.tsx panelPanes)
     ...[...shown].flatMap((p): [string, ReactNode][] => {
       const k = panelOf(p),
         v = m.panel
@@ -236,23 +233,23 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
       ]
     }),
   ]
-  const placed = new Set(gs.flatMap(keysOf))
+  const placed = new Set([...gs, ...ss].flatMap(keysOf))
   const barActs: BarActions = {
     ...a.bar,
     paneMenu: menu,
     dragPane: a.panes.drag,
     // a chat tab dropped on another group's: its pane goes there; in its own, only their order changes
-    movePane: (p, to) => groupOf(tree, p) !== groupOf(tree, to) && a.panes.move(p, to),
+    movePane: (p, to) => groupOf(m.l.tree, p) !== groupOf(m.l.tree, to) && a.panes.move(p, to),
   }
   // a group's dock terminals, panel tabs and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
-    g.panes.flatMap((p): NonNullable<BarModel['terms']> => {
+    inOrder(g.panes).flatMap((p): NonNullable<BarModel['terms']> => {
       const x = term.get(p),
         k = panelOf(p),
         c = childOf(p),
         y = c && !isTop(p) && childTab(c)
       if (x) return [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }]
-      if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true, close: () => a.panes.drop(p) }]
+      if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
     })
   const body = (g: Group) => {
@@ -275,51 +272,72 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
       </div>
     )
   }
+  // a group with its tab row; a phone's column shows a tab there, the focus kept on the main area
+  const group = (g: Group) => {
+    const keep = phone && ss.includes(g)
+    const focus = keep ? undefined : () => a.panes.focus(g.active)
+    return (
+      <div
+        className={`pane-group${g.panes.includes(m.l.side ?? m.l.focus) ? ' focused' : ''}`}
+        onPointerDownCapture={focus}
+        onFocusCapture={focus}
+      >
+        <div className="bar">
+          {tabRow(
+            {
+              ...bar,
+              view: g.active,
+              chats: bar.chats.filter((c) => g.panes.includes(chatPane(c.key))),
+              composing: g === into,
+              wsTabs: g.panes.flatMap((p) => tab.get(p) ?? []),
+              activeTab: tab.get(g.active),
+              chatHere: g === into || g.panes.some(isTop),
+              terms: termTabs(g),
+            },
+            keep ? { ...barActs, setView: (p) => typeof p === 'string' && a.panes.show(p) } : barActs,
+          )}
+          {m.panel && g.panes.some(isPanel) && panelActs(m.panel)}
+        </div>
+        {body(g)}
+      </div>
+    )
+  }
   const one = gs.length === 1
-  return (
-    <>
-      <PaneHosts
-        bodies={bodies}
-        parked={bodies.map(([k]) => k).filter((k) => !placed.has(k))}
-      />
-      {mainBar({ ...bar, composing: !!into, terms: termTabs(gs[0]!) }, barActs, one ? undefined : null)}
-      {m.banners.window}
-      {/* a chat on screen has its own (panes/chat-pane.tsx ChatPane) */}
-      {!into && !gs.some((g) => isTop(g.active)) && m.banners.chat(bar.view)}
-      {one ? (
-        body(gs[0]!)
-      ) : (
+  return {
+    main: (
+      <>
+        <PaneHosts
+          bodies={bodies}
+          parked={bodies.map(([k]) => k).filter((k) => !placed.has(k))}
+        />
+        {mainBar({ ...bar, composing: !!into, terms: termTabs(gs[0]!) }, barActs, one ? undefined : null)}
+        {m.banners.window}
+        {/* a chat on screen has its own (panes/chat-pane.tsx ChatPane) */}
+        {!into && !gs.some((g) => isTop(g.active)) && m.banners.chat(bar.view)}
+        {one ? (
+          body(gs[0]!)
+        ) : (
+          <SplitGuard reset={a.panes.reset}>
+            <SplitView
+              l={tree}
+              resize={(p, at) => a.panes.resize(p, at, 0, cut)}
+              group={group}
+            />
+          </SplitGuard>
+        )}
+      </>
+    ),
+    side: side && (
+      <div className="panel">
+        {m.panel && panelHead(m.panel)}
         <SplitGuard reset={a.panes.reset}>
           <SplitView
-            l={tree}
-            resize={a.panes.resize}
-            group={(g) => (
-              <div
-                className={`pane-group${g.panes.includes(m.l.focus) ? ' focused' : ''}`}
-                onPointerDownCapture={() => a.panes.focus(g.active)}
-                onFocusCapture={() => a.panes.focus(g.active)}
-              >
-                <div className="bar">
-                  {tabRow(
-                    {
-                      ...bar,
-                      view: g.active,
-                      chats: bar.chats.filter((c) => g.panes.includes(chatPane(c.key))),
-                      composing: g === into,
-                      wsTabs: g.panes.flatMap((p) => tab.get(p) ?? []),
-                      activeTab: tab.get(g.active),
-                      chatHere: g === into || g.panes.some(isTop),
-                      terms: termTabs(g),
-                    },
-                    barActs,
-                  )}
-                </div>
-                {body(g)}
-              </div>
-            )}
+            l={side}
+            resize={(p, at) => a.panes.resize(p, at, cut)}
+            group={group}
           />
         </SplitGuard>
-      )}
-    </>
-  )
+      </div>
+    ),
+  }
 }

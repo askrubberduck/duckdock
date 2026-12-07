@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-// The right panel's reads and tabs (panel.tsx usePanel), for the panel and for a tab of it moved into the main area;
-// none without a workspace.
+// The panel's reads and tabs (panel.tsx usePanel), for its tabs in their groups; none without a workspace.
 import type { Dispatch, JSX, SetStateAction } from 'react'
 
 import type { Project, PullRequest, WorkspaceStatus } from '../../protocol.ts'
@@ -22,7 +21,6 @@ type PanelViewModel = {
   wsKey: string | null
   wsRow: WsRow | undefined
   project: Project | undefined
-  panel: PanelTab
   rightOpen: boolean
   tick: number
   tl: TicketList | undefined
@@ -36,7 +34,7 @@ type PanelViewModel = {
   thePrStack: PullRequest[] | null
   changes: ReturnType<typeof useChanges>
   prActs: PrActs | undefined
-  panelShown: PanelTab[] // the panel tabs that the main area's groups show
+  panelShown: PanelTab[] // the panel tabs that the groups on screen show
 }
 type PanelViewActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
@@ -54,7 +52,6 @@ export function usePanelView(
     wsKey,
     wsRow,
     project,
-    panel,
     rightOpen,
     tick,
     tl,
@@ -80,7 +77,6 @@ export function usePanelView(
           ws: wsRow.ws,
           shown: rightOpen || panelShown.length > 0,
           tick,
-          want: panel,
           wantArts: panelShown.includes('artifacts'),
           openFile,
           git: !!project?.git,

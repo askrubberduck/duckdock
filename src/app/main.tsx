@@ -11,7 +11,7 @@ import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
-import { chatPane, panelPane } from '../client/layout.ts'
+import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
@@ -76,7 +76,6 @@ import {
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
-import type { PanelTab } from './panes/registry.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { ChildPane, type ChildDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
@@ -134,7 +133,6 @@ function App({ client }: { client: WsClient }) {
   const [wsSel, setWsSel] = useState<string | null>(null) // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
-  const [panel, setPanel] = useState<PanelTab>('changes')
   const layout = useLayout(overlay)
   const { phone, tablet, drawers, leftOpen, rightOpen, toggleSide } = layout
   const [tick, setTick] = useState(0)
@@ -200,6 +198,7 @@ function App({ client }: { client: WsClient }) {
     wsTabs,
     tops,
     phone,
+    side: rightOpen && !!wsRow,
     late: { restore: (...a) => restoreTab(...a), leave: () => chat.s.resetComposer() },
   })
   const { view, setView, shown } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
@@ -267,7 +266,7 @@ function App({ client }: { client: WsClient }) {
   const git = useWorkspaceGit({
     client,
     onChanges,
-    onPanel: !phone && shown.some((p) => !!panelOf(p)),
+    onPanel: !phone && shown.some(isPanel),
     setOverlay,
     rightOpen,
     tick,
@@ -299,7 +298,7 @@ function App({ client }: { client: WsClient }) {
     pick !== undefined && changes.choose(pick),
     path && changes.show(path),
     phone
-      ? (setPanel('changes'), drawers.close())
+      ? (panes.show(panelPane('changes')), drawers.close())
       : showPanel(
           'changes',
         ), // a phone's right pane hides the main area
@@ -337,8 +336,6 @@ function App({ client }: { client: WsClient }) {
     wsRow,
     ports,
     scripts,
-    panel,
-    setPanel,
     setTick,
     setSeen,
     setOverlay,
@@ -863,7 +860,6 @@ function App({ client }: { client: WsClient }) {
       wsKey,
       wsRow,
       project,
-      panel,
       rightOpen,
       tick,
       tl,
@@ -877,17 +873,17 @@ function App({ client }: { client: WsClient }) {
       thePrStack,
       changes,
       prActs: thePrActs,
-      panelShown: phone ? [] : panes.shown.flatMap((p) => panelOf(p) ?? []),
+      panelShown: panes.shown.flatMap((p) => panelOf(p) ?? []),
     },
     { setOverlay, openFile: openWsFile, confirm, showChanges, fileMenu, menuOn, dots },
   )
-  const l = panes.final(dock.live && dock.live.map((n) => `term:${n}`), (k) => panelView?.has(k))
+  const l = panes.final(dock.live && dock.live.map((n) => `term:${n}`), panelView)
   const mainAreaActs: MainAreaActions = {
     bar: barActs,
     tabs: changesAndTermsActs,
     panes,
   }
-  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock, tops: panes.tops }, mainAreaActs) // a dock terminal's, a panel tab's
+  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock, tops: panes.tops }, mainAreaActs) // a dock terminal's
   // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
   const childDeps: ChildDeps = {
     pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
@@ -920,6 +916,7 @@ function App({ client }: { client: WsClient }) {
     dragged: panes.dragged,
     panel: panelView,
   }
+  const area = mainArea(mainAreaModel, mainAreaActs)
   const sidePaneModel: SidePaneModel = {
     client,
     rightOpen,
@@ -933,16 +930,13 @@ function App({ client }: { client: WsClient }) {
     defScript,
     behind,
     away: panes.away,
-    panelView,
-    awayPanel: panes.awayPanel,
+    column: area.side,
   }
   const sidePaneActs: SidePaneActions = {
-    setPanel,
     closeSide: drawers.close,
     cmd,
     menuOn,
     termMenu: (x) => paneMenu(`term:${x.n}`),
-    panelMenu: (x) => paneMenu(panelPane(x)),
     dragPane: panes.drag,
   }
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
@@ -1059,7 +1053,7 @@ function App({ client }: { client: WsClient }) {
           onFocusCapture={() => kids.setFocus(null)}
           onPointerDownCapture={() => kids.setFocus(null)}
         >
-          {mainArea(mainAreaModel, mainAreaActs)}
+          {area.main}
         </main>
 
         {chatOn && !composing && kids.slot && (

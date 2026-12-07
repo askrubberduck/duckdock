@@ -199,7 +199,6 @@ export const en = {
   'pane.bottom': 'Bottom',
   'pane.main': 'Main area',
   'pane.here': 'Here',
-  'pane.panel': 'Panel',
   'pane.dock': 'Dock',
   'pane.resize': 'Group size',
   'pane.detach': 'Move out',

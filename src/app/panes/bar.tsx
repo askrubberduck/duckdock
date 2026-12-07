@@ -48,8 +48,8 @@ export type BarModel = {
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
-  // dock terminals and panel tabs (panel) moved into this group, a chat's children moved out (mark: ⑂ or ◇)
-  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; close: () => void }[]
+  // dock terminals moved into this group, its panel tabs (panel: no close), a chat's children moved out (mark: ⑂ or ◇)
+  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; close?: () => void }[]
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
