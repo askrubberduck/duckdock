@@ -61,6 +61,15 @@ export const DECIDE_VERDICTS = {
   question: ['answer', 'escalate'],
 } as const
 export type FactorySubject = keyof typeof DECIDE_VERDICTS
+// What the human gives the gate: its verdicts but escalate.
+export const GATE_VERDICTS = [
+  'go',
+  'clarify',
+  'defer',
+  'kill',
+  'research',
+] as const satisfies readonly (typeof DECIDE_VERDICTS.gate)[number][]
+export type GateVerdict = (typeof GATE_VERDICTS)[number]
 // What factory.list's decisions carry: the human's, those under way, and decide's answers; hostd keeps those of a
 // matter still open (openOf).
 export const LISTED_OUTCOMES: readonly FactoryDecision['outcome'][] = ['asked', 'watching']

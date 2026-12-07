@@ -36,6 +36,7 @@ import {
   STARTED,
   type CountedItem,
   type FactoryCounted,
+  type GateVerdict,
   type Session,
   type Result,
   type TodoItem,
@@ -584,7 +585,6 @@ export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark 
 // Who took a step: its agent, who decided it, else the line.
 export const whoOf = (s: Station, i: FactoryItem) =>
   s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
-type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'w' | 'x' | 'h' | 'f' // w: current, waiting for you (a pip's w)
@@ -644,7 +644,7 @@ export const classTip = (i: FactoryItem) =>
 
 // A gate proposal's verdicts other than go, each its key (the app's card, the TUI's card): a deferred one only kill or
 // research; a write batch never runs, so no research.
-export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
+export const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
   k: 'kill',
   d: 'defer',
   c: 'clarify',

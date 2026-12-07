@@ -7,6 +7,7 @@ import {
   type FactoryLesson,
   type FactoryMetrics,
   type FactoryRoute,
+  GATE_VERDICTS,
   type Method,
   type Params,
 } from '../protocol.ts'
@@ -19,7 +20,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
-       duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill|research [note...]
+       duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
        duckdock factory [--host H] accept <project> <KEY-1> accept|reject|seen [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
@@ -34,6 +35,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] route [project]`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
+const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.
 export const report = (name: string, m: FactoryMetrics) =>
   [
@@ -134,13 +136,13 @@ export async function main(argv: string[]) {
     console.log(row(await call('factory.settle', { project: pid(project), key: rest[0]! })))
   else if (cmd === 'release-signoff' && rest.length === 1)
     await call('factory.release_signoff', { project: pid(project), sha: rest[0]! })
-  else if (cmd === 'gate' && rest.length >= 2 && ['go', 'clarify', 'defer', 'kill', 'research'].includes(rest[1]!)) {
+  else if (cmd === 'gate' && rest.length >= 2 && gateVerdict(rest[1]!)) {
     console.log(
       row(
         await call('factory.gate', {
           project: pid(project),
           key: rest[0]!,
-          verdict: rest[1] as 'go',
+          verdict: gateVerdict(rest[1]!)!,
           ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
         }),
       ),
