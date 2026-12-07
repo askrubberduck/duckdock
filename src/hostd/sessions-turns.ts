@@ -1,5 +1,3 @@
-import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
 import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
@@ -30,7 +28,6 @@ import {
   type AgentEvent,
   type AgentKind,
   type Params,
-  type Result,
   type Session,
   PENDING_ACCOUNT,
   type SessionEvent,
@@ -49,8 +46,7 @@ import { checkpoint, git, removeCheckpoints } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, liveEvents } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
-import { exitOf, killGroup } from './proc.ts'
-import { capHead, capRedacted, redactStream } from './redact.ts'
+import { capHead, capRedacted } from './redact.ts'
 import { createAgent } from './sessions-agent.ts'
 import { createAsks } from './sessions-asks.ts'
 import { createHandles } from './sessions-handles.ts'
@@ -58,6 +54,7 @@ import { createUsageLimits } from './sessions-limits.ts'
 import { bgCount, knownAccounts, ref, restartCuts, type Live, type Queued } from './sessions-live.ts'
 import { createOutput } from './sessions-output.ts'
 import { createMessageQueue } from './sessions-queue.ts'
+import { createShells } from './sessions-shell.ts'
 import { createStarts } from './sessions-starts.ts'
 import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
@@ -66,8 +63,6 @@ import { recordUsage, settleAccount } from './usage.ts'
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
 
-// Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
-export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 }
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
 // Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 }
@@ -76,7 +71,7 @@ const KEEP_TASKS = 20
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
-  const { db, home, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
+  const { db, home, event, settings, usage, mcp, must, redact, broadcast, blobs } = cx
   const lives = new Map<SessionId, Live>()
   const { agentTitle, cancelTitle, firstTitle, hasOrdinaryMessage, retitle, stopTitles } = createSessionTitles(cx, mods)
   const images = createImages(home)
@@ -744,80 +739,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
   })
 
-  // session.shell, see protocol.ts.
-  function runShell(p: Params<'session.shell'>): Result<'session.shell'> {
-    const s = liveSession(p.session)
-    notReleased(s)
-    const w = mods().liveWs(s.workspace.id)
-    const cwd = mods().dirOf(w)
-    // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
-    // The agent's secrets are still redacted, in case one reached the output another way.
-    const { env } = settings.scriptEnv(w.projectId, false)
-    const secrets = secretsOf(s.agent, w.projectId, db.sessionOpts(s.id))
-    const shell = settings.shell(w.projectId)
-    const l = live(s.id)
-    const id = randomBytes(4).toString('hex')
-    const command = redact(p.command, secrets)
-    append(s.id, { type: 'shell', id, command })
-    const child = spawn(shell, ['-lc', p.command], {
-      cwd,
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...env },
-    })
-    const { keep } = shellLimits
-    // Redacted as it streams (redact.ts), so only redacted text is ever cut.
-    let out = '',
-      cut = false,
-      failed = ''
-    const take = redactStream(
-      () => settings.secretLines(secrets),
-      (d) => {
-        out += d
-        if (out.length > 2 * keep) ((out = capRedacted(out, (x) => x, keep, 'tail', '')), (cut = true))
-      },
-    )
-    for (const st of [child.stdout!, child.stderr!])
-      st.setEncoding('utf8')
-        .on('data', take)
-        .on('data', (d: string) => liveOut(s.id, id, d, secrets))
-    child.on('error', (e) => (failed = e.message))
-    const kill = (sig: NodeJS.Signals) => killGroup(child.pid!, sig)
-    const stop = () => {
-      kill('SIGTERM')
-      setTimeout(() => kill('SIGKILL'), shellLimits.killMs).unref()
-    }
-    const timer = setTimeout(
-      () => (take(`\n[stopped after ${shellLimits.timeoutMs / 60_000} min]\n`), stop()),
-      shellLimits.timeoutMs,
-    )
-    ;(l.shells ??= new Map()).set(id, stop)
-    // Recorded as a script's group is: the next start kills it if this hostd dies first (scripts.ts reap).
-    const release = child.pid ? scripts.track(child.pid) : () => {}
-    const closed = new Promise<number | null>((res) => child.on('close', (code) => res(code)))
-    void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
-      clearTimeout(timer)
-      outEnd(l, id)
-      l.shells?.delete(id)
-      take(failed && `${failed}\n`, true)
-      if (out.length > keep) ((out = capRedacted(out, (x) => x, keep, 'tail', '')), (cut = true))
-      if (cx.down) return // a stopping hostd: the next start ends it (and reaps the group, if it outlived the stop)
-      release()
-      if (!db.has(s.id)) return
-      const exitCode = failed ? null : code
-      append(s.id, { type: 'shell_end', id, output: out, exitCode, ...(cut && { cut }) })
-      ;(l.ran ??= []).push({ command, output: out, exitCode })
-    })
-    return { id }
-  }
-  // The shell runs for a send's text, as Claude Code's bash mode gives them.
-  const bashText = (ran: NonNullable<Live['ran']>) =>
-    ran
-      .map((r) => {
-        const o = r.output.length > shellLimits.prompt ? `…${r.output.slice(-shellLimits.prompt)}` : r.output
-        return `<bash-input>${r.command}</bash-input>\n<bash-stdout>${o}</bash-stdout>${r.exitCode === 0 ? '' : `\n<bash-exit-code>${r.exitCode ?? 'killed'}</bash-exit-code>`}`
-      })
-      .join('\n')
+  const { runShell, bashText, stopShells, shellsOf } = createShells(cx, mods, {
+    lives,
+    live,
+    append,
+    liveSession,
+    notReleased,
+    secretsOf,
+    liveOut,
+    outEnd,
+  })
 
   // The idle stop, started by createSessions once the startup cleanup ran.
   const sweep = (life: Lifetime) =>
@@ -840,7 +771,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       { unref: true },
     )
 
-  const stopShells = (id: SessionId) => lives.get(id)?.shells?.forEach((stop) => stop())
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
   const eventAt = (s: Session, seq: unknown, max: number) => {
     const n = seq as number
@@ -876,7 +806,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = lives.get(id)
     if (l) (l.subs ??= new Set()).add(call)
   }
-  const shellsOf = (id: SessionId) => lives.get(id)?.shells?.size ?? 0
   // stopAll's share: every shell and agent stopped, then the event handling under way waited for.
   async function stopTurns() {
     stopTitles()
