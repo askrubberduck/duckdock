@@ -1,47 +1,19 @@
-import { SyntaxStyle } from '@opentui/core'
 import { useRenderer, useTerminalDimensions } from '@opentui/react'
-import pierreDark from '@pierre/theme/themes/pierre-dark.json'
-import { useSyncExternalStore, useMemo, useEffect } from 'react'
+import { useSyncExternalStore } from 'react'
 
-import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
+import { type ArchiveRunner } from '../client/archive-run.ts'
 import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
-import { journal } from '../client/decisions.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
-import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import {
-  dockCopied,
-  readDock,
-  readHostBrowser,
-  readLabs,
-  readLang,
-  readOpenGitLinks,
-  readOpenLinks,
-  readTips,
-  tuiLang,
-  writeLinks,
-  writeStatusLine,
-} from '../client/prefs.ts'
+import { readDock } from '../client/prefs.ts'
 import { useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import {
-  subscribe,
-  getVersion,
-  fuzzy,
-  wsLabel,
-  state,
-  dockHub,
-  notify,
-  notifyAct,
-  key,
-  type ChatPlace,
-} from '../client/store.ts'
+import { subscribe, getVersion, state, dockHub, notifyAct, key } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
-import { setLang, t } from '../i18n/index.ts'
-import type { Project, ProjectId } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
 import { type panel } from '../serve/panel.ts'
 import { type Tickets } from '../tickets.ts'
 import { chatActs } from './acts-chat.ts'
@@ -67,6 +39,7 @@ import { useKits } from './hooks/use-kits.ts'
 import { useLastChat } from './hooks/use-last-chat.ts'
 import { useLinks } from './hooks/use-links.ts'
 import { useLoadout } from './hooks/use-loadout.ts'
+import { useMenus } from './hooks/use-menus.ts'
 import { useNav } from './hooks/use-nav.ts'
 import { useNewWs } from './hooks/use-new-ws.ts'
 import { usePermissions } from './hooks/use-permissions.ts'
@@ -79,46 +52,21 @@ import { useScroll } from './hooks/use-scroll.ts'
 import { useSeen } from './hooks/use-seen.ts'
 import { useSelfUpdate } from './hooks/use-self-update.ts'
 import { useSlash } from './hooks/use-slash.ts'
+import { useSyntax } from './hooks/use-syntax.ts'
 import { useTermPane } from './hooks/use-term-pane.ts'
 import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
 import { useVault } from './hooks/use-vault.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
-import { accountsItems } from './items/accounts.ts'
-import { archiveItems } from './items/archive.ts'
-import { boardFeedW, boardItems, filterOf, sessionsOf } from './items/board.ts'
-import { todoItems, findingItems, turnItems } from './items/chat.ts'
-import { checkItems } from './items/checks.ts'
-import { cloneItems } from './items/clone.ts'
-import { devicesItems } from './items/devices.ts'
-import { dirItems } from './items/dirs.ts'
+import { sessionsOf } from './items/board.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
-import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import { factoryItems, factoryLayout, paint, screenOf } from './items/factory.ts'
-import { groupsItems } from './items/groups.ts'
-import { kitsItems } from './items/kits.ts'
-import { labsItems } from './items/labs.ts'
-import { modelItems } from './items/models.ts'
-import { newChatItems } from './items/new-chat.ts'
-import { newProjectItems } from './items/new-project.ts'
-import { newWsItems } from './items/new-ws.ts'
-import { decisionItems, paletteItems } from './items/palette.ts'
-import { permissionItems, subchatItems } from './items/permissions.ts'
-import { type Pop, type Item, underHead } from './items/pop.ts'
-import { prefsItems } from './items/prefs.ts'
-import { queueItems } from './items/queue.ts'
-import { searchItems, messageRows } from './items/search.ts'
-import { statusLineItems } from './items/statusline.ts'
-import { ticketItems } from './items/tickets.ts'
-import { trustItems } from './items/trust.ts'
-import { usageItems } from './items/usage.ts'
-import { envItems } from './items/vault.ts'
-import { sideCols, footBorder, selAt, SEP, statusSegs } from './keys.ts'
+import { factoryLayout, paint, screenOf } from './items/factory.ts'
+import { sideCols, footBorder, selAt } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
-import { chatsHead, composerView, statusInput, transcriptView } from './screen/chat.tsx'
+import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
 import { frameView } from './screen/frame.tsx'
 import { wsView, changesView, scriptsView } from './screen/lists.tsx'
 import { popupView } from './screen/popups.tsx'
@@ -130,27 +78,9 @@ import { type synced } from './synced.ts'
 import { viewsLab } from './views-lab.ts'
 import { C } from './views.tsx'
 
-// Code colors: the desktop's Shiki theme (pierre-dark), the first tokenColors rule naming the scope.
-const shiki = (scope: string) => {
-  const fg = pierreDark.tokenColors.find((r) => ([] as string[]).concat(r.scope ?? []).includes(scope))?.settings
-    .foreground
-  if (!fg) throw new Error(`pierre-dark: no color for ${scope}`)
-  return fg
-}
-const CODE = {
-  keyword: shiki('keyword'),
-  string: shiki('string'),
-  comment: shiki('comment'),
-  number: shiki('constant.numeric'),
-  constant: shiki('constant'),
-  function: shiki('entity.name.function'),
-  type: shiki('entity.name.type'),
-  operator: shiki('keyword.operator'),
-}
-
 // What App reads from its boot (main.tsx; app-harness.tsx in tests): the client, the trackers, the shared seen marks and
 // drafts, the last-open store, the /log activity and its logger, the /devices panel, the clipboard, /archive's runner.
-type AppDeps = {
+export type AppDeps = {
   client: Client
   tickets: Tickets
   shared: ReturnType<typeof synced>
@@ -203,38 +133,7 @@ export function App({ deps }: { deps: AppDeps }) {
     wsCur: nav.wsCur,
   })
   const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop, openLink: links.openLink })
-  // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
-  const syntax = useMemo(
-    () =>
-      SyntaxStyle.fromStyles(
-        {
-          default: { fg: C.text },
-          keyword: { fg: CODE.keyword },
-          string: { fg: CODE.string },
-          comment: { fg: CODE.comment, italic: true },
-          number: { fg: CODE.number },
-          boolean: { fg: CODE.number },
-          constant: { fg: CODE.constant },
-          function: { fg: CODE.function },
-          type: { fg: CODE.type },
-          operator: { fg: CODE.operator },
-          // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
-          ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.bright, bold: true }])),
-          'markup.heading': { bold: true }, // a table's header row
-          'markup.strong': { bold: true },
-          'markup.italic': { italic: true },
-          'markup.raw': { fg: C.ok },
-          'markup.raw.block': { fg: C.ok },
-          'markup.link': { fg: C.link, underline: true },
-          'markup.link.url': { fg: C.link, underline: true },
-          'markup.link.label': { fg: C.link, underline: true }, // a ticket key (md.ts ticketMd), a [label](url)
-          'markup.list': { fg: C.dim },
-          'markup.quote': { fg: C.dim, italic: true },
-        },
-        r.nativeScene,
-      ),
-    [r],
-  )
+  const syntax = useSyntax(r)
   const chat = useChat({ call, client, tickets, cur: nav.cur })
   const away = useAway({
     r,
@@ -375,7 +274,7 @@ export function App({ deps }: { deps: AppDeps }) {
     asking: prompts.asking,
     questing: prompts.questing,
   })
-  const { at, cur, pop, setPop, pickChat, setWsPick, ctx, also, view, focus } = nav
+  const { at, cur, setPop, pickChat, setWsPick, view, focus } = nav
   // the workspace view's, while the Labs' artifacts are on
   const arts =
     useArtifacts(client, view === 'ws' && loadout.artsLab ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
@@ -617,509 +516,43 @@ export function App({ deps }: { deps: AppDeps }) {
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
   })
-  const { hostRows, helpRows } = act
-  // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat
-  // form there (start), the workspace made as the chat starts. newChat: n's Where in the chats layout.
-  const newWsMenu = (m: Extract<Pop, { k: 'menu' }>): Item[] => {
-    const host = m.host!,
-      p = findProject(host, m.project!)
-    if (!p) return []
-    if (m.kind === 'newChat') return newChatMenu(host, p, m.chat)
-    const start = startIn(host, p.id),
-      fromTicket: typeof tk.fromTicket = m.chat ? (h, p, x, b) => tk.fromTicket(h, p, x, b, start) : tk.fromTicket
-    return newWsItems(
-      {
-        host,
-        p,
-        src: m.src ?? 'new',
-        q: m.q,
-        branches: nws.branchesOf(host, p.id),
-        tickets:
-          m.src === 'ticket'
-            ? ticketItems({ host, id: p.id }, { run, setPop, fromTicket, showTicket: tk.showTicket })
-            : [],
-      },
-      m.chat
-        ? {
-            create: (v) =>
-              start(
-                { k: 'create', params: v },
-                `${t('newChat.newWs')} ${v.branch ?? v.name ?? (v.pr ? `#${v.pr}` : '')}`.trim(),
-              ),
-            open: (w) => start({ k: 'workspace', id: w.id }, wsLabel(w)),
-          }
-        : { create: (v) => nws.create(host, p, v), open: (w) => nws.open(host, w) },
-    )
-  }
-  // The new-chat form at a place of the project's (the chats layout's n), sent through startChat.
-  const startIn = (host: string, project: ProjectId) => (at: ChatPlace, label: string, prompt?: string) =>
-    form.openForm('new', undefined, prompt, { host, project, at, label })
-  // n in a git project of the chats layout: where the chat runs (items/new-chat.ts); its Workspace… lists theirs (list).
-  const newChatMenu = (host: string, p: Project, list?: boolean): Item[] => {
-    const go = { host, project: p.id, q: '', idx: 0 }
-    return newChatItems(
-      { host, p, ...(list && { list }) },
-      {
-        start: startIn(host, p.id),
-        pickWs: () => setPop({ k: 'menu', kind: 'newChat', ...go, chat: true, title: t('newChat.ws') }),
-        newWs: () => setPop({ k: 'menu', kind: 'newWs', ...go, src: 'new', chat: true }),
-      },
-    )
-  }
-  // A menu's rows, from its builder, filtered by its query.
-  const menuItems = (m: Extract<Pop, { k: 'menu' }>): Item[] =>
-    m.kind === 'add'
-      ? m.mode === 'clone'
-        ? cloneItems(
-            { m, repos: addp.reposOf(m), projects: state.hosts.find((h) => h.name === m.host)?.projects ?? [] },
-            { pick: addp.pick },
-          )
-        : m.mode === 'new'
-          ? newProjectItems({ m, repos: addp.reposOf(m) }, { create: addp.create, editRoot: addp.editRoot, setPop })
-          : dirItems({ m, dirs: addp.dirs }, { setPop, addProject: addp.addProject, newFolder: addp.newFolder })
-      : m.kind === 'board'
-        ? boardItems(
-            {
-              posts: board.posts,
-              filter: filterOf(m),
-              muted: board.muted,
-              sessions: sessionsOf(m.host!),
-              w: boardFeedW(cols),
-              ...(board.where && { where: board.where }),
-            },
-            { view: board.view },
-          )
-        : m.kind === 'palette'
-          ? paletteItems(
-              {
-                q: m.q,
-                ctx,
-                also,
-                evs: chat.evs,
-                cur,
-                now: Date.now(),
-                live: act.live,
-                msgs: messageRows(palHits.found, {
-                  open: openMsg,
-                  all: () =>
-                    setPop({ k: 'menu', kind: 'search', q: m.q, idx: 0, title: t('cmd.searchMessages'), up: m }),
-                  now: Date.now(),
-                }),
-              },
-              {
-                ACT: act.ACT,
-                setFilter: nav.setFilter,
-                tabTo: nav.tabTo,
-                pickWs: nav.pickWs,
-                focusOn: nav.focusOn,
-                dump: actsChat.dump,
-                viewsOf: views.viewsOf,
-                openP: views.openP,
-                rebuildP: views.rebuildP,
-                unlisted: slash.unlisted,
-                desc: slash.desc,
-                slashRun: wsOps.slashRun,
-                openLink: (u) => links.openLink(u, 'host'),
-                mcp: (x) =>
-                  void (x.state === 'auth'
-                    ? away.mcpLogin(cur!.host.name, cur!.session, x.name)
-                    : run(call(cur!.host.name, 'session.mcpRestart', { session: cur!.session.id, server: x.name }))),
-                decisions: () =>
-                  void run(
-                    journal(call, connectedHosts()).then((rows) =>
-                      setPop({
-                        k: 'menu',
-                        kind: 'decisions',
-                        q: '',
-                        idx: 0,
-                        title: t('cmd.decisions'),
-                        rows: decisionItems(rows, (h, id) => findProject(h, id)?.name ?? id),
-                      }),
-                    ),
-                  ),
-              },
-            )
-          : (m.kind === 'search'
-              ? searchItems(allHits.found, { open: openMsg, now: Date.now() })
-              : m.kind === 'help'
-                ? helpRows()
-                : m.kind === 'models'
-                  ? modelItems(
-                      { back: m.back, cur, slots: loadout.slots },
-                      {
-                        call,
-                        run,
-                        modelTarget: loadout.modelTarget,
-                        slotLabel: loadout.slotLabel,
-                        setModel: loadout.setModel,
-                        setOptionInForm: loadout.setOptionInForm,
-                      },
-                    )
-                  : m.kind === 'checks'
-                    ? checkItems({ prView: wsOps.prView }, { openLink: links.openLink })
-                    : m.kind === 'host'
-                      ? hostRows(m.host!)
-                      : m.kind === 'usage'
-                        ? usageItems(
-                            { cur, usage: host.usage, uKey: host.uKey, now: Date.now() },
-                            { setPop, call, run },
-                          )
-                        : m.kind === 'todos'
-                          ? todoItems({ cur })
-                          : m.kind === 'findings'
-                            ? findingItems(
-                                { evs: chat.evs },
-                                { setFilePath: changes.setFilePath, focusOn: nav.focusOn },
-                              )
-                            : m.kind === 'turns'
-                              ? turnItems(
-                                  { how: m.how!, cur, evs: chat.evs, now: Date.now() },
-                                  { review: actsChat.review, setPop, call, run, pickChat, copyTo: actsChat.copyTo },
-                                )
-                              : m.kind === 'trust'
-                                ? trustItems(
-                                    {
-                                      host: m.host!,
-                                      project: m.project!,
-                                      trustV: trust.trustV,
-                                      now: Date.now(),
-                                      arts: loadout.artsLab,
-                                      tasks: readLabs().some((x) => x === 'tasks' || x === 'factory'),
-                                    },
-                                    { call, run, setPop, loadTrust: trust.loadTrust },
-                                  )
-                                : m.kind === 'tickets'
-                                  ? ticketItems(
-                                      { host: m.host!, id: m.project! },
-                                      { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket },
-                                    )
-                                  : m.kind === 'newWs' || m.kind === 'newChat'
-                                    ? newWsMenu(m)
-                                    : m.kind === 'factory'
-                                      ? factoryItems(
-                                          {
-                                            fac: factory.fac,
-                                            fv: m.fv,
-                                            cols,
-                                            lines,
-                                            now: Date.now(),
-                                            sel: m.sel,
-                                          },
-                                          {
-                                            setPop,
-                                            call,
-                                            run,
-                                            tabTo: nav.tabTo,
-                                            changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
-                                            connectedHosts,
-                                            findProject,
-                                            sessionsOf,
-                                            showTicket: tk.showTicket,
-                                            viewsOf: views.viewsOf,
-                                            openView: views.openView,
-                                            viewsPop: views.viewsPop,
-                                            rebuildView: views.rebuildView,
-                                          },
-                                        )
-                                      : m.kind === 'facSettings'
-                                        ? factorySettingsItems(
-                                            {
-                                              host: m.host!,
-                                              providers: [],
-                                              slots: loadout.slots,
-                                              ...(facSettings.fs?.host === m.host && facSettings.fs),
-                                              projects: facSettings.projectsOf(m.host!),
-                                            },
-                                            {
-                                              call,
-                                              run,
-                                              setPop,
-                                              clock: Date.now,
-                                              load: (p, app, repo) => facSettings.load(m.host!, p, app, repo),
-                                              dock: facSettings.dock,
-                                            },
-                                          )
-                                        : m.kind === 'modelPick'
-                                          ? modelPickItems(
-                                              { host: m.host!, project: m.project, q: m.q, pop: m },
-                                              { call, run, setPop },
-                                            )
-                                          : m.kind === 'labs'
-                                            ? labsItems({ on: readLabs(), copy: dockCopied() }, { setPop })
-                                            : m.kind === 'statusline'
-                                              ? statusLineItems(
-                                                  {
-                                                    on: loadout.statusFields,
-                                                    sample: (f) =>
-                                                      nav.cur
-                                                        ? statusSegs(
-                                                            {
-                                                              ...statusInput(
-                                                                nav.cur,
-                                                                nav.cur.session.model,
-                                                                nav.cur.session.effort ?? '',
-                                                                host.usage[host.uKey!]?.windows ?? [],
-                                                              ),
-                                                              fields: [f],
-                                                            },
-                                                            Infinity,
-                                                          )
-                                                            .map((x) => x.text)
-                                                            .join(SEP)
-                                                        : '',
-                                                  },
-                                                  {
-                                                    set: (f) => (writeStatusLine(f), loadout.setStatusFields(f)),
-                                                  },
-                                                )
-                                              : m.kind === 'prefs'
-                                                ? prefsItems(
-                                                    {
-                                                      lang: readLang(),
-                                                      tips: readTips(),
-                                                      openLinks: readOpenLinks(),
-                                                      openGitLinks: readOpenGitLinks(),
-                                                      host: readHostBrowser(),
-                                                      browsers: m.browsers ?? [],
-                                                      envLang: process.env.DUCKDOCK_LANG,
-                                                      dock: host.dock,
-                                                      groupSteps: chat.groupSteps,
-                                                      arts: readLabs().includes('artifacts'),
-                                                    },
-                                                    {
-                                                      setPop,
-                                                      write: writeLinks,
-                                                      lang: () => setLang(tuiLang()),
-                                                      run,
-                                                      saveDock: facSettings.saveDock,
-                                                    },
-                                                  )
-                                                : m.kind === 'accounts'
-                                                  ? accountsItems(
-                                                      {
-                                                        usage: host.usage,
-                                                        hosts: state.hosts,
-                                                        now: Date.now(),
-                                                        limits: { dock: host.limitDock, host: host.limitHosts },
-                                                      },
-                                                      {
-                                                        call,
-                                                        run,
-                                                        setPop,
-                                                        saveDock: (limitMode) =>
-                                                          facSettings.dock({ limitMode }).then(host.loadLimitDock),
-                                                        reloadLimits: host.loadLimitHost,
-                                                      },
-                                                    )
-                                                  : m.kind === 'devices'
-                                                    ? devicesItems(
-                                                        {
-                                                          devList: devices.devList,
-                                                          access: devices.access,
-                                                          moving: devices.moving,
-                                                          remotePanel,
-                                                          now: Date.now(),
-                                                        },
-                                                        {
-                                                          clock: Date.now,
-                                                          setPop,
-                                                          setAccess: devices.setAccess,
-                                                          setMoving: devices.setMoving,
-                                                          refreshDevices: devices.refreshDevices,
-                                                          connectedHosts,
-                                                          openLink: (u) => links.openLink(u, 'app'),
-                                                          copyOut,
-                                                        },
-                                                      )
-                                                    : m.kind === 'permissions'
-                                                      ? permissionItems(
-                                                          {
-                                                            hosts: state.hosts,
-                                                            rules: perms.rules,
-                                                            all: perms.all,
-                                                          },
-                                                          {
-                                                            save: perms.save,
-                                                            review: perms.review,
-                                                            codexServer: perms.codexServer,
-                                                            agentRounds: perms.agentRounds,
-                                                            say: notify,
-                                                            clock: Date.now,
-                                                            run,
-                                                            setPop,
-                                                          },
-                                                        )
-                                                      : m.kind === 'subchats'
-                                                        ? subchatItems(
-                                                            {
-                                                              hosts: state.hosts,
-                                                              rules: perms.rules,
-                                                              all: perms.all,
-                                                              tasks: readLabs().some(
-                                                                (x) => x === 'tasks' || x === 'factory',
-                                                              ),
-                                                            },
-                                                            { write: perms.write, run, setPop },
-                                                          )
-                                                        : m.kind === 'archive'
-                                                          ? archiveItems(
-                                                              {
-                                                                s: readDock()?.archive,
-                                                                hosts: state.hosts,
-                                                                status: archive.status().hosts,
-                                                                hub: dockHub(),
-                                                                onHub: archiveHub.onHub,
-                                                                root: archiveRoot(readDock()?.archive),
-                                                                now: Date.now(),
-                                                                restoring: archiveHub.restoring,
-                                                                app: readDock(),
-                                                                own: hostKeep.own,
-                                                              },
-                                                              {
-                                                                now: archive.now,
-                                                                hubNow: archiveHub.hubNow,
-                                                                dock: facSettings.dock,
-                                                                restore: archiveHub.restore,
-                                                                setHost: hostKeep.setHost,
-                                                                clock: Date.now,
-                                                                run,
-                                                                setPop,
-                                                              },
-                                                            )
-                                                          : m.kind === 'env'
-                                                            ? envItems(
-                                                                {
-                                                                  source: kitSource() ?? '…',
-                                                                  v: vault.v,
-                                                                  err: vault.err,
-                                                                  st: vault.st,
-                                                                  hosts: state.hosts,
-                                                                  groups: vault.groups,
-                                                                  group: vault.group,
-                                                                  copy: vault.copy,
-                                                                  views: vault.views,
-                                                                  secrets: vault.secrets,
-                                                                  lab: readLabs().includes('vault'),
-                                                                },
-                                                                {
-                                                                  setEnv: vault.setEnv,
-                                                                  setOwnSecret: vault.setOwnSecret,
-                                                                  write: vault.write,
-                                                                  addFile: vault.addFile,
-                                                                  assign: vault.assign,
-                                                                  remove: vault.remove,
-                                                                  take: vault.take,
-                                                                  keep: vault.keep,
-                                                                  clock: Date.now,
-                                                                  run,
-                                                                  setPop,
-                                                                },
-                                                              )
-                                                            : m.kind === 'kits'
-                                                              ? kitsItems(
-                                                                  {
-                                                                    source: kitSource() ?? '…',
-                                                                    lib: kits.lib,
-                                                                    moves: kits.moves,
-                                                                    have: kits.have,
-                                                                    hosts: state.hosts,
-                                                                    groups: kits.groups,
-                                                                    group: kits.group,
-                                                                  },
-                                                                  {
-                                                                    assign: kits.assign,
-                                                                    setDir: kits.setDir,
-                                                                    remove: kits.remove,
-                                                                    resolve: kits.resolve,
-                                                                    importFile: kits.importFile,
-                                                                    exportFile: kits.exportFile,
-                                                                    capture: kits.capture,
-                                                                    agent: () => form.openKitForm(kitSource()),
-                                                                    editShell: kits.editShell,
-                                                                    edit: (k) =>
-                                                                      kits.edit(k, {
-                                                                        note: (x) => notify(x),
-                                                                        clock: Date.now,
-                                                                        run,
-                                                                        setPop,
-                                                                      }),
-                                                                    note: (text) => notify(text),
-                                                                    review: kits.review,
-                                                                    approve: kits.approve,
-                                                                    rerun: kits.rerun,
-                                                                    log: kits.log,
-                                                                    term: kits.term,
-                                                                    answer: kits.answer,
-                                                                    fresh: kits.fresh,
-                                                                    stop: kits.stop,
-                                                                    clock: Date.now,
-                                                                    run,
-                                                                    setPop,
-                                                                  },
-                                                                )
-                                                              : m.kind === 'groups'
-                                                                ? groupsItems(
-                                                                    {
-                                                                      groups: kits.groups,
-                                                                      group: kits.group,
-                                                                      kits: kits.lib?.kits ?? [],
-                                                                      entries: vault.v?.entries ?? [],
-                                                                    },
-                                                                    {
-                                                                      put: kits.groupPut,
-                                                                      remove: kits.groupDelete,
-                                                                      clock: Date.now,
-                                                                      run,
-                                                                      setPop,
-                                                                    },
-                                                                  )
-                                                                : m.kind === 'queue'
-                                                                  ? queueItems(
-                                                                      { cur: nav.cur },
-                                                                      { act: actsChat.queueAct },
-                                                                    )
-                                                                  : m.kind === 'statuses'
-                                                                      || m.kind === 'views'
-                                                                      || m.kind === 'decisions'
-                                                                      || m.kind === 'subs'
-                                                                      || m.kind === 'arts'
-                                                                      || m.kind === 'kitEdit'
-                                                                      || m.kind === 'kitSec'
-                                                                      || m.kind === 'kitPick'
-                                                                      || m.kind === 'usageLimit'
-                                                                      || m.kind === 'wherePick'
-                                                                    ? (m.rows ?? [])
-                                                                    : activity.map((a): Item => ({
-                                                                        left: a,
-                                                                        right: '',
-                                                                      }))
-            )
-              .filter((x) => x.head || x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
-              .filter(underHead)
-  // The full list: the selection on its last row loads the next page.
-  useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'search' || !allHits.found.more) return
-    if (selAt(pop, menuItems(pop)) >= menuItems(pop).length - 1) void allHits.more()
-  })
-  // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
-  useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'factory' || pop.sel !== undefined) return
-    const id = menuItems(pop)[pop.idx]?.id
-    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
-  })
-
-  // A menu with a current value (the models' ✓): its row selected while nothing is typed or picked.
-  useEffect(() => {
-    if (pop?.k !== 'menu' || pop.sel !== undefined || pop.q) return
-    const id = menuItems(pop).find((x) => x.cur)?.id
-    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
-  })
-
-  // The board: the newest post selected when it opens (or its filter or a post of the human's changes it).
-  useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'board' || pop.sel !== undefined) return
-    const id = menuItems(pop).at(-1)?.id
-    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
+  const { menuItems } = useMenus({
+    call,
+    cols,
+    lines,
+    activity,
+    remotePanel,
+    copyOut,
+    archive,
+    nav,
+    act,
+    actsChat,
+    views,
+    allHits,
+    palHits,
+    openMsg,
+    addp,
+    archiveHub,
+    board,
+    changes,
+    chat,
+    devices,
+    facSettings,
+    factory,
+    form,
+    host,
+    hostKeep,
+    kits,
+    links,
+    loadout,
+    nws,
+    perms,
+    slash,
+    tk,
+    trust,
+    vault,
+    away,
+    wsOps,
   })
 
   // The workspaces column.
