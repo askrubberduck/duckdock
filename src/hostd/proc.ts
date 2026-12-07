@@ -311,6 +311,9 @@ export const reloadPath = async (log: (m: string) => void = () => {}) =>
 export const PATH_STALE = 'DUCKDOCK_PATH_STALE'
 export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })
 
+// $HOME, else the OS home.
+export const userHome = (env: Record<string, string | undefined> = process.env) => env.HOME || homedir()
+
 // An agent's home dir in env, its homeEnv's or its default (AGENT_TRAITS; only an agent with a default has one here).
 export const agentHome = (a: 'claude' | 'codex' | 'grok', env: Record<string, string | undefined>) =>
-  env[AGENT_TRAITS[a].homeEnv] || join(env.HOME || homedir(), AGENT_TRAITS[a].homeDir)
+  env[AGENT_TRAITS[a].homeEnv] || join(userHome(env), AGENT_TRAITS[a].homeDir)

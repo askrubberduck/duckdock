@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import os from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
@@ -29,7 +28,7 @@ import type { AskUserQuestionInput } from '@anthropic-ai/claude-agent-sdk/sdk-to
 
 import { capDiff, content } from '../diff.ts'
 import { claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
-import { which } from '../hostd/proc.ts'
+import { agentHome, which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,
   MCP_CALL_SEC,
@@ -1091,8 +1090,7 @@ export function claudeOptions(
 // A copy of the transcript up to at, beside its source's; no CLI runs. A resume from another cwd finds it (checked
 // live). The SDK reads hostd's config dir alone (CLAUDE_CONFIG_DIR, else HOME's .claude): a chat whose env moves it
 // throws, and takes the transcript. No signal: the SDK's fork takes none, and spawns nothing.
-const configDir = (env: Record<string, string | undefined>) =>
-  env.CLAUDE_CONFIG_DIR || join(env.HOME || os.homedir(), '.claude')
+const configDir = (env: Record<string, string | undefined>) => agentHome('claude', env)
 export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
   if (configDir({ ...process.env, ...o.env }) !== configDir(process.env))
     throw new Error('claude: a fork under another config dir')

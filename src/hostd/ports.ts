@@ -2,11 +2,11 @@
 // dir holds its cwd (the deepest one), so a server the human started in a terminal shows too: its ssh shell is no
 // child of hostd. Its ancestors tell a script's or an agent's from the human's own.
 import { readFile, readlink, realpath } from 'node:fs/promises'
-import { sep } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import type { SessionId, WorkspaceId, WorkspacePort } from '../protocol.ts'
 import { runFile } from './proc.ts'
+import { inside } from './settings.ts'
 
 type Listener = { pid: number; port: number; name: string; v6: boolean }
 const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))
@@ -105,7 +105,7 @@ async function read(from: PortsFrom): Promise<WorkspacePort[]> {
     // a script's process is its workspace's wherever its cwd is; another's, the workspace its cwd is in. The ancestors
     // are read only where they can tell: a process in a workspace, or any while a script runs (it may cd elsewhere).
     const d = cwd.get(l.pid)
-    const inWs = d ? dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))?.id : undefined
+    const inWs = d ? dirs.find((x) => inside(x.dir, d))?.id : undefined
     let script: { workspace: WorkspaceId; name: string } | undefined, session: SessionId | undefined
     if (inWs || from.scripts.size)
       for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {

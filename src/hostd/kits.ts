@@ -19,7 +19,6 @@ import {
   writeSync,
 } from 'node:fs'
 import type { Stats } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
@@ -52,6 +51,7 @@ import {
 import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
 import type { Marketplaces } from './marketplaces.ts'
+import { userHome } from './proc.ts'
 import { table } from './schema.ts'
 
 type Row = {
@@ -140,13 +140,12 @@ export function createKits(o: {
   // One call at a time, in the host's queue: two applies never write the same dirs at once.
   const serial = o.ops.serial
 
-  const user = () => process.env.HOME || homedir()
   // An agent's dir as its chats get it: the host env's (a ${secret:…} one is no path), hostd's, else under $HOME.
   // ponytail: opencode's default ignores XDG_CONFIG_HOME; read it if a host sets one.
   const rootOf = (a: AgentKind, h: HostSettings) => {
     const k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[a].kit!
     const v = k.env ? envOver({ process: process.env, host: h, agent: a })[k.env] : undefined
-    return v && !usesSecret(v) ? v : join(user(), k.dir)
+    return v && !usesSecret(v) ? v : join(userHome(), k.dir)
   }
   const agentsOf = (m: KitManifest, h: HostSettings) => {
     const all = m.agents ?? KIT_AGENTS

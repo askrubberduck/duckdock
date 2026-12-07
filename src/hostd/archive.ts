@@ -12,12 +12,12 @@ import {
   readSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { fileShaAsync } from '../archive.ts'
 import { sha256 } from '../kit.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
+import { userHome } from './proc.ts'
 import { openVendor, vendorData, type TranscriptRoots } from './usage-scan.ts'
 
 // A walk stops there: a path set on a whole disk by mistake.
@@ -67,14 +67,13 @@ export function createArchive(o: {
   let hidden: (st: { dev: number | bigint; ino: number | bigint }) => boolean = () => false
   const hiddenNow = () => (hidden = o.hidden?.() ?? (() => false))
   const tmp = join(o.home, 'tmp', 'archive')
-  const user = () => process.env.HOME || homedir()
   // What the last list named: its path on the wire to the file a read opens (a snapshot's in tmp).
   const named = new Map<string, string>()
   const lists: string[] = [] // the latest lists' ids, oldest first: their snapshots' prefix in tmp
   const snaps = new Set<string>() // the snapshots' paths on the wire
   const snapOf = (id: string, path: string) => join(tmp, `${id}-${path.replaceAll('/', '_')}`)
 
-  const rel = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : abs)
+  const rel = (abs: string) => (abs.startsWith(userHome() + '/') ? abs.slice(userHome().length + 1) : abs)
   const kindOf = (f: string): ArchiveFile['kind'] => (f.endsWith('.jsonl') ? 'tail' : 'whole')
   // top: a root, followed if it is a symlink (a dotfiles setup's ~/.claude/projects); below it, a symlink is left out.
   // cut: what the last walk could not take (the cap, a dir it could not read); the list says so, its pull fails.
@@ -147,7 +146,7 @@ export function createArchive(o: {
       const { dirs, dbs } = archiveRoots(o.home, o.roots())
       // and hostd's tmp: the lists' snapshots are in it, a new name each list
       const skip = new Set([join(o.home, 'tmp'), ...dbs.flatMap((d) => SQLITE_FILES.map((x) => d + x))])
-      for (const d of [...dirs, ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(user(), x.slice(2)) : x))])
+      for (const d of [...dirs, ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(userHome(), x.slice(2)) : x))])
         walk(d, out, skip, true)
       // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads. A
       // snapshot is read by its list's id instead.
@@ -174,7 +173,7 @@ export function createArchive(o: {
         bytes = 0
       for (const f of p.files) {
         if (!f.path.endsWith('.jsonl') || f.path.split('/').includes('..') || f.mtime >= cut) continue
-        const abs = f.path.startsWith('/') ? f.path : join(user(), f.path)
+        const abs = f.path.startsWith('/') ? f.path : join(userHome(), f.path)
         if (!dirs.some((d) => abs.startsWith(d + '/'))) continue
         if (ofKept(abs, kept)) continue
         let st

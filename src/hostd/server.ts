@@ -1,5 +1,4 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { Socket } from 'bun'
@@ -63,7 +62,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { pipeWrite, reloadPath } from './proc.ts'
+import { pipeWrite, reloadPath, userHome } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
@@ -314,7 +313,7 @@ export async function startServer(
   })
   // sshd reads this user's own file; another hostd of theirs (a test's, a second home) leaves it alone.
   const hubKeys = (drop: (key: string) => boolean) => {
-    const user = process.env.HOME || homedir()
+    const user = userHome()
     if (home === join(user, '.duckdock'))
       dropHubKeys(join(user, '.ssh'), drop, (s) => console.error(`duckdock hostd: ${s}`))
   }
@@ -435,9 +434,7 @@ export async function startServer(
     ]
       .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
       .filter((v): v is string => !!v && !usesSecret(v))
-    return process.env[AGENT_TRAITS[a].homeEnv]
-      ? set
-      : [...set, join(process.env.HOME || homedir(), AGENT_TRAITS[a].homeDir)]
+    return process.env[AGENT_TRAITS[a].homeEnv] ? set : [...set, join(userHome(), AGENT_TRAITS[a].homeDir)]
   }
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {

@@ -1,19 +1,18 @@
 // The host's one queue (protocol.ts tool.install): tool installs and updates, and the kits' applies, drops and runs
 // (hostd/kits.ts), one at a time in order, so two never fight over a package manager's lock. An op lives in memory with
 // its log (its last KIT_LOG bytes); each change goes to every client (hostOps). exec runs one command of an op.
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { installCmd, installResult, type Installable, SUDO_EXIT, updateCmd } from '../install-cmd.ts'
 import { type HostOp, KIT_LOG, type KitAsk, OP_DONE, type Params, TERMINAL_MS, type ToolStatus } from '../protocol.ts'
 import { limits } from './limits.ts'
+import { killGroup, userHome } from './proc.ts'
 import { redactStream, secretLines } from './redact.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
 const INSTALL_MS = 30 * 60_000 // an install or update at most
 const KEPT = 50 // finished ops kept, the oldest dropped first
 
-export const userHome = () => process.env.HOME || homedir()
 export const binDir = () => join(userHome(), '.local', 'bin')
 // What a command hostd runs finds: ~/.local/bin, hostd's PATH, brew's dirs.
 export const runPath = () => [binDir(), ...(process.env.PATH ?? '').split(':'), ...BREW].filter(Boolean).join(':')
@@ -22,11 +21,6 @@ export const sys = (cmd: string) =>
   Bun.which(cmd, {
     PATH: [...(process.env.PATH ?? '').split(':'), ...BREW].filter((d) => d && d !== binDir()).join(':'),
   })
-export const kill = (pid: number) => {
-  try {
-    process.kill(-pid, 'SIGKILL')
-  } catch {} // gone
-}
 
 // say: the op's log; lines: what to redact from it; group: the run's process groups, for a stop to kill. pty: run it
 // in a pseudo-terminal, an installer's question to ask (a KitAsk and write, its answer's way in; null: it goes on);
@@ -61,7 +55,7 @@ export async function exec(argv: string[], x: ExecOpts): Promise<number | null> 
     x.group?.add(p.pid)
     timer = setTimeout(() => {
       x.say(`killed after ${x.ms / 60_000} min\n`)
-      kill(p.pid)
+      killGroup(p.pid, 'SIGKILL')
     }, x.ms)
     void p.exited.finally(() => x.group?.delete(p.pid))
     const read = async (r: ReadableStream<Uint8Array>) => {
@@ -111,7 +105,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
     since = Date.now()
     timer = setTimeout(() => {
       x.say(`killed after ${x.ms / 60_000} min\n`)
-      kill(pid)
+      killGroup(pid, 'SIGKILL')
     }, left)
   }
   const quiet = () => {
@@ -162,7 +156,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
         dead = true
         x.say(`\n${last}\nsudo wants a password; killed\n`)
         pty.password?.()
-        return kill(pid)
+        return killGroup(pid, 'SIGKILL')
       }
       // the open line redacted on its own: the log's stream keeps its hold
       let q = ''
@@ -178,7 +172,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
       wait = setTimeout(() => {
         dead = true
         x.say(`\nno answer in ${limits.askMs / 60_000} min; killed\n`)
-        kill(pid)
+        killGroup(pid, 'SIGKILL')
       }, limits.askMs)
     }
     x.group?.add(p.pid)

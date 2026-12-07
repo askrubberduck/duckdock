@@ -19,7 +19,7 @@ import {
   statSync,
   writeSync,
 } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { asGroupId } from '../ids.ts'
@@ -64,6 +64,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
+import { inside } from './settings.ts'
 
 // kits.json of an older build (before 0.10.0): each kit's hosts. readAssign turns it into groups; an import takes it.
 const oldKits = (j: unknown) => !!j && typeof j === 'object' && 'hosts' in j
@@ -305,7 +306,6 @@ export function createKitLibrary(o: {
       return resolve(p)
     }
   }
-  const within = (a: string, b: string) => a === b || a.startsWith(b + sep) // a is b, or under it
 
   return {
     notPending,
@@ -320,9 +320,9 @@ export function createKitLibrary(o: {
         throw new HostError('choose', `${to} holds a kit library already: empty it, or choose another folder`)
       const t = real(to)
       if (
-        within(t, join(real(from), '.approved'))
-        || within(real(dirname(o.marks)), t) // hostd's home: <home>/kits, the default, is under it
-        || [o.vault, o.replaced].some((d) => within(t, real(d)) || within(real(d), t))
+        inside(join(real(from), '.approved'), t)
+        || inside(t, real(dirname(o.marks))) // hostd's home: <home>/kits, the default, is under it
+        || [o.vault, o.replaced].some((d) => inside(real(d), t) || inside(t, real(d)))
       )
         throw new HostError('choose', `${to} holds hostd's own files: choose another folder`)
       const own = ownIn(from)
