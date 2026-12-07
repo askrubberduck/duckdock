@@ -5,10 +5,14 @@ import {
   checksSum,
   dirName,
   FACTORY_WHY,
+  forgeCan,
+  type ForgeKind,
   ghShorthand,
   hubJoins,
   hubLeaves,
+  knownForge,
   needsHuman,
+  prNumber,
   REFS_MAX,
   refsIn,
   repoKey,
@@ -156,4 +160,43 @@ test("checksSum: pr.view's checks in one word, as hostd sums pr.list's", () => {
   ] as const
   for (const [cs, want] of cases)
     expect([cs.map((x) => x.state), checksSum(cs)]).toEqual([cs.map((x) => x.state), want])
+})
+
+test("forges: a host's forge, a PR URL's number on each, and the acts a forge's caps allow", () => {
+  const hosts: [string, ForgeKind | null][] = [
+    ['github.com', 'github'],
+    ['GitLab.com', 'gitlab'],
+    ['dev.azure.com', 'azure'],
+    ['ssh.dev.azure.com', 'azure'],
+    ['acme.visualstudio.com', 'azure'],
+    ['sourcecraft.dev', 'sourcecraft'],
+    ['git.example.com', null], // the [forges] setting's, else GitHub's
+  ]
+  expect(hosts.map(([h]) => knownForge(h))).toEqual(hosts.map(([, k]) => k))
+  const urls: [string, number | null][] = [
+    ['https://github.com/me/demo/pull/48', 48],
+    ['https://gitlab.com/me/demo/-/merge_requests/7', 7],
+    ['https://dev.azure.com/org/proj/_git/demo/pullrequest/12', 12],
+    ['https://sourcecraft.dev/me/demo/pulls/3', 3],
+    ['https://github.com/me/demo/pull/48/files', 48], // a tab of the PR
+    ['https://github.com/me/demo/pull/48#pullrequestreview-1', 48],
+    ['https://gitlab.com/me/demo/-/merge_requests/7?tab=diffs', 7],
+    ['https://github.com/me/demo/pull/48x', null],
+    ['https://github.com/me/demo/issues/48', null],
+  ]
+  expect(urls.map(([u]) => prNumber(u))).toEqual(urls.map(([, n]) => n))
+  const lab = { kind: 'gitlab' as const, caps: ['threads' as const, 'draft' as const], supported: true }
+  expect(
+    (['pr.reply', 'pr.resolve', 'pr.rerun', 'pr.checkLog', 'pr.updateBranch', 'pr.ready', 'pr.merge'] as const).map(
+      (m) => [forgeCan(lab, m), forgeCan(undefined, m)],
+    ),
+  ).toEqual([
+    [true, true],
+    [false, true],
+    [false, true],
+    [false, true],
+    [false, true],
+    [true, true],
+    [true, true],
+  ])
 })

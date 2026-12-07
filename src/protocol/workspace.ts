@@ -3,6 +3,7 @@ import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentKind, WorkspaceMode } from './base.ts'
 import type { ViewState } from './board.ts'
+import type { ForgeInfo } from './forge.ts'
 import type { PermissionMode, SessionEvent } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
@@ -30,6 +31,7 @@ export interface Project {
   // The git remote this copy fetches, pushes and opens PRs on, and whose URL is its origin (project.setRemote);
   // absent: origin.
   remote?: string
+  forge?: ForgeInfo // the approved origin's forge (hostd's forges.ts); absent: a local origin
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent

@@ -2,8 +2,19 @@
 // pr.checkLog, through the project's forge (forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
 // the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../cache.ts'
-import type { ForgeCx } from '../forges.ts'
-import { isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
+import { type ForgeCx, forgeInfo } from '../forges.ts'
+import {
+  forgeCan,
+  FORGES,
+  HostError,
+  isKind,
+  type Method,
+  type Params,
+  type PrCheck,
+  type ProjectId,
+  rerunPicks,
+  type Result,
+} from '../protocol.ts'
 import type { Db } from './db.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
@@ -41,7 +52,7 @@ export function createPrs(o: {
         const h = settings.hostEnv()
         secrets = h.secrets
         const { f, cx } = on(proj, h.env)
-        return f.list(cx)
+        return f.list(cx).then((prs) => prs.map((x) => ({ ...x, forge: f.kind })))
       })()
         .then(
           (prs) => {
@@ -121,12 +132,21 @@ export function createPrs(o: {
     viewCache.delete(`${id}#${n}`)
     viewRuns.drop(`${id}#${n}`)
   }
+  // A call its forge's port has no cap for (forgeCan): refused, kind forge.
+  const can = (id: ProjectId, m: Method) => {
+    const f = forgeInfo(settings.forge(id).f)
+    if (!forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
+  }
+  // A failure redacted; the forge's own refusal keeps its kind (it names no secret).
+  const hidden = (e: unknown, secrets: Record<string, string>) =>
+    isKind(e, 'forge') ? e : new Error(failure(e, secrets))
   // A PR edit through the project's forge, then the project's PRs are fetched fresh.
-  async function prRun(p: Params<'pr.ready'>, act: (x: ReturnType<typeof on>) => Promise<void>) {
+  async function prRun(m: Method, p: Params<'pr.ready'>, act: (x: ReturnType<typeof on>) => Promise<void>) {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
+    can(proj.id, m)
     const h = settings.hostEnv()
-    await act(on(proj, h.env)).catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
+    await act(on(proj, h.env)).catch((e) => Promise.reject(hidden(e, h.secrets)))
     dropPr(proj.id, p.number)
     return {}
   }
@@ -135,6 +155,7 @@ export function createPrs(o: {
   async function prRerun(p: Params<'pr.rerun'>) {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
+    can(proj.id, 'pr.rerun')
     const n = p.number,
       k = `${proj.id}#${n}`
     const h = settings.hostEnv(),
@@ -148,7 +169,7 @@ export function createPrs(o: {
         picked.forEach((c) => rerunMark(k, c))
       } else await f.rerunFailed(cx, picked, (group) => group.forEach((c) => rerunMark(k, c)))
     } catch (e) {
-      throw new Error(failure(e, h.secrets))
+      throw hidden(e, h.secrets)
     } finally {
       dropPr(proj.id, n)
     }
@@ -159,9 +180,10 @@ export function createPrs(o: {
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
     const { f } = settings.forge(proj.id)
+    can(proj.id, 'pr.checkLog')
     const tail = await f
       .checkLog({ cwd: proj.path, env: h.env }, p.url, p.all)
-      .catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
+      .catch((e) => Promise.reject(hidden(e, h.secrets)))
     return { tail: settings.redact(tail, h.secrets) }
   }
 
@@ -201,16 +223,19 @@ export function createPrs(o: {
   return {
     list: prList,
     view: prView,
-    ready: (p: Params<'pr.ready'>) => prRun(p, ({ f, cx }) => f.ready(cx, String(p.number))),
-    merge: (p: Params<'pr.merge'>) => prRun(p, ({ f, cx }) => f.merge(cx, String(p.number), { squash: true })),
-    updateBranch: (p: Params<'pr.updateBranch'>) => prRun(p, ({ f, cx }) => f.updateBranch(cx, String(p.number))),
-    close: (p: Params<'pr.close'>) => prRun(p, ({ f, cx }) => f.close(cx, String(p.number))),
-    edit: (p: Params<'pr.edit'>) => prRun(p, ({ f, cx }) => f.edit(cx, p.number, p)),
-    comment: (p: Params<'pr.comment'>) => prRun(p, ({ f, cx }) => f.comment(cx, String(p.number), p.body, true)),
-    noteEdit: (p: Params<'pr.noteEdit'>) => prRun(p, ({ f, cx }) => f.noteEdit(cx, p.id, p.body)),
-    noteDelete: (p: Params<'pr.noteDelete'>) => prRun(p, ({ f, cx }) => f.noteDelete(cx, p.id)),
-    reply: (p: Params<'pr.reply'>) => prRun(p, ({ f, cx }) => f.reply(cx, p.thread, p.body)),
-    resolve: (p: Params<'pr.resolve'>) => prRun(p, ({ f, cx }) => f.resolve(cx, p.thread, p.resolved)),
+    ready: (p: Params<'pr.ready'>) => prRun('pr.ready', p, ({ f, cx }) => f.ready(cx, String(p.number))),
+    merge: (p: Params<'pr.merge'>) =>
+      prRun('pr.merge', p, ({ f, cx }) => f.merge(cx, String(p.number), { squash: true })),
+    updateBranch: (p: Params<'pr.updateBranch'>) =>
+      prRun('pr.updateBranch', p, ({ f, cx }) => f.updateBranch(cx, String(p.number))),
+    close: (p: Params<'pr.close'>) => prRun('pr.close', p, ({ f, cx }) => f.close(cx, String(p.number))),
+    edit: (p: Params<'pr.edit'>) => prRun('pr.edit', p, ({ f, cx }) => f.edit(cx, p.number, p)),
+    comment: (p: Params<'pr.comment'>) =>
+      prRun('pr.comment', p, ({ f, cx }) => f.comment(cx, String(p.number), p.body, true)),
+    noteEdit: (p: Params<'pr.noteEdit'>) => prRun('pr.noteEdit', p, ({ f, cx }) => f.noteEdit(cx, p.id, p.body)),
+    noteDelete: (p: Params<'pr.noteDelete'>) => prRun('pr.noteDelete', p, ({ f, cx }) => f.noteDelete(cx, p.id)),
+    reply: (p: Params<'pr.reply'>) => prRun('pr.reply', p, ({ f, cx }) => f.reply(cx, p.thread, p.body)),
+    resolve: (p: Params<'pr.resolve'>) => prRun('pr.resolve', p, ({ f, cx }) => f.resolve(cx, p.thread, p.resolved)),
     rerun: prRerun,
     checkLog: prCheckLog,
     poll,

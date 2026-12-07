@@ -132,7 +132,7 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   const mock = createMockClient()
   state.hosts = mock.hosts()
   await scope.emit('lists.reset')
-  const k = 'github.com/me/legacy',
+  const k = 'gitlab.com/me/legacy',
     saved: unknown[] = [],
     listed: string[] = []
   const client = {
@@ -180,7 +180,7 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   await act(async () => seg.props.onChange('all'))
   await frame()
   expect(saved).toEqual([{ repos: { [k]: { tracker: 'jira', project: 'WKS', scope: 'all' } } }])
-  expect(listed).toEqual(['git@github.com:me/legacy.git'])
+  expect(listed).toEqual(['git@gitlab.com:me/legacy.git'])
   s.renderer.destroy()
 })
 

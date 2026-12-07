@@ -313,6 +313,8 @@ export type ErrorKind =
   | 'absent'
   // the host's gh is missing or not logged in
   | 'gh'
+  // the project's forge has no port in this hostd (forges.ts): its PR calls do nothing
+  | 'forge'
   // a private channel refused it: a judge called in, a tag of a chat not in it, the human posting uncalled
   | 'channel'
   // this machine's dock.json is a moved panel's copy: the shared list (dock.json, the vault) is not changed from here

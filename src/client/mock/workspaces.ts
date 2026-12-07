@@ -21,11 +21,15 @@ import {
   originKey,
   otherAgent,
   actionsRun,
+  forgeCan,
+  FORGES,
   rerunPicks,
   secretNames,
 } from '../../protocol.ts'
 import type {
   AgentKind,
+  Method,
+  ProjectId,
   Artifact,
   ArtifactThread,
   BlobInfo,
@@ -75,6 +79,11 @@ const GH_REPOS = [
 
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
+  // as a port without the cap: the call refused, kind forge
+  const can = (host: string, project: ProjectId, m: Method) => {
+    const f = proj(host, project).forge
+    if (f && !forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
+  }
   const ghRepos = [...GH_REPOS] // this mock's GitHub: project.create adds to it
   // Each host's own folders: fs.mkdir and project.create add to them.
   const trees = new Map<string, Record<string, string[]>>()
@@ -664,7 +673,21 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           fetchedAt: Date.now(),
         }
       // a copy, as hostd's wire gives: the lists domain freezes what lands, and pr.ready edits DEMO_PRS
-      return { prs: x.id === demo.id ? structuredClone(DEMO_PRS) : [], fetchedAt: Date.now() }
+      // as hostd: a forge with no port refuses; GitLab's stand-in lists the demo's PRs at its own URLs
+      if (x.forge && !x.forge.supported)
+        return { prs: [], error: `${FORGES[x.forge.kind].name} is not supported yet`, fetchedAt: Date.now() }
+      const kind = x.forge?.kind ?? 'github'
+      return {
+        prs:
+          x.id === demo.id || kind === 'gitlab'
+            ? structuredClone(DEMO_PRS).map((y) => ({
+                ...y,
+                forge: kind,
+                ...(kind === 'gitlab' && { url: `https://gitlab.com/me/legacy/-/merge_requests/${y.number}` }),
+              }))
+            : [],
+        fetchedAt: Date.now(),
+      }
     },
     'pr.view': (host, p) => {
       proj(host, p.project)
@@ -752,6 +775,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     // as hostd: the checks rerunPicks takes; a url must be an Actions check's
     'pr.rerun': (host, p) => {
+      can(host, p.project, 'pr.rerun')
       const v = cx.call(host, 'pr.view', { project: p.project, number: p.number })
       if (v.error) throw new Error(v.error)
       if (p.url && !actionsRun(p.url)) throw new Error('not a GitHub Actions check')
@@ -759,6 +783,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.ready': (host, p) => {
+      can(host, p.project, 'pr.ready')
       proj(host, p.project)
       const x = DEMO_PRS.find((x) => x.number === p.number)
       if (!x?.draft) throw new Error(`PR #${p.number} is not a draft`)
@@ -804,6 +829,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.reply': (host, p) => {
+      can(host, p.project, 'pr.reply')
       proj(host, p.project)
       threadOf(p.number, p.thread).comments.push({
         id: `PRRC_${rid()}`,
@@ -814,11 +840,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.resolve': (host, p) => {
+      can(host, p.project, 'pr.resolve')
       proj(host, p.project)
       threadOf(p.number, p.thread).resolved = p.resolved
       return {}
     },
     'pr.updateBranch': (host, p) => {
+      can(host, p.project, 'pr.updateBranch')
       proj(host, p.project)
       if (prOf(p.number).x.state !== 'open') throw new Error(`PR #${p.number} is not open`)
       return {}
@@ -830,7 +858,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.checkLog': (host, p) => (
-      proj(host, p.project),
+      can(host, p.project, 'pr.checkLog'),
       {
         tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1.",
       }

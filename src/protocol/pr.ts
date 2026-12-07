@@ -1,8 +1,12 @@
-// GitHub pull requests, checks and review threads. Free of zod and node imports: the app bundles it.
+// Pull requests, checks and review threads, as a forge's port gives them. Free of zod and node imports: the app bundles
+// it.
+import type { ForgeKind } from './forge.ts'
 
-// A GitHub pull request as `gh pr list` reports it. head/base: branch names; crossRepo: head is in a fork.
+// A pull request as pr.list reports it. head/base: branch names; crossRepo: head is in a fork. forge: its project's
+// forge (absent from a hostd before 0.10.0: GitHub's).
 export interface PullRequest {
   number: number
+  forge?: ForgeKind
   title: string
   url: string
   author: string // login

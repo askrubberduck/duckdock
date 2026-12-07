@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
-import type { ForgeCx, ForgeLanded, ForgePort, ForgePr } from '../forges.ts'
+import { type ForgeCx, forgeInfo, type ForgeLanded, type ForgePort, type ForgePr } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
   because,
@@ -24,6 +24,8 @@ import {
   type FactoryReview,
   type ProjectId,
   SYNCED,
+  prNumber,
+  FORGES,
 } from '../protocol.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
 import { COMMENT_MAX, FP } from './factory-gate.ts'
@@ -152,7 +154,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   const reviewsOf = async (project: ProjectId, key: string): Promise<FactoryReview[]> => {
     const r = must(project, key)
     const url = store.prOf(r)
-    const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
+    const n = prNumber(url),
       w = r.workspace ? db.workspace(r.workspace) : null
     if (!n || !w) return []
     const k = `${project}\n${key}`,
@@ -327,6 +329,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (from === 'waiting-human') throw new HostError('refused', whyText(because('originChanged', {})))
       return park(r, because('originChanged', {}))
     }
+    // no PR to open there: parked before the push, not pushed again each tick
+    const { f } = settings.forge(r.project)
+    if (!forgeInfo(f).supported)
+      return park(r, because('other', { text: `${FORGES[f.kind].name} is not supported yet` }))
     const h = settings.hostEnv()
     // git rewrites an explicit URL by the config's url.<base>.(push)insteadOf too: a rule mapping the approved URL to
     // itself is the longest match, so it wins over any other. Only for this push: the human's own keep their rules.
@@ -352,7 +358,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
     const had = store.prOf(r),
-      { f, repo } = settings.forge(r.project)
+      { repo } = settings.forge(r.project)
     // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
     const out: string | undefined =
       had
@@ -360,7 +366,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         .create({ cwd: w.dir, env: h.env, repo }, w.branch)
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     const url = out?.trim().split('\n').findLast(Boolean)
-    move(r, 'pr', url ? because('pr', { url, n: /\/pull\/(\d+)$/.exec(url)?.[1] ?? '' }) : null, {
+    move(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
       comment: v ? tableOf(v) : null,
     })
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
@@ -926,7 +932,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!prs.length) return null
     const base = await headOf(dir, settings.remote(r.project), heads, gitEnv(h))
     if (base === 'HEAD') return 'failed' // origin's default branch unread (headOf's fallback): undecided
-    const hit = landedOutside(prs, Number(/\/pull\/(\d+)$/.exec(own ?? '')?.[1]) || null, base, start)
+    const hit = landedOutside(prs, prNumber(own), base, start)
     return hit && { ...hit, base, url: own, own: pr?.state === 'open' ? own : null } // url: its own PR, as read
   }
   // Its own open PR closed first (a failure: the next poll's, the item stays); then merged as its own PR's merge would

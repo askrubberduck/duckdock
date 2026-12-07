@@ -15,7 +15,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
-import { forgeOf } from '../forges.ts'
+import { forgeInfo, forgeOf } from '../forges.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
@@ -766,7 +766,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const trustMode = f.mode
     const state = f.trust.state,
       color = trustColor(trustMode, file.source, state)
-    const origin = f.origin
+    const origin = f.origin,
+      forgeRepo = repoKey(f.approved)
     // The gated layers, as layers() gates them (from the same facts); views and layout from them.
     const repo = f.repo ? repoLayer(s.layers.app, origin) : undefined,
       gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
@@ -782,6 +783,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       origin,
       approvedOrigin: f.approved,
       ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
+      ...(forgeRepo && { forge: forgeInfo(forgeOf(forgeRepo, s.layers.host.forges)) }),
       layout,
       ...(eff.subchats && { subchats: true as const }),
       ...(eff.feed === false && { feed: false as const }),
@@ -795,7 +797,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
     s.observed = true
     const v = viewOf(p, s)
-    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats} ${v.feed ?? ''}`
+    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats} ${v.feed ?? ''} ${v.forge?.kind ?? ''}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     if (colors.has(p.id) && feedOff.has(p.id) !== (v.feed === false)) board.moved(p.id) // its chats' Session.feedOff
     colors.set(p.id, seen)
@@ -1153,7 +1155,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // the forge CLI's default; null for a local origin.
     forge: (projectId: ProjectId) => {
       const repo = repoKey(approvedRow(projectId))
-      return { f: forgeOf(repo), repo }
+      return { f: forgeOf(repo, host().forges), repo }
     },
     // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
     // {owner}/{repo}, on the approved repository, not gh's own pick among the remotes. On origin, none: gh picks as it
