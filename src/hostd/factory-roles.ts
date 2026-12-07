@@ -286,8 +286,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         `duckdock factory: ${productName(d.by)} ${d.verdict === 'drop' ? `dropped criterion ${d.criterion} for this task: the next review leaves it out` : `keeps criterion ${d.criterion}: meet it`}.`
           + `${d.note ? ` ${agentText('Its reason is', d.note)}\n\n` : ' '}Carry on with your task.`,
         'answer',
-        undefined,
-        { criterion: d.criterion, verdict: d.verdict },
+        { dispute: { criterion: d.criterion, verdict: d.verdict } },
       ))
     await send(
       r,
@@ -296,8 +295,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         ? `duckdock factory: the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${d.note ? ` The human's note: ${d.note}` : ''} Carry on with your task.`
         : `duckdock factory: the human keeps criterion ${d.criterion}: ${d.note ?? 'it stays'}. Carry on with your task: meet it.`,
       'answer',
-      undefined,
-      { criterion: d.criterion, verdict: d.verdict },
+      { dispute: { criterion: d.criterion, verdict: d.verdict } },
     )
   }
   // product:<role> or the human (product:<role>): who says so, to a builder.
@@ -375,7 +373,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         s.id,
         `duckdock factory: the answer of ${productName(q.by)} to your question. ${agentText('It is', text)}\n\nCarry on with your task.`,
         'answer',
-        { by: productOf(q.by), ...(!q.by.startsWith('decide:') && { product: true as const }), text },
+        { reply: { by: productOf(q.by), ...(!q.by.startsWith('decide:') && { product: true as const }), text } },
       ))
     await send(
       r,
@@ -384,7 +382,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         ? `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`
         : `duckdock factory: the answer of ${q.to}, a role of this project, to your question. ${agentText('It is', text)}\n\nCarry on with your task.`,
       'answer',
-      { by: q.to, text },
+      { reply: { by: q.to, text } },
     )
   }
   // The acceptor's verdict on a delivered document. by: human, or role:<name> (its note untrusted, redacted). accept:
