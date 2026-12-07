@@ -97,6 +97,7 @@ interface Conn {
   load?: boolean // it asked for the load notification (host.load)
   forgot?: true // open when host.forget came: its vault.secrets is refused
   term?: ReturnType<typeof termProcess> // term.attach: its bytes are this process's, and no RPC
+  wake?: (closed?: boolean) => void // term.attach's pipe, waiting for its queue to fall: each flush and the close call it
 }
 const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
 export { limits }
@@ -142,9 +143,13 @@ export async function startServer(
       const c = d.out[0]!
       const n = Math.max(s.write(c), 0)
       d.outBytes -= n
-      if (n < c.length) return void (d.out[0] = c.subarray(n))
+      if (n < c.length) {
+        d.out[0] = c.subarray(n)
+        break
+      }
       d.out.shift()
     }
+    d.wake?.()
   }
   const send = (s: Sock, msg: unknown) => {
     if (!conns.has(s)) return
@@ -193,15 +198,22 @@ export async function startServer(
         s.data.outBytes += b.length
         flush(s)
       }
+      // resolves once the queue is at most max bytes, or the connection is closed
+      const below = (max: number) =>
+        new Promise<void>((r) => {
+          const d = s.data
+          d.wake = (closed) => void ((closed || d.outBytes <= max) && ((d.wake = undefined), r()))
+          d.wake(s.readyState <= 0)
+        })
       for await (const b of term.stdout) {
         put(b)
-        while (s.data.outBytes > TERM_OUT && s.readyState > 0) await Bun.sleep(20)
+        await below(TERM_OUT)
         if (s.readyState <= 0) break
       }
       // why it died: a line of no block, which term-control.ts keeps
       const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
       if (why) put(new TextEncoder().encode(`\n${why.split('\n').at(-1)}\n`))
-      while (s.data.outBytes && s.readyState > 0) await Bun.sleep(20)
+      await below(0)
       s.end()
     })
   }
@@ -871,7 +883,7 @@ export async function startServer(
         }
       },
       drain: flush,
-      close: (s) => (gone(s), s.data.term?.kill()),
+      close: (s) => (gone(s), s.data.term?.kill(), s.data.wake?.(true)),
     },
   })
 
