@@ -2,6 +2,8 @@
 // (models.tsx links), applied here. And last.ts's store.
 import type { BoardMarks } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
+import type { WsLayout } from '../client/layout-domain.ts'
+import { isLayout } from '../client/layout.ts'
 import type { HostMoves } from '../client/moves-domain.ts'
 import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
@@ -89,6 +91,39 @@ export const movesPref = {
   save: (m: HostMoves) => {
     try {
       localStorage.setItem(MOVES_KEY, JSON.stringify(m))
+    } catch {}
+  },
+}
+
+// Each workspace's main area (hooks/use-panes.ts), by "host/workspaceId", its tabs by what they show: a key of its own.
+const LAYOUT_KEY = 'duckdock.layout'
+
+let layoutSaved = '' // the last value written: an equal one is not written again
+
+export const layoutPref = {
+  load: (): Record<string, WsLayout> => {
+    const out: Record<string, WsLayout> = {}
+    try {
+      const v: unknown = JSON.parse((layoutSaved = localStorage.getItem(LAYOUT_KEY) ?? '{}'))
+      if (typeof v === 'object' && v)
+        for (const [k, x] of Object.entries(v))
+          if (
+            typeof x === 'object'
+            && x
+            && 'tree' in x
+            && isLayout(x.tree)
+            && 'focus' in x
+            && typeof x.focus === 'string'
+          )
+            out[k] = { tree: x.tree, focus: x.focus }
+    } catch {}
+    return out
+  },
+  save: (m: Record<string, WsLayout>) => {
+    const v = JSON.stringify(m)
+    if (v === layoutSaved) return
+    try {
+      localStorage.setItem(LAYOUT_KEY, (layoutSaved = v))
     } catch {}
   },
 }

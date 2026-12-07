@@ -8,7 +8,7 @@ import type { Project, WorkspaceStatus, PullRequest, ScriptState, WorkspacePort 
 import type { TicketList } from '../../tickets-shared.ts'
 import type { WsClient } from '../app-types.ts'
 import type { useChanges, Confirm } from '../changes.tsx'
-import { Side, scriptTitle, type useDock } from '../dock.tsx'
+import { Side, scriptTitle, type DockTerm, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import type { Cmd } from '../items/palette.tsx'
@@ -47,6 +47,7 @@ export type SidePaneModel = {
   defScript: ScriptState | undefined
   behind: boolean
   prActs: PrActs | undefined
+  away: (x: DockTerm) => boolean // a terminal moved into the main area
 }
 export type SidePaneActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
@@ -59,6 +60,7 @@ export type SidePaneActions = {
   cmd: (id: string) => Cmd
   menuOn: MenuOn
   dots: (items: () => MenuItems) => JSX.Element
+  termMenu: (x: DockTerm) => MenuItems
 }
 
 export const sidePane = (
@@ -86,8 +88,21 @@ export const sidePane = (
     defScript,
     behind,
     prActs,
+    away,
   }: SidePaneModel,
-  { setOverlay, setPanel, openFile, closeSide, confirm, showChanges, fileMenu, cmd, menuOn, dots }: SidePaneActions,
+  {
+    setOverlay,
+    setPanel,
+    openFile,
+    closeSide,
+    confirm,
+    showChanges,
+    fileMenu,
+    cmd,
+    menuOn,
+    dots,
+    termMenu,
+  }: SidePaneActions,
 ) => {
   const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
   return (
@@ -101,6 +116,8 @@ export const sidePane = (
       inert={behind}
       open={rightOpen}
       phone={phone}
+      away={away}
+      termMenu={phone ? undefined : (x) => menuOn(() => termMenu(x))}
       head={
         phone && rightOpen && wsRow ? (
           <div className="bar phone-side-bar">

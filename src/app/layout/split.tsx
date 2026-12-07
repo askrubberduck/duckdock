@@ -1,0 +1,186 @@
+/** @jsxImportSource react */
+// The main area's split tree on screen (client/layout.ts): a node's kids in a row or a column, the shipped Resizer between
+// them; and the pane hosts, which keep a tab's body mounted wherever its group goes.
+import { Component, type CSSProperties, Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+
+import { isGroup, type Group, type Layout, type Split } from '../../client/layout.ts'
+import { t } from '../../i18n/index.ts'
+import { Resizer } from '../ui/ui.tsx'
+
+const MIN = 160 // px, a group's least size
+
+type SplitProps = {
+  l: Layout
+  path?: number[]
+  group: (g: Group, path: number[]) => ReactNode
+  resize: (path: number[], at: number[]) => void
+}
+export const SplitView = (p: SplitProps) =>
+  isGroup(p.l) ? (
+    p.group(p.l, p.path ?? [])
+  ) : (
+    <Node
+      {...p}
+      l={p.l}
+    />
+  )
+
+// A node: its first kid takes what the others leave; each other kid its share, dragged on its leading edge. A drag
+// saves the shares as fractions; a double click evens them. room: its size, as its observer last read it (the window's
+// till then: a kid's Resizer measures before this node's own effects run).
+function Node({ l, path = [], group, resize }: SplitProps & { l: Split }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const room = useRef(0)
+  const dim = l.dir === 'row' ? 'width' : 'height'
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => void (room.current = el.getBoundingClientRect()[dim]))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [dim])
+  const size = () => room.current || (dim === 'width' ? innerWidth : innerHeight)
+  const set = (i: number) => (px: number | undefined) => {
+    if (px === undefined)
+      return resize(
+        path,
+        l.at.map(() => 1),
+      )
+    const at = l.at.map((a, j) => (j === i ? px / size() : a))
+    at[0] = Math.max(0.05, 1 - at.slice(1).reduce((a, b) => a + b, 0))
+    resize(path, at)
+  }
+  return (
+    <div
+      ref={ref}
+      className={`pane-split pane-${l.dir}`}
+    >
+      {l.kids.map((k, i) => (
+        <div
+          key={i}
+          className="pane-kid"
+          style={i ? { flex: 'none', [dim]: `${(l.at[i] ?? 0) * 100}%` } : undefined}
+        >
+          {i > 0 && (
+            <Resizer
+              edge={l.dir === 'row' ? 'left' : 'top'}
+              set={set(i)}
+              min={MIN}
+              max={() => size() - MIN}
+              label={t('pane.resize')}
+            />
+          )}
+          <SplitView
+            l={k}
+            path={[...path, i]}
+            group={group}
+            resize={resize}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// A split that fails to render falls back to one group (reset), the rest of the app untouched: a stored tree can never
+// keep the page down.
+export class SplitGuard extends Component<{ children: ReactNode; reset: () => void }, { e: boolean }> {
+  override state = { e: false }
+  static getDerivedStateFromError() {
+    return { e: true }
+  }
+  override componentDidCatch(e: unknown) {
+    console.error(e)
+    this.props.reset()
+  }
+  override render() {
+    return this.state.e ? null : this.props.children
+  }
+}
+
+// One element for each pane body, made once: its body renders into it through a portal, and a Slot puts it where its
+// group is. A move between groups, or a split around its group, moves the element; the body is not mounted again (a
+// command's terminal keeps running).
+const hosts = new Map<string, HTMLDivElement>()
+function hostOf(k: string) {
+  let h = hosts.get(k)
+  if (!h) ((h = document.createElement('div')), (h.className = 'pane-host'), hosts.set(k, h))
+  return h
+}
+
+// A host that leaves its place loses its boxes' scroll (a transcript's): read before a move, or as its Slot goes (a
+// layout effect's cleanup runs before React removes the Slot's element), and put back after the append.
+type Offsets = [Element, number, number][]
+const kept = new Map<HTMLDivElement, Offsets>()
+const offsetsOf = (h: HTMLDivElement): Offsets =>
+  [...h.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollTop, e.scrollLeft])
+
+// Where keys' bodies show; enter: a press or the focus inside (a body's events reach React through its portal, not here).
+export function Slot({
+  keys,
+  className,
+  style,
+  enter,
+}: {
+  keys: string[]
+  className?: string
+  style?: CSSProperties
+  enter?: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const shown = useRef(keys)
+  shown.current = keys
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    for (const k of keys) {
+      const h = hostOf(k)
+      if (h.parentElement === el) continue
+      const at = h.isConnected ? offsetsOf(h) : (kept.get(h) ?? [])
+      el.append(h)
+      for (const [e, top, left] of at) ((e.scrollTop = top), (e.scrollLeft = left))
+      kept.delete(h)
+    }
+  })
+  useLayoutEffect(
+    () => () => {
+      for (const k of shown.current) kept.set(hostOf(k), offsetsOf(hostOf(k)))
+    },
+    [],
+  )
+  const go = useRef(enter)
+  go.current = enter
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const on = () => go.current?.()
+    el.addEventListener('pointerdown', on, true)
+    el.addEventListener('focusin', on)
+    return () => (el.removeEventListener('pointerdown', on, true), el.removeEventListener('focusin', on))
+  }, [])
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={style}
+    />
+  )
+}
+
+// Every body, each in its host; the ones no group shows kept mounted out of sight (another workspace's terminals).
+export function PaneHosts({ bodies, parked }: { bodies: [string, ReactNode][]; parked: string[] }) {
+  useLayoutEffect(() => {
+    const live = new Set(bodies.map(([k]) => k))
+    for (const [k, h] of hosts) if (!live.has(k)) (h.remove(), hosts.delete(k), kept.delete(h))
+  })
+  return (
+    <Fragment key="hosts">
+      {bodies.map(([k, el]) => createPortal(el, hostOf(k), k))}
+      <Slot
+        keys={parked}
+        style={{ display: 'none' }}
+      />
+    </Fragment>
+  )
+}

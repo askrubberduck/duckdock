@@ -7,6 +7,7 @@ import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, type Key, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { asProjectId } from '../../ids.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
@@ -24,10 +25,11 @@ type TabDeps = Pick<WorkspaceState, 'cur'> & {
 }
 
 export function tabActs(deps: TabDeps) {
-  function openTab(t: NewTab) {
+  // show: it takes the view (else it waits in its group: a tab restored with its workspace's layout)
+  function openTab(t: NewTab, show = true) {
     const id = deps.nextTab.current++
     deps.setTabs((ts) => [...ts, { ...t, id }])
-    deps.setView(`t${id}`)
+    if (show) deps.setView(`t${id}`)
     return id
   }
   // The tab that is already open, else a new one.
@@ -129,10 +131,41 @@ export function tabActs(deps: TabDeps) {
       onExit: (code) => code === 0 && closeTab(id),
     })
   }
+  // A tab of a workspace's stored layout (stableOf) opened again, not shown; null: it names nothing that opens.
+  function restoreTab(host: string, ws: WorkspaceId, pane: string) {
+    const k = key(host, ws),
+      i = pane.indexOf(':'),
+      kind = pane.slice(0, i),
+      rest = pane.slice(i + 1)
+    if (pane === 'changes') return openTab({ k: null, ws: k, host, title: ['diff.allChanges'], changes: true }, false)
+    if (kind === 'file')
+      return openTab({ k: null, ws: k, host, title: ['tab.file', { name: rest }], file: { path: rest } }, false)
+    if (kind === 'pr') {
+      const i = rest.lastIndexOf(':'),
+        number = Number(rest.slice(i + 1))
+      if (i < 0 || !Number.isInteger(number)) return null
+      return openTab(
+        {
+          k: null,
+          ws: k,
+          host,
+          title: ['tab.pr', { n: number }],
+          pr: { project: asProjectId(rest.slice(0, i)), number },
+        },
+        false,
+      )
+    }
+    if (kind === 'view') {
+      const v = viewOf(rest)
+      return v && openTab({ k: null, ws: k, host, title: ['view.cmd', { name: v.name }], view: v }, false)
+    }
+    return null
+  }
   const patchTab = (id: number, p: Partial<TabBase>) =>
     deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
   return {
     openTab,
+    restoreTab,
     closeTab,
     openView,
     openFile,
@@ -145,6 +178,30 @@ export function tabActs(deps: TabDeps) {
   }
 }
 export type TabActs = ReturnType<typeof tabActs>
+
+// A tab by what it shows, for its workspace's stored layout (hooks/use-panes.ts); null: it lives this session only (a
+// command's terminal, an artifact's file with its chat).
+export function stableOf(x: TermTab) {
+  if (x.changes) return 'changes'
+  if (x.file) return x.file.art ? null : `file:${x.file.path}`
+  if (x.pr) return `pr:${x.pr.project}:${x.pr.number}`
+  if (x.view) return `view:${JSON.stringify(x.view)}`
+  return null
+}
+// A stored view's tab (the app's own storage): each field checked.
+const isStr = (x: unknown): x is string => typeof x === 'string'
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+const isAt = (x: unknown): x is ShownView['at'] =>
+  isObj(x) && (isStr(x.workspace) || (isStr(x.project) && isStr(x.key)))
+const isView = (v: unknown): v is ShownView =>
+  isObj(v) && isStr(v.host) && isStr(v.name) && isStr(v.target) && isAt(v.at) && (v.ws === null || isStr(v.ws))
+function viewOf(s: string): ShownView | null {
+  try {
+    const v: unknown = JSON.parse(s)
+    if (isView(v)) return v
+  } catch {}
+  return null
+}
 
 // k null: not tied to a chat (agent login), shown in every workspace; ws: shown in that workspace only (a view's).
 // title/note as t() arguments, rendered with the current language

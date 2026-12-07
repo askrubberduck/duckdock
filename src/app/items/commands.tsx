@@ -46,6 +46,7 @@ type CommandItemsModel = {
   defScript: ScriptState | undefined
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
+  canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
@@ -84,6 +85,7 @@ type CommandItemsActions = {
   checkUpdate: ToolActs['checkUpdate']
   hostCard: () => void
   putWs: WorkspaceActs['putWs']
+  split: (dir: 'row' | 'col') => void // the focused tab into a new group beside its own
 }
 
 export const commandItems = (
@@ -104,6 +106,7 @@ export const commandItems = (
     defScript,
     here,
     hereChats,
+    canSplit,
   }: CommandItemsModel,
   {
     setOverlay,
@@ -142,6 +145,7 @@ export const commandItems = (
     checkUpdate,
     hostCard,
     putWs,
+    split,
   }: CommandItemsActions,
 ): Cmd[] =>
   remoteCut([
@@ -245,6 +249,8 @@ export const commandItems = (
         ]
       : []),
     { id: 'panel', key: 'd', label: t('bar.side'), run: toggleSide, off: !wsRow },
+    { id: 'splitRight', label: t('pane.splitRight'), run: () => split('row'), off: !canSplit },
+    { id: 'splitDown', label: t('pane.splitDown'), run: () => split('col'), off: !canSplit },
     {
       id: 'dock',
       key: 'j',

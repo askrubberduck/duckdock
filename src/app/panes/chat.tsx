@@ -43,7 +43,7 @@ import type { FileMenus } from '../items/files.tsx'
 import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
-import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
+import type { AddProject, MenuOn, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
 import type { Overlay } from '../overlay.ts'
 import type { PrActs } from '../pr-parts.tsx'
@@ -53,7 +53,7 @@ import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, Tab, Tabs } from '../ui/ui.tsx'
-import { diffPane, mainPane, type PanelTab } from './registry.tsx'
+import { mainPane, type PanelTab } from './registry.tsx'
 function UsageLimitStrip({
   row,
   call,
@@ -177,7 +177,8 @@ export type ChangesAndTermsModel = {
   wsKey: string | null
   wsRow: WsRow | undefined
   changes: ReturnType<typeof useChanges>
-  activeTab: TermTab | undefined
+  on: (x: TermTab) => boolean // its group shows it
+  strip?: (x: TermTab) => ReactNode // the file row of its group (fileStrip)
   composerEl: ReactNode
   tick: number
   prActs: PrActs | undefined
@@ -584,10 +585,11 @@ export const chatBody = (
 
 // The workspace's file tabs (file-tabs.html A): the row under the bar's one Files tab, in their open order (the preview
 // tab last, openFile's), the shown one's header. A name two files share gets its folder.
-function fileStrip(
+export function fileStrip(
   files: TermTab[],
   activeTab: TermTab | undefined,
   { setView, closeTab, pinTab }: Pick<ChangesAndTermsActions, 'setView' | 'closeTab' | 'pinTab'>,
+  more?: (pane: string) => ReturnType<MenuOn>, // a file tab's right click: split, move (items/panes.ts)
 ) {
   const name = (f: TabFile) => artName(f) ?? f.path
   const dup = new Set(files.map((x) => name(x.file!)).filter((n, i, ns) => ns.indexOf(n) !== i))
@@ -604,6 +606,7 @@ function fileStrip(
             onClick={() => setView(`t${x.id}`)}
             onDoubleClick={() => x.preview && pinTab(x.id)}
             close={() => closeTab(x.id)}
+            {...more?.(`t${x.id}`)}
             className={`file${x.preview ? ' preview' : ''}`}
             title={f.path}
           >
@@ -616,55 +619,35 @@ function fileStrip(
   )
 }
 
-export const changesAndTerms = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions) => {
-  const { tabs, phone, wsKey, wsRow, activeTab, composerEl } = m
-  const { closeTab } = acts
-  const strip =
-    activeTab?.file
-    && fileStrip(
-      tabs.filter((x) => x.file && x.ws === wsKey),
-      activeTab,
-      acts,
-    )
-  return (
-    <>
-      {activeTab?.changes && wsRow && (
-        <>
-          <Boundary key={wsKey}>{diffPane(m, acts)}</Boundary>
-          {!phone && composerEl /* a phone's screen is the diff's */}
-        </>
+// Each tab's body, by its pane key ("t<id>"), every workspace's: layout/main-area.tsx keeps them mounted in their groups.
+export const tabBodies = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions) =>
+  m.tabs.map((x): [string, ReactNode] => [
+    `t${x.id}`,
+    <Boundary
+      // a preview tab's next file, the PR tab's next PR, starts clean, its error too
+      key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
+      close={() => acts.closeTab(x.id)}
+      hidden={!m.on(x)}
+    >
+      {mainPane(x, m, acts, x.ws === m.wsKey ? m.wsRow : undefined, m.on(x), m.strip?.(x))}
+    </Boundary>,
+  ])
+
+// A tab's note under its body (an exited command), with its Retry.
+export const tabNote = (x: TermTab | undefined) =>
+  x?.note && (
+    <div className="banner warn flat">
+      <span className="grow">{t(...x.note)}</span>
+      {x.retry && (
+        <button
+          className="sm"
+          onClick={x.retry}
+        >
+          {t('tab.retry')}
+        </button>
       )}
-      <div
-        className="terms"
-        style={{ display: activeTab && !activeTab.changes ? 'flex' : 'none' }}
-      >
-        {tabs.map((x) => (
-          <Boundary
-            // a preview tab's next file, the PR tab's next PR, starts clean, its error too
-            key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
-            close={() => closeTab(x.id)}
-            hidden={x !== activeTab}
-          >
-            {mainPane(x, m, acts, x.ws === wsKey ? wsRow : undefined, strip)}
-          </Boundary>
-        ))}
-        {activeTab?.note && (
-          <div className="banner warn flat">
-            <span className="grow">{t(...activeTab.note)}</span>
-            {activeTab.retry && (
-              <button
-                className="sm"
-                onClick={activeTab.retry}
-              >
-                {t('tab.retry')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </>
+    </div>
   )
-}
 
 // The open chat's transcript and row, read here (chat:k, row:k): a reply re-renders the chat, not App. pending: an
 // approval waits, so no message shows as held.
