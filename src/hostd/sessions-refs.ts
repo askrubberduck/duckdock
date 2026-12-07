@@ -12,7 +12,7 @@ const SNAPSHOT_TEXT = 1_000
 export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
   const snapshot = async (s: Session, text: string) => {
     const project = s.workspace.projectId
-    const all = db.list()
+    const all = db.inProject(project) // refNames and the lookup below read the project's chats alone
     const remote = mods().boardRemote(project)
     const refs = refsIn(text, refNames(all, remote, s.id, project))
     const ordered = [...refs.filter((r) => r.kind !== 'file'), ...refs.filter((r) => r.kind === 'file')]

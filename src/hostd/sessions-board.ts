@@ -106,7 +106,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   // The Labs' or a project's feed moved: its chats' Session.feedOff with it.
   settings.board.moved = (project) => {
-    for (const s of db.list()) if (!project || s.workspace.projectId === project) broadcast('session', s)
+    for (const s of project ? db.inProject(project) : db.list()) broadcast('session', s)
   }
   // The one rule of who is in the feed (Session.feedOff): the widest level that turned it off, absent while in it.
   const feedOff = (s: Session) =>
@@ -121,7 +121,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     if (p) settings.observe(p)
   }
   // A chat its project's board may tag: live, outside an archived workspace, in the feed.
-  const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project) && !outBy(s))
+  const chatsOf = (project: ProjectId) => db.inProject(project).filter((s) => taggable(s, project) && !outBy(s))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
   // chat -> agents' wakes in the window its first began (at): a limit's counter, swept by its ttl alone, never by a max.
@@ -304,7 +304,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   const memberOf = (project: ProjectId, who: string): SessionId | 'human' => {
     const n = who.replace(/^@/, '')
     if (n === 'human') return 'human'
-    const id = chatNames(db.list().filter((s) => liveIn(s, project))).get(n)
+    const id = chatNames(db.inProject(project).filter((s) => liveIn(s, project))).get(n)
     if (!id) throw new Error(`no live chat @${n} in this project`)
     untagged([id])
     if (judge(id)) throw new HostError('channel', `@${n} judges for the factory: it is called into no channel`)
@@ -415,7 +415,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const secrets = me ? mods().liveSecrets(me.id) : undefined
     const red = redact(text, secrets)
     // every live chat's name: a tag of one out of the feed is refused, never dropped unsaid
-    const chats = chatNames(db.list().filter((s) => liveIn(s, project) && s.id !== me?.id))
+    const chats = chatNames(db.inProject(project).filter((s) => liveIn(s, project) && s.id !== me?.id))
     // A reply is about its post's tickets too: a judge reading its ticket's posts sees the replies to its own. A chat's
     // post is about its branch's ticket (a line chat's item, a dd-N branch's), first.
     const own = me ? keyOf(me.workspace.branch) : undefined

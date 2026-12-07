@@ -286,8 +286,8 @@ export function createReview(
         p.session !== undefined
           ? db.get(p.session)
           : db
-              .list()
-              .filter((s) => s.workspace.id === w.id && !s.reviewOf)
+              .inWorkspace(w.id)
+              .filter((s) => !s.reviewOf)
               .at(-1)
       if (!target || target.workspace.id !== w.id)
         throw new Error(

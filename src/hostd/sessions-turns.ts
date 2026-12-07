@@ -780,7 +780,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       throw new Error(`event ${n} of session ${s.id} was rewound away`)
   }
 
-  const subchatsOf = (id: SessionId) => db.list().filter((c) => c.parent === id)
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
   // A chat's stored files: its images and its attachments (a gone worktree dir: nothing to drop). One owner for remove
@@ -1171,7 +1170,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     remove(p: Params<'session.remove'>) {
       return removingSessions.run(p.session, async () => {
         const s = must(p.session)
-        for (const c of subchatsOf(s.id)) await api.remove({ session: c.id })
+        for (const c of db.subchats(s.id)) await api.remove({ session: c.id })
         cancelTitle(s.id)
         stopShells(s.id)
         msgQueue.clear(s.id, false)
@@ -1203,7 +1202,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')
       cutShort(must(s.id), 'stopped: chat archived')
-      for (const c of subchatsOf(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
+      for (const c of db.subchats(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
       return api.changed(s.id)
     },
     // Its next send resumes the agent session it had.
@@ -1214,13 +1213,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       db.setChatArchived(s.id, null)
       rehome(s.id)
       // those archived with it, or after: one the human archived before stays
-      for (const c of subchatsOf(s.id)) if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
+      for (const c of db.subchats(s.id))
+        if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
       return api.changed(s.id)
     },
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {
-      for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
+      for (const s of db.inProject(project)) void retrust(s)
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,
