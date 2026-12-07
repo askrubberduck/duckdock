@@ -277,6 +277,18 @@ test('a chat of an archived workspace is not listed', async () => {
   expect(await c.call('session.peers', { token })).toEqual([])
 })
 
+test('a human client marked as an agent loses its updates: only agent methods alone mute a connection', async () => {
+  const { c, home, to, token } = await rig()
+  const y = await client(join(home!, 'hostd.sock'))
+  await y.call('session.peers', { token }) // agent methods only: no broadcasts
+  await c.call('session.rename', { session: to.id, title: 'one' })
+  await y.call('session.peers', { token }) // an answer after the rename's broadcast would have come
+  expect(y.notes).toEqual([])
+  await y.call('host.info', {}) // the user's method: broadcasts again
+  await c.call('session.rename', { session: to.id, title: 'two' })
+  await until(() => y.notes.length > 0, 5_000, 'a broadcast after a non-agent call')
+})
+
 test("a process hostd started (an agent's shell) gets only its chat token's methods: C1", async () => {
   const home = await temp()
   const s = await start(home)

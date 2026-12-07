@@ -95,6 +95,7 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
+  agent?: boolean // each method it called is an agent's (an agent's MCP server, src/mcp.ts): it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
   term?: ReturnType<typeof termProcess> // term.attach: its bytes are this process's, and no RPC
   wake?: (closed?: boolean) => void // term.attach's pipe, waiting for its queue to fall: each flush and the close call it
@@ -151,9 +152,27 @@ export async function startServer(
     }
     d.wake?.()
   }
+  const encode = (msg: unknown) => new TextEncoder().encode(JSON.stringify(msg) + '\n')
+  const write = (s: Sock, line: Uint8Array) => {
+    s.data.out.push(line)
+    s.data.outBytes += line.length
+    flush(s)
+    if (s.data.outBytes > limits.outBytes) drop(s)
+  }
+  // A notification to many: encoded once, the same bytes to each (flush only takes views of them).
+  const notify = (to: (s: Sock) => boolean, msg: { method: string; params: unknown }) => {
+    let line: Uint8Array | undefined
+    for (const s of conns) {
+      if (!to(s)) continue
+      line ??= encode(msg)
+      if (line.length > limits.outBytes)
+        return console.warn(`duckdock hostd: dropped a ${line.length >> 20} MB ${msg.method} notification`)
+      write(s, line)
+    }
+  }
   const send = (s: Sock, msg: unknown) => {
     if (!conns.has(s)) return
-    let line = new TextEncoder().encode(JSON.stringify(msg) + '\n')
+    let line = encode(msg)
     // One message over the cap would cut the connection again on every retry: an answer becomes an error saying
     // so, a notification is dropped (never an event: those come fitted, see fit).
     if (line.length > limits.outBytes) {
@@ -162,20 +181,15 @@ export async function startServer(
         return console.warn(
           `duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`,
         )
-      line = new TextEncoder().encode(
-        JSON.stringify({
-          id,
-          error: {
-            code: -32000,
-            message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)`,
-          },
-        }) + '\n',
-      )
+      line = encode({
+        id,
+        error: {
+          code: -32000,
+          message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)`,
+        },
+      })
     }
-    s.data.out.push(line)
-    s.data.outBytes += line.length
-    flush(s)
-    if (s.data.outBytes > limits.outBytes) drop(s)
+    write(s, line)
   }
   // A connection gone, or closed by hostd: its offers and asks end now, not at Bun's close after terminate().
   const gone = (s: Sock) => {
@@ -233,11 +247,12 @@ export async function startServer(
   }
   const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'workspace') params = withViews(params as Workspace) as typeof params
-    if (method === 'output' || method === 'pending' || method === 'live')
-      return conns.forEach(
-        (s) => s.data.subs.has((params as Notifications['output']).session) && send(s, { method, params }),
-      )
-    conns.forEach((s) => send(s, { method, params }))
+    if (method === 'output' || method === 'pending' || method === 'live') {
+      const id = (params as Notifications['output']).session
+      return notify((s) => s.data.subs.has(id), { method, params })
+    }
+    // an agent's MCP server reads only its answers and ping (src/mcp.ts)
+    notify((s) => !s.data.agent, { method, params })
     if (clients) return
     if (method === 'removed') {
       const id = (params as Notifications['removed']).session
@@ -266,7 +281,7 @@ export async function startServer(
   const scripts = createScripts(db, settings, broadcast)
   const event = (e: SessionEvent) => {
     const fitted = fit(e)
-    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: 'event', params: fitted }))
+    notify((s) => s.data.subs.has(e.session), { method: 'event', params: fitted })
     remote?.event(e)
     line?.onEvent(e)
     review?.onEvent(e)
@@ -823,6 +838,7 @@ export async function startServer(
         id: req.id,
         error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
       })
+    if (req.method !== 'pong') s.data.agent = isAgentMethod(req.method) && (s.data.agent ?? true)
     // pong: anyone's, an agent's MCP server too; it does nothing.
     if (
       req.method !== 'pong'
