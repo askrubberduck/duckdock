@@ -15,3 +15,10 @@ test("grok's account is the first whole login of its auth.json", async () => {
     email: 'u@example.com',
   })
 })
+
+// Catches: an empty CODEX_HOME read as a dir, or the OS home winning over $HOME, so codex's login is not found.
+test("codex's auth.json is under $HOME/.codex when CODEX_HOME is empty", async () => {
+  const read: string[] = []
+  await resolveAccount('codex', { HOME: '/h', CODEX_HOME: '' }, { readFile: (p) => (read.push(p), null) })
+  expect(read).toEqual(['/h/.codex/auth.json'])
+})

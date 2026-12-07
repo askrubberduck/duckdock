@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
@@ -56,7 +55,7 @@ const readText = (p: string) => {
 // The login's profile Claude Code caches in its global config: the plan's display name ("Ultra" where auth status
 // says "max"), its tier and billing start. null: no file, or not of its shape.
 function claudeProfile(env: Env) {
-  const text = readText(join(env.CLAUDE_CONFIG_DIR ?? userHome(env), '.claude.json'))
+  const text = readText(join(env.CLAUDE_CONFIG_DIR || userHome(env), '.claude.json'))
   try {
     return text ? (parse(claudeConfig, JSON.parse(text), '.claude.json').oauthAccount ?? null) : null
   } catch {
@@ -120,7 +119,7 @@ const RESOLVE: Record<
     cached: false,
     async resolve(agent, env, o, unknown) {
       if (env.CODEX_API_KEY) return apiKey(agent, env.CODEX_API_KEY, 'openai') // the human's key (codexConfig)
-      const text = (o.readFile ?? readText)(join(env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json'))
+      const text = (o.readFile ?? readText)(join(agentHome('codex', env), 'auth.json'))
       let j
       try {
         j = text ? parse(codexAuthFile, JSON.parse(text), 'codex auth.json') : null
