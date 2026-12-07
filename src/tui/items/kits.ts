@@ -23,7 +23,7 @@ import { t, tn } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { groupsPick } from './groups.ts'
-import type { Cell, Item, Run, SetPop } from './pop.ts'
+import { type Cell, heading, type Item, type Run, type SetPop } from './pop.ts'
 
 type KitsModel = {
   source: string // the kits' source (kitSource)
@@ -314,23 +314,6 @@ export function kitsItems({ source, lib, moves, have, hosts, groups, group }: Ki
   const banner = moveBanner(lib, source, moves),
     stuck = moves.stuck
   return [
-    {
-      left: `${source === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: source })} · ${lib.dir}`,
-      right: `f ${t('kits.dir')}`,
-      fg: C.dim,
-      keep: true,
-      keys: {
-        ...keys,
-        f: () =>
-          a.setPop((m) => ({
-            k: 'rename',
-            text: `${t('kits.dir')}: ${t('kits.dirHint')}`,
-            q: lib.dir,
-            up: m ?? undefined,
-            save: (v) => a.setDir(v.trim()),
-          })),
-      },
-    },
     ...(banner.text
       ? [
           {
@@ -372,5 +355,23 @@ export function kitsItems({ source, lib, moves, have, hosts, groups, group }: Ki
         ]
       : []),
     ...(lib.kits.length ? lib.kits.map(row) : [{ left: t('kits.none'), right: '', fg: C.dim, keep: true, keys }]),
+    heading(t('devices.advanced')),
+    {
+      left: `${source === 'local' ? t('kits.sourceLocalLine') : t('kits.sourceHubLine', { host: source })} · ${lib.dir}`,
+      right: `f ${t('kits.dir')}`,
+      fg: C.dim,
+      keep: true,
+      keys: {
+        ...keys,
+        f: () =>
+          a.setPop((m) => ({
+            k: 'rename',
+            text: `${t('kits.dir')}: ${t('kits.dirHint')}`,
+            q: lib.dir,
+            up: m ?? undefined,
+            save: (v) => a.setDir(v.trim()),
+          })),
+      },
+    },
   ]
 }

@@ -4348,10 +4348,13 @@ export const en = {
   'vault.send': 'Send to "{group}"',
   'kits.intro':
     'A kit is a .ddkit file: skills, agents, commands and instructions. duckdock puts it on the hosts of the groups you pick and keeps it up to date. A kit holds no secrets: only their names.',
-  'kits.sourceLocal': 'Source: this computer',
+  'kits.source': 'Source',
+  'kits.sourceLocal': 'This computer',
+  'kits.sourceLocalLine': 'Source: this computer',
   'kits.sourceLocalHint': 'Hosts get kits while this computer is online.',
   'kits.sourceOff': 'The source {host} does not answer: {error}',
   'kits.dir': 'Library folder',
+  'kits.dirGo': 'Move',
   'kits.dirHint': "An absolute path on the kits' source. The library moves to the new folder.",
   'kits.title': 'Kits',
   'kits.import': 'Import .ddkit…',
@@ -4367,6 +4370,7 @@ export const en = {
   'kits.approveRow': 'Approve…',
   'kits.resolveRow': 'Resolve…',
   'kits.removeGo': 'Remove…',
+  'kits.actions': 'Actions',
   'kits.onOf': 'on {n} of {of}',
   'kits.remove': 'Remove kit',
   'kits.removeAsk': 'Remove {name}? duckdock takes it off every host. A file you edited stays.',
@@ -4413,9 +4417,10 @@ export const en = {
   'kits.state.stepOf': 'installing · {step} · {n} of {of}',
   'kits.script.ok': 'done',
   'kits.script.failed': 'failed',
-  'kits.sourceHub': 'Source: hub {host}',
-  'kits.sourceHubHint':
-    'The hub keeps the kits and gives them to its members while this computer sleeps. Change the hub on the Hub page.',
+  'kits.sourceHub': 'Hub {host}',
+  'kits.sourceHubLine': 'Source: hub {host}',
+  'kits.toHub': 'Change on the Hub page',
+  'kits.sourceHubHint': 'The hub keeps the kits and gives them to its members while this computer sleeps.',
   'kits.pending':
     'The hub moved to {to}. The kit library is still on {from}, which is off line: it is copied once {from} is back. Till then the hosts keep what they have.',
   'kits.frozen':

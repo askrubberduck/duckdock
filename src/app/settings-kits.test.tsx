@@ -20,6 +20,7 @@ import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
+import { ChipFold } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Toggles } from './ui/menu.tsx'
@@ -208,6 +209,43 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
   expect(ask.props.q.name).toBe('codegraph')
   await act(async () => ask.props.send('Y'))
   expect(sent).toEqual([['ask-box', 'kit.answer', { name: 'vk-base', at: 2, text: 'Y' }]])
+  r.renderer.destroy()
+})
+
+// The library folder sits in the folded Advanced: a failed move opens it, so its error is never hidden.
+test('Kits: a failed library move opens Advanced with its error', async () => {
+  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+  const client = {
+    call: async (_: string, m: string) => {
+      if (m === 'kit.list') return { dir: '/k', kits: [kit] }
+      if (m === 'group.list') return GL
+      if (m === 'settings.setHost') throw new Error('the folder holds a library')
+      return {}
+    },
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = KitsPage({ client, toHub: () => {} })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const fold = () => all(el).find((e) => e.type === ChipFold)!.props
+  expect(fold().fold[0]).toBe(false)
+  await act(async () =>
+    all(el)
+      .find((e) => e.props?.name === 'kitsDir')!
+      .props.onChange({ target: { value: '/x' } }),
+  )
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === 'button' && label(e) === t('kits.dirGo'))!
+      .props.onClick(),
+  )
+  await settle(r)
+  expect(fold().fold[0]).toBe(true)
+  expect(all(fold().children).some((e) => e.props?.e === 'the folder holds a library')).toBe(true)
   r.renderer.destroy()
 })
 
