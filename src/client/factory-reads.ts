@@ -1,6 +1,6 @@
 // The factory's reads, one copy for each key in the hosts domain (scope.ts readHost): a host's factory.list (key
 // factory) and a project's (factory/<project>), a run's factory.reviews (reviews/<project>/<key>/<run>), a key's
-// factory.ready (ready/<project>/<key>). Each key with readers is read while its host is up: at once, then as its kind
+// factory.ready (ready/<project>/<key>), a host's factory.counts (counts). Each key with readers is read while its host is up: at once, then as its kind
 // says (EVERY, ON_PUSH). A host's list that lands is set against the one its readers saw last (noteMotion). ponytail:
 // a key's answer stays in the domain after its last reader (a run's rounds, a key's card): a session's opened items
 // bound it; forget a key on its last leave if that grows.
@@ -42,16 +42,23 @@ type What =
   | { kind: 'factory'; host: string; project?: ProjectId }
   | ({ kind: 'reviews'; host: string } & Run)
   | { kind: 'ready'; host: string; project: ProjectId; key: string }
+  | { kind: 'counts'; host: string; project?: undefined }
 type Kind = What['kind']
 type Of<K extends Kind> = Extract<What, { kind: K }>
 // The decisions of 2026-11-29 (the human): a list every FACTORY_FALLBACK_MS (a push lost over a reconnect) and on its
 // push; reviews every FACTORY_FALLBACK_MS (hostd reads them again at most once a minute, with no push); readiness on
-// its project's push alone.
-const EVERY: Record<Kind, number> = { factory: FACTORY_FALLBACK_MS, reviews: FACTORY_FALLBACK_MS, ready: 0 }
+// its project's push alone; counts as a list, on any push of its host.
+const EVERY: Record<Kind, number> = {
+  factory: FACTORY_FALLBACK_MS,
+  reviews: FACTORY_FALLBACK_MS,
+  ready: 0,
+  counts: FACTORY_FALLBACK_MS,
+}
 const ON_PUSH: Record<Kind, (w: What, project: ProjectId) => boolean> = {
   factory: (w, p) => !w.project || w.project === p,
   reviews: () => false,
   ready: (w, p) => w.project === p,
+  counts: () => true,
 }
 const domainKey = <K extends Kind>(w: Of<K>) => readKey(w.kind, w)
 
@@ -79,7 +86,9 @@ const read = (k: Key) =>
       ? readFactory(k.call, k.host, k.project)
       : k.kind === 'reviews'
         ? readReviews(k.call, k.host, k)
-        : readReady(k.call, k.host, k.project, k.key)
+        : k.kind === 'ready'
+          ? readReady(k.call, k.host, k.project, k.key)
+          : readHost(k.call, k.host, 'counts')
   ).catch(() => {})
 // A read under way: a new reader's read at once would read it twice (a page that read its lists, then mounts).
 // A landed answer is read again all the same: the line may have moved while nobody read it.
@@ -182,5 +191,23 @@ export function useFactoryLists(client: Pick<Client, 'call' | 'on'>, hosts: stri
         return v ? [[h, v]] : []
       }),
     ),
+  )
+}
+
+// Each of hosts' factory.counts as last read, read while on; a host without one, or whose read failed, is null.
+export function useFactoryCounts(client: Pick<Client, 'call' | 'on'>, hosts: string[], on = true) {
+  const id = on ? hosts.join('\n') : ''
+  const hs = id ? id.split('\n') : []
+  useEffect(() => {
+    if (!id) return
+    followFactory(client)
+    const leaves = hs.map((host) => want(client.call, { kind: 'counts', host }))
+    return () => leaves.forEach((leave) => leave())
+  }, [id])
+  return useDomainValue('hosts', (s) =>
+    hosts.map((h) => {
+      const a = s.by[h]?.reads.counts
+      return a?.err ? null : (a?.v ?? null)
+    }),
   )
 }

@@ -3,10 +3,9 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
+import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
-import { readHost, useDomainValue } from '../../client/scope.ts'
 import { type Key, notifyAct, state } from '../../client/store.ts'
-import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { useViewEnds } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
@@ -22,7 +21,6 @@ export function useWatch({
   overlay,
   setOverlay,
   setFacN,
-  call,
   connected,
   facLab,
   viewsOn,
@@ -32,7 +30,6 @@ export function useWatch({
   overlay: Overlay | null
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
-  call: WsClient['call']
   connected: string[]
   facLab: boolean
   viewsOn: boolean
@@ -69,24 +66,10 @@ export function useWatch({
     return () => void off()
   }, [])
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
-  // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, in the hosts domain), each
-  // host's read as its line changes, every host's every FACTORY_FALLBACK_MS; one that fails counts 0.
+  // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, read by the factory reads
+  // per host); one that fails counts 0.
   const facClosed = facLab && overlay?.k !== 'factory'
-  useEffect(() => {
-    if (!facClosed) return
-    const one = (h: string) => void readHost(call, h, 'counts').catch(() => {})
-    const load = () => connected.forEach(one)
-    load()
-    const timer = setInterval(load, FACTORY_FALLBACK_MS),
-      offs = connected.map((h) => onFactory(client, () => one(h), h))
-    return () => void (clearInterval(timer), offs.forEach((off) => off()))
-  }, [facClosed, connected.join()])
-  const counts = useDomainValue('hosts', (s) =>
-    connected.map((h) => {
-      const a = s.by[h]?.reads.counts
-      return a?.err ? null : (a?.v ?? null)
-    }),
-  )
+  const counts = useFactoryCounts(client, connected, facClosed)
   // the sums as numbers: the selection is a new array each render, the effect runs only as a sum changes
   const ns = counts.map((r, i) =>
       r ? factoryCounts(r, state.hosts.find((x) => x.name === connected[i])?.sessions) : { needs: 0, gate: 0 },
