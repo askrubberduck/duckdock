@@ -12,7 +12,7 @@ import {
   type BoardLabel,
   type sideOf,
 } from '../client/board.ts'
-import { FACTORY_LOOK } from '../client/look.ts'
+import { FACTORY_LOOK, memberLook } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { ProjectId } from '../protocol.ts'
@@ -137,7 +137,7 @@ export function boardSide(
           />,
           chatViewName(c),
           c.unread,
-          c.feedOff ? ' mute' : c.status === 'working' ? ' live' : c.status === 'needs-approval' ? ' wait' : '',
+          c.feedOff ? ' mute' : memberLook(c.status).cls,
           false,
           c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
         ),

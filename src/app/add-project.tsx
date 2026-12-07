@@ -5,7 +5,7 @@
 // its first workspace, and opens it. The tab is remembered.
 import { useEffect, useRef, useState } from 'react'
 
-import { addToHost, groups, repoDir, type Group } from '../client/sidebar.ts'
+import { addToHost, groups, matchOn, repoDir, type Group } from '../client/sidebar.ts'
 import { msg, notify, notifyError, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -55,16 +55,11 @@ function useMatch(call: WsClient['call'], origin: string | null) {
     let live = true
     const timer = setTimeout(
       () =>
-        void Promise.all(
-          state.hosts
-            .filter((h) => h.connected)
-            .map((h) =>
-              call(h.name, 'project.match', { origin }).then(
-                (ps) => ps.map((p) => ({ host: h.name, p })),
-                () => [],
-              ),
-            ),
-        ).then((hs) => live && setM({ origin, hits: hs.flat() })),
+        void matchOn(
+          call,
+          state.hosts.filter((h) => h.connected).map((h) => h.name),
+          origin,
+        ).then((hits) => live && setM({ origin, hits })),
       250,
     )
     return () => (clearTimeout(timer), void (live = false))

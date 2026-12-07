@@ -3,7 +3,18 @@
 // (journal.ts, as a TUI's: fresh id, seqs the store's high-water drops when resent after a lost reply), in memory, one
 // batch in flight while connected. A reload drops them but the open draft's: its copy (keepCopy) comes back over the
 // same db's snapshot if nothing wrote that draft since (a phone's page reloaded while the Mac slept).
-import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from '../client/journal.ts'
+import {
+  applyDelta,
+  applyShelf,
+  journal,
+  MAX_TEXT,
+  mergeSeen,
+  newSeen,
+  undismissed,
+  validOp,
+  type Batch,
+  type Op,
+} from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
 import { bump, notify, state, type SeenStore, notifyError } from '../client/store.ts'
@@ -67,7 +78,7 @@ function show(seen = false) {
   const next = {
     drafts: d,
     shelf: ops.reduce(applyShelf, at.shelf),
-    lost: at.lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id)),
+    lost: undismissed(at.lost, ops),
   }
   // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no frame. The revs move
   // all the same, onto the drafts map the composer renders. A drafts change bumps drafts, not app: App reads the open
@@ -159,23 +170,9 @@ function restoreCopy() {
   setDrafts((m) => new Map(m).set(k, text))
 }
 
-// Whether a seen moved on another device: its show() bumps the tree too (the unread marks).
-function mergeSeen(seen: Record<string, number> = {}) {
-  let more = false
-  for (const [k, n] of Object.entries(seen)) {
-    if (n > (known.get(k) ?? 0)) known.set(k, n)
-    if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (more = true))
-  }
-  return more
-}
 const seen: SeenStore = {
   load: () => (Object.keys(snap!.seen).length ? { ...snap!.seen } : undefined),
-  save: (all) =>
-    push(
-      ...Object.entries(all)
-        .filter(([k, n]) => n > (known.get(k) ?? 0))
-        .map(([k, n]): Op => (known.set(k, n), { t: 'seen', key: k, seq: n })),
-    ),
+  save: (all) => push(...newSeen(known, all)),
 }
 
 // Resolves with the seen store for connect() once serve's first snapshot is in.
@@ -189,14 +186,14 @@ export function startShared(c: Serve, reload = () => location.reload()): Promise
     if (u.snapshot) {
       const first = !snap
       snap = u.snapshot
-      const moved = mergeSeen(snap.seen)
+      const moved = mergeSeen(known, state.seen, snap.seen) // its show() bumps the tree too (the unread marks)
       if (first) ready.resolve(seen)
       show(moved)
       if (first) restoreCopy()
       void flush()
     } else if (u.delta && snap) {
       snap = applyDelta(snap, u.delta)
-      show(mergeSeen(u.delta.seen))
+      show(mergeSeen(known, state.seen, u.delta.seen))
     }
   })
   return ready.promise

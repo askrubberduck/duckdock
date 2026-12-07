@@ -4,6 +4,17 @@ import { chatMark, key, lastActive, MARKS } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'
 
+// The projects of these hosts with origin's repo (project.match), by host; a host that fails has none.
+export const matchOn = (call: Client['call'], hosts: string[], origin: string) =>
+  Promise.all(
+    hosts.map((host) =>
+      call(host, 'project.match', { origin }).then(
+        (ps) => ps.map((p) => ({ host, p })),
+        () => [],
+      ),
+    ),
+  ).then((hs) => hs.flat())
+
 export interface Group {
   key: string
   name: string

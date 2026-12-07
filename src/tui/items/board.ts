@@ -13,7 +13,7 @@ import {
   type sideOf,
 } from '../../client/board.ts'
 import { prOfItem } from '../../client/lane.ts'
-import { FACTORY_LOOK } from '../../client/look.ts'
+import { FACTORY_LOOK, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
@@ -102,7 +102,7 @@ export function viewsOf(side: Side): View[] {
     ...side.done.map((l) => label(l, true)),
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
-      glyph: c.handle ? '▟' : c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
+      glyph: c.handle ? '▟' : memberLook(c.status).glyph,
       name: chatViewName(c) + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
       fg: c.feedOff ? C.dim : (C[`agent-${c.agent}`] ?? C.text),
       n: c.unread,

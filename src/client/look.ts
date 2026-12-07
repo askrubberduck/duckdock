@@ -133,6 +133,13 @@ export const FROM_LOOK = {
   chat: { glyph: '✉', tone: 'tag-2' },
   review: { glyph: '◇', tone: 'tag-6' },
 } as const
+// A board member's chat in the side list by its status: its glyph (TUI) and the app's row class, with its space.
+export const memberLook = (status: string) =>
+  status === 'working'
+    ? { glyph: '●', cls: ' live' }
+    : status === 'needs-approval'
+      ? { glyph: '!', cls: ' wait' }
+      : { glyph: '○', cls: '' }
 // A message between chats (session.deliver) by its resolution: still waiting for the human, delivered or discarded.
 export const msgState = (end?: { delivered: boolean }): { text: string; role: Role } =>
   !end

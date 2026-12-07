@@ -1,4 +1,4 @@
-import { journal } from '../client/journal.ts'
+import { journal, mergeSeen, newSeen, undismissed } from '../client/journal.ts'
 import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
@@ -42,8 +42,7 @@ export function synced(store: State, log: (s: string) => void) {
   const seen: SeenStore = {
     load: () => (known.size ? s0.seen : undefined),
     save(all) {
-      for (const [k, n] of Object.entries(all))
-        if (n > (known.get(k) ?? 0)) (known.set(k, n), push({ t: 'seen', key: k, seq: n }))
+      for (const op of newSeen(known, all)) push(op)
     },
   }
   const out = {
@@ -54,7 +53,7 @@ export function synced(store: State, log: (s: string) => void) {
     rekey: (from: Key, to: Key) => push({ t: 'rekey', from, to }),
     // Texts a draft write replaced unseen (state.ts lost), less those dismissed here.
     get lost() {
-      return lost.filter((x) => !jr.j.ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id))
+      return undismissed(lost, jr.j.ops)
     },
     dismiss: (id: number) => (push({ t: 'lost.dismiss', id }), (lost = lost.filter((x) => x.id !== id)), changed()),
     lostText: (id: number) => store.lostText(id),
@@ -63,13 +62,9 @@ export function synced(store: State, log: (s: string) => void) {
     // The composer shows something else for k (a recalled message): a remote draft is taken, not seen (main.tsx sets this).
     hides: (_k: Key) => false,
     remote(s: Snapshot) {
-      let more = JSON.stringify(s.lost) !== JSON.stringify(lost),
-        seen = false // the unread marks: the tree's
+      let more = JSON.stringify(s.lost) !== JSON.stringify(lost)
+      const seen = mergeSeen(known, state.seen, s.seen) // the unread marks: the tree's
       lost = s.lost
-      for (const [k, n] of Object.entries(s.seen)) {
-        if (n > (known.get(k) ?? 0)) known.set(k, n)
-        if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (seen = true))
-      }
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
         if (jr.pending(k)) continue
         const d = s.drafts[k]
