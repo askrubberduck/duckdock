@@ -104,10 +104,11 @@ interface Transport<R extends { hi: number }> {
   tooLong(): void // a draft op refused (tooLong): tell the human
   stopOnGap?: boolean // a reply that acks nothing ends the loop until the next flush
 }
-// One writer's sync loop, the app's (shared.ts) and a TUI's (synced.ts): its journal, the seen seqs the store has or
-// was sent (newSeen, mergeSeen), and one batch at a time to the store until none is left.
-export function sync<R extends { hi: number }>(t: Transport<R>) {
-  const jr = journal(),
+// One writer's sync loop, the app's (shared.ts), a TUI's (synced.ts) and a kept TUI journal's (state.ts, j): its
+// journal, the seen seqs the store has or was sent (newSeen, mergeSeen), and one batch at a time to the store until
+// none is left.
+export function sync<R extends { hi: number }>(t: Transport<R>, j?: Journal) {
+  const jr = journal(j),
     known = new Map<string, number>(),
     gone = new Set<number>() // lost ids dismissed here: hidden for good (ids are never reused)
   function flush(): void {
