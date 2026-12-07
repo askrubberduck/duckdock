@@ -889,7 +889,7 @@ button.board-ic .icon {
 .pane-kid:first-child {
   flex: 1;
 }
-/* a dock group in a column of groups (layout/split.tsx): the dock's height before groups, till a drag sets its own */
+/* a dock group in a column of groups (layout/split.tsx): its height till a drag sets its own */
 .pane-kid.dock-kid {
   flex: none;
   height: 240px;

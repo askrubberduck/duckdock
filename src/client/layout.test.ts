@@ -16,7 +16,6 @@ import {
   prune,
   refocus,
   rename,
-  resize,
   resizeIn,
   showListed,
   sideGroups,
@@ -117,10 +116,9 @@ const cases: [string, Layout, Layout][] = [
   // resize, rename
   [
     'resize: the shares of the node at the path, summing to 1',
-    resize(row([0.5, 0.5], g('a', 'a'), col([0.5, 0.5], g('b', 'b'), g('c', 'c'))), [1], [3, 1]),
+    resizeIn(row([0.5, 0.5], g('a', 'a'), col([0.5, 0.5], g('b', 'b'), g('c', 'c'))), 0, Infinity, [1], [3, 1]),
     row([0.5, 0.5], g('a', 'a'), col([0.75, 0.25], g('b', 'b'), g('c', 'c'))),
   ],
-  ['resize with the wrong count: unchanged', resize(two, [], [1, 1, 1]), two],
   [
     'rename: a restored tab keeps its place and its shown state',
     rename(two, 't2', 't9'),
@@ -252,61 +250,63 @@ test('layout: a dock group folds and opens alone, its height kept; a chat group 
   expect([folded(dockGroups(dock)), folded(sideGroups(dock)), folded([])]).toEqual([true, false, false])
   expect([unfold(dock, P1), unfold(dock, T1)]).toEqual([dock, tall]) // only a folded group opens; the fold key goes
   expect(sized(tall, T1)).toEqual(template) // a double click: the stylesheet's height again
-  expect(dockGroups(row([0.5, 0.5], g(A, A, T1), g(P1, P1)))).toEqual([]) // a chat's group with a terminal
-  expect(sideGroups(row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B))))).toEqual([g(P1, P1)])
-  const stored: [unknown, boolean][] = [
-    [{ ...g(P1, P1), fold: true, px: 300 }, true],
-    [{ ...g(P1, P1), fold: false }, false],
-    [{ ...g(P1, P1), px: 0 }, false],
-  ]
-  expect(stored.map(([v]) => isLayout(v))).toEqual(stored.map(([, ok]) => ok))
+  const termed = row([0.5, 0.5], g(A, A, T1), g(P1, P1))
+  expect(fold(termed, dockGroups(termed), true)).toEqual(termed) // a chat's group with a terminal
+  const mixed = row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B)))
+  expect(fold(mixed, sideGroups(mixed), true)).toEqual(
+    row([0.5, 0.5], g(A, A), col([0.5, 0.5], { ...g(P1, P1), fold: true }, g(B, B))),
+  )
 })
 
 test('layout: the right column is the root row from its last group of panel tabs on; the main area keeps the first', () => {
   const t3 = row([0.5, 0.25, 0.25], g(A, A), g(B, B), g(P1, P1)),
-    cases: [string, Layout, ReturnType<typeof columnOf>][] = [
-      ['the default look', row([0.5, 0.5], g(A, A), g(P1, P1)), { main: g(A, A), side: g(P1, P1), cut: 1 }],
+    cases: [string, Layout, Omit<ReturnType<typeof columnOf>, 'cut'>][] = [
+      ['the default look', row([0.5, 0.5], g(A, A), g(P1, P1)), { main: g(A, A), side: g(P1, P1) }],
       [
         'two chats left of it: a node of their own',
         t3,
-        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B)), side: g(P1, P1), cut: 2 },
+        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B)), side: g(P1, P1) },
       ],
       [
         'split right in it: both groups of panel tabs stay its, none goes to the main area',
         row([0.5, 0.25, 0.25], g(A, A), g(P1, P1), g(P2, P2)),
-        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(P2, P2)), cut: 1 },
+        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(P2, P2)) },
       ],
       [
         'a chat dropped on its edge joins it',
         row([0.5, 0.25, 0.25], g(A, A), g(P1, P1), g(B, B)),
-        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(B, B)), cut: 1 },
+        { main: g(A, A), side: row([0.5, 0.5], g(P1, P1), g(B, B)) },
       ],
       [
         'a chat down in it joins it',
         row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B))),
-        { main: g(A, A), side: col([0.5, 0.5], g(P1, P1), g(B, B)), cut: 1 },
+        { main: g(A, A), side: col([0.5, 0.5], g(P1, P1), g(B, B)) },
       ],
-      ['no chat: all of it, the main area empty', g(P1, P1, P2), { main: g(''), side: g(P1, P1, P2), cut: 0 }],
+      ['no chat: all of it, the main area empty', g(P1, P1, P2), { main: g(''), side: g(P1, P1, P2) }],
       [
         'no chat and it split down: still all of it',
         col([0.5, 0.5], g(P1, P1), g(P2, P2)),
-        { main: g(''), side: col([0.5, 0.5], g(P1, P1), g(P2, P2)), cut: 0 },
+        { main: g(''), side: col([0.5, 0.5], g(P1, P1), g(P2, P2)) },
       ],
       [
         'its tabs all moved to the chats: none',
         row([0.5, 0.5], g(A, A, P1), g(B, B)),
-        { main: row([0.5, 0.5], g(A, A, P1), g(B, B)), cut: 2 },
+        { main: row([0.5, 0.5], g(A, A, P1), g(B, B)) },
       ],
-      ['a group of a chat and panel tabs is the main area', g(A, A, P1), { main: g(A, A, P1), cut: 1 }],
+      ['a group of a chat and panel tabs is the main area', g(A, A, P1), { main: g(A, A, P1) }],
       [
         "a chat's group with a terminal is the main area's, not the column's start",
         row([0.5, 0.25, 0.25], g(A, A), g(B, B, T1), g(P1, P1)),
-        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B, T1)), side: g(P1, P1), cut: 2 },
+        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B, T1)), side: g(P1, P1) },
       ],
     ]
-  for (const [name, l, want] of cases) expect({ name, got: columnOf(l) }).toEqual({ name, got: want })
+  for (const [name, l, want] of cases) {
+    const { cut: _, ...got } = columnOf(l)
+    expect({ name, got }).toEqual({ name, got: want })
+  }
   // a resize in the main area keeps the column's share, one in the column the main area's
-  expect([resizeIn(t3, 0, 2, [], [1, 1]), resizeIn(t3, 2, Infinity, [], [1])]).toEqual([
+  const { cut } = columnOf(t3)
+  expect([resizeIn(t3, 0, cut, [], [1, 1]), resizeIn(t3, cut, Infinity, [], [1])]).toEqual([
     row([0.375, 0.375, 0.25], g(A, A), g(B, B), g(P1, P1)),
     t3,
   ])
@@ -357,6 +357,9 @@ test('layout: the focus follows its group; a stored tree of a wrong shape is ref
     [row([0, 1], g('a', 'a'), g('b', 'b')), false], // a share of nothing
     [row([Infinity, 1], g('a', 'a'), g('b', 'b')), false],
     [null, false],
+    [{ ...g('a', 'a'), fold: true, px: 300 }, true],
+    [{ ...g('a', 'a'), fold: false }, false],
+    [{ ...g('a', 'a'), px: 0 }, false],
   ]
   expect(stored.map(([v]) => isLayout(v))).toEqual(stored.map(([, ok]) => ok))
 })

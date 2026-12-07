@@ -1,8 +1,8 @@
 // A workspace's area right of the sidebar as a tree of groups over pane keys (strings): a leaf is a group of tabs, one
 // of them shown, folded (fold) to its tab row; a node splits its room in a row or a column, each kid's share in at
 // (fractions that sum to 1). A folded group keeps its share. A dock group in a column of groups has a height of its own
-// instead (px, dragged; none: the stylesheet's, as the dock's before groups). A pane is in one group at most. Pure: the
-// app keeps a tree per workspace (layout-domain.ts) and renders it (app/layout/split.tsx).
+// instead (px, dragged; none: the stylesheet's). A pane is in one group at most. Pure: the app keeps a tree per
+// workspace (layout-domain.ts) and renders it (app/layout/split.tsx).
 export type Group = { panes: string[]; active: string; fold?: true; px?: number }
 export type Split = { dir: 'row' | 'col'; at: number[]; kids: Layout[] }
 export type Layout = Group | Split
@@ -27,7 +27,7 @@ export const DOCK_KINDS = ['run', 'ports'] as const // the dock's tabs but its t
 export type DockKind = (typeof DOCK_KINDS)[number]
 export const dockPane = (kind: DockKind) => `dock:${kind}`
 export const dockKind = (p: string) => DOCK_KINDS.find((k) => p === `dock:${k}`)
-export const single = (pane: string): Group => ({ panes: [pane], active: pane })
+const single = (pane: string): Group => ({ panes: [pane], active: pane })
 
 // The groups in order: left to right, top to bottom.
 export const groups = (l: Layout): Group[] => (isGroup(l) ? [l] : l.kids.flatMap(groups))
@@ -60,7 +60,7 @@ function tidy(l: Layout): Layout {
     at: number[] = []
   l.kids.forEach((k0, i) => {
     const k = tidy(k0),
-      share = l.at[i] ?? 0
+      share = l.at[i]!
     if (isGroup(k) && !k.panes.length) return
     if (!isGroup(k) && k.dir === l.dir) return k.kids.forEach((kk, j) => (kids.push(kk), at.push(share * k.at[j]!)))
     kids.push(k)
@@ -91,7 +91,8 @@ function homeOf(l: Layout, pane: string) {
     : groups(l).find((g) => !g.panes.length || !g.panes.every(isSide))
 }
 function slot(l: Layout, pane: string): Layout {
-  const other = isPanel(pane) ? isDock : isDock(pane) ? isPanel : undefined,
+  const k = kin(pane),
+    other = k && (k === isPanel ? isDock : isPanel),
     by = other && groups(l).findLast((g) => g.panes.some(other))
   if (by) return place(l, pane, by.active, isPanel(pane) ? 'top' : 'bottom')
   return tidy({ dir: 'row', at: [0.5, 0.5], kids: isSide(pane) ? [l, single(pane)] : [single(pane), l] })
@@ -114,7 +115,7 @@ export function open(l: Layout, pane: string, near?: string, show = true): Layou
 
 // The chats' home group, as one of its panes: the group of the chat focused last (last), else the first group that holds
 // one of chats; none: open's home.
-const chatHome = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
+export const chatHome = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
   (last && groupOf(l, last) ? last : undefined) ?? panesOf(l).find((p) => chats.has(p))
 
 // Membership applied to a stored tree: only the live panes stay (live: a pane of a disconnected host counts as live),
@@ -162,7 +163,6 @@ export function resizeIn(l: Layout, from: number, upTo: number, path: number[], 
   if (!from && to === l.kids.length) return resize(l, path, at)
   if (to - from === 1) return resize(l, [from, ...path], at)
   if (path.length) return resize(l, [from + path[0]!, ...path.slice(1)], at)
-  if (at.length !== to - from) return l
   const sum = l.at.slice(from, to).reduce((a, b) => a + b, 0),
     n = norm(at)
   return { ...l, at: l.at.map((x, i) => (i >= from && i < to ? n[i - from]! * sum : x)) }
@@ -232,9 +232,9 @@ export const split = (l: Layout, pane: string, dir: Split['dir']) =>
   place(l, pane, pane, dir === 'row' ? 'right' : 'bottom')
 
 // The node at path (kid indexes from the root) given new shares.
-export function resize(l: Layout, path: number[], at: number[]): Layout {
+function resize(l: Layout, path: number[], at: number[]): Layout {
   if (isGroup(l)) return l
-  if (!path.length) return at.length === l.kids.length ? { ...l, at: norm(at) } : l
+  if (!path.length) return { ...l, at: norm(at) }
   const [i, ...rest] = path
   return { ...l, kids: l.kids.map((k, j) => (j === i ? resize(k, rest, at) : k)) }
 }
@@ -261,7 +261,7 @@ export function boxes(l: Layout, b: Box = { x: 0, y: 0, w: 1, h: 1 }): { g: Grou
   if (isGroup(l)) return [{ g: l, b }]
   let from = 0
   return l.kids.flatMap((k, i) => {
-    const s = l.at[i] ?? 0,
+    const s = l.at[i]!,
       kb = l.dir === 'row' ? { ...b, x: b.x + from * b.w, w: s * b.w } : { ...b, y: b.y + from * b.h, h: s * b.h }
     from += s
     return boxes(k, kb)

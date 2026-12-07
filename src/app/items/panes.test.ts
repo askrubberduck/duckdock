@@ -9,7 +9,7 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
     dir: 'row',
     at: [0.5, 0.5],
     kids: [
-      { panes: ['chat', 't1'], active: 'chat' },
+      { panes: ['chat:h/a', 't1'], active: 'chat:h/a' },
       { panes: ['term:1'], active: 'term:1' },
     ],
   }
@@ -37,7 +37,7 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
       'Move to',
       false,
       [
-        ['Left', 'chat', true],
+        ['Left', 'chat:h/a', true],
         ['Right', 'term:1', false],
       ],
     ],
@@ -50,13 +50,13 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
       'Move to',
       false,
       [
-        ['Left', 'chat', false],
+        ['Left', 'chat:h/a', false],
         ['Right', 'term:1', true],
       ],
     ],
   ])
   expect(menu('t1', { phone: true })).toEqual([['Close tab', false, null]])
-  expect(menu('chat', { tree: { panes: ['chat', 't1'], active: 'chat' } })).toEqual([
+  expect(menu('chat:h/a', { tree: { panes: ['chat:h/a', 't1'], active: 'chat:h/a' } })).toEqual([
     ['Split right', false, null],
     ['Split down', false, null],
   ])
@@ -65,9 +65,9 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
     'split t1 col',
     'move t1 term:1',
     'close t1',
-    'move term:1 chat',
+    'move term:1 chat:h/a',
     'close t1',
-    'split chat row',
-    'split chat col',
+    'split chat:h/a row',
+    'split chat:h/a col',
   ])
 })

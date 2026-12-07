@@ -130,7 +130,6 @@ export type ChatBannersActions = {
   chatLink: ChatActs['chatLink']
 }
 export type ChatBodyModel = {
-  view: string
   overlay: Overlay | null
   bare: { h: HostState; p: Project } | undefined
   wsRow: WsRow | undefined
@@ -158,7 +157,7 @@ export type ChatBodyActions = {
   openFile: (f: TabFile) => void // a file or a published document in a main-area tab
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
-  answer: ChatActs['answer']
+  approve: ChatActs['approve']
   planAct: ChatActs['planAct']
   handPlan: ChatActs['handPlan']
   openEvent: TabActs['openEvent']
@@ -323,7 +322,6 @@ function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chat
 
 export const chatBody = (
   {
-    view,
     overlay,
     bare,
     wsRow,
@@ -351,7 +349,7 @@ export const chatBody = (
     openFile,
     chatLink,
     nextWaiting,
-    answer,
+    approve,
     planAct,
     handPlan,
     openEvent,
@@ -365,230 +363,227 @@ export const chatBody = (
   }: ChatBodyActions,
 ) => (
   <>
-    {view === 'chat'
-      && (composing ? (
-        <div className="compose">
-          {pendingSend ? (
-            <div className="chat-wrap">
-              <div className="chat">
-                <div className="chat-col">
-                  <PendingBubble p={pendingSend} />
-                </div>
+    {composing ? (
+      <div className="compose">
+        {pendingSend ? (
+          <div className="chat-wrap">
+            <div className="chat">
+              <div className="chat-col">
+                <PendingBubble p={pendingSend} />
               </div>
             </div>
-          ) : (
-            <div className="empty-chat">
-              <span
-                className="logo"
-                role="img"
-                aria-label="duckdock"
-              />
-              <p>{t('chat.listening')}</p>
-            </div>
-          )}
-          {composerEl}
-        </div>
-      ) : cur ? (
-        <Boundary key={cur.key}>
-          <HostDown.Provider value={hostDown}>
-            <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
-              <OpenFile.Provider value={openFile}>
-                <LinkHost.Provider value={cur.host.name}>
-                  <TicketScope items={lane?.items}>
-                    <LineItem.Provider value={lane?.item}>
-                      <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                        <ReviewAct.Provider
-                          value={{
-                            open: (path) => showChanges(path),
-                            dismiss: (finding, reason) =>
-                              run(
-                                call(cur.host.name, 'workspace.review_dismiss', {
-                                  session: cur.session.id,
-                                  finding,
-                                  reason,
-                                }),
-                              ),
-                          }}
-                        >
-                          <ChatLive
-                            row={cur}
-                            pending={!!pending}
-                          >
-                            {({ events, held, session }) => (
-                              <Deliver.Provider
-                                value={{
-                                  keyed: held?.id,
-                                  act: (id, deliver) =>
-                                    run(
-                                      call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
-                                    ),
-                                  edit: (id, text) =>
-                                    run(
-                                      call(cur.host.name, 'session.deliver', {
-                                        session: cur.session.id,
-                                        id,
-                                        deliver: false,
-                                      }).then(() =>
-                                        setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
-                                      ),
-                                    ),
-                                }}
-                              >
-                                <Chat
-                                  key={cur.key}
-                                  k={cur.key}
-                                  lane={lane ? laneFeed(lane, events) : undefined}
-                                  events={events}
-                                  loading={!events.length && session.lastSeq > 0}
-                                  agent={cur.session.agent}
-                                  status={cur.session.status}
-                                  ws={wsLabel(wsRow!.ws)}
-                                  dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                                  approve={answer}
-                                  changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
-                                  link={chatLink}
-                                  from={cur.session.handoffFrom}
-                                  turnStat={cur.session.turnStat}
-                                  pendingSend={pendingSend}
-                                  asides={asides}
-                                  fork={forkAt(cur)}
-                                  retry={retry || undefined}
-                                  image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                                  file={(id) =>
-                                    call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                                      download(call, cur.host.name, r.token),
-                                    )
-                                  }
-                                  strip={pending?.id}
-                                  quote={quote}
-                                  hidden={!!overlay && overlay.k !== 'usage'}
-                                  beside={beside}
-                                  asking={cur.session.asking}
-                                  answerAsk={(text) => {
-                                    // the card's the call itself (refused: its text stays), the error shown aside
-                                    const a = cur.session.asking
-                                      ? call(cur.host.name, 'factory.answer', {
-                                          project: cur.session.asking.project,
-                                          key: cur.session.asking.key,
-                                          text,
-                                        })
-                                      : Promise.reject(new Error(t('factory.answerGone')))
-                                    void run(a)
-                                    return a
-                                  }}
-                                />
-                              </Deliver.Provider>
-                            )}
-                          </ChatLive>
-                        </ReviewAct.Provider>
-                      </OpenEvent.Provider>
-                    </LineItem.Provider>
-                  </TicketScope>
-                </LinkHost.Provider>
-                {pending && (
-                  <ApprovalStrip
-                    key={pending.id}
-                    ask={pending}
-                    approve={answer}
-                    plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
-                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                    stopped={cur?.session.autoStop}
-                  />
-                )}
-                {quest && (
-                  <QuestionCard
-                    key={`${cur.key}/${quest.id}`}
-                    q={quest}
-                    answer={(answers) =>
-                      cur.host.connected
-                      && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
-                    }
-                  />
-                )}
-              </OpenFile.Provider>
-            </SaveRule.Provider>
-          </HostDown.Provider>
-          <TodosLive row={cur} />
-          {cur.session.limit && (
-            <UsageLimitStrip
-              key={cur.key}
-              row={cur}
-              call={call}
-              openEvent={openEvent}
+          </div>
+        ) : (
+          <div className="empty-chat">
+            <span
+              className="logo"
+              role="img"
+              aria-label="duckdock"
             />
-          )}
-          {composerEl}
-        </Boundary>
-      ) : (
-        <div className="empty">
-          {bare ? (
-            <>
-              <p>
-                <b>{bare.p.name}</b>{' '}
-                <span className="dim">
-                  {bare.h.name}:{bare.p.path}
-                </span>
-              </p>
-              <p className="dim">{t('empty.noWs')}</p>
-              <div className="actions">
-                <button
-                  className="primary"
-                  disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
-                  onClick={() => newWsIn(bare.h.name, bare.p)}
-                >
-                  <Icon
-                    name="plus"
-                    size={12}
-                  />{' '}
-                  {t('empty.newWs')} <kbd>{kbd('N')}</kbd>
-                </button>
-              </div>
-            </>
-          ) : noHosts ? (
-            <p>{t('empty.noHosts')}</p>
-          ) : connecting ? (
-            <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
-          ) : noProjects ? (
-            <p>{t('empty.noProjects')}</p>
-          ) : (
-            <p className="dim">{t('chat.pick')}</p>
-          )}
-          {!bare && (
-            <div className="actions">
-              {noHosts ? (
-                <button
-                  className="primary"
-                  autoFocus
-                  onClick={() => settings()}
-                >
-                  {t('empty.openHosts')}
-                </button>
-              ) : (
-                <button
-                  className="primary"
-                  autoFocus={noProjects}
-                  onClick={() => addProject(curHost)}
-                >
-                  {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
-                </button>
+            <p>{t('chat.listening')}</p>
+          </div>
+        )}
+        {composerEl}
+      </div>
+    ) : cur ? (
+      <Boundary key={cur.key}>
+        <HostDown.Provider value={hostDown}>
+          <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
+            <OpenFile.Provider value={openFile}>
+              <LinkHost.Provider value={cur.host.name}>
+                <TicketScope items={lane?.items}>
+                  <LineItem.Provider value={lane?.item}>
+                    <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                      <ReviewAct.Provider
+                        value={{
+                          open: (path) => showChanges(path),
+                          dismiss: (finding, reason) =>
+                            run(
+                              call(cur.host.name, 'workspace.review_dismiss', {
+                                session: cur.session.id,
+                                finding,
+                                reason,
+                              }),
+                            ),
+                        }}
+                      >
+                        <ChatLive
+                          row={cur}
+                          pending={!!pending}
+                        >
+                          {({ events, held, session }) => (
+                            <Deliver.Provider
+                              value={{
+                                keyed: held?.id,
+                                act: (id, deliver) =>
+                                  run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
+                                edit: (id, text) =>
+                                  run(
+                                    call(cur.host.name, 'session.deliver', {
+                                      session: cur.session.id,
+                                      id,
+                                      deliver: false,
+                                    }).then(() =>
+                                      setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
+                                    ),
+                                  ),
+                              }}
+                            >
+                              <Chat
+                                key={cur.key}
+                                k={cur.key}
+                                lane={lane ? laneFeed(lane, events) : undefined}
+                                events={events}
+                                loading={!events.length && session.lastSeq > 0}
+                                agent={cur.session.agent}
+                                status={cur.session.status}
+                                ws={wsLabel(wsRow!.ws)}
+                                dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                                approve={approve}
+                                changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
+                                link={chatLink}
+                                from={cur.session.handoffFrom}
+                                turnStat={cur.session.turnStat}
+                                pendingSend={pendingSend}
+                                asides={asides}
+                                fork={forkAt(cur)}
+                                retry={retry || undefined}
+                                image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                                file={(id) =>
+                                  call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                    download(call, cur.host.name, r.token),
+                                  )
+                                }
+                                strip={pending?.id}
+                                quote={quote}
+                                hidden={!!overlay && overlay.k !== 'usage'}
+                                beside={beside}
+                                asking={cur.session.asking}
+                                answerAsk={(text) => {
+                                  // the card's the call itself (refused: its text stays), the error shown aside
+                                  const a = cur.session.asking
+                                    ? call(cur.host.name, 'factory.answer', {
+                                        project: cur.session.asking.project,
+                                        key: cur.session.asking.key,
+                                        text,
+                                      })
+                                    : Promise.reject(new Error(t('factory.answerGone')))
+                                  void run(a)
+                                  return a
+                                }}
+                              />
+                            </Deliver.Provider>
+                          )}
+                        </ChatLive>
+                      </ReviewAct.Provider>
+                    </OpenEvent.Provider>
+                  </LineItem.Provider>
+                </TicketScope>
+              </LinkHost.Provider>
+              {pending && (
+                <ApprovalStrip
+                  key={pending.id}
+                  ask={pending}
+                  approve={approve}
+                  plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
+                  waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                  stopped={cur?.session.autoStop}
+                />
               )}
-              {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
-            </div>
-          )}
-          {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
-            <p className="dim agents-none">
-              {t('empty.noAgents')}{' '}
-              <button
-                className="link"
-                onClick={() => settings('agents', { host: 'local' })}
-              >
-                {t('chat.agentSettings')}
-              </button>
+              {quest && (
+                <QuestionCard
+                  key={`${cur.key}/${quest.id}`}
+                  q={quest}
+                  answer={(answers) =>
+                    cur.host.connected
+                    && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                  }
+                />
+              )}
+            </OpenFile.Provider>
+          </SaveRule.Provider>
+        </HostDown.Provider>
+        <TodosLive row={cur} />
+        {cur.session.limit && (
+          <UsageLimitStrip
+            key={cur.key}
+            row={cur}
+            call={call}
+            openEvent={openEvent}
+          />
+        )}
+        {composerEl}
+      </Boundary>
+    ) : (
+      <div className="empty">
+        {bare ? (
+          <>
+            <p>
+              <b>{bare.p.name}</b>{' '}
+              <span className="dim">
+                {bare.h.name}:{bare.p.path}
+              </span>
             </p>
-          )}
-          <p className="dim">{t('empty.paletteHint')}</p>
-        </div>
-      ))}
+            <p className="dim">{t('empty.noWs')}</p>
+            <div className="actions">
+              <button
+                className="primary"
+                disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
+                onClick={() => newWsIn(bare.h.name, bare.p)}
+              >
+                <Icon
+                  name="plus"
+                  size={12}
+                />{' '}
+                {t('empty.newWs')} <kbd>{kbd('N')}</kbd>
+              </button>
+            </div>
+          </>
+        ) : noHosts ? (
+          <p>{t('empty.noHosts')}</p>
+        ) : connecting ? (
+          <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
+        ) : noProjects ? (
+          <p>{t('empty.noProjects')}</p>
+        ) : (
+          <p className="dim">{t('chat.pick')}</p>
+        )}
+        {!bare && (
+          <div className="actions">
+            {noHosts ? (
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => settings()}
+              >
+                {t('empty.openHosts')}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                autoFocus={noProjects}
+                onClick={() => addProject(curHost)}
+              >
+                {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
+              </button>
+            )}
+            {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
+          </div>
+        )}
+        {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
+          <p className="dim agents-none">
+            {t('empty.noAgents')}{' '}
+            <button
+              className="link"
+              onClick={() => settings('agents', { host: 'local' })}
+            >
+              {t('chat.agentSettings')}
+            </button>
+          </p>
+        )}
+        <p className="dim">{t('empty.paletteHint')}</p>
+      </div>
+    )}
   </>
 )
 

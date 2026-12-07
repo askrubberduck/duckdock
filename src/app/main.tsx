@@ -920,7 +920,7 @@ function App({ client }: { client: WsClient }) {
   const area = mainArea(mainAreaModel, mainAreaActs)
   const sidePaneModel: SidePaneModel = {
     client,
-    rightOpen,
+    columnShown: panes.columnShown,
     phone,
     tick,
     ports,
@@ -1017,7 +1017,7 @@ function App({ client }: { client: WsClient }) {
   return (
     <ChipGo.Provider value={goChip}>
       <div
-        className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${rightOpen && wsRow ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
+        className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${panes.columnShown ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
       >
         {drawers.scrim && (
           <div

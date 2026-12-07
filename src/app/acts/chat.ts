@@ -170,7 +170,7 @@ export function chatActs(deps: ChatDeps) {
     )
       return
     const r = deps.cur,
-      shot = deps.quotes.save?.(),
+      shot = deps.quotes.save(),
       unquote = () => deps.quotes.clear(undefined, shot),
       clear = deps.att.clear
     let same = true // its chips as sent: a chip edited meanwhile keeps the draft
@@ -198,7 +198,7 @@ export function chatActs(deps: ChatDeps) {
       host = to?.host ?? r.host.name
     const said = deps.quotes.out(was).trim(),
       atts = deps.att.atts,
-      shot = deps.quotes.save?.()
+      shot = deps.quotes.save()
     const go = async () => {
       const ws = to ? (await deps.createWs(host, { id: to.project }, { mode: 'worktree' })).id : r.session.workspace.id
       const k = `new:${key(host, ws)}`
@@ -385,7 +385,7 @@ export function chatActs(deps: ChatDeps) {
     ) => {
       const wasText = deps.text,
         savedAtts = deps.att.atts,
-        savedQuotes = deps.quotes.save?.(),
+        savedQuotes = deps.quotes.save(),
         atts = sendable(savedAtts),
         hasFiles = atts.images.length > 0 || atts.files.length > 0,
         seqNow = () => (chatKey ? (state.events.get(chatKey)?.at(-1)?.seq ?? 0) : 0)
@@ -420,8 +420,8 @@ export function chatActs(deps: ChatDeps) {
             if (!deps.draftNow(k)) {
               // Restore attachments and quotes before setDraft while readDraft(k) is still empty so stale tags in `all`
               // never block restoration or attach the wrong file to restored tags.
-              deps.att.restore?.(savedAtts, k)
-              if (savedQuotes) deps.quotes.restore?.(savedQuotes, k)
+              deps.att.restore(savedAtts, k)
+              if (savedQuotes) deps.quotes.restore(savedQuotes, k)
               deps.setDraft(k, wasText)
             }
             throw e
@@ -436,7 +436,7 @@ export function chatActs(deps: ChatDeps) {
         h = deps.handoff,
         draft = deps.text,
         atts = deps.att.atts,
-        chips = deps.quotes.save?.()
+        chips = deps.quotes.save()
       const fast = fastOf(host, m, deps.project?.id)
       const chat = {
         workspace: ws,
@@ -512,9 +512,6 @@ export function chatActs(deps: ChatDeps) {
       }),
     )
   }
-  // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.
-  // true once hostd took it.
-  // to: another chat than the open one (an artifact's, artifacts.html step 4).
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
   // still: the draft may clear (its text unchanged is not enough when its chips changed)
   function sent(p: Promise<unknown>, still = () => true) {
@@ -538,8 +535,6 @@ export function chatActs(deps: ChatDeps) {
     const r = waitingAfter(state.selected).find((x) => x.key !== state.selected)
     if (r) deps.pickChat(r.host.name, r.session)
   }
-  // The transcript's and the strip's buttons: an Always there names its scope, so it answers at once.
-  const answer = (d: Answer, id: string) => approve(d, id)
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
   // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
@@ -583,7 +578,6 @@ export function chatActs(deps: ChatDeps) {
     chatSel,
     busy,
     nextWaiting,
-    answer,
     interrupt,
     review,
   }

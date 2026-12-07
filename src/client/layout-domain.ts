@@ -32,12 +32,13 @@ export const focusIn = (l: WsLayout, pane: string, top: boolean): WsLayout => ({
   focus: pane,
   ...(top && { chat: pane }),
 })
+// Whether pane is in the tree's main area: not in its right column, nor out of the tree.
+export const inMain = (tree: Layout, pane: string) => !!groupOf(columnOf(tree).main, pane)
 // A pane of the right column marked (side): the main area's focus kept, the new chat's form ('') too; else its chat's.
 export const sideIn = (l: WsLayout, pane: string): WsLayout => ({
   ...l,
   side: pane,
-  focus:
-    !l.focus || groupOf(columnOf(l.tree).main, l.focus) ? l.focus : l.chat && groupOf(l.tree, l.chat) ? l.chat : '',
+  focus: !l.focus || inMain(l.tree, l.focus) ? l.focus : l.chat && groupOf(l.tree, l.chat) ? l.chat : '',
 })
 // The chat open last in a workspace (its layout's chat), to reopen there.
 export const lastChatOf = (l: WsLayout | undefined) => (l?.chat ? chatOf(l.chat) : undefined)

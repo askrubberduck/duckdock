@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import { reviewedOf } from '../../client/children.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import { wsLabel, run } from '../../client/store.ts'
@@ -219,7 +220,7 @@ export const commandItems = (
     {
       id: 'review',
       label: t('review.action'),
-      run: () => cur && review(cur.host.name, cur.session.workspace.id, cur.session.reviewOf ?? cur.session.id),
+      run: () => cur && review(cur.host.name, cur.session.workspace.id, reviewedOf(cur.session)),
       off: !cur,
       keywords: 'review verdict approve reject codex claude',
     },

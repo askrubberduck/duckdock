@@ -19,13 +19,18 @@ export function withChecks<T>(
 // A chat with a tab: the human's own, not archived; any other only while it is the open one. A child (a checker, a
 // subchat: Session.parent) opens beside the chat it belongs to and has no tab, unless the human pinned it (pinned): then
 // its tab follows that chat's. A checker's verdict shows in that chat's lane (lane.tsx).
-export const tabbed = (s: Session, open: boolean, pinned = false) =>
-  ((pinned || (!checkOf(s) && !s.parent)) && !s.archivedAt) || open
+export const tabbed = (s: Session, open: boolean, pinned = false) => ((pinned || !parentOf(s)) && !s.archivedAt) || open
 // The chat a child belongs to: the one a checker checks, or a subchat's parent.
 export const parentOf = (s: Session) => checkOf(s) ?? s.parent
-// A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
+// The chat a review of s reviews: the one s checks as a reviewer, else s.
+export const reviewedOf = (s: Session) => s.reviewOf ?? s.id
+// A subchat; an aside (Session.aside, /btw) is not one: its card shows it.
+export const isSubchat = (s: Session) => !!s.parent && !s.aside
+// One of the asides of the chat id.
+export const isAsideOf = (s: Session, id: string) => !!s.aside && s.parent === id
+// A chat's live subchats, oldest first (hostd lists by creation).
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
-  h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
+  h.sessions.filter((s) => s.parent === id && isSubchat(s) && !s.archivedAt)
 // The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
 // a first task held for Deliver.
 export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
@@ -33,7 +38,7 @@ export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
   subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || !!s.bg || !!s.pending))
 // A chat's live asides (/btw), oldest first: the cards under its transcript.
 export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
-  h.sessions.filter((s) => s.parent === id && s.aside && !s.archivedAt)
+  h.sessions.filter((s) => isAsideOf(s, id) && !s.archivedAt)
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id

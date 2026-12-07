@@ -56,10 +56,10 @@ export function useDock(
   ws: DockWs | null,
   refresh: () => void,
   seen: () => void,
-  ports = 0,
-  list: WorkspaceTerm[] | null = null,
-  ask: (name: string, end: () => Promise<unknown>) => void = (_, end) => void end(),
-  reveal: (pane: string) => void = () => {},
+  ports: number,
+  list: WorkspaceTerm[] | null,
+  ask: (name: string, end: () => Promise<unknown>) => void,
+  reveal: (pane: string) => void,
 ) {
   const [tab, setTab] = useState<DockTab>('run')
   const [asked, setAsked] = useState<{ x: DockTab } | null>(null)
@@ -279,7 +279,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, min = false,
   const may = terminals()
   const p = dockPanes({ client, d, host, ws, ports, tick, phone: true, may })
   // back to Run: its last port gone, a terminal no longer allowed here
-  const tab = (typeof d.tab === 'number' ? p.term.open : p[d.tab].listed) ? d.tab : 'run'
+  const tab = (typeof d.tab === 'number' ? may : p[d.tab].listed) ? d.tab : 'run'
   return (
     <div
       className={`dock${min ? ' min' : ''}`}

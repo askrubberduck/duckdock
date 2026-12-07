@@ -2,6 +2,7 @@ import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
 import { uploaded } from '../../client/attach.ts'
+import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import { slashAt } from '../../client/slash.ts'
@@ -290,7 +291,7 @@ export function useComposer(m: ComposerModel) {
     // question in the same call; refused: the text stays.
     const aside = asideTo ? sessionOf(asideTo) : undefined
     // its aside kept or gone meanwhile (another client): nothing goes to the chat, the draft stays
-    if (asideTo && !(aside?.aside && aside.parent === cur.session.id))
+    if (asideTo && !(aside && isAsideOf(aside, cur.session.id)))
       return void (setAsideTo(null), notify(`✕ ${t('btw.gone')}`))
     if (aside && value.trim())
       return void run(
@@ -314,7 +315,7 @@ export function useComposer(m: ComposerModel) {
     if (dm)
       return void run(
         call(cur.host.name, 'workspace.review_dismiss', {
-          session: cur.session.reviewOf ?? cur.session.id,
+          session: reviewedOf(cur.session),
           finding: dm[1]!,
           reason: dm[2]!.trim(),
         }).then(() => {
