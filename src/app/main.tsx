@@ -37,7 +37,6 @@ import { useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
-import { usePanelView } from './hooks/use-panel-view.tsx'
 import { childPane, panelOf, usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
@@ -53,6 +52,7 @@ import { fileMenus } from './items/files.tsx'
 import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
+import { LaneSide } from './lane.tsx'
 import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
 import { links } from './markdown.tsx'
 import {
@@ -65,6 +65,7 @@ import {
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
+import { usePanel } from './panel.tsx'
 import type { BarActions, BarModel } from './panes/bar.tsx'
 import {
   chatView,
@@ -854,28 +855,44 @@ function App({ client }: { client: WsClient }) {
     fileMenu,
     dots,
   }
-  const panelView = usePanelView(
-    {
-      client,
-      wsKey,
-      wsRow,
-      project,
-      rightOpen,
-      tick,
-      tl,
-      curTicket,
-      lane,
-      wst,
-      wstErr,
-      liveBranch,
-      prList,
-      thePr,
-      thePrStack,
-      changes,
-      prActs: thePrActs,
-      panelShown: panes.shown.flatMap((p) => panelOf(p) ?? []),
-    },
-    { setOverlay, openFile: openWsFile, confirm, showChanges, fileMenu, menuOn, dots },
+  const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
+    work = curTicket ? () => setOverlay({ k: 'work', item: curTicket }) : undefined
+  const panelView = usePanel(
+    client,
+    wsRow && thePrActs
+      ? {
+          host: wsRow.host.name,
+          ws: wsRow.ws,
+          shown: rightOpen || panelShown.length > 0,
+          tick,
+          wantArts: panelShown.includes('artifacts'),
+          openFile: openWsFile,
+          git: !!project?.git,
+          confirm,
+          st: wst,
+          stErr: wstErr,
+          branch: liveBranch,
+          thePr,
+          stack: thePrStack,
+          changes,
+          open: showChanges,
+          menu: { on: menuOn, dots, file: fileMenu },
+          refresh: thePrActs.refresh,
+          pr: { list: prList, others: wsRow.host.workspaces, acts: thePrActs },
+          ticket:
+            curTicket && tl && !tl.unset
+              ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.approvedOrigin ?? undefined) }
+              : undefined,
+          work: curTicket && work ? { key: curTicket, open: work } : undefined,
+          lane: lane && (
+            <LaneSide
+              lane={lane}
+              page={work}
+            />
+          ),
+        }
+      : undefined,
+    wsKey,
   )
   const l = panes.final(dock, panelView)
   const mainAreaActs: MainAreaActions = {

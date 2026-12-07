@@ -149,8 +149,8 @@ export function paneMenuOf(
     )
 }
 
-// main: the main area's bar and groups; side: the right column's groups under the PR's head (dock.tsx Side), or its
-// strip, none without a column pane in it.
+// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/side.tsx
+// sidePane), or its strip, none without a column pane in it.
 export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNode; side: ReactNode } {
   const { client, phone, bar, dock } = m
   const { main: tree, side, cut } = areaOf(m.l, phone),
@@ -315,9 +315,9 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         dk = dockKind(p),
         c = childOf(p),
         y = c && !isTop(p) && childTab(c)
-      if (x) return dp && may ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
+      if (x) return dock.tabs.includes(p) ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
       if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true }]
-      if (dk && dp?.[dk].listed) return [{ pane: p, title: dp[dk].title, panel: true }]
+      if (dk && dp && dock.tabs.includes(p)) return [{ pane: p, title: dp[dk].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
     })
   // a dock group's fold (⌘J) before its tab row; its new terminal and its run after. A chat's group with a terminal is

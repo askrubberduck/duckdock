@@ -1,18 +1,19 @@
 /** @jsxImportSource react */
-// The right column: its groups, or their strip, under the PR's head (dock.tsx Side); a phone's pane over its dock.
+// The right column, shown or hidden as one, its bodies mounted while hidden: its groups, or their strip, under the PR's
+// head; a tablet's drawer; a phone's pane over its dock.
 import type { ReactNode } from 'react'
 
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { Side, scriptTitle, type useDock } from '../dock.tsx'
+import { Dock, scriptTitle, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { terminals } from '../models.tsx'
 import { Icon } from '../ui/icons.tsx'
-import { Boundary, IconButton } from '../ui/ui.tsx'
+import { Boundary, IconButton, Resizer } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: WsClient
   columnShown: boolean // usePanes columnShown
@@ -81,43 +82,56 @@ export const sidePane = (
   }: SidePaneModel,
   { closeSide, size, foldDock }: SidePaneActions,
 ) => {
-  const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
+  const head = phone && columnShown ? wsRow : undefined // a phone's pane of its own: its bar, the panel over the dock
+  const at = head && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
+  const shown = !!wsRow && (!!head || (!!column && (columnShown || strip))) // a tree with no column: none
   return (
-    <Side
-      client={client}
-      d={dock}
-      host={wsRow?.host.name}
-      ws={wsRow?.ws}
-      ports={ports}
-      tick={tick}
+    <aside
+      className={`right${strip ? ' strip' : ''}${at ? ' term-full' : ''}`}
       inert={behind}
-      open={columnShown}
-      strip={strip}
-      width={width}
-      size={size}
-      min={dockFolded}
-      fold={foldDock}
-      head={
-        phone && columnShown && wsRow ? (
-          <div className="bar phone-side-bar">
-            <IconButton
-              icon="arrowLeft"
-              className="phone-back"
-              label={at ? t('dock.terms') : t('phone.backChat')}
-              onClick={at ? () => dock.show('terms') : closeSide}
-            />
-            <span className="tt">
-              {at
-                ? `${dock.nameOf(at)} · ${at.host}`
-                : project && wsLabel(wsRow.ws) !== project.name
-                  ? `${project.name} / ${wsLabel(wsRow.ws)}`
-                  : wsLabel(wsRow.ws)}
-            </span>
-          </div>
-        ) : undefined
-      }
-      acts={acts}
-      column={column && <Boundary key={wsKey}>{column}</Boundary>}
-    />
+      aria-label={strip ? t('panel.folded') : undefined}
+      style={{ width: head || strip ? undefined : width, display: shown ? 'flex' : 'none' }}
+    >
+      {!strip && (
+        <Resizer
+          edge="left"
+          set={size}
+          min={280}
+          max={() => innerWidth * 0.6}
+          label={t('panel.resize')}
+        />
+      )}
+      {head && (
+        <div className="bar phone-side-bar">
+          <IconButton
+            icon="arrowLeft"
+            className="phone-back"
+            label={at ? t('dock.terms') : t('phone.backChat')}
+            onClick={at ? () => dock.show('terms') : closeSide}
+          />
+          <span className="tt">
+            {at
+              ? `${dock.nameOf(at)} · ${at.host}`
+              : project && wsLabel(head.ws) !== project.name
+                ? `${project.name} / ${wsLabel(head.ws)}`
+                : wsLabel(head.ws)}
+          </span>
+        </div>
+      )}
+      {column && <Boundary key={wsKey}>{column}</Boundary>}
+      {head && (
+        <Dock
+          client={client}
+          d={dock}
+          host={head.host.name}
+          ws={head.ws}
+          ports={ports}
+          tick={tick}
+          acts={acts}
+          min={dockFolded}
+          fold={foldDock}
+        />
+      )}
+    </aside>
   )
 }
