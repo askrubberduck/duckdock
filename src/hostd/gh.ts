@@ -15,8 +15,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { unattended } from './checkpoints.ts'
-import { checkBranch, GIT_SHA, git, hasRef, noPrompt, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, hasRef, netEnv, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -151,14 +150,14 @@ export const repoMissing = (env: Record<string, string>, repo: string) =>
   )
 
 export const repoClone = (env: Record<string, string>, repo: string, dir: string) =>
-  gh(homedir(), ['repo', 'clone', repo, dir], noPrompt(env), LONG)
+  gh(homedir(), ['repo', 'clone', repo, dir], netEnv(env), LONG)
 
 // A private repo from dir, its origin set and pushed; its URL as gh prints it.
 export async function repoCreate(env: Record<string, string>, repo: string, dir: string) {
   const out = await gh(
     dir,
     ['repo', 'create', repo, '--private', `--source=${dir}`, '--remote=origin', '--push'],
-    noPrompt(env),
+    netEnv(env),
     LONG,
   )
   return /https:\/\/\S+/.exec(out)?.[0] ?? `https://github.com/${repo}`
@@ -420,16 +419,17 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
     if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`)
     merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.baseRefName) }))
   }
+  const net = netEnv(env)
   const has = async (c: string) =>
     await git(repo, ['cat-file', '-e', `${c}^{commit}`]).then(
       () => true,
       () => false,
     )
-  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, `pull/${n}/head`], NO_PROMPT)
+  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, `pull/${n}/head`], net)
   if (!(await has(m.merge))) {
     // The base branch may be gone from o (or moved off the merge); then the merge commit itself, by sha.
-    await git(repo, ['fetch', '-q', o, `+refs/heads/${m.base}:refs/remotes/${o}/${m.base}`], NO_PROMPT).catch(() => {})
-    if (!(await has(m.merge))) await git(repo, ['fetch', '-q', o, m.merge], NO_PROMPT)
+    await git(repo, ['fetch', '-q', o, `+refs/heads/${m.base}:refs/remotes/${o}/${m.base}`], net).catch(() => {})
+    if (!(await has(m.merge))) await git(repo, ['fetch', '-q', o, m.merge], net)
   }
   return m
 }
@@ -445,8 +445,6 @@ interface Target {
   base?: string
   occupied?: string
 }
-
-const NO_PROMPT = noPrompt()
 
 // o's branch a new worktree starts from, fetched (offline: as last fetched): want, else o/HEAD's, else main or master;
 // undefined without o. want missing on o is an error, not a silent cut from HEAD.
@@ -482,7 +480,7 @@ export async function resolveTarget(
 ): Promise<Target> {
   // With the host's credentials, never a prompt, capped: a create waits on it.
   const fetch = (src: string, dst: string) =>
-    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...unattended(env()), LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
+    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...netEnv(env()), LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr
@@ -500,7 +498,7 @@ export async function resolveTarget(
     if (v.isCrossRepository) {
       r = { branch: `pr/${n}`, prBase: base }
       if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
-        await git(repo, ['fetch', '-q', o, `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT)
+        await git(repo, ['fetch', '-q', o, `pull/${n}/head:refs/heads/pr/${n}`], netEnv(env()))
     } else {
       r = { branch: head, prBase: base }
       if (!(await hasRef(repo, `refs/heads/${head}`))) {

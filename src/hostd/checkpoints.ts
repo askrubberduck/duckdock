@@ -7,20 +7,13 @@ import { join } from 'node:path'
 
 import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
-import { checkpoint, noPrompt, snapshot, tryGit } from './git.ts'
+import { checkpoint, netEnv, snapshot, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted, redact } from './redact.ts'
 
 export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
 export const restoreRef = (w: WorkspaceId) => `refs/duckdock-restore/auto-${w}` // a restore's copy of it (restore.ts)
 const SNAP_MS = 5 * 60_000 // a snapshot's git add: a hung clean filter or mount does not stop the rounds for good
-
-// git's env for a push or fetch that must never wait for a human: no credential prompt, ssh in batch mode.
-export const unattended = (env: Record<string, string>) => ({
-  ...noPrompt(env),
-  GIT_ASKPASS: 'echo',
-  GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
-})
 
 // A workspace gone or archived: its checkpoint dropped here and, best effort, on its project's remote (it may hold
 // untracked files). One a restore took (refs/duckdock-restore/auto-<id>, restore.ts) has its checkpoint on the remote
@@ -39,7 +32,7 @@ export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<s
   } catch {}
   await runFile(['git', 'push', '-q', '--no-verify', remote, `:${autoRef(w)}`], {
     cwd: repo,
-    env: unattended(e),
+    env: netEnv(e),
     timeoutMs: 30_000,
   }).catch(() => {})
 }
@@ -71,7 +64,7 @@ export function createCheckpoints(o: {
     const h = o.hostEnv()
     const r = await runFile(['git', 'push', '-q', '--force', '--no-verify', remote, `${autoRef(w)}:${autoRef(w)}`], {
       cwd: dir,
-      env: unattended(h.env),
+      env: netEnv(h.env),
       timeoutMs: 60_000,
     })
     if (r.code === 0) return void (sent.set(w, key!), failed.delete(w))

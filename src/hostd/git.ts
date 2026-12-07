@@ -10,8 +10,14 @@ import { runFile } from './proc.ts'
 
 // A commit id in hex (sha-1 or sha-256).
 export const GIT_SHA = /^[0-9a-f]{40,64}$/
-// git over the network never prompts for a credential.
-export const noPrompt = (env: Record<string, string> = {}) => ({ ...env, GIT_TERMINAL_PROMPT: '0' })
+// The env of every git call over the network: the host's env layer, and nothing that waits for a human: no credential
+// prompt, ssh in batch mode.
+export const netEnv = (env: Record<string, string> = {}) => ({
+  ...env,
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_ASKPASS: 'echo',
+  GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+})
 export async function git(
   dir: string,
   args: string[],

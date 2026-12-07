@@ -23,9 +23,9 @@ import { dirname, join, relative } from 'node:path'
 import { fileSha } from '../archive.ts'
 import type { Params, Result, WorkspaceId } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
-import { restoreRef, unattended } from './checkpoints.ts'
+import { restoreRef } from './checkpoints.ts'
 import type { openDb } from './db.ts'
-import { git, tryGit } from './git.ts'
+import { git, netEnv, tryGit } from './git.ts'
 import { userHome } from './proc.ts'
 import type { TranscriptRoots } from './usage-scan.ts'
 
@@ -190,7 +190,7 @@ export async function restoreTrees(
   log: (s: string) => void,
   env: Record<string, string>,
 ) {
-  const net = unattended(env)
+  const net = netEnv(env)
   let left = 0
   const half = (w: WorkspaceId, on: boolean) => {
     const t = db.settings('trees'),
