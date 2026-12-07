@@ -34,6 +34,9 @@ function fakeHostd(home: string, hub: string[]) {
               : m.method === 'host.info'
                 ? {
                     version: VERSION,
+                    pid: 1,
+                    busy: { sessions: 0, scripts: 0 },
+                    home: '/h',
                     platform: 'test',
                     tools: {},
                     ...(hub.length && { hub: hub.map((name) => ({ name, connected: true })) }),

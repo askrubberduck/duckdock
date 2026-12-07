@@ -502,7 +502,7 @@ export function createClient(
       delay = Math.min(Math.max(delay * 2, connLimits.retryMs), 30000)
     }
 
-    const busy = () => !!info?.busy && info.busy.sessions + info.busy.scripts > 0
+    const busy = () => !!info && info.busy.sessions + info.busy.scripts > 0
 
     // Stops hostd with host.shutdown, which rechecks busy itself (remote: deploys this build first), and lets
     // the reconnect start the new one.
@@ -641,7 +641,7 @@ export function createClient(
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
         // deploy error) leaves it flagged; tried again once it turns quiet, or on the next connect.
-        if (!busy() || (!info!.busy!.scripts && quiet())) tryReplace(true) // or a chat settled since host.info
+        if (!busy() || (!info!.busy.scripts && quiet())) tryReplace(true) // or a chat settled since host.info
       } catch (e) {
         stale = false // this connect is over: the next one starts on the new config anyway
         if (closed) return // onClose already scheduled the retry

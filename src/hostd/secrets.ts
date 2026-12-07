@@ -39,7 +39,7 @@ const strays = (text: string): string[] => {
 }
 
 // A secrets file, 0600: {NAME: {value, updatedAt}}. Values only ever leave through secretLayers' resolve(), and the vault's
-// through vault.get. An older build's row from the vault is no secret of it: the source sends it to the shared layer;
+// through vault.get. An older build's row from the vault (before 0.10.0) is no secret of it: the source sends it to the shared layer;
 // its value is redacted while the file holds it. One store a file in a hostd; a write's whole read-modify-write holds
 // its lock (serve's push writes the host's file too).
 export function secretStore(home: string, file = 'secrets.json') {
@@ -188,7 +188,7 @@ export function secretStore(home: string, file = 'secrets.json') {
       load()
       return good
     },
-    // What the file holds beside values(): all of it while it does not read, an older build's vault rows. Redacted
+    // What the file holds beside values(): all of it while it does not read, an older build's vault rows (before 0.10.0). Redacted
     // under a marker.
     strays(): [string, string][] {
       load()

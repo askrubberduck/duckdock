@@ -964,7 +964,7 @@ export const newSessionId = () => asSessionId(hex(2)) // short: sessions-starts.
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>
-const DUCKY = new RegExp(`^((${EPITHETS.join('|')})-)?(${DUCKS.join('|')})(-\\d+)?$`) // a bare duck: older workspaces
+const DUCKY = new RegExp(`^((${EPITHETS.join('|')})-)?(${DUCKS.join('|')})(-\\d+)?$`) // a bare duck, or with an epithet
 // Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
 export const defaultNamed = (w: Pick<Workspace, 'id' | 'name'>) => w.name === w.id || DUCKY.test(w.name)
 // A chat title from message text: its first line, whitespace collapsed, 60 characters.

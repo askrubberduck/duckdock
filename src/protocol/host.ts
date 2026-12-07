@@ -10,10 +10,9 @@ export interface HostInfo {
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing
-  // Absent from hostds older than VERSION's build id.
-  pid?: number
-  busy?: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
-  home?: string // the hostd user's home dir
+  pid: number
+  busy: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
+  home: string // the hostd user's home dir
   root?: true // hostd runs as root: claude refuses bypass there (rootBlocked)
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)
