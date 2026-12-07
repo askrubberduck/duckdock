@@ -1,0 +1,436 @@
+/** @jsxImportSource react */
+// What a pane shows, and for each kind its title, when it is there, and its body: the main area's tabs
+// (panes/chat.tsx), the right panel's (panel.tsx) and the dock's (dock.tsx).
+import { lazy, type ReactNode, Suspense } from 'react'
+
+import { wsLabel } from '../../client/store.ts'
+import { split } from '../../client/types.ts'
+import { t, tn } from '../../i18n/index.ts'
+import { tmuxNew, termName } from '../../tmux.ts'
+import type { TermTab } from '../acts/tabs.ts'
+import { ChangesList, loadDiff } from '../changes.tsx'
+import { type Dock, type DockTerm, Ports, Scripts, TermState } from '../dock.tsx'
+import { FileView } from '../file-view.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import { Artifacts, Files } from '../panel-files.tsx'
+import { Status } from '../panel-status.tsx'
+import { TicketView } from '../panel-ticket.tsx'
+import type { Panel } from '../panel.tsx'
+import { Checks } from '../pr-checks.tsx'
+import { PrPage } from '../pr-page.tsx'
+import type { usePrView } from '../pr-parts.tsx'
+import { Err } from '../settings-kit.tsx'
+import { Term } from '../term.tsx'
+import { Empty, IconButton } from '../ui/ui.tsx'
+import { ViewPane } from '../view.tsx'
+import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
+
+export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
+export type DockKind = 'run' | 'ports' | 'terms'
+
+// listed: it has a tab; open: it shows when asked for without one (default: listed).
+type Pane = { title: ReactNode; listed: boolean; open?: boolean; render: () => ReactNode }
+
+const ChangesView = lazy(loadDiff)
+
+// The main area's All changes.
+export const diffPane = (
+  { changes, drafts, prThreads, focus }: ChangesAndTermsModel,
+  { comment, fileMenu, dots }: ChangesAndTermsActions,
+) => (
+  <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
+    <ChangesView
+      c={changes}
+      menu={{ dots, items: (f) => fileMenu(f.path, f) }}
+      comment={comment}
+      threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
+      focus={focus}
+    />
+  </Suspense>
+)
+
+// A main-area tab's body but All changes (diffPane). here: its workspace when it is the shown one; strip: the file row.
+export function mainPane(
+  x: TermTab,
+  { client, activeTab, tick, prActs, drafts, focus }: ChangesAndTermsModel,
+  acts: ChangesAndTermsActions,
+  here: WsRow | undefined,
+  strip: ReactNode,
+): ReactNode {
+  const { comment, artComment, openEditor, patchTab, closeTab } = acts
+  if (x.file) {
+    const f = x.file
+    // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+    // another workspace's unmount
+    return (
+      here && (
+        <FileView
+          client={client}
+          host={here.host.name}
+          ws={here.ws}
+          path={f.path}
+          tick={tick}
+          editor={(file, real) => openEditor(here.host.name, ...(real ? split(real) : ([here.ws.dir, file] as const)))}
+          close={() => closeTab(x.id)}
+          note={f.art?.note}
+          url={f.art?.url}
+          comment={f.art && artComment(f.art)}
+          artifact={!!f.art}
+          active={x === activeTab}
+          strip={x === activeTab && strip}
+          // an artifact's goes to its own chat or nowhere
+          lineComment={f.art ? undefined : (path, r, text) => comment(path, r, text, true)}
+          drafts={f.art ? undefined : drafts.file}
+          focus={focus}
+          pin={() => x.preview && acts.pinTab(x.id)}
+        />
+      )
+    )
+  }
+  if (x.pr)
+    // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
+    return (
+      here
+      && prActs && (
+        <PrPage
+          active={x === activeTab}
+          client={client}
+          host={here.host.name}
+          ws={here.ws}
+          others={here.host.workspaces}
+          tick={tick}
+          project={x.pr.project}
+          number={x.pr.number}
+          acts={prActs}
+        />
+      )
+    )
+  if (x.view)
+    return (
+      <ViewPane
+        client={client}
+        v={x.view}
+        active={x === activeTab}
+      />
+    )
+  if (x.argv)
+    return (
+      <Term
+        client={client}
+        host={x.host}
+        argv={x.argv}
+        relay={x.relay}
+        active={x === activeTab}
+        onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
+      />
+    )
+  return null // All changes: diffPane
+}
+
+// The right panel's tabs in their order; outside git only Artifacts, Files and Status.
+export const PANEL_ORDER: PanelTab[] = ['changes', 'checks', 'ticket', 'artifacts', 'files', 'status']
+
+type View = ReturnType<typeof usePrView>
+type PanelCtx = Pick<
+  Parameters<typeof Panel>[0],
+  | 'client'
+  | 'host'
+  | 'ws'
+  | 'tick'
+  | 'git'
+  | 'refresh'
+  | 'ticket'
+  | 'lane'
+  | 'confirm'
+  | 'st'
+  | 'stErr'
+  | 'branch'
+  | 'thePr'
+  | 'changes'
+  | 'open'
+  | 'menu'
+  | 'openFile'
+> & {
+  list: Parameters<typeof Panel>[0]['pr']['list']
+  acts: Parameters<typeof Panel>[0]['pr']['acts']
+  v: View[0]
+  vErr: View[1]
+  again: View[2]
+  failed: number
+  arts: Parameters<typeof Artifacts>[0]['list']
+  threads: Parameters<typeof Artifacts>[0]['threads']
+  hasArts: boolean
+  sync: ReactNode // Status: conflicts, else what is to pull and push
+  workLink: ReactNode
+}
+
+export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
+  const { client, host, ws, tick, git, refresh, ticket, lane, branch, list, thePr, v, vErr, again } = c
+  const count = c.changes.count
+  return {
+    changes: {
+      title:
+        count !== null ? (
+          <>
+            {t('panel.tab.changes')} <span className="count">{count}</span>
+          </>
+        ) : (
+          t('panel.tab.changes')
+        ),
+      listed: git,
+      render: () => (
+        <ChangesList
+          c={c.changes}
+          open={c.open}
+          menu={{ on: c.menu.on, dots: c.menu.dots, items: (f) => c.menu.file(f.path, f) }}
+        />
+      ),
+    },
+    checks: {
+      title: c.failed ? (
+        <>
+          {t('panel.tab.checks')}{' '}
+          <span
+            className="count err"
+            title={tn('pr.verdict.failed', c.failed)}
+          >
+            {c.failed}
+          </span>
+        </>
+      ) : (
+        t('panel.tab.checks')
+      ),
+      listed: git,
+      render: () =>
+        !branch ? (
+          <Empty>{t('pr.noBranch')}</Empty>
+        ) : !list ? (
+          <Empty>{t('common.loading')}</Empty>
+        ) : list.error ? (
+          <div className="pad">
+            <Err
+              e={list.error}
+              retry={refresh}
+            />
+          </div>
+        ) : !thePr ? (
+          <Empty>{t('pr.none', { branch })}</Empty>
+        ) : (
+          <div className="pr-view">
+            {(vErr || v?.error) && (
+              <div className="pad">
+                <Err
+                  e={vErr || v?.error || ''}
+                  retry={again}
+                />
+              </div>
+            )}
+            {!v && !vErr && <Empty>{t('common.loading')}</Empty>}
+            {v && !v.error && (
+              <Checks
+                key={thePr.number}
+                client={client}
+                host={host}
+                project={ws.projectId}
+                n={thePr.number}
+                checks={v.checks}
+                acts={c.acts}
+              />
+            )}
+          </div>
+        ),
+    },
+    // in git it opens without a ticket too: the work link or its note
+    ticket: {
+      title: t('panel.tab.ticket'),
+      listed: git && !!(ticket || lane),
+      open: git,
+      render: () => (
+        <>
+          {!lane && c.workLink}
+          {lane}
+          {ticket ? (
+            <TicketView
+              host={host}
+              ticket={ticket}
+              tick={tick}
+            />
+          ) : (
+            !lane && <Empty>{t('ticket.none')}</Empty>
+          )}
+        </>
+      ),
+    },
+    artifacts: {
+      title: c.arts?.length ? (
+        <>
+          {t('panel.tab.artifacts')} <span className="count">{c.arts.length}</span>
+        </>
+      ) : (
+        t('panel.tab.artifacts')
+      ),
+      listed: c.hasArts,
+      render: () => (
+        <Artifacts
+          list={c.arts}
+          threads={c.threads}
+          open={c.openFile}
+        />
+      ),
+    },
+    files: {
+      title: t('panel.tab.files'),
+      listed: true,
+      render: () => (
+        <Files
+          client={client}
+          host={host}
+          ws={ws}
+          tick={tick}
+          open={c.openFile}
+          menu={c.menu}
+        />
+      ),
+    },
+    status: {
+      title: c.sync ? (
+        <>
+          {t('panel.tab.status')} {c.sync}
+        </>
+      ) : (
+        t('panel.tab.status')
+      ),
+      listed: true,
+      render: () => (
+        <Status
+          client={client}
+          host={host}
+          ws={ws}
+          st={c.st}
+          err={c.stErr}
+          done={refresh}
+          confirm={c.confirm}
+        />
+      ),
+    },
+  }
+}
+
+type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' | 'tick' | 'phone'> & {
+  ports: NonNullable<Parameters<typeof Dock>[0]['ports']>
+  may: boolean // terminals are allowed here
+}
+
+// The dock's tabs but its terminals (termPane). term: a terminal's kind; a phone lists them on Terms instead.
+export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> & {
+  term: Pick<Pane, 'listed' | 'open'>
+} {
+  return {
+    run: {
+      title: t('dock.run'),
+      listed: true,
+      render: () =>
+        host
+        && ws && (
+          <Scripts
+            ports={ports}
+            client={client}
+            host={host}
+            ws={ws}
+            tick={tick}
+            run={d.run}
+            stop={d.stop}
+          />
+        ),
+    },
+    ports: {
+      // a list, as a Tab's inline children are
+      title: [
+        t('dock.ports'),
+        ' ',
+        <span
+          key="n"
+          className="count"
+        >
+          {ports.length}
+        </span>,
+      ],
+      listed: ports.length > 0,
+      render: () =>
+        host
+        && ws && (
+          <Ports
+            client={client}
+            host={host}
+            ports={ports}
+          />
+        ),
+    },
+    terms: {
+      title: [
+        t('dock.terms'),
+        ' ',
+        d.mine.length > 0 && (
+          <span
+            key="n"
+            className="count"
+          >
+            {d.mine.length}
+          </span>
+        ),
+      ],
+      listed: !!phone && may,
+      render: () =>
+        ws && (
+          <div className="scripts">
+            {!d.mine.length && <Empty>{t('dock.noTerms')}</Empty>}
+            {d.mine.map((x) => (
+              <section key={x.tid}>
+                <div
+                  className="script-head"
+                  role="button"
+                  onClick={() => d.show(x.tid)}
+                >
+                  <span className="title trunc">{d.nameOf(x)}</span>
+                  <span className="dim small last trunc">
+                    {[x.host, wsLabel(ws)].join(' · ')}
+                    <TermState row={d.rowOf(x)} />
+                  </span>
+                  <span
+                    className="acts"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <IconButton
+                      icon="x"
+                      label={t('term.end')}
+                      onClick={() => d.close(x)}
+                    />
+                  </span>
+                </div>
+              </section>
+            ))}
+          </div>
+        ),
+    },
+    term: { listed: !phone && may, open: may },
+  }
+}
+
+// A dock terminal: its tmux session in the workspace dir. on: it shows.
+export const termPane = (
+  x: DockTerm,
+  on: boolean,
+  { client, d }: Pick<DockCtx, 'client' | 'd'>,
+): Pick<Pane, 'title' | 'render'> => ({
+  title: d.nameOf(x),
+  render: () => (
+    <Term
+      client={client}
+      host={x.host}
+      argv={tmuxNew(termName(x.id, x.n), x.dir)}
+      active={on}
+      onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
+      onSettle={d.seen}
+    />
+  ),
+})

@@ -85,7 +85,6 @@ import {
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
-import type { PanelTab } from './panel.tsx'
 import { asideCards } from './panes/aside.tsx'
 import { type BarActions, type BarModel, mainBar } from './panes/bar.tsx'
 import {
@@ -101,6 +100,7 @@ import {
 } from './panes/chat.tsx'
 import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
+import type { PanelTab } from './panes/registry.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { NativePane, subButton, subChat, subPane } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
