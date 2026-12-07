@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { accessBadge, deviceWhere, notServing } from '../client/look.ts'
+import { accessBadge, devicePlaces, deviceWhere, notServing } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr } from '../serve-schema.ts'
@@ -110,7 +110,7 @@ export function DevicesPage({
         await reload()
       })
       .then((ok) => !ok && setMoving(null))
-  const where = [...new Set(['local', ...hosts, at])]
+  const where = devicePlaces(hosts, at)
   const down = st ? notServing(st) : undefined,
     act = down?.act
   // Move to a host: Advanced opens, then its Runs on takes the focus. A move under way or failed, or an address that

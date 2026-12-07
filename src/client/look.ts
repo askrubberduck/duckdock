@@ -514,6 +514,8 @@ export const findingNote = (f: ChatReviewFinding) =>
 
 // Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
+// Where the panel may run: this Mac, the connected hosts, and where it runs now (at), each once.
+export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local', ...hosts, at])]
 // Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
 // badge, whose Runs on line says where).
 export const accessBadge = (st: RemoteStatus, short = false) =>

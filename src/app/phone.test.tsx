@@ -21,7 +21,7 @@ import { linkVia } from './open-ask.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
-import { OverviewTab } from './settings-host.tsx'
+import { HostKeep, OverviewTab } from './settings-host.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
@@ -173,7 +173,10 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
       fileItems: () => [],
     }),
   )
-  expect(hp.find((e) => e.type === OverviewTab)[0]!.props.toArchive).toBeUndefined()
+  const ov = await host(() => hp.find((e) => e.type === OverviewTab)[0]!)
+  expect(ov.find((e) => e.type === HostKeep).length).toBe(1)
+  expect(ov.find((e) => e.props.id === 'keep')).toEqual([])
+  ov.done()
   hp.done()
   setLinks({ labs: [] })
   const ap = await host(() =>

@@ -69,14 +69,20 @@ function varLook(
 }
 
 // groups: group.list of the kits' source; null: not read yet (no variables then). group: each host's (kit-reads.ts
-// useHostGroups), none while not read.
-export function envList(o: {
+// useHostGroups), none while not read. hosts: the hosts each row's looks cover, none by default.
+export function envList({
+  group = {},
+  hosts = [],
+  st = {},
+  views = {},
+  ...o
+}: {
   entries: VaultEntry[]
   groups: HostGroups | null
-  group: Record<string, GroupId>
-  hosts: HostState[]
-  st: Record<string, VaultHostState>
-  views: Record<string, HostEnv>
+  group?: Record<string, GroupId>
+  hosts?: HostState[]
+  st?: Record<string, VaultHostState>
+  views?: Record<string, HostEnv>
 }): EnvRow[] {
   const g = o.groups
   const env = (id: GroupId) => g?.groups[id]?.env ?? {}
@@ -92,7 +98,7 @@ export function envList(o: {
     }
   return [
     ...secrets.map((e): EnvRow => {
-      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name], o.group[h.name]) })),
+      const looks = hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, st[h.name], group[h.name]) })),
         // a held one's (on no group): main's, where its «Into all chats» would go
         mine = (e.groups.length || !g ? e.groups : [g.main]).map((id) => env(id)[e.name])
       return {
@@ -108,9 +114,9 @@ export function envList(o: {
       }
     }),
     ...[...vars.values()].map(({ name, value, groups }): EnvRow => {
-      const looks = o.hosts.map((h): EnvLook => {
-        const x = o.views[h.name],
-          l = varLook(name, h, x, o.group[h.name], groups)
+      const looks = hosts.map((h): EnvLook => {
+        const x = views[h.name],
+          l = varLook(name, h, x, group[h.name], groups)
         return l.k === 'missing'
           ? { host: h.name, l, lacks: x!.missing!.filter((n) => value.includes(secretRef(n))) }
           : { host: h.name, l }
