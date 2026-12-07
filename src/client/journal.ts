@@ -59,9 +59,6 @@ export function mergeSeen(known: Map<string, number>, shown: Map<string, number>
   }
   return more
 }
-// The texts a draft write replaced unseen (state.ts lost), less those dismissed in ops.
-export const undismissed = <T extends { id: number }>(lost: T[], ops: Op[]) =>
-  lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id))
 
 // Ordered pending ops, one batch in flight, at most MAX_OPS and MAX_BYTES; ack(hi) drops what the store has (seq <= hi)
 // and returns it. An op once sent is never changed (the store may have it under that seq), so a draft merges into its
@@ -111,7 +108,8 @@ interface Transport<R extends { hi: number }> {
 // was sent (newSeen, mergeSeen), and one batch at a time to the store until none is left.
 export function sync<R extends { hi: number }>(t: Transport<R>) {
   const jr = journal(),
-    known = new Map<string, number>()
+    known = new Map<string, number>(),
+    gone = new Set<number>() // lost ids dismissed here: hidden for good (ids are never reused)
   function flush(): void {
     if (!t.ready()) return
     const b = jr.take()
@@ -136,8 +134,12 @@ export function sync<R extends { hi: number }>(t: Transport<R>) {
     jr,
     known,
     flush,
+    // The texts a draft write replaced unseen (state.ts lost), less those dismissed here, sent or not.
+    undismissed: <T extends { id: number }>(lost: T[]) => lost.filter((x) => !gone.has(x.id)),
     push(...ops: Op[]) {
-      for (const op of ops) op.t === 'draft' && tooLong(op.text) ? t.tooLong() : jr.push(op)
+      for (const op of ops)
+        if (op.t === 'draft' && tooLong(op.text)) t.tooLong()
+        else (op.t === 'lost.dismiss' && gone.add(op.id), jr.push(op))
       t.pushed()
     },
   }

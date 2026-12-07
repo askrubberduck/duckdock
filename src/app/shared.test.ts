@@ -248,6 +248,21 @@ test("lost rows: a foreign write over the app's draft shows in the app and a TUI
   ;(stop(), t.exit(), store.close())
 })
 
+test('a dismissed lost text stays hidden after its ack, before the delta that drops it', async () => {
+  // The dismiss is acked and never committed: no delta drops the row.
+  const p = await page(real.url, (b, apply) =>
+    b.ops.some((o) => o.t === 'lost.dismiss') ? Promise.resolve({ hi: b.from + b.ops.length - 1, revs: {} }) : apply(b),
+  )
+  p.setDrafts((m) => new Map(m).set('local/l2', 'mine'))
+  await p.idle()
+  tui({ t: 'draft', key: 'local/l2', text: 'theirs', base: 0 })
+  await until(() => p.lostOf('local/l2').length === 1)
+  p.dismissLost(p.lostOf('local/l2')[0]!.id)
+  await p.idle()
+  expect(p.lostOf('local/l2')).toEqual([])
+  p.c.disconnect()
+})
+
 test('F12: an oversized paste is shown and told, not sent; the ops after it go through', async () => {
   const p = await page(real.url),
     big = 'x'.repeat(MAX_TEXT + 1)

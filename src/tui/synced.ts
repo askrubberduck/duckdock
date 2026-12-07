@@ -1,4 +1,4 @@
-import { mergeSeen, newSeen, sync, tooLong, undismissed } from '../client/journal.ts'
+import { mergeSeen, newSeen, sync, tooLong } from '../client/journal.ts'
 import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
@@ -53,11 +53,10 @@ export function synced(store: State, log: (s: string) => void) {
     journal: jr,
     flush,
     rekey: (from: Key, to: Key) => push({ t: 'rekey', from, to }),
-    // Texts a draft write replaced unseen (state.ts lost), less those dismissed here.
     get lost() {
-      return undismissed(lost, jr.j.ops)
+      return sj.undismissed(lost)
     },
-    dismiss: (id: number) => (push({ t: 'lost.dismiss', id }), (lost = lost.filter((x) => x.id !== id)), changed()),
+    dismiss: (id: number) => (push({ t: 'lost.dismiss', id }), changed()),
     lostText: (id: number) => store.lostText(id),
     // A clean draft that changed: the composer showing it takes it (main.tsx sets this).
     onDraft: (_k: Key, _text: string) => {},
