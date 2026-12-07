@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { parentOf } from '../../client/children.ts'
 import { key, rows, select, type Key } from '../../client/store.ts'
 import type { Row } from '../app-types.ts'
-import { childPane, type Child, type Panes } from './use-panes.ts'
+import { childPane, type Child } from './panes-area.ts'
+import type { Panes } from './use-panes.ts'
 
 export const SLOT = 'slot' // the focus of the slot's child; a moved-out child's is its pane
 

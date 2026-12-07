@@ -4,12 +4,10 @@
 // dock tabs ("dock:<kind>", "term:<n>"), all placed by layout.ts fit, "t<id>" (a tab of acts/tabs.ts), a chat's child
 // moved out (childPane). The focused chat is the selected one. Kept in localStorage by what each tab shows (stableOf): a
 // file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
-import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, type SetStateAction } from 'react'
 
-import { focusIn, inMain, sideIn, type WsLayout } from '../../client/layout-domain.ts'
+import { focusIn, sideIn, type WsLayout } from '../../client/layout-domain.ts'
 import {
-  agentOf,
-  agentPane,
   chatOf,
   chatPane,
   close,
@@ -21,110 +19,32 @@ import {
   groupOf,
   groups,
   isDock,
-  isPanel,
   isSide,
-  isTabPane,
   move,
   open,
-  panelKind,
   panelPane,
   panesOf,
-  place,
-  prune,
-  refocus,
-  rename,
   resizeIn,
   showListed,
-  sideGroups,
   sized,
   split,
   strands,
-  unfold,
   type Group,
   type Layout,
-  type Side,
   type Split,
 } from '../../client/layout.ts'
 import { report, scope, useDomainValue } from '../../client/scope.ts'
-import { select, state, type Key } from '../../client/store.ts'
-import { stableOf, type TabActs, type TermTab } from '../acts/tabs.ts'
+import { select, state } from '../../client/store.ts'
+import type { TabActs, TermTab } from '../acts/tabs.ts'
 import type { Docked } from '../dock.tsx'
-import { PANEL_ORDER, type PanelTab } from '../panes/registry.tsx'
-import { layoutPref } from '../prefs.ts'
+import type { PanelTab } from '../panes/registry.tsx'
+import { areaOf, childOf, DEFAULT, fitted, nearOf, paneGone, panelOf, refocused, reveal } from './panes-area.ts'
 import type { useLayout } from './use-layout.ts'
+import { usePaneDrag } from './use-pane-drag.ts'
+import { useStoredPanes } from './use-stored-panes.ts'
 import type { WsRow } from './use-workspace.ts'
 
-// no pane focused: the new chat, or a workspace with no chat
-const DEFAULT: WsLayout = { tree: { panes: [], active: '' }, focus: '' }
-// A panel tab's kind (panes/registry.tsx panelPanes, layout.ts panelPane).
-export const panelOf = (p: string) => PANEL_ORDER.find((k) => k === panelKind(p))
-// A chat's child (panes/sub.tsx): a subchat or a checker (its chat), or its agent's built-in subagent (its call).
-export type Child = { sub: Key } | { parent: Key; call: string }
-export const childPane = (c: Child) => ('sub' in c ? chatPane(c.sub) : agentPane(c.parent, c.call))
-export function childOf(p: string): Child | undefined {
-  const k = chatOf(p)
-  return k ? { sub: k } : agentOf(p)
-}
-// A chat's pane whose chat its connected host no longer lists, or archived (a subagent: its parent's), goes; so does a
-// subagent whose task ended and whose call the loaded events no longer hold (nothing of it left to show).
-function paneGone(p: string) {
-  const c = childOf(p),
-    k = c && ('sub' in c ? c.sub : c.parent)
-  if (!c || !k) return false
-  const i = k.lastIndexOf('/'),
-    h = state.hosts.find((x) => x.name === k.slice(0, i)),
-    s = h?.sessions.find((x) => x.id === k.slice(i + 1)),
-    es = state.events.get(k)
-  if (!h?.connected) return false
-  if (!s || s.archivedAt) return true
-  return (
-    'call' in c
-    && !s.tasks?.some((x) => x.tool === c.call)
-    && !!es
-    && !es.some((e) => e.type === 'tool_call' && e.id === c.call)
-  )
-}
-// a stored tab's key, to open again (acts/tabs.ts restoreTab)
-const restorable = (p: string) => !isTabPane(p) && !isSide(p) && !childOf(p)
-
-void scope.emit('layouts.set', layoutPref.load()).catch(report)
-
-// The focus once was's tree became tree; none stays none.
-const refocused = (was: WsLayout, tree: Layout, focus = was.focus) => (focus ? refocus(was.tree, tree, focus) : '')
-// The focused pane, where a new tab opens beside it: none in the right column (the tab goes to the main area).
-const nearOf = (l: WsLayout) => (inMain(l.tree, l.focus) ? l.focus : undefined)
-// pane shown in tree, its group open, and the column with it when ⌘D folded the column (a move into a folded group, a
-// strip's label).
-const reveal = (l: WsLayout, tree: Layout, pane: string): WsLayout => ({
-  ...l,
-  tree: unfold(tree, pane),
-  strip: l.strip && !groupOf(columnOf(tree).side ?? DEFAULT.tree, pane) ? true : undefined,
-})
-// l fitted (layout.ts fit), and the tabs it lacks in the focused group (not shown).
-function fitted(l: WsLayout, live: ReadonlySet<string>, want: string[], tabs: string[]): WsLayout {
-  let tree = fit(l.tree, live, want, l.chat)
-  for (const p of tabs) if (!groupOf(tree, p)) tree = open(tree, p, nearOf(l), false)
-  // a chat that is gone is no last chat (lastChatOf), nor the phone's
-  return { ...l, tree, focus: refocused(l, tree), chat: l.chat && groupOf(tree, l.chat) ? l.chat : undefined }
-}
 const shownOf = (l: WsLayout) => groupOf(l.tree, l.focus)?.active ?? ''
-// The tree as it shows (layout/main-area.tsx): its main area and its right column (layout.ts columnOf). A phone's main
-// area is one group of all the panes but the column's, the focused one shown (a column pane focused: the chat); its
-// column one group of the panel tabs, the one shown last there shown (its dock: dock.tsx Dock). ⌘D (strip) folds the
-// column's chatless groups.
-export function areaOf(l: WsLayout, phone: boolean): ReturnType<typeof columnOf> {
-  if (!phone) return columnOf(l.strip ? fold(l.tree, sideGroups(l.tree), true) : l.tree)
-  const all = panesOf(l.tree),
-    on = groupOf(l.tree, l.focus)?.active,
-    ps = all.filter(isPanel)
-  return {
-    main: { panes: all.filter((p) => !isSide(p)), active: on !== undefined && !isSide(on) ? on : (l.chat ?? '') },
-    side: ps.length
-      ? { panes: ps, active: groups(l.tree).findLast((g) => isPanel(g.active))?.active ?? ps[0]! }
-      : undefined,
-    cut: 0,
-  }
-}
 
 export function usePanes({
   wsKey,
@@ -187,64 +107,7 @@ export function usePanes({
   useEffect(() => {
     if (k && ((early.chat && by[k]?.chat !== early.chat) || hid)) commit(early)
   })
-  // A workspace's stored tabs opened again, once, in their places.
-  const stored = () => scope.read('layouts').by[k] // fresh: an effect before this one in the same flush may have set it
-  useEffect(() => {
-    const l = stored()
-    const want = l && wsRow ? panesOf(l.tree).filter(restorable) : []
-    if (!l || !wsRow || !want.length) return
-    let tree = l.tree,
-      focus = l.focus
-    for (const p of want) {
-      const id = late.restore(wsRow.host.name, wsRow.ws.id, p)
-      if (id === null) tree = close(tree, p)
-      else ((tree = rename(tree, p, `t${id}`)), focus === p && (focus = `t${id}`))
-    }
-    commit({ ...l, tree, focus: refocused(l, tree, focus) })
-  }, [k, wsRow && by[k]])
-  // Saved by what each tab shows; a command's terminal and a closed tab dropped. With no chat focused, the chats in one
-  // group and the panel tabs in the column (fit makes it again) are no layout to keep, nor a workspace that its
-  // connected host no longer lists.
-  useEffect(() => {
-    const gone = (w: string) => {
-      const i = w.lastIndexOf('/'),
-        h = state.hosts.find((x) => x.name === w.slice(0, i))
-      return !!h?.connected && !h.workspaces.some((x) => x.id === w.slice(i + 1))
-    }
-    const byId = new Map(tabs.map((x) => [`t${x.id}`, x]))
-    const name = (p: string) => (isTabPane(p) ? (byId.has(p) ? stableOf(byId.get(p)!) : null) : p)
-    const out: Record<string, WsLayout> = {}
-    for (const [w, l] of Object.entries(by)) {
-      let tree = l.tree
-      const keep = new Set<string>()
-      for (const p of panesOf(tree)) {
-        const s = paneGone(p) ? null : name(p)
-        if (s) ((tree = rename(tree, p, s)), keep.add(s))
-      }
-      tree = prune(tree, keep)
-      // fit's own tree from its panes: the default look
-      const plain =
-        panesOf(tree).every((p) => chatOf(p) || isSide(p))
-        && JSON.stringify(tree) === JSON.stringify(fit(DEFAULT.tree, new Set(), panesOf(tree)))
-      if (w && !gone(w) && (l.chat || !plain || l.width || l.strip))
-        out[w] = { ...l, side: undefined, tree, focus: refocused(l, tree, name(l.focus) ?? '') }
-    }
-    layoutPref.save(out)
-  }, [by, tabs])
-
-  // The stored tree follows final's: an ended terminal leaves it, so does a panel or dock tab that its workspace does
-  // not have (no git, no ticket, no ports), and one it lists comes in (fit). The next render's tree then has them from
-  // the start, and so does what it shows (shown).
-  useEffect(() => {
-    const s = stored() ?? DEFAULT,
-      f = cur.current.tree
-    const gone = panesOf(s.tree).filter((p) => isSide(p) && !groupOf(f, p)),
-      want = panesOf(f).filter((p) => isSide(p) && !groupOf(s.tree, p))
-    if (!k || (!gone.length && !want.length)) return
-    const left = gone.reduce(close, s.tree),
-      tree = fit(left, new Set(panesOf(left)), want)
-    commit({ ...s, tree, focus: refocused(s, tree) })
-  })
+  useStoredPanes({ k, wsRow, by, tabs, restore: late.restore, cur, commit })
   // Focuses p in next: a workspace's own chat focused is the selected one (layout-domain.ts focusIn), the new chat's
   // form left as a pick does (acts/workspace.ts pickChat). Another pane of the right column only marks its group (side):
   // the view, the chat's keys and the new chat's form stay with the main area.
@@ -267,26 +130,7 @@ export function usePanes({
     const t = cur.current.tree
     commit({ ...cur.current, tree: fold(t, gs(t), on ?? !folded(gs(t))) })
   }
-  const [dragged, drag] = useState<string | null>(null) // a tab's pane on its way to a group (layout/split.tsx Drop)
-  // The tree after the dragged pane drops on the group of to (its edge: a new group there; its centre: into it); null:
-  // the same tree or a stranded main area (layout.ts strands), so no drop there.
-  const dropped = (p: string, to: string, at: Side | 'centre') => {
-    const t = cur.current.tree
-    if (strands(t, p, to)) return null
-    const n = at === 'centre' ? move(t, p, to) : place(t, p, to, at)
-    return JSON.stringify(n) === JSON.stringify(t) ? null : n
-  }
-  // A drag whose tab went away (its terminal ended, its child removed) never sees its dragend: any drag's end or drop
-  // ends it, and so does its pane gone. The drop's listener bubbles: in capture, its render would unmount the Drop under
-  // the pointer before React gives that Drop the drop.
-  useEffect(() => {
-    if (!dragged) return
-    if (!groupOf(cur.current.tree, dragged)) return drag(null)
-    const end = () => drag(null)
-    addEventListener('dragend', end, true)
-    addEventListener('drop', end)
-    return () => (removeEventListener('dragend', end, true), removeEventListener('drop', end))
-  })
+  const { dragged, drag, canDrop, dropAt } = usePaneDrag(cur, focusOn)
   // App's "chat": a workspace's own chat, or none (the new chat); a phone's column pane focused shows the chat there
   const asView = (p: string) => (!p || tops.has(p) || (phone && isSide(p)) ? 'chat' : p)
   const pane = shownOf(early)
@@ -376,12 +220,8 @@ export function usePanes({
     move: moveTo,
     dragged: phone ? null : dragged,
     drag: phone ? undefined : drag, // a tab's drag starts and ends (layout/split.tsx dragTab); a phone's tabs do not drag
-    canDrop: (to: string, at: Side | 'centre') => !!dragged && !!dropped(dragged, to, at),
-    dropAt(to: string, at: Side | 'centre') {
-      drag(null) // its tab may be gone by now (moved), so it never sees its dragend
-      const tree = dragged && dropped(dragged, to, at)
-      if (tree) focusOn(reveal(cur.current, tree, dragged), dragged)
-    },
+    canDrop,
+    dropAt,
     // out of the tree, its tab gone (a moved-out child)
     drop(pane: string) {
       const c = cur.current,

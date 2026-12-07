@@ -6,46 +6,34 @@
 // PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
-import { artName } from '../../client/artifacts.ts'
 import type { WsLayout } from '../../client/layout-domain.ts'
 import {
   chatHome,
   chatPane,
-  DOCK_KINDS,
   dockKind,
-  dockPane,
   groupOf,
   groups,
   isPanel,
   isDockGroup,
-  isSide,
-  isTermPane,
-  panelPane,
   type Group,
   type Layout,
 } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import type { Docked, DockTerm } from '../dock.tsx'
-import { areaOf, childOf, panelOf, type Panes } from '../hooks/use-panes.ts'
-import { paneMenu } from '../items/panes.ts'
-import { LinkHost } from '../markdown.tsx'
+import type { Docked } from '../dock.tsx'
+import { areaOf, childOf, panelOf } from '../hooks/panes-area.ts'
+import type { Panes } from '../hooks/use-panes.ts'
 import { terminals } from '../models.tsx'
 import { panelActs, panelHead, type PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
-import { ChatPane } from '../panes/chat-pane.tsx'
-import {
-  fileStrip,
-  tabBodies,
-  tabNote,
-  type ChangesAndTermsActions,
-  type ChangesAndTermsModel,
-} from '../panes/chat.tsx'
-import { diffPane, dockPanes, PANEL_ORDER, termPane } from '../panes/registry.tsx'
-import { ChildPane, childTab, type ChildDeps } from '../panes/sub.tsx'
-import type { MenuItems } from '../ui/menu.tsx'
-import { Boundary, IconButton, Tab, Tabs } from '../ui/ui.tsx'
+import { fileStrip, tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
+import { dockPanes } from '../panes/registry.tsx'
+import { childTab, type ChildDeps } from '../panes/sub.tsx'
+import { IconButton } from '../ui/ui.tsx'
+import { paneBodies } from './pane-bodies.tsx'
+import { inOrder, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
+import { sideStrip } from './side-strip.tsx'
 import { Drop, PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
 
 export type MainAreaModel = {
@@ -70,83 +58,15 @@ export type MainAreaModel = {
 export type MainAreaActions = {
   bar: BarActions
   tabs: ChangesAndTermsActions
-  panes: Pick<
-    Panes,
-    | 'focus'
-    | 'show'
-    | 'split'
-    | 'move'
-    | 'drop'
-    | 'resize'
-    | 'reset'
-    | 'drag'
-    | 'canDrop'
-    | 'dropAt'
-    | 'foldDock'
-    | 'sizeDock'
-    | 'toggleSide'
-  >
+  panes: Panes
 }
 
-const termKey = (x: DockTerm) => `term:${x.n}`
-// a group's panes: the rest, then its panel tabs in the panel's order, Run and Ports, its terminals, whatever order they
-// came in (fit appends)
-const ORDER = [...PANEL_ORDER.map(panelPane), ...DOCK_KINDS.map(dockPane)]
-const rank = (p: string) => (isTermPane(p) ? ORDER.length : ORDER.indexOf(p))
-const inOrder = (ps: string[]) => [...ps].sort((a, b) => rank(a) - rank(b))
 // The group that shows the new chat in place of its chat: the focused one, else (no pane focused) the chats' home.
 function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   const gs = groups(tree),
     f = m.l.focus ? (groupOf(tree, m.l.focus) ?? gs[0]) : undefined // a phone's panel tab focused: its one group
   if (!f) return groupOf(tree, chatHome(tree, m.tops, m.l.chat) ?? '') ?? gs[0]
   return m.bar.composing && m.tops.has(f.active) ? f : undefined
-}
-
-// A pane's name as plain text (a tab menu's places, the folded column's labels).
-const titleOf =
-  ({ bar, dock }: Pick<MainAreaModel, 'bar' | 'dock'>) =>
-  (p: string) => {
-    const x = bar.wsTabs.find((y) => `t${y.id}` === p),
-      d = dock.mine.find((y) => termKey(y) === p),
-      k = panelOf(p),
-      dk = dockKind(p)
-    if (x) return x.file ? (artName(x.file) ?? x.file.path) : x.changes ? t('diff.allChanges') : t(...x.title)
-    if (d) return dock.nameOf(d)
-    if (k) return t(`panel.tab.${k}`)
-    if (dk) return t(`dock.${dk}`)
-    const c = childOf(p),
-      ct = c && childTab(c)
-    const r = bar.chats.find((y) => chatPane(y.key) === p)
-    if (r) return r.session.title.trim() || r.session.id
-    if (ct) return `${ct.mark} ${ct.title}`
-    return t('cmd.newChat')
-  }
-
-// A tab's menu (items/panes.ts).
-export function paneMenuOf(
-  m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops'>,
-  a: Pick<MainAreaActions, 'panes' | 'tabs'>,
-): (pane: string) => MenuItems {
-  const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)
-  return (pane) =>
-    paneMenu(
-      {
-        tree: m.l.tree,
-        phone: m.phone,
-        title: titleOf(m),
-        // a column pane is there while its workspace has it; a terminal's tab ends it (its ×)
-        closable: !m.tops.has(pane) && !isSide(pane),
-      },
-      {
-        ...a.panes,
-        close: (p) => {
-          const x = tab(p)
-          if (x) a.tabs.closeTab(x.id)
-          else if (childOf(p) && !m.tops.has(p)) a.panes.drop(p)
-        },
-      },
-      pane,
-    )
 }
 
 // main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/side.tsx
@@ -201,104 +121,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       )
   }
   const tabs: ChangesAndTermsModel = { ...m.tabs, on: (x) => shown.has(`t${x.id}`), strip: (x) => strips.get(x.id) }
-  // The chats and All changes while shown (they unmount when not), in hosts too: a split or a move keeps their scroll,
-  // unfolded files and drafts.
-  const bodies: [string, ReactNode][] = [
-    ...(into
-      ? [
-          [
-            'compose',
-            <>
-              {m.banners.chat('chat')}
-              {m.chat}
-            </>,
-          ] satisfies [string, ReactNode],
-        ]
-      : []),
-    ...tabBodies(tabs, a.tabs).map(([k, el]): [string, ReactNode] => {
-      const x = tab.get(k)
-      return x?.changes && shown.has(k) && bar.wsRow
-        ? [
-            k,
-            <>
-              <Boundary key={bar.wsKey}>{diffPane(tabs, a.tabs)}</Boundary>
-              {!phone && !chatOn && tabs.composerEl /* a phone's screen is the diff's; one composer on screen */}
-            </>,
-          ]
-        : [k, el]
-    }),
-    // a chat or a moved-out child while shown: on screen, it reads its events (store.ts seeBeside)
-    ...[...shown].flatMap((p): [string, ReactNode][] => {
-      const c = childOf(p),
-        r = isTop(p) && bar.chats.find((x) => chatPane(x.key) === p)
-      if (r)
-        return [
-          [
-            p,
-            <ChatPane
-              key={p}
-              top
-              row={r}
-              id={p}
-              d={m.kids}
-            />,
-          ],
-        ]
-      return c
-        ? [
-            [
-              p,
-              <ChildPane
-                key={p}
-                c={c}
-                place={p}
-                d={m.kids}
-              />,
-            ],
-          ]
-        : []
-    }),
-    // a panel tab while shown (registry.tsx panelPanes)
-    ...[...shown].flatMap((p): [string, ReactNode][] => {
-      const k = panelOf(p),
-        v = m.panel
-      return k && v
-        ? [
-            [
-              p,
-              <div
-                key={p}
-                className="panel"
-              >
-                <Boundary key={bar.wsKey}>
-                  <LinkHost.Provider value={v.host}>{v.p[k].render()}</LinkHost.Provider>
-                </Boundary>
-              </div>,
-            ],
-          ]
-        : []
-    }),
-    // Run and Ports while shown (registry.tsx dockPanes)
-    ...[...shown].flatMap((p): [string, ReactNode][] => {
-      const k = dockKind(p)
-      return k && dp ? [[p, <Boundary key={bar.wsKey}>{dp[k].render()}</Boundary>]] : []
-    }),
-    // every workspace's terminals, mounted from their first show (a phone's: its Dock); another's parked, hidden
-    ...(phone || !dp || !may ? [] : dock.terms)
-      .filter((x) => x.opened || (dock.mine.includes(x) && shown.has(termKey(x))))
-      .map((x): [string, ReactNode] => {
-        const on = seen.has(termKey(x)) && dock.mine.includes(x)
-        return [
-          `d${x.tid}`,
-          <Boundary
-            key={x.tid}
-            close={() => dock.close(x)}
-          >
-            {termPane(x, on, { client, d: dock }).render()}
-          </Boundary>,
-        ]
-      }),
-  ]
+  const bodies = paneBodies(m, a, { into, tab, tabs, shown, seen, chatOn, dp, may })
   const placed = new Set([...gs, ...ss].flatMap(keysOf))
   const barActs: BarActions = {
     ...a.bar,
@@ -424,28 +247,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     side:
       side
       && (m.strip ? (
-        // folded (panes-split.html 6d): the toggle, then each group's tab labels on their side; a label opens it
-        <>
-          <IconButton
-            icon="chevronDown"
-            className="fold"
-            label={t('bar.side')}
-            onClick={a.panes.toggleSide}
-          />
-          {ss.map((g, i) => (
-            <Tabs key={i}>
-              {inOrder(g.panes).map((p) => (
-                <Tab
-                  key={p}
-                  on={false}
-                  onClick={() => a.panes.show(p)}
-                >
-                  {title(p)}
-                </Tab>
-              ))}
-            </Tabs>
-          ))}
-        </>
+        sideStrip(ss, a.panes, title)
       ) : (
         <div className="panel">
           {m.panel && panelHead(m.panel)}
