@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 
+import { runningSubs } from '../../client/children.ts'
 import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { switchPr } from '../../client/prs.ts'
-import { removeProjectText, removeWsText, msg, wsLabel, notify, runningSubs, state, key } from '../../client/store.ts'
+import { removeProjectText, removeWsText, msg, wsLabel, notify, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'

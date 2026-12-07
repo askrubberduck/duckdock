@@ -1,7 +1,7 @@
+import { checkTitle } from '../../client/children.ts'
 import { useTick } from '../../client/clock.ts'
 import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
-import { checkTitle } from '../../client/store.ts'
 import { type SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'

@@ -6,6 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
+import { subchatsOf, asidesOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
@@ -23,8 +24,6 @@ import {
   select,
   state,
   subagentBrief,
-  subchatsOf,
-  asidesOf,
   type Key,
 } from '../client/store.ts'
 import { planOf } from '../client/tools.ts'

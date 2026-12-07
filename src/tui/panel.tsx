@@ -1,5 +1,6 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
+import { checkOf, checkTitle } from '../client/children.ts'
 import { AGENT_NAME, hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, stackOf } from '../client/prs.ts'
@@ -10,8 +11,6 @@ import {
   byActivity,
   changed,
   chatMark,
-  checkOf,
-  checkTitle,
   factoryKind,
   fuzzy,
   isUnread,

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 
+import { runningSubs } from '../../client/children.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { runningOf, tasksOf, pollTask, type Detail } from '../../client/running.ts'
 import { readScripts, useScriptList } from '../../client/scripts.ts'
-import { runningSubs, state } from '../../client/store.ts'
+import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type Chat } from './use-chat.ts'
 import { type Nav } from './use-nav.ts'

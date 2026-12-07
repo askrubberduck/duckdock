@@ -2,22 +2,12 @@
 // restoring and removing workspaces; adding and removing projects; the sidebar's groups.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { tabbed } from '../../client/children.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import {
-  chatMark,
-  folderWs,
-  key,
-  notify,
-  rows,
-  select,
-  tabbed,
-  wsLabel,
-  removeProjectText,
-  run,
-} from '../../client/store.ts'
+import { chatMark, folderWs, key, notify, rows, select, wsLabel, removeProjectText, run } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

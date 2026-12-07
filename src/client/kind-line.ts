@@ -5,9 +5,9 @@
 import { t } from '../i18n/index.ts'
 import type { Session, SessionId } from '../protocol.ts'
 import { keyOf } from '../tickets-shared.ts'
+import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Need } from './lane.ts'
 import { FACTORY_LOOK, type Role } from './look.ts'
-import { checkOf, checkTitle } from './store.ts'
 import type { LaneData } from './ticket-lane.ts'
 
 export type ChatRef = { id: SessionId; name: string; gone?: true } // gone: not among the host's chats, no link

@@ -2,7 +2,8 @@
 // chat, and the chat open last in each workspace.
 import { useRef, useState } from 'react'
 
-import { checkOf, withChecks, key, rows, selectedRow, state, tabbed } from '../../client/store.ts'
+import { checkOf, withChecks, tabbed } from '../../client/children.ts'
+import { key, rows, selectedRow, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Session, Workspace } from '../../protocol.ts'
 import { shelf, shelfOp } from '../shared.ts'
