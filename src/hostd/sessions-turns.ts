@@ -71,7 +71,7 @@ const KEEP_TASKS = 20
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
-  const { db, home, event, settings, usage, mcp, must, redact, broadcast, blobs } = cx
+  const { db, home, event, settings, usage, mcp, must, redact, broadcast, tick, blobs } = cx
   const lives = new Map<SessionId, Live>()
   const { agentTitle, cancelTitle, firstTitle, hasOrdinaryMessage, retitle, stopTitles } = createSessionTitles(cx, mods)
   const images = createImages(home)
@@ -165,7 +165,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // Each event is redacted once, then its sizes are enforced on the redacted text (adapters cut nothing): tool output,
   // thinking and errors to TEXT_CAP by capHead, which redacts only the head it keeps (the rest of the event apart from
   // them); an approval's input to ASK_CAP (fitAsk). An event that moves Session.replySeq or .activeAt sends the row
-  // to every client: only the chat's subscribers get the event.
+  // to every client at its tick's end (tick): only the chat's subscribers get the event.
   const append = (id: SessionId, e: AgentEvent) => {
     const secrets = lives.get(id)?.secrets,
       cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP)
@@ -188,7 +188,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
                 : redact(e, secrets),
     )
     event(ev)
-    if (REPLY.has(ev.type) || ACTIVITY.has(ev.type)) broadcast('session', must(id), true)
+    if (REPLY.has(ev.type) || ACTIVITY.has(ev.type)) tick(id)
     return ev
   }
   const limits = createUsageLimits({
