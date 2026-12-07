@@ -61,24 +61,39 @@ export function createHub(
   let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
   let unKits = () => {}
   let since = 0 // when the client of the day was made
+  // The files under dir are this hostd's alone: each is read once, then kept here and written through.
+  let leavingNow: string[] | undefined,
+    removedNow: Record<string, boolean> | undefined,
+    nameNow: string | undefined,
+    aliasNow: string | undefined,
+    membersNow: string[] | undefined
   // Members a hub.set (or hub.drop) dropped while they were off line: kept in the ssh_config, connected, till each gets its
   // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
-  const leaving = (): string[] => (existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
+  const leaving = (): string[] =>
+    (leavingNow ??= existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
+  const setLeaving = (l: string[]) => {
+    writeFileSync(leavingFile, JSON.stringify(l), { mode: 0o600 })
+    leavingNow = l
+  }
   // Members the human removed from duckdock (hub.drop), each with whether it took its hub.leave. The last one stays in the
   // ssh_config (a hub without members is none, and its library has no source), but is let go as the others.
   const removed = (): Record<string, boolean> =>
-    existsSync(removedFile) ? JSON.parse(readFileSync(removedFile, 'utf8')) : {}
-  const setRemoved = (r: Record<string, boolean>) => writeFileSync(removedFile, JSON.stringify(r), { mode: 0o600 })
+    (removedNow ??= existsSync(removedFile) ? JSON.parse(readFileSync(removedFile, 'utf8')) : {})
+  const setRemoved = (r: Record<string, boolean>) => {
+    writeFileSync(removedFile, JSON.stringify(r), { mode: 0o600 })
+    removedNow = r
+  }
   // No member any more for what the hub decides: no join, claim, placing, post or tracker call.
   const out = (host: string) => leaving().includes(host) || Object.hasOwn(removed(), host)
   // Its name, as its members keep it (hub.join): made once, so a hub moved elsewhere is another.
-  const self = () => {
-    if (!existsSync(named)) {
-      mkdirSync(dir, { recursive: true, mode: 0o700 })
-      writeFileSync(named, `${hostname()}-${crypto.randomUUID().slice(0, 8)}`)
-    }
-    return readFileSync(named, 'utf8').trim()
-  }
+  const self = () =>
+    (nameNow ??= (() => {
+      if (!existsSync(named)) {
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        writeFileSync(named, `${hostname()}-${crypto.randomUUID().slice(0, 8)}`)
+      }
+      return readFileSync(named, 'utf8').trim()
+    })())
   const line = createHubLine({
     raw,
     self,
@@ -100,7 +115,8 @@ export function createHub(
       kits?.sync(name)
     },
   })
-  const alias = () => (existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : hostname())
+  const alias = () =>
+    aliasNow ?? (existsSync(aliasFile) ? (aliasNow = readFileSync(aliasFile, 'utf8').trim()) : hostname()) // a renamed host: its new name
   const feed = createHubFeed({
     raw,
     self,
@@ -115,7 +131,11 @@ export function createHub(
   // The members to relay to now: on line, joined in the epoch.
   const live = () =>
     (client?.hosts() ?? []).filter((h) => h.connected && line.isJoined(h.name) && !out(h.name)).map((h) => h.name)
-  const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
+  const members = () => (membersNow ??= existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
+  const setConfig = (text: string) => {
+    writeFileSync(config, text, { mode: 0o600 })
+    membersNow = [...blocks(text).keys()]
+  }
   // The shared settings to a member, till it took the copy as it is now; one that fails goes again on leaveTimer's tick.
   // took: what each member took last, since its join.
   const took = new Map<string, string>(),
@@ -259,8 +279,8 @@ export function createHub(
               const rest = leaving().filter((n) => n !== h.name),
                 b = blocks(readFileSync(config, 'utf8'))
               b.delete(h.name)
-              writeFileSync(config, b.size ? [...b.values()].join('\n\n') + '\n' : '', { mode: 0o600 })
-              writeFileSync(leavingFile, JSON.stringify(rest), { mode: 0o600 })
+              setConfig(b.size ? [...b.values()].join('\n\n') + '\n' : '')
+              setLeaving(rest)
               void client?.removeHost(h.name)
               dropKey()
             },
@@ -287,7 +307,10 @@ export function createHub(
       const k = p.members.length || members().length ? await pub() : ''
       line.setEpoch(p.epoch) // before the leaves: each dropped one gets the new epoch
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      if (p.self) writeFileSync(aliasFile, p.self, { mode: 0o600 })
+      if (p.self) {
+        writeFileSync(aliasFile, p.self, { mode: 0o600 })
+        aliasNow = p.self.trim()
+      }
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
       // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
       const dropped = [...new Set([...members(), ...leaving()])].filter((n) => !kept.has(n)),
@@ -318,8 +341,8 @@ export function createHub(
         p.members.map((m) => m.known.trim() + '\n').join('') + (still.length ? old : ''), // a leaving one's key with it
         { mode: 0o600 },
       )
-      writeFileSync(config, all && all + '\n', { mode: 0o600 })
-      writeFileSync(leavingFile, JSON.stringify(still.filter((n) => was.has(n))), { mode: 0o600 })
+      setConfig(all && all + '\n')
+      setLeaving(still.filter((n) => was.has(n)))
       setRemoved(Object.fromEntries(Object.entries(removed()).filter(([n]) => still.includes(n) && was.has(n))))
       dropKey()
       // again: a leave that ended meanwhile, the last one, dropped it
@@ -337,8 +360,7 @@ export function createHub(
       if (out(host) || !members().includes(host)) return {}
       line.letGo(host) // first: a crash after it lets a second try run
       setRemoved({ ...removed(), [host]: false })
-      if (members().some((m) => !out(m)))
-        writeFileSync(leavingFile, JSON.stringify([...leaving(), host]), { mode: 0o600 })
+      if (members().some((m) => !out(m))) setLeaving([...leaving(), host])
       await leaves()
       return {}
     },
