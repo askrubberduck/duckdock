@@ -53,7 +53,7 @@ test('/kits: g turns a group on or off for a kit by its number; r picks a confli
     {
       assign: async (...x) => void did.push(['assign', ...x]),
       remove: async () => {},
-      setDir: async () => {},
+      setDir: async (...x) => void did.push(['setDir', ...x]),
       resolve: async (...x) => void did.push(['resolve', ...x]),
       importFile: async () => [],
       exportFile: async () => '',
@@ -100,4 +100,8 @@ test('/kits: g turns a group on or off for a kit by its number; r picks a confli
   expect([p.q, p.picks]).toEqual(['Y', ['Y', 'n']])
   await p.save('n')
   expect(did[1]).toEqual(['answer', 'vps', 'vk-base', undefined, 2, 'n'])
+  // The folder's row moved last, under Advanced: its f still moves the library.
+  items.at(-1)!.keys!.f!()
+  await (pop as unknown as { save: (v: string) => Promise<unknown> }).save(' /k2 ')
+  expect(did[2]).toEqual(['setDir', '/k2'])
 })
