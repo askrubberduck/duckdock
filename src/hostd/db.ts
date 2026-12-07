@@ -112,6 +112,14 @@ type SessionJoinRow = SessionRow
     said: string | null
     agent_open: number | null
   }
+type ChildRow = {
+  start_seq: number | null
+  start_ts: number | null
+  end_seq: number | null
+  end_ts: number | null
+  cost: number
+  own: number
+}
 type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
 // A chat whose newest event is older than the bound ts: the prune's (idleChats, dropEvents).
@@ -122,6 +130,10 @@ const COST =
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
 // An event of the chat's own agent, not of a sub-agent under one of its calls (AgentEvent parent).
 const OWN = "json_extract(payload, '$.parent') IS NULL"
+// Chat s was forked: few chats are, so the rest skip the sort of all their user events (sessionSql agent_open).
+const FORKED = "SELECT 1 FROM events e INDEXED BY events_type WHERE e.session_id = s.id AND e.type = 'forked'"
+// A user event that the human wrote: no relay and of no origin (approval-review.ts human).
+const HUMAN = "type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL"
 
 export function openDb(home: string) {
   ensureHome(home)
@@ -299,13 +311,15 @@ export function openDb(home: string) {
       (${lastOf(REPLY, 'seq', true)}) AS reply_seq,
       (${lastOf(ACTIVITY, 'ts')}) AS active_at,
       (${lastOf(SAID, "json_extract(payload, '$.text')", true)}) AS said,
-      (${lastOf(new Set(['forked', 'user']), 'type', false, true)}) = 'forked' AS agent_open
+      CASE WHEN EXISTS (${FORKED}) THEN (${lastOf(new Set(['forked', 'user']), 'type', false, true)}) = 'forked' END
+        AS agent_open
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
   `
-  const toSession = (r: SessionJoinRow): Session => {
+  // waits: the chat's events of WAITING_TYPES in seq order (waitsOf).
+  const toSession = (r: SessionJoinRow, waits: SessionEvent[]): Session => {
     const o: SessionOpts = JSON.parse(r.opts ?? '{}'),
-      pending = waitingIn(r.id).filter((m) => !m.auto).length
+      pending = waiting(waits).filter((m) => !m.auto).length
     return {
       id: r.id,
       agent: r.agent,
@@ -358,38 +372,40 @@ export function openDb(home: string) {
     const e: AgentEvent = JSON.parse(r.payload)
     return { ...e, session: r.session_id, seq: r.seq, ts: r.ts }
   }
-  // The chat's messages waiting for its user (handoff.ts waiting), from the only events that decide it. INDEXED BY:
-  // without ANALYZE stats the planner walks the chat's (session_id, seq) range.
-  const waitingIn = (id: SessionId) =>
-    waiting(
+  // The events that decide handoff.ts waiting() of the chats in ids (an SQL set), by chat, in seq order: one query for a
+  // whole list. INDEXED BY: without ANALYZE stats the planner walks the chat's (session_id, seq) range.
+  const waitsOf = (ids: string, ...bind: Bind) =>
+    Map.groupBy(
       db
         .query<EventRow, Bind>(
           `
           SELECT * FROM events INDEXED BY events_type
-          WHERE session_id = ? AND type IN (${sqlIn(WAITING_TYPES)})
+          WHERE session_id IN (${ids}) AND type IN (${sqlIn(WAITING_TYPES)})
           ORDER BY seq
         `,
         )
-        .all(id)
+        .all(...bind)
         .map(toEvent),
+      (e) => e.session,
     )
+  // The chat's messages waiting for its user.
+  const waitingIn = (id: SessionId) => waiting(waitsOf('?', id).get(id) ?? [])
 
-  const ownLast = (id: SessionId, type: 'turn_start' | 'turn_end') =>
-    one(
-      db
-        .query<EventRow, Bind>('SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1')
-        .get(id, type),
-      toEvent,
-    )
-  // Whether the human wrote to the chat themselves: a user event that is no relay and of no origin (approval-review.ts human).
+  // Whether the human wrote to the chat themselves.
   const humanWrote = (id: SessionId) =>
-    db
-      .query(
-        "SELECT 1 FROM events WHERE session_id = ? AND type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL LIMIT 1",
-      )
-      .get(id) !== null
-  const costOf = (id: SessionId) =>
-    db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(id)?.c ?? 0
+    db.query(`SELECT 1 FROM events WHERE session_id = ? AND ${HUMAN} LIMIT 1`).get(id) !== null
+  // A subchat's last turn_start and turn_end, its dollars (events_cost: what a prune dropped) and humanWrote, in one query.
+  const CHILD_SQL = `
+    SELECT
+      (${lastOf(new Set(['turn_start']), 'seq')}) AS start_seq,
+      (${lastOf(new Set(['turn_start']), 'ts')}) AS start_ts,
+      (${lastOf(new Set(['turn_end']), 'seq')}) AS end_seq,
+      (${lastOf(new Set(['turn_end']), 'ts')}) AS end_ts,
+      events_cost + (${COST}) AS cost,
+      EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND ${HUMAN}) AS own
+    FROM sessions s
+    WHERE id = ?
+  `
   // The chat's model (ranModel) as the clients read it from its events: its last turn that names one, else s's. The
   // SQL keeps ranModel's predicate; INDEXED BY: only turn_ends are read, not the whole chat back to the one that names a model.
   const ranOf = (id: SessionId, s: { model?: string }) => {
@@ -401,17 +417,16 @@ export function openDb(home: string) {
     return ranModel(r ? [toEvent(r)] : [], s)
   }
   const childOf = (id: SessionId, o: SessionOpts): Child => {
-    const start = ownLast(id, 'turn_start'),
-      end = ownLast(id, 'turn_end'),
+    const c = db.query<ChildRow, Bind>(CHILD_SQL).get(id)!, // toSession's own row
       model = ranOf(id, o)
     return {
       ...(o.history && { history: true as const }),
       ...(o.as && { as: o.as }),
-      costUsd: costOf(id),
+      costUsd: c.cost,
       ...(model && { model }),
-      ...(start && { from: start.ts }),
-      ...(start && end && end.seq > start.seq && { to: end.ts }),
-      ...(humanWrote(id) && { own: true as const }),
+      ...(c.start_ts != null && { from: c.start_ts }),
+      ...(c.start_seq != null && c.end_seq != null && c.end_seq > c.start_seq && { to: c.end_ts! }),
+      ...(c.own && { own: true as const }),
     }
   }
 
@@ -446,9 +461,15 @@ export function openDb(home: string) {
     has: (id: SessionId) => db.query('SELECT 1 FROM sessions WHERE id = ?').get(id) !== null,
     get: (id: SessionId) => {
       const r = db.query<SessionJoinRow, Bind>(`${sessionSql} WHERE s.id = ?`).get(id)
-      return r ? toSession(r) : null
+      return r ? toSession(r, waitsOf('?', id).get(id) ?? []) : null
     },
-    list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
+    list: () => {
+      const waits = waitsOf('SELECT id FROM sessions')
+      return db
+        .query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`)
+        .all()
+        .map((r) => toSession(r, waits.get(r.id) ?? []))
+    },
     waiting: waitingIn,
     humanWrote,
     // Every message event a chat got, a rewound one too.
