@@ -73,6 +73,12 @@ export function sendFrame(
   if (ws.readyState === 1 && ws.send(s) === 0) ws.terminate()
 }
 
+export const sendMsg = (ws: Parameters<typeof sendFrame>[0], m: FromServe) => sendFrame(ws, JSON.stringify(m))
+export function sendAll(socks: Iterable<Parameters<typeof sendFrame>[0]>, m: FromServe) {
+  const s = JSON.stringify(m)
+  for (const ws of socks) sendFrame(ws, s)
+}
+
 // A page's terminal pty: its output and size as frames to that page; end: once, as it exits.
 export function pageTerm(
   client: Pick<Client, 'terminal'>,

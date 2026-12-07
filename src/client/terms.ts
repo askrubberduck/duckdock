@@ -2,6 +2,7 @@
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
 import { exitOf, pipeWrite } from '../hostd/proc.ts'
+import { rpcLine } from '../lines.ts'
 import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
@@ -102,9 +103,7 @@ export function hostdWire(
       }
     }
   }
-  w.write(
-    `${JSON.stringify({ id: 1, method: 'term.attach', params: { ...(x ?? { session }), open: tmuxVerb(argv) === 'new' } })}\n`,
-  )
+  w.write(rpcLine({ id: 1, method: 'term.attach', params: { ...(x ?? { session }), open: tmuxVerb(argv) === 'new' } }))
   return {
     kill: w.kill,
     err: Promise.race([refused.promise, w.err]),

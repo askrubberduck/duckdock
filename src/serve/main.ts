@@ -51,7 +51,9 @@ import {
   loadoutMsg,
   pageTerm,
   readFrame,
+  sendAll,
   sendFrame,
+  sendMsg,
   isShared,
   sharedOp,
 } from './handlers.ts'
@@ -125,11 +127,8 @@ export async function main() {
     return p
   }
   let ptyId = 0
-  const to = (ws: Sock, m: FromServe) => sendFrame(ws, JSON.stringify(m))
-  const send = (m: FromServe) => {
-    const s = JSON.stringify(m)
-    pages.forEach((ws) => sendFrame(ws, s))
-  }
+  const to = sendMsg
+  const send = (m: FromServe) => sendAll(pages, m)
 
   const life = lifetime() // its subscriptions, stopped as it exits
   let seq = 0 // the last host-state frame's (wire.ts)

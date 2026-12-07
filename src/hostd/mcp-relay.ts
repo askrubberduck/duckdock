@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { sha256 } from '../kit.ts'
-import { type AdapterStart, HostError, isKind, type Params, type SessionId } from '../protocol.ts'
+import { type AdapterStart, HostError, isKind, type Params, rpcError, type SessionId } from '../protocol.ts'
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 
 type Server = { name: string; repos: string[] }
@@ -92,7 +92,7 @@ export function createMcpRelay<S>(o: {
       if (!a || a.s !== s) throw new Error(`no MCP ask ${p.id}`)
       asks.delete(p.id)
       clearTimeout(a.timer)
-      if (typeof p.error === 'string') a.rej(p.kind ? new HostError(p.kind, p.error) : new Error(p.error))
+      if (typeof p.error === 'string') a.rej(rpcError({ message: p.error, kind: p.kind }))
       else a.res(p.result ?? null)
       return {}
     },
