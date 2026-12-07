@@ -373,7 +373,7 @@ function App({ client }: { client: WsClient }) {
   const { viewsOn, viewFailed, viewsOf } = useViews({ setOverlay })
   const { settings, facProject, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } =
     useOpeners({ wsRow, facN, setOverlay, setHostOpen })
-  useWatch({ client, overlay, setOverlay, setFacN, call, connected, facLab, viewsOn, viewFailed })
+  useWatch({ client, overlay, setOverlay, setFacN, connected, facLab, viewsOn, viewFailed })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
