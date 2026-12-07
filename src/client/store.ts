@@ -27,6 +27,7 @@ import {
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type Ticket, type TicketList } from '../tickets-shared.ts'
+import { tabbed } from './children.ts'
 import { bindHosts } from './host-domain.ts'
 import { peekPrs, peekTickets, scope } from './scope.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
@@ -495,24 +496,6 @@ export const removeProjectText = (name: string, n: number) =>
 export const removeWsText = (w: Workspace, n: number) =>
   (n ? tn('confirm.removeWsChats', n, { name: wsLabel(w) }) : t('confirm.removeWs', { name: wsLabel(w) }))
   + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : '')
-// A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
-export const checkOf = (s: Session) => s.reviewOf ?? s.itemReviewOf
-// Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
-// k, of: a chat's key and the key of the chat it checks; a list across hosts keys them by host too (ids are per hostd).
-export function withChecks<T>(
-  xs: T[],
-  s: (x: T) => Session,
-  k: (x: T) => string = (x) => s(x).id,
-  of: (x: T) => string | undefined = (x) => checkOf(s(x)),
-): T[] {
-  const ids = new Set<string>(xs.map(k))
-  return xs.filter((x) => !ids.has(of(x) ?? '')).flatMap((x) => [x, ...xs.filter((y) => of(y) === k(x))])
-}
-// A chat with a tab: the human's own, not archived; a checker or an archived chat only while it is the open one (a
-// passing tab, closed back to the chat it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of
-// its own.
-// A subchat (Session.parent) has no tab either: it opens in its parent's panel.
-export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.parent && !s.archivedAt) || open
 // A subchat's fork point: its forked event's seq, from the raw events (a rewind into the copied history keeps it);
 // 0: none.
 export const forkSeqOf = (evs: readonly SessionEvent[]) => evs.findLast((e) => e.type === 'forked')?.seq ?? 0
@@ -536,17 +519,6 @@ export function subagentBrief(evs: SessionEvent[], a: BgTask) {
     out = r?.type === 'tool_result' ? report(r.output).trim() : ''
   return [a.description.trim() && t('sub.agentTask', { task: a.description }), out].filter(Boolean).join('\n\n')
 }
-// A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
-export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
-  h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
-// The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
-// a first task held for Deliver.
-export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
-export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
-  subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || !!s.bg || !!s.pending))
-// A chat's live asides (/btw), oldest first: the cards under its transcript.
-export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
-  h.sessions.filter((s) => s.parent === id && s.aside && !s.archivedAt)
 // A chat's newest live event (a fork's or an aside's point); its events not loaded yet are read first.
 export const lastLive = (call: Client['call'], host: string, session: SessionId, k: Key) =>
   Promise.resolve(state.events.get(k) ?? call(host, 'session.events', { session, since: 0 })).then(
@@ -557,9 +529,6 @@ export const btwOf = (text: string) => {
   const m = /^\/btw(?:\s+([\s\S]*))?$/.exec(text.trim())
   return m ? (m[1] ?? '').trim() : null
 }
-// A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
-export const checkTitle = (s: Session, of?: Session) =>
-  (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
 // A chat's last message sent or turn ended (Session.activeAt), else its creation; a workspace's: its chats' latest
 // (0: none).
 export const lastActive = (_host: string, s: Session) => s.activeAt ?? s.createdAt

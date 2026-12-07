@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The ⑂ list over a chat: its subchats with their states, its agent's subagents (Session.tasks) unless the human hid
 // them (Settings › Appearance), and a new subchat.
+import { childrenOf } from '../../client/children.ts'
 import { subagentRow, subchatRow } from '../../client/look.ts'
-import { subchatsOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
@@ -23,8 +23,7 @@ export function subchatMenu(
   { host, chat, subagents }: SubMenuModel,
   { open, create, show, cont }: SubMenuActions,
 ): MenuItems {
-  const subs = subchatsOf(host, chat.id)
-  const agents = subagents ? (chat.tasks ?? []).filter((x) => x.kind === 'agent') : []
+  const { subs, agents } = childrenOf(host, chat, subagents)
   return [
     ...subs.map((s) => ({ ...subchatRow(s), act: () => open(s) })),
     ...(agents.length

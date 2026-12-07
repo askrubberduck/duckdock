@@ -1,0 +1,43 @@
+// A chat's children (one rule for hostd's links, the app and the TUI): its checkers (Session.reviewOf, itemReviewOf),
+// subchats (Session.parent), asides (/btw) and its agent's subagents (Session.tasks), and which chats get a tab.
+import { midTurn, type BgTask, type Session } from '../protocol.ts'
+import type { HostState } from './types.ts'
+
+// A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
+export const checkOf = (s: Session) => s.reviewOf ?? s.itemReviewOf
+// Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
+// k, of: a chat's key and the key of the chat it checks; a list across hosts keys them by host too (ids are per hostd).
+export function withChecks<T>(
+  xs: T[],
+  s: (x: T) => Session,
+  k: (x: T) => string = (x) => s(x).id,
+  of: (x: T) => string | undefined = (x) => checkOf(s(x)),
+): T[] {
+  const ids = new Set<string>(xs.map(k))
+  return xs.filter((x) => !ids.has(of(x) ?? '')).flatMap((x) => [x, ...xs.filter((y) => of(y) === k(x))])
+}
+// A chat with a tab: the human's own, not archived; a checker or an archived chat only while it is the open one (a
+// passing tab, closed back to the chat it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of
+// its own.
+// A subchat (Session.parent) has no tab either: it opens in its parent's panel.
+export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.parent && !s.archivedAt) || open
+// A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
+export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
+  h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
+// The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
+// a first task held for Deliver.
+export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
+export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
+  subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || !!s.bg || !!s.pending))
+// A chat's live asides (/btw), oldest first: the cards under its transcript.
+export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
+  h.sessions.filter((s) => s.parent === id && s.aside && !s.archivedAt)
+// A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
+export const checkTitle = (s: Session, of?: Session) =>
+  (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
+// The ⑂ list's model (app items/subchats.tsx, TUI items/subs.ts): a chat's subchats and, unless the human hid them
+// (subagents false), its agent's subagents.
+export const childrenOf = (h: Pick<HostState, 'sessions'>, chat: Session, subagents = true) => ({
+  subs: subchatsOf(h, chat.id),
+  agents: subagents ? (chat.tasks ?? []).filter((x): x is BgTask => x.kind === 'agent') : [],
+})

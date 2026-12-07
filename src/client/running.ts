@@ -4,9 +4,10 @@
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
+import { subchatAsks } from './children.ts'
 import { subMarks, usd } from './look.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
-import { isAgentTool, subchatAsks, taskList } from './store.ts'
+import { isAgentTool, taskList } from './store.ts'
 import { headText, isWorkflow, modelName, note, runs, subagentHead } from './subagents.ts'
 import { capped } from './tools.ts'
 

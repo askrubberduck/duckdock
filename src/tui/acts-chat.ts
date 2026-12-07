@@ -1,10 +1,10 @@
 import { homedir } from 'node:os'
 
 import { chatFile, exportChat } from '../client/chat-md.ts'
+import { asidesOf } from '../client/children.ts'
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
-  asidesOf,
   subagentBrief,
   returnable,
   notify,

@@ -4,10 +4,11 @@
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
+import { runningSubs } from '../../client/children.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
-import { canInterrupt, notifyError, runningSubs, wsLabel, type Key, run } from '../../client/store.ts'
+import { canInterrupt, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'

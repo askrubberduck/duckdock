@@ -2,9 +2,10 @@
 // The status bar (hosts, each opens its card), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { checkTitle } from '../../client/children.ts'
 import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
-import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/store.ts'
+import { dismiss, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'

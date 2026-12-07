@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
+import { checkTitle, withChecks, tabbed } from './children.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
   movesTree,
@@ -21,9 +22,6 @@ import {
   chatMark,
   waitingAfter,
   waits,
-  checkTitle,
-  withChecks,
-  tabbed,
   loadPrs,
   loadTickets,
   connect,

@@ -3,9 +3,10 @@
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
+import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { ago, chatMark, checkOf, checkTitle, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
+import { ago, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'

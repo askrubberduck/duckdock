@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
+import { runningSubs } from '../../client/children.ts'
 import { handoffOf, handoffProject, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
@@ -12,7 +13,6 @@ import { peekModels } from '../../client/scope.ts'
 import {
   btwOf,
   key,
-  runningSubs,
   lastLive as lastLiveOf,
   msg,
   notify,

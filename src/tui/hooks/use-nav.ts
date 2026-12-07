@@ -1,8 +1,9 @@
 import { type ScrollBoxRenderable } from '@opentui/core'
 import { useState, useRef } from 'react'
 
+import { withChecks, tabbed } from '../../client/children.ts'
 import { reopen } from '../../client/last.ts'
-import { withChecks, key, type Key, selectedRow, chatMark, select, tabbed } from '../../client/store.ts'
+import { key, type Key, selectedRow, chatMark, select } from '../../client/store.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'

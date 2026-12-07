@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
+import { subchatsOf, tabbed } from './children.ts'
 import { hostState, project, session, workspace } from './lane-fixture.ts'
 import { createMockClient } from './mock.ts'
 import {
@@ -25,7 +26,6 @@ import {
   rekey,
   type Shelf,
 } from './sidebar.ts'
-import { subchatsOf, tabbed } from './store.ts'
 import type { HostState } from './types.ts'
 
 const proj = project

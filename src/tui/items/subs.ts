@@ -1,6 +1,7 @@
 // /subs: the open chat's subchats (a pick opens one) and its agent's subagents, as the app's ⑂ list.
+import { childrenOf } from '../../client/children.ts'
 import { subagentRow, subchatRow } from '../../client/look.ts'
-import { subchatsOf, key } from '../../client/store.ts'
+import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { BgTask } from '../../protocol.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -13,16 +14,15 @@ export function subsItems(
   { pickChat, cont }: Pick<Nav, 'pickChat'> & { cont: (a: BgTask) => unknown },
 ): Item[] {
   if (!cur) return []
-  const subs = subchatsOf(cur.host, cur.session.id).map((s): Item => {
+  const kids = childrenOf(cur.host, cur.session)
+  const subs = kids.subs.map((s): Item => {
     const r = subchatRow(s)
     return { left: r.label, right: r.note, run: () => pickChat(key(cur.host.name, s.id)) }
   })
-  const agents = (cur.session.tasks ?? [])
-    .filter((x) => x.kind === 'agent')
-    .map((a): Item => {
-      const r = subagentRow(a)
-      return { left: r.label, right: r.note, run: () => cont(a) }
-    })
+  const agents = kids.agents.map((a): Item => {
+    const r = subagentRow(a)
+    return { left: r.label, right: r.note, run: () => cont(a) }
+  })
   const rows = [...subs, ...agents]
   return rows.length ? rows : [{ left: t('sub.none'), right: '', keep: true, fg: C.dim }]
 }
