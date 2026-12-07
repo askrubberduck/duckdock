@@ -35,6 +35,8 @@ export const newId = () =>
 const MAX_OPS = 10_000,
   MAX_BYTES = 16 << 20
 export const MAX_TEXT = 1 << 20
+// A draft text over serve's limit: sync() refuses its op, the writer keeps it shown.
+export const tooLong = (text: string) => text.length > MAX_TEXT
 // How many of ops, from the first, go in one request: at most MAX_OPS and MAX_BYTES (a first one over it alone).
 export function fits(ops: Op[]) {
   let n = 0
@@ -102,6 +104,7 @@ interface Transport<R extends { hi: number }> {
   done?(b: Batch, r: R): void // after the ack
   failed(e: unknown): void // the batch is kept; when to try again
   busy?(): void // the same
+  tooLong(): void // a draft op refused (tooLong): tell the human
   stopOnGap?: boolean // a reply that acks nothing ends the loop until the next flush
 }
 // One writer's sync loop, the app's (shared.ts) and a TUI's (synced.ts): its journal, the seen seqs the store has or
@@ -134,7 +137,7 @@ export function sync<R extends { hi: number }>(t: Transport<R>) {
     known,
     flush,
     push(...ops: Op[]) {
-      for (const op of ops) jr.push(op)
+      for (const op of ops) op.t === 'draft' && tooLong(op.text) ? t.tooLong() : jr.push(op)
       t.pushed()
     },
   }

@@ -6,10 +6,10 @@
 import {
   applyDelta,
   applyShelf,
-  MAX_TEXT,
   mergeSeen,
   newSeen,
   sync,
+  tooLong,
   undismissed,
   validOp,
   type Batch,
@@ -54,9 +54,14 @@ export const lostOf = (k: string | undefined) => shown.lost.filter((x) => x.key 
 
 // A draft merges into its key's op not sent yet (journal.ts). Before the first snapshot ops wait for it. One serve
 // would refuse (a group name over its limit) is told and never queued: a refused batch is only ever a store that
-// cannot write, and waits.
+// cannot write, and waits. A draft over the limit goes on to sync(), which refuses it (tooLong).
 function push(...ops: Op[]) {
-  if (ops.length) sj.push(...ops.filter((op) => validOp(op) || void notify(t('shared.invalid'), 'error')))
+  if (ops.length)
+    sj.push(
+      ...ops.filter(
+        (op) => (op.t === 'draft' && tooLong(op.text)) || validOp(op) || void notify(t('shared.invalid'), 'error'),
+      ),
+    )
 }
 // seen: a seen moved too, one bump of both
 function show(seen = false) {
@@ -108,6 +113,7 @@ const sj = sync({
       ? sj.flush() // its snapshot found this batch in flight: sent again, same seqs
       : notifyError(e), // kept, shown; sent again on the next connection
   busy: () => void setTimeout(sj.flush, 250),
+  tooLong: () => notify(t('shared.tooLong'), 'error'),
   done(b, r) {
     for (const k of new Set(b.ops.flatMap((o) => (o.t === 'draft' ? [o.key] : [])))) {
       const m = mine.get(k),
@@ -124,7 +130,7 @@ const sj = sync({
   },
 })
 
-// A text over serve's limit is shown, not sent, and told. rendered: the map the edited composer showed.
+// A text over serve's limit is shown (mine), not sent, and told (sync). rendered: the map the edited composer showed.
 export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, rendered = shown.drafts) {
   const was = shown.drafts,
     now = fn(was),
@@ -133,8 +139,7 @@ export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, r
     const text = now.get(k) ?? ''
     if ((was.get(k) ?? '') === text) continue
     mine.set(k, { text, rev: mine.get(k)?.rev ?? revOf(rendered, k) ?? 0 })
-    if (text.length > MAX_TEXT) notify(t('shared.tooLong'), 'error')
-    else ops.push({ t: 'draft', key: k, text, base: mine.get(k)!.rev })
+    ops.push({ t: 'draft', key: k, text, base: mine.get(k)!.rev })
   }
   ops.length ? push(...ops) : show()
 }
