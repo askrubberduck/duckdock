@@ -14,10 +14,8 @@ import {
   rerank,
   classLimits,
   seatsFor,
-  ENDS,
   factoryOf,
   FACTORY_DEFAULTS,
-  FACTORY_ROUTE,
   FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
@@ -26,7 +24,6 @@ import {
   LIVE,
   listed,
   OFF_LINE,
-  rankRoute,
   reviewerPool,
   lineBuilder,
   agentOn,
@@ -55,10 +52,11 @@ import type {
   SessionId,
   ViewState,
 } from '../../protocol.ts'
-import { wilson } from '../../stats.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable, reworkOk } from '../lane.ts'
+import { createMetrics } from './factory-metrics.ts'
+import { CANDIDATE, createRelease } from './factory-release.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
 import { mockListed, mockView } from './tickets.ts'
@@ -75,9 +73,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
-  // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
-  const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
-  let fSigned = false
+  const release = createRelease(cx, fItems, fEvents)
   const fMove = (i: FactoryItem, to: FactoryState, why: FactoryWhy | null, by: string | null = null) => {
     if (!canMove(i.state, to)) throw new Error(`factory item ${i.key} cannot go from ${i.state} to ${to}`)
     const reason = why && whyText(why)
@@ -175,7 +171,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         run: 2,
         why: because('landed', { sha: '3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6' }),
         heldUntil: at + 7 * 86_400_000,
-        releaseWhy: because('R5', { sha: fCandidate.slice(0, 12) }),
+        releaseWhy: because('R5', { sha: CANDIDATE.slice(0, 12) }),
       }),
       item('ENG-163', 'working', {
         turns: 3,
@@ -337,12 +333,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           p: null,
         })
     fEvents.push(
-      { project: asProjectId('p1'), ts: at, what: 'candidate', text: fCandidate.slice(0, 12), by: null },
+      { project: asProjectId('p1'), ts: at, what: 'candidate', text: CANDIDATE.slice(0, 12), by: null },
       {
         project: asProjectId('p1'),
         ts: at,
         what: 'wait',
-        text: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})`,
+        text: `waits for R5 (the human's sign-off on ${CANDIDATE.slice(0, 12)})`,
         by: null,
       },
     )
@@ -567,23 +563,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               .reduce((n, i) => n + i.costUsd, 0),
           ]),
         ),
-        ...(!fSigned && ids.includes(asProjectId('p1')) && { signoff: { p1: fCandidate } }),
-        // hostd's releases: by project with a [factory.release] rule (p1's), the candidate and its last tags
-        releases: ids.includes(asProjectId('p1'))
-          ? {
-              p1: {
-                next: 'v0.4.13',
-                sha: fCandidate,
-                tags: [
-                  { tag: 'v0.4.12', sha: '9c4e2a7f1b3d5e8a0c6f9b2d4e7a1c3f5b8d0e2a' },
-                  { tag: 'v0.4.11', sha: '2b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d' },
-                ].map((x) => ({
-                  ...x,
-                  n: new Set(fItems.filter((i) => i.project === 'p1' && i.release === x.tag).map((i) => i.key)).size,
-                })),
-              },
-            }
-          : {},
+        ...release.list(ids),
         // hostd's mergeQueue: by project with a [factory.merge] rule
         mergeQueue: Object.fromEntries(
           Object.entries(mergeQueueOf(mine, (x) => x.createdAt)).filter(
@@ -909,24 +889,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fMove(i, 'escaped', because('other', { text: p.reason }), 'the human')
       return i
     },
-    'factory.release_signoff': (host, p) => {
-      if (!H(host).projects.some((x) => x.id === p.project)) throw new Error(`no project ${p.project}`)
-      const signed = p.sha.trim().toLowerCase(),
-        cand = p.project === 'p1' && fCandidate.startsWith(signed)
-      fEvents.push({
-        project: p.project,
-        ts: Date.now(),
-        what: cand ? 'signed' : 'signed-other',
-        text: signed,
-        by: 'the human',
-      })
-      if (cand) {
-        fSigned = true
-        for (const i of fItems)
-          if (i.releaseWhy?.code === 'R5') i.releaseWhy = because('releaseReady', { sha: fCandidate.slice(0, 12) })
-      }
-      return {}
-    },
+    ...release.api,
     'factory.settle': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (i?.state !== 'escaped') throw new Error(`${p.key} has no escaped run to settle`)
@@ -943,76 +906,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       return Object.assign(i, { unsettled: undefined })
     },
-    // Only what the items show: the demo has no history to count from.
-    'factory.metrics': (host, p) =>
-      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
-        const its = fItems.filter((i) => i.project === project),
-          n = (s: FactoryState) => its.filter((i) => i.state === s).length
-        const ds = fDecisions.filter((d) => d.project === project),
-          fast = ds.filter((d) => d.question)
-        const k = n('kept'),
-          all = k + n('escaped'),
-          [lo, hi] = wilson(k, all),
-          usd = its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0),
-          days = p.days ?? 7
-        return {
-          project,
-          days,
-          closed: { kept: k, escaped: n('escaped'), closed: n('closed'), dropped: n('dropped') },
-          held: all ? { k, n: all, lo, hi } : null,
-          usdPerKept: k ? usd / k : null,
-          fpy: { k, n: all },
-          limited: { k: 0, n: all },
-          humanMin: 0,
-          inWindow: n('merged'),
-          // all of it today, the days before empty
-          daily: Array.from({ length: Math.ceil(days) }, (_, d) =>
-            d === Math.ceil(days) - 1
-              ? { kept: k, usd, fpy: { k, n: all }, humanMin: 0 }
-              : { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
-          ),
-          released: its.filter((i) => i.release).length,
-          reinspects: 0,
-          rounds: { prs: n('pr'), n: n('pr') },
-          // as hostd's journalSince, the demo's without advice or evals
-          decisions: {
-            decide: new Set(
-              fast.filter((d) => d.outcome === 'applied').map((d) => `${d.key} ${d.run} ${d.subject} ${d.matter}`),
-            ).size,
-            product: ds.filter((d) => d.by.startsWith('product:') && d.outcome === 'applied').length,
-            you: ds.filter((d) => d.by === 'human' || d.outcome === 'confirmed' || d.outcome === 'rejected').length,
-            shadow: fast.filter((d) => d.outcome === 'shadow').length,
-            usd: fast.reduce((t, d) => t + d.watchUsd, 0),
-          },
-        }
-      }),
-    // From the items ended now, by kind and builder agent (the default model): the demo has no history.
-    'factory.route': (host, p) =>
-      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
-        const ended = fItems.filter((i) => i.project === project && i.agent && ENDS.includes(i.state))
-        return {
-          project,
-          days: FACTORY_ROUTE.days,
-          minN: FACTORY_ROUTE.minN,
-          auto: false,
-          kinds: [...new Set(ended.map((i) => i.kind))].map((kind) => ({
-            kind,
-            ...rankRoute(
-              [...new Set(ended.filter((i) => i.kind === kind).map((i) => i.agent!))].map((agent) => {
-                const of = ended.filter((i) => i.kind === kind && i.agent === agent)
-                return {
-                  agent,
-                  model: null,
-                  k: of.filter((i) => i.state === 'kept' || i.state === 'accepted').length,
-                  n: of.length,
-                  usd: of.reduce((t, i) => t + i.costUsd, 0),
-                }
-              }),
-              FACTORY_ROUTE.minN,
-            ),
-          })),
-        }
-      }),
+    ...createMetrics(cx, fItems, fDecisions),
     'factory.verdict': () => {
       throw new Error('no reviewer chats in the demo')
     },

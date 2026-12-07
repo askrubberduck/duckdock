@@ -1,0 +1,80 @@
+// local's factory metrics on demo: the line's counts and the agents' routes, from the items alone.
+
+import { ENDS, FACTORY_ROUTE, rankRoute } from '../../protocol.ts'
+import type { FactoryDecision, FactoryItem, FactoryState } from '../../protocol.ts'
+import { wilson } from '../../stats.ts'
+import type { Deps, Handlers } from './index.ts'
+
+export const createMetrics = (cx: Deps, fItems: FactoryItem[], fDecisions: FactoryDecision[]) =>
+  ({
+    // Only what the items show: the demo has no history to count from.
+    'factory.metrics': (host, p) =>
+      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
+        const its = fItems.filter((i) => i.project === project),
+          n = (s: FactoryState) => its.filter((i) => i.state === s).length
+        const ds = fDecisions.filter((d) => d.project === project),
+          fast = ds.filter((d) => d.question)
+        const k = n('kept'),
+          all = k + n('escaped'),
+          [lo, hi] = wilson(k, all),
+          usd = its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0),
+          days = p.days ?? 7
+        return {
+          project,
+          days,
+          closed: { kept: k, escaped: n('escaped'), closed: n('closed'), dropped: n('dropped') },
+          held: all ? { k, n: all, lo, hi } : null,
+          usdPerKept: k ? usd / k : null,
+          fpy: { k, n: all },
+          limited: { k: 0, n: all },
+          humanMin: 0,
+          inWindow: n('merged'),
+          // all of it today, the days before empty
+          daily: Array.from({ length: Math.ceil(days) }, (_, d) =>
+            d === Math.ceil(days) - 1
+              ? { kept: k, usd, fpy: { k, n: all }, humanMin: 0 }
+              : { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
+          ),
+          released: its.filter((i) => i.release).length,
+          reinspects: 0,
+          rounds: { prs: n('pr'), n: n('pr') },
+          // as hostd's journalSince, the demo's without advice or evals
+          decisions: {
+            decide: new Set(
+              fast.filter((d) => d.outcome === 'applied').map((d) => `${d.key} ${d.run} ${d.subject} ${d.matter}`),
+            ).size,
+            product: ds.filter((d) => d.by.startsWith('product:') && d.outcome === 'applied').length,
+            you: ds.filter((d) => d.by === 'human' || d.outcome === 'confirmed' || d.outcome === 'rejected').length,
+            shadow: fast.filter((d) => d.outcome === 'shadow').length,
+            usd: fast.reduce((t, d) => t + d.watchUsd, 0),
+          },
+        }
+      }),
+    // From the items ended now, by kind and builder agent (the default model): the demo has no history.
+    'factory.route': (host, p) =>
+      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
+        const ended = fItems.filter((i) => i.project === project && i.agent && ENDS.includes(i.state))
+        return {
+          project,
+          days: FACTORY_ROUTE.days,
+          minN: FACTORY_ROUTE.minN,
+          auto: false,
+          kinds: [...new Set(ended.map((i) => i.kind))].map((kind) => ({
+            kind,
+            ...rankRoute(
+              [...new Set(ended.filter((i) => i.kind === kind).map((i) => i.agent!))].map((agent) => {
+                const of = ended.filter((i) => i.kind === kind && i.agent === agent)
+                return {
+                  agent,
+                  model: null,
+                  k: of.filter((i) => i.state === 'kept' || i.state === 'accepted').length,
+                  n: of.length,
+                  usd: of.reduce((t, i) => t + i.costUsd, 0),
+                }
+              }),
+              FACTORY_ROUTE.minN,
+            ),
+          })),
+        }
+      }),
+  }) satisfies Partial<Handlers>

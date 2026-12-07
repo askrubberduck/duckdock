@@ -7,7 +7,6 @@ import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME, hostLook } from '../client/look.ts'
 import {
   type ArchivedRow,
-  archivedRows,
   membersOn,
   type Group,
   type liveKey,
@@ -40,7 +39,7 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
+import type { Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -54,6 +53,8 @@ import { prefs, setPrefs } from './prefs.ts'
 import { ProcsButton } from './procs.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
+import { SideArchive } from './side-archive.tsx'
+import { FactoryMark, factoryRow } from './side-factory.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
@@ -63,7 +64,7 @@ export const hostSt = (h: HostState) => {
   const l = hostLook(h)
   return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
 }
-const StatusDot = ({ released, idle }: { released?: boolean; idle?: boolean }) => (
+export const StatusDot = ({ released, idle }: { released?: boolean; idle?: boolean }) => (
   <span className="glyph">
     <span className={`dot ${released ? 'released' : idle ? 'hollow idle' : 'none'}`} />
   </span>
@@ -194,7 +195,7 @@ export function WsPeek({
   )
 }
 // Keyboard for a role=button element: Enter and Space press it.
-const pressKeys = (press: () => void) => ({
+export const pressKeys = (press: () => void) => ({
   role: 'button',
   tabIndex: 0,
   onKeyDown: (e: React.KeyboardEvent) =>
@@ -368,11 +369,8 @@ export function Sidebar({
     pinnedChat,
     pinChat,
     archiveChat,
-    restoreChat,
-    archivedChatMenu,
     newChat,
     archiveWs,
-    restoreWs,
     prFor,
     showRun,
     peekSoon,
@@ -773,30 +771,7 @@ export function Sidebar({
             <b>{t('usage.title')}</b>
           </span>
         </div>
-        {lab('factory') && (
-          <>
-            <div
-              className={`row work-row${factory.on ? ' sel' : ''}`}
-              onClick={() => factory.open()}
-              {...pressKeys(() => factory.open())}
-            >
-              <span className="glyph">
-                <Icon
-                  name="zap"
-                  size={13}
-                />
-              </span>
-              <span className="name trunc">
-                <b>{t('factory.title')}</b>
-              </span>
-              {factory.n.needs > 0 && (
-                <span className="need-n">
-                  <span className="badge solid">{factory.n.needs}</span>
-                </span>
-              )}
-            </div>
-          </>
-        )}
+        {factoryRow(factory)}
         {needs.length + others.length > 0 && (
           <div className="needs">
             <div className="needs-head">
@@ -1128,102 +1103,13 @@ export function Sidebar({
             </div>
           )
         })}
-        {(() => {
-          // Every project's archived workspaces and chats (the chats layout's chats: in its history), in the projects' order,
-          // in one section after them.
-          const arch = archivedRows(side, chatsOf)
-          if (!arch.length) return null
-          const open = !!prefs().archOpen,
-            press = () => setPrefs({ archOpen: !open })
-          return (
-            <div className="project archived">
-              <div
-                className="proj-name"
-                onClick={press}
-                {...pressKeys(press)}
-                aria-expanded={open}
-              >
-                <Chev />
-                <span className="name trunc">{t('side.archived', { n: arch.length })}</span>
-              </div>
-              {open
-                && arch.map(({ h, p, w, at, s }) =>
-                  s ? (
-                    <div
-                      key={key(h.name, s.id)}
-                      className={`row ws side-chat${key(h.name, s.id) === chatKey ? ' sel' : ''}`}
-                      onClick={() => pickChat(h.name, s)}
-                      {...pressKeys(() => pickChat(h.name, s))}
-                      {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
-                      title={`${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
-                    >
-                      <StatusDot idle />
-                      <span className="name trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
-                      <span className="ws-end">
-                        <span className="arch-p">{p.name}</span>
-                        <span className="ws-acts">
-                          <span className="small age">{ago(Date.now() - at)}</span>
-                          {h.connected && (
-                            <IconButton
-                              icon="undo"
-                              label={t('side.restore')}
-                              onClick={(e) => (e.stopPropagation(), restoreChat(h, s))}
-                            />
-                          )}
-                          {dots(() => archivedChatMenu({ h, p, w, at, s }))}
-                        </span>
-                      </span>
-                    </div>
-                  ) : (
-                    <div
-                      key={key(h.name, w.id)}
-                      className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
-                      onClick={() => pickWs(h.name, w.id)}
-                      {...pressKeys(() => pickWs(h.name, w.id))}
-                      {...menuOn(() => wsMenu(h, w))}
-                      title={`${h.name} · ${w.branch} · ${w.dir}`}
-                    >
-                      <StatusDot idle />
-                      <span className="name trunc">
-                        {wsLabel(w)}
-                        {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
-                      </span>
-                      <span className="ws-end">
-                        <span className="arch-p">{p.name}</span>
-                        <span className="ws-acts">
-                          <span className="small age">{ago(Date.now() - at)}</span>
-                          {h.connected && (
-                            <IconButton
-                              icon="undo"
-                              label={t('side.restore')}
-                              onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
-                            />
-                          )}
-                          {dots(() => wsMenu(h, w))}
-                        </span>
-                      </span>
-                    </div>
-                  ),
-                )}
-            </div>
-          )
-        })()}
+        <SideArchive
+          side={side}
+          chatKey={chatKey}
+          wsKey={wsKey}
+          a={a}
+        />
       </div>
     </aside>
-  )
-}
-
-// ⚙ after a factory chat's branch (null: the human's chat, none); its tooltip names the kind.
-function FactoryMark({ k }: { k: ChatKind | null }) {
-  if (!k) return null
-  const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
-  return (
-    <span
-      className="factory-mark"
-      title={tip}
-      aria-label={tip}
-    >
-      ⚙
-    </span>
   )
 }
