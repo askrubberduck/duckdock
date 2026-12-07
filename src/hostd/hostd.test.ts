@@ -11,7 +11,7 @@ import { checkpoint, git } from './git.ts'
 import { chat, cleanup, client, commit, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 import { diffLimits } from './sessions-diff.ts'
-import { shellLimits } from './sessions-turns.ts'
+import { shellLimits } from './sessions-shell.ts'
 
 afterEach(cleanup)
 

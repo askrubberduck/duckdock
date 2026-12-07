@@ -33,7 +33,7 @@ import {
   until,
   waitStatus,
 } from './hostd-harness.ts'
-import { shellLimits } from './sessions-turns.ts'
+import { shellLimits } from './sessions-shell.ts'
 
 afterEach(cleanup)
 
