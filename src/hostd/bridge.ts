@@ -8,9 +8,11 @@ import { duckdockHome, ensureHome } from './db.ts'
 import { loginPath, PATH_STALE, withUserBin } from './proc.ts'
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
-// a script importing this would respawn itself and fork-bomb).
-export const self = () =>
-  Bun.main.includes('$bunfs') ? [process.execPath] : [process.execPath, join(import.meta.dir, '../main.ts')]
+// a script importing this would respawn itself and fork-bomb). Linux adds " (deleted)" once an update replaces the binary.
+export const self = () => {
+  const exe = process.execPath.replace(/ \(deleted\)$/, '')
+  return Bun.main.includes('$bunfs') ? [exe] : [exe, join(import.meta.dir, '../main.ts')]
+}
 
 const tryConnect = (path: string) =>
   new Promise<Socket | null>((res) => {
