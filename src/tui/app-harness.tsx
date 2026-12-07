@@ -226,8 +226,7 @@ export async function appHarness(
     store,
     done,
   }
-  // Each mount is undone after its test (afterEach), passed or not. Module caches outlive it: use-slash's slashCache,
-  // listing.ts's listings.
+  // Each mount is undone after its test (afterEach), passed or not. Module caches outlive it: use-slash's slashCache.
   async function done() {
     if (!live.delete(done)) return
     offs.forEach((off) => off())
