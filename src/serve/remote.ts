@@ -24,6 +24,7 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { pushes, watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, PREFS, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
+import { relay } from '../client/relay.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
@@ -290,7 +291,7 @@ export async function main() {
       case 'call':
         if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(m.method)
         known(client, m.host)
-        return client.call(m.host, m.method, m.params as never)
+        return relay(client, m.host, m.method, m.params)
       case 'loadout.set':
         writeLoadout(m.loadout)
         return {}

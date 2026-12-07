@@ -15,14 +15,13 @@ import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
+import { claudeAiContent } from '../external-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
-  IMAGE_MIMES,
   type AgentKind,
   type HostSettings,
   type ApprovalDecision,
   type ImageInput,
-  type ImageMime,
   type Params,
   type Session,
   type SessionEvent,
@@ -198,13 +197,6 @@ function messages(e: SessionEvent, cse: string): SDKMessage[] {
                     : null
   return m ? [m as unknown as SDKMessage] : []
 }
-// A pasted image as session.send takes it; other kinds (a URL, a file) are not taken.
-function image(x: { type: string; source?: { type?: string; media_type?: string; data?: string } }): ImageInput[] {
-  const src = x.type === 'image' ? x.source : undefined
-  return src?.type === 'base64' && IMAGE_MIMES.includes(src.media_type as ImageMime) && typeof src.data === 'string'
-    ? [{ mime: src.media_type as ImageMime, data: src.data }]
-    : []
-}
 const verdict = (p: Promise<unknown>) =>
   p.then(
     () => ({ ok: true as const }),
@@ -318,20 +310,19 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
         onInboundMessage: async (msg) => {
           try {
             if (msg?.type !== 'user' || m.closing) return
-            const content: unknown = msg.message?.content
-            const blocks = (Array.isArray(content) ? content : []).filter(
-              (x): x is { type: string; text?: unknown } => !!x && typeof x === 'object',
-            )
+            const parsed = claudeAiContent.safeParse(msg.message?.content)
+            const content = parsed.success ? parsed.data : []
+            const blocks = typeof content === 'string' ? [] : content
             const text =
               typeof content === 'string'
                 ? content
-                : blocks.flatMap((x) => (x.type === 'text' && typeof x.text === 'string' ? [x.text] : [])).join('\n')
-            const images = blocks.flatMap((x) => image(x as never))
+                : blocks.flatMap((x) => (x?.type === 'text' ? [x.text] : [])).join('\n')
+            const images = blocks.flatMap((x): ImageInput[] =>
+              x?.type === 'image' ? [{ mime: x.source.media_type, data: x.source.data }] : [],
+            )
             if (!text.trim() && !images.length)
               return void (
-                typeof content !== 'string'
-                && !Array.isArray(content)
-                && chat.note(id, 'Remote Control: a message from claude.ai could not be read')
+                !parsed.success && chat.note(id, 'Remote Control: a message from claude.ai could not be read')
               )
             const mine = {}
             m.echo.push(mine)
