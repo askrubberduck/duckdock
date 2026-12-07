@@ -59,6 +59,7 @@ import {
 } from '../protocol.ts'
 import { isObj, parse } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
+import { login } from './claude-login.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -1452,4 +1453,4 @@ export const importer: AgentImport = {
 }
 
 // This agent for hostd (adapters/index.ts modules).
-export const module: AgentModule = { start: claude, fork, listModels, listCommands, usage: listUsage, importer }
+export const module: AgentModule = { start: claude, fork, listModels, listCommands, usage: listUsage, login, importer }

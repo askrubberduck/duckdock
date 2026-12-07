@@ -1,5 +1,13 @@
 import type { ttlCache } from '../cache.ts'
-import { AGENTS, type AgentKind, type HostSettings, type Params, type ProjectId, TYPESAFE_KEY } from '../protocol.ts'
+import {
+  AGENTS,
+  type AgentKind,
+  HostError,
+  type HostSettings,
+  type Params,
+  type ProjectId,
+  TYPESAFE_KEY,
+} from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
 import type { createArchive } from './archive.ts'
@@ -203,7 +211,12 @@ export function hostHandlers(d: HostDeps) {
     'agent.commands': agentCommands,
     'agent.usage': agentUsage,
     'agent.login': agentLogin,
-    'agent.loginCancel': (p) => (signins.get(p.id)?.(), {}),
+    'agent.loginCode': (p) => {
+      const send = signins.get(p.id)?.send
+      if (!send) throw new HostError('refused', 'no sign-in that takes a code')
+      return (send(p.code), {})
+    },
+    'agent.loginCancel': (p) => (signins.get(p.id)?.cancel(), {}),
     'agent.providers': agentProviders,
     // its error redacted as the listings' (the key, a URL's user:pass)
     'typesafe.models': () =>

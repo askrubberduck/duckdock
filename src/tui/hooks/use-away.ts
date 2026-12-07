@@ -2,7 +2,7 @@ import { type useRenderer } from '@opentui/react'
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
+import { accountLine, hostSignsIn, loginHow, signIn } from '../../client/agent-login.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { findBrowser } from '../../client/browser.ts'
 import { loginLog } from '../../client/held.ts'
@@ -24,7 +24,7 @@ import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import { type AgentKind, type Session, type ToolStatus } from '../../protocol.ts'
+import { type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
 import { run } from '../nav.ts'
@@ -70,7 +70,28 @@ export function useAway(m: AwayModel) {
   // page, c copies the code, x cancels it. esc (or any other key) only hides it: the sign-in runs on to its end or its
   // 15 minutes, and its host's row (signing, by host and agent) shows it again. Its end: the account it signed in to.
   const [signing, setSigning] = useState<ReadonlyMap<string, { code?: string; show: () => void }>>(new Map())
-  function hostSignIn(host: string, agent: AgentKind, device: boolean) {
+  // An agent that takes account kinds (AGENT_TRAITS.loginWays) asks for one first: a digit picks it.
+  function hostSignIn(host: string, agent: AgentKind, device: boolean, ways?: LoginWays) {
+    const offers = AGENT_TRAITS[agent].loginWays
+    if (!ways && (offers.console || offers.sso)) {
+      const kinds: [string, LoginWays][] = [
+        [t('signin.subscription'), {}],
+        ...(offers.console ? [['Console', { console: true }] as [string, LoginWays]] : []),
+      ]
+      const all = [
+        ...kinds,
+        ...(offers.sso ? kinds.map(([l, w]): [string, LoginWays] => [`${l} · SSO`, { ...w, sso: true }]) : []),
+      ]
+      return setPop((m) => ({
+        up: m ?? undefined,
+        k: 'choose',
+        title: t('signin.title', { agent, host }),
+        text: all.map(([l], i) => `${i + 1}  ${l}`).join('\n'),
+        opts: Object.fromEntries(all.map(([, w], i) => [String(i + 1), () => hostSignIn(host, agent, device, w)])),
+        hint: t('tui.signinWays', { n: all.length }),
+        at: Date.now(),
+      }))
+    }
     const how = loginHow(host, device, !process.env.SSH_CONNECTION),
       k = `${host}/${agent}`
     let last: Pop | null = null, // its latest popup, on screen unless hidden
@@ -98,60 +119,98 @@ export function useAway(m: AwayModel) {
     const again = () => ((hidden = false), keep(false), setPop(last))
     const hide = () => ((hidden = true), keep(true)) // esc
     const stop = () => (cancel(), ended.resolve(), keep(false)) // x
-    const cancel = signIn(client, host, agent, how, (s) => {
-      if (s.state === 'done' || s.state === 'failed') {
-        ended.resolve()
-        keep(false)
-        const ok = s.state === 'done',
-          who = ok && s.account ? accountLine(s.account) : ''
-        const text = [t('signin.ok'), who].filter(Boolean).join('\n')
-        if (ok && show({ k: 'choose', title, text, opts: {}, hint: t('tui.signinDone'), at: Date.now() })) return
-        show(null)
-        return notify(
-          ok
-            ? [t('signin.ok'), who].filter(Boolean).join(' ')
-            : `${t('signin.failed')}${s.error ? `: ${s.error}` : ''}`,
-          ok ? 'ok' : 'error',
-        )
-      }
-      if (s.state === 'asking')
-        return void setPop(
-          (last = { k: 'choose', title, text: t('signin.start'), opts: { x: stop }, at: Date.now(), onClose: hide }),
-        )
-      code = s.code
-      if (how === 'browser' && !opened) ((opened = true), void openUrl(s.url))
-      // h through a remote host (its browser here, proxied: the page sees the host), o this machine's browser
-      const ways = linkWays(
-        s.url,
-        host !== 'local' && findBrowser() ? () => run(hostBrowse(host, s.url, undefined, loginLog)) : undefined,
-      )
-      const pick = (go: () => unknown) => () => (go(), ended.promise)
-      show({
-        k: 'choose',
-        title,
-        text: [
-          t(s.code ? 'signin.device' : 'signin.browser'),
-          '',
+    const cancel = signIn(
+      client,
+      host,
+      agent,
+      how,
+      (s) => {
+        if (s.state === 'done' || s.state === 'failed') {
+          ended.resolve()
+          keep(false)
+          const ok = s.state === 'done',
+            who = ok && s.account ? accountLine(s.account) : ''
+          const text = [t('signin.ok'), who].filter(Boolean).join('\n')
+          if (ok && show({ k: 'choose', title, text, opts: {}, hint: t('tui.signinDone'), at: Date.now() })) return
+          show(null)
+          return notify(
+            ok
+              ? [t('signin.ok'), who].filter(Boolean).join(' ')
+              : `${t('signin.failed')}${s.error ? `: ${s.error}` : ''}`,
+            ok ? 'ok' : 'error',
+          )
+        }
+        if (s.state === 'asking')
+          return void setPop(
+            (last = { k: 'choose', title, text: t('signin.start'), opts: { x: stop }, at: Date.now(), onClose: hide }),
+          )
+        if (s.state === 'checking')
+          return void show({
+            k: 'choose',
+            title,
+            text: t('signin.checking'),
+            opts: { x: stop },
+            at: Date.now(),
+            onClose: hide,
+          })
+        code = s.code
+        // a code page works from any machine: opened here as a local browser sign-in is, unless this TUI runs over ssh
+        if ((how === 'browser' || (s.send && !process.env.SSH_CONNECTION)) && !opened)
+          ((opened = true), void openUrl(s.url))
+        const send = s.send
+        // p: the page's code typed in a line under it; sent, the popup shows the check
+        const paste =
+          send
+          && (() =>
+            setPop((m) => ({
+              k: 'rename',
+              text: t('signin.codeField'),
+              q: '',
+              up: m ?? undefined,
+              save: async (v: string) => void (v.trim() && (send(v.trim()), again())),
+            })))
+        // h through a remote host (its browser here, proxied: the page sees the host), o this machine's browser
+        const ways = linkWays(
           s.url,
-          ...(s.code ? ['', `    ${s.code}`] : []),
-          '',
-          t('signin.wait'),
-        ].join('\n'),
-        opts: {
-          ...(ways.h && { h: pick(ways.h) }),
-          o: pick(ways.b),
-          ...(s.code && { c: pick(() => void copyText(s.code!)) }),
-          x: stop,
-        },
-        onClose: hide,
-        hint: t(`tui.signinKeys${s.code ? 'Code' : ''}${ways.h ? 'Host' : ''}`, { host }),
-        at: Date.now(),
-      })
-      if (hidden) keep(true) // its row's code
-    })
+          host !== 'local' && findBrowser() ? () => run(hostBrowse(host, s.url, undefined, loginLog)) : undefined,
+        )
+        const pick = (go: () => unknown) => () => (go(), ended.promise)
+        show({
+          k: 'choose',
+          title,
+          text: [
+            t(send ? 'signin.paste' : s.code ? 'signin.device' : 'signin.browser'),
+            '',
+            s.url,
+            ...(s.code ? ['', `    ${s.code}`] : []),
+            '',
+            t('signin.wait'),
+          ].join('\n'),
+          opts: {
+            ...(ways.h && { h: pick(ways.h) }),
+            o: pick(ways.b),
+            ...(s.code && { c: pick(() => void copyText(s.code!)) }),
+            ...(paste && { p: paste }),
+            x: stop,
+          },
+          onClose: hide,
+          hint: t(`tui.signinKeys${s.code ? 'Code' : paste ? 'Paste' : ''}${ways.h ? 'Host' : ''}`, { host }),
+          at: Date.now(),
+        })
+        if (hidden) keep(true) // its row's code
+      },
+      ways,
+    )
   }
   async function login(host: string, kind: LoginKind, device = false) {
-    if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin) return hostSignIn(host, kind, device)
+    if (
+      isAgent(kind)
+      && hostSignsIn(
+        client.hosts().find((h) => h.name === host),
+        kind,
+      )
+    )
+      return hostSignIn(host, kind, device)
     const l = later() // the ask under the host popup
     const cmd = await hostLoginArgv(call, host, kind, device)
     return relayed(l, host, loginName(kind), (relay) => loggedIn(host, kind, cmd, relay))

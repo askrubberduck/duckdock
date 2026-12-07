@@ -222,12 +222,21 @@ export type ListProviders = (o: Parameters<ListUsage>[0]) => Promise<AgentProvid
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
 // A sign-in hostd runs on its host for the human (codex's app-server login): browser, a page whose callback listens on
 // the host's localhost (so only a client on that machine opens it); device, a page anywhere and the code to type
-// there. done: how it ended; cancel ends it. Each adapter module with one exports it as login.
+// there. done: how it ended; cancel ends it; send: the code its page shows, typed back (claude's code page). ways: the
+// account kinds its CLI takes (AGENT_TRAITS.loginWays). Each adapter module with one exports it as login.
 export type AgentLoginHow = 'browser' | 'device'
+export type LoginWays = { console?: boolean; sso?: boolean }
 export type AgentLogin = (
   o: Parameters<ListUsage>[0],
   how: AgentLoginHow,
-) => Promise<{ url: string; code?: string; done: Promise<{ ok: boolean; error?: string }>; cancel: () => void }>
+  ways?: LoginWays,
+) => Promise<{
+  url: string
+  code?: string
+  done: Promise<{ ok: boolean; error?: string }>
+  cancel: () => void
+  send?: (code: string) => void
+}>
 // Reads the agent's LoginPolicy where its config is; null: none. Each adapter module with one exports it as loginPolicy.
 export type ReadLoginPolicy = (o: Parameters<ListUsage>[0]) => Promise<LoginPolicy | null>
 export type ListUsage = (o: {
