@@ -88,7 +88,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[], c
   )
   const cleaned = clean && !failed.length && !cut ? await cleanHost(call, files, clean, local) : undefined
   const meta: ArchiveMeta = {
-    home: info.home ?? '',
+    home: info.home,
     version: info.version,
     at: Date.now(),
     files: files.length,

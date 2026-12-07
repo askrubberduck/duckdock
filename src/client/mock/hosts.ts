@@ -19,7 +19,7 @@ import {
 } from '../../hostd/settings.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
-import { AGENTS, agentOn, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRUST_MODES } from '../../protocol.ts'
+import { AGENTS, agentOn, atWork, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRUST_MODES } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -247,6 +247,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'host.info': (host) => ({
       version: 'mock',
       home: HOME(host),
+      pid: 0,
+      busy: { sessions: cx.H(host).sessions.filter(atWork).length, scripts: 0 }, // the mock runs no scripts
       platform: process.platform,
       tools: {
         git: '2',

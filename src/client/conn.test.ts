@@ -91,7 +91,7 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
   appendFileSync(${JSON.stringify(calls)}, m.method + " " + JSON.stringify(m.params ?? {}) + "\\n");
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {}, member: { name: "hub-1", epoch: 1 } } });
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, member: { name: "hub-1", epoch: 1 } } });
   else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
   else out({ id: m.id, result: {} });
 }
@@ -163,7 +163,7 @@ test('connect: a notification read after a list reply is newer, and the list doe
     `import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
   else if (m.method === "project.list") (out({ id: m.id, result: [] }), out({ method: "project", params: { id: "p1", name: "fresh" } }));
   else out({ id: m.id, result: [] });
 }
@@ -188,7 +188,7 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 appendFileSync(${JSON.stringify(count)}, 'x');
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
   else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
 }
 `,
@@ -503,7 +503,7 @@ test('a slow but steady reply longer than connLimits.initMs still connects: the 
     `import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
   else if (m.method === "workspace.list") {
     process.stdout.write(\`{"id":\${m.id},"result":[\`);
     for (let i = 0; i < 10; i++) (await Bun.sleep(100), process.stdout.write(" ")); // 1 s, never 300 ms quiet

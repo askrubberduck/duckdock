@@ -24,7 +24,14 @@ const offers: boolean[] = [],
 let sock: Socket<{ buf: string }> | undefined
 let lag = 0 // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
-  'host.info': () => ({ version: VERSION, platform: 'test', tools: {} }),
+  'host.info': () => ({
+    version: VERSION,
+    pid: 1,
+    busy: { sessions: 0, scripts: 0 },
+    home: home,
+    platform: 'test',
+    tools: {},
+  }),
   'project.list': () => [],
   'workspace.list': () => [],
   'session.list': () => [],

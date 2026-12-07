@@ -720,7 +720,7 @@ export interface Session {
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
-  // memory: a stopped agent or a hostd restart ends them. Absent from hostds older than VERSION's build id.
+  // memory: a stopped agent or a hostd restart ends them. Absent: none.
   tasks?: BgTask[]
   // Background work the agent runs now: the most of its running tasks and its own count ('background' event), which
   // covers kinds without task events. Absent: none.
