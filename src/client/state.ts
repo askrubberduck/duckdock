@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { CONFIG } from './hosts.ts'
-import { newId, journal, type Batch, type Journal, type Op } from './journal.ts'
+import { newId, journal, sync, type Batch, type Journal, type Op } from './journal.ts'
 import type { Shelf, UserGroup } from './sidebar.ts'
 
 const SCHEMA = 1
@@ -333,8 +333,18 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   if (!readonly)
     for (const f of readdirSync(dir).filter((f) => /^pending-[0-9a-f]+\.json$/.test(f))) {
       try {
-        const jr = journal(JSON.parse(readFileSync(join(dir, f), 'utf8')))
-        for (let b; (b = jr.take());) if (!jr.ack(retry(() => apply(b))).length) break
+        const { jr, flush } = sync(
+          {
+            ready: () => true,
+            apply: (b) => ({ hi: retry(() => apply(b)) }),
+            pushed: () => {},
+            failed: () => {}, // kept: next start
+            tooLong: () => {}, // never pushed: the kept ops go straight to the journal
+            stopOnGap: true,
+          },
+          JSON.parse(readFileSync(join(dir, f), 'utf8')),
+        )
+        flush()
         if (!jr.j.ops.length) unlinkSync(join(dir, f))
       } catch {} // next start
     }
