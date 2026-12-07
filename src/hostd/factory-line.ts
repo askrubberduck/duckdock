@@ -1,7 +1,7 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 import { existsSync, rmSync } from 'node:fs'
 
-import { notALimit } from '../adapters/usage-limit.ts'
+import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
 import { flights } from '../cache.ts'
 import {
   because,
@@ -90,10 +90,8 @@ const DOC_INSTRUCTION =
   'duckdock factory: do the task below in this worktree. Its result is a markdown document: hand it in with the factory_result tool, then stop. Commits are not needed. Do not push and do not open a PR.\n\n---\n'
 const REMIND =
   'duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.'
-// A turn that ended on one of these failed at the provider, not at the task: it waits, and costs no attempt.
 // An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
 const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
-const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
@@ -886,7 +884,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const marked = limit && db.lastEvent(id, 'usage_limit')
     const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
-    if (!err || (!limit && (notALimit(err) || !OUTAGE.test(err)))) return false
+    if (!err || (!limit && !failedAtProvider(err))) return false
     const why = said(because('outage', { err: err.slice(0, 300) }))
     set(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
     log(r, r.state, r.state, why.reason)

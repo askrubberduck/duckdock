@@ -16,8 +16,14 @@ const OTHER_LIMIT =
 // A throttle that names tokens (Bedrock's "429 Too many tokens, please wait") is a rate limit all the same.
 const THROTTLE = /\b429\b|please wait|throttl/i
 // Not a usage limit, nor an outage that waiting mends: the context, the tokens, the account's billing setup. The
-// factory judges such a turn (factory-line.ts outage), as the session shows it as an error.
+// factory judges such a turn (outage below), as the session shows it as an error.
 export const notALimit = (message: string) => OTHER_LIMIT.test(message) && !THROTTLE.test(message)
+
+// A rate limit by its type or class name too (rate_limit_error, RateLimitError), and an overload.
+const OVERLOAD = /\brate[\s_-]*limit|\b(?:overloaded(?:_error)?|capacity|429|529|503)\b/i
+
+// A turn that failed at the provider, not at the task: a usage limit or an overload. Waiting mends it.
+export const outage = (message: string) => !notALimit(message) && (QUOTA.test(message) || OVERLOAD.test(message))
 
 const UNIT: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 }
 
