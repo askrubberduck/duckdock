@@ -34,9 +34,9 @@ import {
   type SessionId,
   type ProjectId,
   shelved,
+  titleOf,
 } from '../protocol.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
-import { titleOf } from './db.ts'
 import { ask, askerOf, gateEnv, UNCLEAR } from './decide.ts'
 import { git } from './git.ts'
 import { handoffText, unfence } from './handoff.ts'

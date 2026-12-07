@@ -967,8 +967,6 @@ export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | '
 const DUCKY = new RegExp(`^((${EPITHETS.join('|')})-)?(${DUCKS.join('|')})(-\\d+)?$`) // a bare duck, or with an epithet
 // Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
 export const defaultNamed = (w: Pick<Workspace, 'id' | 'name'>) => w.name === w.id || DUCKY.test(w.name)
-// A chat title from message text: its first line, whitespace collapsed, 60 characters.
-export const titleOf = (text: string) => text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
 const toProject = (r: ProjectDbRow): ProjectRow => ({
   id: r.id,
   path: r.path,

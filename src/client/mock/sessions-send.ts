@@ -5,7 +5,7 @@ import { checkFiles } from '../../hostd/files.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { sha256 } from '../../kit.ts'
-import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds } from '../../protocol.ts'
+import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds, titleOf } from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
@@ -92,7 +92,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
     if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
     clearLimit(s)
     dismissProposal(host, s)
-    const title = s.title === s.workspace.name && text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
+    const title = s.title === s.workspace.name && titleOf(text)
     if (title) retitle(host, s, title)
     if (text.startsWith('suggest ')) guesses.set(s.id, text.slice(8))
     // hostd's: the first send after a fork, rewind or move (the newest of them after the last turn_start) has context
