@@ -390,6 +390,14 @@ export function openDb(home: string) {
     )
   // The chat's messages waiting for its user.
   const waitingIn = (id: SessionId) => waiting(waitsOf('?', id).get(id) ?? [])
+  // The chats that where (an SQL WHERE on sessions s, or '') keeps, oldest first: list and its narrower reads.
+  const listWhere = (where: string, ...bind: Bind) => {
+    const waits = waitsOf(`SELECT id FROM sessions s${where}`, ...bind)
+    return db
+      .query<SessionJoinRow, Bind>(`${sessionSql}${where} ORDER BY s.created_at`)
+      .all(...bind)
+      .map((r) => toSession(r, waits.get(r.id) ?? []))
+  }
 
   // Whether the human wrote to the chat themselves.
   const humanWrote = (id: SessionId) =>
@@ -463,13 +471,12 @@ export function openDb(home: string) {
       const r = db.query<SessionJoinRow, Bind>(`${sessionSql} WHERE s.id = ?`).get(id)
       return r ? toSession(r, waitsOf('?', id).get(id) ?? []) : null
     },
-    list: () => {
-      const waits = waitsOf('SELECT id FROM sessions')
-      return db
-        .query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`)
-        .all()
-        .map((r) => toSession(r, waits.get(r.id) ?? []))
-    },
+    list: () => listWhere(''),
+    // list's chats of one workspace, of one project, or of one parent (its subchats), in list's order.
+    inWorkspace: (ws: WorkspaceId) => listWhere(' WHERE s.workspace_id = ?', ws),
+    inProject: (project: ProjectId) =>
+      listWhere(' WHERE s.workspace_id IN (SELECT id FROM workspaces WHERE project_id = ?)', project),
+    subchats: (parent: SessionId) => listWhere(" WHERE json_extract(s.opts, '$.parent') = ?", parent),
     waiting: waitingIn,
     humanWrote,
     // Every message event a chat got, a rewound one too.

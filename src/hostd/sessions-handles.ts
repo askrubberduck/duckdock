@@ -6,12 +6,11 @@ import type { Ctx, Deps } from './sessions.ts'
 // The chats' handles (ducks.ts): one for a chat coming to a project, a restored chat's, and the origin's hub's.
 export function createHandles(cx: Deps, mods: () => Ctx) {
   const { db, must, broadcast } = cx
-  const chatsIn = (project: ProjectId) => db.list().filter((x) => x.workspace.projectId === project)
   // What a project's chats but one hold (ducks.ts heldHandles): their handles and aliases, their ids (a handle never
   // shadows an id), and the names the board's posts of the last week carry (a removed chat's too).
   const heldIn = (project: ProjectId, but?: SessionId) => {
     const now = Date.now(),
-      cs = chatsIn(project).filter((x) => x.id !== but),
+      cs = db.inProject(project).filter((x) => x.id !== but),
       held = heldHandles(cs, now)
     for (const c of cs) held.add(c.id)
     for (const h of mods().boardHandles(project, now - HANDLE_HELD_MS, but)) held.add(h)

@@ -224,8 +224,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       behind,
       dirty: porcelain === null ? null : porcelain.split('\n').filter(Boolean).length,
       sessions: db
-        .list()
-        .filter((s) => s.workspace.id === w.id)
+        .inWorkspace(w.id)
         .map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status, costUsd: db.cost(s.id) })),
       origin: origin && cleanOrigin(origin),
       ...(branchRef && {
@@ -445,7 +444,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     return db.workspace(id)!
   }
 
-  const chatsIn = (ws: WorkspaceId) => db.list().filter((s) => s.workspace.id === ws)
+  const chatsIn = (ws: WorkspaceId) => db.inWorkspace(ws)
   // Why the workspace's tree can't change under it now, or null.
   // Background tasks and shell runs count too: they write to the tree after the turn.
   function busyWhy(ws: WorkspaceId) {
@@ -507,7 +506,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`)
       }
       await stopChats(w.id, 'workspace archived', 'archived')
-      for (const s of db.list()) if (s.workspace.id === w.id && !s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // out of its channels
+      for (const s of chatsIn(w.id)) if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // out of its channels
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
       await scripts.teardown(w)
@@ -591,7 +590,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       db.setPort(w.id, scripts.allocPort()) // same tick, see allocPort
       db.setArchived(w.id, null)
       db.setMovedTo(w.id, null)
-      for (const s of db.list()) if (s.workspace.id === w.id && !s.archivedAt) mods().rehome(s.id) // another took its handle
+      for (const s of chatsIn(w.id)) if (!s.archivedAt) mods().rehome(s.id) // another took its handle
       scripts.setup(wsChanged(w.id))
       mods().queueDiff(w.id)
       return db.workspace(w.id)!
@@ -675,9 +674,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
         const why = !w.archivedAt && busyWhy(w.id)
         if (why && !force) throw new HostError('busy', `${why}; pass force to remove anyway`)
-        // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
+        // liveWs refuses new chats from here on; the second pass is a safety net before the row goes. One read for each
+        // pass of the loop: a chat that a parent's remove took (its subchat) is skipped.
         const dropChats = async () => {
-          for (let s; (s = db.list().find((x) => x.workspace.id === id));) await mods().api.remove({ session: s.id })
+          for (let cs; (cs = chatsIn(id)).length;)
+            for (const s of cs) if (db.has(s.id)) await mods().api.remove({ session: s.id })
         }
         await dropChats()
         // The work as the user left it, as archive saves it; kept after the workspace is gone. A move's rollback

@@ -209,8 +209,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   }
 
   // Started subchats (session.start): their parent's agent runs them, hostd carries what they say both ways.
-  const childrenOf = (id: SessionId) =>
-    db.list().filter((s) => s.parent === id && db.sessionOpts(s.id).startedBy === id)
+  const childrenOf = (id: SessionId) => db.subchats(id).filter((s) => db.sessionOpts(s.id).startedBy === id)
   const spent = (id: SessionId) => childrenOf(id).reduce((n, s) => n + (db.cost(s.id) ?? 0), db.cost(id) ?? 0)
   const pumping = new Set<SessionId>()
   const held = new Set<SessionId>() // the human stopped it
