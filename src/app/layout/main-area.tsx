@@ -16,17 +16,11 @@ import { LinkHost } from '../markdown.tsx'
 import type { PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import {
-  chatBanners,
-  chatBody,
   fileStrip,
   tabBodies,
   tabNote,
   type ChangesAndTermsActions,
   type ChangesAndTermsModel,
-  type ChatBannersActions,
-  type ChatBannersModel,
-  type ChatBodyActions,
-  type ChatBodyModel,
 } from '../panes/chat.tsx'
 import { diffPane, termPane } from '../panes/registry.tsx'
 import { childTab } from '../panes/sub.tsx'
@@ -39,10 +33,9 @@ export type MainAreaModel = {
   l: WsLayout // the workspace's, its ended terminals dropped (usePanes final)
   phone: boolean // one group of all the panes
   bar: BarModel
-  banners: ChatBannersModel
-  body: ChatBodyModel
+  banners: (view: string) => ReactNode // the selected chat pane's (panes/chat-pane.tsx chatView)
+  chat: ReactNode // its body
   tabs: Omit<ChangesAndTermsModel, 'on' | 'strip'>
-  sub: ReactNode // the ⑂ list over the chat
   dock: Docked
   away: (x: DockTerm) => boolean // a terminal in a group of its workspace, not in the dock
   child: (pane: string) => ReactNode // a chat's child moved out (panes/sub.tsx ChildPane)
@@ -51,8 +44,6 @@ export type MainAreaModel = {
 }
 export type MainAreaActions = {
   bar: BarActions
-  banners: ChatBannersActions
-  body: ChatBodyActions
   tabs: ChangesAndTermsActions
   panes: Pick<Panes, 'focus' | 'split' | 'move' | 'drop' | 'resize' | 'reset' | 'drag' | 'canDrop' | 'dropAt'>
 }
@@ -144,17 +135,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   // The chat and All changes while shown (they unmount when not, as before groups), in hosts too: a split or a move
   // keeps their scroll, unfolded files and drafts.
   const bodies: [string, ReactNode][] = [
-    ...(chatOn
-      ? [
-          [
-            'chat',
-            <>
-              {m.sub}
-              {chatBody({ ...m.body, view: 'chat' }, a.body)}
-            </>,
-          ] satisfies [string, ReactNode],
-        ]
-      : []),
+    ...(chatOn ? [['chat', m.chat] satisfies [string, ReactNode]] : []),
     ...tabBodies(tabs, a.tabs).map(([k, el]): [string, ReactNode] => {
       const x = tab.get(k)
       return x?.changes && shown.has(k) && bar.wsRow
@@ -243,7 +224,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
         parked={bodies.map(([k]) => k).filter((k) => !placed.has(k))}
       />
       {mainBar({ ...bar, terms: termTabs(gs[0]!) }, barActs, one ? undefined : null)}
-      {chatBanners({ ...m.banners, view: chatOn ? 'chat' : bar.view }, a.banners)}
+      {m.banners(chatOn ? 'chat' : bar.view)}
       {one ? (
         body(gs[0]!)
       ) : (

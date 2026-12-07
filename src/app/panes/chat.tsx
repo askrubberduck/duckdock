@@ -113,7 +113,7 @@ function UsageLimitStrip({
   )
 }
 
-export type ChatBannersModel = {
+type ChatBannersModel = {
   client: WsClient
   view: string
   wsRow: WsRow | undefined

@@ -15,10 +15,28 @@ import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, type Overlay } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
-export type KeysModel = {
+type KeysModel = {
   view: string
   onChanges: boolean
   overlay: Overlay | null
+  wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] // s: a chats-layout project's chat row
+  cmds: Cmd[]
+}
+type KeysActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setCompose: Dispatch<SetStateAction<boolean>>
+  call: WsClient['call']
+  toChat: () => void
+  pickWs: WorkspaceActs['pickWs']
+  pickChat: WorkspaceActs['pickChat']
+  pickSlot: ChatActs['pickSlot']
+  nextWaiting: ChatActs['nextWaiting']
+  cmd: (id: string) => Cmd
+}
+// The keys' reads of the chat whose pane has the focus (panes/chat-pane.tsx): its composer and what waits in it.
+// view: a child's, its chat in view wherever its pane is.
+export type ChatKeys = {
+  view?: string
   compose: boolean
   input: RefObject<TextBox | null>
   cur: Row | undefined
@@ -28,64 +46,39 @@ export type KeysModel = {
   held: Ev<'message'> | undefined
   hostDown: boolean
   thePlan: string | undefined
-  wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] // s: a chats-layout project's chat row
-  cmds: Cmd[]
-}
-export type KeysActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
-  setCompose: Dispatch<SetStateAction<boolean>>
-  call: WsClient['call']
   retry: (() => void) | undefined
-  toChat: () => void
-  pickWs: WorkspaceActs['pickWs']
-  pickChat: WorkspaceActs['pickChat']
-  pickSlot: ChatActs['pickSlot']
-  nextWaiting: ChatActs['nextWaiting']
   approve: ChatActs['approve']
   askAlways: ChatActs['askAlways']
   planAct: ChatActs['planAct']
-  cmd: (id: string) => Cmd
 }
 
-// The window's keys for one composer: App's while no child pane has the focus, else that child's (panes/sub.tsx), so
-// y, n and a answer what waits in the chat whose composer has the focus. on: this one's keys are live.
+// The window's keys, one listener: App's, the chat keys of the pane with the focus (chat: none, no keys), so y, n and a
+// answer what waits in the chat whose composer has the focus.
 export function useKeys(
-  {
-    view,
-    onChanges,
-    overlay,
-    compose,
-    input,
-    cur,
-    composing,
-    text,
-    pending,
-    held,
-    hostDown,
-    thePlan,
-    wsOrder,
-    cmds,
-  }: KeysModel,
-  {
-    setOverlay,
-    setCompose,
-    call,
-    retry,
-    toChat,
-    pickWs,
-    pickChat,
-    pickSlot,
-    nextWaiting,
-    approve,
-    askAlways,
-    planAct,
-    cmd,
-  }: KeysActions,
-  on = true,
+  { onChanges, overlay, wsOrder, cmds, ...m }: KeysModel,
+  { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
+  chat: () => ChatKeys | undefined,
 ) {
   useEffect(() => {
-    if (!on) return
     const onKey = (e: KeyboardEvent) => {
+      const ck = chat()
+      if (!ck) return
+      const {
+          input,
+          cur,
+          compose,
+          composing,
+          text,
+          pending,
+          held,
+          hostDown,
+          thePlan,
+          retry,
+          approve,
+          askAlways,
+          planAct,
+        } = ck,
+        view = ck.view ?? m.view
       if (imeKey(e)) return // Enter/Escape confirm or cancel the IME, wherever its field sits
       const t = e.target as HTMLElement
       if (t.closest?.('.menu, .open-ask')) return // the open menu (an ask) has the keys

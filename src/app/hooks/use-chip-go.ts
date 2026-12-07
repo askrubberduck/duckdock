@@ -29,7 +29,7 @@ export function useChipGo({
 }: {
   quotes: ChatState['quotes']
   draftFor: ChatState['draftFor']
-  childDrafts: ReadonlyMap<string, Pick<ChatState, 'quotes' | 'draftFor'>> // each child pane's composer (panes/sub.tsx)
+  childDrafts: ReadonlyMap<string, Pick<ChatState, 'quotes' | 'draftFor'>> // each child pane's composer (panes/chat-pane.tsx ChildChats)
   wsRow: WsRow | undefined
   cur: Row | undefined
   setView: (v: string) => void
