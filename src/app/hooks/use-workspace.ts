@@ -2,7 +2,7 @@
 // chat, and the chat open last in each workspace.
 import { useRef, useState } from 'react'
 
-import { checkOf, withChecks, tabbed } from '../../client/children.ts'
+import { checkOf, parentOf, withChecks, tabbed } from '../../client/children.ts'
 import { key, rows, selectedRow, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Session, Workspace } from '../../protocol.ts'
@@ -25,12 +25,14 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
   const pinnedChat = (k: string) => shelf().chatPins.includes(k)
   const pinChat = (k: string) => shelfOp({ t: 'chat.pin', key: k, on: !pinnedChat(k) })
   const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1) - (pinnedChat(k) ? 1e6 : 0) // stable sort: pinned first, unordered chats keep theirs, last
-  // a reviewer's (review or factory) tab right after the chat it checks (store.ts withChecks)
+  // a reviewer's (review or factory) tab right after the chat it checks, a pinned subchat's after its parent (withChecks)
   const chats = withChecks(
     rows()
       .filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id)
       .sort((a, b) => orderAt(a.key) - orderAt(b.key)),
     (r) => r.session,
+    undefined,
+    (r) => (checkOf(r.session) || pinnedChat(r.key) ? parentOf(r.session) : undefined),
   )
   const checked = (s: Session) => {
     const of = checkOf(s)
@@ -45,7 +47,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     shelfOp({ t: 'chat.order', ws: wsKey, keys: ks })
   }
   const cur = chats.find((r) => r.key === state.selected)
-  const chatTabs = chats.filter((c) => tabbed(c.session, c === cur)) // store.ts tabbed
+  const chatTabs = chats.filter((c) => tabbed(c.session, c === cur, pinnedChat(c.key))) // children.ts tabbed
   // The chat open last in each workspace, reopened on coming back to it (this run only, as the TUI's).
   const lastChat = useRef(new Map<string, string>())
   if (wsRow && cur) lastChat.current.set(key(wsRow.host.name, wsRow.ws.id), cur.key)

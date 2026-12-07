@@ -875,12 +875,15 @@ test('event reads: one per host at a time, the open chat next whatever its place
   expect(read).toEqual(['a', 'c', 'b'])
 })
 
-test("tabbed: the human's chats have tabs; a checker only while it is the open one", () => {
+test("tabbed: the human's chats have tabs; a child only while it is the open one, or pinned", () => {
   const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
   expect(tabbed(S('a'), false)).toBe(true)
   expect(tabbed(S('r', { reviewOf: asSessionId('a') }), false)).toBe(false)
   expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), false)).toBe(false)
   expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), true)).toBe(true)
+  expect(tabbed(S('s', { parent: asSessionId('a') }), false)).toBe(false)
+  expect(tabbed(S('s', { parent: asSessionId('a') }), false, true)).toBe(true)
+  expect(tabbed(S('s', { parent: asSessionId('a'), archivedAt: 1 }), false, true)).toBe(false)
 })
 
 test('dockHub: of two hosts that say they are the hub, the one whose members took the greater epoch', () => {

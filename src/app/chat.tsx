@@ -296,7 +296,7 @@ export function Chat({
   approve: Approve
   strip?: string // the approval shown in the strip above the composer: no card of its own here
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
-  beside?: boolean // in the subchat panel, beside the open chat: seen as that (seeBeside)
+  beside?: boolean // a child's (panes/sub.tsx), on screen beside the open chat: seen as that (seeBeside)
   changes: (turn: number) => void // open the Changes panel on that turn
   from?: SessionId // the chat this one continues (Session.handoffFrom)
   link: Link
@@ -431,11 +431,11 @@ export function Chat({
   }, [stuck])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
   useEffect(() => {
-    const mark = beside ? seeBeside : see
-    const look = () => mark(document.visibilityState === 'visible' && !hidden ? k : null)
+    const mark = (on: boolean) => (beside ? seeBeside(k, on) : see(on ? k : null))
+    const look = () => mark(document.visibilityState === 'visible' && !hidden)
     look()
     document.addEventListener('visibilitychange', look)
-    return () => (document.removeEventListener('visibilitychange', look), mark(null))
+    return () => (document.removeEventListener('visibilitychange', look), mark(false))
   }, [k, hidden, beside])
   useEffect(() => (pinned(k, stuck), () => pinned(k, false)), [k, stuck])
   const hasOlder = olderOf(k)

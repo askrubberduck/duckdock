@@ -148,7 +148,7 @@ export type ChatBodyModel = {
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
   pendingSend?: PendingSend | null
-  beside?: boolean // the subchat panel's: its chat is on screen beside the open one
+  beside?: boolean // a child's (panes/sub.tsx): its chat is on screen beside the open one
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
 }
 export type ChatBodyActions = {

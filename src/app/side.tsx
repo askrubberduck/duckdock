@@ -116,7 +116,7 @@ const UnreadBadge = ({ n }: { n: number }) => (
 )
 // The most urgent mark of these chats (on one host or several), and how many are unread.
 const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
-  const ms = on.map(({ h, ss }) => marksOf(h.name, ss))
+  const ms = on.map(({ h, ss }) => marksOf(h.name, ss, shelf().chatPins))
   const m = MARKS.find((x) => ms.some((y) => y.mark === x)),
     unread = ms.reduce((n, y) => n + y.unread, 0)
   return m ? (
@@ -435,7 +435,7 @@ export function Sidebar({
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id),
       ss = h.sessions.filter((s) => s.workspace.id === w.id)
-    const { mark: m, unread } = marksOf(h.name, ss)
+    const { mark: m, unread } = marksOf(h.name, ss, shelf().chatPins)
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
       d = w.diff,
@@ -582,7 +582,7 @@ export function Sidebar({
   // project's folder, with its PR; hover covers that with the age and the actions.
   const chatLine = (r: ChatRow) => {
     const { h, w, s, key: k, folder } = r
-    const { mark: m, unread } = marksOf(h.name, [s])
+    const { mark: m, unread } = marksOf(h.name, [s], shelf().chatPins)
     const pr = folder ? undefined : prFor(h.name, w),
       pin = pinnedChat(k),
       rk = `c${k}`,

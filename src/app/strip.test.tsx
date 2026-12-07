@@ -5,9 +5,10 @@ import { act, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { key, state } from '../client/store.ts'
+import { subagentOf } from '../client/subagents.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
-import { NativePane } from './panes/sub.tsx'
+import { childHead, NativeBody } from './panes/sub.tsx'
 import { RunningStrip } from './running.tsx'
 import { LogView } from './term.tsx'
 import { Confirm } from './ui/ui.tsx'
@@ -195,16 +196,25 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
   } as Session
   const stopped: string[] = []
   let el: ReactNode
+  const none = () => {}
   function Host() {
-    el = NativePane({
-      host: 'local',
-      parent,
-      call: 'ag1',
-      behind: false,
-      close: () => {},
-      focus: () => {},
-      stop: async (x) => void stopped.push(x),
-    })
+    const n = subagentOf(parent, state.events.get(k) ?? [], 'ag1', 'local')
+    el = (
+      <>
+        {childHead(
+          {
+            s: parent,
+            host: { name: 'local', connected: true },
+            parent,
+            call: 'ag1',
+            what: [n?.who, n?.what].filter((x): x is string => !!x),
+            slot: true,
+          },
+          { call: () => new Promise(none), setOverlay: none, close: none, detach: none, pin: none },
+        )}
+        {NativeBody({ k, parent, call: 'ag1', n, stop: async (x) => void stopped.push(x) })}
+      </>
+    )
     return <text>pane</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
@@ -213,7 +223,7 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
     await s.renderOnce()
   })
   const html = renderToStaticMarkup(el as ReactElement)
-  expect(html).toContain('↳ <b>Subagent</b> · Explore · Check handlers')
+  expect(html).toContain('⑂ <b>Subagent</b> · Explore · Check handlers')
   expect(html).toContain('title="The chat&#x27;s agent started it. duckdock shows its steps.">built-in</span>')
   expect(html).toContain('haiku · started by opus 5.5 · 1 tool use')
   expect(html).toContain('src/**/*.ts') // its own step

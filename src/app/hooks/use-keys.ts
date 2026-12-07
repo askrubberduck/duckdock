@@ -4,7 +4,6 @@
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
 import { rows, state, run } from '../../client/store.ts'
-import { planOf } from '../../client/tools.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
@@ -16,8 +15,6 @@ import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, type Overlay } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
-import type { ChatState } from './use-chat.ts'
-import type { useSub } from './use-sub.ts'
 export type KeysModel = {
   view: string
   onChanges: boolean
@@ -50,7 +47,9 @@ export type KeysActions = {
   cmd: (id: string) => Cmd
 }
 
-function useKeys(
+// The window's keys for one composer: App's while no child pane has the focus, else that child's (panes/sub.tsx), so
+// y, n and a answer what waits in the chat whose composer has the focus. on: this one's keys are live.
+export function useKeys(
   {
     view,
     onChanges,
@@ -82,8 +81,10 @@ function useKeys(
     planAct,
     cmd,
   }: KeysActions,
+  on = true,
 ) {
   useEffect(() => {
+    if (!on) return
     const onKey = (e: KeyboardEvent) => {
       if (imeKey(e)) return // Enter/Escape confirm or cancel the IME, wherever its field sits
       const t = e.target as HTMLElement
@@ -180,38 +181,4 @@ function useKeys(
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   })
-}
-
-// The panel focused: y, n and a answer what waits in the subchat.
-export function useAppKeys(
-  model: KeysModel,
-  acts: KeysActions,
-  sub: Pick<ReturnType<typeof useSub>, 'row' | 'focus' | 'input'>,
-  subState: Pick<ChatState, 'text' | 'pending' | 'held' | 'hostDown' | 'retry'>,
-  subActs: Pick<ChatActs, 'approve' | 'askAlways' | 'planAct'>,
-) {
-  const subKeys = sub.focus && sub.row
-  useKeys(
-    subKeys
-      ? {
-          ...model,
-          input: sub.input,
-          cur: sub.row,
-          text: subState.text,
-          pending: subState.pending,
-          held: subState.held,
-          hostDown: subState.hostDown,
-          thePlan: planOf(subState.pending),
-        }
-      : model,
-    subKeys
-      ? {
-          ...acts,
-          retry: subState.retry,
-          approve: subActs.approve,
-          askAlways: subActs.askAlways,
-          planAct: subActs.planAct,
-        }
-      : acts,
-  )
 }

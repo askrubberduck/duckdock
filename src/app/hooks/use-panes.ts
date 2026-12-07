@@ -1,6 +1,6 @@
 // App's main area as groups of tabs (client/layout.ts), one tree for each workspace (layout-domain.ts): what shows where,
 // the focused group, and the acts that open, split, move and close its panes. Panes: "chat" (the open chat), "t<id>"
-// (a tab of acts/tabs.ts), "term:<n>" (a dock terminal moved in). Kept in localStorage by what each tab shows
+// (a tab of acts/tabs.ts), "term:<n>" (a dock terminal moved in), a chat's child moved out (childPane). Kept in localStorage by what each tab shows
 // (stableOf): a file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
 import { useEffect, useLayoutEffect, useRef, type SetStateAction } from 'react'
 
@@ -22,7 +22,7 @@ import {
   type Split,
 } from '../../client/layout.ts'
 import { report, scope, useDomainValue } from '../../client/scope.ts'
-import { key, state } from '../../client/store.ts'
+import { key, state, type Key } from '../../client/store.ts'
 import { stableOf, type TabActs, type TermTab } from '../acts/tabs.ts'
 import type { DockTerm } from '../dock.tsx'
 import { layoutPref } from '../prefs.ts'
@@ -31,8 +31,35 @@ import type { WsRow } from './use-workspace.ts'
 const DEFAULT: WsLayout = { tree: single('chat'), focus: 'chat' }
 const TAB = /^t\d+$/
 export const isTermPane = (p: string) => p.startsWith('term:')
+// A chat's child (panes/sub.tsx): a subchat or a checker (its chat), or its agent's built-in subagent (its call).
+export type Child = { sub: Key } | { parent: Key; call: string }
+export const childPane = (c: Child) => ('sub' in c ? `chat:${c.sub}` : `agent:${c.parent}#${c.call}`)
+export function childOf(p: string): Child | undefined {
+  if (p.startsWith('chat:')) return { sub: p.slice(5) }
+  const i = p.indexOf('#')
+  if (p.startsWith('agent:') && i > 0) return { parent: p.slice(6, i), call: p.slice(i + 1) }
+}
+// A moved-out child whose chat its connected host no longer lists, or archived (a subagent: its parent's), goes; so
+// does a subagent whose task ended and whose call the loaded events no longer hold (nothing of it left to show).
+function childGone(p: string) {
+  const c = childOf(p),
+    k = c && ('sub' in c ? c.sub : c.parent)
+  if (!c || !k) return false
+  const i = k.lastIndexOf('/'),
+    h = state.hosts.find((x) => x.name === k.slice(0, i)),
+    s = h?.sessions.find((x) => x.id === k.slice(i + 1)),
+    es = state.events.get(k)
+  if (!h?.connected) return false
+  if (!s || s.archivedAt) return true
+  return (
+    'call' in c
+    && !s.tasks?.some((x) => x.tool === c.call)
+    && !!es
+    && !es.some((e) => e.type === 'tool_call' && e.id === c.call)
+  )
+}
 // a stored tab's key, to open again (acts/tabs.ts restoreTab)
-const restorable = (p: string) => p !== 'chat' && !TAB.test(p) && !isTermPane(p)
+const restorable = (p: string) => p !== 'chat' && !TAB.test(p) && !isTermPane(p) && !childOf(p)
 
 void scope.emit('layouts.set', layoutPref.load()).catch(report)
 
@@ -64,7 +91,8 @@ export function usePanes({
   const ids = wsTabs.map((x) => `t${x.id}`)
   // a terminal counts as live here while it is in the tree: final() drops an ended one
   const mine = by[k] ?? DEFAULT
-  const early = fit(mine, new Set(['chat', ...ids, ...panesOf(mine.tree).filter(isTermPane)]), ['chat', ...ids])
+  const kept = panesOf(mine.tree).filter((p) => isTermPane(p) || (!!childOf(p) && !childGone(p)))
+  const early = fit(mine, new Set(['chat', ...ids, ...kept]), ['chat', ...ids])
   const cur = useRef(early)
   cur.current = early
   const commit = (next: WsLayout) => {
@@ -109,7 +137,7 @@ export function usePanes({
       let tree = l.tree
       const keep = new Set<string>()
       for (const p of panesOf(tree)) {
-        const s = name(p)
+        const s = childGone(p) ? null : name(p)
         if (s) ((tree = rename(tree, p, s)), keep.add(s))
       }
       tree = prune(tree, keep)
@@ -148,6 +176,12 @@ export function usePanes({
         new Set(panesOf(cur.current.tree).filter((p) => !isTermPane(p) || live.has(p))),
         [],
       ))
+    },
+    has: (pane: string) => !!groupOf(cur.current.tree, pane),
+    // a pane not in the tree in a new group right of near's (a moved-out child beside its chat); in it, focused
+    detach(pane: string, near = 'chat') {
+      const t = cur.current.tree
+      commit({ tree: groupOf(t, pane) ? t : split(open(t, pane, near), pane, 'row'), focus: pane })
     },
     focus(pane: string) {
       const c = cur.current

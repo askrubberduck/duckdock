@@ -46,7 +46,7 @@ export type BarModel = {
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
-  terms?: { pane: string; title: ReactNode; close: () => void }[] // dock terminals moved into this group
+  terms?: { pane: string; title: ReactNode; mark?: string; close: () => void }[] // dock terminals moved into this group, a chat's children moved out (mark: ⑂ or ◇)
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
@@ -268,9 +268,8 @@ export const tabRow = (
             <Tab
               key={c.key}
               on={on}
-              // a checker's passing tab (store.ts tabbed) closes back to the chat it checks; it stays, its verdict there
-              close={ofS ? () => pickChat(c.host.name, ofS) : c.host.connected && !pin ? () => remove(c) : undefined}
-              closeLabel={t(ofS ? 'tab.close' : 'cmd.removeChat')}
+              close={c.host.connected && !pin ? () => remove(c) : undefined}
+              closeLabel={t('cmd.removeChat')}
               extra={
                 <MenuButton
                   className="x more"
@@ -302,7 +301,6 @@ export const tabRow = (
               {...menuOn(() => chatItems(c))}
               onKeyDown={(e) =>
                 c.host.connected
-                && !ofS
                 && !pin
                 && (e.key === 'Delete' || e.key === 'Backspace')
                 && (e.preventDefault(), remove(c))
@@ -354,13 +352,17 @@ export const tabRow = (
             on={view === x.pane}
             onClick={() => setView(x.pane)}
             close={x.close}
-            closeLabel={t('term.end')}
+            closeLabel={t(x.mark ? 'tab.close' : 'term.end')}
             {...more(x.pane)}
           >
-            <Icon
-              name="terminal"
-              size={14}
-            />
+            {x.mark ? (
+              <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
+            ) : (
+              <Icon
+                name="terminal"
+                size={14}
+              />
+            )}
             {x.title}
           </Tab>
         ))}

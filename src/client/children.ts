@@ -16,11 +16,13 @@ export function withChecks<T>(
   const ids = new Set<string>(xs.map(k))
   return xs.filter((x) => !ids.has(of(x) ?? '')).flatMap((x) => [x, ...xs.filter((y) => of(y) === k(x))])
 }
-// A chat with a tab: the human's own, not archived; a checker or an archived chat only while it is the open one (a
-// passing tab, closed back to the chat it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of
-// its own.
-// A subchat (Session.parent) has no tab either: it opens in its parent's panel.
-export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.parent && !s.archivedAt) || open
+// A chat with a tab: the human's own, not archived; any other only while it is the open one. A child (a checker, a
+// subchat: Session.parent) opens beside the chat it belongs to and has no tab, unless the human pinned it (pinned): then
+// its tab follows that chat's. A checker's verdict shows in that chat's lane (lane.tsx).
+export const tabbed = (s: Session, open: boolean, pinned = false) =>
+  ((pinned || (!checkOf(s) && !s.parent)) && !s.archivedAt) || open
+// The chat a child belongs to: the one a checker checks, or a subchat's parent.
+export const parentOf = (s: Session) => checkOf(s) ?? s.parent
 // A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
