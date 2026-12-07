@@ -15,8 +15,9 @@ import {
   type Tracker,
   type TrackersPatch,
 } from '../tickets-shared.ts'
-import { HostsTable, useHostStatuses, type AgentsPage } from './agents.tsx'
+import { HostsTable, type AgentsPage } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
+import { useHostStatuses } from './hooks/use-host-statuses.ts'
 import { useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
