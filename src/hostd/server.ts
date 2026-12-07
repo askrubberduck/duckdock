@@ -103,6 +103,8 @@ interface Conn {
 const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
 export { limits }
 export type Sock = Socket<Conn>
+// A handler called inside hostd, with no connection: only for the ones that read none (kits, blobs, host.status).
+const NO_SOCK = null as never
 export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
 
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
@@ -559,7 +561,7 @@ export async function startServer(
     () => db.settings('dock'),
     runner,
     // the kit and blob methods it calls read no connection: none is theirs
-    (m, p) => Promise.resolve(handlers[m](p, null as never)),
+    (m, p) => Promise.resolve(handlers[m](p, NO_SOCK)),
     (p) => sessions.boardRelay(p),
     settings.copy,
   )
@@ -709,7 +711,7 @@ export async function startServer(
   const outLast = ttlCache<Promise<AgentKind[]>>(60_000, 1)
   const signedOut = () =>
     outLast.once('', false, async () => {
-      const { agents, tools } = await handlers['host.status']({}, null as never)
+      const { agents, tools } = await handlers['host.status']({}, NO_SOCK)
       return AGENTS.filter(
         (a) => agents[a].auth === 'missing' || (!tools[a]?.version && agents[a].auth === 'unknown' && !authProbe.fixed),
       )

@@ -2,6 +2,7 @@
 // one read with ?. or ?? is nullish here; objects are not strict, so a vendor's extra fields pass.
 import { z } from 'zod'
 
+import { IMAGE_MIMES } from './protocol/session.ts'
 import { bool as b, isNum, isStr, oneOf, rule, str as s } from './settings-schema.ts'
 
 const n = rule<number>('a number', isNum)
@@ -1105,3 +1106,19 @@ export type HostGpu = z.output<typeof nvidiaSmiGpu>
 export const siteLatest = obj({
   version: rule<string>('a version X.Y.Z', (v) => isStr(v) && /^\d+\.\d+\.\d+$/.test(v)),
 })
+
+// A claude.ai message's content (hostd/remote.ts): a string, or blocks. A pasted image is taken as session.send takes
+// it; any other block (a URL or file image, a tool block, junk) reads as null.
+export const claudeAiContent = z.union([
+  s,
+  list(
+    z.union([
+      obj({ type: z.literal('text'), text: s }),
+      obj({
+        type: z.literal('image'),
+        source: obj({ type: z.literal('base64'), media_type: z.enum(IMAGE_MIMES), data: s }),
+      }),
+      z.unknown().transform(() => null),
+    ]),
+  ),
+])

@@ -31,6 +31,7 @@ import {
   writeLinks,
   writeLoadout,
 } from '../client/prefs.ts'
+import { relay } from '../client/relay.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { SelfUpdate, Terminal } from '../client/types.ts'
@@ -271,7 +272,7 @@ export async function main() {
     switch (m.op) {
       case 'call':
         known(client, m.host)
-        return client.call(m.host, m.method, m.params as never)
+        return relay(client, m.host, m.method, m.params)
       case 'host.add': {
         alias(m.alias)
         // A second add of one alias is refused: its block would be the first one's to roll back.
