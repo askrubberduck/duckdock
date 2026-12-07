@@ -1,24 +1,25 @@
 /** @jsxImportSource react */
 // The main area under its bar and the right column under the PR's head: the workspace's groups (client/layout.ts), each
 // a tab row over its shown pane: a chat, All changes, a tab's body, a panel or dock tab or a chat's child moved in; the
-// new chat in place of its group's chat. One group in the main area (and a phone, always) looks as the area did before
-// groups: the tabs in the bar. A group with a dock tab has the dock's fold, + and run; folded, its tab row alone. Each
-// body is mounted once (split.tsx PaneHosts) and shown in its group.
+// new chat in place of its group's chat. One group in the main area (and a phone, always) has its tabs in the bar. A
+// group with a dock tab has the dock's fold, + and run; folded, its tab row alone. Each body is mounted once (split.tsx
+// PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import type { WsLayout } from '../../client/layout-domain.ts'
 import {
+  chatHome,
   chatPane,
   DOCK_KINDS,
   dockKind,
   dockPane,
   groupOf,
   groups,
-  isDock,
   isPanel,
   isDockGroup,
   isSide,
+  isTermPane,
   panelPane,
   type Group,
   type Layout,
@@ -91,14 +92,13 @@ const termKey = (x: DockTerm) => `term:${x.n}`
 // a group's panes: the rest, then its panel tabs in the panel's order, Run and Ports, its terminals, whatever order they
 // came in (fit appends)
 const ORDER = [...PANEL_ORDER.map(panelPane), ...DOCK_KINDS.map(dockPane)]
-const rank = (p: string) => (isDock(p) && !dockKind(p) ? ORDER.length : ORDER.indexOf(p))
+const rank = (p: string) => (isTermPane(p) ? ORDER.length : ORDER.indexOf(p))
 const inOrder = (ps: string[]) => [...ps].sort((a, b) => rank(a) - rank(b))
 // The group that shows the new chat in place of its chat: the focused one, else (no pane focused) the chats' home.
 function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   const gs = groups(tree),
-    f = m.l.focus ? (groupOf(tree, m.l.focus) ?? gs[0]) : undefined, // a phone's panel tab focused: its one group
-    chats = (g: Group) => g.panes.some((p) => m.tops.has(p))
-  if (!f) return gs.find((g) => g.panes.includes(m.l.chat ?? '')) ?? gs.find(chats) ?? gs[0]
+    f = m.l.focus ? (groupOf(tree, m.l.focus) ?? gs[0]) : undefined // a phone's panel tab focused: its one group
+  if (!f) return groupOf(tree, chatHome(tree, m.tops, m.l.chat) ?? '') ?? gs[0]
   return m.bar.composing && m.tops.has(f.active) ? f : undefined
 }
 
@@ -170,6 +170,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       : term.has(p)
         ? [`d${term.get(p)!.tid}`]
         : []
+  const may = terminals()
   const dp =
     bar.wsRow
     && dockPanes({
@@ -179,7 +180,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       ws: bar.wsRow.ws,
       ports: m.ports,
       tick: m.tabs.tick,
-      may: terminals(),
+      may,
     })
   const keysOf = (g: Group) => [...(g === into ? ['compose'] : []), ...g.panes.flatMap(hostKey)]
   const menu = paneMenuOf(m, a),
@@ -200,8 +201,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       )
   }
   const tabs: ChangesAndTermsModel = { ...m.tabs, on: (x) => shown.has(`t${x.id}`), strip: (x) => strips.get(x.id) }
-  // The chats and All changes while shown (they unmount when not, as before groups), in hosts too: a split or a move
-  // keeps their scroll, unfolded files and drafts.
+  // The chats and All changes while shown (they unmount when not), in hosts too: a split or a move keeps their scroll,
+  // unfolded files and drafts.
   const bodies: [string, ReactNode][] = [
     ...(into
       ? [
@@ -283,7 +284,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       return k && dp ? [[p, <Boundary key={bar.wsKey}>{dp[k].render()}</Boundary>]] : []
     }),
     // every workspace's terminals, mounted from their first show (a phone's: its Dock); another's parked, hidden
-    ...(phone || !dp?.term.open ? [] : dock.terms)
+    ...(phone || !dp || !may ? [] : dock.terms)
       .filter((x) => x.opened || (dock.mine.includes(x) && shown.has(termKey(x))))
       .map((x): [string, ReactNode] => {
         const on = seen.has(termKey(x)) && dock.mine.includes(x)
@@ -314,7 +315,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         dk = dockKind(p),
         c = childOf(p),
         y = c && !isTop(p) && childTab(c)
-      if (x) return dp?.term.open ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
+      if (x) return dp && may ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
       if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true }]
       if (dk && dp?.[dk].listed) return [{ pane: p, title: dp[dk].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
@@ -333,7 +334,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     )
   const add = (g: Group) =>
     docked(g)
-    && dp?.term.open && (
+    && dp
+    && may && (
       <IconButton
         icon="plus"
         label={t('dock.newTerm')}

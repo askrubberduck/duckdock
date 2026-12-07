@@ -325,10 +325,8 @@ type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' |
   phone?: boolean // its terminals as a list (Terms), not tabs
 }
 
-// The dock's tabs but its terminals (termPane). term: a terminal's kind; a phone lists them on Terms instead.
-export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> & {
-  term: Pick<Pane, 'open'>
-} {
+// The dock's tabs but its terminals (termPane); a phone lists them on Terms instead.
+export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> {
   return {
     run: {
       title: t('dock.run'),
@@ -416,7 +414,6 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
           </div>
         ),
     },
-    term: { open: may },
   }
 }
 

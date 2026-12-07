@@ -6,7 +6,7 @@
 // file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
-import { focusIn, sideIn, type WsLayout } from '../../client/layout-domain.ts'
+import { focusIn, inMain, sideIn, type WsLayout } from '../../client/layout-domain.ts'
 import {
   agentOf,
   agentPane,
@@ -92,7 +92,7 @@ void scope.emit('layouts.set', layoutPref.load()).catch(report)
 // The focus once was's tree became tree; none stays none.
 const refocused = (was: WsLayout, tree: Layout, focus = was.focus) => (focus ? refocus(was.tree, tree, focus) : '')
 // The focused pane, where a new tab opens beside it: none in the right column (the tab goes to the main area).
-const nearOf = (l: WsLayout) => (groupOf(columnOf(l.tree).main, l.focus) ? l.focus : undefined)
+const nearOf = (l: WsLayout) => (inMain(l.tree, l.focus) ? l.focus : undefined)
 // pane shown in tree, its group open, and the column with it when ⌘D folded the column (a move into a folded group, a
 // strip's label).
 const reveal = (l: WsLayout, tree: Layout, pane: string): WsLayout => ({
@@ -162,12 +162,12 @@ export function usePanes({
   // the right column folded down to a strip of its tab labels (layout/main-area.tsx): a desktop's, by the narrow
   // window's fold, or by ⌘D when it holds no chat; with one, ⌘D folds the others to their tab rows
   const area = areaOf(early, phone)
-  const strip =
-    !drawer && !!area.side && (!layout.rightOpen || (!!early.strip && groups(area.side).every((g) => g.fold)))
+  const strip = !drawer && !!area.side && (!layout.rightOpen || (!!early.strip && folded(groups(area.side))))
   // the right column shows: its drawer open, or not a strip
   const rightOpen = drawer ? layout.rightOpen : layout.rightOpen && !strip
+  const columnShown = rightOpen && !!wsRow
   // the right column hidden: its group's focus mark goes (kept so: the effect below), the main area's focus stays
-  const hid = !!early.side && !(rightOpen && wsRow)
+  const hid = !!early.side && !columnShown
   if (hid) early = { ...early, side: undefined }
   const cur = useRef(early)
   cur.current = early
@@ -300,6 +300,7 @@ export function usePanes({
       ...(area.side && rightOpen ? groups(area.side).flatMap((g) => (g.fold ? [] : [g.active])) : []),
     ],
     rightOpen,
+    columnShown, // the right column on screen: open, and a workspace's
     strip,
     // ⌘D and the bar's toggle: a drawer opened or closed; else the column folded, or opened with the narrow window's
     // fold off too. A group's own fold stays.

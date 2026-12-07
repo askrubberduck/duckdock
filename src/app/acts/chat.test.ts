@@ -92,7 +92,7 @@ test('a send while a plan waits denies it with the text; its images go with the 
       pending: { id: 'pl1' },
       thePlan: '1. do it',
       bang: text.startsWith('!'),
-      quotes: { out: (x: string) => x, clear() {} },
+      quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
       call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), m === 'blob.write' ? { token: 't' } : {}),
     } as unknown as ChatDeps
   }
@@ -122,6 +122,7 @@ test('a send expands its quotes and clears them immediately (optimistic)', async
     quotes: {
       out: (x: string) => expandChips(x, [{ kind: 'quote', n: 1, text: 'a chip' }]),
       clear: () => cleared++,
+      save() {},
     },
     call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
   } as unknown as ChatDeps
@@ -179,7 +180,7 @@ test('a failed send does not overwrite a new draft typed meanwhile', async () =>
     ...h.deps,
     cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1' } },
     wsRow: { host: { name: 'h' } },
-    quotes: { out: (x: string) => x, clear() {} },
+    quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
     call: async () => gate.promise,
   } as unknown as ChatDeps
   chatActs(deps).send()
@@ -275,7 +276,7 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
       draftFor: k,
       cur: { key: k, host: { name: 'h', connected: true }, session: { id: sid } },
       wsRow: { host: { name: 'h' } },
-      quotes: { out: (x: string) => x, clear() {} },
+      quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
       setPendingSend: (
         _to: string | undefined,
         v: PendingSend | null | ((was: PendingSend | undefined) => PendingSend | null),
@@ -333,7 +334,7 @@ test('a mid-turn send marks pendingSend as queued and rolls back draft on failur
       session: { id: 's1', status: 'working', queue: [{ id: 'q0' }] },
     },
     wsRow: { host: { name: 'h' } },
-    quotes: { out: (x: string) => x, clear() {} },
+    quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
     call: () => gate.promise,
   } as unknown as ChatDeps
   chatActs(deps).send()
@@ -385,6 +386,8 @@ test("a plan's hand-off: the form opens with the plan and the comment; a failed 
       quotes: {
         out: (x: string) => x.replace('[Quote #1]', 'a quote'),
         clear: (k: string) => did.push(['unquote', k]),
+        save() {},
+        restore() {},
       },
       form: {
         setHandoff: (k: string, v: Handoff | null) => (v ? plans.set(k, v) : plans.delete(k)),

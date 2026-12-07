@@ -163,7 +163,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
   const body = chatBody(
     {
       ...m,
-      view: 'chat',
       cur,
       composing: s.composing,
       pending: s.pending,
@@ -171,25 +170,25 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       hostDown: s.hostDown,
       composerEl,
       pendingSend: s.pendingSend,
-      ...(form
-        ? {
-            asides:
-              cur
-              && asideCards(
-                { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
-                { call: a.call, open: (k) => a.open(cur.key, { sub: k }) },
-              ),
-          }
-        : { beside: true, lane: null, waiting: [] }), // the open chat's asides, not a child's
-      // another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's lane not its
-      ...(form && cur && cur.key !== state.selected && { beside: true, lane: null, waiting: [] }),
+      // the open chat's asides, not a child's
+      ...(form && {
+        asides:
+          cur
+          && asideCards(
+            { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
+            { call: a.call, open: (k) => a.open(cur.key, { sub: k }) },
+          ),
+      }),
+      // a child, or another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's
+      // lane not its
+      ...((!form || (cur && cur.key !== state.selected)) && { beside: true, lane: null, waiting: [] }),
     },
     {
       ...a,
       retry: s.retry,
       chatLink: acts.chatLink,
       nextWaiting: acts.nextWaiting,
-      answer: acts.answer,
+      approve: acts.approve,
       planAct: acts.planAct,
       handPlan: acts.handPlan,
       forkAt: acts.forkAt,

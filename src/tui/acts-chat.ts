@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 
 import { chatFile, exportChat } from '../client/chat-md.ts'
-import { asidesOf, parentOf } from '../client/children.ts'
+import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
@@ -95,7 +95,7 @@ export function chatActs(m: ChatActsModel) {
     && (run(
       call(cur.host.name, 'workspace.review', {
         id: cur.session.workspace.id,
-        session: cur.session.reviewOf ?? cur.session.id,
+        session: reviewedOf(cur.session),
         ...(turn !== undefined && { turn }),
       }).then(() => notify(t('review.running'))),
     ),

@@ -15,7 +15,7 @@ import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: WsClient
-  rightOpen: boolean
+  columnShown: boolean // usePanes columnShown
   phone: boolean
   tick: number
   ports: WorkspacePort[] // the workspace's listening ports (main.tsx reads them while the column shows)
@@ -64,7 +64,7 @@ export const dockActs = (defScript: ScriptState | undefined, cmd: (id: string) =
 export const sidePane = (
   {
     client,
-    rightOpen,
+    columnShown,
     phone,
     tick,
     ports,
@@ -91,14 +91,14 @@ export const sidePane = (
       ports={ports}
       tick={tick}
       inert={behind}
-      open={rightOpen}
+      open={columnShown}
       strip={strip}
       width={width}
       size={size}
       min={dockFolded}
       fold={foldDock}
       head={
-        phone && rightOpen && wsRow ? (
+        phone && columnShown && wsRow ? (
           <div className="bar phone-side-bar">
             <IconButton
               icon="arrowLeft"

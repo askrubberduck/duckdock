@@ -26,7 +26,6 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
   const opened: unknown[] = []
   const body = chatBody(
     {
-      view: 'chat',
       noHosts: true,
       noProjects: true,
       connecting: false,
