@@ -199,7 +199,7 @@ type DockProps = {
   acts?: ReactNode
   phone?: boolean // its terminals as a list, one at a time over the whole pane
   away?: (x: DockTerm) => boolean // moved into the main area (layout/main-area.tsx mounts it there)
-  termMenu?: (x: DockTerm) => ReturnType<MenuOn> // its tab's right click: Move to
+  termMenu?: (x: DockTerm) => ReturnType<MenuOn> // its tab's right click: Move to; its drag onto a group (layout/split.tsx dragTab)
 }
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);

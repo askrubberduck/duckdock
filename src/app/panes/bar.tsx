@@ -18,6 +18,7 @@ import { ChatHistory } from '../chat-history.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
+import { dragTab } from '../layout/split.tsx'
 import type { MenuOn } from '../main.tsx'
 import { LinkHost, TicketText } from '../markdown.tsx'
 import { PrBadge } from '../pr-parts.tsx'
@@ -66,6 +67,7 @@ export type BarActions = {
   wsMenu: SidebarMenus['wsMenu']
   chatMenu: (r: Row) => MenuItems
   paneMenu?: (pane: string) => MenuItems // split and move (items/panes.ts), after a tab's own items
+  dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
 }
 
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
@@ -196,11 +198,12 @@ export const tabRow = (
     menuOn,
     chatMenu,
     paneMenu,
+    dragPane,
   }: BarActions,
 ) => {
   const files = wsTabs.filter((x) => x.file),
     all = wsTabs.find((x) => x.changes)
-  const more = (pane: string) => (paneMenu ? menuOn(() => paneMenu(pane)) : undefined)
+  const more = (pane: string) => ({ ...(paneMenu && menuOn(() => paneMenu(pane))), ...dragTab(pane, dragPane) })
   const chatItems = (c: Row) => {
     const split = paneMenu?.('chat') ?? []
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)

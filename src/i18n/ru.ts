@@ -198,6 +198,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pane.top': 'Сверху',
   'pane.bottom': 'Снизу',
   'pane.main': 'Основная область',
+  'pane.here': 'Сюда',
   'pane.dock': 'Док',
   'pane.resize': 'Размер группы',
   'pane.detach': 'Вынести',

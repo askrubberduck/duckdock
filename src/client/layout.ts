@@ -81,25 +81,24 @@ export function move(l: Layout, pane: string, to: string) {
   )
 }
 
-// pane in a new group after its own: right of it (row) or below it (col), half of its room. A group of one pane stays.
-export function split(l: Layout, pane: string, dir: Split['dir']): Layout {
-  const from = groupOf(l, pane)
-  if (!from || from.panes.length < 2) return l
-  const add = single(pane)
+// pane in a new group at side of the group of to, half of its room (a tab dropped on its edge); its old group closes once
+// empty. A pane not in the tree comes in (a dock terminal). A group of one pane stays: beside itself is where it is.
+export type Side = 'left' | 'right' | 'top' | 'bottom'
+export function place(l: Layout, pane: string, to: string, side: Side): Layout {
+  const at = groupOf(l, to)
+  if (!at || (at.panes.length === 1 && at.panes[0] === pane)) return l
+  const dir = side === 'left' || side === 'right' ? 'row' : 'col',
+    kids = (g: Group) => (side === 'left' || side === 'top' ? [single(pane), g] : [g, single(pane)])
   const go = (n: Layout): Layout => {
-    if (n === from) return { dir, at: [0.5, 0.5], kids: [keep(n, (p) => p !== pane), add] }
-    if (isGroup(n)) return n
-    const i = n.kids.indexOf(from)
-    if (i < 0 || n.dir !== dir) return { ...n, kids: n.kids.map(go) }
-    const half = n.at[i]! / 2
-    return {
-      dir,
-      at: [...n.at.slice(0, i), half, half, ...n.at.slice(i + 1)],
-      kids: [...n.kids.slice(0, i), keep(from, (p) => p !== pane), add, ...n.kids.slice(i + 1)],
-    }
+    if (n === at) return { dir, at: [0.5, 0.5], kids: kids(keep(n, (p) => p !== pane)) }
+    return isGroup(n) ? keep(n, (p) => p !== pane) : { ...n, kids: n.kids.map(go) }
   }
-  return go(l)
+  return tidy(go(l))
 }
+
+// pane in a new group after its own: right of it (row) or below it (col).
+export const split = (l: Layout, pane: string, dir: Split['dir']) =>
+  place(l, pane, pane, dir === 'row' ? 'right' : 'bottom')
 
 // The node at path (kid indexes from the root) given new shares.
 export function resize(l: Layout, path: number[], at: number[]): Layout {

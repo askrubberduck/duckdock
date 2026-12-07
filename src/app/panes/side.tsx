@@ -14,6 +14,7 @@ import type { FileMenus } from '../items/files.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { LaneSide, type Lane } from '../lane.tsx'
+import { dragTab } from '../layout/split.tsx'
 import type { MenuOn, ShowChanges } from '../main.tsx'
 import { terminals } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
@@ -61,6 +62,7 @@ export type SidePaneActions = {
   menuOn: MenuOn
   dots: (items: () => MenuItems) => JSX.Element
   termMenu: (x: DockTerm) => MenuItems
+  dragPane: ((pane: string | null) => void) | undefined // a terminal's tab dragged onto a group (layout/split.tsx dragTab)
 }
 
 export const sidePane = (
@@ -102,6 +104,7 @@ export const sidePane = (
     menuOn,
     dots,
     termMenu,
+    dragPane,
   }: SidePaneActions,
 ) => {
   const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
@@ -117,7 +120,7 @@ export const sidePane = (
       open={rightOpen}
       phone={phone}
       away={away}
-      termMenu={phone ? undefined : (x) => menuOn(() => termMenu(x))}
+      termMenu={phone ? undefined : (x) => ({ ...menuOn(() => termMenu(x)), ...dragTab(`term:${x.n}`, dragPane) })}
       head={
         phone && rightOpen && wsRow ? (
           <div className="bar phone-side-bar">

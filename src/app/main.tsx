@@ -1034,6 +1034,7 @@ function App({ client }: { client: WsClient }) {
     sub: !composing && subButton(subsHere, subMenu),
     dock,
     away: panes.away,
+    dragged: panes.dragged,
     child: (p) => {
       const c = childOf(p)
       return (
@@ -1092,6 +1093,7 @@ function App({ client }: { client: WsClient }) {
     menuOn,
     dots,
     termMenu: (x) => paneMenuOf(mainAreaModel, mainAreaActs)(`term:${x.n}`),
+    dragPane: panes.drag,
   }
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {

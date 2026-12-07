@@ -6,6 +6,7 @@ import {
   isLayout,
   move,
   open,
+  place,
   prune,
   refocus,
   rename,
@@ -59,6 +60,23 @@ const cases: [string, Layout, Layout][] = [
     row([0.5, 0.5], col([0.5, 0.5], g('chat', 'chat'), g('t1', 't1')), g('t2', 't2')),
   ],
   ['a group of one pane does not split into an empty one', split(two, 't2', 'row'), two],
+  // place (a tab dropped on a group's edge)
+  [
+    'place left of another group: its old group keeps the rest',
+    place(two, 't1', 't2', 'left'),
+    row([0.5, 0.25, 0.25], g('chat', 'chat'), g('t1', 't1'), g('t2', 't2')),
+  ],
+  [
+    'place on top of another group: a column there; the emptied group closes',
+    place(two, 't2', 'chat', 'top'),
+    col([0.5, 0.5], g('t2', 't2'), g('chat', 'chat', 't1')),
+  ],
+  [
+    'place a pane not in the tree (a dock terminal) below a group',
+    place(two, 'term:1', 't2', 'bottom'),
+    row([0.5, 0.5], g('chat', 'chat', 't1'), col([0.5, 0.5], g('t2', 't2'), g('term:1', 'term:1'))),
+  ],
+  ['place on the edge of its own group of one pane: nothing', place(two, 't2', 't2', 'right'), two],
   // move
   [
     'move: the emptied group closes, its neighbour takes the room',

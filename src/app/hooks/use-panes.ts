@@ -2,7 +2,7 @@
 // the focused group, and the acts that open, split, move and close its panes. Panes: "chat" (the open chat), "t<id>"
 // (a tab of acts/tabs.ts), "term:<n>" (a dock terminal moved in), a chat's child moved out (childPane). Kept in localStorage by what each tab shows
 // (stableOf): a file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
-import { useEffect, useLayoutEffect, useRef, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
 import type { WsLayout } from '../../client/layout-domain.ts'
 import {
@@ -13,12 +13,14 @@ import {
   move,
   open,
   panesOf,
+  place,
   prune,
   refocus,
   rename,
   resize,
   single,
   split,
+  type Side,
   type Split,
 } from '../../client/layout.ts'
 import { report, scope, useDomainValue } from '../../client/scope.ts'
@@ -155,6 +157,31 @@ export function usePanes({
     const tree = gone.reduce(close, s.tree)
     commit({ tree, focus: refocus(s.tree, tree, s.focus) })
   })
+  // into the group of to: a pane of the tree, or a dock terminal coming in
+  const moveTo = (pane: string, to: string) => {
+    const t = cur.current.tree
+    commit({ tree: groupOf(t, pane) ? move(t, pane, to) : open(t, pane, to), focus: pane })
+  }
+  const [dragged, drag] = useState<string | null>(null) // a tab's pane on its way to a group (layout/split.tsx Drop)
+  const terms = useRef<ReadonlySet<string> | null>(null) // the dock terminals final() last had
+  // The tree after the dragged pane drops on the group of to (its edge: a new group there; its centre: into it); null:
+  // the same tree, so no drop there.
+  const dropped = (p: string, to: string, at: Side | 'centre') => {
+    const t = cur.current.tree,
+      n = at === 'centre' ? (groupOf(t, p) ? move(t, p, to) : open(t, p, to)) : place(t, p, to, at)
+    return JSON.stringify(n) === JSON.stringify(t) ? null : n
+  }
+  // A drag whose tab went away (its terminal ended, its child removed) never sees its dragend: any drag's end or drop
+  // ends it, and so does its pane gone. The drop's listener bubbles: in capture, its render would unmount the Drop under
+  // the pointer before React gives that Drop the drop.
+  useEffect(() => {
+    if (!dragged) return
+    if (!groupOf(cur.current.tree, dragged) && terms.current && !terms.current.has(dragged)) return drag(null)
+    const end = () => drag(null)
+    addEventListener('dragend', end, true)
+    addEventListener('drop', end)
+    return () => (removeEventListener('dragend', end, true), removeEventListener('drop', end))
+  })
   const view = shownOf(early)
   return {
     view, // the focused group's shown pane
@@ -168,9 +195,10 @@ export function usePanes({
       commit({ tree: open(c.tree, v, c.focus), focus: v })
     },
     // The panes this workspace's dock terminals still have (null: not listed yet, all kept); the tree to render.
-    final(terms: string[] | null) {
-      if (!terms) return cur.current
-      const live = new Set(terms)
+    final(now: string[] | null) {
+      if (!now) return cur.current
+      const live = new Set(now)
+      terms.current = live
       return (cur.current = fit(
         cur.current,
         new Set(panesOf(cur.current.tree).filter((p) => !isTermPane(p) || live.has(p))),
@@ -188,10 +216,14 @@ export function usePanes({
       if (c.focus !== pane && groupOf(c.tree, pane)) commit({ tree: c.tree, focus: pane })
     },
     split: (pane: string, dir: Split['dir']) => commit({ tree: split(cur.current.tree, pane, dir), focus: pane }),
-    // into the group of to: a pane of the tree, or a dock terminal coming in
-    move(pane: string, to: string) {
-      const t = cur.current.tree
-      commit({ tree: groupOf(t, pane) ? move(t, pane, to) : open(t, pane, to), focus: pane })
+    move: moveTo,
+    dragged: phone ? null : dragged,
+    drag: phone ? undefined : drag, // a tab's drag starts and ends (layout/split.tsx dragTab); a phone's tabs do not drag
+    canDrop: (to: string, at: Side | 'centre') => !!dragged && !!dropped(dragged, to, at),
+    dropAt(to: string, at: Side | 'centre') {
+      drag(null) // its tab may be gone by now (moved), so it never sees its dragend
+      const tree = dragged && dropped(dragged, to, at)
+      if (tree) commit({ tree, focus: dragged })
     },
     // out of the tree, its tab gone (a terminal: back to the dock)
     drop(pane: string) {
