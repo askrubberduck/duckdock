@@ -7,7 +7,8 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
-import { peekUpdates, loadUpdates, refreshStatus } from './scope.ts'
+import type { OpAt } from './installs-domain.ts'
+import { peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
 import { ANSI, changed, msg, notify, notifyAct } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -39,20 +40,18 @@ export type Install = {
 export const SELF = 'self'
 const LOG_MAX = 256 * 1024 // the log's tail kept
 const DONE_MS = 5000 // how long a run's success shows
-const self = new Map<string, Install>() // duckdock's own run, the one run here
-const ops = new Map<string, { host: string; op: HostOp }>() // hostd's installs and updates, by installKey
-const logs = new Map<string, string>() // a failed op's, from host.opLog
-const doneAt = new Map<string, number>()
-// A host off line: its ops not shown (#831), kept aside so its return's list ends the ones that ended meanwhile.
-const down = new Set<string>()
-const away = new Map<string, { host: string; op: HostOp }>()
+// hostd's ops are the installs domain's (installs-domain.ts); an emit folds at once, so a read after it sees it.
+const S = () => scope.read('installs')
+// duckdock's own run, the one run here: a module value, not state, as it holds its steps and its log grows in place. A
+// run dropped or replaced meanwhile is still the one its own steps write to.
+let self: Install | undefined
 let client: Pick<Client, 'call'> | undefined
 let steps: Steps = { log: () => {}, term: () => {} }
 
 export const installKey = (host: string, tool: Installable) => `${host}/${tool}`
 export function installOf(key: string): Install | undefined {
-  if (key === SELF) return self.get(key)
-  const x = ops.get(key),
+  if (key === SELF) return self
+  const x = S().ops[key],
     tool = x?.op.tool
   if (!x || !tool || x.op.state === 'ok') return undefined
   const { host, op } = x,
@@ -66,7 +65,7 @@ export function installOf(key: string): Install | undefined {
     host,
     tool,
     up: op.kind === 'update',
-    log: logs.get(key) ?? '',
+    log: S().logs[key] ?? '',
     ...(OP_DONE.has(op.state) && { code: op.code ?? -1, sudo: op.state === 'password', error }),
     queued: op.state === 'queued',
     terminal: op.state === 'terminal',
@@ -76,7 +75,7 @@ export function installOf(key: string): Install | undefined {
   }
 }
 export const installing = (key: string) =>
-  key === SELF ? self.has(key) && self.get(key)!.code === undefined : !OP_DONE.has(ops.get(key)?.op.state ?? 'ok')
+  key === SELF ? self !== undefined && self.code === undefined : !OP_DONE.has(S().ops[key]?.op.state ?? 'ok')
 // The log as text: a progress line's last state (\r), no terminal escapes.
 export const logText = (s: string) =>
   s
@@ -98,7 +97,7 @@ async function ended(
 ) {
   const k = op.kind === 'update' ? 'update' : 'install'
   if (op.state === 'ok') {
-    doneAt.set(key, Date.now())
+    scope.emit('installs.done', { key, at: Date.now() }).catch(report)
     if (quiet) return
     notify(t(`${k}.ok`, { tool, host }), 'ok')
     if (op.kind === 'update') await loadUpdates(c, host)
@@ -108,8 +107,8 @@ async function ended(
     (r) => r.text,
     (e: unknown) => msg(e),
   )
-  if (down.has(host)) return // it went off line meanwhile: its return reads the log again
-  logs.set(key, log.slice(-LOG_MAX))
+  if (S().down.includes(host)) return // it went off line meanwhile: its return reads the log again
+  scope.emit('installs.logged', { key, text: log.slice(-LOG_MAX) }).catch(report)
   changed()
   const x = installOf(key)
   if (!x?.error || quiet) return // dropped meanwhile, or a terminal run's
@@ -118,25 +117,29 @@ async function ended(
 // A host's ops as hostd said them (host.ops, a hostOps event): an older answer changes nothing; one that ends toasts.
 // One that ended before this client saw it (its first connect) ends quietly; a late answer of a host off line is dropped.
 function take(c: Pick<Client, 'call'>, host: string, list: HostOp[]) {
-  if (down.has(host)) return
-  const now = new Set<string>()
-  let moved = false // nothing new: no render (a host's connect reads an empty list)
+  const s = S()
+  if (s.down.includes(host)) return
+  const ops = { ...s.ops }, // as the list changes them: a key twice in it sees the first
+    set: Record<string, OpAt> = {},
+    clear: string[] = [],
+    now: string[] = []
   for (const op of list) {
     const tool = op.tool
     if (!tool) continue // a kit's run: its kit's page shows it
     const key = installKey(host, tool),
-      cur = ops.get(key)?.op,
-      was = cur ?? away.get(key)?.op
-    now.add(key)
+      cur = ops[key]?.op,
+      was = cur ?? s.away[key]?.op
+    now.push(key)
     if (cur && (op.at < cur.at || (op.at === cur.at && op.state === cur.state))) continue
-    ops.set(key, { host, op })
-    moved = true
-    if (was?.state !== op.state && !OP_DONE.has(op.state)) logs.delete(key)
+    ops[key] = set[key] = { host, op }
+    if (was?.state !== op.state && !OP_DONE.has(op.state)) clear.push(key)
     if (OP_DONE.has(op.state) && (!was || !OP_DONE.has(was.state)) && (was || op.state !== 'ok'))
       void ended(c, key, host, op, tool, !was || was.state === 'terminal')
   }
-  for (const [key, x] of ops) if (x.host === host && !now.has(key)) (ops.delete(key), logs.delete(key), (moved = true))
-  for (const [key, x] of away) if (x.host === host) away.delete(key)
+  // nothing new: no render (a host's connect reads an empty list)
+  const moved =
+    Object.keys(set).length > 0 || Object.entries(s.ops).some(([k, x]) => x.host === host && !now.includes(k))
+  scope.emit('installs.took', { host, set, clear, now }).catch(report)
   if (moved) changed()
 }
 
@@ -150,14 +153,12 @@ export function followOps(c: Pick<Client, 'call' | 'on' | 'hosts'>, s: Steps) {
     for (const h of c.hosts()) {
       if (!h.connected) {
         read.delete(h.name)
-        down.add(h.name)
-        let gone = false
-        for (const [key, x] of ops)
-          if (x.host === h.name) (away.set(key, x), ops.delete(key), logs.delete(key), (gone = true))
-        for (const key of doneAt.keys()) if (key.startsWith(`${h.name}/`)) (doneAt.delete(key), (gone = true))
+        const mine = (k: string) => S().ops[k]?.host === h.name
+        const gone = Object.keys(S().ops).some(mine) || Object.keys(S().doneAt).some((k) => k.startsWith(`${h.name}/`))
+        scope.emit('installs.lost', { host: h.name }).catch(report)
         if (gone) changed()
       } else if (!read.has(h.name)) {
-        down.delete(h.name)
+        scope.emit('installs.back', { host: h.name }).catch(report)
         read.add(h.name)
         void c.call(h.name, 'host.ops', {}).then(
           (l) => take(c, h.name, l),
@@ -212,7 +213,7 @@ async function go(
     terminal: false,
     term: () => void (!installing(SELF) && (dropInstall(SELF), a.term())),
   }
-  self.set(SELF, r)
+  self = r
   changed()
   const code = await c
     .hidden(x.host, argv, (s) => void (r.log = (r.log + s).slice(-LOG_MAX)))
@@ -239,18 +240,17 @@ export async function selfUpgrade(
     show: () => acts.log(SELF),
   }
   const { r, code } = await go(x, upgradeCmd(brew, { hidden: true }), client, acts)
-  if (code === 0) return (self.delete(SELF), changed(), await acts.done(), true)
+  if (code === 0) return ((self = undefined), changed(), await acts.done(), true)
   Object.assign(r, { code, sudo: false })
   changed()
   return false
 }
 // The failed run dropped (its toast or log closed for good, or its terminal run taken): a host's op from hostd too.
 export function dropInstall(key: string) {
-  if (self.delete(key)) return void changed()
-  const x = ops.get(key)
+  if (key === SELF && self) return void ((self = undefined), changed())
+  const x = S().ops[key]
   if (!x || !OP_DONE.has(x.op.state)) return
-  ops.delete(key)
-  logs.delete(key)
+  scope.emit('installs.drop', { key }).catch(report)
   changed()
   void client?.call(x.host, 'host.opDrop', { key: x.op.key }).catch(() => {})
 }
@@ -275,7 +275,7 @@ export function versionLook(
     ? run.code === undefined
       ? 'run'
       : 'fail'
-    : now - (doneAt.get(key) ?? -Infinity) < DONE_MS
+    : now - (S().doneAt[key] ?? -Infinity) < DONE_MS
       ? 'done'
       : !x
         ? 'missing'
@@ -290,6 +290,6 @@ export function versionLook(
     next: peekUpdates(host)?.latest[tool],
     error: run?.code === undefined ? undefined : (run.error ?? t('install.exit', { code: run.code })),
     run,
-    left: s === 'done' ? DONE_MS - (now - doneAt.get(key)!) : undefined, // till done ends
+    left: s === 'done' ? DONE_MS - (now - S().doneAt[key]!) : undefined, // till done ends
   }
 }
