@@ -1,4 +1,4 @@
-import { journal, mergeSeen, newSeen, undismissed } from '../client/journal.ts'
+import { mergeSeen, newSeen, sync, undismissed } from '../client/journal.ts'
 import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
@@ -6,21 +6,21 @@ import type { Snapshot, State } from '../client/state.ts'
 import { bump, changed, state, type Key, type SeenStore } from '../client/store.ts'
 
 export function synced(store: State, log: (s: string) => void) {
-  const jr = journal(),
-    rev = new Map<Key, number>(),
-    known = new Map<Key, number>()
+  const rev = new Map<Key, number>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const later = () => void (timer ??= setTimeout(flush, 300))
+  const sj = sync({
+      ready: () => !store.readonly, // kept until exit, then in a pending file
+      apply: (b) => ({ hi: store.apply(b) }),
+      pushed: later,
+      failed: (e) => (log(`state ✕ ${(e as Error)?.message ?? e}`), later()),
+      stopOnGap: true,
+    }),
+    { jr, known, push } = sj
   function flush() {
     timer = undefined
-    if (store.readonly) return // kept until exit, then in a pending file
-    try {
-      for (let b; (b = jr.take()) && jr.ack(store.apply(b)).length;);
-    } catch (e) {
-      ;(jr.fail(), log(`state ✕ ${(e as Error)?.message ?? e}`), later())
-    }
+    sj.flush()
   }
-  const push: typeof jr.push = (op) => (jr.push(op), later())
   class Drafts extends Map<Key, string> {
     override set(k: Key, v: string) {
       if ((this.get(k) ?? '') !== v) push({ t: 'draft', key: k, text: v, base: rev.get(k) ?? 0 })

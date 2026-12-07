@@ -6,10 +6,10 @@
 import {
   applyDelta,
   applyShelf,
-  journal,
   MAX_TEXT,
   mergeSeen,
   newSeen,
+  sync,
   undismissed,
   validOp,
   type Batch,
@@ -30,7 +30,6 @@ export interface Serve {
 const DRAFTS = 'duckdock.draft'
 
 let db: string | undefined // the state.db's id; per page, as serve with another db reloads it
-const jr = journal() // its id: the writer of this page's drafts (state.ts's conflict rule)
 let snap: Snapshot | undefined
 // Drafts shown from this page's edits until the store has them: the text and the rev it is typed over (the rev of the
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
@@ -47,7 +46,6 @@ const revsOf = new WeakMap<Map<string, string>, Map<string, number>>()
 // waits only for the open draft's text, drafts.ts), else the rendered map's.
 const revOf = (rendered: Map<string, string>, k: string) =>
   revsOf.get(rendered.get(k) === shown.drafts.get(k) ? shown.drafts : rendered)?.get(k)
-const known = new Map<string, number>() // seen seqs the store has or was sent
 
 export const on = () => !!snap // the store's, from its first snapshot on
 export const drafts = () => shown.drafts
@@ -58,10 +56,7 @@ export const lostOf = (k: string | undefined) => shown.lost.filter((x) => x.key 
 // would refuse (a group name over its limit) is told and never queued: a refused batch is only ever a store that
 // cannot write, and waits.
 function push(...ops: Op[]) {
-  if (!ops.length) return
-  for (const op of ops) validOp(op) ? jr.push(op) : notify(t('shared.invalid'), 'error')
-  show()
-  void flush()
+  if (ops.length) sj.push(...ops.filter((op) => validOp(op) || void notify(t('shared.invalid'), 'error')))
 }
 // seen: a seen moved too, one bump of both
 function show(seen = false) {
@@ -72,7 +67,7 @@ function show(seen = false) {
       .map(([k, x]) => [k, x.text]),
   )
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k)
-  const ops = jr.j.ops
+  const ops = sj.jr.j.ops
   const revs = new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev]))
   for (const [k, m] of mine) revs.set(k, m.rev) // an overlay shown: its own rev, not the hidden snapshot's
   const next = {
@@ -103,34 +98,31 @@ function show(seen = false) {
   if (ss.length) bump(...ss)
 }
 let client: Serve
-async function flush() {
-  if (!snap || !client.connected()) return // the next connection's snapshot sends it
-  const b = jr.take()
-  if (!b) return // none, or one in flight
-  let r: Awaited<ReturnType<Serve['stateApply']>>
-  try {
-    r = await client.stateApply(b)
-  } catch (e) {
-    jr.fail()
-    if (isKind(e, 'disconnected')) return void flush() // its snapshot found this batch in flight: sent again, same seqs
-    return void notifyError(e) // kept, shown; sent again on the next connection
-  }
-  if ('busy' in r) return void (jr.fail(), setTimeout(flush, 250))
-  jr.ack(r.hi)
-  for (const k of new Set(b.ops.flatMap((o) => (o.t === 'draft' ? [o.key] : [])))) {
-    const m = mine.get(k),
-      rev = r.revs[k],
-      text = b.ops.findLast((o): o is Extract<Op, { t: 'draft' }> => o.t === 'draft' && o.key === k)?.text
-    if (!m) continue
-    if (rev !== undefined) m.rev = rev // none: another writer's text since, which the snapshot shows
-    if (m.text !== text || jr.pending(k)) continue // typed on since
-    mine.delete(k)
-    if (rev !== undefined && rev > (snap.drafts[k]?.rev ?? 0))
-      snap = applyDelta(snap, { drafts: { [k]: { text: m.text, rev } } })
-  }
-  show()
-  void flush()
-}
+// its jr's id: the writer of this page's drafts (state.ts's conflict rule). One batch in flight while connected.
+const sj = sync({
+  ready: () => !!snap && client.connected(), // else the next connection's snapshot sends it
+  apply: (b) => client.stateApply(b),
+  pushed: () => (show(), sj.flush()),
+  failed: (e) =>
+    isKind(e, 'disconnected')
+      ? sj.flush() // its snapshot found this batch in flight: sent again, same seqs
+      : notifyError(e), // kept, shown; sent again on the next connection
+  busy: () => void setTimeout(sj.flush, 250),
+  done(b, r) {
+    for (const k of new Set(b.ops.flatMap((o) => (o.t === 'draft' ? [o.key] : [])))) {
+      const m = mine.get(k),
+        rev = r.revs[k],
+        text = b.ops.findLast((o): o is Extract<Op, { t: 'draft' }> => o.t === 'draft' && o.key === k)?.text
+      if (!m) continue
+      if (rev !== undefined) m.rev = rev // none: another writer's text since, which the snapshot shows
+      if (m.text !== text || sj.jr.pending(k)) continue // typed on since
+      mine.delete(k)
+      if (rev !== undefined && rev > (snap!.drafts[k]?.rev ?? 0))
+        snap = applyDelta(snap!, { drafts: { [k]: { text: m.text, rev } } })
+    }
+    show()
+  },
+})
 
 // A text over serve's limit is shown, not sent, and told. rendered: the map the edited composer showed.
 export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, rendered = shown.drafts) {
@@ -172,7 +164,7 @@ function restoreCopy() {
 
 const seen: SeenStore = {
   load: () => (Object.keys(snap!.seen).length ? { ...snap!.seen } : undefined),
-  save: (all) => push(...newSeen(known, all)),
+  save: (all) => push(...newSeen(sj.known, all)),
 }
 
 // Resolves with the seen store for connect() once serve's first snapshot is in.
@@ -186,14 +178,14 @@ export function startShared(c: Serve, reload = () => location.reload()): Promise
     if (u.snapshot) {
       const first = !snap
       snap = u.snapshot
-      const moved = mergeSeen(known, state.seen, snap.seen) // its show() bumps the tree too (the unread marks)
+      const moved = mergeSeen(sj.known, state.seen, snap.seen) // its show() bumps the tree too (the unread marks)
       if (first) ready.resolve(seen)
       show(moved)
       if (first) restoreCopy()
-      void flush()
+      sj.flush()
     } else if (u.delta && snap) {
       snap = applyDelta(snap, u.delta)
-      show(mergeSeen(known, state.seen, u.delta.seen))
+      show(mergeSeen(sj.known, state.seen, u.delta.seen))
     }
   })
   return ready.promise
