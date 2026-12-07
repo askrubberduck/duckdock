@@ -300,12 +300,12 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
 
 test('prunable: a settled chat with no background task, no message waiting or undelivered, none on the line', () => {
   const idle = { status: 'idle' as const }
-  expect(prunable(idle, 0, false)).toBe(true)
-  expect(prunable({ status: 'error' }, 0, false)).toBe(true)
-  expect(prunable({ status: 'working' }, 0, false)).toBe(false)
-  expect(prunable({ status: 'needs-approval' }, 0, false)).toBe(false) // an open ask or approval
-  expect(prunable(idle, 1, false)).toBe(false) // a background task runs (Session.bg)
-  expect(prunable({ ...idle, pending: 1 }, 0, false)).toBe(false) // a message waits, or a hold start's undelivered one
-  expect(prunable(idle, 0, false, true)).toBe(false) // queued messages wait in SQLite
-  expect(prunable(idle, 0, true)).toBe(false) // the factory line names it
+  expect(prunable(idle, { bg: 0, named: false })).toBe(true)
+  expect(prunable({ status: 'error' }, { bg: 0, named: false })).toBe(true)
+  expect(prunable({ status: 'working' }, { bg: 0, named: false })).toBe(false)
+  expect(prunable({ status: 'needs-approval' }, { bg: 0, named: false })).toBe(false) // an open ask or approval
+  expect(prunable(idle, { bg: 1, named: false })).toBe(false) // a background task runs (Session.bg)
+  expect(prunable({ ...idle, pending: 1 }, { bg: 0, named: false })).toBe(false) // a message waits, or a hold start's undelivered one
+  expect(prunable(idle, { bg: 0, named: false, queued: true })).toBe(false) // queued messages wait in SQLite
+  expect(prunable(idle, { bg: 0, named: true })).toBe(false) // the factory line names it
 })

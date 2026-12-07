@@ -111,8 +111,10 @@ const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often
 const UPDATES_TTL_MS = 3600_000
 // An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
 // no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).
-export const prunable = (s: Pick<Session, 'status' | 'pending'>, bg: number, named: boolean, queued = false) =>
-  settled(s.status) && !s.pending && !queued && !bg && !named
+export const prunable = (
+  s: Pick<Session, 'status' | 'pending'>,
+  { bg, named, queued = false }: { bg: number; named: boolean; queued?: boolean },
+) => settled(s.status) && !s.pending && !queued && !bg && !named
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
@@ -917,7 +919,7 @@ export async function startServer(
       const s = db.get(id)
       if (
         s
-        && prunable(s, sessions.bgOf(id), !line || line.named(id), db.queued(id).length > 0)
+        && prunable(s, { bg: sessions.bgOf(id), named: !line || line.named(id), queued: db.queued(id).length > 0 })
         && db.dropEvents(id, before)
       )
         sessions.dropFiles(s)

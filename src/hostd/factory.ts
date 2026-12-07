@@ -133,7 +133,13 @@ export type Deps = {
   park(r: ItemRow, why: FactoryWhy): undefined
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): { GIT_TERMINAL_PROMPT: string }
-  send(r: ItemRow, session: SessionId, text: string, note: FactoryNote, reply?: Reply, dispute?: Disputed): Promise<{}>
+  send(
+    r: ItemRow,
+    session: SessionId,
+    text: string,
+    note: FactoryNote,
+    extra?: { reply?: Reply; dispute?: Disputed },
+  ): Promise<{}>
   ownedChat(
     id: SessionId | null | undefined,
     ws: WorkspaceId | null,
@@ -454,15 +460,21 @@ export function createFactory({
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
   // interrupts nothing.
   const moved = (r: ItemRow) => store.lastMove(r)
-  const send = (r: ItemRow, session: SessionId, text: string, note: FactoryNote, reply?: Reply, dispute?: Disputed) => {
+  const send = (
+    r: ItemRow,
+    session: SessionId,
+    text: string,
+    note: FactoryNote,
+    extra?: { reply?: Reply; dispute?: Disputed },
+  ) => {
     const m = moved(r)
     return sessions.boardFactory({
       to: session,
       text,
       note,
       ticket: r.key,
-      reply,
-      dispute,
+      reply: extra?.reply,
+      dispute: extra?.dispute,
       still: () => moved(r) === m,
     }) // a factory post
   }
