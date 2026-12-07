@@ -1,0 +1,1108 @@
+/* App layout: sidebar | main (bar, sub, chat or terminals, dock) | panel; settings screen. Components: ui/ui.css. */
+
+.app {
+  display: flex;
+  height: calc(100% - var(--h-md));
+}
+/* full width under the columns; fixed so the columns' flex row stays as it was */
+.statusbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--h-md);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.sbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-xs);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  font-size: inherit;
+  white-space: nowrap;
+}
+.statusbar button.sbtn:not(.dim, .err) {
+  color: var(--fg);
+}
+/* a newer duckdock (footer.tsx): never clipped */
+.statusbar button.sbtn.update {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.need-other .go {
+  color: var(--accent-text);
+}
+.need-other {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-md);
+  font-size: var(--text-sm);
+}
+.need-other .go {
+  margin-left: auto;
+}
+.need-other .lnk {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+.statusbar .hints {
+  display: flex;
+  gap: var(--sp-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* long host or script names clip; Dock and the hints keep their place, the hints leave narrow windows */
+.statusbar > .sbtn {
+  min-width: 0;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .statusbar .hints {
+    display: none;
+  }
+}
+.statusbar .hints kbd {
+  margin: 0 var(--sp-1) 0 0;
+}
+.statusbar .hints {
+  gap: 0;
+}
+.statusbar .sbtn.cur .mono {
+  color: var(--fg);
+  font-weight: 600;
+}
+.sb-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.statusbar .sbtn.open {
+  background: var(--surface-3);
+}
+/* the status bar's host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
+   host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
+.host-card {
+  width: 400px;
+  max-width: calc(100vw - 16px);
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  font-size: var(--text-sm);
+}
+.host-card header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.host-card .name {
+  min-width: 0;
+  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  color: var(--fg);
+}
+.host-card .ver {
+  font-family: var(--font-mono);
+  color: var(--fg-muted);
+}
+.host-card .ver.warn {
+  color: var(--warn);
+}
+.host-card .acts {
+  margin-left: auto;
+  display: flex;
+  flex: none;
+}
+.host-card button.x.accent {
+  color: var(--accent-text);
+}
+.host-card button.x.pip {
+  position: relative;
+}
+.host-card button.x.pip::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.host-card .line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--h-xs);
+}
+.host-card .line > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+}
+.host-card .ports {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-family: var(--font-mono);
+}
+.host-card .ports a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.host-card .err-line {
+  font-family: var(--font-mono);
+  color: var(--err);
+  overflow-wrap: anywhere;
+}
+.banner.flat {
+  border-radius: 0;
+  border-width: 0 0 1px;
+}
+/* banners that stack above the chat: one line each, the text cut before the action */
+.banner.flat:has(+ .banner.flat) > .grow,
+.banner.flat + .banner.flat > .grow {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* side columns yield to the chat column (min-width 360px) when the window narrows; below 820px
+   (sidebar 180 + chat 360 + panel 280) the chat takes what the columns at their minimums leave */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: var(--z-handle);
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer.at-right {
+  right: -4px;
+}
+.resizer.at-left {
+  left: -4px;
+}
+.resizer:focus-visible {
+  outline: none;
+}
+.resizer.at-top {
+  top: -4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+}
+.resizer:hover::after,
+.resizer:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc((100% - 2px) / 2);
+  background: var(--accent);
+}
+.resizer.at-top:hover::after,
+.resizer.at-top:focus-visible::after {
+  inset: calc((100% - 2px) / 2) 0;
+}
+
+/* sidebar */
+.side {
+  position: relative;
+  width: clamp(200px, 22vw, 260px);
+  min-width: 180px;
+  max-width: 480px;
+  flex-shrink: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+}
+.side-head {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  padding: var(--sp-2);
+}
+/* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
+[data-tauri] .side-head {
+  padding-left: var(--titlebar-left);
+  min-height: var(--titlebar-h);
+}
+[data-tauri] .main > .bar {
+  padding-top: var(--sp-2);
+}
+[data-tauri] .main > .bar > :not(.tabrow) {
+  min-height: var(--h-md);
+}
+/* the sidebar hidden (⌘B, main.tsx): the main bar is the title bar then */
+.app.left-off > .side {
+  display: none;
+}
+[data-tauri] .app.left-off > :is(.main, .work) > .bar {
+  padding-left: var(--titlebar-left);
+}
+.side-list {
+  flex: 1;
+  overflow: auto;
+  padding: 0 var(--sp-2);
+}
+/* the host switcher: status, alias, other hosts' waiting chats */
+.host-sw {
+  min-width: 0;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+}
+.host-sw .icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+.project.off .proj-name,
+.row.ws.off {
+  color: var(--fg-faint) !important;
+}
+.row .factory-mark {
+  flex: none;
+  color: var(--fg-muted);
+}
+.row .remote {
+  flex: none;
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row:hover {
+  background: var(--hover);
+}
+.row.sel {
+  background: var(--selected);
+}
+/* a workspace just created, pinned or moved: lit, then fading to its normal look */
+.side .flash {
+  animation: flash 1.6s ease-out;
+}
+@keyframes flash {
+  from,
+  30% {
+    background: var(--selected);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+}
+.connecting .row {
+  cursor: default;
+}
+.skel-bar {
+  height: 8px;
+  border-radius: var(--r-sm);
+  background: var(--selected);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.row .name {
+  flex: 1;
+}
+.row .age {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+input.rename {
+  flex: 1;
+  min-width: 6ch;
+  max-width: 32ch;
+  height: var(--h-xs);
+  padding: 0 var(--sp-1);
+  font: inherit;
+}
+.sid {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.glyph {
+  display: inline-flex;
+  justify-content: center;
+  width: 1em;
+  flex: none;
+  text-align: center;
+  color: var(--fg-faint);
+}
+.st-needs-approval .name,
+.mk-input .name,
+.mk-input .tt {
+  color: var(--accent-text);
+}
+/* needs you: an orange disc with "!", in the glyph slot */
+.mk-bang {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 800 8px/1 var(--font-sans);
+}
+/* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark */
+.row.ws.unread :is(.name, .branch),
+.chat-tab.unread .tt {
+  font-weight: 600;
+  color: var(--fg);
+}
+.glyph .spin {
+  width: 8px;
+  height: 8px;
+  color: var(--ok);
+}
+/* background tasks after the turn: a spinner, dim to tell it from a turn */
+.glyph .bg-spin {
+  color: var(--dim);
+}
+.proj-name .badge {
+  margin-left: var(--sp-1);
+}
+.st-released .name {
+  color: var(--fg-muted);
+}
+.project {
+  margin-top: var(--sp-2);
+}
+.project:is(.drop-t, .drop-b) {
+  position: relative;
+}
+.project:is(.drop-t, .drop-b)::before {
+  content: "";
+  position: absolute;
+  left: var(--sp-2);
+  right: var(--sp-2);
+  height: 2px;
+  background: var(--fg);
+}
+.project.drop-t::before {
+  top: -2px;
+}
+.project.drop-b::before {
+  bottom: -2px;
+}
+.proj-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-md);
+  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+}
+.proj-name .name {
+  flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
+}
+.proj-name.sel {
+  background: var(--selected);
+}
+.row.ws {
+  position: relative;
+  padding-left: var(--sp-6); /* the glyph under the project's name, past its chevron */
+}
+/* the selected row (a workspace, a project, Work, Usage, Factory): the duck's beak, an accent › at its left edge */
+.side :is(.row, .proj-name).sel {
+  position: relative;
+}
+.side :is(.row, .proj-name).sel::before {
+  content: "›";
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  transform: translateY(-52%);
+  font: 700 var(--text-sm)/var(--font-extent) var(--font-mono);
+  color: var(--accent);
+}
+.proj-name {
+  cursor: pointer;
+}
+.proj-name > .chev {
+  width: 12px;
+}
+.proj-name .count {
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+/* the project's board: its count of posts for the human in the accent, else only on hover */
+button.board-ic {
+  gap: var(--sp-1);
+  width: auto;
+  min-width: var(--h-xs);
+  padding: 0 var(--sp-1);
+  color: var(--fg-faint);
+  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+button.board-ic.hot {
+  color: var(--accent-text);
+}
+button.board-ic.on {
+  color: var(--fg);
+  background: var(--selected);
+}
+button.board-ic .icon {
+  width: 12px;
+  height: 12px;
+}
+.project.archived {
+  margin-top: var(--sp-4);
+}
+.project.archived > .proj-name {
+  color: var(--fg-faint);
+  font-weight: 500;
+}
+.project.archived .row.ws .name {
+  color: var(--fg-muted);
+}
+.arch-p {
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+/* the name ellipsizes first: badges, PR and age keep their width */
+.row.ws > :not(.name, .rename) {
+  flex-shrink: 0;
+}
+.row .branch {
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+/* "Needs you": chats asking or failed, above the projects */
+.needs {
+  margin-top: var(--sp-1);
+  padding-bottom: var(--sp-3);
+}
+.needs-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-2);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+  text-transform: lowercase;
+}
+.needs-head .dim {
+  font-variant-numeric: tabular-nums;
+}
+.row.need {
+  padding-block: var(--sp-1);
+}
+.row.need .name {
+  display: flex;
+  flex-direction: column;
+  color: var(--fg-muted);
+}
+.row.need .name > :first-child {
+  font-weight: 600;
+}
+.row.need .name b {
+  color: var(--fg);
+  font-weight: inherit;
+}
+.row.need .why {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.row.need.mk-input .why {
+  color: var(--accent-text);
+}
+.row.need.mk-error .why {
+  color: var(--err);
+}
+/* a row's last column: the ticket and PR badges, else the diff; covered on hover from the right by the age and the actions */
+.ws-end {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  justify-content: flex-end;
+}
+.ws-diff {
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
+.ws-peek {
+  z-index: var(--z-pop);
+  margin-left: var(--sp-3);
+  width: 280px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  pointer-events: none;
+  animation: peek-in var(--dur) var(--ease);
+}
+.ws-peek .peek-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.ws-peek .peek-head > :not(.branch) {
+  flex: none;
+}
+.ws-peek .branch {
+  flex: 1;
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+.ws-peek .peek-name {
+  color: var(--fg);
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ws-peek .peek-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+@keyframes peek-in {
+  from {
+    opacity: 0;
+  }
+}
+.ws-acts {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  gap: var(--sp-1);
+  padding-left: var(--sp-1);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  visibility: hidden;
+  background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
+}
+.row.ws.sel .ws-acts {
+  background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
+}
+/* what they cover fades out under their left edge instead of a cut */
+.ws-acts::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: var(--sp-4);
+  background:
+    linear-gradient(to right, transparent, var(--hover)), linear-gradient(to right, transparent, var(--surface-1));
+}
+.row.ws.sel .ws-acts::before {
+  background:
+    linear-gradient(to right, transparent, var(--selected)), linear-gradient(to right, transparent, var(--surface-1));
+}
+.row.ws:hover .ws-acts,
+.row.ws:focus-within .ws-acts {
+  visibility: visible;
+}
+.ws-acts > .reveal {
+  visibility: inherit;
+}
+.runs {
+  color: var(--ok);
+  cursor: pointer;
+}
+/* under the host switcher: a field that opens the palette, + for a workspace (or a project) */
+.side-cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+.cmd-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--fg-faint);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  cursor: text;
+}
+.cmd-field:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.cmd-field .prompt {
+  color: var(--accent-text);
+}
+.cmd-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  cursor: text;
+}
+.cmd-field kbd {
+  flex: none;
+  margin: 0;
+}
+.side-cmd > button.x {
+  min-width: var(--h-md);
+  min-height: var(--h-md);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+/* section labels (pinned, groups, projects) like Needs you's; the user's groups */
+.sec-h {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-xs);
+  margin-top: var(--sp-2);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+  text-transform: lowercase;
+}
+.sec-h .reveal {
+  margin-left: auto;
+}
+.tag {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--t);
+}
+.t-1 {
+  --t: var(--tag-1);
+}
+.t-2 {
+  --t: var(--tag-2);
+}
+.t-3 {
+  --t: var(--tag-3);
+}
+.t-4 {
+  --t: var(--tag-4);
+}
+.t-5 {
+  --t: var(--tag-5);
+}
+.t-6 {
+  --t: var(--tag-6);
+}
+.mi > .tag {
+  margin-right: var(--sp-1);
+}
+.grp-h {
+  gap: var(--sp-2);
+  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
+  cursor: pointer;
+}
+.grp-h .name {
+  flex: 0 1 auto;
+}
+.grp-h .count {
+  margin-left: auto;
+  padding-right: var(--sp-1);
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+.grp-h:hover {
+  background: var(--hover);
+}
+.grp-elsewhere,
+.proj-empty {
+  min-height: var(--h-xs);
+  display: flex;
+  align-items: center;
+  padding-left: var(--sp-6);
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+.proj-empty {
+  width: 100%;
+  justify-content: flex-start;
+}
+/* a chats-layout project's history (chat-history.tsx), its last row */
+.proj-hist {
+  min-height: var(--h-xs);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 0 var(--sp-2) 0 var(--sp-6);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  text-align: left;
+}
+.proj-hist:hover,
+.proj-hist[aria-expanded="true"] {
+  color: var(--fg);
+}
+.proj-hist[aria-expanded="true"] {
+  background: var(--selected);
+}
+.proj-empty > button {
+  margin-left: var(--sp-2);
+}
+.dropzone {
+  display: flex;
+  align-items: center;
+  min-height: var(--h-md);
+  margin: var(--sp-1) 0;
+  padding: 0 var(--sp-2) 0 var(--sp-6);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.over > .dropzone,
+.over > .grp-h,
+.over > .proj-name,
+.pinned.over > .row {
+  background: var(--selected);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+.new-group {
+  color: var(--fg-muted);
+}
+.new-group.over {
+  background: var(--selected);
+  color: var(--fg);
+  outline: 1px dashed var(--border-strong);
+}
+
+/* main: tab bar, workspace line */
+.main {
+  flex: 1;
+  min-width: min(360px, 100vw - 460px);
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-bar);
+  padding: var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.acts {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+/* the main bar in two rows: the crumb and actions, then the tabs, underlined (the current one fully) on the bar's border */
+.main > .bar {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+  min-height: 0;
+  padding-bottom: 0;
+}
+/* its row is its own and the actions': basis 0, so it shrinks in that row instead of wrapping the actions under it */
+.main > .bar > .crumb {
+  flex: 0 1 auto;
+  max-width: max-content;
+}
+.main > .bar > .tabrow {
+  order: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-basis: calc(100% + var(--sp-4));
+  margin: 0 calc(-1 * var(--sp-2));
+  padding: 0 var(--sp-2);
+}
+/* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
+.main > .bar.lone {
+  padding-bottom: var(--sp-2);
+  min-height: var(--h-bar);
+}
+.pane-split {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.pane-split.pane-col {
+  flex-direction: column;
+}
+.pane-kid {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-kid:first-child {
+  flex: 1;
+}
+.pane-split.pane-row > .pane-kid + .pane-kid {
+  border-left: 1px solid var(--border);
+}
+.pane-split.pane-col > .pane-kid + .pane-kid {
+  border-top: 1px solid var(--border);
+}
+.pane-group {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-group > .bar {
+  min-height: 0;
+  padding-block: 0;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+}
+.pane-group > .bar > .tabrow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+/* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
+   pointer where the pane would go, as the sidebar's drop target */
+.pane-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+.pane-zone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  pointer-events: none;
+  font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  text-transform: lowercase;
+  color: var(--accent-text);
+}
+.pane-zone.at-left {
+  right: 50%;
+}
+.pane-zone.at-right {
+  left: 50%;
+}
+.pane-zone.at-top {
+  bottom: 50%;
+}
+.pane-zone.at-bottom {
+  top: 50%;
+}
+/* a tab body's host (split.tsx PaneHosts): no box of its own, the body lays out in its group */
+.pane-host {
+  display: contents;
+}
+/* new chat: right of the tabs, out of their scroll, a tab's size and underline */
+.tabrow > button.new-chat {
+  flex-shrink: 0;
+  min-height: var(--h-tab);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--fg-muted);
+}
+.tabrow > button.new-chat:hover:not(:disabled) {
+  color: var(--fg);
+}
+.tabrow > button.history {
+  margin-left: auto;
+}
+/* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
+.menu:has(.mi-aside) {
+  min-width: 280px;
+}
+.mi:has(.mi-aside) .mi-label {
+  font-family: var(--font-sans);
+}
+.tabrow > button.new-chat.on {
+  box-shadow: inset 0 -2px var(--fg);
+  color: var(--fg);
+}
+.chat-tab,
+.chat-tab > button {
+  gap: var(--sp-2);
+  overflow: hidden;
+}
+.chat-tab.st-released {
+  color: var(--fg-faint);
+}
+.chat-tab.check {
+  color: var(--fg-muted);
+} /* a reviewer (review or factory), after the chat it checks */
+/* working: a bar sweeping the tab's bottom edge (reduced motion: a still one) */
+.chat-tab.mk-working::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 40%;
+  height: 2px;
+  background: var(--ok);
+  animation: tab-sweep 1.4s ease-in-out infinite;
+}
+@keyframes tab-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.chat-tab:is(.drop-l, .drop-r)::before {
+  content: "";
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  background: var(--fg);
+}
+.chat-tab.drop-l::before {
+  left: 0;
+}
+.chat-tab.drop-r::before {
+  right: 0;
+}
+/* the title ellipsizes at its end (button centering clipped its start); a short one keeps 3ch clear of ⋯ and close (24px each, past the tab's end padding) */
+.chat-tab .tt {
+  min-width: calc(3ch + 2 * var(--h-sm) - var(--sp-3));
+  max-width: 28ch;
+  text-align: start;
+}
+/* ⋯ and close: over the title's end on hover or keyboard focus only, so they take no room and catch no stray clicks */
+.chat-tab > :is(.rm, .more) {
+  position: absolute;
+  right: 4px;
+  background-color: var(--bg);
+}
+.chat-tab > .more:not(:last-child) {
+  right: calc(4px + var(--h-xs));
+}
+.chat-tab:not(:hover, :focus-within) > :is(.rm, .more) {
+  visibility: hidden;
+}
+/* the workspace crumb, a label; the workspace menu's ⋯ right after it */
+.bar > .crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 35%;
+  flex-shrink: 0;
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--fg);
+  white-space: nowrap;
+}
+.bar > .ws-menu {
+  flex-shrink: 0;
+  margin-right: auto;
+}
+/* the chats layout: the chat's workspace's branch, PR and diff, right of the crumb */
+.bar > .bar-git {
+  display: inline-flex;
+  min-width: 0;
+  flex-shrink: 1;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  font-size: var(--text-sm);
+}
+.bar-git > :not(.branch) {
+  flex-shrink: 0;
+}
+.crumb > .tt.dim {
+  max-width: 20ch;
+}
+.crumb > .icon {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+.acts {
+  margin-left: auto;
+}
+.acts > button.x.on {
+  color: var(--fg);
+}
+.acts > :focus-visible {
+  outline-offset: -2px;
+} /* .acts clips what overflows it */
+/* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
+.bar button,
+.side-head button {
+  white-space: nowrap;
+}
+.tabs > button,
+.acts {
+  flex-shrink: 0;
+}
+.main > .bar,
+.composer {
+  flex-shrink: 0;
+} /* only the transcript gives way */

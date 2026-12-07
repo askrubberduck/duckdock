@@ -1,0 +1,747 @@
+/* right panel */
+/* the right column (dock.tsx Side): the panel over the dock */
+.right {
+  position: relative;
+  width: clamp(280px, 34vw, 440px);
+  min-width: 280px;
+  max-width: 60vw;
+  flex-shrink: 1;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+/* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
+.row.side-chat.sub {
+  padding-left: calc(var(--sp-2) * 3);
+}
+.row.side-chat.sub .name::before {
+  content: "↳ ";
+  color: var(--fg-muted);
+}
+/* a chat's child moved out (panes/sub.tsx ChildPane): its head over its chat, in its group */
+.child-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* ◇ a checker, as in the feed */
+.child-mark.t-6 {
+  color: var(--t);
+}
+/* the child slot beside the chat (panes/sub.tsx); a narrow window: over the chat, with its way back */
+.subpane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  min-width: 320px;
+  max-width: 60vw;
+  flex-shrink: 1;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.subhead {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.subhead b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.subhead > :is(button, .chip):not(.sub-back) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.subhead .sub-back {
+  display: none;
+}
+.subfloat {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+  overflow: visible;
+  padding-right: var(--sp-2);
+}
+.subfloat .chip {
+  margin-top: var(--sp-1);
+  font-size: var(--text-sm);
+}
+@media (max-width: 900px) {
+  .subpane {
+    position: absolute;
+    inset: 0 0 var(--h-md) 0;
+    width: auto !important;
+    max-width: none;
+    z-index: 5;
+    border-left: 0;
+  }
+  .subpane > .resizer {
+    display: none;
+  }
+  .subhead .sub-back {
+    display: inline;
+    min-width: 0; /* the parent's name gives way to the head's buttons */
+  }
+  .subhead .sub-name {
+    display: none;
+  }
+}
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel-tools {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.panel-tools .name {
+  flex: 1;
+  font-size: var(--text-sm);
+}
+/* A file tab's header (file-tabs.html A + E): the workspace's file tabs, then its icons */
+.file-row {
+  padding-block: 0;
+  background: var(--surface-1);
+}
+.file-row > .tabs {
+  flex: 1;
+  align-self: stretch;
+}
+.file-row .tab.file > button[role="tab"] {
+  min-height: var(--h-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.file-row .tab.file:not(.on, :hover) > .x {
+  visibility: hidden;
+}
+.file-row .seg button {
+  display: grid;
+  place-items: center;
+  padding: 0 var(--sp-2);
+}
+.panel .tabs .count {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.panel .tabs .count.err {
+  color: var(--err);
+}
+.panel-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-bar);
+  padding: var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.panel-head .name {
+  flex: 1;
+}
+.panel-head button {
+  gap: var(--sp-1);
+}
+.panel-head > :not(.name) {
+  flex: none;
+}
+/* the verdict's role (pr-parts.tsx prVerdict); a draft or a closed PR has none */
+.panel-head[data-tone] {
+  --tone: transparent;
+  gap: var(--sp-1);
+  padding-inline: var(--sp-2);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.panel-head[data-tone="ok"] {
+  --tone: var(--ok);
+}
+.panel-head[data-tone="warn"] {
+  --tone: var(--warn);
+}
+.panel-head[data-tone="err"] {
+  --tone: var(--err);
+}
+.panel-head[data-tone="gh-done"] {
+  --tone: var(--gh-done);
+}
+.panel-head .pr-num {
+  padding: 0 var(--sp-1);
+  border-color: var(--border);
+  background-color: transparent;
+  font-family: var(--font-mono);
+}
+.panel-head .pr-ic {
+  display: inline-flex;
+}
+/* the Checks tab: the PR tab's list without its box */
+.panel .pr-pane > .pr-box {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.panel :is(.pr-check, .pr-box-head) {
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+}
+.panel .pr-check > :not(.grow) {
+  flex: none;
+}
+/* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
+.changes-tools {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+}
+.changes-tools .x.on {
+  color: var(--fg);
+  background-color: var(--selected);
+}
+/* the panel's row: the turn's note under it; a wide base chip has its own line */
+.changes > .changes-tools {
+  flex-wrap: wrap;
+}
+.changes > .changes-tools > .chip + .small {
+  order: 1;
+  flex-basis: 100%;
+}
+.diff-sum {
+  display: flex;
+  flex: 1 1 128px;
+  gap: var(--sp-2);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+.diff-sum > :not(.grow) {
+  flex: none;
+}
+.changes,
+.all-changes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.changes:focus-visible {
+  outline-offset: -2px;
+}
+.diff-files {
+  flex: 1;
+  overflow: auto;
+  padding: 0 0 var(--sp-1);
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.diff-files .row {
+  min-height: var(--h-sm);
+  gap: var(--sp-1);
+  padding-inline: var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.all-changes > .changes-tools {
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+/* CodeView's scroll root (diff.tsx) */
+.diff-body,
+.code-file {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  --diffs-font-size: var(--text-code);
+}
+:is(.changes, .all-changes) .dot {
+  width: 8px;
+  height: 8px;
+}
+:is(.changes, .all-changes) .fname {
+  flex: none;
+  max-width: 70%;
+}
+/* rtl: a long dir loses its start, the part far from the file */
+:is(.changes, .all-changes) .row .dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  color: var(--fg-muted);
+}
+:is(.changes, .all-changes) .stat {
+  flex: none;
+  margin-left: auto;
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+}
+.diff-files .row.dir {
+  min-height: var(--h-sm);
+}
+.diff-files .row.dir .icon {
+  color: var(--fg-muted);
+}
+/* CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state: the code scrolls under it. */
+.diff-head {
+  box-sizing: border-box;
+  height: var(--h-sm);
+  min-height: 0;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  transition:
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.diff-head:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
+}
+.diff-head.sel {
+  background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.diff-head:focus-visible {
+  outline-offset: -2px;
+}
+.diff-head .note {
+  flex: 0 1 auto;
+}
+/* the file just scrolled to */
+.diff-head.lit {
+  animation: head-lit 1.6s ease-out;
+}
+@keyframes head-lit {
+  from,
+  30% {
+    box-shadow:
+      inset 2px 0 0 var(--accent),
+      inset 0 0 0 1px var(--accent);
+  }
+}
+.comment-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  white-space: normal;
+}
+/* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
+.diff-body .art-thread,
+.code-file .art-thread {
+  margin: var(--sp-2) var(--sp-2);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  white-space: normal;
+}
+.comment-box textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.comment-box .actions {
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: flex-end;
+}
+.main .tab .count {
+  margin-left: var(--sp-1);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.md-view {
+  flex: 1;
+  overflow: auto;
+}
+.files,
+.status,
+.fileview,
+.art-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.files,
+.art-list {
+  padding: var(--sp-1);
+}
+.files {
+  font-family: var(--font-mono);
+}
+.files .row,
+.art-row {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.files .row:hover,
+.art-row:hover {
+  background: var(--hover);
+}
+.files .row:focus-visible,
+.art-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.files .row .icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+.files .row.file {
+  padding-left: calc(var(--sp-2) + var(--sp-4));
+}
+.files .row .dots {
+  margin-left: auto;
+}
+.files .kids {
+  margin-left: var(--sp-3);
+}
+.fileview {
+  display: flex;
+  flex-direction: column;
+}
+.code {
+  margin: 0;
+  padding: var(--sp-2);
+  flex: 1;
+  overflow: auto;
+  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  white-space: pre;
+}
+/* a file's comment threads under it (threads.tsx) */
+.art-threads {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-top: 1px solid var(--border);
+  max-height: 45%;
+  overflow: auto;
+}
+/* the viewer under an artifact's selection popup (sel-pop.tsx): the fileview's rest */
+.viewer-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.viewer-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #fff; /* a page's own default, as a browser shows it */
+}
+.viewer-img {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-2);
+}
+.viewer-img img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.art-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: baseline;
+  padding: var(--sp-1) var(--sp-2);
+}
+.art-row .icon {
+  grid-row: span 2;
+  color: var(--fg-muted);
+}
+.art-row .sub {
+  grid-column: 2 / 4;
+  display: flex;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+}
+.art-mark {
+  color: var(--accent-text);
+}
+.art-note {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.fileview > .art-note {
+  padding: var(--sp-2) var(--sp-2) 0;
+}
+.status dl {
+  display: grid;
+  grid-template-columns: var(--label-w) 1fr;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0 0 var(--sp-3);
+}
+.status dt {
+  color: var(--fg-muted);
+}
+.status dd {
+  margin: 0;
+  word-break: break-all;
+}
+.status h4 {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  text-transform: lowercase;
+  color: var(--fg-muted);
+}
+.status .row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-3);
+}
+.status .row-btns button {
+  gap: var(--sp-1);
+}
+.status .banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-2);
+}
+.status .row {
+  padding: 0;
+  gap: var(--sp-2);
+  min-height: var(--h-xs);
+  cursor: default;
+}
+.scripts {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+}
+/* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
+.scripts section {
+  border-bottom: 1px solid var(--border);
+  padding: 0 var(--sp-2);
+}
+.scripts section.open {
+  padding-bottom: var(--sp-2);
+}
+.script-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  white-space: nowrap;
+  min-height: var(--h-xs);
+  cursor: pointer;
+}
+.script-head .title {
+  flex: none;
+  max-width: 40%;
+}
+.script-head .time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.script-head .title {
+  color: var(--fg);
+  font-weight: 500;
+}
+.script-head .exit {
+  flex: none;
+}
+.script-head .last {
+  flex: 1;
+}
+.script-head .acts {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+/* the Ports tab's row (dock.tsx Ports): no details to unfold */
+.port-head {
+  cursor: default;
+}
+.port-head .port {
+  flex: none;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+/* a running script's port on its row, opened as a link is */
+.script-head .port-link {
+  flex: none;
+  color: var(--accent-text);
+}
+.script-cmd {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  margin-bottom: var(--sp-1);
+}
+.script-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--fg-muted);
+}
+.scripts .log {
+  max-height: 260px;
+  margin: 0;
+}
+.scripts .group {
+  margin: var(--sp-2) var(--sp-2) var(--sp-1);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  text-transform: lowercase;
+  color: var(--fg-muted);
+}
+
+.terms {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.term {
+  flex: 1;
+  min-height: 0;
+  padding: var(--sp-1);
+  background: var(--bg);
+}
+.term .xterm {
+  padding-left: var(--sp-2);
+} /* on xterm's own element: FitAddon subtracts its padding */
+/* Its input, at the cursor: see-through, not opacity 0. WebKit tells macOS to show no input source hint (fn, Caps Lock) at
+   an input of opacity 0. */
+.term .xterm .xterm-helper-textarea,
+.term .xterm .xterm-helper-textarea:focus {
+  opacity: 1;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+}
+.term .xterm .xterm-helper-textarea::selection {
+  background: transparent;
+}
+.term-preview {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  line-height: var(--font-extent);
+}
+.term .xterm-viewport {
+  background-color: transparent;
+} /* xterm.css paints it black, under the padding too; .term has --bg */
+.term-find {
+  position: absolute;
+  right: var(--sp-3);
+  top: 48px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.term-find input {
+  width: 140px;
+}
+.term-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.log.term-log {
+  width: 100%;
+  min-width: 0;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  white-space: normal;
+}
+.term-log .xterm {
+  padding: var(--sp-1) var(--sp-2);
+} /* on xterm's own element: FitAddon subtracts its padding */
+.term-log .xterm-viewport {
+  background-color: transparent;
+}
+/* the dock: setup, run and terminal tabs (dock.tsx); under the panel it keeps its dragged height and leaves the panel
+   200px */
+.dock {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.panel + .dock {
+  flex: none;
+  height: 240px;
+  min-height: 96px;
+  max-height: calc(100% - 200px);
+  border-top: 1px solid var(--border);
+}
+.dock > .resizer {
+  display: none;
+}
+.panel + .dock > .resizer {
+  display: block;
+}
+:is(.dock, .panel) > .bar {
+  min-height: 0;
+  padding-block: 0;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+}
+/* folded (dock.tsx dockMin): its tab row alone, at the bottom; the terminals stay mounted */
+.panel + .dock.min {
+  height: auto;
+  min-height: 0;
+}
+.dock.min > :not(.bar) {
+  display: none;
+}
+.dock > .bar > .fold svg {
+  transition: transform var(--dur) var(--ease);
+}
+.dock.min > .bar > .fold svg {
+  transform: rotate(180deg);
+}

@@ -1,0 +1,507 @@
+/* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
+.settings-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-screen);
+  display: flex;
+  background: var(--bg);
+}
+.settings-nav {
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface-1);
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.settings-search {
+  width: 100%;
+  margin-bottom: var(--sp-2);
+}
+[data-tauri] .settings-nav {
+  padding-top: var(--titlebar-h);
+} /* under the window buttons (main.tsx data-tauri) */
+.settings-nav button:not(.x) {
+  gap: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 var(--sp-2);
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.settings-nav button.nav-item {
+  gap: var(--sp-2);
+}
+.settings-nav .nav-item.on {
+  font-weight: 500;
+}
+.settings-nav .nav-item > .icon {
+  color: var(--fg-muted);
+}
+.settings-nav .nav-item > .lab-tag {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: var(--sp-1) var(--sp-1);
+}
+html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
+  color: inherit;
+}
+.settings-nav .nav-host {
+  color: var(--fg);
+}
+/* an off host: not a page; Enable (and Remove) beside its name */
+.settings-nav .host-off {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+}
+.settings-nav .host-off button:not(.x) {
+  width: auto;
+}
+.settings-nav .pad {
+  padding: var(--sp-1) var(--sp-2);
+}
+.nav-group {
+  display: flex;
+  align-items: center;
+  margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+  text-transform: lowercase;
+}
+.settings-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  padding: var(--sp-3) var(--sp-6) 0;
+}
+.settings-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.settings-body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-6) var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.settings-screen .settings-body > :not(.modal-bg) {
+  width: 100%;
+  max-width: 880px;
+  flex-shrink: 0;
+}
+/* a project's head: its origin and path, its copies */
+.settings .layer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.settings .layer-bar > .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* a page's tabs: a rule under the whole strip */
+.settings-body > .tabs {
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+}
+.settings .settings-body > .tabs button.tab {
+  gap: var(--sp-2);
+  background: none;
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+}
+.settings .settings-body > .tabs button.tab:hover:not(.on) {
+  color: var(--fg);
+  box-shadow: inset 0 -2px var(--border-strong);
+}
+.settings .layer-bar > select {
+  max-width: 100%;
+}
+/* sections are flat: spacing and a faint divider instead of a box */
+.settings .card {
+  scroll-margin-top: var(--sp-2);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: var(--sp-2) 0 var(--sp-4);
+}
+.settings .card.danger-zone {
+  border: 1px solid color-mix(in srgb, var(--err) 40%, transparent);
+  border-radius: var(--r-lg);
+  padding: var(--sp-3) var(--sp-4);
+}
+.settings .card p {
+  margin: 0;
+}
+/* a row: title and a one-line description left, the control right */
+/* not a sidebar .row: no pointer, text wraps */
+.settings .card.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) 0 var(--sp-3);
+  cursor: auto;
+  white-space: normal;
+}
+.settings .card.row > header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.settings .card.row > header > b {
+  font-weight: 500;
+}
+.settings .card.row > header > .dim {
+  font-size: var(--text-sm);
+}
+.settings .card.row > header > .hint {
+  overflow-wrap: anywhere;
+}
+/* a long control (text, a form) goes under its title */
+.settings .card.row:has(> :is(textarea, .wide)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* a group of rows under one heading: its last row's hairline is the group's */
+.settings .card > .host-page > .card.row:last-of-type {
+  border-bottom: 0;
+}
+/* a text setting: its title and chip, the field, the hint */
+.settings .card.text-row {
+  border: 0;
+  padding: 0;
+  gap: var(--sp-1);
+}
+.settings .card.text-row > header {
+  min-height: 0;
+}
+.settings .card.text-row:not(.p-runs) > header > b {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.settings .card.text-row.p-runs > header {
+  margin-top: var(--sp-2);
+}
+.settings .card.text-row.p-runs > header > b {
+  font-weight: 500;
+}
+.settings .card.text-row.p-runs > .kv {
+  margin-top: var(--sp-1);
+}
+.settings .card.text-row > input {
+  width: 100%;
+}
+.settings .card.text-row:not(.wide) > input {
+  max-width: 300px;
+}
+.settings .card.text-row > small {
+  font-size: var(--text-sm);
+}
+.settings .card.text-row.remote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-4);
+}
+.settings .card.text-row.remote > select {
+  max-width: 300px;
+}
+.settings .card.text-row.remote > :is(small, .banner) {
+  grid-column: 1 / -1;
+}
+/* a field as a section row: label left, control right; a long one (text, a list) under its label */
+.settings .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-4);
+  align-items: center;
+  color: var(--fg-muted);
+}
+.settings .field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]), .kv)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings .field small {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+.settings .field > input[type="number"] {
+  width: 12ch;
+}
+.settings label {
+  display: grid;
+}
+.settings label.mode {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  color: var(--fg);
+}
+.settings input[type="radio"],
+.settings input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+.settings .modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.settings .mode {
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-md);
+}
+.settings .mode.on {
+  background: var(--selected);
+}
+.settings code {
+  font-size: var(--text-sm);
+  color: var(--fg);
+}
+.settings-foot {
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  padding: var(--sp-2) var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.settings-foot:empty {
+  display: none;
+}
+.settings-foot > * {
+  max-width: 880px;
+}
+.dirty {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  max-width: 880px;
+}
+.dirty button {
+  white-space: nowrap;
+}
+.settings .mark {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  align-items: flex-start;
+}
+.kv-row {
+  display: flex;
+  gap: var(--sp-1);
+  width: 100%;
+  align-items: center;
+}
+.kv-row input:not([type]) {
+  flex: 1;
+  min-width: 0;
+}
+.kv-row.bad input {
+  border-color: var(--err);
+}
+.kv-row.run-row {
+  flex-wrap: wrap;
+}
+.kv-row.run-row input:nth-of-type(1) {
+  max-width: 100px;
+}
+.kv-row.run-row input:nth-of-type(2) {
+  max-width: 168px;
+}
+.kv-row.run-row input:nth-of-type(4) {
+  max-width: 88px;
+}
+.kv-row.run-row label {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.tools td {
+  padding: var(--sp-1) var(--sp-3);
+}
+/* a number with its unit inside one box (settings-kit UnitField), days or never (DaysField), a host's own (Over) */
+.unit-in {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.unit-in:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.unit-in input {
+  width: 56px;
+  min-height: 0 !important;
+  border: 0;
+  background: transparent;
+  box-shadow: none !important;
+  text-align: right;
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+}
+.unit-in > span {
+  color: var(--fg-muted);
+  padding-right: var(--sp-2);
+}
+.unit-in.dis {
+  opacity: 0.45;
+}
+.spawn-ctl {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.spawn-agents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.days-ctl {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+  justify-self: end;
+  margin-left: auto;
+}
+.days-ctl .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.days-ctl .chk input {
+  flex: none;
+  margin: 0;
+}
+.days-ctl button.link {
+  color: var(--accent);
+}
+/* a folded block with chips of its values (settings-kit ChipFold) */
+.arc-sub {
+  border-top: 1px solid var(--border);
+  margin-top: var(--sp-1);
+}
+.arc-sub-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+  cursor: pointer;
+}
+.arc-sub-head .chev {
+  transition: transform 0.15s;
+}
+.arc-sub.open > .arc-sub-head .chev {
+  transform: rotate(90deg);
+}
+.arc-sub-body {
+  padding-left: var(--sp-6);
+}
+.secret-add {
+  display: flex;
+  gap: var(--sp-2);
+}
+.secret-add input {
+  flex: 1;
+  min-width: 0;
+}
+.secret-row,
+.key-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-1) 0;
+  border-top: 1px solid var(--border);
+}
+.secret-row .confirm input {
+  width: 180px;
+}
+.repo-row {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.confirm {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+/* a host's system facts: a grid of tiles */
+.sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+  gap: var(--sp-2);
+}
+.sys-stack {
+  display: grid;
+  gap: var(--sp-2);
+}
+.sys-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  overflow-wrap: anywhere;
+}
+/* host pages: a disconnected host's controls are disabled by the fieldset */
+fieldset.host-page {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+fieldset.p-fields:disabled {
+  opacity: 0.55;
+}
+/* Remote and the rows under it read as one card */
+fieldset.p-remote {
+  margin-bottom: calc(-1 * var(--sp-3));
+}
+.settings fieldset.p-remote > .card {
+  border: 0;
+  padding-bottom: 0;
+}

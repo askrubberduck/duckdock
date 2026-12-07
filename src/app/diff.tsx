@@ -30,7 +30,7 @@ import { Empty } from './ui/ui.tsx'
 // ponytail: a file this big starts folded, so one generated file does not stall the view; unfold renders it (one
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
 const BIG = 1500
-// The header's height (style.css .diff-head): CodeView lays every file out from it before one is on screen.
+// The header's height (style-dock.css .diff-head): CodeView lays every file out from it before one is on screen.
 const HEAD = 24
 export type Box = { path: string; range: LineRange }
 // thread: a second send, to a thread on the file (an artifact's, code-file.tsx)

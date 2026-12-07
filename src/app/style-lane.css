@@ -1,0 +1,451 @@
+/* the ticket lane in a chat (lane.tsx): pin, task card, event cards, needs-you, the Ticket tab's lane */
+.lane-pin {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-lg);
+  padding: 0 var(--sp-3);
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.lane-pin .tt {
+  max-width: 300px;
+  color: var(--fg);
+}
+.lane-pin .need {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.kind-pin {
+  cursor: default;
+}
+.lane-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.lane-tag.err {
+  color: var(--err);
+  border: 1px solid var(--err);
+  background: transparent;
+}
+.ecard {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  overflow: hidden;
+  margin: var(--sp-1) 0; /* a run of them reads as one list */
+  font-size: var(--text-sm);
+}
+.ecard .eh {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  text-align: left;
+  font-size: var(--text-sm);
+  border-radius: 0;
+}
+.ecard .eh a {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+}
+.ecard .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+.ecard .ic.ok {
+  color: var(--ok);
+}
+.ecard .ic.no {
+  color: var(--err);
+}
+.ecard .ic.mid {
+  color: var(--accent-text);
+}
+.ecard .eb {
+  padding: var(--sp-2) var(--sp-3) var(--sp-2);
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+}
+.ecard .eb h3 {
+  margin: var(--sp-1) 0 var(--sp-2);
+  font: 600 var(--text-md)/var(--font-extent) var(--font-sans);
+  color: var(--fg);
+}
+.ecard .crit {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+}
+.ecard .crit li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  color: var(--fg);
+}
+.ecard .crit b {
+  font-family: var(--font-mono);
+  text-align: center;
+}
+.ecard .crit .ok {
+  color: var(--ok);
+}
+.ecard .crit .err {
+  color: var(--err);
+}
+.ecard .crit .un {
+  color: var(--fg-muted);
+}
+.lane-brief {
+  margin: var(--sp-1) 0;
+}
+.lane-brief pre {
+  white-space: pre-wrap;
+  max-height: 40vh;
+  overflow: auto;
+}
+.lane-side {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.lane-side .hd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.lane-side h3 {
+  margin: 0;
+  font: 600 var(--text-sm)/var(--lh-sm) var(--font-sans);
+}
+.lane-side .ecard {
+  margin: 0;
+}
+.lane-side .blk {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.lane-side .rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lane-side .rail li {
+  position: relative;
+  padding: 0 0 var(--sp-2) var(--sp-4);
+}
+.lane-side .rail li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  box-sizing: border-box;
+}
+.lane-side .rail li.d::before,
+.lane-side .rail li.c::before {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.lane-side .rail li.w::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.lane-side .rail li.x::before {
+  background: var(--err);
+  border-color: var(--err);
+}
+.lane-side > .link {
+  justify-self: start;
+}
+.lane-side .subs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-1);
+}
+.ecard .find {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--sp-2);
+  align-items: baseline;
+  padding: var(--sp-1) 0;
+  border-top: 1px solid var(--border);
+}
+.ecard .find:first-child {
+  border-top: 0;
+}
+.ecard .find .what {
+  color: var(--fg);
+}
+.ecard .find .loc {
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+}
+.lane-tag.fixed {
+  color: var(--ok);
+}
+.lane-tag.open {
+  color: var(--accent-text);
+}
+.lane-tag.declined {
+  color: var(--fg-muted);
+}
+/* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
+.pair-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: center;
+}
+.pair p {
+  margin: 0 0 var(--sp-2);
+}
+.qr {
+  width: 152px;
+  height: 152px;
+  border-radius: var(--r-md);
+  background: #fff;
+  fill: #111;
+}
+.pair-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.pair-addr {
+  overflow-wrap: anywhere;
+  margin-bottom: var(--sp-2);
+}
+.pair-code {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin-bottom: var(--sp-1);
+}
+.pair-card .row-actions input {
+  width: 140px;
+  margin-left: var(--sp-1);
+}
+
+/* The phone's pairing screen (pair.tsx): a column, the action at the bottom within the thumb's reach */
+.pair-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  font-size: var(--text-sm);
+  padding: var(--sp-8) var(--sp-4) 0;
+}
+.pair-screen main {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: var(--sp-4);
+}
+.pair-hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+  text-align: center;
+}
+.pair-hero h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.pair-hero p {
+  margin: 0;
+  max-width: 34ch;
+}
+.pair-badge {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-full);
+}
+.pair-badge.ok {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.pair-badge.err {
+  color: var(--err);
+  background: var(--err-soft);
+}
+.pair-badge .icon {
+  width: 28px;
+  height: 28px;
+}
+.pair-entry {
+  position: relative;
+  display: block;
+}
+.pair-entry input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+} /* 16px: Safari does not zoom */
+.pair-cells {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+.pair-cells b {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font: 600 var(--text-2xl)/var(--font-extent) var(--font-mono);
+}
+.pair-cells b.cur {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.pair-cells i {
+  width: var(--sp-2);
+}
+.pair-dim {
+  opacity: 0.5;
+}
+.pair-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.pair-kv dt {
+  color: var(--fg-muted);
+}
+.pair-kv dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pair-dock {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-4) 0;
+  text-align: center;
+}
+.pair-dock button {
+  min-height: 44px;
+  width: 100%;
+  justify-content: center;
+}
+/* the phone: the screen a layer of the frame (below), the dock at its bottom, the rest scrolling above it */
+html.phone .pair-screen main {
+  min-height: 0;
+  overflow-y: auto;
+}
+html.phone.kb .pair-hero .logo {
+  display: none;
+}
+
+/* The chat's review card (DD-32) and its verdict by the workspace crumb */
+.review-card {
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3);
+  display: grid;
+  gap: var(--sp-1);
+}
+.review-card.ok {
+  border-left-color: var(--ok);
+}
+.review-card.bad {
+  border-left-color: var(--err);
+}
+.review-card.ok .review-head b {
+  color: var(--ok);
+}
+.review-card.bad .review-head b {
+  color: var(--err);
+}
+.review-card .err {
+  color: var(--err);
+}
+.review-f button.sm {
+  margin-left: var(--sp-2);
+}
+.review-why {
+  display: flex;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 var(--sp-1) var(--sp-4);
+}
+.review-why input {
+  flex: 1;
+  min-width: 0;
+}
+.review-chip {
+  margin-left: var(--sp-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 var(--sp-2);
+  background: none;
+  cursor: pointer;
+}
+.review-chip.ok {
+  color: var(--ok);
+}
+.review-chip.err {
+  color: var(--err);
+}
+.review-chip.dim {
+  color: var(--fg-muted);
+}
+
+/* The frame: the one owner of the safe area and the viewport. env() is read here only, into --safe-*; a layout test
+   stands a notch in by setting those on <html>. A surface pads exactly the edges its box touches, in every form it
+   takes; what it holds adds no inset. --inset-b: the bottom inset applied, none while the keyboard covers the home bar.
+   --band: the bottom band's height (the phone's tab bar, the tablet's status bar), 0 under the keyboard. A layer's box runs from the visual
+   viewport's top (--vvt) to the band, or to the screen's bottom when it covers the band; with the keyboard up it is the
+   visual viewport's height (--vvh) instead: iOS 26 standalone's visual viewport stops short of the bottom edge, so only
+   html.kb sizes to it (phone.tsx phoneDoc). The desktop matches none of it but :root, and its insets are 0. */
