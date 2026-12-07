@@ -20,7 +20,7 @@ import type { WsRow } from './use-workspace.ts'
 export function useChipGo({
   quotes,
   draftFor,
-  childDrafts,
+  paneDrafts,
   wsRow,
   cur,
   setView,
@@ -29,7 +29,7 @@ export function useChipGo({
 }: {
   quotes: ChatState['quotes']
   draftFor: ChatState['draftFor']
-  childDrafts: ReadonlyMap<string, Pick<ChatState, 'quotes' | 'draftFor'>> // each child pane's composer (panes/chat-pane.tsx ChildChats)
+  paneDrafts: ReadonlyMap<string, Pick<ChatState, 'quotes' | 'draftFor'>> // each chat pane's composer (panes/chat-pane.tsx ChatPanes)
   wsRow: WsRow | undefined
   cur: Row | undefined
   setView: (v: string) => void
@@ -52,7 +52,7 @@ export function useChipGo({
     if (c.kind === 'reply') {
       const k = quotes.replies.includes(c)
         ? draftFor
-        : [...childDrafts.values()].find((x) => x.quotes.replies.includes(c))?.draftFor
+        : [...paneDrafts.values()].find((x) => x.quotes.replies.includes(c))?.draftFor
       if (k === draftFor) setView('chat')
       return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
     }

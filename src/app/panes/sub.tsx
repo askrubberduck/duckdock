@@ -21,17 +21,17 @@ import { ItemView } from '../item-body.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
-import { ChatPane, type ChatPaneDeps, type ChatViewActions, type ChatViewModel, type ChildChats } from './chat-pane.tsx'
+import { ChatPane, type ChatStateDeps, type ChatViewActions, type ChatViewModel, type ChatPanes } from './chat-pane.tsx'
 
-// What App lends each child pane: every chat pane's deps, the children's focus and keys, and the acts on children.
-export type ChildDeps = {
-  pane: ChatPaneDeps
+// What App lends each chat pane (chat-pane.tsx ChatPane, a child's here): its state's deps, the composer focus and keys,
+// and the acts on children.
+export type ChatPaneDeps = {
+  pane: ChatStateDeps
   view: ChatViewModel
   viewActs: ChatViewActions
-  chats: ChildChats
+  chats: ChatPanes
   behind: boolean
-  focus: string | null // the child pane with the focus (SLOT, or a moved-out child's pane)
-  top: string | null // the workspace chat's pane with the focus, none on a child's (chat-pane.tsx ChatPane top)
+  owner: string // the chat pane whose composer has the keys and the files: SLOT, a pane's key, or 'app' (App's own)
   setFocus: Dispatch<SetStateAction<string | null>>
   typeIn: MutableRefObject<boolean>
   call: WsClient['call']
@@ -44,7 +44,7 @@ export type ChildDeps = {
 // Writes are the human's to allow, once (the subchat shares its parent's files); read-only again at once.
 function readOnlyChip(
   { s, host, parent }: Pick<HeadModel, 's' | 'host' | 'parent'>,
-  { call, setOverlay }: Pick<ChildDeps, 'call' | 'setOverlay'>,
+  { call, setOverlay }: Pick<ChatPaneDeps, 'call' | 'setOverlay'>,
 ) {
   const ro = !!s.readOnly,
     set = (readOnly: boolean) => call(host.name, 'session.configure', { session: s.id, readOnly })
@@ -78,7 +78,7 @@ type HeadModel = {
   what: string[] // a subagent's who and what (subagentOf)
   slot: boolean
 }
-type HeadActions = Pick<ChildDeps, 'call' | 'setOverlay'> & {
+type HeadActions = Pick<ChatPaneDeps, 'call' | 'setOverlay'> & {
   close: () => void
   detach: () => void
   pin: () => void
@@ -218,7 +218,7 @@ export function NativeBody({
 
 // A child where it shows: place SLOT (beside its parent) or its pane's key (moved out). Its chat's row (a subagent: its
 // parent's) re-read on each change; gone (archived, removed), nothing: the slot closes, the pane goes (use-panes.ts).
-export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChildDeps }) {
+export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChatPaneDeps }) {
   const k = 'sub' in c ? c.sub : c.parent
   useRow(k)
   const { events } = useTranscript('sub' in c ? undefined : k) // a subagent's steps are its parent's events

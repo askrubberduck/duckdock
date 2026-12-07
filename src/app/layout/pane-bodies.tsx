@@ -17,7 +17,7 @@ import type { MainAreaActions, MainAreaModel } from './main-area.tsx'
 import { termKey } from './pane-menu.ts'
 
 export function paneBodies(
-  m: Pick<MainAreaModel, 'client' | 'phone' | 'bar' | 'banners' | 'chat' | 'tops' | 'kids' | 'dock' | 'panel'>,
+  m: Pick<MainAreaModel, 'client' | 'phone' | 'bar' | 'banners' | 'chat' | 'tops' | 'chatPanes' | 'dock' | 'panel'>,
   a: Pick<MainAreaActions, 'tabs'>,
   {
     into,
@@ -80,7 +80,7 @@ export function paneBodies(
               top
               row={r}
               id={p}
-              d={m.kids}
+              d={m.chatPanes}
             />,
           ],
         ]
@@ -92,7 +92,7 @@ export function paneBodies(
                 key={p}
                 c={c}
                 place={p}
-                d={m.kids}
+                d={m.chatPanes}
               />,
             ],
           ]
