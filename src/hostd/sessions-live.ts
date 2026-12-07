@@ -8,6 +8,7 @@ import type {
   Question,
   SessionEvent,
 } from '../protocol.ts'
+import { runningBg } from '../protocol.ts'
 
 // What the turn modules (sessions-turns.ts, -asks, -agent, -output, -starts) share: the Live type and its helpers,
 // knownAccounts and ref.
@@ -86,7 +87,10 @@ export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${t
 // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
 // task events.
 export const bgCount = (l?: Live) =>
-  Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
+  runningBg(
+    [...(l?.tasks?.values() ?? [])].map((x) => x.task),
+    l?.bgLive,
+  )
 // A wait on the human a restart would not keep (openAsks): a secret question, or a call of the turn's still running
 // besides the asked ones. An agent whose ask ids are not its call ids counts its asked call too: busy, as before.
 export const restartCuts = (l?: Live) =>

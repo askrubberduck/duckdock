@@ -37,6 +37,9 @@ export const feedOffBy = (
         : s.feedOff === 'chat'
           ? 'chat'
           : undefined
+// Session.bg, one rule for hostd and the mock: the most of the running tasks and the agent's own count.
+export const runningBg = (tasks: readonly Pick<BgTask, 'status'>[] = [], own = 0) =>
+  Math.max(tasks.filter((x) => x.status === 'running').length, own)
 // A post's tags of chats out of the feed, refused (hostd's and the mock's text): name, the chat's @handle or id.
 export const outOfFeed = (out: { name: string; off: FeedOff }[]) =>
   `${out.map((x) => `${x.name} is out of the feed (${x.off === 'chat' ? 'off for it' : `off for its ${x.off}`})`).join('; ')}: untag it`
