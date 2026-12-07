@@ -11,13 +11,42 @@ const G = asGroupId('00000000-0000-4000-8000-000000000000')
 const h = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
 const sha = 'a'.repeat(64)
 
+const did: unknown[][] = []
+const at: { pop: Pop | null } = { pop: null } // set by the rows' keys
+const rec =
+  (k: string) =>
+  async (...x: unknown[]) =>
+    void did.push([k, ...x])
+const acts = {
+  setEnv: rec('setEnv'),
+  setOwnSecret: rec('setOwnSecret'),
+  write: {
+    setVar: rec('setVar'),
+    allChats: rec('allChats'),
+    setSecret: async (...x: [string, string]) => (did.push(['setSecret', ...x]), { groups: x[0] === 'OLD' ? [] : [G] }),
+    removeSecret: rec('removeSecret'),
+    send: rec('send'),
+    setGroups: rec('setGroups'),
+    dropCopy: rec('dropCopy'),
+  },
+  addFile: rec('addFile'),
+  assign: rec('assign'),
+  remove: rec('remove'),
+  take: rec('take'),
+  keep: rec('keep'),
+  clock: () => 0,
+  run: (p: Promise<unknown>) => p,
+  setPop: (p: Pop | null | ((m: Pop | null) => Pop | null)) => void (at.pop = typeof p === 'function' ? p(at.pop) : p),
+}
+const rename = () => {
+  const p = at.pop
+  if (p?.k !== 'rename') throw new Error('no prompt')
+  return p
+}
+
 test("/env: Shared first (a secret's value typed hidden, space into all chats), then each host's own over them and its variables", async () => {
-  const did: unknown[][] = []
-  const at: { pop: Pop | null } = { pop: null } // set by the rows' keys
-  const rec =
-    (k: string) =>
-    async (...x: unknown[]) =>
-      void did.push([k, ...x])
+  did.length = 0
+  at.pop = null
   const model = (copy: boolean) => ({
     source: 'local',
     err: '',
@@ -39,36 +68,6 @@ test("/env: Shared first (a secret's value typed hidden, space into all chats), 
     secrets: { vps: [] },
     lab: false,
   })
-  const acts = {
-    setEnv: rec('setEnv'),
-    setOwnSecret: rec('setOwnSecret'),
-    write: {
-      setVar: rec('setVar'),
-      allChats: rec('allChats'),
-      setSecret: async (...x: [string, string]) => (
-        did.push(['setSecret', ...x]),
-        { groups: x[0] === 'OLD' ? [] : [G] }
-      ),
-      removeSecret: rec('removeSecret'),
-      send: rec('send'),
-      setGroups: rec('setGroups'),
-      dropCopy: rec('dropCopy'),
-    },
-    addFile: rec('addFile'),
-    assign: rec('assign'),
-    remove: rec('remove'),
-    take: rec('take'),
-    keep: rec('keep'),
-    clock: () => 0,
-    run: (p: Promise<unknown>) => p,
-    setPop: (p: Pop | null | ((m: Pop | null) => Pop | null)) =>
-      void (at.pop = typeof p === 'function' ? p(at.pop) : p),
-  }
-  const rename = () => {
-    const p = at.pop
-    if (p?.k !== 'rename') throw new Error('no prompt')
-    return p
-  }
   const rows = envItems(model(false), acts)
   expect(rows.map((r) => [r.left, r.right])).toEqual([
     [t('env.shared'), ''],
@@ -126,4 +125,79 @@ test("/env: Shared first (a secret's value typed hidden, space into all chats), 
   // a moved panel's copy: All hosts takes no edit
   const ro = envItems(model(true), acts)
   expect([ro[0]!.keys, Object.keys(ro[1]!.keys!), Object.keys(ro[2]!.keys!)]).toEqual([{}, ['o'], []])
+})
+
+// Regression: the TUI built a host's own lines by name alone, so an own secret beside its variable, or one with no shared
+// name, was not listed; now hostRows (src/client/env-list.ts) builds them, as the app's host tab does
+test("/env: a host's own secret and its variable are two lines, an own-only secret shows, a vault copy is not own", () => {
+  did.length = 0
+  at.pop = null
+  const rows = envItems(
+    {
+      source: 'local',
+      err: '',
+      v: { entries: [{ id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }] },
+      st: {},
+      hosts: [h('vps')],
+      groups: { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } },
+      copy: false,
+      group: { vps: G },
+      views: { vps: { env: { GH_TOKEN: '${secret:GH_TOKEN}' }, app: {} } },
+      secrets: {
+        vps: [
+          { name: 'GH_TOKEN', updatedAt: 0 },
+          { name: 'API_KEY', updatedAt: 0 },
+          { name: 'NPM_TOKEN', updatedAt: 0, from: 'vault' as const },
+        ],
+      },
+      lab: false,
+    },
+    acts,
+  )
+  const day = ` · ${t('settings.secrets.updated', { date: new Date(0).toLocaleDateString() })}`
+  expect(rows.slice(3).map((r) => [r.left, r.right])).toEqual([
+    [`  GH_TOKEN  ${t('vault.secret')}${day}`, t('env.over')],
+    ['  GH_TOKEN = ${secret:GH_TOKEN}', ''],
+    [`  API_KEY  ${t('vault.secret')}${day}`, ''],
+  ])
+  // an own-only secret: a new value typed hidden, its removal confirmed
+  rows[5]!.keys!.e!()
+  expect(rename().hide).toBe(true)
+  void rename().save('v')
+  at.pop = null
+  rows[5]!.keys!.d!()
+  const p = at.pop as Pop | null
+  if (p?.k !== 'choose') throw new Error('no question')
+  expect(p.text).toBe(t('tui.env.removeAsk', { name: 'API_KEY', host: 'vps' }))
+  p.opts.y!()
+  expect(did).toEqual([
+    ['setOwnSecret', 'vps', 'API_KEY', 'v'],
+    ['setOwnSecret', 'vps', 'API_KEY', null],
+  ])
+})
+
+test("/env: a host's own value of a shared secret shows before secret.list answers", () => {
+  const rows = envItems(
+    {
+      source: 'local',
+      err: '',
+      v: { entries: [{ id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }] },
+      st: {
+        vps: {
+          secrets: { GH_TOKEN: { sha256: sha, own: true as const } },
+          files: {},
+          owned: { secrets: [], files: [] },
+        },
+      },
+      hosts: [h('vps')],
+      groups: { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } },
+      copy: false,
+      group: { vps: G },
+      views: { vps: { env: {}, app: {} } },
+      secrets: {},
+      lab: false,
+    },
+    acts,
+  )
+  expect(rows.slice(3).map((r) => [r.left, r.right])).toEqual([[`  GH_TOKEN  ${t('vault.secret')}`, t('env.over')]])
 })
