@@ -3,29 +3,25 @@
 // in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the branch's, tickets.ts), Artifacts, Files,
 // Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (manual refresh, a turn_end or a script
 // exit in this workspace, or a script run).
-import { type ReactNode, useRef } from 'react'
+import { Fragment, type ReactNode, useRef } from 'react'
 
 import { useArtifacts, useThreads } from '../client/artifacts.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type PullRequest, type Result, type Workspace, type WorkspaceStatus } from '../protocol.ts'
-import { type Changes, ChangesList, type Confirm } from './changes.tsx'
+import type { Changes, Confirm } from './changes.tsx'
 import type { TabFile } from './file-view.tsx'
 import { panelItems } from './items/panel.ts'
 import { LinkHost } from './markdown.tsx'
 import { lab } from './models.tsx'
-import { Artifacts, Files, type RowMenu } from './panel-files.tsx'
+import type { RowMenu } from './panel-files.tsx'
 import { PrHead } from './panel-pr.tsx'
-import { Status } from './panel-status.tsx'
-import { TicketView } from './panel-ticket.tsx'
-import { Checks } from './pr-checks.tsx'
+import type { TicketView } from './panel-ticket.tsx'
+import { PANEL_ORDER, panelPanes, type PanelTab } from './panes/registry.tsx'
 import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
-import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
-
-export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
+import { IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 // st, stErr: use-workspace-git.ts's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
@@ -91,14 +87,6 @@ export function Panel({
   const threads = useThreads(client, lab('artifacts') && want === 'artifacts' ? host : undefined, ws)?.v ?? undefined
   // Its tab is there while it lists one.
   const hasArts = lab('artifacts') && !!arts?.length
-  const artsTab = hasArts ? (['artifacts'] as const) : []
-  const tab =
-    (git || want === 'status' || want === 'artifacts') && (want !== 'artifacts' || hasArts)
-      ? want
-      : git
-        ? 'changes'
-        : 'files'
-  const count = changes.count
   const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
   const workLink = work && (
     <button
@@ -136,32 +124,37 @@ export function Panel({
       {[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(' ')}
     </span>
   ) : null
-  const label = (x: PanelTab) =>
-    x === 'changes' && count !== null ? (
-      <>
-        {t('panel.tab.changes')} <span className="count">{count}</span>
-      </>
-    ) : x === 'checks' && failed ? (
-      <>
-        {t('panel.tab.checks')}{' '}
-        <span
-          className="count err"
-          title={tn('pr.verdict.failed', failed)}
-        >
-          {failed}
-        </span>
-      </>
-    ) : x === 'artifacts' && arts?.length ? (
-      <>
-        {t('panel.tab.artifacts')} <span className="count">{arts.length}</span>
-      </>
-    ) : x === 'status' && sync ? (
-      <>
-        {t('panel.tab.status')} {sync}
-      </>
-    ) : (
-      t(`panel.tab.${x}`)
-    )
+  const p = panelPanes({
+    client,
+    host,
+    ws,
+    tick,
+    git,
+    refresh,
+    ticket,
+    lane,
+    confirm,
+    st,
+    stErr,
+    branch,
+    thePr,
+    changes,
+    open,
+    menu,
+    openFile,
+    list,
+    acts,
+    v,
+    vErr,
+    again,
+    failed,
+    arts,
+    threads,
+    hasArts,
+    sync,
+    workLink,
+  })
+  const tab = (p[want].open ?? p[want].listed) ? want : git ? 'changes' : 'files'
   return (
     <LinkHost.Provider value={host}>
       <div className="panel">
@@ -178,23 +171,13 @@ export function Panel({
         />
         <div className="bar">
           <Tabs>
-            {(git
-              ? ([
-                  'changes',
-                  'checks',
-                  ...(ticket || lane ? ['ticket' as const] : []),
-                  ...artsTab,
-                  'files',
-                  'status',
-                ] as const)
-              : ([...artsTab, 'files', 'status'] as const)
-            ).map((x) => (
+            {PANEL_ORDER.filter((x) => p[x].listed).map((x) => (
               <Tab
                 key={x}
                 on={tab === x}
                 onClick={() => setTab(x)}
               >
-                {label(x)}
+                {p[x].title}
               </Tab>
             ))}
           </Tabs>
@@ -217,91 +200,7 @@ export function Panel({
             )}
           </div>
         </div>
-        {tab === 'changes' && (
-          <ChangesList
-            c={changes}
-            open={open}
-            menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, f) }}
-          />
-        )}
-        {tab === 'artifacts' && (
-          <Artifacts
-            list={arts}
-            threads={threads}
-            open={openFile}
-          />
-        )}
-        {tab === 'files' && (
-          <Files
-            client={client}
-            host={host}
-            ws={ws}
-            tick={tick}
-            open={openFile}
-            menu={menu}
-          />
-        )}
-        {tab === 'status' && (
-          <Status
-            client={client}
-            host={host}
-            ws={ws}
-            st={st}
-            err={stErr}
-            done={refresh}
-            confirm={confirm}
-          />
-        )}
-        {tab === 'ticket' && !lane && workLink}
-        {tab === 'checks'
-          && (!branch ? (
-            <Empty>{t('pr.noBranch')}</Empty>
-          ) : !list ? (
-            <Empty>{t('common.loading')}</Empty>
-          ) : list.error ? (
-            <div className="pad">
-              <Err
-                e={list.error}
-                retry={refresh}
-              />
-            </div>
-          ) : !thePr ? (
-            <Empty>{t('pr.none', { branch })}</Empty>
-          ) : (
-            <div className="pr-view">
-              {(vErr || v?.error) && (
-                <div className="pad">
-                  <Err
-                    e={vErr || v?.error || ''}
-                    retry={again}
-                  />
-                </div>
-              )}
-              {!v && !vErr && <Empty>{t('common.loading')}</Empty>}
-              {v && !v.error && (
-                <Checks
-                  key={thePr.number}
-                  client={client}
-                  host={host}
-                  project={ws.projectId}
-                  n={thePr.number}
-                  checks={v.checks}
-                  acts={acts}
-                />
-              )}
-            </div>
-          ))}
-        {tab === 'ticket' && lane}
-        {tab === 'ticket'
-          && (ticket ? (
-            <TicketView
-              host={host}
-              ticket={ticket}
-              tick={tick}
-            />
-          ) : (
-            !lane && <Empty>{t('ticket.none')}</Empty>
-          ))}
+        <Fragment key={tab}>{p[tab].render()}</Fragment>
       </div>
     </LinkHost.Provider>
   )

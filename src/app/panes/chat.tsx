@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
-import { useState, type ComponentProps, type JSX, Suspense, lazy, type ReactNode } from 'react'
+import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import { download } from '../../client/attach.ts'
@@ -12,7 +12,6 @@ import { openTodos } from '../../client/steps.ts'
 import { wsLabel, run, tilde } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
-import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
@@ -28,7 +27,7 @@ import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import { loadDiff, type useChanges } from '../changes.tsx'
+import type { useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { LineItem } from '../chat-rows-board.tsx'
@@ -36,7 +35,7 @@ import { ReviewAct } from '../chat-rows-review.tsx'
 import { Deliver, OpenEvent, PendingBubble } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
-import { FileView, type TabFile } from '../file-view.tsx'
+import type { FileView, TabFile } from '../file-view.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -47,17 +46,14 @@ import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
 import type { Overlay } from '../overlay.ts'
-import type { PanelTab } from '../panel.tsx'
-import { PrPage } from '../pr-page.tsx'
 import type { PrActs } from '../pr-parts.tsx'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
-import { Term } from '../term.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { Boundary, Empty, Tab, Tabs } from '../ui/ui.tsx'
-import { ViewPane } from '../view.tsx'
+import { Boundary, Tab, Tabs } from '../ui/ui.tsx'
+import { diffPane, mainPane, type PanelTab } from './registry.tsx'
 function UsageLimitStrip({
   row,
   call,
@@ -620,25 +616,9 @@ function fileStrip(
   )
 }
 
-export const changesAndTerms = (
-  {
-    client,
-    tabs,
-    phone,
-    wsKey,
-    wsRow,
-    changes,
-    activeTab,
-    composerEl,
-    tick,
-    prActs,
-    drafts,
-    prThreads,
-    focus,
-  }: ChangesAndTermsModel,
-  acts: ChangesAndTermsActions,
-) => {
-  const { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots } = acts
+export const changesAndTerms = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions) => {
+  const { tabs, phone, wsKey, wsRow, activeTab, composerEl } = m
+  const { closeTab } = acts
   const strip =
     activeTab?.file
     && fileStrip(
@@ -650,17 +630,7 @@ export const changesAndTerms = (
     <>
       {activeTab?.changes && wsRow && (
         <>
-          <Boundary key={wsKey}>
-            <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
-              <ChangesView
-                c={changes}
-                menu={{ dots, items: (f) => fileMenu(f.path, f) }}
-                comment={comment}
-                threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
-                focus={focus}
-              />
-            </Suspense>
-          </Boundary>
+          <Boundary key={wsKey}>{diffPane(m, acts)}</Boundary>
           {!phone && composerEl /* a phone's screen is the diff's */}
         </>
       )}
@@ -668,79 +638,16 @@ export const changesAndTerms = (
         className="terms"
         style={{ display: activeTab && !activeTab.changes ? 'flex' : 'none' }}
       >
-        {tabs.map((x) => {
-          const here = x.ws === wsKey ? wsRow : undefined
-          return (
-            <Boundary
-              // a preview tab's next file, the PR tab's next PR, starts clean, its error too
-              key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
-              close={() => closeTab(x.id)}
-              hidden={x !== activeTab}
-            >
-              {
-                x.file ? (
-                  // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
-                  // another workspace's unmount
-                  here && (
-                    <FileView
-                      client={client}
-                      host={here.host.name}
-                      ws={here.ws}
-                      path={x.file.path}
-                      tick={tick}
-                      editor={(file, real) =>
-                        openEditor(here.host.name, ...(real ? split(real) : ([here.ws.dir, file] as const)))
-                      }
-                      close={() => closeTab(x.id)}
-                      note={x.file.art?.note}
-                      url={x.file.art?.url}
-                      comment={x.file.art && artComment(x.file.art)}
-                      artifact={!!x.file.art}
-                      active={x === activeTab}
-                      strip={x === activeTab && strip}
-                      // an artifact's goes to its own chat or nowhere
-                      lineComment={x.file.art ? undefined : (path, r, text) => comment(path, r, text, true)}
-                      drafts={x.file.art ? undefined : drafts.file}
-                      focus={focus}
-                      pin={() => x.preview && acts.pinTab(x.id)}
-                    />
-                  )
-                ) : x.pr ? (
-                  // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
-                  here
-                  && prActs && (
-                    <PrPage
-                      active={x === activeTab}
-                      client={client}
-                      host={here.host.name}
-                      ws={here.ws}
-                      others={here.host.workspaces}
-                      tick={tick}
-                      project={x.pr.project}
-                      number={x.pr.number}
-                      acts={prActs}
-                    />
-                  )
-                ) : x.view ? (
-                  <ViewPane
-                    client={client}
-                    v={x.view}
-                    active={x === activeTab}
-                  />
-                ) : x.argv ? (
-                  <Term
-                    client={client}
-                    host={x.host}
-                    argv={x.argv}
-                    relay={x.relay}
-                    active={x === activeTab}
-                    onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
-                  />
-                ) : null /* All changes: above */
-              }
-            </Boundary>
-          )
-        })}
+        {tabs.map((x) => (
+          <Boundary
+            // a preview tab's next file, the PR tab's next PR, starts clean, its error too
+            key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
+            close={() => closeTab(x.id)}
+            hidden={x !== activeTab}
+          >
+            {mainPane(x, m, acts, x.ws === wsKey ? wsRow : undefined, strip)}
+          </Boundary>
+        ))}
         {activeTab?.note && (
           <div className="banner warn flat">
             <span className="grow">{t(...activeTab.note)}</span>
@@ -758,8 +665,6 @@ export const changesAndTerms = (
     </>
   )
 }
-
-const ChangesView = lazy(loadDiff)
 
 // The open chat's transcript and row, read here (chat:k, row:k): a reply re-renders the chat, not App. pending: an
 // approval waits, so no message shows as held.

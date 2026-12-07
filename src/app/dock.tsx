@@ -2,7 +2,7 @@
 // The dock at the bottom of the right column, for the selected workspace: Run (setup and teardown, then the run
 // scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
 // (⌘J toggles).
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { useSlowTick, useTick } from '../client/clock.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
@@ -10,37 +10,36 @@ import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
-import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
+import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
 import { isKind } from '../protocol.ts'
-import { termName, tmuxNew } from '../tmux.ts'
 import type { WsClient } from './app-types.ts'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
+import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy } from './tauri.ts'
-import { LogView, Term } from './term.tsx'
+import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
-type DockTab = 'run' | 'ports' | 'terms' | number // terms: a phone's list of them; number: a terminal's id
+type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
   host: string
   id: WorkspaceId
   dir: string
 }
-interface DockTerm extends DockWs {
+export interface DockTerm extends DockWs {
   tid: number
   n: number // its number in the workspace, the session name's
   ended?: boolean // its program ended with an error: the tab stays to be read, the terminal is gone
   opened: boolean // shown here once: mounted and attached; another of the host's list is its tab alone
 }
 
-const tmuxName = (x: DockTerm) => termName(x.id, x.n)
 const DYING_MS = 5000
 const GONE_MS = 10_000 // a terminal that ended here: a list read before that may still name it
 
@@ -228,15 +227,10 @@ export function Side({
 export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: DockProps) {
   const open = !!ws,
     min = !!prefs().dockMin
-  const show = d.show
   const may = terminals()
+  const p = dockPanes({ client, d, host, ws, ports, tick, phone, may })
   // back to Run: its last port gone, the list off a phone, a terminal no longer allowed here
-  const tab =
-    (d.tab === 'ports' && !ports.length)
-    || (d.tab === 'terms' && !(phone && may))
-    || (typeof d.tab === 'number' && !may)
-      ? 'run'
-      : d.tab
+  const tab = (typeof d.tab === 'number' ? p.term.open : p[d.tab].listed) ? d.tab : 'run'
   return (
     <div
       className={`dock${min ? ' min' : ''}`}
@@ -257,36 +251,23 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
           onClick={() => setPrefs({ dockMin: !min })}
         />
         <Tabs>
-          <Tab
-            on={tab === 'run'}
-            onClick={() => show('run')}
-          >
-            {t('dock.run')}
-          </Tab>
-          {ports.length > 0 && (
+          {DOCK_ORDER.filter((k) => p[k].listed).map((k) => (
             <Tab
-              on={tab === 'ports'}
-              onClick={() => show('ports')}
+              key={k}
+              on={tab === k}
+              onClick={() => d.show(k)}
             >
-              {t('dock.ports')} <span className="count">{ports.length}</span>
+              {p[k].title}
             </Tab>
-          )}
-          {phone && may && (
-            <Tab
-              on={tab === 'terms'}
-              onClick={() => show('terms')}
-            >
-              {t('dock.terms')} {d.mine.length > 0 && <span className="count">{d.mine.length}</span>}
-            </Tab>
-          )}
-          {(phone || !may ? [] : d.mine).map((x) => (
+          ))}
+          {(p.term.listed ? d.mine : []).map((x) => (
             <Tab
               key={x.tid}
               on={tab === x.tid}
-              onClick={() => show(x.tid)}
+              onClick={() => d.show(x.tid)}
               close={() => d.close(x)}
             >
-              {d.nameOf(x)}
+              {termPane(x, false, { client, d }).title}
             </Tab>
           ))}
           {may && (
@@ -299,54 +280,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
         </Tabs>
         {acts && <div className="acts">{acts}</div>}
       </div>
-      {host && ws && tab === 'ports' && (
-        <Ports
-          client={client}
-          host={host}
-          ports={ports}
-        />
-      )}
-      {host && ws && tab === 'run' && (
-        <Scripts
-          ports={ports}
-          client={client}
-          host={host}
-          ws={ws}
-          tick={tick}
-          run={d.run}
-          stop={d.stop}
-        />
-      )}
-      {ws && tab === 'terms' && (
-        <div className="scripts">
-          {!d.mine.length && <Empty>{t('dock.noTerms')}</Empty>}
-          {d.mine.map((x) => (
-            <section key={x.tid}>
-              <div
-                className="script-head"
-                role="button"
-                onClick={() => show(x.tid)}
-              >
-                <span className="title trunc">{d.nameOf(x)}</span>
-                <span className="dim small last trunc">
-                  {[x.host, wsLabel(ws)].join(' · ')}
-                  <TermState row={d.rowOf(x)} />
-                </span>
-                <span
-                  className="acts"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <IconButton
-                    icon="x"
-                    label={t('term.end')}
-                    onClick={() => d.close(x)}
-                  />
-                </span>
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+      {typeof tab !== 'number' && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       {(may ? d.terms : []).flatMap((x) => {
         if (!x.opened) return []
         const on = open && !min && tab === x.tid && d.mine.includes(x)
@@ -356,20 +290,14 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
             close={() => d.close(x)}
             hidden={!on}
           >
-            <Term
-              client={client}
-              host={x.host}
-              argv={tmuxNew(tmuxName(x), x.dir)}
-              active={on}
-              onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
-              onSettle={d.seen}
-            />
+            {termPane(x, on, { client, d }).render()}
           </Boundary>
         )
       })}
     </div>
   )
 }
+const DOCK_ORDER: DockKind[] = ['run', 'ports', 'terms']
 
 // A script's dot: its phase's role, pulsing while it runs.
 const dotOf = (p?: SetupState['state']) => (p ? `${SCRIPT_ROLE[p]}${p === 'running' ? ' pulse' : ''}` : '')
@@ -481,7 +409,7 @@ export function scriptDone(
 }
 
 // The end of a listed terminal's line: its program runs, else its last output.
-function TermState({ row }: { row?: WorkspaceTerm }) {
+export function TermState({ row }: { row?: WorkspaceTerm }) {
   useTick(!!row && !row.busy, true)
   return row && ` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`
 }
@@ -503,7 +431,7 @@ export const runRow = (s: ScriptState, now: number) => ({
 
 // Two groups: setup and teardown, then the run scripts. The log fetched via script.log replaces what
 // streamed in before it: one socket keeps order, so later chunks arrive after the reply and append.
-function Scripts({
+export function Scripts({
   client,
   host,
   ws,
@@ -639,7 +567,7 @@ function Scripts({
 
 // The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
 // open. On a remote host, open forwards it (client/loopback.ts).
-function Ports({ client, host, ports }: { client: WsClient; host: string; ports: WorkspacePort[] }) {
+export function Ports({ client, host, ports }: { client: WsClient; host: string; ports: WorkspacePort[] }) {
   return (
     <div className="scripts">
       {ports.map((p) => (

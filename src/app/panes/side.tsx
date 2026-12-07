@@ -17,11 +17,12 @@ import { LaneSide, type Lane } from '../lane.tsx'
 import type { MenuOn, ShowChanges } from '../main.tsx'
 import { terminals } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
-import { Panel, type PanelTab } from '../panel.tsx'
+import { Panel } from '../panel.tsx'
 import { type PrActs } from '../pr-parts.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
+import type { PanelTab } from './registry.tsx'
 export type SidePaneModel = {
   client: WsClient
   panel: PanelTab
