@@ -1,5 +1,4 @@
-// A group's tab menu (panes-split.html 3): Split right, Split down, Move to (the other groups; a terminal's: the dock
-// too), Close. A dock terminal's tab: Move to the groups.
+// A group's tab menu (panes-split.html 3): Split right, Split down, Move to (the other groups), Close.
 import { boxes, groupOf, type Box, type Layout } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -8,13 +7,11 @@ type PaneMenuModel = {
   tree: Layout // the workspace's, as it renders
   phone: boolean // one group: no split, nowhere to move
   title: (pane: string) => string // a group's first tab, beside its place
-  dock: boolean // a dock terminal's: Move to lists the dock; Close puts it back there
-  closable: boolean // a tab of the tree (the dock's terminal tab has its own ×)
+  closable: boolean // a tab that Close takes out (a terminal's tab has its own ×, a column pane none)
 }
 type PaneMenuActions = {
   split: (pane: string, dir: 'row' | 'col') => void
   move: (pane: string, to: string) => void // to: a pane of the group it goes to
-  drop: (pane: string) => void // out of the tree (a terminal: back to the dock)
   close: (pane: string) => void // its tab's ×
 }
 
@@ -28,8 +25,8 @@ const placeOf = (b: Box) =>
     .join(' ') || t('pane.main')
 
 export function paneMenu(
-  { tree, phone, title, dock, closable }: PaneMenuModel,
-  { split, move, drop, close }: PaneMenuActions,
+  { tree, phone, title, closable }: PaneMenuModel,
+  { split, move, close }: PaneMenuActions,
   pane: string,
 ): MenuItems {
   const own = groupOf(tree, pane),
@@ -37,16 +34,13 @@ export function paneMenu(
   const places = all.map((x) => placeOf(x.b))
   const to: MenuItems = phone
     ? []
-    : [
-        ...all.map(({ g }, i) => ({
-          // two groups in one place (three in a row): their order tells them apart
-          label: places.indexOf(places[i]!) === places.lastIndexOf(places[i]!) ? places[i]! : `${places[i]} ${i + 1}`,
-          aside: title(g.panes[0] ?? ''),
-          checked: g === own,
-          act: () => g !== own && move(pane, g.active),
-        })),
-        ...(dock ? [{ label: t('pane.dock'), checked: !own, act: () => own && drop(pane) }] : []),
-      ]
+    : all.map(({ g }, i) => ({
+        // two groups in one place (three in a row): their order tells them apart
+        label: places.indexOf(places[i]!) === places.lastIndexOf(places[i]!) ? places[i]! : `${places[i]} ${i + 1}`,
+        aside: title(g.panes[0] ?? ''),
+        checked: g === own,
+        act: () => g !== own && move(pane, g.active),
+      }))
   return [
     ...(phone || !own
       ? []
@@ -55,6 +49,6 @@ export function paneMenu(
           { label: t('pane.splitDown'), disabled: own.panes.length < 2, act: () => split(pane, 'col') },
         ]),
     ...(to.length > 1 ? [{ label: t('pane.moveTo'), sub: to }] : []),
-    ...(closable && own ? [{ label: t('tab.close'), act: () => (dock ? drop(pane) : close(pane)) }] : []),
+    ...(closable && own ? [{ label: t('tab.close'), act: () => close(pane) }] : []),
   ]
 }

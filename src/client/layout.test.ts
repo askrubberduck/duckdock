@@ -5,7 +5,10 @@ import { focusIn, lastChatOf, sideIn, type WsLayout } from './layout-domain.ts'
 import {
   close,
   columnOf,
+  dockGroups,
   fit,
+  fold,
+  folded,
   isLayout,
   move,
   open,
@@ -15,8 +18,12 @@ import {
   rename,
   resize,
   resizeIn,
+  showListed,
+  sideGroups,
+  sized,
   split,
   strands,
+  unfold,
   type Group,
   type Layout,
 } from './layout.ts'
@@ -204,6 +211,57 @@ test('layout: fit places each panel tab in the column and keeps what is live', (
   for (const [name, got, want] of panels) expect({ name, got }).toEqual({ name, got: want })
 })
 
+// fit for the dock's tabs (Run, Ports, terminals): one group under the panel's, as main's dock was.
+const R = 'dock:run',
+  T1 = 'term:1'
+const template = row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1, P2), g(R, R, T1)))
+const docks: [string, Layout, Layout][] = [
+  [
+    "the default look: the dock under the panel in the column (their sizes: the stylesheet's)",
+    fit(g(''), new Set(), [A, P1, P2, R, T1]),
+    template,
+  ],
+  [
+    'a dock tab joins the group that holds dock tabs, wherever it went',
+    fit(row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(T1, T1))), new Set([A]), [P1, R, T1]),
+    row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(T1, T1, R))),
+  ],
+  ['no panel tabs: the dock is the column', fit(g(A, A), new Set([A]), [R]), row([0.5, 0.5], g(A, A), g(R, R))],
+  [
+    'a panel tab with only a dock: over it, the dock keeps its own height',
+    fit(row([0.5, 0.5], g(A, A), { ...g(R, R), px: 300 }), new Set([A]), [P1, R]),
+    row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), { ...g(R, R), px: 300 })),
+  ],
+]
+test('layout: fit places each dock tab in the dock group, under the panel', () => {
+  for (const [name, got, want] of docks) expect({ name, got }).toEqual({ name, got: want })
+  // Catches: the last port gone, the dock showing an empty Ports body under its hidden tab.
+  const listed = (p: string) => p !== 'dock:ports'
+  expect([
+    showListed(g('dock:ports', R, 'dock:ports', T1), listed),
+    showListed(g('dock:ports', 'dock:ports'), listed),
+  ]).toEqual([g(R, R, 'dock:ports', T1), g('dock:ports', 'dock:ports')])
+})
+
+test('layout: a dock group folds and opens alone, its height kept; a chat group never folds', () => {
+  const tall = sized(template, R, 300),
+    dock = fold(tall, dockGroups(tall), true)
+  expect(dock).toEqual(
+    row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1, P2), { ...g(R, R, T1), px: 300, fold: true })),
+  )
+  expect([folded(dockGroups(dock)), folded(sideGroups(dock)), folded([])]).toEqual([true, false, false])
+  expect([unfold(dock, P1), unfold(dock, T1)]).toEqual([dock, tall]) // only a folded group opens; the fold key goes
+  expect(sized(tall, T1)).toEqual(template) // a double click: the stylesheet's height again
+  expect(dockGroups(row([0.5, 0.5], g(A, A, T1), g(P1, P1)))).toEqual([]) // a chat's group with a terminal
+  expect(sideGroups(row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B))))).toEqual([g(P1, P1)])
+  const stored: [unknown, boolean][] = [
+    [{ ...g(P1, P1), fold: true, px: 300 }, true],
+    [{ ...g(P1, P1), fold: false }, false],
+    [{ ...g(P1, P1), px: 0 }, false],
+  ]
+  expect(stored.map(([v]) => isLayout(v))).toEqual(stored.map(([, ok]) => ok))
+})
+
 test('layout: the right column is the root row from its last group of panel tabs on; the main area keeps the first', () => {
   const t3 = row([0.5, 0.25, 0.25], g(A, A), g(B, B), g(P1, P1)),
     cases: [string, Layout, ReturnType<typeof columnOf>][] = [
@@ -240,6 +298,11 @@ test('layout: the right column is the root row from its last group of panel tabs
         { main: row([0.5, 0.5], g(A, A, P1), g(B, B)), cut: 2 },
       ],
       ['a group of a chat and panel tabs is the main area', g(A, A, P1), { main: g(A, A, P1), cut: 1 }],
+      [
+        "a chat's group with a terminal is the main area's, not the column's start",
+        row([0.5, 0.25, 0.25], g(A, A), g(B, B, T1), g(P1, P1)),
+        { main: row([2 / 3, 1 / 3], g(A, A), g(B, B, T1)), side: g(P1, P1), cut: 2 },
+      ],
     ]
   for (const [name, l, want] of cases) expect({ name, got: columnOf(l) }).toEqual({ name, got: want })
   // a resize in the main area keeps the column's share, one in the column the main area's

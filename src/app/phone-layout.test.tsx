@@ -342,7 +342,8 @@ async function render() {
       host: 'local',
       ws,
       tick: 0,
-      panel: createElement('div', { className: 'panel' }),
+      column: createElement('div', { className: 'panel' }),
+      size() {},
       head: createElement(
         'div',
         { className: 'bar phone-side-bar' },
@@ -358,7 +359,8 @@ async function render() {
       ws,
       tick: 0,
       open: true,
-      panel: createElement('div', { className: 'panel' }),
+      column: createElement('div', { className: 'panel' }),
+      size() {},
     }),
   )
   const status = html(

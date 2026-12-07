@@ -30,14 +30,10 @@ export interface Prefs {
   recentDirs: Record<string, string[]> // host -> parents of the last added project paths (folder picker)
   addMode?: AddMode // Add project's tab last picked (add-project.tsx); absent: Folder
   sideWidth?: number // px, dragged; absent: the stylesheet's default
-  panelWidth?: number
   subWidth?: number // px, the child slot's (panes/sub.tsx), dragged
   subagents?: boolean // the ⑂ list's Subagents group (Settings › Appearance); absent: shown
-  sideOpen: boolean // the right column: the panel over the dock (dock.tsx Side)
   leftOpen: boolean // the sidebar (main.tsx, ⌘B)
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)
-  dockHeight?: number // px, dragged
-  dockMin?: boolean // the dock under the panel folded down to its tab row (dock.tsx)
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
@@ -123,6 +119,8 @@ export const layoutPref = {
               tree: x.tree,
               focus: x.focus,
               ...('chat' in x && typeof x.chat === 'string' && { chat: x.chat }),
+              ...('width' in x && typeof x.width === 'number' && x.width > 0 && { width: x.width }),
+              ...('strip' in x && x.strip === true && { strip: true }),
             }
     } catch {}
     return out
@@ -153,7 +151,6 @@ const DEFAULTS: Prefs = {
   recent: [],
   lastWs: {},
   recentDirs: {},
-  sideOpen: true,
   leftOpen: true,
 }
 

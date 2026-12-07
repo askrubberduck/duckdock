@@ -1,14 +1,17 @@
-// A workspace's main area as a tree of groups over pane keys (strings): a leaf is a group of tabs, one of them shown; a
-// node splits its room in a row or a column, each kid's share in at (fractions that sum to 1). A pane is in one group
-// at most. Pure: the app keeps a tree per workspace (layout-domain.ts) and renders it (app/layout/split.tsx).
-export type Group = { panes: string[]; active: string }
+// A workspace's area right of the sidebar as a tree of groups over pane keys (strings): a leaf is a group of tabs, one
+// of them shown, folded (fold) to its tab row; a node splits its room in a row or a column, each kid's share in at
+// (fractions that sum to 1). A folded group keeps its share. A dock group in a column of groups has a height of its own
+// instead (px, dragged; none: the stylesheet's, as the dock's before groups). A pane is in one group at most. Pure: the
+// app keeps a tree per workspace (layout-domain.ts) and renders it (app/layout/split.tsx).
+export type Group = { panes: string[]; active: string; fold?: true; px?: number }
 export type Split = { dir: 'row' | 'col'; at: number[]; kids: Layout[] }
 export type Layout = Group | Split
 
 export const isGroup = (l: Layout): l is Group => 'panes' in l
 
 // Pane keys, one grammar: "chat:<host/id>" any chat (a workspace's own, a subchat, a checker), "agent:<chat>#<call>" a
-// chat's built-in subagent, "t<id>" a tab (app acts/tabs.ts), "term:<n>" a dock terminal, "panel:<kind>" a panel tab.
+// chat's built-in subagent, "t<id>" a tab (app acts/tabs.ts), "term:<n>" a dock terminal, "panel:<kind>" a panel tab,
+// "dock:<kind>" a dock tab (Run, Ports).
 export const chatPane = (k: string) => `chat:${k}`
 export const chatOf = (p: string) => (p.startsWith('chat:') ? p.slice(5) : undefined)
 export const agentPane = (chat: string, call: string) => `agent:${chat}#${call}`
@@ -20,6 +23,10 @@ export const isTabPane = (p: string) => /^t\d+$/.test(p)
 export const isTermPane = (p: string) => p.startsWith('term:')
 export const panelPane = (kind: string) => `panel:${kind}`
 export const panelKind = (p: string) => (p.startsWith('panel:') ? p.slice(6) : undefined)
+export const DOCK_KINDS = ['run', 'ports'] as const // the dock's tabs but its terminals, in their order
+export type DockKind = (typeof DOCK_KINDS)[number]
+export const dockPane = (kind: DockKind) => `dock:${kind}`
+export const dockKind = (p: string) => DOCK_KINDS.find((k) => p === `dock:${k}`)
 export const single = (pane: string): Group => ({ panes: [pane], active: pane })
 
 // The groups in order: left to right, top to bottom.
@@ -34,10 +41,10 @@ const mapGroups = (l: Layout, f: (g: Group) => Group): Layout =>
 function keep(g: Group, ok: (p: string) => boolean): Group {
   const panes = g.panes.filter(ok)
   if (panes.length === g.panes.length) return g
-  if (panes.includes(g.active)) return { panes, active: g.active }
+  if (panes.includes(g.active)) return { ...g, panes }
   const i = g.panes.indexOf(g.active)
   const next = [...g.panes.slice(i + 1), ...g.panes.slice(0, Math.max(i, 0)).reverse()].find(ok)
-  return { panes, active: next ?? panes[0] ?? '' }
+  return { ...g, panes, active: next ?? panes[0] ?? '' }
 }
 
 const norm = (at: number[]) => {
@@ -67,16 +74,28 @@ function tidy(l: Layout): Layout {
 // Only the panes in live; then tidy.
 export const prune = (l: Layout, live: ReadonlySet<string>) => tidy(mapGroups(l, (g) => keep(g, (p) => live.has(p))))
 
-// The default look (panes-split.html 1): the panel's tabs in a column right of all, the rest left of it. A pane with no
-// group to join: a panel tab joins the last group that holds one, any other pane the first group not of panel tabs
-// only; none there, it gets a new group on its side of the tree (an empty tree: the tree).
+// The default look (panes-split.html 1), the template: the panel's tabs over the dock's in a column right of all, the
+// rest left of it; the column's width and the dock's height are the stylesheet's (layout-domain.ts width, Group px). A
+// pane with no group to join: a column pane joins the last group that holds
+// one of its family (panel, dock), any other pane the first group not of column panes only. None there, it gets the
+// template's slot: a panel tab over the dock's group, a dock tab under the panel's, else a new group on its side of
+// the tree (an empty tree: the tree).
 export const isPanel = (p: string) => panelKind(p) !== undefined
-const homeOf = (l: Layout, pane: string) =>
-  isPanel(pane)
-    ? groups(l).findLast((g) => g.panes.some(isPanel))
-    : groups(l).find((g) => !g.panes.length || !g.panes.every(isPanel))
-const slot = (l: Layout, pane: string): Layout =>
-  tidy({ dir: 'row', at: [0.5, 0.5], kids: isPanel(pane) ? [l, single(pane)] : [single(pane), l] })
+export const isDock = (p: string) => dockKind(p) !== undefined || isTermPane(p)
+export const isSide = (p: string) => isPanel(p) || isDock(p) // a pane of the right column's families
+const kin = (pane: string) => (isPanel(pane) ? isPanel : isDock(pane) ? isDock : undefined)
+function homeOf(l: Layout, pane: string) {
+  const k = kin(pane)
+  return k
+    ? groups(l).findLast((g) => g.panes.some(k))
+    : groups(l).find((g) => !g.panes.length || !g.panes.every(isSide))
+}
+function slot(l: Layout, pane: string): Layout {
+  const other = isPanel(pane) ? isDock : isDock(pane) ? isPanel : undefined,
+    by = other && groups(l).findLast((g) => g.panes.some(other))
+  if (by) return place(l, pane, by.active, isPanel(pane) ? 'top' : 'bottom')
+  return tidy({ dir: 'row', at: [0.5, 0.5], kids: isSide(pane) ? [l, single(pane)] : [single(pane), l] })
+}
 
 // pane shown (show) in its group; one not in the tree joins the group of near (else its home) at its end.
 export function open(l: Layout, pane: string, near?: string, show = true): Layout {
@@ -86,6 +105,7 @@ export function open(l: Layout, pane: string, near?: string, show = true): Layou
     g !== at
       ? g
       : {
+          ...g,
           panes: g.panes.includes(pane) ? g.panes : [...g.panes, pane],
           active: show || !g.active ? pane : g.active,
         },
@@ -98,25 +118,26 @@ const chatHome = (l: Layout, chats: ReadonlySet<string>, last?: string) =>
   (last && groupOf(l, last) ? last : undefined) ?? panesOf(l).find((p) => chats.has(p))
 
 // Membership applied to a stored tree: only the live panes stay (live: a pane of a disconnected host counts as live),
-// and each pane of want (the workspace's tabbed chats or its panel tabs, in their order) that the tree does not place
-// joins its home group (a chat: the chats'), at its end, not shown (shown in a new group).
+// and each pane of want (the workspace's tabbed chats, or its panel and dock tabs, in their order) that the tree does
+// not place joins its home group (a chat: the chats'), at its end, not shown (shown in a new group).
 export function fit(l: Layout, live: ReadonlySet<string>, want: string[], last?: string): Layout {
-  const chats = new Set(want.filter((p) => !isPanel(p)))
+  const chats = new Set(want.filter((p) => !isSide(p)))
   let tree = prune(l, new Set([...live, ...want]))
   for (const p of want)
-    if (!groupOf(tree, p)) tree = open(tree, p, isPanel(p) ? undefined : chatHome(tree, chats, last), false)
+    if (!groupOf(tree, p)) tree = open(tree, p, isSide(p) ? undefined : chatHome(tree, chats, last), false)
   return tree
 }
 
-// The right column (the app's: a width of its own, over the dock, ⌘D hides it): the root row from the first kid of its
-// last run of kids that hold a panel tab to its end (a group dropped on its right joins it), its first kid left to the
-// main area; or the whole tree when its groups hold panel tabs only. main: the rest (an empty group: none); cut: the
+// The right column (the app's: under the PR's head, ⌘D folds it): the root row from the first kid of its last run of
+// kids with a chatless group that holds a column pane to its end (a group dropped on its right joins it, so a drop on
+// its right edge splits it; a chat's group with a terminal is the main area's), its first kid left to the main area; or the whole tree when its groups hold column panes only. A root that is no
+// row has none (a column group dropped under a chat: the main area's). main: the rest (an empty group: none); cut: the
 // root's kids before the column.
 export function columnOf(l: Layout): { main: Layout; side?: Layout; cut: number } {
-  if (groups(l).every((g) => g.panes.length && g.panes.every(isPanel)))
+  if (groups(l).every((g) => g.panes.length && g.panes.every(isSide)))
     return { main: { panes: [], active: '' }, side: l, cut: 0 }
   if (isGroup(l) || l.dir !== 'row') return { main: l, cut: isGroup(l) ? 1 : l.kids.length }
-  const has = (k: Layout) => panesOf(k).some(isPanel)
+  const has = (k: Layout) => groups(k).some((g) => chatless(g) && g.panes.some(isSide))
   let i = l.kids.findLastIndex(has)
   if (i < 1) return { main: l, cut: l.kids.length }
   while (i > 1 && has(l.kids[i - 1]!)) i--
@@ -146,6 +167,34 @@ export function resizeIn(l: Layout, from: number, upTo: number, path: number[], 
     n = norm(at)
   return { ...l, at: l.at.map((x, i) => (i >= from && i < to ? n[i - from]! * sum : x)) }
 }
+// The groups that fold, a chat's never: the column's (⌘D, layout-domain.ts strip), a dock group (⌘J, its chevron).
+function chatless(g: Group) {
+  return !g.panes.some((p) => chatOf(p) !== undefined)
+}
+export function sideGroups(l: Layout) {
+  const side = columnOf(l).side
+  return side ? groups(side).filter(chatless) : []
+}
+export const isDockGroup = (g: Group) => chatless(g) && g.panes.some(isDock)
+export const dockGroups = (l: Layout) => groups(l).filter(isDockGroup)
+// All of gs folded, and one at least.
+export const folded = (gs: Group[]) => gs.length > 0 && gs.every((g) => g.fold)
+// gs folded (on) or open, their shares and heights kept.
+export const fold = (l: Layout, gs: Group[], on: boolean) =>
+  mapGroups(l, (g) => (!gs.includes(g) ? g : on ? { ...g, fold: true } : (({ fold: _, ...open }) => open)(g)))
+// pane's group open.
+export function unfold(l: Layout, pane: string) {
+  const own = groupOf(l, pane)
+  return own?.fold ? fold(l, [own], false) : l
+}
+// Each group that shows a pane not listed (a Ports tab with no port) shows its first listed pane instead.
+export const showListed = (l: Layout, listed: (p: string) => boolean) =>
+  mapGroups(l, (g) => (listed(g.active) ? g : { ...g, active: g.panes.find(listed) ?? g.active }))
+// The group of pane given a height of its own (px), or the stylesheet's (none).
+export const sized = (l: Layout, pane: string, px?: number) =>
+  mapGroups(l, (g) =>
+    !g.panes.includes(pane) ? g : px === undefined ? (({ px: _, ...rest }) => rest)(g) : { ...g, px },
+  )
 
 export const close = (l: Layout, pane: string) => tidy(mapGroups(l, (g) => keep(g, (p) => p !== pane)))
 
@@ -169,7 +218,8 @@ export function place(l: Layout, pane: string, to: string, side: Side): Layout {
   const at = groupOf(l, to)
   if (!at || (at.panes.length === 1 && at.panes[0] === pane)) return l
   const dir = side === 'left' || side === 'right' ? 'row' : 'col',
-    kids = (g: Group) => (side === 'left' || side === 'top' ? [single(pane), g] : [g, single(pane)])
+    first = side === 'left' || side === 'top',
+    kids = (g: Group) => (first ? [single(pane), g] : [g, single(pane)])
   const go = (n: Layout): Layout => {
     if (n === at) return { dir, at: [0.5, 0.5], kids: kids(keep(n, (p) => p !== pane)) }
     return isGroup(n) ? keep(n, (p) => p !== pane) : { ...n, kids: n.kids.map(go) }
@@ -193,7 +243,7 @@ export function resize(l: Layout, path: number[], at: number[]): Layout {
 export const rename = (l: Layout, from: string, to: string) =>
   mapGroups(l, (g) =>
     g.panes.includes(from)
-      ? { panes: g.panes.map((p) => (p === from ? to : p)), active: g.active === from ? to : g.active }
+      ? { ...g, panes: g.panes.map((p) => (p === from ? to : p)), active: g.active === from ? to : g.active }
       : g,
   )
 
@@ -229,6 +279,8 @@ const shape = (v: unknown): v is Layout => {
       && 'active' in v
       && typeof v.active === 'string'
       && (v.panes.includes(v.active) || (!v.panes.length && v.active === ''))
+      && (!('fold' in v) || v.fold === true)
+      && (!('px' in v) || (typeof v.px === 'number' && Number.isFinite(v.px) && v.px > 0))
     )
   return (
     'dir' in v

@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// The dock at the bottom of the right column, for the selected workspace: Run (setup and teardown, then the run
-// scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
-// (⌘J toggles).
+// The dock, for the selected workspace: Run (setup and teardown, then the run scripts), Ports and terminal tabs, each a
+// tmux session in the workspace dir. On a desktop its tabs are panes of the workspace's tree (dock:<kind>, term:<n>),
+// a group under the panel's by default (layout/main-area.tsx); a phone's pane shows it here (Dock).
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { useSlowTick, useTick } from '../client/clock.ts'
+import { DOCK_KINDS, dockPane } from '../client/layout.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
@@ -16,13 +17,12 @@ import { t } from '../i18n/index.ts'
 import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
 import { isKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import type { MenuOn } from './main.tsx'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
-import { prefs, setPrefs } from './prefs.ts'
+import { prefs } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -49,7 +49,8 @@ const GONE_MS = 10_000 // a terminal that ended here: a list read before that ma
 // seen: a terminal's command done (term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
 // goes back to Run, so a port listening again does not take the dock back to it.
 // list: the workspace's terminals as its host has them (null: not read): those another client, or this one before its
-// restart, started are tabs too. ask: a terminal whose program still runs, before it ends.
+// restart, started are tabs too. ask: a terminal whose program still runs, before it ends. reveal: a tab shown (its
+// pane; '': a phone's Terms), after the render that has it.
 export function useDock(
   client: WsClient,
   ws: DockWs | null,
@@ -58,8 +59,10 @@ export function useDock(
   ports = 0,
   list: WorkspaceTerm[] | null = null,
   ask: (name: string, end: () => Promise<unknown>) => void = (_, end) => void end(),
+  reveal: (pane: string) => void = () => {},
 ) {
   const [tab, setTab] = useState<DockTab>('run')
+  const [asked, setAsked] = useState<{ x: DockTab } | null>(null)
   useEffect(() => void (!ports && setTab((v) => (v === 'ports' ? 'run' : v))), [ports])
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
@@ -89,27 +92,49 @@ export function useDock(
     if (!l) return t('tab.shell', { id: x.n })
     return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
   }
+  // mounted from now on (a host's terminal: attached)
+  const mount = (tid: number) =>
+    setTerms((ts) => ts.map((y) => (y.tid === tid && !y.opened ? { ...y, opened: true } : y)))
   const show = (x: DockTab) => {
-    setPrefs({ sideOpen: true, dockMin: false })
-    if (typeof x === 'number') setTerms((ts) => ts.map((y) => (y.tid === x && !y.opened ? { ...y, opened: true } : y)))
+    if (typeof x === 'number') mount(x)
     setTab(x)
+    setAsked({ x })
   }
+  useEffect(() => {
+    const x = asked?.x
+    if (x === undefined) return
+    const n = typeof x === 'number' ? terms.find((y) => y.tid === x)?.n : undefined
+    reveal(typeof x !== 'number' ? (x === 'terms' ? '' : dockPane(x)) : n === undefined ? '' : `term:${n}`)
+  }, [asked])
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notifyError(e))
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id))
+  const may = terminals()
   return {
     tab: typeof tab === 'number' && !mine.some((x) => x.tid === tab) ? 'run' : tab, // another workspace's terminal
     mine,
     terms,
-    // the numbers of the workspace's terminals: its host's list (less ones ended here) and its own; null: not listed
-    // yet. From the list itself: terms takes the list in an effect, a render later.
+    // the workspace's dock tabs as panes (layout.ts), which its tree places
+    tabs: ws
+      ? [
+          ...DOCK_KINDS.filter((k) => k !== 'ports' || ports).map(dockPane),
+          ...(may ? mine.map((x) => `term:${x.n}`) : []),
+        ]
+      : [],
+    // the panes the workspace still has: Run and Ports always (a tab not listed now hides, its place kept), its
+    // terminals' its host's list (less ones ended here) and its own, whether this client may show them now or not;
+    // null: not listed yet. From the list itself: terms takes the list in an effect, a render later.
     live:
       ws && list
         ? [
-            ...mine.map((x) => x.n),
-            ...list.filter((l) => Date.now() >= goneUntil(id({ ...ws, n: l.n }))).map((l) => l.n),
+            ...DOCK_KINDS.map(dockPane),
+            ...[
+              ...mine.map((x) => x.n),
+              ...list.filter((l) => Date.now() >= goneUntil(id({ ...ws, n: l.n }))).map((l) => l.n),
+            ].map((n) => `term:${n}`),
           ]
         : null,
     show,
+    mount,
     seen,
     // Its number is free on the host, whoever started the others: tmux would attach to a taken one.
     async add(at = ws) {
@@ -197,103 +222,91 @@ type DockProps = {
   ports?: WorkspacePort[]
   tick: number
   acts?: ReactNode
-  phone?: boolean // its terminals as a list, one at a time over the whole pane
-  away?: (x: DockTerm) => boolean // moved into the main area (layout/main-area.tsx mounts it there)
-  termMenu?: (x: DockTerm) => ReturnType<MenuOn> // its tab's right click: Move to; its drag onto a group (layout/split.tsx dragTab)
+  min?: boolean // folded to its tab row (the tree's dock group: use-panes.ts dockFolded)
+  fold?: (on: boolean) => void // folded (on) or opened: its fold button, a tab picked
 }
 
-// The right column: its groups (panel: layout/main-area.tsx side) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
-// hidden, it stays mounted for the terminals.
-// open: it shows (main.tsx rightOpen: sideOpen, unless a narrow window folds it; a tablet's drawer). head: a phone's pane of its own (main.tsx), this bar
-// over it, shown whatever sideOpen and full width.
+// The right column, shown or hidden as one, its bodies mounted while hidden: column, the groups of the tree's column
+// under the PR's head (layout/main-area.tsx side), or its strip. width: its own in px, dragged (layout-domain.ts; none:
+// the stylesheet's, a share of the window's); size: a new one. open: it shows (use-panes.ts rightOpen; a tablet's drawer). head: a phone's pane of its
+// own (panes/side.tsx), this bar over it, full width, the panel over the dock (Dock).
 export function Side({
-  panel,
+  column,
+  strip,
+  width,
+  size,
   inert,
   open,
   head,
   ...dock
-}: DockProps & { panel: ReactNode; inert?: boolean; open?: boolean; head?: ReactNode }) {
-  const shown = !!dock.ws && (!!head || !!open)
+}: DockProps & {
+  column: ReactNode
+  strip?: boolean
+  width?: number
+  size: (width?: number) => void
+  inert?: boolean
+  open?: boolean
+  head?: ReactNode
+}) {
+  const shown = !!dock.ws && (!!head || (!!column && (!!open || !!strip))) // a tree with no column: none
   return (
     <aside
-      className={`right${dock.phone && typeof dock.d.tab === 'number' && terminals() ? ' term-full' : ''}`}
+      className={`right${strip ? ' strip' : ''}${head && typeof dock.d.tab === 'number' && terminals() ? ' term-full' : ''}`}
       inert={inert}
-      style={{ width: head ? undefined : prefs().panelWidth, display: shown ? 'flex' : 'none' }}
+      aria-label={strip ? t('panel.folded') : undefined}
+      style={{ width: head || strip ? undefined : width, display: shown ? 'flex' : 'none' }}
     >
-      <Resizer
-        edge="left"
-        set={(w) => setPrefs({ panelWidth: w })}
-        min={280}
-        max={() => innerWidth * 0.6}
-        label={t('panel.resize')}
-      />
+      {!strip && (
+        <Resizer
+          edge="left"
+          set={size}
+          min={280}
+          max={() => innerWidth * 0.6}
+          label={t('panel.resize')}
+        />
+      )}
       {head}
-      {panel}
-      <Dock {...dock} />
+      {column}
+      {head && <Dock {...dock} />}
     </aside>
   )
 }
 
-// Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
-// Under the panel it folds down to its tab row (an accordion; a tab unfolds it).
-export function Dock({ client, d, host, ws, ports = [], tick, acts, phone, away = () => false, termMenu }: DockProps) {
-  const open = !!ws,
-    min = !!prefs().dockMin
+// A phone's dock, under the panel in the column's pane: Run, Ports and its terminals as a list, one over the whole
+// pane. Hidden without a workspace: the terminals in it stay mounted. It folds down to its tab row (a tab unfolds it).
+export function Dock({ client, d, host, ws, ports = [], tick, acts, min = false, fold }: DockProps) {
+  const open = !!ws
   const may = terminals()
-  const p = dockPanes({ client, d, host, ws, ports, tick, phone, may })
-  // back to Run: its last port gone, the list off a phone, a terminal no longer allowed here
-  const tab = (
-    typeof d.tab === 'number' ? p.term.open && !d.mine.some((x) => x.tid === d.tab && away(x)) : p[d.tab].listed
-  )
-    ? d.tab
-    : 'run'
+  const p = dockPanes({ client, d, host, ws, ports, tick, phone: true, may })
+  // back to Run: its last port gone, a terminal no longer allowed here
+  const tab = (typeof d.tab === 'number' ? p.term.open : p[d.tab].listed) ? d.tab : 'run'
   return (
     <div
       className={`dock${min ? ' min' : ''}`}
-      style={{ height: min ? undefined : prefs().dockHeight, display: open ? 'flex' : 'none' }}
+      style={{ display: open ? 'flex' : 'none' }}
     >
-      <Resizer
-        edge="top"
-        set={(h) => setPrefs({ dockHeight: h })}
-        min={120}
-        max={() => innerHeight - 200}
-        label={t('dock.resize')}
-      />
       <div className="bar">
         <IconButton
           icon="chevronDown"
           className="fold"
           label={t(min ? 'dock.unfold' : 'dock.fold')}
-          onClick={() => setPrefs({ dockMin: !min })}
+          onClick={() => fold?.(!min)}
         />
         <Tabs>
           {DOCK_ORDER.filter((k) => p[k].listed).map((k) => (
             <Tab
               key={k}
               on={tab === k}
-              onClick={() => d.show(k)}
+              onClick={() => (d.show(k), min && fold?.(false))}
             >
               {p[k].title}
             </Tab>
           ))}
-          {(p.term.listed ? d.mine : [])
-            .filter((x) => !away(x))
-            .map((x) => (
-              <Tab
-                key={x.tid}
-                on={tab === x.tid}
-                onClick={() => d.show(x.tid)}
-                close={() => d.close(x)}
-                {...termMenu?.(x)}
-              >
-                {termPane(x, false, { client, d }).title}
-              </Tab>
-            ))}
           {may && (
             <IconButton
               icon="plus"
               label={t('dock.newTerm')}
-              onClick={() => (setPrefs({ dockMin: false }), void d.add())}
+              onClick={() => void d.add()}
             />
           )}
         </Tabs>
@@ -301,7 +314,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone, away 
       </div>
       {typeof tab !== 'number' && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       {(may ? d.terms : []).flatMap((x) => {
-        if (!x.opened || away(x)) return []
+        if (!x.opened) return []
         const on = open && !min && tab === x.tid && d.mine.includes(x)
         return (
           <Boundary

@@ -54,6 +54,7 @@ type CommandItemsActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   unfoldSide: () => void
   toggleSide: () => void
+  foldDock: (on?: boolean) => void // the dock group folded or opened (use-panes.ts)
   toggleLeft: () => void
   setPlan: Dispatch<SetStateAction<PlanPick>>
   chatPlan: (on: boolean) => Promise<unknown> | undefined
@@ -114,6 +115,7 @@ export const commandItems = (
     setCtx,
     unfoldSide,
     toggleSide,
+    foldDock,
     toggleLeft,
     setPlan,
     chatPlan,
@@ -255,10 +257,7 @@ export const commandItems = (
       id: 'dock',
       key: 'j',
       label: t('cmd.dock'),
-      run: () =>
-        rightOpen
-          ? setPrefs({ dockMin: !prefs().dockMin })
-          : (unfoldSide(), setPrefs({ sideOpen: true, dockMin: false })),
+      run: () => (rightOpen ? foldDock() : (unfoldSide(), foldDock(false))),
       off: !wsRow,
       keywords: 'terminal setup run scripts fold',
     },

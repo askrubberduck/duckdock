@@ -1,6 +1,6 @@
 // App's dock and the right column's panel: the dock's state with its acts, and showing the column (a narrow window's
-// fold, a phone's pane, a tablet's drawer) for a run, a panel tab or a dock tab asked for from outside it.
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+// or ⌘D's fold, a phone's pane, a tablet's drawer) for a run, a panel tab or a dock tab asked for from outside it.
+import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
 import { panelPane } from '../../client/layout.ts'
 import { useTerms, type usePorts } from '../../client/scope.ts'
@@ -10,7 +10,6 @@ import { useDock, type useScripts } from '../dock.tsx'
 import { terminals } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
 import type { PanelTab } from '../panes/registry.tsx'
-import { setPrefs } from '../prefs.ts'
 import type { useLayout } from './use-layout.ts'
 import type { Panes } from './use-panes.ts'
 import type { WsRow } from './use-workspace.ts'
@@ -33,7 +32,7 @@ export function useDockPanel({
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
-  panes: Pick<Panes, 'inMain' | 'setView' | 'show'>
+  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'shown' | 'rightOpen' | 'toggleSide'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -50,12 +49,16 @@ export function useDockPanel({
         label: t('term.end'),
         act: () => (unfoldSide(), end()), // the question closed a phone's pane
       }),
+    (p) => (unfoldSide(), p && panes.show(p)),
   )
-  const shown = useRef(false)
-  useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [dock.tab])
-  // the right column shown though a narrow window folded it; a phone or tablet's: its right pane/drawer opened
-  const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
-  const showRun = () => (unfoldSide(), dock.show('run'))
+  // a terminal shown in a group from its tab (a host's, started elsewhere) stays mounted, as one shown from the dock
+  useEffect(() => {
+    for (const x of dock.mine) if (!x.opened && panes.shown.includes(`term:${x.n}`)) dock.mount(x.tid)
+  })
+  // the right column shown though a narrow window or ⌘D folded it; a phone or tablet's: its right pane/drawer opened
+  const unfoldSide = () =>
+    tablet || phone ? drawers.showRight() : (setUnfold(true), !panes.rightOpen && panes.toggleSide())
+  const showRun = () => dock.show('run')
   // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too; one in the main
   // area shows there
   const showPanel = (x: PanelTab) => {
@@ -64,7 +67,6 @@ export function useDockPanel({
     if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
     panes.show(p)
     unfoldSide()
-    setPrefs({ sideOpen: true })
   }
   const defScript = scripts.find((s) => s.default) ?? scripts[0]
   return { dock, unfoldSide, showRun, showPanel, defScript }
