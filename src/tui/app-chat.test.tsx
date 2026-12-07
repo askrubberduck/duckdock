@@ -249,12 +249,11 @@ test('n, enter (a new branch, its name made up) opens the new-chat form on the n
   ])
 })
 
-test('w: the PR header with its checks summary and link', async () => {
+test('w: the PR header with its status and link', async () => {
   const h = await onPr42('w')
   await h.until(
     'the PR header',
-    (s) =>
-      /PR: #42 Log every request open · checks running/.test(s) && s.includes('https://github.com/me/demo/pull/42'),
+    (s) => /PR: #42 Log every request Checks are running/.test(s) && s.includes('https://github.com/me/demo/pull/42'),
   )
 })
 

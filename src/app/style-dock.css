@@ -161,21 +161,21 @@
 .panel-head > :not(.name) {
   flex: none;
 }
-/* the verdict's role (pr-parts.tsx prVerdict); a draft or a closed PR has none */
+/* the PR's status (look.ts PR_STATUS_ROLE); a draft has no tint */
 .panel-head[data-tone] {
   --tone: transparent;
   gap: var(--sp-1);
   padding-inline: var(--sp-2);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
 }
-.panel-head[data-tone="ok"] {
-  --tone: var(--ok);
+.panel-head[data-tone="gh-success"] {
+  --tone: var(--gh-success);
 }
-.panel-head[data-tone="warn"] {
-  --tone: var(--warn);
+.panel-head[data-tone="gh-attention"] {
+  --tone: var(--gh-attention);
 }
-.panel-head[data-tone="err"] {
-  --tone: var(--err);
+.panel-head[data-tone="gh-danger"] {
+  --tone: var(--gh-danger);
 }
 .panel-head[data-tone="gh-done"] {
   --tone: var(--gh-done);

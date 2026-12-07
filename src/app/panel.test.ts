@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { prRole, prWords } from '../client/look.ts'
 import { checkTiming, diffBases as withHints } from '../client/prs.ts'
 import type { PullRequest } from '../protocol.ts'
 import { checkMsg } from './pr-checks.tsx'
@@ -73,9 +74,37 @@ test("the PR's main action and what blocks it", () => {
     ['open, review required', pr(1, 'a', 'main', { review: 'required' }), ws(), { act: 'merge', why: 'review' }],
     ['open, blocked or behind', pr(1, 'a', 'main', { mergeable: 'blocked' }), ws(), { act: 'merge', why: 'blocked' }],
     ['open, clean', pr(1, 'a', 'main'), ws(), { act: 'merge' }],
+    [
+      'open, review required, checks running',
+      pr(1, 'a', 'main', { review: 'required', checks: 'pending' }),
+      ws(),
+      { act: 'merge', why: 'review' },
+    ],
     ['merged, own worktree', pr(1, 'a', 'main', merged), ws(), { act: 'archive' }],
     ["merged, another branch's PR", pr(2, 'b', 'main', merged), ws(), { act: null }],
     ['merged, archived workspace', pr(1, 'a', 'main', merged), ws({ archivedAt: 1 }), { act: null }],
   ] as const
   for (const [name, p, w, want] of cases) expect([name, prMain(p, w)]).toEqual([name, want])
+})
+
+// Catches: the side list's badge and the panel's head telling one PR's status two ways (green while checks run).
+test("a PR's status reads the same in the badge and the panel's head", () => {
+  const cases = [
+    ['checks running', { checks: 'pending' }, 'gh-attention', 'Checks are running'],
+    [
+      'checks running, review required',
+      { checks: 'pending', review: 'required' },
+      'gh-attention',
+      'Checks are running',
+    ],
+    ['conflict, checks running', { checks: 'pending', mergeable: 'conflict' }, 'gh-danger', 'Conflicts with main'],
+    ['checks failed', { checks: 'fail' }, 'gh-danger', 'Checks failed'],
+    ['changes requested', { review: 'changes' }, 'gh-attention', 'Changes requested'],
+    ['clean', {}, 'gh-success', 'Ready to merge'],
+    ['draft, checks running', { draft: true, checks: 'pending' }, 'gh-neutral', 'The PR is a draft'],
+  ] as const
+  for (const [name, o, role, words] of cases) {
+    const p = pr(1, 'a', 'main', o)
+    expect([name, prRole(p), prWords(p)]).toEqual([name, role, words])
+  }
 })

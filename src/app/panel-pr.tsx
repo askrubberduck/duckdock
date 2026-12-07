@@ -40,12 +40,12 @@ export function PrHead({
       </div>
     )
   const m = prMain({ ...pr, checks: sum }, ws),
-    [icon, role, words] = prVerdict(pr, m, sum, failed)
+    [icon, role, words] = prVerdict(pr, sum, failed)
   const pos = stack && { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
   return (
     <div
       className="panel-head"
-      data-tone={icon === 'spin' ? 'warn' : role}
+      data-tone={role}
     >
       {stack && pos && (
         <MenuButton

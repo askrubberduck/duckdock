@@ -172,18 +172,54 @@ export const ctxSize = (context: string) => t('handoff.ctxSize', { k: Math.max(1
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`
 
-// A PR as GitHub colours it: open green (red while its checks fail), draft grey, merged purple, closed red.
 export const prState = (p: PullRequest) => (p.state === 'open' && p.draft ? 'draft' : p.state)
-export const prRole = (p: PullRequest): GhRole =>
-  p.state === 'merged'
-    ? 'gh-done'
-    : p.state === 'closed'
-      ? 'gh-danger'
-      : p.draft
-        ? 'gh-neutral'
-        : p.checks === 'fail'
-          ? 'gh-danger'
-          : 'gh-success'
+// What keeps an open PR from its merge (the Merge button's why), first cause first.
+export const prBlock = (p: Pick<PullRequest, 'checks' | 'review' | 'mergeable'>) =>
+  p.mergeable === 'conflict'
+    ? 'conflict'
+    : p.checks === 'fail'
+      ? 'failed'
+      : p.review === 'changes'
+        ? 'changes'
+        : p.review === 'required'
+          ? 'review'
+          : p.mergeable === 'blocked'
+            ? 'blocked'
+            : undefined
+// A PR's status in one word, the same in every place that shows it (its words: pr.verdict.*). Running checks come
+// before a required review or GitHub's block: they may still fail.
+export type PrStatus =
+  | Exclude<ReturnType<typeof prState>, 'open'>
+  | NonNullable<ReturnType<typeof prBlock>>
+  | 'pending'
+  | 'ready'
+export function prStatus(p: PullRequest): PrStatus {
+  const st = prState(p)
+  if (st !== 'open') return st
+  const b = prBlock(p)
+  return b === 'conflict' || b === 'failed' || b === 'changes' ? b : p.checks === 'pending' ? 'pending' : (b ?? 'ready')
+}
+// A PR's status as GitHub colours it: ready green, running or waiting amber, failing red, draft grey, merged purple.
+export const PR_STATUS_ROLE: Record<PrStatus, GhRole> = {
+  draft: 'gh-neutral',
+  merged: 'gh-done',
+  closed: 'gh-danger',
+  conflict: 'gh-danger',
+  failed: 'gh-danger',
+  changes: 'gh-attention',
+  pending: 'gh-attention',
+  review: 'gh-attention',
+  blocked: 'gh-attention',
+  ready: 'gh-success',
+}
+export const prRole = (p: PullRequest) => PR_STATUS_ROLE[prStatus(p)]
+// The status in words; failed: the failed checks counted (0: not known).
+export const prWords = (p: PullRequest, failed = 0) => {
+  const s = prStatus(p)
+  return s === 'failed' && failed
+    ? tn('pr.verdict.failed', failed)
+    : t(`pr.verdict.${s === 'failed' ? 'failing' : s}`, { base: p.base })
+}
 // A CI check's state as GitHub colours it.
 export const CHECK_ROLE: Record<PrCheck['state'], GhRole> = {
   pass: 'gh-success',

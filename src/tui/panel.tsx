@@ -1,7 +1,7 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { checkOf, checkTitle } from '../client/children.ts'
-import { AGENT_NAME, hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import { AGENT_NAME, hostLook, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
@@ -864,9 +864,8 @@ export function WsInfo({
           {pr.title}{' '}
           <span fg={C.dim}>
             {[
-              t(`pr.state.${prState(pr)}`),
-              pr.checks && t(`pr.checks.${pr.checks}`),
-              pr.review && t(`pr.review.${pr.review}`),
+              prWords(pr),
+              pr.review === 'approved' && t('pr.review.approved'), // the others are statuses
             ]
               .filter(Boolean)
               .join(' · ')}
