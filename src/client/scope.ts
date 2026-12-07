@@ -22,6 +22,7 @@ import {
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { chips } from './chips-domain.ts'
+import { composers, type ComposerSlot } from './composer-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
 import { installs } from './installs-domain.ts'
@@ -31,6 +32,7 @@ import { hostMoves } from './moves-domain.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
+import { kept } from './tags.ts'
 import { termEnds } from './term-ends-domain.ts'
 import { key, msg, type Client } from './types.ts'
 
@@ -49,6 +51,7 @@ export const scope = createScope({
     hostMoves,
     layouts,
     installs,
+    composers,
   ],
 })
 export const { useDomainValue } = createScopeHooks(scope)
@@ -63,6 +66,36 @@ export const dyingUntil = (k: string): number => scope.read('termEnds').dying[k]
 export const setGone = (k: string, until: number | null) => void scope.emit('termEnds.gone', { k, until }).catch(report)
 export const clearEnds = () => void scope.emit('termEnds.clear').catch(report)
 export const setDying = (k: string, until: number) => void scope.emit('termEnds.dying', { k, until }).catch(report)
+
+// A draft's composer state (composer-domain.ts), and its change by f; an empty slot goes. Read and written at once: a
+// second Enter sees the first send's guard.
+const EMPTY: ComposerSlot = {}
+export const composerOf = (k: string): ComposerSlot => scope.read('composers').by[k] ?? EMPTY
+export function putComposer(k: string, f: (was: ComposerSlot) => ComposerSlot) {
+  const by = scope.read('composers').by,
+    was = by[k] ?? EMPTY,
+    next = f(was)
+  if (next === was) return
+  const { [k]: _, ...rest } = by
+  const kept = Object.values(next).some((v) => v !== undefined)
+  void scope.emit('composers.set', kept ? { ...rest, [k]: next } : rest).catch(report)
+}
+export const useComposerSlot = (k: string | undefined) => useDomainValue('composers', (s) => (k && s.by[k]) || EMPTY)
+// The one rule of a slot's end: its attachments last while its draft (draftOf: '' for a chat that is gone) tags them;
+// a slot left with no attachment, no send and no hand-off goes.
+export function sweepComposers(draftOf: (k: string) => string) {
+  const by = scope.read('composers').by,
+    out: Record<string, ComposerSlot> = {}
+  let changed = false
+  for (const [k, s] of Object.entries(by)) {
+    const atts = kept(s.atts ? draftOf(k) : '', s.atts ?? []),
+      next = atts.length < (s.atts?.length ?? 0) ? { ...s, atts: atts.length ? atts : undefined } : s
+    if (next !== s) changed = true
+    if (Object.values(next).some((v) => v !== undefined)) out[k] = next
+    else changed = true
+  }
+  if (changed) void scope.emit('composers.set', out).catch(report)
+}
 
 // A question card's unsent answer: the one kept under k as the card mounts; keep: this render's, kept as it unmounts.
 export const keptAnswer = (k: string): AnswerDraft | undefined => scope.read('answers').by[k]

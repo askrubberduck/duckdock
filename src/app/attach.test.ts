@@ -3,21 +3,10 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, useState } from 'react'
 
+import type { Att } from '../client/composer-domain.ts'
 import { kept, replaceAttachmentTags } from '../client/tags.ts'
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
-import {
-  type Att,
-  attsDrop,
-  attsPut,
-  copiedRefs,
-  lru,
-  pastedFiles,
-  readAttachments,
-  reread,
-  sendable,
-  shared,
-  useAttachments,
-} from './attach.tsx'
+import { copiedRefs, lru, pastedFiles, readAttachments, reread, sendable, shared, useAttachments } from './attach.tsx'
 
 test('a copied draft selection takes only its attachments and renumbers their tags in one pass', () => {
   const picture = (n: number, data: string): Att => ({
@@ -87,17 +76,6 @@ test('an attachment finishing after a chat switch reserves tags in its original 
     if (windowProperty) Object.defineProperty(globalThis, 'window', windowProperty)
     else Reflect.deleteProperty(globalThis, 'window')
   }
-})
-
-test('pending attachments are per chat: adding and sending in one leaves the others alone', () => {
-  const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '', n: 1 })
-  let m = attsPut(new Map(), 'h/a', [img('1'), img('2')])
-  m = attsPut(m, 'h/b', [img('3')])
-  m = attsPut(m, 'h/a', [img('4'), img('5'), img('6')]) // no cap on their number
-  expect(m.get('h/a')!.map((x) => x.name)).toEqual(['1', '2', '4', '5', '6'])
-  m = attsDrop(m, 'h/a') // sent
-  expect(m.has('h/a')).toBe(false)
-  expect(m.get('h/b')!.map((x) => x.name)).toEqual(['3'])
 })
 
 test('image cache: the newest 20 stay, a read refreshes one, the evicted are handed back to revoke', () => {

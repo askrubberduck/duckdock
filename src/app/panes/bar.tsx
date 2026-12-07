@@ -5,6 +5,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
+import { chatPane } from '../../client/layout.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { ago, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -69,6 +70,7 @@ export type BarActions = {
   chatMenu: (r: Row) => MenuItems
   paneMenu?: (pane: string) => MenuItems // split and move (items/panes.ts), after a tab's own items
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
+  movePane?: (pane: string, to: string) => void // into the group of to (usePanes move)
 }
 
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
@@ -200,13 +202,14 @@ export const tabRow = (
     chatMenu,
     paneMenu,
     dragPane,
+    movePane,
   }: BarActions,
 ) => {
   const files = wsTabs.filter((x) => x.file),
     all = wsTabs.find((x) => x.changes)
   const more = (pane: string) => ({ ...(paneMenu && menuOn(() => paneMenu(pane))), ...dragTab(pane, dragPane) })
   const chatItems = (c: Row) => {
-    const split = paneMenu?.('chat') ?? []
+    const split = paneMenu?.(chatPane(c.key)) ?? []
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)
   }
   const file = files.find((x) => x === activeTab) ?? files.find((x) => x.id === lastFile) ?? files.at(-1)
@@ -264,8 +267,10 @@ export const tabRow = (
                 save={(v) => renameChat(call, c.host.name, c.session, v)}
               />
             )
-          const on = view === 'chat' && !composing && c === cur,
-            pin = pinnedChat(c.key)
+          // view: the bar's ("chat" for the selected one's) or its group's shown pane
+          const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
+            pin = pinnedChat(c.key),
+            drag = dragTab(chatPane(c.key), dragPane)
           return (
             // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
             // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
@@ -287,7 +292,9 @@ export const tabRow = (
               className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
               title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               draggable
+              // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
               onDragStart={(e) => (
+                drag?.onDragStart(e),
                 (e.dataTransfer.effectAllowed = 'move'),
                 e.dataTransfer.setData('text/x-dd-chat', c.key),
                 setDragChat({ k: c.key })
@@ -299,8 +306,13 @@ export const tabRow = (
                   after = e.clientX > r.left + r.width / 2
                 if (dragChat.to !== c.key || dragChat.after !== after) setDragChat({ ...dragChat, to: c.key, after })
               }}
-              onDrop={(e) => (e.preventDefault(), dropChat())}
-              onDragEnd={() => setDragChat(null)}
+              onDrop={(e) => (
+                e.preventDefault(),
+                dropChat(),
+                dragChat && movePane?.(chatPane(dragChat.k), chatPane(c.key)),
+                setDragChat(null) // a tab moved to another group is a new element: its dragend never comes
+              )}
+              onDragEnd={() => (drag?.onDragEnd(), setDragChat(null))}
               onClick={() => pickChat(c.host.name, c.session)}
               {...menuOn(() => chatItems(c))}
               onKeyDown={(e) =>
@@ -374,7 +386,7 @@ export const tabRow = (
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
       {!chatsView && chatHere && (
         <button
-          className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
+          className={`new-chat${composing ? ' on' : ''}`}
           disabled={!wsRow}
           aria-label={t('cmd.newChat')}
           title={`${t('cmd.newChat')} (${kbd('n')})`}

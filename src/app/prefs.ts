@@ -96,7 +96,11 @@ export const movesPref = {
 }
 
 // Each workspace's main area (hooks/use-panes.ts), by "host/workspaceId", its tabs by what they show: a key of its own.
-const LAYOUT_KEY = 'duckdock.layout'
+// Its version goes up when the panes' grammar changes: the older layouts go.
+const LAYOUT_KEY = 'duckdock.layout.2'
+try {
+  localStorage.removeItem('duckdock.layout')
+} catch {}
 
 let layoutSaved = '' // the last value written: an equal one is not written again
 
@@ -115,7 +119,11 @@ export const layoutPref = {
             && 'focus' in x
             && typeof x.focus === 'string'
           )
-            out[k] = { tree: x.tree, focus: x.focus }
+            out[k] = {
+              tree: x.tree,
+              focus: x.focus,
+              ...('chat' in x && typeof x.chat === 'string' && { chat: x.chat }),
+            }
     } catch {}
     return out
   },

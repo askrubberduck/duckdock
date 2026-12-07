@@ -2,9 +2,9 @@
 // Queued messages waiting above the composer (Session.queue, Variant 1: quiet card above .composer .box).
 import { useState } from 'react'
 
+import type { PendingSend } from '../client/composer-domain.ts'
 import { t } from '../i18n/index.ts'
 import type { QueueAction, QueuedMessage } from '../protocol.ts'
-import type { PendingSend } from './hooks/use-composer.ts'
 import { Icon } from './ui/icons.tsx'
 
 const isLong = (text: string, truncated?: true) => !!truncated || text.length > 90 || text.includes('\n')

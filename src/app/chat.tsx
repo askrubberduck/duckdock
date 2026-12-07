@@ -5,6 +5,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
+import type { PendingSend } from '../client/composer-domain.ts'
 import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
@@ -69,7 +70,6 @@ import {
   Opens,
   since,
 } from './chat-rows.tsx'
-import type { PendingSend } from './hooks/use-composer.ts'
 import { ItemView, ThreadRow } from './item-body.tsx'
 import { turnMenu } from './items/turn.tsx'
 import { groupSteps, hostBrowsing } from './models.tsx'

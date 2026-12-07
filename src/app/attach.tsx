@@ -5,8 +5,10 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 
 import type { ClipboardFiles } from '../client-schema.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
+import type { Att } from '../client/composer-domain.ts'
 import { newId } from '../client/journal.ts'
 import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/quotes.ts'
+import { composerOf, putComposer, useComposerSlot } from '../client/scope.ts'
 import { imgExt, kb, notify } from '../client/store.ts'
 import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
@@ -26,25 +28,11 @@ import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
-// An image the agents take (mime, url: its preview), else a file hostd writes into the worktree; n: its tag's number.
-export type Att = { name: string; bytes: number; data: string; n: number } & (
-  | { mime: ImageMime; url: string }
-  | { mime?: undefined; url?: undefined }
-)
 // What session.send and session.create take of them.
 export const sendable = (atts: Att[]) => ({
   images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data, name: a.name, n: a.n }] : [])),
   files: atts.flatMap((a) => (a.mime ? [] : [{ name: a.name, data: a.data, n: a.n }])),
 })
-// Pending attachments by chat key: an attachment only ever goes with the chat it was added in.
-type AttsByChat = ReadonlyMap<string, Att[]>
-export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat =>
-  new Map(m).set(k, [...(m.get(k) ?? []), ...xs])
-export const attsDrop = (m: AttsByChat, k: string): AttsByChat => {
-  const n = new Map(m)
-  n.delete(k)
-  return n
-}
 
 // Reads what hostd takes: an image the agents take as an image, anything else as a file (n: 0, numbered when
 // placed); why: what it skipped. files is copied before the first await: the file input's reset (Attach) empties
@@ -135,6 +123,7 @@ export const pastedFiles = (d: DataTransfer) => {
   return fs.length ? fs : [...d.items].flatMap((i) => (i.kind === 'file' ? (i.getAsFile() ?? []) : []))
 }
 
+const NONE: Att[] = []
 // The chat k's attachments, those its text still tags (atts); add reads files and puts their tags at the cursor, or
 // at the draft's end with no composer. Files dragged over the window go to k (over: one is above it); none while k
 // is undefined (no chat, or not the chat view).
@@ -145,12 +134,11 @@ export function useAttachments(
   append: (k: string, s: string) => void,
   clip?: (selection: ClipboardFiles) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
-  const [all, setAll] = useState<AttsByChat>(new Map())
-  const mine = (k && all.get(k)) || []
+  const mine = useComposerSlot(k).atts ?? NONE // client/composer-domain.ts: every composer of k sees them
   const atts = kept(k ? readDraft(k) : '', mine)
   const [over, setOver] = useState(false)
-  const now = useRef({ k, all })
-  now.current = { k, all }
+  const now = useRef({ k })
+  now.current = { k }
   // Files read, each put at the cursor as its tag.
   const add = async (files: Iterable<File>, to = now.current.k) => {
     const { out, why } = await readAttachments(files)
@@ -161,10 +149,10 @@ export function useAttachments(
   // new tags, else the tags alone.
   function place(to: string | undefined, out: Att[], wrap?: (tags: string[]) => string, source = '') {
     if (!to || !out.length) return
-    let n = Math.max(0, ...(now.current.all.get(to) ?? []).map((a) => a.n))
+    let n = Math.max(0, ...(composerOf(to).atts ?? []).map((a) => a.n))
     const reserved = readDraft(to) + source
     const placed = out.map((a) => ({ ...a, n: (n = freeN(n + 1, reserved)) }))
-    setAll((m) => attsPut(m, to, placed))
+    putComposer(to, (s) => ({ ...s, atts: [...(s.atts ?? []), ...placed] }))
     insert(to, wrap ? wrap(placed.map(tag)) : placed.map(tag).join(' ') + ' ')
   }
   // s at the cursor of the chat to, or at its draft's end when another is open.
@@ -263,11 +251,11 @@ export function useAttachments(
     over,
     byTag: (s: string) => mine.find((a) => tag(a) === s),
     tags: mine.map(tag),
-    clear: (to = k) => to && setAll((m) => attsDrop(m, to)),
+    clear: (to = k) => to && putComposer(to, (s) => (s.atts ? { ...s, atts: undefined } : s)),
     restore: (xs: Att[], to = k) => {
       if (!to) return
       const draft = readDraft(to)
-      setAll((m) => (kept(draft, m.get(to) ?? []).length ? m : xs.length ? new Map(m).set(to, xs) : attsDrop(m, to)))
+      putComposer(to, (s) => (kept(draft, s.atts ?? []).length ? s : { ...s, atts: xs.length ? xs : undefined }))
     },
   }
 }

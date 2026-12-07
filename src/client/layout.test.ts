@@ -1,8 +1,10 @@
 // The main area's split tree (layout.ts): one table over its operations, each case the bug it catches.
 import { expect, test } from 'bun:test'
 
+import { focusIn, lastChatOf, type WsLayout } from './layout-domain.ts'
 import {
   close,
+  fit,
   isLayout,
   move,
   open,
@@ -118,6 +120,56 @@ const cases: [string, Layout, Layout][] = [
 
 test('layout: open, split, move, close, prune, resize and rename keep one pane in one group', () => {
   for (const [name, got, want] of cases) expect({ name, got }).toEqual({ name, got: want })
+})
+
+// fit: a workspace's chats are panes it derives (live: its tabbed chats; kept: what the app keeps live, a disconnected
+// host's chat among them). Each case names the bug it catches.
+const A = 'chat:h/a',
+  B = 'chat:h/b',
+  C = 'chat:h/c'
+const fits: [string, Layout, Layout][] = [
+  ['an empty tree: the first chat shows, the next waits beside it', fit(g(''), new Set(), [A, B]), g(A, A, B)],
+  [
+    'a chat the tree does not place joins the group of the chat focused last, not shown',
+    fit(row([0.5, 0.5], g(A, A, 't1'), g(B, B)), new Set(['t1']), [A, B, C], B),
+    row([0.5, 0.5], g(A, A, 't1'), g(B, B, C)),
+  ],
+  [
+    'no chat focused last: the first group that holds a chat, not a group of tabs',
+    fit(row([0.5, 0.5], g('t1', 't1'), g(B, B)), new Set(['t1']), [B, C]),
+    row([0.5, 0.5], g('t1', 't1'), g(B, B, C)),
+  ],
+  [
+    'a chat no longer tabbed (archived, removed) goes; its group closes once empty',
+    fit(row([0.5, 0.5], g(A, A), g(B, B)), new Set(), [A]),
+    g(A, A),
+  ],
+  [
+    'a chat of a disconnected host is kept (in live), where it was',
+    fit(row([0.5, 0.5], g(A, A), g(B, B)), new Set([B]), [A]),
+    row([0.5, 0.5], g(A, A), g(B, B)),
+  ],
+  [
+    'a stored tree of tabs only: the chats come into its first group',
+    fit(g('t1', 't1'), new Set(['t1']), [A]),
+    g('t1', 't1', A),
+  ],
+]
+
+test('layout: fit places each tabbed chat once and keeps what is live', () => {
+  for (const [name, got, want] of fits) expect({ name, got }).toEqual({ name, got: want })
+})
+
+test("layout: a workspace's own chat focused becomes its chat; any other pane keeps the chat focused last", () => {
+  const l: WsLayout = { tree: g(A, A, 't1'), focus: A, chat: A }
+  const steps: [string, WsLayout, WsLayout, string | undefined][] = [
+    ['a tab focused keeps the chat', focusIn(l, 't1', false), { ...l, focus: 't1' }, 'h/a'],
+    ['another chat focused is the chat', focusIn(l, B, true), { ...l, focus: B, chat: B }, 'h/b'],
+    ['a child focused (not top) is not', focusIn(l, B, false), { ...l, focus: B }, 'h/a'],
+    ['none focused yet: no chat', { tree: g(''), focus: '' }, { tree: g(''), focus: '' }, undefined],
+  ]
+  for (const [name, got, want, last] of steps)
+    expect({ name, got, last: lastChatOf(got) }).toEqual({ name, got: want, last })
 })
 
 test('layout: the focus follows its group; a stored tree of a wrong shape is refused', () => {

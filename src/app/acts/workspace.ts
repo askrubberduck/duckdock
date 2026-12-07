@@ -5,7 +5,9 @@ import type { Dispatch, SetStateAction } from 'react'
 import { tabbed } from '../../client/children.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
+import { lastChatOf } from '../../client/layout-domain.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
+import { scope } from '../../client/scope.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import { chatMark, folderWs, key, notify, rows, select, wsLabel, removeProjectText, run } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -25,7 +27,7 @@ import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 
 // What workspaceActs reads from App.
-export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
+export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
   & Pick<ChatState, 'toChat' | 'resetComposer' | 'setDraft'> & {
     setWsSel: Dispatch<SetStateAction<string | null>>
     setProjSel: Dispatch<SetStateAction<string | null>>
@@ -58,7 +60,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     )
     const open = reopen(
       here.map((r) => r.key),
-      deps.lastChat.current.get(k),
+      lastChatOf(scope.read('layouts').by[k]), // the chat focused last there
       (x) => {
         const r = here.find((y) => y.key === x)!
         return chatMark(r.host.name, r.session)

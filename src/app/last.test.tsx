@@ -102,6 +102,16 @@ test('mounted before the first host list: decided once it is in, nothing written
   expect(await load([], () => expect(JSON.stringify(lastPref.load())).toBe(before))).toBe('local/w2 local/s2')
 })
 
+test('a stored layout keeps the chat focused last; one without its tree is refused', async () => {
+  const { layoutPref } = await fresh('layout')
+  const tree = { panes: ['chat:local/s1'], active: 'chat:local/s1' }
+  layoutPref.save({ 'local/w1': { tree, focus: 'chat:local/s1', chat: 'chat:local/s1' } })
+  stored.set('duckdock.layout.2', JSON.stringify({ ...JSON.parse(stored.get('duckdock.layout.2')!), 'local/w2': {} }))
+  expect((await fresh('layout-next')).layoutPref.load()).toEqual({
+    'local/w1': { tree, focus: 'chat:local/s1', chat: 'chat:local/s1' },
+  })
+})
+
 test("another window's prefs write does not put back an older last chat", async () => {
   remember({ host: 'local', ws: 'w2', chat: 's2' })
   other.setPrefs({ fontSize: 13 }) // that window's whole cached prefs, from before

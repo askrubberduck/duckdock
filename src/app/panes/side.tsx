@@ -2,12 +2,12 @@
 // The right column: the panel over the dock (dock.tsx Side).
 import type { Dispatch, SetStateAction } from 'react'
 
+import { panelPane } from '../../client/layout.ts'
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { Side, scriptTitle, type DockTerm, type useDock } from '../dock.tsx'
-import { panelPane } from '../hooks/use-panes.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
