@@ -17,7 +17,7 @@ import {
   rerunCheck,
   viewPr,
 } from './hostd/gh.ts'
-import { actionsRun } from './protocol.ts'
+import { actionsRun, FORGE_CAPS } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 // gh's --repo: the approved repository, whatever gh's default.
@@ -44,6 +44,7 @@ const str = (x: unknown) => (typeof x === 'string' ? x : null)
 
 export const githubForge: ForgePort = {
   kind: 'github',
+  caps: FORGE_CAPS,
   list: (cx) => listPrs(cx.cwd, cx.env),
   view: (cx, n) => viewPr(cx.cwd, n, cx.env),
   async pr(cx, pr, need) {

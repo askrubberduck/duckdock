@@ -40,6 +40,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
+  prNumber,
 } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
@@ -332,8 +333,8 @@ const head = (c: Card): [string, string, ReactNode] => {
   }
 }
 const prNum = (url: string) => {
-  const m = /\/pull\/(\d+)/.exec(url)
-  return m ? `#${m[1]}` : url
+  const n = prNumber(url)
+  return n ? `#${n}` : url
 }
 // A round's findings, each at path:line with fixed/open/declined, and the reviewer's conversation on GitHub.
 export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (

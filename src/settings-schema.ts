@@ -10,6 +10,7 @@ import {
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
+  FORGE_KINDS,
   LAYOUTS,
   MAX_KIND_CRITERIA,
   MAX_KIND_CRITERION,
@@ -527,6 +528,13 @@ export const hostSettings = table({
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
+  // The forge of each repository host that knownForge (protocol/forge.ts) does not name, by its host in lowercase: a
+  // GitLab or a GHES of one's own.
+  forges: z.record(
+    rule<string>('a host name in lowercase', (h) => isStr(h) && /^[a-z0-9.-]{1,253}$/.test(h)),
+    z.strictObject({ kind: z.enum(FORGE_KINDS) }, TABLE),
+    TABLE,
+  ),
   // the kit library's folder on this host, when it is the kits' source (hostd/kit-library.ts); default <home>/kits
   kits: table({ dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)) }),
   // the hub this host joined and its epoch (protocol.ts HubEpoch; hub.join, hub.leave a new epoch with no name): it

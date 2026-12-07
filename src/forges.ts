@@ -1,7 +1,20 @@
-// A code forge (GitHub today) behind one port: hostd's PR, review, factory and repo calls go through it. An
-// implementation is src/forge-<kind>.ts; forgeOf picks it by the repository. No UI imports: hostd uses it.
+// A code forge behind one port: hostd's PR, review, factory and repo calls go through it. An implementation is
+// src/forge-<kind>.ts; forgeOf picks it by the repository's host. No UI imports: hostd uses it.
 import { githubForge } from './forge-github.ts'
-import type { FactoryReview, PrCheck, PrDetail, PullRequest, Result } from './protocol.ts'
+import {
+  FORGES,
+  type FactoryReview,
+  type ForgeCap,
+  type ForgeInfo,
+  type ForgeKind,
+  HostError,
+  forgeKind,
+  type PrCheck,
+  type PrDetail,
+  type PullRequest,
+  type Result,
+} from './protocol.ts'
+import type { HostSettings } from './settings-schema.ts'
 
 // One call's context. cwd: the checkout the call runs in; env: the caller's env layer (the host env, with the project's
 // GH_REPO where the call takes it); repo: the approved repository's key (host/owner/repo), null for a local origin.
@@ -36,9 +49,11 @@ export interface ForgeLanded {
   crossRepo: boolean
 }
 
-// pr: a PR's number, or its URL as the factory stores it. Repo calls run in the home dir.
+// pr: a PR's number, or its URL as the factory stores it. Repo calls run in the home dir. hostd calls no method of a
+// cap the port lacks (prs.ts, protocol/forge.ts PR_CAP).
 export interface ForgePort {
-  readonly kind: 'github'
+  readonly kind: ForgeKind
+  readonly caps: readonly ForgeCap[]
   list(cx: ForgeCx): Promise<PullRequest[]>
   view(cx: ForgeCx, n: number): Promise<Omit<PrDetail, 'fetchedAt'>>
   // need: the facts the caller reads (an implementation may read more). state: state and head; merged: state, the
@@ -75,5 +90,50 @@ export interface ForgePort {
   createRepo(env: Record<string, string>, repo: string, dir: string): Promise<string>
 }
 
-// The port of a repository (its key, host/owner/repo; null: a local origin).
-export const forgeOf = (_repo: string | null): ForgePort => githubForge
+// A forge hostd has no port for yet: each call fails with kind forge, its name in the text.
+const unsupported = (kind: ForgeKind): ForgePort => {
+  const no = () => Promise.reject(new HostError('forge', `${FORGES[kind].name} is not supported yet`))
+  return {
+    kind,
+    caps: [],
+    list: no,
+    view: no,
+    pr: no,
+    landed: no,
+    checks: no,
+    checkLog: no,
+    rerun: no,
+    rerunFailed: no,
+    create: no,
+    edit: no,
+    ready: no,
+    close: no,
+    updateBranch: no,
+    merge: no,
+    comment: no,
+    noteEdit: no,
+    noteDelete: no,
+    reply: no,
+    resolve: no,
+    reviews: no,
+    openReview: no,
+    refspec: () => '',
+    owners: no,
+    repos: no,
+    missing: no,
+    clone: no,
+    createRepo: no,
+  }
+}
+// hostd's ports. The mock stands in a GitLab port with fewer caps (client/mock/seed.ts), for the UIs' hidden acts.
+const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge }
+
+// The port of a repository (its key, host/owner/repo; null: a local origin), by forgeKind; forges: the host's [forges]
+// setting.
+export function forgeOf(repo: string | null, forges: HostSettings['forges']): ForgePort {
+  const kind = forgeKind(repo ?? '', forges)
+  return PORTS[kind] ?? unsupported(kind)
+}
+
+// What a project's view says of its forge (Project.forge).
+export const forgeInfo = (f: ForgePort): ForgeInfo => ({ kind: f.kind, caps: [...f.caps], supported: !!PORTS[f.kind] })

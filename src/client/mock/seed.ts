@@ -1,7 +1,7 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { periodOf } from '../../hostd/usage.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { layoutOf, VERSION } from '../../protocol.ts'
+import { FORGE_CAPS, type ForgeInfo, forgeKind, layoutOf, repoKey, VERSION } from '../../protocol.ts'
 import type {
   AgentProvider,
   Account,
@@ -307,9 +307,22 @@ export const DEMO_PRS: PullRequest[] = [
 ]
 
 export const rid = () => Math.random().toString(16).slice(2, 6)
-// Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub.
+// The mock's forges, picked as hostd picks them (forgeKind): GitHub's port with every cap; a stand-in for the GitLab
+// adapter to come, with fewer caps, for the UIs' hidden acts; any other forge has no port, as in hostd.
+export const forgeOfOrigin = (origin: string | null): ForgeInfo | undefined => {
+  const k = repoKey(origin)
+  if (!k) return undefined
+  const kind = forgeKind(k)
+  if (kind === 'github') return { kind, caps: [...FORGE_CAPS], supported: true }
+  if (kind === 'gitlab') return { kind, caps: ['threads', 'draft'], supported: true }
+  return { kind, caps: [], supported: false }
+}
+// Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub, legacy's on
+// GitLab.
 export const project = (id: string, path: string, git = !path.includes('/notes')): Project => {
   const name = path.split('/').pop()!
+  const origin = !git ? null : name === 'legacy' ? `git@gitlab.com:me/${name}.git` : `git@github.com:me/${name}.git`
+  const forge = forgeOfOrigin(origin)
   return {
     id: asProjectId(id),
     path,
@@ -318,8 +331,9 @@ export const project = (id: string, path: string, git = !path.includes('/notes')
     createdAt: Date.now(),
     trustMode: 'ask',
     trustColor: 'grey',
-    origin: git ? `git@github.com:me/${name}.git` : null,
-    approvedOrigin: git ? `git@github.com:me/${name}.git` : null,
+    origin,
+    approvedOrigin: origin,
+    ...(forge && { forge }),
     layout: layoutOf(git),
   }
 }

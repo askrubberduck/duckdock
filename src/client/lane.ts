@@ -41,6 +41,7 @@ import {
   type Result,
   type TodoItem,
   whyText,
+  prNumber,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
@@ -302,8 +303,8 @@ export const prOfItem = (i: Pick<FactoryItem, 'why'>) =>
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
 export const prOf = (reason: string | null) => {
   const url = linkOf(reason),
-    n = url && /\/pull\/(\d+)$/.exec(url)?.[1]
-  return url && n ? { url, n } : null
+    n = prNumber(url)
+  return url && n ? { url, n: String(n) } : null
 }
 // The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
 const BACKLOG_N = 6 // its rows a client shows at most

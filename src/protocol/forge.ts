@@ -1,0 +1,80 @@
+// Code forges: which one a repository is on, what its PRs are called, where their URLs put the number. Free of zod and
+// node imports: the app bundles it. hostd's port (src/forges.ts) gives each forge's caps.
+import type { Method } from './rpc.ts'
+
+export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft'] as const
+export type ForgeKind = (typeof FORGE_KINDS)[number]
+
+// What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
+// resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head;
+// adminMerge: merge past the branch rules; draft: draft PRs; mergeSha: merge only at a given head.
+export const FORGE_CAPS = [
+  'threads',
+  'resolve',
+  'rerun',
+  'log',
+  'updateBranch',
+  'adminMerge',
+  'draft',
+  'mergeSha',
+] as const
+export type ForgeCap = (typeof FORGE_CAPS)[number]
+
+// The cap each PR call needs: hostd (prs.ts) and the mock refuse the call without it, kind forge.
+const PR_CAP: Partial<Record<Method, ForgeCap>> = {
+  'pr.reply': 'threads',
+  'pr.resolve': 'resolve',
+  'pr.rerun': 'rerun',
+  'pr.checkLog': 'log',
+  'pr.updateBranch': 'updateBranch',
+  'pr.ready': 'draft',
+}
+// A project's forge can do method: no forge (a local origin) and a call with no cap can.
+export const forgeCan = (forge: ForgeInfo | undefined, method: Method) => {
+  const cap = PR_CAP[method]
+  return !forge || !cap || forge.caps.includes(cap)
+}
+
+// A project's forge as hostd sends it (Project.forge). supported: hostd has its port; false: its PR calls fail with
+// kind forge, and caps is empty.
+export interface ForgeInfo {
+  kind: ForgeKind
+  caps: ForgeCap[]
+  supported: boolean
+}
+
+// name: shown as is ("Open on {name}"); term: what the forge calls a PR; pr: a PR URL's path, its number in group 1
+// (a tab of the PR may follow it).
+export const FORGES: Record<ForgeKind, { name: string; term: 'PR' | 'MR'; pr: RegExp }> = {
+  github: { name: 'GitHub', term: 'PR', pr: /\/pull\/(\d+)(?:\/|$)/ },
+  gitlab: { name: 'GitLab', term: 'MR', pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/ },
+  azure: { name: 'Azure DevOps', term: 'PR', pr: /\/pullrequest\/(\d+)(?:\/|$)/ },
+  sourcecraft: { name: 'SourceCraft', term: 'PR', pr: /\/pulls\/(\d+)(?:\/|$)/ },
+}
+
+// The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
+export function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {
+  const path = (url ?? '').replace(/[?#].*$/, '')
+  for (const kind of FORGE_KINDS) {
+    const m = FORGES[kind].pr.exec(path)
+    if (m) return { kind, n: Number(m[1]) }
+  }
+  return null
+}
+export const prNumber = (url: string | null | undefined) => prOfUrl(url)?.n ?? null
+
+// The forge of a repository by its key (host/owner/repo): the host's [forges] setting's (forges: host to kind), else
+// its domain's, else GitHub's, as a GHES has a domain of its own.
+export const forgeKind = (repo: string, forges: Partial<Record<string, { kind: ForgeKind }>> = {}): ForgeKind => {
+  const host = repo.split('/')[0] ?? ''
+  return forges[host]?.kind ?? knownForge(host) ?? 'github'
+}
+// The forge of a host by its domain; null: not a known one.
+export function knownForge(host: string): ForgeKind | null {
+  const h = host.toLowerCase()
+  if (h === 'github.com') return 'github'
+  if (h === 'gitlab.com') return 'gitlab'
+  if (h === 'dev.azure.com' || h === 'ssh.dev.azure.com' || h.endsWith('.visualstudio.com')) return 'azure'
+  if (h === 'sourcecraft.dev' || h.endsWith('.sourcecraft.dev')) return 'sourcecraft'
+  return null
+}
