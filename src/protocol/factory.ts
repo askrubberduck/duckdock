@@ -301,6 +301,7 @@ export const OFF_LINE: readonly FactoryState[] = [
   'already',
 ]
 export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied', 'already']
+export const DEAD: readonly FactoryState[] = ['escaped', 'closed', 'dropped'] // a run that ended with none of its code kept
 export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
 // Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
 export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']

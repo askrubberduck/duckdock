@@ -38,7 +38,7 @@ import type {
   WorkspaceMode,
 } from '../protocol.ts'
 import { chatSearchTables, searchChats } from './chat-search.ts'
-import { waiting } from './handoff.ts'
+import { WAITING_TYPES, waiting } from './handoff.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -366,7 +366,7 @@ export function openDb(home: string) {
         .query<EventRow, Bind>(
           `
           SELECT * FROM events INDEXED BY events_type
-          WHERE session_id = ? AND type IN ('message', 'message_resolved', 'rewound')
+          WHERE session_id = ? AND type IN (${sqlIn(WAITING_TYPES)})
           ORDER BY seq
         `,
         )

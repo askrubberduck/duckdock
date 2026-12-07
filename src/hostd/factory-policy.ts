@@ -7,6 +7,7 @@ import {
   AFTER_MERGE,
   because,
   classLimits,
+  DEAD,
   ENDS,
   factoryClasses,
   FACTORY_CLASS,
@@ -65,8 +66,6 @@ const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings
 export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'document' }>
 
-// Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
-const DEAD: ReadonlySet<FactoryState> = new Set<FactoryState>(['escaped', 'closed', 'dropped'])
 // A builder's question as shown: its text, stored redacted, redacted again on its way out.
 export const askShown = <T extends Pick<Asking, 'question' | 'options'>>(q: T, redact: <V>(v: V) => V): T => ({
   ...q,
@@ -563,6 +562,7 @@ export const unreadUntil = (waits: number | null, now: number) => now + Math.min
 // A run's blockers at its first start (by), each still open: a link's ticket (links) off the line, or dropped from it
 // (rows: the line's item of each key), clears by the tracker as read now (one reopened blocks); any other only as
 // blocks last cleared it (cleared) and, on the line, still landed.
+// A blocker off the line without its code kept (DEAD) clears only by its ticket done in the tracker.
 export const openBlockers = (
   by: string[],
   rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
@@ -572,7 +572,7 @@ export const openBlockers = (
   by.filter((k) => {
     const b = rows.get(k),
       l = links.find((x) => x.key.toUpperCase() === k)
-    if (l && (!b || DEAD.has(b.state))) return !blockerCleared(l)
+    if (l && (!b || DEAD.includes(b.state))) return !blockerCleared(l)
     return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
   })
 
@@ -613,7 +613,7 @@ export const blockerWhy = (
   b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
   t?: string | null,
 ): 'ticket' | 'landed' | { wait: string } | { dead: FactoryWhy } | null => {
-  if (!b || DEAD.has(b.state)) {
+  if (!b || DEAD.includes(b.state)) {
     if (t === undefined) return 'ticket'
     if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
     return t ? { dead: because('blockerDead', { key: k, state: b.state }) } : null
@@ -731,7 +731,7 @@ export const statusText = (f: {
 }) => {
   const { r, edited, rounds, verdict: v, pr, merged: sha, runs } = f,
     day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-  const why = r.reason && (r.state === 'waiting-human' || DEAD.has(r.state)) ? ` (${gist(r.reason)})` : ''
+  const why = r.reason && (r.state === 'waiting-human' || DEAD.includes(r.state)) ? ` (${gist(r.reason)})` : ''
   return [
     STATUS_HEAD(r.key),
     '',
