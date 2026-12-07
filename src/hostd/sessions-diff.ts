@@ -29,8 +29,8 @@ import {
   tryGit,
 } from './git.ts'
 import { capRedacted } from './redact.ts'
+import { MAX_READ } from './sessions-files.ts'
 import { ref } from './sessions-live.ts'
-import { MAX_READ } from './sessions-workspaces.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).

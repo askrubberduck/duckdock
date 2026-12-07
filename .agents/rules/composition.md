@@ -19,8 +19,8 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-product.ts` (product, watch, decide model), `factory-release.ts` (PR, status comment, merge, held windows,
   cut), `factory-lessons.ts`, `factory-metrics.ts`.
   `factory.ts` keeps the item's core (`set`, `move()`, `log`, config) and the startup.
-- `createSessions` (`src/hostd/sessions.ts`) composes eight: `sessions-turns.ts` (live chats, their events and turns),
-  `sessions-workspaces.ts` (projects, worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
+- `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
+  `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published
   files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags).
 - `createTurns` keeps the live chats (`lives`), their events and turns. It builds five parts. Four read `lives`
