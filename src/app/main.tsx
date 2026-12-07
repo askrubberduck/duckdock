@@ -6,7 +6,6 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
-import { subchatsOf, asidesOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
@@ -14,30 +13,10 @@ import { useLastOpen } from '../client/last.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
-import {
-  key,
-  marksOf,
-  notify,
-  notifyAct,
-  rows,
-  waitingAfter,
-  select,
-  state,
-  subagentBrief,
-  type Key,
-} from '../client/store.ts'
-import { planOf } from '../client/tools.ts'
+import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  canSubchat,
-  type AgentKind,
-  type PermissionMode,
-  type Project,
-  type WorkspaceId,
-  type ProjectLayout,
-} from '../protocol.ts'
-import { chatActs } from './acts/chat.ts'
+import { type AgentKind, type PermissionMode, type Project, type WorkspaceId, type ProjectLayout } from '../protocol.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
@@ -45,17 +24,14 @@ import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
-import { openTool } from './chat.tsx'
-import type { TextBox } from './chip-text.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
-import { type ChatState, useChat } from './hooks/use-chat.ts'
 import { SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
 import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
-import { type KeysActions, type KeysModel, useKeys } from './hooks/use-keys.ts'
+import { useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
@@ -75,7 +51,6 @@ import { fileMenus } from './items/files.tsx'
 import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
-import { subchatMenu } from './items/subchats.tsx'
 import { mainArea, paneMenuOf, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
 import { links } from './markdown.tsx'
 import {
@@ -88,23 +63,23 @@ import {
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
-import { asideCards } from './panes/aside.tsx'
 import type { BarActions, BarModel } from './panes/bar.tsx'
-import type {
-  ChatBannersActions,
-  ChatBannersModel,
-  ChatBodyActions,
-  ChatBodyModel,
-  ChangesAndTermsActions,
-} from './panes/chat.tsx'
-import { agentMissing, composerOf } from './panes/composer.tsx'
+import {
+  chatView,
+  useChatPane,
+  type ChatPaneDeps,
+  type ChatViewActions,
+  type ChatViewModel,
+  type ChildChats,
+} from './panes/chat-pane.tsx'
+import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import type { PanelTab } from './panes/registry.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { ChildPane, subButton, type ChildDeps } from './panes/sub.tsx'
+import { ChildPane, type ChildDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
-import { lastPref, movesPref, prefs } from './prefs.ts'
+import { lastPref, movesPref } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
 import type { SettingsTab } from './settings.tsx'
 import { shelf } from './shared.ts'
@@ -154,7 +129,6 @@ function App({ client }: { client: WsClient }) {
   const [tabs, setTabs] = useState<TermTab[]>([])
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
-  const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null) // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
@@ -196,7 +170,6 @@ function App({ client }: { client: WsClient }) {
   useEffect(() => void document.querySelector('.side .flash')?.scrollIntoView({ block: 'nearest' }), [flash])
   const nextTab = useRef(1)
   const lastFile = useRef(new Map<string, number>()) // by workspace key: the file tab shown last (the bar's Files tab)
-  const input = useRef<TextBox>(null)
 
   const call: WsClient['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
@@ -228,64 +201,33 @@ function App({ client }: { client: WsClient }) {
     !pinnedChat(k) && panes.has(childPane({ sub: k })) && panes.drop(childPane({ sub: k })),
     pinChat(k)
   )
-  const chatState = useChat({
-    input,
-    client,
-    setView,
-    overlay,
-    compose,
-    setCompose,
-    setPerm,
-    plan,
-    setPlan,
-    sel,
-    setSel,
-    call,
-    wsKey,
-    wsRow,
-    project,
+  // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
+  const paneDeps: ChatPaneDeps = {
+    chat: { client, setView, overlay, call, wsKey, wsRow, project },
+    acts: {
+      ...workspace,
+      setNoted,
+      call,
+      copyChat: (...a) => client.copyChat(...a),
+      setOverlay,
+      pickChat: (...a) => pickChat(...a),
+      remoteBusy,
+      setRemoteBusy,
+      createWs: (...a) => createWs(...a),
+      pickWs: (...a) => pickWs(...a),
+      setCompose,
+    },
+  }
+  const chat = useChatPane(
     cur,
-    attach: !kids.focus && (chatOn || onChanges), // the composer is under All changes too
-  })
-  const childDrafts = useRef(new Map<string, Pick<ChatState, 'quotes' | 'draftFor'>>()).current
-  const {
-    composing,
-    draftFor,
-    text,
-    setText,
-    sending,
-    pendingSend,
-    handoff,
-    setHandoff,
-    sentPulse,
-    pending,
-    quest,
-    held,
-    lastEnd,
-    stoppable,
-    retry,
-    att,
-    quotes,
-    bang,
-    toChat,
-    wsRef,
-    pickSel,
-    optsKey,
-    setNewOpts,
-    pickOpts,
-    slash,
-    agent,
-    defPerm,
-    reviewer,
-    newPlan,
-    chatPlan,
-    sendAgent,
-    missing,
-    offline,
-    hostDown,
-    noSend,
-    sendTip,
-  } = chatState
+    !kids.focus && (chatOn || onChanges), // the composer is under All changes too
+    paneDeps,
+    { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel },
+  )
+  const childChats = useRef<ChildChats>(new Map()).current
+  const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
+    chat.s
+  const { input } = chat
   const settled = useLastOpen(
     lastPref,
     wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null,
@@ -349,7 +291,7 @@ function App({ client }: { client: WsClient }) {
   const { comment, goChip, focus, replyEdit, setReplyEdit, artComment } = useChipGo({
     quotes,
     draftFor,
-    childDrafts,
+    childDrafts: childChats,
     wsRow,
     cur,
     setView,
@@ -359,8 +301,6 @@ function App({ client }: { client: WsClient }) {
 
   // Other chats waiting for the human (waits); nextWaiting opens the next one after this chat.
   const waiting = waitingAfter(null, cur?.key)
-  // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
-  const thePlan = planOf(pending)
 
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
   useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
@@ -463,7 +403,7 @@ function App({ client }: { client: WsClient }) {
     editGroup,
   } = workspaceActs({
     ...workspace,
-    ...chatState,
+    ...chat.s,
     setWsSel,
     setProjSel,
     picked: drawers.picked, // a pick: the left drawer shut (and the phone's right pane)
@@ -498,52 +438,21 @@ function App({ client }: { client: WsClient }) {
   }
   links.ticket = (item) => setOverlay({ k: 'work', item })
   const {
-    switchModel,
     continueWith,
     pickSlot,
     cycleEffort,
-    chatLink,
-    approve,
-    askAlways,
-    planAct,
-    handPlan,
     remove,
     archiveChat,
     restoreChat,
     remote,
     forkAt,
     subAt,
-    histKey,
-    send,
-    queueAct,
-    chatSel,
     busy,
     nextWaiting,
-    answer,
     interrupt,
     review,
     exportMd,
-  } = chatActs({
-    ...workspace,
-    ...chatState,
-    setNoted,
-    call,
-    copyChat: (...a) => client.copyChat(...a),
-    setOverlay,
-    pickChat,
-    setSel,
-    thePlan,
-    remoteBusy,
-    setRemoteBusy,
-    hist,
-    input,
-    perm,
-    plan,
-    form: chatState,
-    createWs,
-    pickWs,
-    setCompose,
-  })
+  } = chat.acts
   const sidebar = useSidebar({ overlay, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
   const {
     here,
@@ -623,72 +532,6 @@ function App({ client }: { client: WsClient }) {
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
   const behind = overlay?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
-  const sendWarn = agentMissing({ wsRow, bang, sendAgent, missing }, { settings, install })
-  // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
-  const composer = {
-    warn: sendWarn,
-    slash,
-    att,
-    quotes,
-    input,
-    text,
-    setText,
-    send,
-    sendOff: noSend,
-    sendTip,
-    sending,
-    sentPulse,
-    why: offline ? sendTip : undefined,
-  } // a down host: the banner over the chat
-  const composerEl = composerOf(
-    {
-      client,
-      overlay,
-      phone,
-      perm,
-      noted,
-      wsRow,
-      project,
-      cur,
-      composing,
-      text,
-      pending,
-      pendingSend,
-      att,
-      bang,
-      pickSel,
-      optsKey,
-      pickOpts,
-      agent,
-      defPerm,
-      reviewer,
-      newPlan,
-      draftFor,
-      handoff,
-      composer,
-    },
-    {
-      setOverlay,
-      setPerm,
-      setPlan,
-      setSel,
-      setNoted,
-      call,
-      setNewOpts,
-      chatPlan,
-      setHandoff,
-      chatSel,
-      switchModel,
-      busy,
-      interrupt,
-      histKey,
-      queueAct,
-      settings,
-      mcpLogin,
-      openSub: (x) => cur && kids.open(cur.key, { sub: key(cur.host.name, x.id) }),
-      openNative: (call) => cur && lab('subagents') && kids.open(cur.key, { parent: cur.key, call }),
-    },
-  )
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
   const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
@@ -908,18 +751,15 @@ function App({ client }: { client: WsClient }) {
     wsMenu,
     chatMenu: chatTabMenu,
   }
-  const chatBannersModel: ChatBannersModel = { client, view, wsRow, cur, composing, draftFor, hostDown, lane }
-  const chatBannersActs: ChatBannersActions = { restoreWs, restoreChat, showPanel, chatLink }
-  const chatBodyModel: ChatBodyModel = {
-    view,
+  // Every chat pane's view: the selected chat's here, a child's in its pane (childDeps).
+  const chatViewModel: ChatViewModel = {
+    client,
     overlay,
-    bare,
+    phone,
+    noted,
     wsRow,
-    cur,
-    composing,
-    pending,
-    quest,
-    hostDown,
+    project,
+    bare,
     lane,
     waiting,
     curHost,
@@ -927,54 +767,27 @@ function App({ client }: { client: WsClient }) {
     noHosts,
     connecting,
     localSt,
-    composerEl,
-    pendingSend,
-    asides:
-      cur
-      && asideCards(
-        { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
-        { call, open: (k) => kids.open(cur.key, { sub: k }) },
-      ),
+    replyEdit,
   }
-  const chatBodyActs: ChatBodyActions = {
+  const chatViewActs: ChatViewActions = {
+    setOverlay,
+    setNoted,
     call,
-    retry,
+    settings,
+    install,
+    mcpLogin,
     showChanges,
     openFile: openWsFile,
-    chatLink,
-    nextWaiting,
-    answer,
-    planAct,
-    handPlan,
-    openEvent,
-    forkAt,
-    settings,
     addProject,
     newWsIn,
     addHost,
-    quote: {
-      add: quotes.add,
-      reply: (quote, text, at) => quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
-      pending: quotes.replies,
-      editing: replyEdit && replyEdit.k === draftFor && quotes.replies.includes(replyEdit.c) ? replyEdit : null, // a sent one: none
-      edit: (c, text) => (quotes.retext(c, text), setReplyEdit(null)),
-      ...(cur && canSubchat(cur.session) && { sub: (q: string) => subAt(cur, undefined, q) }),
-    },
-    setText,
+    restoreWs,
+    showPanel,
+    openEvent,
+    endEdit: () => setReplyEdit(null),
+    open: kids.open,
   }
-  const subsHere = cur ? subchatsOf(cur.host, cur.session.id) : []
-  const subMenu = () =>
-    cur
-      ? subchatMenu(
-          { host: cur.host, chat: cur.session, subagents: prefs().subagents !== false },
-          {
-            open: (x) => kids.open(cur.key, { sub: key(cur.host.name, x.id) }),
-            create: () => subAt(cur),
-            show: (a) => openTool(cur.key, a) || notify(t('sub.notLoaded')),
-            cont: (a) => subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], a)),
-          },
-        )
-      : []
+  const { composerEl, body: chatEl, banners } = chatView(chat, chatViewModel, chatViewActs)
   const thePrActs = prActs({
     client,
     call,
@@ -1053,8 +866,6 @@ function App({ client }: { client: WsClient }) {
   const l = panes.final(dock.live && dock.live.map((n) => `term:${n}`), (k) => panelView?.has(k))
   const mainAreaActs: MainAreaActions = {
     bar: barActs,
-    banners: chatBannersActs,
-    body: chatBodyActs,
     tabs: changesAndTermsActs,
     panes,
   }
@@ -1064,10 +875,9 @@ function App({ client }: { client: WsClient }) {
     l,
     phone,
     bar: barModel,
-    banners: chatBannersModel,
-    body: chatBodyModel,
+    banners,
+    chat: chatEl,
     tabs: changesAndTermsModel,
-    sub: !composing && subButton(subsHere, subMenu),
     dock,
     away: panes.away,
     dragged: panes.dragged,
@@ -1172,62 +982,18 @@ function App({ client }: { client: WsClient }) {
     addHost,
     unpeek,
   }
-  const keysModel: KeysModel = {
-    view,
-    onChanges,
-    overlay,
-    compose,
-    input,
-    cur,
-    composing,
-    text,
-    pending,
-    held,
-    hostDown,
-    thePlan,
-    wsOrder,
-    cmds,
-  }
-  const keysActs: KeysActions = {
-    setOverlay,
-    setCompose,
-    call,
-    retry,
-    toChat,
-    pickWs,
-    pickChat,
-    pickSlot,
-    nextWaiting,
-    approve,
-    askAlways,
-    planAct,
-    cmd,
-  }
-  useKeys(keysModel, keysActs, !kids.focus)
-  // A chat's children on screen (panes/sub.tsx): each its own chat state and keys, the open chat's context lent.
+  // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
+  useKeys(
+    { view, onChanges, overlay, wsOrder, cmds },
+    { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
+    () => (kids.focus ? childChats.get(kids.focus)?.keys : chat.keys),
+  )
+  // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
   const childDeps: ChildDeps = {
-    chat: { client, setView, overlay, call, wsKey, wsRow, project },
-    acts: {
-      ...workspace,
-      setNoted,
-      call,
-      copyChat: (...a) => client.copyChat(...a),
-      setOverlay,
-      pickChat,
-      remoteBusy,
-      setRemoteBusy,
-      form: chatState, // the new-chat form is the open chat's composer
-      createWs,
-      pickWs,
-      setCompose,
-    },
-    view: { body: chatBodyModel, client, overlay, phone, noted, wsRow, project },
-    viewActs: { body: chatBodyActs, setOverlay, setNoted, call, settings, install, mcpLogin },
-    openEvent,
-    replyEdit,
-    endEdit: () => setReplyEdit(null),
-    keys: { model: keysModel, acts: keysActs },
-    drafts: childDrafts,
+    pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
+    view: chatViewModel,
+    viewActs: chatViewActs,
+    chats: childChats,
     behind,
     focus: kids.focus,
     setFocus: kids.setFocus,

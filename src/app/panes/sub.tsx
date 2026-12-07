@@ -1,148 +1,34 @@
 /** @jsxImportSource react */
 // A chat's child on screen (panes-split.html 4): a subchat, a checker or its agent's built-in subagent, in its parent's
 // slot beside the chat (a narrow window: over it, with a way back) or moved out as a pane of its own. One head for every
-// kind, its mark and chip; then its body: a chat with its own composer, or a subagent's steps. And the ⑂ button over
-// the chat that lists its subchats.
-import {
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type MutableRefObject,
-  type RefObject,
-  type SetStateAction,
-} from 'react'
+// kind, its mark and chip; then its body: a chat pane (chat-pane.tsx), or a subagent's steps.
+import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 
 import { checkOf, checkTitle, parentOf } from '../../client/children.ts'
 import { AGENT_NAME, subMarks } from '../../client/look.ts'
 import { callRuns } from '../../client/steps.ts'
 import { key, notifyError, rows, run, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
 import { subagentOf } from '../../client/subagents.ts'
-import { planOf } from '../../client/tools.ts'
 import type { OpenKey } from '../../client/transcript.ts'
-import { t, tn } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
-import { chatActs, type ChatDeps } from '../acts/chat.ts'
-import type { TabActs } from '../acts/tabs.ts'
-import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { ChatKey, LiveRows, Opens } from '../chat-rows.tsx'
-import type { TextBox } from '../chip-text.tsx'
-import { useChat, type ChatState } from '../hooks/use-chat.ts'
 import { SLOT } from '../hooks/use-children.ts'
-import { useKeys, type KeysActions, type KeysModel } from '../hooks/use-keys.ts'
 import type { Child } from '../hooks/use-panes.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import { ItemView } from '../item-body.tsx'
-import type { OpenSettings } from '../main.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
-import type { QuoteActs } from '../sel-pop.tsx'
-import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
-import { type ChatBodyActions, type ChatBodyModel, chatBody } from './chat.tsx'
-import { agentMissing, type ComposerPaneActions, type ComposerPaneModel, composerOf } from './composer.tsx'
+import { ChatPane, type ChatPaneDeps, type ChatViewActions, type ChatViewModel, type ChildChats } from './chat-pane.tsx'
 
-type SubChatModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'noted' | 'wsRow' | 'project'> & {
-  row: Row
-  input: RefObject<TextBox | null>
-  state: ChatState // the child's useChat
-  body: ChatBodyModel // the open chat's, the child's in its place
-  replyEdit: QuoteActs['editing'] // a reply chip of its composer, clicked: open to edit over its mark
-}
-type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call'> & {
-  acts: ReturnType<typeof chatActs> // the child's chatActs
-  body: ChatBodyActions
-  openEvent: TabActs['openEvent']
-  settings: OpenSettings
-  install: ToolActs['install']
-  mcpLogin: ToolActs['mcpLogin']
-  endEdit: () => void // the edit saved
-}
-
-// The child's chat: the open chat's body and composer, of the child. No selection asks a subchat of it: a subchat has
-// none.
-function subChat(m: SubChatModel, a: SubChatActions) {
-  const { row, state: s, input } = m,
-    { acts, settings, install } = a
-  const none = () => {}
-  const composerEl = composerOf(
-    {
-      ...m,
-      ...s,
-      perm: '',
-      cur: row,
-      composing: false,
-      composer: {
-        warn: agentMissing({ ...s, wsRow: m.wsRow }, { settings, install }),
-        slash: s.slash,
-        att: s.att,
-        quotes: s.quotes,
-        input,
-        text: s.text,
-        setText: s.setText,
-        send: acts.send,
-        sendOff: s.noSend,
-        sendTip: s.sendTip,
-        sending: s.sending,
-        sentPulse: s.sentPulse,
-        why: s.offline ? s.sendTip : undefined,
-      },
-    },
-    { ...a, ...s, ...acts, setPerm: none, setPlan: none, setSel: none, settings },
-  )
-  return chatBody(
-    {
-      ...m.body,
-      view: 'chat',
-      cur: row,
-      composing: false,
-      pending: s.pending,
-      quest: s.quest,
-      lane: null,
-      waiting: [],
-      composerEl,
-      pendingSend: s.pendingSend,
-      beside: true,
-      asides: undefined, // the open chat's, not the child's
-    },
-    {
-      ...a.body,
-      retry: s.retry,
-      chatLink: acts.chatLink,
-      answer: acts.answer,
-      planAct: acts.planAct,
-      handPlan: acts.handPlan,
-      forkAt: acts.forkAt,
-      openEvent: a.openEvent,
-      quote: {
-        add: s.quotes.add,
-        reply: (quote, text, at) => s.quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
-        pending: s.quotes.replies,
-        editing: m.replyEdit,
-        edit: (c, text) => (s.quotes.retext(c, text), a.endEdit()),
-      },
-      setText: s.setText,
-    },
-  )
-}
-
-type Draft = Pick<ChatState, 'quotes' | 'draftFor'>
-type ChatArgs = Parameters<typeof useChat>[0]
-// What App lends each child pane: the open chat's context, its key map, and the acts on children.
+// What App lends each child pane: every chat pane's deps, the children's focus and keys, and the acts on children.
 export type ChildDeps = {
-  chat: Omit<
-    ChatArgs,
-    'input' | 'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'cur' | 'attach'
-  >
-  acts: Omit<ChatDeps, keyof ChatState | 'cur' | 'wsRow' | 'setSel' | 'thePlan' | 'hist' | 'input' | 'perm' | 'plan'>
-  view: Omit<SubChatModel, 'row' | 'input' | 'state' | 'replyEdit'>
-  viewActs: Omit<SubChatActions, 'acts' | 'openEvent' | 'endEdit'>
-  openEvent: (seq: number, row: Row) => Promise<void>
-  replyEdit: (NonNullable<QuoteActs['editing']> & { k: string }) | null
-  endEdit: () => void
-  keys: { model: KeysModel; acts: KeysActions }
-  drafts: Map<string, Draft> // each child composer's, for a reply chip's click (use-chip-go.ts)
+  pane: ChatPaneDeps
+  view: ChatViewModel
+  viewActs: ChatViewActions
+  chats: ChildChats
   behind: boolean
   focus: string | null // the child pane with the focus (SLOT, or a moved-out child's pane)
   setFocus: Dispatch<SetStateAction<string | null>>
@@ -152,75 +38,6 @@ export type ChildDeps = {
   pin: (k: Key) => void
   detach: (c: Child) => void // out of the slot, a pane of the layout
   close: () => void // the slot's
-}
-
-// A child chat in its pane: its own useChat, acts and window keys (while its pane has the focus).
-function ChildChat({ row, id, d }: { row: Row; id: string; d: ChildDeps }) {
-  const input = useRef<TextBox>(null)
-  const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' })
-  const on = d.focus === id
-  const none = () => {}
-  const s = useChat({
-    ...d.chat,
-    input,
-    compose: false,
-    setCompose: none,
-    setPerm: none,
-    plan: '',
-    setPlan: none,
-    sel: null,
-    setSel: none,
-    cur: row,
-    attach: on,
-  })
-  const thePlan = planOf(s.pending)
-  const acts = chatActs({
-    ...d.acts,
-    ...s,
-    cur: row,
-    wsRow: d.chat.wsRow,
-    setSel: none,
-    thePlan,
-    hist,
-    input,
-    perm: '',
-    plan: '',
-  })
-  useKeys(
-    {
-      ...d.keys.model,
-      view: 'chat', // its chat is in view wherever its pane is
-      compose: false,
-      composing: false,
-      input,
-      cur: row,
-      text: s.text,
-      pending: s.pending,
-      held: s.held,
-      hostDown: s.hostDown,
-      thePlan,
-    },
-    { ...d.keys.acts, retry: s.retry, approve: acts.approve, askAlways: acts.askAlways, planAct: acts.planAct },
-    on,
-  )
-  useEffect(() => (d.drafts.set(id, s), () => void d.drafts.delete(id)))
-  // opened by an act: its composer takes the focus, after App's effect has put it on the open chat's (a parent effect
-  // runs after its children's)
-  useEffect(() => {
-    if (d.typeIn.current) (setTimeout(() => input.current?.focus()), d.setFocus(id))
-    d.typeIn.current = false
-  }, [row.key])
-  const r = d.replyEdit
-  return subChat(
-    {
-      ...d.view,
-      row,
-      input,
-      state: s,
-      replyEdit: r && r.k === s.draftFor && s.quotes.replies.includes(r.c) ? r : null,
-    },
-    { ...d.viewActs, acts, openEvent: (seq) => d.openEvent(seq, row), endEdit: d.endEdit },
-  )
 }
 
 // Writes are the human's to allow, once (the subchat shares its parent's files); read-only again at once.
@@ -433,7 +250,7 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChildDe
   )
   const body =
     'sub' in c ? (
-      <ChildChat
+      <ChatPane
         row={row}
         id={place}
         d={d}
@@ -477,20 +294,6 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChildDe
     </div>
   )
 }
-
-// The ⑂ button: how many subchats the chat has, its list on a click; none: no button.
-export const subButton = (subs: Session[], items: () => MenuItems) =>
-  subs.length > 0 && (
-    <div className="subfloat">
-      <MenuButton
-        className="chip"
-        label={t('sub.list')}
-        items={items}
-      >
-        ⑂ {tn('sub.n', subs.length)} ▾
-      </MenuButton>
-    </div>
-  )
 
 // A moved-out child's tab (frame 4b): its mark before its name; null once its chat is gone.
 export function childTab(c: Child): { mark: string; title: string } | null {
