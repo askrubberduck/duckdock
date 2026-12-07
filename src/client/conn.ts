@@ -352,9 +352,9 @@ export function createClient(
 
     // The host's agents and the trackers, as the agents setting says. relay: this client answers their tracker.ask
     // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set with
-    // tracker.sync (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
-    // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
-    // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
+    // tracker.sync (hostd then calls the trackers itself); off: neither. What another mode left there is removed. One
+    // run at a time per host, each with the config as it is when it starts; asked for meanwhile, one more runs after
+    // it: the host ends as the latest config says.
     // A hub (hub.ts) gets the tokens whatever the mode, short of off: it serves its members' agents. Through via (the
     // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set. A
     // member gets neither from a client: its hub serves its agents, the client only offers, and takes off what it left

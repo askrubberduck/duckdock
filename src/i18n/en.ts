@@ -3033,7 +3033,6 @@ export const en = {
   'report.kind.apiKey': 'API key',
   'report.kind.other': 'other',
   'report.offline': 'Offline, not counted: {hosts}',
-  'report.outdated': 'Needs a newer hostd to report usage: {hosts}',
   'report.scanning': 'Still reading transcripts on {hosts}; numbers fill in as it goes',
   'report.missing':
     '{n} older chat has no transcript left; its usage is not counted|{n} older chats have no transcript left; their usage is not counted',
@@ -3068,7 +3067,6 @@ export const en = {
   'report.clearFilter': 'Clear filter: {filter}',
   'report.clearAll': 'Clear all',
   'report.offlineHint': 'Reconnect the host to include its usage',
-  'report.outdatedHint': 'Update hostd on it, then reopen the report',
   'report.scanningHint': 'Numbers grow as the scan finishes',
   'accounts.scope': 'all hosts',
   'usage.tab.report': 'Spend',

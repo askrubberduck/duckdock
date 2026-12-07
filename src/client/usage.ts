@@ -1,7 +1,6 @@
 import { t, tn } from '../i18n/index.ts'
 import {
   type Account,
-  isKind,
   PENDING_ACCOUNT,
   type Params,
   type SessionEvent,
@@ -31,7 +30,6 @@ export interface Merged {
   rows: HostRow[]
   accounts: Account[]
   offline: string[]
-  outdated: string[]
   missing: number
   scanning: string[]
 }
@@ -48,9 +46,9 @@ export const accountLabel = (accounts: Account[], agent: string, id: string) => 
 }
 
 export async function fetchReport(c: Pick<Client, 'call' | 'hosts'>, q: Params<'usage.report'>): Promise<Merged> {
-  const m: Merged = { rows: [], accounts: [], offline: [], outdated: [], missing: 0, scanning: [] }
+  const m: Merged = { rows: [], accounts: [], offline: [], missing: 0, scanning: [] }
   const seen = new Map<string, Account>()
-  // Disconnected or silent hosts land in offline, an older hostd without the method in outdated; the rest still report.
+  // Disconnected or silent hosts land in offline; the rest still report.
   const answers = await Promise.all(
     c.hosts().map(async (h) => {
       try {
@@ -63,7 +61,7 @@ export async function fetchReport(c: Pick<Client, 'call' | 'hosts'>, q: Params<'
           r: await Promise.race([c.call(h.name, 'usage.report', q), stall]).finally(() => clearTimeout(timer)),
         }
       } catch (e) {
-        ;(isKind(e, 'unknown_method') ? m.outdated : m.offline).push(h.name)
+        m.offline.push(h.name)
         return null
       }
     }),
@@ -169,7 +167,6 @@ export function table(m: Merged, o: { by: By }): string {
 // The report's notes for stderr: hosts left out, scans still running, transcripts gone.
 export const notes = (m: Merged) => [
   ...(m.offline.length ? [t('report.offline', { hosts: m.offline.join(', ') })] : []),
-  ...(m.outdated.length ? [t('report.outdated', { hosts: m.outdated.join(', ') })] : []),
   ...(m.scanning.length ? [t('report.scanning', { hosts: m.scanning.join(', ') })] : []),
   ...(m.missing ? [tn('report.missing', m.missing)] : []),
 ]
