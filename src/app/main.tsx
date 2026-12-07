@@ -58,6 +58,7 @@ import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.t
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
+import { usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
@@ -74,6 +75,7 @@ import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { subchatMenu } from './items/subchats.tsx'
+import { mainArea, paneMenuOf, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
 import { links } from './markdown.tsx'
 import {
   boards,
@@ -86,17 +88,13 @@ import {
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
 import { asideCards } from './panes/aside.tsx'
-import { type BarActions, type BarModel, mainBar } from './panes/bar.tsx'
-import {
-  chatBanners,
-  chatBody,
-  changesAndTerms,
-  type ChatBannersActions,
-  type ChatBannersModel,
-  type ChatBodyActions,
-  type ChatBodyModel,
-  type ChangesAndTermsActions,
-  type ChangesAndTermsModel,
+import type { BarActions, BarModel } from './panes/bar.tsx'
+import type {
+  ChatBannersActions,
+  ChatBannersModel,
+  ChatBodyActions,
+  ChatBodyModel,
+  ChangesAndTermsActions,
 } from './panes/chat.tsx'
 import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
@@ -145,7 +143,6 @@ function App({ client }: { client: WsClient }) {
   useSlice(COLD)
   useHostReads()
   useListReads()
-  const [view, setView] = useState<string>('chat') // chat | t<id> (a tab's)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [signin, setSignin] = useState<SignInAsk | null>(null) // over the overlay, not instead of it
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
@@ -218,10 +215,11 @@ function App({ client }: { client: WsClient }) {
   } = workspace
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
+  const panes = usePanes({ wsKey, wsRow, tabs, wsTabs, phone, late: { restore: (...a) => restoreTab(...a) } })
+  const { view, setView, shown } = panes // view: the focused group's shown pane, "chat" or "t<id>"
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
-  const onChanges = !!activeTab?.changes
-  // The shown tab is not here (its workspace or chat is gone, or another is picked): the chat.
-  useEffect(() => void (view !== 'chat' && !activeTab && setView((v) => (v === view ? 'chat' : v))), [view, activeTab])
+  const onChanges = wsTabs.some((x) => x.changes && shown.includes(`t${x.id}`)),
+    chatOn = shown.includes('chat')
   const sub = useSub(cur)
   const chatState = useChat({
     input,
@@ -240,7 +238,7 @@ function App({ client }: { client: WsClient }) {
     wsRow,
     project,
     cur,
-    attach: !sub.focus && (view === 'chat' || onChanges), // the composer is under All changes too
+    attach: !sub.focus && (chatOn || onChanges), // the composer is under All changes too
   })
   const none = () => {}
   // The subchat panel's chat, as the open chat's: its composer, what waits in it, its send.
@@ -404,7 +402,19 @@ function App({ client }: { client: WsClient }) {
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed })
-  const { openTab, closeTab, openView, openFile, pinTab, openPr, openChanges, native, openEvent, patchTab } = tabActs({
+  const {
+    openTab,
+    restoreTab,
+    closeTab,
+    openView,
+    openFile,
+    pinTab,
+    openPr,
+    openChanges,
+    native,
+    openEvent,
+    patchTab,
+  } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -843,6 +853,7 @@ function App({ client }: { client: WsClient }) {
       defScript,
       here,
       hereChats,
+      canSplit: panes.canSplit,
     },
     {
       setOverlay,
@@ -881,6 +892,7 @@ function App({ client }: { client: WsClient }) {
       checkUpdate,
       hostCard,
       putWs,
+      split: (dir) => panes.split(view, dir),
     },
   )
   const menuAlert = phone && needs.length + otherN + (facLab ? facN.needs : 0) > 0 // what waits behind the phone's menu
@@ -1056,14 +1068,13 @@ function App({ client }: { client: WsClient }) {
     thePrActs,
     onChanges && changes.pick === defaultPick(thePr),
   )
-  const changesAndTermsModel: ChangesAndTermsModel = {
+  const changesAndTermsModel: MainAreaModel['tabs'] = {
     client,
     tabs,
     phone,
     wsKey,
     wsRow,
     changes,
-    activeTab,
     composerEl,
     tick,
     prActs: thePrActs,
@@ -1081,6 +1092,25 @@ function App({ client }: { client: WsClient }) {
     setView,
     fileMenu,
     dots,
+  }
+  const mainAreaModel: MainAreaModel = {
+    client,
+    l: panes.final(dock.live && dock.live.map((n) => `term:${n}`)),
+    phone,
+    bar: barModel,
+    banners: chatBannersModel,
+    body: chatBodyModel,
+    tabs: changesAndTermsModel,
+    sub: !composing && subButton(subsHere, subMenu),
+    dock,
+    away: panes.away,
+  }
+  const mainAreaActs: MainAreaActions = {
+    bar: barActs,
+    banners: chatBannersActs,
+    body: chatBodyActs,
+    tabs: changesAndTermsActs,
+    panes,
   }
   const sidePaneModel: SidePaneModel = {
     client,
@@ -1106,6 +1136,7 @@ function App({ client }: { client: WsClient }) {
     defScript,
     behind,
     prActs: thePrActs,
+    away: panes.away,
   }
   const sidePaneActs: SidePaneActions = {
     setOverlay,
@@ -1118,6 +1149,7 @@ function App({ client }: { client: WsClient }) {
     cmd,
     menuOn,
     dots,
+    termMenu: (x) => paneMenuOf(mainAreaModel, mainAreaActs)(`term:${x.n}`),
   }
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {
@@ -1259,14 +1291,10 @@ function App({ client }: { client: WsClient }) {
           onFocusCapture={() => sub.setFocus(false)}
           onPointerDownCapture={() => sub.setFocus(false)}
         >
-          {mainBar(barModel, barActs)}
-          {chatBanners(chatBannersModel, chatBannersActs)}
-          {view === 'chat' && !composing && subButton(subsHere, subMenu)}
-          {chatBody(chatBodyModel, chatBodyActs)}
-          {changesAndTerms(changesAndTermsModel, changesAndTermsActs)}
+          {mainArea(mainAreaModel, mainAreaActs)}
         </main>
 
-        {view === 'chat'
+        {chatOn
           && !composing
           && sub.row
           && cur
@@ -1274,7 +1302,7 @@ function App({ client }: { client: WsClient }) {
             { sub: sub.row, parent: cur.session, body: subBody, behind },
             { close: sub.close, focus: sub.setFocus, call, setOverlay },
           )}
-        {view === 'chat' && !composing && sub.native && cur && lab('subagents') && (
+        {chatOn && !composing && sub.native && cur && lab('subagents') && (
           <NativePane
             host={cur.host.name}
             parent={cur.session}

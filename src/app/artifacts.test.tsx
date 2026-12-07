@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient } from '../client/mock.ts'
@@ -17,7 +17,7 @@ import { ItemView } from './item-body.tsx'
 import { Markdown, OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
 import { Panel } from './panel.tsx'
-import { changesAndTerms } from './panes/chat.tsx'
+import { tabBodies } from './panes/chat.tsx'
 
 afterEach(resetStore)
 const speed = mockLimits.speed
@@ -145,33 +145,37 @@ test('the main area shows the selected file tab only', () => {
   })
   const tabs = [tab(1, 'one.md'), tab(2, 'two.md')]
   const html = renderToStaticMarkup(
-    changesAndTerms(
-      {
-        client: c as never,
-        tabs,
-        phone: false,
-        wsKey: `local/${ws.id}`,
-        wsRow: { host, ws } as never,
-        changes: {} as never,
-        activeTab: tabs[1],
-        composerEl: null,
-        tick: 0,
-        prActs: undefined,
-        drafts: { diff: [], file: [] },
-        prThreads: [],
-        focus: null,
-      },
-      {
-        comment: () => {},
-        artComment: () => undefined,
-        openEditor: async () => {},
-        patchTab: () => {},
-        closeTab: () => {},
-        pinTab: () => {},
-        setView: () => {},
-        fileMenu: () => [],
-        dots: () => createElement('span'),
-      },
+    createElement(
+      Fragment,
+      null,
+      ...tabBodies(
+        {
+          client: c as never,
+          tabs,
+          phone: false,
+          wsKey: `local/${ws.id}`,
+          wsRow: { host, ws } as never,
+          changes: {} as never,
+          on: (x) => x === tabs[1],
+          composerEl: null,
+          tick: 0,
+          prActs: undefined,
+          drafts: { diff: [], file: [] },
+          prThreads: [],
+          focus: null,
+        },
+        {
+          comment: () => {},
+          artComment: () => undefined,
+          openEditor: async () => {},
+          patchTab: () => {},
+          closeTab: () => {},
+          pinTab: () => {},
+          setView: () => {},
+          fileMenu: () => [],
+          dots: () => createElement('span'),
+        },
+      ).map((b) => b[1]),
     ),
   )
   const views = [...html.matchAll(/<div class="fileview" data-path="([^"]+)"( style="display:none")?>/g)].map((m) => [

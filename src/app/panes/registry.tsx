@@ -49,12 +49,14 @@ export const diffPane = (
   </Suspense>
 )
 
-// A main-area tab's body but All changes (diffPane). here: its workspace when it is the shown one; strip: the file row.
+// A main-area tab's body but All changes (diffPane). here: its workspace when it is the shown one; on: its group shows
+// it; strip: the file row of its group, when shown.
 export function mainPane(
   x: TermTab,
-  { client, activeTab, tick, prActs, drafts, focus }: ChangesAndTermsModel,
+  { client, tick, prActs, drafts, focus }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
   here: WsRow | undefined,
+  on: boolean,
   strip: ReactNode,
 ): ReactNode {
   const { comment, artComment, openEditor, patchTab, closeTab } = acts
@@ -76,8 +78,8 @@ export function mainPane(
           url={f.art?.url}
           comment={f.art && artComment(f.art)}
           artifact={!!f.art}
-          active={x === activeTab}
-          strip={x === activeTab && strip}
+          active={on}
+          strip={on && strip}
           // an artifact's goes to its own chat or nowhere
           lineComment={f.art ? undefined : (path, r, text) => comment(path, r, text, true)}
           drafts={f.art ? undefined : drafts.file}
@@ -93,7 +95,7 @@ export function mainPane(
       here
       && prActs && (
         <PrPage
-          active={x === activeTab}
+          active={on}
           client={client}
           host={here.host.name}
           ws={here.ws}
@@ -110,7 +112,7 @@ export function mainPane(
       <ViewPane
         client={client}
         v={x.view}
-        active={x === activeTab}
+        active={on}
       />
     )
   if (x.argv)
@@ -120,7 +122,7 @@ export function mainPane(
         host={x.host}
         argv={x.argv}
         relay={x.relay}
-        active={x === activeTab}
+        active={on}
         onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
       />
     )

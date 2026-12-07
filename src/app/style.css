@@ -868,6 +868,59 @@ button.board-ic .icon {
   margin: 0 calc(-1 * var(--sp-2));
   padding: 0 var(--sp-2);
 }
+/* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
+.main > .bar.lone {
+  padding-bottom: var(--sp-2);
+  min-height: var(--h-bar);
+}
+.pane-split {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.pane-split.pane-col {
+  flex-direction: column;
+}
+.pane-kid {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-kid:first-child {
+  flex: 1;
+}
+.pane-split.pane-row > .pane-kid + .pane-kid {
+  border-left: 1px solid var(--border);
+}
+.pane-split.pane-col > .pane-kid + .pane-kid {
+  border-top: 1px solid var(--border);
+}
+.pane-group {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-group > .bar {
+  min-height: 0;
+  padding-block: 0;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+}
+.pane-group > .bar > .tabrow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+/* a tab body's host (split.tsx PaneHosts): no box of its own, the body lays out in its group */
+.pane-host {
+  display: contents;
+}
 /* new chat: right of the tabs, out of their scroll, a tab's size and underline */
 .tabrow > button.new-chat {
   flex-shrink: 0;

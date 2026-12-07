@@ -16,6 +16,7 @@ import { t } from '../i18n/index.ts'
 import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
 import { isKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import type { MenuOn } from './main.tsx'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
@@ -99,6 +100,15 @@ export function useDock(
     tab: typeof tab === 'number' && !mine.some((x) => x.tid === tab) ? 'run' : tab, // another workspace's terminal
     mine,
     terms,
+    // the numbers of the workspace's terminals: its host's list (less ones ended here) and its own; null: not listed
+    // yet. From the list itself: terms takes the list in an effect, a render later.
+    live:
+      ws && list
+        ? [
+            ...mine.map((x) => x.n),
+            ...list.filter((l) => Date.now() >= goneUntil(id({ ...ws, n: l.n }))).map((l) => l.n),
+          ]
+        : null,
     show,
     seen,
     // Its number is free on the host, whoever started the others: tmux would attach to a taken one.
@@ -188,6 +198,8 @@ type DockProps = {
   tick: number
   acts?: ReactNode
   phone?: boolean // its terminals as a list, one at a time over the whole pane
+  away?: (x: DockTerm) => boolean // moved into the main area (layout/main-area.tsx mounts it there)
+  termMenu?: (x: DockTerm) => ReturnType<MenuOn> // its tab's right click: Move to
 }
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
@@ -224,13 +236,17 @@ export function Side({
 
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
 // Under the panel it folds down to its tab row (an accordion; a tab unfolds it).
-export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: DockProps) {
+export function Dock({ client, d, host, ws, ports = [], tick, acts, phone, away = () => false, termMenu }: DockProps) {
   const open = !!ws,
     min = !!prefs().dockMin
   const may = terminals()
   const p = dockPanes({ client, d, host, ws, ports, tick, phone, may })
   // back to Run: its last port gone, the list off a phone, a terminal no longer allowed here
-  const tab = (typeof d.tab === 'number' ? p.term.open : p[d.tab].listed) ? d.tab : 'run'
+  const tab = (
+    typeof d.tab === 'number' ? p.term.open && !d.mine.some((x) => x.tid === d.tab && away(x)) : p[d.tab].listed
+  )
+    ? d.tab
+    : 'run'
   return (
     <div
       className={`dock${min ? ' min' : ''}`}
@@ -260,16 +276,19 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
               {p[k].title}
             </Tab>
           ))}
-          {(p.term.listed ? d.mine : []).map((x) => (
-            <Tab
-              key={x.tid}
-              on={tab === x.tid}
-              onClick={() => d.show(x.tid)}
-              close={() => d.close(x)}
-            >
-              {termPane(x, false, { client, d }).title}
-            </Tab>
-          ))}
+          {(p.term.listed ? d.mine : [])
+            .filter((x) => !away(x))
+            .map((x) => (
+              <Tab
+                key={x.tid}
+                on={tab === x.tid}
+                onClick={() => d.show(x.tid)}
+                close={() => d.close(x)}
+                {...termMenu?.(x)}
+              >
+                {termPane(x, false, { client, d }).title}
+              </Tab>
+            ))}
           {may && (
             <IconButton
               icon="plus"
@@ -282,7 +301,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
       </div>
       {typeof tab !== 'number' && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       {(may ? d.terms : []).flatMap((x) => {
-        if (!x.opened) return []
+        if (!x.opened || away(x)) return []
         const on = open && !min && tab === x.tid && d.mine.includes(x)
         return (
           <Boundary
