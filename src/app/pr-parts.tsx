@@ -14,7 +14,7 @@ import {
   prWords,
   type PrStatus,
 } from '../client/look.ts'
-import { holderOf, prOf } from '../client/prs.ts'
+import { holderOf, prOf, forgeName } from '../client/prs.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -25,6 +25,7 @@ import {
   type ProjectId,
   type PullRequest,
   type Workspace,
+  type ForgeInfo,
 } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
@@ -116,6 +117,7 @@ const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
 // What the PR views do; the panel and the PR tab get the same (main.tsx prActs). refresh: the panel's (tick + 1),
 // which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no send buttons).
 export type PrActs = {
+  forge?: ForgeInfo // the project's: the acts its caps lack are hidden (forgeCan)
   refresh: () => void
   hard: number // refresh's count: a change reads pr.view with refresh (past hostd's cache)
   ready: (pr: PullRequest) => void
@@ -209,7 +211,7 @@ export function StackMap({
                 first
                 items={() =>
                   stackRowItems(
-                    { n: p.number, merged: p.state === 'merged', held: !!w },
+                    { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
                     {
                       openTab: () => acts.openPr(p.number),
                       newWs: () => acts.newWs(p),
@@ -295,7 +297,7 @@ export const prAct = (
 ) =>
   op === 'ready'
     ? confirm(
-        t('pr.readyConfirm', { n: pr.number, title: pr.title }),
+        t('pr.readyConfirm', { n: pr.number, title: pr.title, forge: forgeName(pr) }),
         t('pr.ready'),
         async () => {
           await call(host, 'pr.ready', { project, number: pr.number })
@@ -304,8 +306,12 @@ export const prAct = (
         },
         false,
       )
-    : confirm(t('pr.squashConfirm', { n: pr.number, title: pr.title, base: pr.base }), t('pr.mergeBtn'), async () => {
-        await call(host, 'pr.merge', { project, number: pr.number })
-        notify(t('pr.squashDone', { n: pr.number }), 'ok')
-        await done()
-      })
+    : confirm(
+        t('pr.squashConfirm', { n: pr.number, title: pr.title, base: pr.base, forge: forgeName(pr) }),
+        t('pr.mergeBtn'),
+        async () => {
+          await call(host, 'pr.merge', { project, number: pr.number })
+          notify(t('pr.squashDone', { n: pr.number }), 'ok')
+          await done()
+        },
+      )

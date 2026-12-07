@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The panel's head: the workspace's PR in one row, over every tab. The main area's PR tab is pr-full.tsx, their shared
 // parts pr-parts.tsx.
+import { forgeName } from '../client/prs.ts'
 import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace } from '../protocol.ts'
 import { stackItems } from './items/pr.ts'
@@ -75,7 +76,7 @@ export function PrHead({
       </button>
       <IconButton
         icon="arrowUpRight"
-        label={t('pr.openOnGh')}
+        label={t('pr.openOnGh', { forge: forgeName(pr) })}
         onClick={() => links.git(pr.url, host)}
       />
       <span

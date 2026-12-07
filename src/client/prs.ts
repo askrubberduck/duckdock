@@ -1,7 +1,10 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it.
 import { t } from '../i18n/index.ts'
 import {
+  type ForgeInfo,
+  FORGES,
   isKind,
+  prOfUrl,
   type PrCheck,
   type ProjectId,
   type PullRequest,
@@ -156,3 +159,13 @@ export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | nu
 // The changes view's default pick (client/changes.ts diffParams): a merged PR's own changes, else the whole branch
 // (after a merge, often empty: HEAD is on or past the base).
 export const defaultPick = (pr: PullRequest | undefined) => (pr?.state === 'merged' ? `p:${pr.number}` : '')
+
+// A PR's forge, as hostd says it (PullRequest.forge; a hostd before 0.10.0 says none: its URL's, else GitHub's): its
+// name ("Open on {forge}"), and the page of the PR's changed files or of one of its commits.
+type PrLink = Pick<PullRequest, 'url' | 'forge'>
+const forgeAt = (pr: PrLink) => FORGES[pr.forge ?? prOfUrl(pr.url)?.kind ?? 'github']
+export const forgeName = (pr: PrLink) => forgeAt(pr).name
+export const prPage = (pr: PrLink, commit?: string) => forgeAt(pr).page(pr.url, commit)
+// A project's PR list error as the frontends show it: a forge hostd has no port for, said in the human's language.
+export const prsError = (error: string, forge: ForgeInfo | undefined) =>
+  forge && !forge.supported ? t('pr.forgeOff', { forge: FORGES[forge.kind].name }) : error

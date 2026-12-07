@@ -3,7 +3,7 @@ import type { ChangedFile } from '../client/changes.ts'
 import { checkOf, checkTitle } from '../client/children.ts'
 import { AGENT_NAME, hostLook, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
-import { holderOf, prOf, stackOf } from '../client/prs.ts'
+import { holderOf, prOf, prsError, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
@@ -850,7 +850,7 @@ export function WsInfo({
           fg={C.err}
           flexShrink={0}
         >
-          {t('panel.tab.pr')}: {list.error}
+          {t('panel.tab.pr')}: {prsError(list.error, h.projects.find((p) => p.id === w.projectId)?.forge)}
         </text>
       ) : null}
       {pr ? (

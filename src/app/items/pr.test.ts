@@ -25,7 +25,7 @@ test('a stack row offers a new workspace and a switch only for an open PR that n
     openGh: () => void did.push('gh'),
   }
   const tab = t('pr.openPr'),
-    gh = t('pr.openOnGh'),
+    gh = t('pr.openOnGh', { forge: 'GitHub' }),
     free = [tab, gh, null, t('pr.newWs', { n: 7 }), t('pr.switchTo', { n: 7 })],
     jump = { name: 'w', act: () => void did.push('jump') }
   const cases = [
@@ -35,8 +35,8 @@ test('a stack row offers a new workspace and a switch only for an open PR that n
     { name: 'merged, no workspace', held: false, merged: true, want: [tab, gh] },
   ]
   for (const { name, want, jump, ...c } of cases)
-    expect([name, labels(stackRowItems({ n: 7, ...c }, { ...acts, jump }))]).toEqual([name, want])
-  for (const x of stackRowItems({ n: 7, merged: false, held: false }, acts)) x?.act?.()
+    expect([name, labels(stackRowItems({ n: 7, forge: 'GitHub', ...c }, { ...acts, jump }))]).toEqual([name, want])
+  for (const x of stackRowItems({ n: 7, merged: false, held: false, forge: 'GitHub' }, acts)) x?.act?.()
   expect(did).toEqual(['tab', 'gh', 'new', 'switch'])
 })
 
@@ -132,10 +132,10 @@ test("the PR tab's ⋯, a comment's ⋯ and the activity's filter menu", () => {
     ['merged', ['gh', 'refresh']],
     ['closed', ['gh', 'refresh']],
   ] as const) {
-    const xs = prPageItems(state, page)
+    const xs = prPageItems({ state, forge: 'GitLab' }, page)
     expect([state, run(xs)]).toEqual([state, [...want]])
     expect(labels(xs)).toEqual([
-      t('pr.openOnGh'),
+      t('pr.openOnGh', { forge: 'GitLab' }),
       t('pr.refresh'),
       ...(want.length > 2 ? [null, `${t('pr.close')}…`] : []),
     ])

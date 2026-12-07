@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { prLineThread } from '../client/pr-threads.ts'
+import { forgeName } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../protocol.ts'
@@ -171,6 +172,7 @@ export function Activity({
   act,
   fix,
   confirm,
+  forge,
   openCommit,
   text,
   setText,
@@ -180,6 +182,7 @@ export function Activity({
   act: Do
   fix: PrActs['fix']
   confirm: PrActs['confirm']
+  forge?: PrActs['forge']
   openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
   text: string // the comment box's
   setText: (s: string) => void
@@ -277,6 +280,7 @@ export function Activity({
               x={e.x}
               pr={pr}
               act={act}
+              forge={forge}
               toAgent={toAgent}
             />
           ) : (
@@ -313,7 +317,7 @@ export function Activity({
                         quote: () => setText(`${e.n.body.replace(/^/gm, '> ')}\n\n${text}`),
                         edit: () => setEditing({ id: e.n.id, text: e.n.body }),
                         remove: () =>
-                          confirm(t('pr.deleteNoteConfirm'), t('pr.deleteNote'), () =>
+                          confirm(t('pr.deleteNoteConfirm', { forge: forgeName(pr) }), t('pr.deleteNote'), () =>
                             act('pr.noteDelete', { id: e.n.id }),
                           ),
                       })
@@ -353,16 +357,32 @@ const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } 
 const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
 
 // A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one
-// to the agent. Reply and Resolve go to GitHub.
-function Thread({ x, pr, act, toAgent }: { x: PrThread; pr: PullRequest; act: Do; toAgent?: (s: string) => void }) {
+// to the agent. Reply and Resolve go to the forge, when it has them.
+function Thread({
+  x,
+  pr,
+  act,
+  forge,
+  toAgent,
+}: {
+  x: PrThread
+  pr: PullRequest
+  act: Do
+  forge?: PrActs['forge']
+  toAgent?: (s: string) => void
+}) {
   const at = x.line ? `${x.path}:${x.line}` : x.path
   const first = x.comments[0]
   return (
     <LineThreadCard
-      th={prLineThread(x, {
-        reply: (thread, body) => act('pr.reply', { thread, body }),
-        resolve: (thread, resolved) => act('pr.resolve', { thread, resolved }),
-      })}
+      th={prLineThread(
+        x,
+        {
+          reply: (thread, body) => act('pr.reply', { thread, body }),
+          resolve: (thread, resolved) => act('pr.resolve', { thread, resolved }),
+        },
+        forge,
+      )}
       head={<span className="mono small trunc">{at}</span>}
       aside={
         <>

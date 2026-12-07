@@ -1098,7 +1098,7 @@ test('the YOU strip capped: its first three (a failure first, then the oldest), 
   m.done()
 })
 
-test('review fixes: a not-ready proposal offers no go; a To PR under way waits for GitHub, its card without acts; a pending decision on a running ticket is confirmed from its card', async () => {
+test('review fixes: a not-ready proposal offers no go; a To PR under way waits for its PR, its card without acts; a pending decision on a running ticket is confirmed from its card', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const sent: [string, any][] = []
@@ -1126,7 +1126,7 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   expect(yous).not.toContain('FP-1')
   expect(html(m.card('FP-1'))).toContain('WAIT author')
   expect(yous).not.toContain('ENG-161')
-  expect(html(m.card('ENG-161'))).toContain('WAIT GitHub')
+  expect(html(m.card('ENG-161'))).toContain('WAIT PR')
   await m.open('ENG-161')
   const labels = all(m.drawer())
     .filter((e) => e.type === 'button')

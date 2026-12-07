@@ -36,6 +36,7 @@ export function prActs(d: PrDeps): PrActs | undefined {
     project.git && void loadPrs(d.client, host, project.id, true)
   )
   return {
+    ...(project.forge && { forge: project.forge }),
     refresh,
     hard: d.hard,
     ready: (pr) => prAct('ready', d.call, d.confirm, host, project.id, pr, refresh),
