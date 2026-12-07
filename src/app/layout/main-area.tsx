@@ -10,8 +10,10 @@ import { groupOf, groups, type Group, type Layout } from '../../client/layout.ts
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Docked, DockTerm } from '../dock.tsx'
-import { childOf, isTermPane, type Panes } from '../hooks/use-panes.ts'
+import { childOf, isTermPane, panelOf, type Panes } from '../hooks/use-panes.ts'
 import { paneMenu } from '../items/panes.ts'
+import { LinkHost } from '../markdown.tsx'
+import type { PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import {
   chatBanners,
@@ -45,6 +47,7 @@ export type MainAreaModel = {
   away: (x: DockTerm) => boolean // a terminal in a group of its workspace, not in the dock
   child: (pane: string) => ReactNode // a chat's child moved out (panes/sub.tsx ChildPane)
   dragged: string | null // a tab's pane on its way to a group (usePanes)
+  panel: PanelView | undefined // the panel's tabs (panel.tsx usePanel), one moved in shows here
 }
 export type MainAreaActions = {
   bar: BarActions
@@ -55,9 +58,16 @@ export type MainAreaActions = {
 }
 
 const termKey = (x: DockTerm) => `term:${x.n}`
-// The tree as it shows: a phone's is one group of all the panes, the focused one's shown.
-const shownTree = ({ l, phone }: Pick<MainAreaModel, 'l' | 'phone'>): Layout =>
-  phone ? { panes: groups(l.tree).flatMap((g) => g.panes), active: groupOf(l.tree, l.focus)?.active ?? 'chat' } : l.tree
+// The tree as it shows: a phone's is one group of all the panes but the panel's (its panel has them), the focused one's
+// shown.
+function shownTree({ l, phone }: Pick<MainAreaModel, 'l' | 'phone'>): Layout {
+  if (!phone) return l.tree
+  const active = groupOf(l.tree, l.focus)?.active
+  return {
+    panes: groups(l.tree).flatMap((g) => g.panes.filter((p) => !panelOf(p))),
+    active: active && !panelOf(active) ? active : 'chat',
+  }
+}
 
 // A tab's menu (items/panes.ts), a dock terminal's too.
 export function paneMenuOf(
@@ -72,6 +82,8 @@ export function paneMenuOf(
       d = term(p)
     if (x) return x.file ? (artName(x.file) ?? x.file.path) : x.changes ? t('diff.allChanges') : t(...x.title)
     if (d) return dock.nameOf(d)
+    const k = panelOf(p)
+    if (k) return t(`panel.tab.${k}`)
     const c = childOf(p),
       ct = c && childTab(c)
     if (ct) return `${ct.mark} ${ct.title}`
@@ -79,13 +91,19 @@ export function paneMenuOf(
   }
   return (pane) =>
     paneMenu(
-      { tree: shownTree(m), phone: m.phone, title, term: isTermPane(pane), closable: pane !== 'chat' },
+      {
+        tree: shownTree(m),
+        phone: m.phone,
+        title,
+        home: isTermPane(pane) ? 'dock' : panelOf(pane) ? 'panel' : null,
+        closable: pane !== 'chat',
+      },
       {
         ...a.panes,
         close: (p) => {
           const x = tab(p)
           if (x) a.tabs.closeTab(x.id)
-          else if (childOf(p)) a.panes.drop(p)
+          else if (childOf(p) || panelOf(p)) a.panes.drop(p)
         },
       },
       pane,
@@ -101,7 +119,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   const shown = new Set(gs.map((g) => g.active)),
     chatOn = shown.has('chat')
   const hostKey = (p: string) =>
-    tab.has(p) || (p === 'chat' && chatOn) || (childOf(p) && shown.has(p))
+    tab.has(p) || (p === 'chat' && chatOn) || ((childOf(p) || panelOf(p)) && shown.has(p))
       ? [p]
       : term.has(p)
         ? [`d${term.get(p)!.tid}`]
@@ -151,6 +169,26 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
     }),
     // a moved-out child while shown, as the chat: on screen, it reads its events (store.ts seeBeside)
     ...[...shown].filter((p) => childOf(p)).map((p): [string, ReactNode] => [p, m.child(p)]),
+    // a panel tab moved in while shown, as in the panel (registry.tsx panelPanes)
+    ...[...shown].flatMap((p): [string, ReactNode][] => {
+      const k = panelOf(p),
+        v = m.panel
+      return k && v
+        ? [
+            [
+              p,
+              <div
+                key={p}
+                className="panel"
+              >
+                <Boundary key={bar.wsKey}>
+                  <LinkHost.Provider value={v.host}>{v.p[k].render()}</LinkHost.Provider>
+                </Boundary>
+              </div>,
+            ],
+          ]
+        : []
+    }),
     ...dock.terms.filter(m.away).map((x): [string, ReactNode] => {
       const on = shown.has(termKey(x)) && dock.mine.includes(x)
       return [
@@ -166,13 +204,15 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   ]
   const placed = new Set(gs.flatMap((g) => g.panes.flatMap(hostKey)))
   const barActs = { ...a.bar, paneMenu: menu, dragPane: a.panes.drag }
-  // a group's dock terminals and moved-out children, tabs after its own
+  // a group's dock terminals, panel tabs and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
-    g.panes.flatMap((p) => {
+    g.panes.flatMap((p): NonNullable<BarModel['terms']> => {
       const x = term.get(p),
+        k = panelOf(p),
         c = childOf(p),
         y = c && childTab(c)
       if (x) return [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }]
+      if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true, close: () => a.panes.drop(p) }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
     })
   const body = (g: Group) => {

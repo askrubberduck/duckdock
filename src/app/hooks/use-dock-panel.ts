@@ -11,6 +11,7 @@ import type { Overlay } from '../overlay.ts'
 import type { PanelTab } from '../panes/registry.tsx'
 import { setPrefs } from '../prefs.ts'
 import type { useLayout } from './use-layout.ts'
+import { panelPane, type Panes } from './use-panes.ts'
 import type { WsRow } from './use-workspace.ts'
 
 export function useDockPanel({
@@ -23,6 +24,7 @@ export function useDockPanel({
   setTick,
   setSeen,
   setOverlay,
+  panes,
   layout: { phone, tablet, drawers, setUnfold },
 }: {
   client: WsClient
@@ -34,6 +36,7 @@ export function useDockPanel({
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  panes: Pick<Panes, 'awayPanel' | 'setView'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -56,8 +59,10 @@ export function useDockPanel({
   // the right column shown though a narrow window folded it; a phone or tablet's: its right pane/drawer opened
   const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
   const showRun = () => (unfoldSide(), dock.show('run'))
-  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
+  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too; one moved into
+  // the main area shows there
   const showPanel = (x: PanelTab) => {
+    if (panes.awayPanel(x)) return panes.setView(panelPane(x))
     if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
     setPanel(x)
     unfoldSide()

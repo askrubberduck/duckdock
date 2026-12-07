@@ -17,6 +17,7 @@ import type { WsRow } from './use-workspace.ts'
 export function useWorkspaceGit({
   client,
   onChanges,
+  onPanel,
   setOverlay,
   rightOpen,
   tick,
@@ -29,6 +30,7 @@ export function useWorkspaceGit({
 }: {
   client: WsClient
   onChanges: boolean // All changes is the shown tab
+  onPanel: boolean // a panel tab moved into the main area shows
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   rightOpen: boolean
   tick: number
@@ -51,9 +53,10 @@ export function useWorkspaceGit({
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt)
   const curPr = wsRow?.ws.branch && project ? prFor(wsRow.host.name, wsRow.ws) : undefined
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null
-  // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
+  // The panel's and All changes': workspace.status while either shows (the panel: its column, or a tab of it moved into
+  // the main area); the PR by the live branch once loaded, else
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
-  const shownWs = !!wsRow && (rightOpen || onChanges)
+  const shownWs = !!wsRow && (rightOpen || onChanges || onPanel)
   // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
   const [wst, , , wstErr] = useLoad<WorkspaceStatus | null>(
     () => (wsRow && shownWs ? call(wsRow.host.name, 'workspace.status', { id: wsRow.ws.id }) : Promise.resolve(null)),

@@ -264,6 +264,7 @@ export function usePrView(
   pr: PullRequest | undefined, // none: nothing to read
   tick: number,
   acts: Pick<PrActs, 'hard'>,
+  scope?: string, // a view of another scope (the panel's workspace) starts again, its error too
 ) {
   const [fresh, setFresh] = useState(0)
   const hard = useRef(acts.hard),
@@ -278,8 +279,8 @@ export function usePrView(
         : Promise.resolve(null)
     },
     // nothing to read: a tick reads nothing again
-    [host, project, pr?.number, pr && tick, fresh, pr && acts.hard, pr?.checks, pr?.updatedAt],
-    [host, project, pr?.number],
+    [host, project, pr?.number, pr && tick, fresh, pr && acts.hard, pr?.checks, pr?.updatedAt, scope],
+    [host, project, pr?.number, scope],
   )
   return [v, err, () => setFresh((n) => n + 1)] as const
 }

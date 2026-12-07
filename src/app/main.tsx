@@ -59,7 +59,8 @@ import { type KeysActions, type KeysModel, useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
-import { childOf, childPane, usePanes } from './hooks/use-panes.ts'
+import { usePanelView } from './hooks/use-panel-view.tsx'
+import { childOf, childPane, panelOf, panelPane, usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
@@ -306,6 +307,7 @@ function App({ client }: { client: WsClient }) {
   const git = useWorkspaceGit({
     client,
     onChanges,
+    onPanel: !phone && shown.some((p) => !!panelOf(p)),
     setOverlay,
     rightOpen,
     tick,
@@ -382,6 +384,7 @@ function App({ client }: { client: WsClient }) {
     setTick,
     setSeen,
     setOverlay,
+    panes,
     layout,
   })
 
@@ -1023,9 +1026,42 @@ function App({ client }: { client: WsClient }) {
     fileMenu,
     dots,
   }
+  const panelView = usePanelView(
+    {
+      client,
+      wsKey,
+      wsRow,
+      project,
+      panel,
+      rightOpen,
+      tick,
+      tl,
+      curTicket,
+      lane,
+      wst,
+      wstErr,
+      liveBranch,
+      prList,
+      thePr,
+      thePrStack,
+      changes,
+      prActs: thePrActs,
+      panelShown: phone ? [] : panes.shown.flatMap((p) => panelOf(p) ?? []),
+    },
+    { setOverlay, openFile: openWsFile, confirm, showChanges, fileMenu, menuOn, dots },
+  )
+  const l = panes.final(dock.live && dock.live.map((n) => `term:${n}`), (k) => panelView?.has(k))
+  const mainAreaActs: MainAreaActions = {
+    bar: barActs,
+    banners: chatBannersActs,
+    body: chatBodyActs,
+    tabs: changesAndTermsActs,
+    panes,
+  }
+  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock }, mainAreaActs) // a dock terminal's, a panel tab's
   const mainAreaModel: MainAreaModel = {
     client,
-    l: panes.final(dock.live && dock.live.map((n) => `term:${n}`)),
+    l,
     phone,
     bar: barModel,
     banners: chatBannersModel,
@@ -1035,6 +1071,7 @@ function App({ client }: { client: WsClient }) {
     dock,
     away: panes.away,
     dragged: panes.dragged,
+    panel: panelView,
     child: (p) => {
       const c = childOf(p)
       return (
@@ -1048,16 +1085,8 @@ function App({ client }: { client: WsClient }) {
       )
     },
   }
-  const mainAreaActs: MainAreaActions = {
-    bar: barActs,
-    banners: chatBannersActs,
-    body: chatBodyActs,
-    tabs: changesAndTermsActs,
-    panes,
-  }
   const sidePaneModel: SidePaneModel = {
     client,
-    panel,
     rightOpen,
     phone,
     tick,
@@ -1065,34 +1094,20 @@ function App({ client }: { client: WsClient }) {
     wsKey,
     wsRow,
     project,
-    tl,
-    curTicket,
-    lane,
-    wst,
-    wstErr,
-    liveBranch,
-    prList,
-    thePr,
-    thePrStack,
-    changes,
     dock,
     defScript,
     behind,
-    prActs: thePrActs,
     away: panes.away,
+    panelView,
+    awayPanel: panes.awayPanel,
   }
   const sidePaneActs: SidePaneActions = {
-    setOverlay,
     setPanel,
-    openFile: openWsFile,
     closeSide: drawers.close,
-    confirm,
-    showChanges,
-    fileMenu,
     cmd,
     menuOn,
-    dots,
-    termMenu: (x) => paneMenuOf(mainAreaModel, mainAreaActs)(`term:${x.n}`),
+    termMenu: (x) => paneMenu(`term:${x.n}`),
+    panelMenu: (x) => paneMenu(panelPane(x)),
     dragPane: panes.drag,
   }
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }

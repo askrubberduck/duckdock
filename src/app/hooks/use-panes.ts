@@ -1,6 +1,7 @@
 // App's main area as groups of tabs (client/layout.ts), one tree for each workspace (layout-domain.ts): what shows where,
 // the focused group, and the acts that open, split, move and close its panes. Panes: "chat" (the open chat), "t<id>"
-// (a tab of acts/tabs.ts), "term:<n>" (a dock terminal moved in), a chat's child moved out (childPane). Kept in localStorage by what each tab shows
+// (a tab of acts/tabs.ts), "term:<n>" (a dock terminal moved in), "panel:<kind>" (a panel tab moved in), a chat's child
+// moved out (childPane). Kept in localStorage by what each tab shows
 // (stableOf): a file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
@@ -27,12 +28,16 @@ import { report, scope, useDomainValue } from '../../client/scope.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import { stableOf, type TabActs, type TermTab } from '../acts/tabs.ts'
 import type { DockTerm } from '../dock.tsx'
+import { PANEL_ORDER, type PanelTab } from '../panes/registry.tsx'
 import { layoutPref } from '../prefs.ts'
 import type { WsRow } from './use-workspace.ts'
 
 const DEFAULT: WsLayout = { tree: single('chat'), focus: 'chat' }
 const TAB = /^t\d+$/
 export const isTermPane = (p: string) => p.startsWith('term:')
+// A panel tab (panes/registry.tsx panelPanes) moved into the main area: its tab leaves the panel while it is there.
+export const panelPane = (k: PanelTab) => `panel:${k}`
+export const panelOf = (p: string) => (p.startsWith('panel:') ? PANEL_ORDER.find((k) => p === panelPane(k)) : undefined)
 // A chat's child (panes/sub.tsx): a subchat or a checker (its chat), or its agent's built-in subagent (its call).
 export type Child = { sub: Key } | { parent: Key; call: string }
 export const childPane = (c: Child) => ('sub' in c ? `chat:${c.sub}` : `agent:${c.parent}#${c.call}`)
@@ -61,7 +66,7 @@ function childGone(p: string) {
   )
 }
 // a stored tab's key, to open again (acts/tabs.ts restoreTab)
-const restorable = (p: string) => p !== 'chat' && !TAB.test(p) && !isTermPane(p) && !childOf(p)
+const restorable = (p: string) => p !== 'chat' && !TAB.test(p) && !isTermPane(p) && !panelOf(p) && !childOf(p)
 
 void scope.emit('layouts.set', layoutPref.load()).catch(report)
 
@@ -91,9 +96,9 @@ export function usePanes({
   const by = useDomainValue('layouts', (s) => s.by)
   const k = wsKey ?? ''
   const ids = wsTabs.map((x) => `t${x.id}`)
-  // a terminal counts as live here while it is in the tree: final() drops an ended one
+  // a terminal or a panel tab counts as live here while it is in the tree: final() drops an ended or a missing one
   const mine = by[k] ?? DEFAULT
-  const kept = panesOf(mine.tree).filter((p) => isTermPane(p) || (!!childOf(p) && !childGone(p)))
+  const kept = panesOf(mine.tree).filter((p) => isTermPane(p) || !!panelOf(p) || (!!childOf(p) && !childGone(p)))
   const early = fit(mine, new Set(['chat', ...ids, ...kept]), ['chat', ...ids])
   const cur = useRef(early)
   cur.current = early
@@ -149,10 +154,11 @@ export function usePanes({
     layoutPref.save(out)
   }, [by, tabs])
 
-  // An ended terminal (final) leaves the stored tree too: the next one of its number starts in the dock.
+  // An ended terminal (final) leaves the stored tree too: the next one of its number starts in the dock. So does a panel
+  // tab that its workspace does not have (no git, no ticket).
   useEffect(() => {
     const s = stored(),
-      gone = s ? panesOf(s.tree).filter((p) => isTermPane(p) && !groupOf(cur.current.tree, p)) : []
+      gone = s ? panesOf(s.tree).filter((p) => (isTermPane(p) || panelOf(p)) && !groupOf(cur.current.tree, p)) : []
     if (!s || !gone.length) return
     const tree = gone.reduce(close, s.tree)
     commit({ tree, focus: refocus(s.tree, tree, s.focus) })
@@ -176,13 +182,15 @@ export function usePanes({
   // the pointer before React gives that Drop the drop.
   useEffect(() => {
     if (!dragged) return
-    if (!groupOf(cur.current.tree, dragged) && terms.current && !terms.current.has(dragged)) return drag(null)
+    if (!groupOf(cur.current.tree, dragged) && !panelOf(dragged) && terms.current && !terms.current.has(dragged))
+      return drag(null)
     const end = () => drag(null)
     addEventListener('dragend', end, true)
     addEventListener('drop', end)
     return () => (removeEventListener('dragend', end, true), removeEventListener('drop', end))
   })
-  const view = shownOf(early)
+  // a phone's panel keeps its tabs (layout/main-area.tsx shownTree): a moved one focused shows the chat there
+  const view = phone && panelOf(shownOf(early)) ? 'chat' : shownOf(early)
   return {
     view, // the focused group's shown pane
     shown: phone ? [view] : groups(early.tree).map((g) => g.active), // each group's
@@ -194,16 +202,18 @@ export function usePanes({
       if (v !== 'chat' && !groupOf(c.tree, v)) return void (pend.current = v)
       commit({ tree: open(c.tree, v, c.focus), focus: v })
     },
-    // The panes this workspace's dock terminals still have (null: not listed yet, all kept); the tree to render.
-    final(now: string[] | null) {
-      if (!now) return cur.current
-      const live = new Set(now)
-      terms.current = live
-      return (cur.current = fit(
-        cur.current,
-        new Set(panesOf(cur.current.tree).filter((p) => !isTermPane(p) || live.has(p))),
-        [],
-      ))
+    // The panes this workspace's dock terminals still have (null: not listed yet, all kept), and whether it has each
+    // panel tab (undefined: not known yet, kept); the tree to render.
+    final(now: string[] | null, has: (k: PanelTab) => boolean | undefined) {
+      const live = now && new Set(now)
+      if (live) terms.current = live
+      const ok = (p: string) => {
+        const k = panelOf(p)
+        return k ? has(k) !== false : !live || !isTermPane(p) || live.has(p)
+      }
+      const all = panesOf(cur.current.tree)
+      if (all.every(ok)) return cur.current
+      return (cur.current = fit(cur.current, new Set(all.filter(ok)), []))
     },
     has: (pane: string) => !!groupOf(cur.current.tree, pane),
     // a pane not in the tree in a new group right of near's (a moved-out child beside its chat); in it, focused
@@ -236,6 +246,8 @@ export function usePanes({
       const l = by[key(x.host, x.id)]
       return !!l && panesOf(l.tree).includes(`term:${x.n}`)
     },
+    // a panel tab of this workspace in a group (a phone's panel keeps all of its tabs)
+    awayPanel: (x: PanelTab) => !phone && !!groupOf(cur.current.tree, panelPane(x)),
     // all the panes in one group (a tree that failed to render: layout/split.tsx SplitGuard)
     reset() {
       const c = cur.current
