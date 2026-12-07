@@ -228,9 +228,12 @@ export async function startServer(
     conns.forEach((s) => send(s, { method, params }))
     if (clients) return
     if (method === 'removed') {
-      remote?.drop((params as Notifications['removed']).session)
-      line?.onRemoved((params as Notifications['removed']).session)
-      review?.onRemoved((params as Notifications['removed']).session)
+      const id = (params as Notifications['removed']).session
+      // a live socket keeps its subscriptions until it closes: a removed chat's would stay
+      conns.forEach((s) => s.data.subs.delete(id))
+      remote?.drop(id)
+      line?.onRemoved(id)
+      review?.onRemoved(id)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
     // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
