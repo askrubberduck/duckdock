@@ -39,7 +39,9 @@ import {
   loadoutMsg,
   pageTerm,
   readFrame,
+  sendAll,
   sendFrame,
+  sendMsg,
   isShared,
   sharedOp,
 } from './handlers.ts'
@@ -186,11 +188,8 @@ export async function main() {
   const socks = new Set<Sock>()
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
   const each = (fn: (ws: Sock) => void) => socks.forEach(fn)
-  const send = (ws: Sock, m: FromServe) => sendFrame(ws, JSON.stringify(m))
-  const all = (m: FromServe) => {
-    const s = JSON.stringify(m)
-    each((ws) => sendFrame(ws, s))
-  }
+  const send = sendMsg
+  const all = (m: FromServe) => sendAll(socks, m)
 
   let seq = 0 // the last host-state frame's (wire.ts)
   life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
