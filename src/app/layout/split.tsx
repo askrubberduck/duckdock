@@ -1,10 +1,20 @@
 /** @jsxImportSource react */
 // The main area's split tree on screen (client/layout.ts): a node's kids in a row or a column, the shipped Resizer between
-// them; and the pane hosts, which keep a tab's body mounted wherever its group goes.
-import { Component, type CSSProperties, Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+// them; the pane hosts, which keep a tab's body mounted wherever its group goes; a tab dragged onto a group.
+import {
+  Component,
+  type CSSProperties,
+  type DragEvent,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 
-import { isGroup, type Group, type Layout, type Split } from '../../client/layout.ts'
+import { isGroup, type Group, type Layout, type Side, type Split } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import { Resizer } from '../ui/ui.tsx'
 
@@ -182,5 +192,70 @@ export function PaneHosts({ bodies, parked }: { bodies: [string, ReactNode][]; p
         style={{ display: 'none' }}
       />
     </Fragment>
+  )
+}
+
+// A tab that drags its pane onto a group (Drop); none without set (a phone). set after dragstart, as the sidebar's rows
+// (side.tsx dragWs): a render in it can end the drag at once; a drag that ends first never sets it. Esc ends it as the
+// browser's own: dragend, no drop.
+let starting: ReturnType<typeof setTimeout> | undefined
+export const dragTab = (pane: string, set: ((p: string | null) => void) | undefined) =>
+  set && {
+    draggable: true,
+    onDragStart: (e: DragEvent) => (
+      (e.dataTransfer.effectAllowed = 'move'),
+      e.dataTransfer.setData('text/x-dd-pane', pane),
+      (starting = setTimeout(() => set(pane)))
+    ),
+    onDragEnd: () => (clearTimeout(starting), set(null)),
+  }
+
+// Over a group's body for the time a tab drags (panes-split.html 3): an edge (a quarter of its side) puts the pane in a
+// new group there, the centre into this group; the zone under the pointer is drawn where the pane would go, as the
+// sidebar's drop target. A zone whose drop changes nothing (ok: the centre of its own group, the edge of its own lone
+// group) takes none. It covers the body, so a terminal or a preview under it does not take the drag.
+type Zone = Side | 'centre'
+const ZONE = {
+  left: 'pane.left',
+  right: 'pane.right',
+  top: 'pane.top',
+  bottom: 'pane.bottom',
+  centre: 'pane.here',
+} as const
+export function Drop({ ok, drop }: { ok: (z: Zone) => boolean; drop: (z: Zone) => void }) {
+  const [z, setZ] = useState<Zone | null>(null)
+  const zoneAt = (e: DragEvent): Zone => {
+    const r = e.currentTarget.getBoundingClientRect(),
+      x = (e.clientX - r.left) / r.width,
+      y = (e.clientY - r.top) / r.height
+    const [side, d] = (
+      [
+        ['left', x],
+        ['right', 1 - x],
+        ['top', y],
+        ['bottom', 1 - y],
+      ] as const
+    ).reduce((a, b) => (b[1] < a[1] ? b : a))
+    return d < 0.25 ? side : 'centre'
+  }
+  return (
+    <div
+      className="pane-drop"
+      onDragOver={(e) => {
+        const at = zoneAt(e)
+        if (!ok(at)) return void (z && setZ(null))
+        e.preventDefault()
+        if (at !== z) setZ(at)
+      }}
+      onDragLeave={() => setZ(null)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setZ(null)
+        const at = zoneAt(e)
+        if (ok(at)) drop(at)
+      }}
+    >
+      {z && <div className={`pane-zone at-${z}`}>{t(ZONE[z])}</div>}
+    </div>
   )
 }

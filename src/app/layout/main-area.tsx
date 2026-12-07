@@ -30,7 +30,7 @@ import { diffPane, termPane } from '../panes/registry.tsx'
 import { childTab } from '../panes/sub.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary } from '../ui/ui.tsx'
-import { PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
+import { Drop, PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
 
 export type MainAreaModel = {
   client: WsClient
@@ -44,13 +44,14 @@ export type MainAreaModel = {
   dock: Docked
   away: (x: DockTerm) => boolean // a terminal in a group of its workspace, not in the dock
   child: (pane: string) => ReactNode // a chat's child moved out (panes/sub.tsx ChildPane)
+  dragged: string | null // a tab's pane on its way to a group (usePanes)
 }
 export type MainAreaActions = {
   bar: BarActions
   banners: ChatBannersActions
   body: ChatBodyActions
   tabs: ChangesAndTermsActions
-  panes: Pick<Panes, 'focus' | 'split' | 'move' | 'drop' | 'resize' | 'reset'>
+  panes: Pick<Panes, 'focus' | 'split' | 'move' | 'drop' | 'resize' | 'reset' | 'drag' | 'canDrop' | 'dropAt'>
 }
 
 const termKey = (x: DockTerm) => `term:${x.n}`
@@ -164,7 +165,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
     }),
   ]
   const placed = new Set(gs.flatMap((g) => g.panes.flatMap(hostKey)))
-  const barActs = { ...a.bar, paneMenu: menu }
+  const barActs = { ...a.bar, paneMenu: menu, dragPane: a.panes.drag }
   // a group's dock terminals and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
     g.panes.flatMap((p) => {
@@ -177,7 +178,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
   const body = (g: Group) => {
     const x = tab.get(g.active)
     return (
-      <>
+      <div className="pane-body">
         <Slot
           keys={g.panes.flatMap(hostKey)}
           className="terms"
@@ -185,7 +186,13 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions) {
           enter={() => a.panes.focus(g.active)}
         />
         {tabNote(x)}
-      </>
+        {m.dragged && (
+          <Drop
+            ok={(z) => a.panes.canDrop(g.active, z)}
+            drop={(z) => a.panes.dropAt(g.active, z)}
+          />
+        )}
+      </div>
     )
   }
   const one = gs.length === 1
