@@ -8,7 +8,9 @@ import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk } from '
 import { acpPrompt, newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, mapClaudeMessage } from './claude.ts'
-import { approvalOf, codexConfig, codexInput, codexMcp, decisionReply, mapCodexNotification } from './codex.ts'
+import { approvalOf, decisionReply } from './codex-approvals.ts'
+import { mapCodexNotification } from './codex-events.ts'
+import { codexConfig, codexInput, codexMcp } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
 import {
   mapOpencodeEvent,

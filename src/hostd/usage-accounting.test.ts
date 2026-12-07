@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { mapClaudeMessage } from '../adapters/claude.ts'
-import { codexTurnTokens } from '../adapters/codex.ts'
+import { codexTurnTokens } from '../adapters/codex-events.ts'
 import codexModels from '../adapters/fixtures/codex-models.json'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import { addRequest, claudeAcc } from '../adapters/turn-usage.ts'
