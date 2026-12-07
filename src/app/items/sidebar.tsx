@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { wsFeedOff } from '../../client/board.ts'
 import { portUrl } from '../../client/ports.ts'
+import { forgeName } from '../../client/prs.ts'
 import {
   type ArchivedRow,
   type chatRows,
@@ -310,7 +311,14 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         : [
             null,
             ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
-            ...(pr ? [{ label: t('work.menu.openPr', { n: pr.number }), act: () => links.git(pr.url, h.name) }] : []),
+            ...(pr
+              ? [
+                  {
+                    label: t('work.menu.openPr', { n: pr.number, forge: forgeName(pr) }),
+                    act: () => links.git(pr.url, h.name),
+                  },
+                ]
+              : []),
             ...(w.mode === 'worktree' && !w.archivedAt
               ? [{ label: t('cmd.archive'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]
               : []),

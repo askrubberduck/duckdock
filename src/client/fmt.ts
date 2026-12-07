@@ -49,7 +49,7 @@ type Cond = (typeof CONDS)[number]
 export interface Fmt {
   phase: Phase
   cond?: Cond
-  obj?: string // WAIT's object: an agent, a ticket key, CI, review, GitHub, merge queue, decide/product/watch, author…
+  obj?: string // WAIT's object: an agent, a ticket key, CI, review, PR, merge queue, decide/product/watch, author…
   detail: string
 }
 // The floor's stations, left to right; the board's columns and the phases each holds.
@@ -159,7 +159,7 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
 
 // A WAIT's object and fact; null: it waits on nothing.
 function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
-  if (i.busy) return { obj: 'GitHub', detail: 'to PR' }
+  if (i.busy) return { obj: 'PR', detail: 'to PR' }
   if (i.usageLimit) return { obj: i.usageLimit.agent, detail: usageLimitText(i.usageLimit) }
   // its ticket unreadable: the tracker's, read again at its retry (not its agent's)
   if (i.why?.code === 'unreadable')
@@ -194,7 +194,7 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
       a = w?.args ?? {},
       f = factOf(w)
     if (f === 'M1') return { obj: 'review', detail: 'M1 verdict' }
-    if (f === 'M2') return { obj: 'GitHub', detail: 'M2 head' }
+    if (f === 'M2') return { obj: 'PR', detail: 'M2 head' }
     if (f === 'M3')
       return {
         obj: 'CI',
@@ -202,8 +202,8 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
       }
     if (f === 'M4') return { obj: 'review', detail: `M4 ${w?.code === 'M4' ? a.n : 'changes'}` }
     if (f === 'M7' || f === 'M8') return { obj: 'tracker', detail: f === 'M7' ? 'M7 ticket' : 'M8 canceled' }
-    if (f === 'M9') return { obj: 'GitHub', detail: `M9 ${a.state}` }
-    if (w?.code === 'ghWait' || w?.code === 'ghFailed') return { obj: 'GitHub', detail: 'gh error' }
+    if (f === 'M9') return { obj: 'PR', detail: `M9 ${a.state}` }
+    if (w?.code === 'ghWait' || w?.code === 'ghFailed') return { obj: 'PR', detail: 'gh error' }
     if (!x.config?.merge) return { obj: 'review', detail: prN(i) }
     const at = x.mergeQueue?.indexOf(i.key) ?? -1
     if (at > 0) return { obj: 'merge queue', detail: `#${at + 1} in queue` }

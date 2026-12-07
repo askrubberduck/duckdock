@@ -469,7 +469,7 @@ test("a PR comment's Delete asks first; only the confirm deletes it", async () =
   )
   expect(del).toHaveLength(1)
   del[0].act()
-  expect(did).toEqual([t('pr.deleteNoteConfirm')])
+  expect(did).toEqual([t('pr.deleteNoteConfirm', { forge: 'GitHub' })])
   await yes()
   expect(did.slice(1)).toEqual([['pr.noteDelete', { id: 'n1' }]])
 })

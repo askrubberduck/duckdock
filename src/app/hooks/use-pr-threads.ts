@@ -17,7 +17,7 @@ export function usePrThreads(
   project: ProjectId | undefined,
   pr: PullRequest | undefined,
   tick: number,
-  acts: Pick<PrActs, 'hard' | 'refresh'> | undefined,
+  acts: Pick<PrActs, 'hard' | 'refresh' | 'forge'> | undefined,
   on: boolean,
 ): LineThread[] {
   const [v] = usePrView(client, host, project, on && acts ? pr : undefined, tick, acts ?? { hard: 0 })
@@ -35,12 +35,16 @@ export function usePrThreads(
         )
       : Promise.resolve(false)
   }
-  const fresh = prLineThreads(v, {
-    reply: (thread, body) =>
-      done((c, project, number) => c.client.call(c.host, 'pr.reply', { project, number, thread, body })),
-    resolve: (thread, resolved) =>
-      done((c, project, number) => c.client.call(c.host, 'pr.resolve', { project, number, thread, resolved })),
-  })
+  const fresh = prLineThreads(
+    v,
+    {
+      reply: (thread, body) =>
+        done((c, project, number) => c.client.call(c.host, 'pr.reply', { project, number, thread, body })),
+      resolve: (thread, resolved) =>
+        done((c, project, number) => c.client.call(c.host, 'pr.resolve', { project, number, thread, resolved })),
+    },
+    acts?.forge,
+  )
   const byId = new Map(v.threads.map((x): [string, PrThread] => [x.id, x]))
   const next = new Map(
     fresh.map((th) => {

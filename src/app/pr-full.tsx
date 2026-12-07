@@ -5,11 +5,11 @@
 import { useState } from 'react'
 
 import { prRole, prState } from '../client/look.ts'
-import { prOf } from '../client/prs.ts'
+import { prOf, forgeName, prPage } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type Params, type PrCommit, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
+import { forgeCan, type Params, type PrCommit, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
 import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, Write } from './pr-activity.tsx'
@@ -42,12 +42,12 @@ export function PrFull({
   acts: PrActs
 }) {
   const [sub, setSub] = useState<Sub>('overview')
+  const forge = forgeName(pr)
   const [draft, setDraft] = useState('') // the comment box's text: Close sends it first
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
-  // this workspace's PR: a file or a commit opens in All changes; another's on GitHub
+  // this workspace's PR: a file or a commit opens in All changes; another's on its forge
   const held = !!prOf([pr], ws.branch, ws.createdAt)
-  const openCommit = (sha: string) =>
-    held ? acts.diff({ pr, commit: sha }) : links.git(`${pr.url}/commits/${sha}`, host)
+  const openCommit = (sha: string) => (held ? acts.diff({ pr, commit: sha }) : links.git(prPage(pr, sha), host))
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
       () => (again(), acts.refresh(), true),
@@ -71,7 +71,7 @@ export function PrFull({
         refresh={() => (again(), acts.refresh())}
         close={() =>
           acts.confirm(
-            [t('pr.closeConfirm', { n: pr.number, title: pr.title }), draft.trim() && t('pr.closeSends')]
+            [t('pr.closeConfirm', { n: pr.number, title: pr.title, forge }), draft.trim() && t('pr.closeSends')]
               .filter(Boolean)
               .join(' '),
             t('pr.close'),
@@ -119,6 +119,7 @@ export function PrFull({
               act={act}
               fix={acts.fix}
               confirm={acts.confirm}
+              forge={acts.forge}
               openCommit={held ? openCommit : undefined}
               text={draft}
               setText={setDraft}
@@ -149,7 +150,7 @@ export function PrFull({
         <Commits
           commits={v.commits}
           open={openCommit}
-          title={t(held ? 'pr.openDiff' : 'pr.openOnGh')}
+          title={held ? t('pr.openDiff') : t('pr.openOnGh', { forge })}
         />
       )}
       {v && !v.error && sub === 'files' && (
@@ -166,8 +167,8 @@ export function PrFull({
               <button
                 key={f.path}
                 className="pr-file row"
-                title={t(held ? 'pr.openDiff' : 'pr.openFiles')}
-                onClick={() => (held ? acts.diff({ pr, path: f.path }) : links.git(`${pr.url}/files`, host))}
+                title={held ? t('pr.openDiff') : t('pr.openFiles', { forge })}
+                onClick={() => (held ? acts.diff({ pr, path: f.path }) : links.git(prPage(pr), host))}
               >
                 <Icon
                   name="file"
@@ -225,7 +226,12 @@ function Head({
           <MenuButton
             className="x"
             label={t('menu.more')}
-            items={() => prPageItems(st, { openGh: () => links.git(pr.url, host), refresh, close })}
+            items={() =>
+              prPageItems(
+                { state: st, forge: forgeName(pr) },
+                { openGh: () => links.git(pr.url, host), refresh, close },
+              )
+            }
             first
           >
             <Icon name="more" />
@@ -303,7 +309,7 @@ function MergeBox({
           )}
         </span>
         <b className="grow">{words}</b>
-        {pr.behind && (
+        {pr.behind && forgeCan(acts.forge, 'pr.updateBranch') && (
           <button
             className="sm"
             onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}

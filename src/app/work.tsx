@@ -5,6 +5,7 @@
 // screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
+import { forgeName } from '../client/prs.ts'
 import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
 import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError, run } from '../client/store.ts'
@@ -238,7 +239,7 @@ export function Work({
       ...(chat ? [{ label: t('work.openChat'), kbd: 'O', act: () => openChat(chat.w.host.name, chat.x) }] : []),
       ...(c.ticket ? [{ label: t('work.menu.openTicket'), act: () => links.git(c.ticket!.url, cardHost(c)) }] : []),
       ...c.prs.slice(0, 1).map((p) => ({
-        label: t('work.menu.openPr', { n: p.number }),
+        label: t('work.menu.openPr', { n: p.number, forge: forgeName(p) }),
         kbd: 'P',
         act: () => links.git(p.url, cardHost(c)),
       })),

@@ -1,15 +1,15 @@
-// A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab or on GitHub, then a new workspace on it or this
+// A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab or on its forge, then a new workspace on it or this
 // workspace switched to it (switchPr asks first). held: a workspace has it. Held or merged: no new workspace and no
 // switch. jump: to the other workspace that has it (the panel's; the StackMap row has a button for it).
 import type { prState } from '../../client/look.ts'
-import { holderOf } from '../../client/prs.ts'
+import { forgeName, holderOf } from '../../client/prs.ts'
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { PullRequest, Workspace } from '../../protocol.ts'
 import type { PrActs } from '../pr-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-type StackRowModel = { n: number; merged: boolean; held: boolean }
+type StackRowModel = { n: number; merged: boolean; held: boolean; forge: string } // forge: its name
 type StackRowActions = {
   openTab: () => void
   newWs: () => void
@@ -18,7 +18,7 @@ type StackRowActions = {
   jump?: { name: string; act: () => void }
 }
 
-export const stackRowItems = ({ n, merged, held }: StackRowModel, a: StackRowActions): MenuItems => {
+export const stackRowItems = ({ n, merged, held, forge }: StackRowModel, a: StackRowActions): MenuItems => {
   const place = a.jump
     ? [{ label: t('pr.toWs', { name: a.jump.name }), act: a.jump.act }]
     : held || merged
@@ -29,7 +29,7 @@ export const stackRowItems = ({ n, merged, held }: StackRowModel, a: StackRowAct
         ]
   return [
     { label: t('pr.openPr'), act: a.openTab },
-    { label: t('pr.openOnGh'), act: a.openGh },
+    { label: t('pr.openOnGh', { forge }), act: a.openGh },
     ...(place.length ? [null, ...place] : []),
   ]
 }
@@ -50,7 +50,7 @@ export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackAction
         ? { act: () => a.openPr(p.number) }
         : {
             sub: stackRowItems(
-              { n: p.number, merged: p.state === 'merged', held: !!w },
+              { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
               {
                 openTab: () => a.openPr(p.number),
                 newWs: () => a.newWs(p),
@@ -66,10 +66,11 @@ export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackAction
   { label: stack[0]!.base, disabled: true },
 ]
 
-// The PR tab's ⋯ (pr-full.tsx Head): GitHub, refresh; an open PR or a draft: close it.
+// The PR tab's ⋯ (pr-full.tsx Head): its forge (forge: the name), refresh; an open PR or a draft: close it.
+type PageModel = { state: ReturnType<typeof prState>; forge: string }
 type PageActions = { openGh: () => void; refresh: () => void; close: () => void }
-export const prPageItems = (state: ReturnType<typeof prState>, a: PageActions): MenuItems => [
-  { label: t('pr.openOnGh'), act: a.openGh },
+export const prPageItems = ({ state, forge }: PageModel, a: PageActions): MenuItems => [
+  { label: t('pr.openOnGh', { forge }), act: a.openGh },
   { label: t('pr.refresh'), act: a.refresh },
   ...(state === 'open' || state === 'draft' ? [null, { label: `${t('pr.close')}…`, danger: true, act: a.close }] : []),
 ]

@@ -20,6 +20,7 @@ import {
   roundLine,
 } from '../client/lane.ts'
 import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
+import { forgeName } from '../client/prs.ts'
 import { peekLists } from '../client/scope.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
@@ -178,7 +179,7 @@ export function Item({
         className="link"
         onClick={() => links.git(p.url, via)}
       >
-        {t('pr.openOnGh')}{' '}
+        {t('pr.openOnGh', { forge: forgeName(p) })}{' '}
         <Icon
           name="arrowUpRight"
           size={12}

@@ -735,7 +735,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
               },
               { name: 'deploy preview', state: 'skipped' },
             ]
+      const f = proj(host, p.project).forge
       const checks = shown.map((c): PrCheck => {
+        // a port without log or rerun marks no check as having them
+        if (c.actions && !(forgeCan(f, 'pr.checkLog') && forgeCan(f, 'pr.rerun'))) {
+          const { actions: _, ...plain } = c
+          c = plain
+        }
         if (!reran.has(`${host}#${p.project}#${x.number}#${c.url}`)) return c
         const { completedAt: _, ...was } = c
         return { ...was, state: 'pending' }
