@@ -288,7 +288,7 @@ function MergeBox({
   act: Do
 }) {
   const m = prMain({ ...pr, checks: sum }, ws),
-    [icon, role, words] = prVerdict(pr, m, sum, v.checks.filter((c) => c.state === 'fail').length)
+    [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
   return (
     <div className="pr-merge">
       <div className="pr-line">

@@ -222,6 +222,14 @@
   border-radius: var(--r-sm);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
+/* running checks: the spinner in the status's colour, the badge's at its glyph's size */
+:is(.pr-badge, .pr-ic, .pr-st) > .spin {
+  color: inherit;
+}
+.pr-badge > .spin {
+  width: 10px;
+  height: 10px;
+}
 .pr-view {
   flex: 1;
   min-height: 0;

@@ -2461,7 +2461,6 @@ export const en = {
   'pr.state.draft': 'draft',
   'pr.state.merged': 'merged',
   'pr.state.closed': 'closed',
-  'pr.chip': 'PR #{n} · {state}',
   'pr.checks.pass': 'checks pass',
   'pr.checks.fail': 'checks failing',
   'pr.checks.pending': 'checks running',

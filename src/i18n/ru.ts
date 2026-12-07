@@ -2470,7 +2470,6 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.state.draft': 'черновик',
   'pr.state.merged': 'смёржен',
   'pr.state.closed': 'закрыт',
-  'pr.chip': 'PR #{n} · {state}',
   'pr.checks.pass': 'проверки прошли',
   'pr.checks.fail': 'проверки упали',
   'pr.checks.pending': 'проверки идут',

@@ -4,11 +4,20 @@
 // the badge serve both. StackMap is the PR tab's.
 import { useRef, useState } from 'react'
 
-import { CHECK_ROLE, prRole, prState } from '../client/look.ts'
+import {
+  CHECK_ROLE,
+  prBlock,
+  prRole,
+  prState,
+  prStatus,
+  PR_STATUS_ROLE,
+  prWords,
+  type PrStatus,
+} from '../client/look.ts'
 import { holderOf, prOf } from '../client/prs.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import {
   checksSum,
   type PrCheck,
@@ -24,23 +33,26 @@ import { useLoad } from './settings-kit.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
-// Glyph + #N on GitHub's solid label; the state is its glyph and colour (look.ts prRole), in words only in the title
-// and label.
+// Glyph + #N on GitHub's solid label, in its status's colour (look.ts prRole); running checks spin in place of the
+// glyph. The status in words only in the title and label, as the panel's head says it.
 export const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
 export function PrBadge({ pr }: { pr: PullRequest }) {
-  const st = prState(pr),
-    label = t('pr.chip', { n: pr.number, state: t(`pr.state.${st}`) })
+  const label = `#${pr.number} · ${prWords(pr)}`
   return (
     <span
       className={`badge pr-badge gh-label ${prRole(pr)}`}
       role="img"
       aria-label={label}
-      title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(' · ')}
+      title={`${label} · ${pr.title}`}
     >
-      <Icon
-        name={PR_ICON[st]}
-        size={11}
-      />
+      {prStatus(pr) === 'pending' ? (
+        <Spin />
+      ) : (
+        <Icon
+          name={PR_ICON[prState(pr)]}
+          size={11}
+        />
+      )}
       #{pr.number}
     </span>
   )
@@ -57,18 +69,7 @@ export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdA
   const st = prState(pr)
   if (st === 'draft') return { act: pr.crossRepo ? null : 'ready' }
   if (st === 'open') {
-    const why =
-      pr.mergeable === 'conflict'
-        ? 'conflict'
-        : pr.checks === 'fail'
-          ? 'failed'
-          : pr.review === 'changes'
-            ? 'changes'
-            : pr.review === 'required'
-              ? 'review'
-              : pr.mergeable === 'blocked'
-                ? 'blocked'
-                : undefined
+    const why = prBlock(pr)
     return why ? { act: 'merge', why } : { act: 'merge' }
   }
   return {
@@ -229,27 +230,24 @@ export function StackMap({
   )
 }
 
-// The PR's state in one line (the panel's head, the PR tab's merge box): an icon (spin: a spinner), its role
-// class, the words.
-export function prVerdict(pr: PullRequest, m: PrMain, sum: PullRequest['checks'], failed: number) {
-  const st = prState(pr)
-  return st === 'draft'
-    ? (['pullRequest', 'gh-neutral', t('pr.verdict.draft')] as const)
-    : st === 'merged'
-      ? (['gitMerge', 'gh-done', t('pr.verdict.merged', { base: pr.base })] as const)
-      : st === 'closed'
-        ? (['prClosed', 'gh-danger', t('pr.verdict.closed')] as const)
-        : m.why === 'conflict'
-          ? (['x', 'err', t('pr.verdict.conflict', { base: pr.base })] as const)
-          : m.why === 'failed'
-            ? (['x', 'err', failed ? tn('pr.verdict.failed', failed) : t('pr.verdict.failing')] as const)
-            : m.why === 'changes'
-              ? (['circleX', 'warn', t('pr.verdict.changes')] as const)
-              : sum === 'pending'
-                ? (['spin', '', t('pr.verdict.pending')] as const)
-                : m.why
-                  ? (['minus', 'warn', t(`pr.verdict.${m.why}`)] as const)
-                  : (['check', 'ok', t('pr.verdict.ready')] as const)
+// The PR's status in one line (the panel's head, the PR tab's merge box): an icon (spin: a spinner), its role
+// class, the words. sum: the checks as the view read them; failed: how many failed.
+const STATUS_ICON: Record<PrStatus, IconName | 'spin'> = {
+  draft: 'pullRequest',
+  merged: 'gitMerge',
+  closed: 'prClosed',
+  conflict: 'x',
+  failed: 'x',
+  changes: 'circleX',
+  pending: 'spin',
+  review: 'minus',
+  blocked: 'minus',
+  ready: 'check',
+}
+export function prVerdict(pr: PullRequest, sum: PullRequest['checks'], failed: number) {
+  const p = { ...pr, checks: sum },
+    s = prStatus(p)
+  return [STATUS_ICON[s], PR_STATUS_ROLE[s], prWords(p, failed)] as const
 }
 
 // The checks in one word: once read, the view's own decide (a rerun's running one), not the list's older summary.
