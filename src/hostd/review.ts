@@ -27,7 +27,6 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
 import { cell, checkCriteria, criteriaOf, data } from './factory-line.ts'
-import { gh } from './gh.ts'
 import { tryGit } from './git.ts'
 import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -412,19 +411,19 @@ export function createReview(
     },
   }
 
-  // The round's table on the branch's PR; none, or gh failing, leaves it unposted.
+  // The round's table on the branch's PR; none, or the forge failing, leaves it unposted.
   // ponytail: one attempt; a PR opened after the round gets the next round's table.
   async function post(v: Review, r: ReviewRound) {
     const w = db.workspace(v.workspace)
     if (!w?.branch) return
     const h = settings.hostEnv()
-    const ok = await gh(w.dir, ['pr', 'comment', w.branch, '--body', tableOf(r, r.agent)], {
-      ...h.env,
-      ...settings.ghEnv(w.projectId),
-    }).then(
-      () => true,
-      () => false,
-    )
+    const ok = await settings
+      .forge(w.projectId)
+      .f.comment({ cwd: w.dir, env: { ...h.env, ...settings.ghEnv(w.projectId) } }, w.branch, tableOf(r, r.agent))
+      .then(
+        () => true,
+        () => false,
+      )
     if (down) return
     const now = get(v.session),
       x = now?.rounds.find((y) => y.round === r.round)

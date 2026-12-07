@@ -627,7 +627,7 @@ test("an origin's move notifies where view() did: never from isMoved, from appro
   // another set-url: gh's and the push's reads leave the move for approvedOrigin to see
   await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/z.git'])
   expect([
-    count(() => s.ghRepo(id)),
+    count(() => s.forge(id)),
     count(() => s.pushUrl(id)),
     count(() => s.approvedOrigin(row())),
     count(() => s.view(row())),

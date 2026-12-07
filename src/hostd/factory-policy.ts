@@ -1,7 +1,7 @@
 // The factory's decisions that need no I/O (factory.ts createFactory reads their inputs and performs what they decide):
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
 import { AGENT_TRAITS } from '../agents.ts'
-import type { GhLanded } from '../external-schema.ts'
+import type { ForgeLanded } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
   AFTER_MERGE,
@@ -594,11 +594,11 @@ export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its 
 // The run's work merged outside the line (DD-150): of the PRs merged from its branches (prs), one that is not its own
 // (own: its number), not a fork's, into the project's base, merged since the run's first start (runStart, ms): its
 // number, merge commit and merge time; else null.
-export const landedOutside = (prs: readonly GhLanded[], own: number | null, base: string, runStart: number) => {
+export const landedOutside = (prs: readonly ForgeLanded[], own: number | null, base: string, runStart: number) => {
   for (const p of prs) {
-    const sha = p.mergeCommit?.oid ?? '',
+    const sha = p.mergeSha ?? '',
       at = Date.parse(p.mergedAt ?? '')
-    if (p.number !== own && !p.isCrossRepository && p.baseRefName === base && at >= runStart && GIT_SHA.test(sha))
+    if (p.number !== own && !p.crossRepo && p.base === base && at >= runStart && GIT_SHA.test(sha))
       return { n: p.number, sha, at }
   }
   return null

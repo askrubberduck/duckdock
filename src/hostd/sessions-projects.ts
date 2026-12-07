@@ -2,9 +2,9 @@ import { type Dirent, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path'
 
 import { flights, ttlCache } from '../cache.ts'
+import { githubForge as hub } from '../forge-github.ts'
 import { cleanName, dirName, ghShorthand, HostError, type Params, type ProjectId, type Result } from '../protocol.ts'
 import { newProjectId, type ProjectRow } from './db.ts'
-import { repoClone, repoCreate, repoList, repoMissing, repoOwners } from './gh.ts'
 import { git, netEnv, originKey, toplevel, tryGit } from './git.ts'
 import { runFile, userHome } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -147,7 +147,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       mkdirSync(dirname(abs), { recursive: true })
       mkdirOne(abs, p.path)
       try {
-        if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
+        if (ghShorthand(p.url)) await hub.clone(h.env, p.url, abs)
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
             env: netEnv(h.env),
@@ -163,7 +163,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
             if (!gh) throw new Error(why)
             rmSync(abs, { recursive: true, force: true })
             mkdirOne(abs, p.path)
-            await repoClone(h.env, gh, abs).catch((e: Error) => {
+            await hub.clone(h.env, gh, abs).catch((e: Error) => {
               throw new Error(`${why.trimEnd()}\n${e.message}`)
             })
           }
@@ -185,8 +185,8 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       const h = settings.hostEnv()
       return ghLists
         .once(p.owner ?? '', false, async (): Promise<Result<'gh.repos'>> => {
-          const owners = await repoOwners(h.env)
-          return { owners, repos: await repoList(h.env, p.owner ?? owners[0]!) }
+          const owners = await hub.owners(h.env)
+          return { owners, repos: await hub.repos(h.env, p.owner ?? owners[0]!) }
         })
         .catch((e: unknown) => {
           throw hidden(h.secrets, e)
@@ -202,7 +202,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       const h = settings.hostEnv()
       const repo = p.github && `${p.github.owner}/${p.name}`
       if (repo) {
-        const missing = await repoMissing(h.env, repo).catch((e: unknown) => {
+        const missing = await hub.missing(h.env, repo).catch((e: unknown) => {
           throw hidden(h.secrets, e)
         })
         if (!missing) throw new Error(`${repo} exists on GitHub already`)
@@ -227,7 +227,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       }
       let project = await addProject(dir)
       if (!repo) return { project }
-      const github = await repoCreate(h.env, repo, dir).then(
+      const github = await hub.createRepo(h.env, repo, dir).then(
         (url) => ({ url }),
         (e: unknown) => ({ error: hidden(h.secrets, e).message }),
       )
