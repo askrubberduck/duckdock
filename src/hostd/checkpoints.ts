@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
-import { checkpoint, snapshot, tryGit } from './git.ts'
+import { checkpoint, noPrompt, snapshot, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted, redact } from './redact.ts'
 
@@ -17,8 +17,7 @@ const SNAP_MS = 5 * 60_000 // a snapshot's git add: a hung clean filter or mount
 
 // git's env for a push or fetch that must never wait for a human: no credential prompt, ssh in batch mode.
 export const unattended = (env: Record<string, string>) => ({
-  ...env,
-  GIT_TERMINAL_PROMPT: '0',
+  ...noPrompt(env),
   GIT_ASKPASS: 'echo',
   GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
 })

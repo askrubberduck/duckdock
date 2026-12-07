@@ -80,6 +80,7 @@ import {
   type Out,
   type RunRow,
 } from './factory-store.ts'
+import { noPrompt } from './git.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { Reply } from './sessions-board.ts'
@@ -448,7 +449,7 @@ export function createFactory({
   }
   const park = (r: ItemRow, why: FactoryWhy) =>
     void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', brokenOr(r.project, why)))
-  const gitEnv = (h = settings.hostEnv()) => ({ ...h.env, GIT_TERMINAL_PROMPT: '0' })
+  const gitEnv = (h = settings.hostEnv()) => noPrompt(h.env)
   // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
   // interrupts nothing.
