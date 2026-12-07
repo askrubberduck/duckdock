@@ -4,11 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
-import { applyShelf, journal, validOp, type Batch, type Op } from './journal.ts'
+import { applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from './journal.ts'
 import { openState, type State } from './state.ts'
-import { state } from './store.ts'
+import { dismiss, state } from './store.ts'
 
 const dirs: string[] = []
 const fresh = () => (dirs.push(mkdtempSync(join(tmpdir(), 'dd-state-'))), dirs.at(-1)!)
@@ -396,6 +397,21 @@ test('check 4: start and remote refreshes make no ops, an app deletion in the fi
   expect(tui.journal.j.ops).toEqual([])
   tui.remote(s.snapshot())
   expect([tui.drafts.get('m'), s.snapshot().lost.length, s.lostText(1)]).toEqual(['mine', 1, 'theirs'])
+})
+
+test("a TUI refuses a draft over the size limit, as the app does: told, not sent, kept against another writer's commit", () => {
+  const dir = fresh(),
+    app = openState(dir),
+    s = openState(dir),
+    tui = synced(s, () => {}),
+    big = 'x'.repeat(MAX_TEXT + 1)
+  tui.drafts.set('k', big)
+  expect(state.notices.at(-1)).toMatchObject({ text: t('shared.tooLong'), level: 'error' })
+  dismiss(state.notices.at(-1)!.id)
+  expect(tui.journal.j.ops).toEqual([])
+  app.apply(b('app', 1, seen('h/x', 1)))
+  tui.remote(s.snapshot())
+  expect(tui.drafts.get('k')).toBe(big)
 })
 
 test('check 8: an app change reaches the TUI within 1 s: seen max, a clean draft and the composer showing it', async () => {

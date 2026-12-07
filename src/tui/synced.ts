@@ -1,9 +1,10 @@
-import { mergeSeen, newSeen, sync, undismissed } from '../client/journal.ts'
+import { mergeSeen, newSeen, sync, tooLong, undismissed } from '../client/journal.ts'
 import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
 // keeps its text against snapshots. The journal is this process's own (fresh id), in memory until it exits.
-import { bump, changed, state, type Key, type SeenStore } from '../client/store.ts'
+import { bump, changed, notify, state, type Key, type SeenStore } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
 
 export function synced(store: State, log: (s: string) => void) {
   const rev = new Map<Key, number>()
@@ -14,6 +15,7 @@ export function synced(store: State, log: (s: string) => void) {
       apply: (b) => ({ hi: store.apply(b) }),
       pushed: later,
       failed: (e) => (log(`state ✕ ${(e as Error)?.message ?? e}`), later()),
+      tooLong: () => notify(t('shared.tooLong'), 'error'), // kept shown here, as remote() skips it
       stopOnGap: true,
     }),
     { jr, known, push } = sj
@@ -66,7 +68,7 @@ export function synced(store: State, log: (s: string) => void) {
       const seen = mergeSeen(known, state.seen, s.seen) // the unread marks: the tree's
       lost = s.lost
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
-        if (jr.pending(k)) continue
+        if (jr.pending(k) || tooLong(drafts.get(k) ?? '')) continue
         const d = s.drafts[k]
         if (!out.hides(k)) rev.set(k, d?.rev ?? 0) // hidden (main.tsx): an edit then keeps the rev of the text shown
         if ((drafts.get(k) ?? '') === (d?.text ?? '')) continue
