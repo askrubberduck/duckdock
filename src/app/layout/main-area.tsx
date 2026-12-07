@@ -29,7 +29,7 @@ import { panelActs, panelHead, type PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import { fileStrip, tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
 import { dockPanes } from '../panes/registry.tsx'
-import { childTab, type ChildDeps } from '../panes/sub.tsx'
+import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { paneBodies } from './pane-bodies.tsx'
 import { inOrder, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
@@ -46,7 +46,7 @@ export type MainAreaModel = {
   banners: { window: ReactNode; chat: (view: string) => ReactNode }
   chat: ReactNode // its body: the new chat's form, or a workspace with no chat
   tops: ReadonlySet<string> // the panes of the workspace's own chats (usePanes)
-  kids: ChildDeps // what a chat's pane and a moved-out child's take (panes/chat-pane.tsx ChatPane, panes/sub.tsx)
+  chatPanes: ChatPaneDeps // what a chat's pane and a moved-out child's take (panes/chat-pane.tsx ChatPane, panes/sub.tsx)
   tabs: Omit<ChangesAndTermsModel, 'on' | 'strip'>
   dock: Docked
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)

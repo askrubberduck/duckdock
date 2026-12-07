@@ -2,8 +2,8 @@ import { type RefObject, useEffect } from 'react'
 
 import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
-import { composerOf, putComposer, sweepComposers, useComposerSlot } from '../../client/scope.ts'
-import { rows } from '../../client/store.ts'
+import { composerOf, putComposer, sweepComposers, useComposerSlot, useDomainValue } from '../../client/scope.ts'
+import { rows, type Slice } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
 import { useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
@@ -11,8 +11,23 @@ import { putDraft, useDrafts } from '../drafts.ts'
 import { useQuotes } from '../quote.tsx'
 import { drafts as currentDrafts } from '../shared.ts'
 import { isRemote } from '../tauri.ts'
+import { useSlice } from './use-slice.ts'
 
 let pulses = 0 // each send's pulse, told apart
+
+// The one sweep of the composers' attachments, mounted once (App): after any draft, composer slot or chat list moves,
+// those untagged or of a removed chat go (scope.ts sweepComposers), so a big unsent file does not outlive them.
+const SWEEP = (s: Slice) => s === 'drafts' || s === 'tree'
+export function ComposerSweep() {
+  useSlice(SWEEP)
+  useDomainValue('composers', (s) => s.by)
+  useEffect(() =>
+    sweepComposers((k) =>
+      k.startsWith('new:') || rows().some((r) => r.key === k) ? (currentDrafts().get(k) ?? '') : '',
+    ),
+  )
+  return null
+}
 
 // One composer's text: the draft of draftFor, its attachments and quotes, whether it runs as a shell command, and its
 // in-flight send state (client/composer-domain.ts: each composer of one draft sees the same). attachTo: where dropped
@@ -68,8 +83,6 @@ export function useComposer({
     setTimeout(() => putComposer(k, (s) => (s.pulse === at ? { ...s, pulse: undefined } : s)), 260)
   }
   const draftNow = (k: string | undefined) => (k ? (currentDrafts().get(k) ?? '') : '')
-  // attachments untagged or of a removed chat go (scope.ts sweepComposers): a big unsent file does not outlive them
-  useEffect(() => sweepComposers((k) => (k.startsWith('new:') || rows().some((r) => r.key === k) ? draftNow(k) : '')))
   return {
     text,
     setDraft,

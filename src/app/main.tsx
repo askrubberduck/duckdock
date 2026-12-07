@@ -31,6 +31,7 @@ import type { TabFile } from './file-view.tsx'
 import { childPane, panelOf } from './hooks/panes-area.ts'
 import { SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
+import { ComposerSweep } from './hooks/use-composer.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
 import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
@@ -71,15 +72,15 @@ import type { BarActions, BarModel } from './panes/bar.tsx'
 import {
   chatView,
   useChatPane,
-  type ChatPaneDeps,
+  type ChatStateDeps,
   type ChatViewActions,
   type ChatViewModel,
-  type ChildChats,
+  type ChatPanes,
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { dockActs, type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { ChildPane, type ChildDeps } from './panes/sub.tsx'
+import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
 import { lastPref, movesPref } from './prefs.ts'
@@ -213,7 +214,7 @@ function App({ client }: { client: WsClient }) {
     pinChat(k)
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
-  const paneDeps: ChatPaneDeps = {
+  const paneDeps: ChatStateDeps = {
     chat: { client, setView, overlay, call, wsKey, wsRow, project },
     acts: {
       ...workspace,
@@ -229,17 +230,14 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
-  const topOn = !kids.focus && !compose && panes.tops.has(panes.pane) // a chat's pane has the keys and the files
-  const chat = useChatPane(
-    cur,
-    !kids.focus && !topOn && (view === 'chat' || onChanges), // the new chat; the composer is under All changes too
-    paneDeps,
-    { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel },
-  )
-  const childChats = useRef<ChildChats>(new Map()).current
+  // the composer with the files: a child's in focus, a workspace chat's pane, else App's (the new chat, All changes)
+  const owner = kids.focus ?? (!compose && panes.tops.has(panes.pane) ? panes.pane : 'app')
+  const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel }
+  const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
+  const paneChats = useRef<ChatPanes>(new Map()).current
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
     chat.s
-  const focused = () => (kids.focus ? childChats.get(kids.focus) : !composing && childChats.get(panes.pane))
+  const focused = () => (kids.focus ? paneChats.get(kids.focus) : !composing && paneChats.get(panes.pane))
   // the focused chat's composer: a chat's pane, else App's (the new chat, under All changes)
   const input = {
     get current() {
@@ -309,7 +307,7 @@ function App({ client }: { client: WsClient }) {
   const { comment, goChip, focus, replyEdit, setReplyEdit, artComment } = useChipGo({
     quotes,
     draftFor,
-    childDrafts: childChats,
+    paneDrafts: paneChats,
     wsRow,
     cur,
     setView,
@@ -768,7 +766,7 @@ function App({ client }: { client: WsClient }) {
     wsMenu,
     chatMenu: chatTabMenu,
   }
-  // Every chat pane's view: the selected chat's here, a child's in its pane (childDeps).
+  // Every chat pane's view: the selected chat's here, a child's in its pane (chatPanes).
   const chatViewModel: ChatViewModel = {
     client,
     overlay,
@@ -901,15 +899,14 @@ function App({ client }: { client: WsClient }) {
     tabs: changesAndTermsActs,
     panes,
   }
-  // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
-  const childDeps: ChildDeps = {
+  // Each chat pane on screen (panes/chat-pane.tsx ChatPane, a child's: panes/sub.tsx): the open chat's context lent.
+  const chatPanes: ChatPaneDeps = {
     pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
     view: chatViewModel,
     viewActs: chatViewActs,
-    chats: childChats,
+    chats: paneChats,
     behind,
-    focus: kids.focus,
-    top: topOn ? panes.pane : null,
+    owner,
     setFocus: kids.setFocus,
     typeIn: kids.typeIn,
     call,
@@ -926,7 +923,7 @@ function App({ client }: { client: WsClient }) {
     banners,
     chat: chatEl,
     tops: panes.tops,
-    kids: childDeps,
+    chatPanes,
     tabs: changesAndTermsModel,
     dock,
     ports,
@@ -1080,7 +1077,7 @@ function App({ client }: { client: WsClient }) {
             key={childPane(kids.slot)}
             c={kids.slot}
             place={SLOT}
-            d={childDeps}
+            d={chatPanes}
           />
         )}
 
@@ -1091,6 +1088,7 @@ function App({ client }: { client: WsClient }) {
         {statusBar(footerModel, footerActs)}
         {dialogs(dialogsModel, dialogsActs)}
         {toasts()}
+        <ComposerSweep />
         {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
       </div>
     </ChipGo.Provider>

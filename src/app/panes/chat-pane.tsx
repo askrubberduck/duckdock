@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A chat on screen, any chat row: its own chat state (useChat), acts, composer and the keys of what waits in it. App's
 // (the selected chat's) holds the new-chat form and the banners over the main area; a workspace's chat in its pane (top)
-// shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (panes/sub.tsx) shows beside it.
+// shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
 import { asidesOf, subchatsOf } from '../../client/children.ts'
@@ -33,20 +33,20 @@ import {
   type ChatBodyModel,
 } from './chat.tsx'
 import { agentMissing, composerOf, type ComposerPaneActions, type ComposerPaneModel } from './composer.tsx'
-import type { ChildDeps } from './sub.tsx'
+import type { ChatPaneDeps } from './sub.tsx'
 
 type ChatArgs = Parameters<typeof useChat>[0]
-// The new-chat form (App's): App's chat holds it, a top chat's pane a form that does nothing, a child's none.
+// The new-chat form (App's): App's chat holds it, every chat pane a form that does nothing.
 type ChatForm = Pick<ChatArgs, 'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel'> & {
   perm: '' | PermissionMode
 }
 // What App lends every chat pane's state: the open workspace's context, and the acts that pick and create.
-export type ChatPaneDeps = {
+export type ChatStateDeps = {
   chat: Omit<ChatArgs, 'input' | keyof ChatForm | 'cur' | 'attach'>
   acts: Omit<
     ChatDeps,
     keyof ChatState | 'cur' | 'wsRow' | 'setSel' | 'thePlan' | 'hist' | 'input' | 'perm' | 'plan' | 'form'
-  > & { form?: ChatDeps['form'] } // a child's: the new-chat form's (a plan handed off there); none: its own
+  > & { form?: ChatDeps['form'] } // a chat pane's: the new-chat form's (a plan handed off there); none: its own
 }
 const none = () => {}
 const NO_FORM: ChatForm = {
@@ -60,11 +60,17 @@ const NO_FORM: ChatForm = {
   perm: '',
 }
 
-// A chat's state, acts and keys. attach: dropped and pasted files come to its composer.
-export function useChatPane(row: Row | undefined, attach: boolean, d: ChatPaneDeps, form?: ChatForm) {
+// A chat's state, acts and keys. attach: dropped and pasted files come to its composer. child: a chat's child's (no
+// asides, no ⑂ list, no subchat from a selection).
+export function useChatPane(
+  row: Row | undefined,
+  attach: boolean,
+  d: ChatStateDeps,
+  child: boolean,
+  f: ChatForm = NO_FORM,
+) {
   const input = useRef<TextBox>(null)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
-  const f = form ?? NO_FORM
   const s = useChat({ ...d.chat, ...f, input, cur: row, attach })
   // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
   const thePlan = planOf(s.pending)
@@ -82,7 +88,7 @@ export function useChatPane(row: Row | undefined, attach: boolean, d: ChatPaneDe
     form: d.acts.form ?? s,
   })
   const keys: ChatKeys = {
-    ...(!form && { view: 'chat' }),
+    ...(child && { view: 'chat' }),
     compose: f.compose,
     input,
     cur: row,
@@ -97,7 +103,7 @@ export function useChatPane(row: Row | undefined, attach: boolean, d: ChatPaneDe
     askAlways: acts.askAlways,
     planAct: acts.planAct,
   }
-  return { row, form, input, s, acts, keys }
+  return { row, child, f, input, s, acts, keys }
 }
 type ChatPaneState = ReturnType<typeof useChatPane>
 
@@ -121,8 +127,7 @@ export type ChatViewActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted
 // A chat pane's elements: its composer (the selected chat's goes under All changes too), its body, and the banners over
 // the main area (view: the main area's).
 export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions) {
-  const { row: cur, form, input, s, acts } = p
-  const f = form ?? NO_FORM
+  const { row: cur, child, f, input, s, acts } = p
   const r = m.replyEdit
   const replyEdit = r && r.k === s.draftFor && s.quotes.replies.includes(r.c) ? r : null // a sent one: none
   const composerEl = composerOf(
@@ -154,7 +159,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       setPerm: f.setPerm,
       setPlan: f.setPlan,
       setSel: f.setSel,
-      ...(form && {
+      ...(!child && {
         openSub: (x: Session) => cur && a.open(cur.key, { sub: key(cur.host.name, x.id) }),
         openNative: (call: string) => cur && lab('subagents') && a.open(cur.key, { parent: cur.key, call }),
       }),
@@ -171,7 +176,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       composerEl,
       pendingSend: s.pendingSend,
       // the open chat's asides, not a child's
-      ...(form && {
+      ...(!child && {
         asides:
           cur
           && asideCards(
@@ -181,7 +186,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       }),
       // a child, or another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's
       // lane not its
-      ...((!form || (cur && cur.key !== state.selected)) && { beside: true, lane: null, waiting: [] }),
+      ...((child || (cur && cur.key !== state.selected)) && { beside: true, lane: null, waiting: [] }),
     },
     {
       ...a,
@@ -200,13 +205,13 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
         editing: replyEdit,
         edit: (c, text) => (s.quotes.retext(c, text), a.endEdit()),
         // no selection asks a child's subchat: a subchat has none
-        ...(form && cur && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
+        ...(!child && cur && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
       },
       setText: s.setText,
     },
   )
   const sub =
-    form
+    !child
     && cur
     && !s.composing
     && subButton(subchatsOf(cur.host, cur.session.id), () =>
@@ -222,13 +227,13 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
     )
   return {
     composerEl,
-    body: form ? (
+    body: child ? (
+      body
+    ) : (
       <>
         {sub}
         {body}
       </>
-    ) : (
-      body
     ),
     banners: {
       // the window's (App's: once over the groups), and the chat's own (view: the main area's)
@@ -244,11 +249,11 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
 
 // Each chat pane's keys and drafts, by its focus id (SLOT, or its pane's key): App's keys read the focused one's, a reply
 // chip's click finds its composer (use-chip-go.ts).
-export type ChildChats = Map<string, Pick<ChatState, 'quotes' | 'draftFor'> & { keys: ChatKeys }>
+export type ChatPanes = Map<string, Pick<ChatState, 'quotes' | 'draftFor'> & { keys: ChatKeys }>
 
-// A chat in its pane, a child's or a workspace's (top): its own state, its keys live while its pane has the focus.
-export function ChatPane({ row, id, d, top }: { row: Row; id: string; d: ChildDeps; top?: boolean }) {
-  const p = useChatPane(row, (top ? d.top : d.focus) === id, d.pane, top ? NO_FORM : undefined)
+// A chat in its pane, a child's or a workspace's (top): its own state, its keys live while it owns the composer focus.
+export function ChatPane({ row, id, d, top }: { row: Row; id: string; d: ChatPaneDeps; top?: boolean }) {
+  const p = useChatPane(row, d.owner === id, d.pane, !top)
   useEffect(
     () => (
       d.chats.set(id, { quotes: p.s.quotes, draftFor: p.s.draftFor, keys: p.keys }),
