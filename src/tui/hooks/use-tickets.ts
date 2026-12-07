@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { readFactory, readReviews, useFactoryLists } from '../../client/factory-reads.ts'
+import { readFactory, readReady, readReviews, useFactoryLists } from '../../client/factory-reads.ts'
 import { refusalText, whyLine } from '../../client/lane.ts'
 import { ticketParams } from '../../client/new-ws.ts'
 import { readyDoc } from '../../client/ready.ts'
@@ -74,7 +74,7 @@ export function useTickets(m: TicketsModel) {
   // alone, none ready: no p.
   async function toLine(line: Line, k: string) {
     const { up, open } = later(),
-      r = await call(line.host, 'factory.ready', { project: line.project, key: k })
+      r = await readReady(call, line.host, line.project, k)
     const ready = r.rows.filter((x) => x.ready),
       put = async () => {
         const unready: string[] = [] // left at the gate by a fact only enqueue checks (a blocker cycle)

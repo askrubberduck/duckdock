@@ -4,7 +4,7 @@ import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { repoFirst } from '../../client/factory-keys.ts'
 import { readFactory, useFactoryList } from '../../client/factory-reads.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
-import { readSettings } from '../../client/scope.ts'
+import { readHost, readSettings } from '../../client/scope.ts'
 import { hostProjects } from '../../client/sidebar.ts'
 import { notify, state } from '../../client/store.ts'
 import { type Client, type HostState } from '../../client/types.ts'
@@ -45,7 +45,7 @@ export function useFactorySettings({ call, client, pop, setPop }: FactorySetting
   const fs = got && { ...got, providers: list?.providers ?? [] }
   const projectsOf = (host: string) => hostProjects(state.hosts.find((h) => h.name === host) ?? { projects: [] })
   const load = (host: string, project?: ProjectId, app = false, repo?: boolean) =>
-    Promise.all([call(host, 'settings.get', project ? { project } : {}), readFactory(call, host)]).then(
+    Promise.all([readHost(call, host, 'settings', project ? { project } : {}), readFactory(call, host)]).then(
       async ([view]) => {
         const key =
           (project && repoKey(projectsOf(host).find((p) => p.id === project)?.approvedOrigin ?? null)) || undefined

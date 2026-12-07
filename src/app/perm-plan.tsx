@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The permission and plan-mode choices of a new chat, and the host settings that decide their defaults.
-import { readSettings } from '../client/scope.ts'
+import { readHost, readSettings } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import {
   type AgentKind,
@@ -78,7 +78,7 @@ export const usePlanDefault = (
   useLoad(
     () =>
       host && project
-        ? call(host, 'settings.get', { project }).then((v) => planOn(v.effective.plan))
+        ? readHost(call, host, 'settings', { project }).then((v) => planOn(v.effective.plan))
         : Promise.resolve(null),
     [host, project, reload],
     [host, project],

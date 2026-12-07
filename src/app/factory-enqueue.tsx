@@ -2,6 +2,7 @@
 // Put a ticket on the gate: the enqueue form and its readiness card (factory.ready), and a write batch's rows.
 import { useEffect, useRef, useState } from 'react'
 
+import { readReady } from '../client/factory-reads.ts'
 import { refusalText, whyLine } from '../client/lane.ts'
 import { briefParts, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
 import { state, msg } from '../client/store.ts'
@@ -63,7 +64,7 @@ export function EnqueueForm({
   const check = () =>
     run(async () => {
       const at = asked.current,
-        r = await client.call(o!.h, 'factory.ready', { project: o!.p.id, key: key.trim().toUpperCase() })
+        r = await readReady(client.call, o!.h, o!.p.id, key.trim().toUpperCase())
       if (asked.current === at) setCard(r)
     })
   // The ready rows, one by one, by key alone; one refused, or left at the gate not ready (a fact only enqueue checks,

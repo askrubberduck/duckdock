@@ -10,6 +10,7 @@ import {
   loadStatus,
   loadUsage,
   readGroups,
+  readHost,
   readKits,
   readSettings,
   useDomainValue,
@@ -109,7 +110,7 @@ export function useHostInfo(m: HostInfoModel) {
     secrets: string[]
   } | null>(null)
   const loadSignin = (h: string, alive = () => true) =>
-    Promise.all([readSettings(call, h), call(h, 'secret.list', {})]).then(
+    Promise.all([readSettings(call, h), readHost(call, h, 'secrets')]).then(
       ([v, s]) =>
         alive()
         && setSignin({

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 
+import { readHost } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { asProjectId } from '../../ids.ts'
 import { type SettingsView, type ProjectId } from '../../protocol.ts'
@@ -20,7 +21,7 @@ export function useTrust(m: TrustModel) {
         ? `${at.h.name}/${at.p.id}`
         : ''
   const loadTrust = (host: string, project: ProjectId) =>
-    call(host, 'settings.get', { project }).then((v) => setTrust({ for: `${host}/${project}`, v }))
+    readHost(call, host, 'settings', { project }).then((v) => setTrust({ for: `${host}/${project}`, v }))
   useEffect(() => {
     if (!trustKey) return
     const i = trustKey.lastIndexOf('/')

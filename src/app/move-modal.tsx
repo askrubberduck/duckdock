@@ -2,6 +2,7 @@
 // Move a worktree workspace to another connected host.
 import { useEffect, useState } from 'react'
 
+import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { state, wsLabel, msg, tilde } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -55,11 +56,11 @@ export function MoveModal({
       ?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
     void Promise.all([
       Promise.resolve(approved ?? null),
-      client.call(host, 'settings.get', { project: w.projectId }).then(
+      readHost(client.call, host, 'settings', { project: w.projectId }).then(
         (v) => secretNames(v.effective),
         (): string[] => [],
       ),
-      client.call(to, 'secret.list', {}).then(
+      readHost(client.call, to, 'secrets').then(
         (l) => l.map((x) => x.name),
         (): string[] => [],
       ),
