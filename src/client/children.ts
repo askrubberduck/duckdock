@@ -37,9 +37,10 @@ export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
-// The ⑂ list's model (app items/subchats.tsx, TUI items/subs.ts): a chat's subchats and, unless the human hid them
-// (subagents false), its agent's subagents.
+// The ⑂ list's model (app items/subchats.tsx, TUI items/subs.ts): a chat's subchats, its live checkers and, unless the
+// human hid them (subagents false), its agent's subagents.
 export const childrenOf = (h: Pick<HostState, 'sessions'>, chat: Session, subagents = true) => ({
   subs: subchatsOf(h, chat.id),
+  checks: h.sessions.filter((s) => checkOf(s) === chat.id && !s.archivedAt),
   agents: subagents ? (chat.tasks ?? []).filter((x): x is BgTask => x.kind === 'agent') : [],
 })

@@ -230,8 +230,8 @@ export function popupView(m: PopupViewModel) {
           ? t(pop.mode === 'clone' ? 'tui.add.cloneKeys' : pop.mode === 'new' ? 'tui.add.newKeys' : 'tui.addKeys')
           : pop.kind === 'help'
             ? t('tui.helpKeys')
-            : pop.kind === 'tickets'
-              ? t('tui.ticketKeys')
+            : pop.kind === 'tickets' || (pop.kind === 'subs' && !!pop.rows?.some((x) => x.add))
+              ? t(pop.kind === 'subs' ? 'tui.subsKeys' : 'tui.ticketKeys')
               : pop.kind === 'newWs'
                 ? t(
                     pop.src === 'ticket'

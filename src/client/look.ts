@@ -34,7 +34,7 @@ import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
-import { subchatAsks } from './children.ts'
+import { checkTitle, subchatAsks } from './children.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, timer, tokens, type Mark } from './store.ts'
@@ -640,7 +640,8 @@ export const subMarks = (s: Session) =>
   ]
     .filter(Boolean)
     .join(' · ')
-// The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task).
+// The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task);
+// the TUI's /subs adds a checker's (checkRow).
 export const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,
   note: [
@@ -653,6 +654,11 @@ export const subchatRow = (s: Session) => ({
   ]
     .filter(Boolean)
     .join(' · '),
+})
+// A checker's row under the chat it checks (of): its name less that chat's, its agent and status.
+export const checkRow = (s: Session, of?: Session) => ({
+  label: `◇ ${checkTitle(s, of)}`,
+  note: [s.agent, t(`status.${s.status}`)].join(' · '),
 })
 export const subagentRow = (a: BgTask) => ({
   label: `⚙ ${a.agentType ?? a.name ?? t('tasks.agent')} · «${a.description}»`,
