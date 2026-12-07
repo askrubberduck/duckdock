@@ -129,7 +129,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const remoteUrls: Record<string, Record<string, string | null>> = {}
 
   let logins = 0
-  const signins = new Map<string, () => void>() // agent.login's open ones: their cancel
+  // agent.login's open ones: their cancel, and send when the sign-in takes the page's code
+  const signins = new Map<string, { cancel: () => void; send?: (code: string) => void }>()
   const hostSettings = new Map<string, HostSettings>([
     [
       'local',
@@ -351,20 +352,41 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const charge = a?.id && hostSettings.get(host)?.accounts?.[`${p.agent}:${a.id}`]?.charge
       return a && charge ? { ...u, account: { ...a, billing: withCharge(a.billing, charge, Date.now()) } } : u
     },
-    // codex's sign-in, as hostd's (AGENT_LOGIN): the page and a device code; signed in 4 s later unless cancelled.
+    // hostd's sign-ins (AGENT_LOGIN). One with a device code (codex): the page and the code; signed in 4 s later
+    // unless cancelled. One without (claude): its code page; a code signs it in, "bad" fails as claude says.
     'agent.login': (host, p) => {
       if (!AGENT_TRAITS[p.agent].hostLogin) throw new HostError('refused', `${p.agent} signs in through its CLI`)
       const id = `login-${++logins}`
-      const t = setTimeout(() => (signins.delete(id), emit({ type: 'login', host, id, ok: true })), 4000)
-      signins.set(
-        id,
-        () => (clearTimeout(t), signins.delete(id), emit({ type: 'login', host, id, ok: false, error: 'cancelled' })),
+      let checked: ReturnType<typeof setTimeout> | undefined
+      const end = (ok: boolean, error?: string) => (
+        clearTimeout(t),
+        clearTimeout(checked),
+        signins.delete(id),
+        emit({ type: 'login', host, id, ok, ...(error && { error }) })
       )
+      const paste = !AGENT_TRAITS[p.agent].deviceLogin
+      const t = paste ? undefined : setTimeout(() => end(true), 4000)
+      signins.set(id, {
+        cancel: () => end(false, 'cancelled'),
+        ...(paste && {
+          send: (code: string) =>
+            void (checked = setTimeout(
+              () => (code === 'bad' ? end(false, "That code wasn't accepted.") : end(true)),
+              800,
+            )),
+        }),
+      })
+      if (paste) return { id, url: 'https://claude.ai/oauth/authorize?code=true&client_id=mock', paste: true }
       return p.how === 'device'
         ? { id, url: 'https://auth.openai.com/codex/device', code: 'K7QF-29LM' }
         : { id, url: 'https://auth.openai.com/oauth/authorize?client_id=mock' }
     },
-    'agent.loginCancel': (_host, p) => (signins.get(p.id)?.(), {}),
+    'agent.loginCode': (_host, p) => {
+      const send = signins.get(p.id)?.send
+      if (!send) throw new HostError('refused', 'no sign-in that takes a code')
+      return (send(p.code), {})
+    },
+    'agent.loginCancel': (_host, p) => (signins.get(p.id)?.cancel(), {}),
     'usage.report': (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     'usage.byBranch': (host) =>

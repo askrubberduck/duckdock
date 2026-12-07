@@ -48,6 +48,9 @@ export interface AgentTraits {
   // hostd runs its sign-in (agent.login, AgentModule.login): the clients show its page and code; else its CLI's login
   // runs in a terminal.
   hostLogin: boolean
+  // The account kinds its hostd sign-in takes (AgentLogin's ways): console, Anthropic Console's API billing beside the
+  // subscription; sso, the organisation's SSO.
+  loginWays: { console: boolean; sso: boolean }
   // Its config can limit its sign-in ways (AgentModule.loginPolicy, AgentAuth.policy); the others' CLIs enforce their own.
   loginPolicy: boolean
   // Only its v2 works: a v1 is reinstalled.
@@ -120,7 +123,8 @@ export const AGENT_TRAITS = {
     usage: 'plan',
     console: 'console.anthropic.com',
     deviceLogin: false,
-    hostLogin: false,
+    hostLogin: true,
+    loginWays: { console: true, sso: true },
     loginPolicy: false,
     needsV2: false,
     rootBypass: 'IS_SANDBOX',
@@ -172,6 +176,7 @@ export const AGENT_TRAITS = {
     console: 'platform.openai.com',
     deviceLogin: true,
     hostLogin: true,
+    loginWays: { console: false, sso: false },
     loginPolicy: true,
     needsV2: false,
     rootBypass: null,
@@ -221,6 +226,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     hostLogin: false,
+    loginWays: { console: false, sso: false },
     loginPolicy: false,
     needsV2: true,
     rootBypass: null,
@@ -270,6 +276,7 @@ export const AGENT_TRAITS = {
     console: 'aistudio.google.com',
     deviceLogin: false,
     hostLogin: false,
+    loginWays: { console: false, sso: false },
     loginPolicy: false,
     needsV2: false,
     rootBypass: null,
@@ -316,6 +323,7 @@ export const AGENT_TRAITS = {
     console: 'console.x.ai',
     deviceLogin: true,
     hostLogin: false,
+    loginWays: { console: false, sso: false },
     loginPolicy: false,
     needsV2: false,
     rootBypass: null,

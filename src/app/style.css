@@ -1991,6 +1991,13 @@ button.run-line,
   flex: 1;
   text-align: left;
 }
+.sign-in-paste {
+  display: flex;
+  gap: var(--sp-2);
+}
+.sign-in-paste > input {
+  flex: 1;
+}
 .sign-in-code {
   font-size: var(--text-2xl);
   font-weight: 600;

@@ -76,7 +76,8 @@ export interface HostMethods {
   'agent.usage': AgentUsage
   // A sign-in hostd runs (AgentLogin): the page to open, the code to type there (device); its end comes as a login
   // notification of this id.
-  'agent.login': { id: string; url: string; code?: string }
+  'agent.login': { id: string; url: string; code?: string; paste?: true } // paste: agent.loginCode takes the page's code
+  'agent.loginCode': {}
   'agent.loginCancel': {}
   'agent.providers': AgentProvider[]
   'usage.report': UsageReport

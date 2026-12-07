@@ -575,7 +575,7 @@ export async function startServer(
   // Its chats' handles: from its line if it is a hub, else from its hub (DD-237), else this host's alone.
   sessions.handlesVia((q) => hub.handle(q) ?? member.handle(q))
   life.add(hub.stop)
-  life.add(() => signins.forEach((cancel) => cancel()))
+  life.add(() => signins.forEach((s) => s.cancel()))
   // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
   const netEnv = () => {
     try {

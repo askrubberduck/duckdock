@@ -23,9 +23,9 @@ export const adapterOf = (a: AgentKind): AdapterFactory =>
 // The sign-in hostd runs for an agent (AGENT_TRAITS.hostLogin, agent.login); undefined: it signs in through its CLI.
 export const loginOf = (a: AgentKind): AgentLogin | undefined =>
   AGENT_TRAITS[a].hostLogin
-    ? async (o, how) => {
+    ? async (o, how, ways) => {
         const login = (await modules[a]()).login
         if (!login) throw new Error(`${a} has no sign-in of hostd's`)
-        return login(o, how)
+        return login(o, how, ways)
       }
     : undefined

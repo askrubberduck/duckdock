@@ -200,17 +200,19 @@ export function createAgentCatalog(o: {
   }
   // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
   // client; a good one reads the agent's usage again. Given up after LOGIN_MS; a stop ends those still open.
-  const signins = new Map<string, () => void>()
+  // send: the page's code typed back, for a sign-in that takes one (agent.loginCode)
+  const signins = new Map<string, { cancel: () => void; send?: (code: string) => void }>()
   async function agentLogin(p: Params<'agent.login'>) {
     const f = loginer(p.agent)
     if (!f) throw new HostError('refused', `${p.agent} signs in through its CLI`)
     const { env, binary, secrets } = settings.listEnv(p.agent)
-    const l = await f({ binary, env, cwd: home }, p.how).catch((e) => {
+    const ways = { ...(p.console && { console: true }), ...(p.sso && { sso: true }) }
+    const l = await f({ binary, env, cwd: home }, p.how, ways).catch((e) => {
       throw new Error(failure(e, secrets))
     })
     const id = crypto.randomUUID()
     const late = setTimeout(l.cancel, LOGIN_MS)
-    signins.set(id, () => (clearTimeout(late), l.cancel()))
+    signins.set(id, { cancel: () => (clearTimeout(late), l.cancel()), ...(l.send && { send: l.send }) })
     void l.done.then((r) => {
       clearTimeout(late)
       signins.delete(id)
@@ -220,7 +222,7 @@ export function createAgentCatalog(o: {
           broadcast('usage', { agent: p.agent, usage }),
         )
     })
-    return { id, url: l.url, ...(l.code && { code: l.code }) }
+    return { id, url: l.url, ...(l.code && { code: l.code }), ...(l.send && { paste: true as const }) }
   }
   // The login's id, name and plan facts onto the adapter's reading: the login's plan name wins over the adapter's
   // (claude's SDK says "max" for Ultra). Only a subscription's label is a plan; a key's is its provider.

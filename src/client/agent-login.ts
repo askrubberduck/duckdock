@@ -2,14 +2,16 @@
 // page and code while it waits, then how it ended.
 import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage } from '../protocol.ts'
+import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage, LoginWays } from '../protocol.ts'
 import { AGENT_NAME } from './look.ts'
 import { refreshStatus } from './scope.ts'
-import type { Client } from './types.ts'
+import type { Client, HostState } from './types.ts'
 
 export type SignIn =
   | { state: 'asking' }
-  | { state: 'waiting'; url: string; code?: string }
+  // send: the code the page shows, typed back (a sign-in with paste); checking: sent, its end awaited
+  | { state: 'waiting'; url: string; code?: string; send?: (code: string) => void }
+  | { state: 'checking' }
   | { state: 'done'; account?: Pick<NonNullable<AgentUsage['account']>, 'plan' | 'email'> }
   | { state: 'failed'; error: string }
 
@@ -26,6 +28,10 @@ export const accountLine = (a: NonNullable<Extract<SignIn, { state: 'done' }>['a
 // Mutable for tests.
 export const signInWait = { accountMs: 5000 }
 
+// hostd runs the agent's sign-in (AGENT_TRAITS.hostLogin), else its CLI logs in in a terminal. A hostd left outdated
+// (busy at the update) may not run it yet: claude's came in 0.9.1 (before 0.10.0: drop the outdated check).
+export const hostSignsIn = (h: Pick<HostState, 'outdated'> | undefined, a: AgentKind) =>
+  AGENT_TRAITS[a].hostLogin && h?.outdated !== 'hostd'
 // A login menu's own device-code row: where the plain login is not one already (a sign-in hostd runs is one on a
 // remote host; a CLI's in a terminal is one nowhere).
 export const deviceRow = (host: string, a: AgentKind) =>
@@ -55,6 +61,7 @@ export function signIn(
   agent: AgentKind,
   how: AgentLoginHow,
   set: (s: SignIn) => void,
+  ways: LoginWays = {},
 ) {
   let id: string | undefined,
     over = false,
@@ -90,12 +97,18 @@ export function signIn(
   })
   let late = setTimeout(() => end({ state: 'failed', error: '' }), SIGN_IN_MS)
   set({ state: 'asking' })
-  client.call(host, 'agent.login', { agent, how }).then(
+  const send = (code: string) => {
+    if (over || took || !id) return
+    set({ state: 'checking' })
+    client.call(host, 'agent.loginCode', { id, code }).catch((e: Error) => end({ state: 'failed', error: e.message }))
+  }
+  const opts = { ...(ways.console && { console: true }), ...(ways.sso && { sso: true }) }
+  client.call(host, 'agent.login', { agent, how, ...opts }).then(
     (r) => {
       if (over) return void client.call(host, 'agent.loginCancel', { id: r.id }).catch(() => {})
       id = r.id
       const e = early.get(r.id)
-      e ? ended(e) : set({ state: 'waiting', url: r.url, ...(r.code && { code: r.code }) })
+      e ? ended(e) : set({ state: 'waiting', url: r.url, ...(r.code && { code: r.code }), ...(r.paste && { send }) })
     },
     (e: Error) => end({ state: 'failed', error: e.message }),
   )
