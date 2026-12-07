@@ -23,7 +23,7 @@ import {
 } from './opencode.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { lines } from './recorded-edits.ts'
-import { usageLimit } from './usage-limit.ts'
+import { outage, usageLimit } from './usage-limit.ts'
 
 afterEach(cleanup)
 
@@ -410,6 +410,23 @@ test('a limit text: a throttle is a limit, a context or billing setup error is n
       'antigravity: billing quota configuration is missing for this project',
     ].map((m) => usageLimit(m)?.type ?? 'error'),
   ).toEqual(['usage_limit', 'usage_limit', 'error', 'error', 'error'])
+})
+
+// The factory holds a provider out only for the quota rule or an overload; a stray "credit" or "quota" is no outage
+// (the human, 2026-12-07).
+test('an outage text: a limit or an overload, not a stray credit or quota', () => {
+  expect(
+    [
+      'credits applied',
+      'antigravity: billing quota configuration is missing',
+      'overloaded_error',
+      'API Error: 529',
+      'weekly limit reached',
+      '429 Too many tokens, please wait',
+      'rate_limit_error',
+      'RateLimitError: slow down',
+    ].map(outage),
+  ).toEqual([false, false, true, true, true, true, true, true])
 })
 
 // A server waiting for a sign-in reads as auth, a dead one as failed with its error; the rest are no trouble.
