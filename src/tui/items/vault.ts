@@ -1,4 +1,14 @@
-import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCan } from '../../client/env-list.ts'
+import {
+  canDropCopy,
+  envCan,
+  envList,
+  type EnvRow,
+  type HostEnv,
+  hostRowId,
+  hostRows,
+  hostSum,
+  rowCan,
+} from '../../client/env-list.ts'
 import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -182,7 +192,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
     keep: true,
     keys: can.secrets ? { a: addShared } : {},
   }
-  const hostRows = m.hosts.flatMap((h): Item[] => {
+  const hostItems = m.hosts.flatMap((h): Item[] => {
     if (!h.connected) return [{ left: `${h.name} · ${t('vault.state.off')}`, right: '', fg: C.dim, keep: true }]
     const add = () =>
       ask(t('tui.env.addPrompt', { host: h.name }), async (line) => {
@@ -191,39 +201,40 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
         if (i < 1 || !NAME.test(key)) throw new Error(t('tui.env.addPrompt', { host: h.name }))
         await a.setEnv(h.name, key, line.slice(i + 1).trimStart() || null) // an empty value removes it
       })
-    const names = new Set(rows.map((r) => r.name))
-    const vars = Object.entries(m.views[h.name]?.env ?? {})
-      .filter(([k]) => !names.has(k))
-      .toSorted(([x], [y]) => (x < y ? -1 : 1))
-    const over = rows.filter((r) => r.looks.some((x) => x.host === h.name && x.l.k === 'own'))
+    // the host's own values: over the shared ones first, then its own names (a group's own line is in Shared)
+    // secret.list not read (in flight, or it failed): its own values of shared secrets, as vault.state said them
+    const secrets =
+      m.secrets[h.name]
+      ?? rows.flatMap((r) =>
+        r.kind === 'secret' && r.looks.some((x) => x.host === h.name && x.l.k === 'own') ? [{ name: r.name }] : [],
+      )
+    const mine = hostRows(rows, m.group[h.name], m.views[h.name]?.env ?? {}, secrets).filter((r) => r.from !== 'group')
     const sum = hostSum(rows, h.name)
     return [
       {
-        left: sum ? `${h.name} · ${sum}` : t('tui.env.host', { host: h.name, n: vars.length }),
+        left: sum
+          ? `${h.name} · ${sum}`
+          : t('tui.env.host', { host: h.name, n: mine.filter((r) => r.kind === 'var').length }),
         right: '',
         fg: C.dim,
         keep: true,
         keys: { a: add },
       },
-      ...over.map((r): Item => {
-        const at = m.secrets[h.name]?.find((x) => x.name === r.name)
+      ...mine.map((r): Item => {
+        const at = m.secrets[h.name]?.find((x) => x.name === r.name && x.from !== 'vault')
         return {
+          id: `${h.name}/${hostRowId(r)}`, // a line that comes late (secret.list) does not move the cursor
           left:
             r.kind === 'var'
-              ? `  ${r.name} = ${m.views[h.name]?.env?.[r.name] ?? ''}`
+              ? `  ${r.name} = ${r.value ?? ''}`
               : `  ${r.name}  ${t('vault.secret')}${at ? ` · ${t('settings.secrets.updated', { date: new Date(at.updatedAt).toLocaleDateString() })}` : ''}`,
-          right: t('env.over'),
+          right: r.from === 'over' ? t('env.over') : '',
           keep: true,
           keys: {
             a: add,
             e: () =>
               r.kind === 'var'
-                ? ask(
-                    `${h.name} ${r.name} = `,
-                    (x) => a.setEnv(h.name, r.name, x || null),
-                    false,
-                    m.views[h.name]?.env?.[r.name] ?? '',
-                  )
+                ? ask(`${h.name} ${r.name} = `, (x) => a.setEnv(h.name, r.name, x || null), false, r.value ?? '')
                 : secretAsk(r.name, h.name, (v) => a.setOwnSecret(h.name, r.name, v)),
             d: () =>
               confirm(t('tui.env.removeAsk', { name: r.name, host: h.name }), () =>
@@ -232,20 +243,10 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
           },
         }
       }),
-      ...vars.map(([k, val]): Item => ({
-        left: `  ${k} = ${val}`,
-        right: '',
-        keep: true,
-        keys: {
-          a: add,
-          e: () => ask(`${h.name} ${k} = `, (x) => a.setEnv(h.name, k, x || null), false, val),
-          d: () => confirm(t('tui.env.removeAsk', { name: k, host: h.name }), () => a.setEnv(h.name, k, null)),
-        },
-      })),
     ]
   })
   const err: Item[] = m.err ? [{ left: m.err, right: '', fg: C.err, keep: true }] : []
-  return [head, ...err, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
+  return [head, ...err, ...rows.map(shared), ...hostItems, ...(m.lab ? fileRows(m, a) : [])]
 }
 
 function fileRows({ source, v, st, hosts, groups, group }: VaultModel, a: VaultActions): Item[] {
