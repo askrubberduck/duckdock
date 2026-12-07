@@ -24,6 +24,7 @@ import { partName, sha256 } from '../kit.ts'
 import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { noPrompt } from './git.ts'
 import { runPath, userHome } from './host-ops.ts'
 import { runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -216,8 +217,7 @@ export function createMarketplaces(o: {
   // A marketplace not connected: a shallow clone, fetched again past CLONE_MS (a failed fetch keeps the copy). The
   // source is checked again here: it goes to git as an argv element, https only.
   const clones = ttlCache<Promise<string>>(CLONE_MS, 50)
-  const git = (args: string[]) =>
-    runFile(['git', ...args], { env: { GIT_TERMINAL_PROMPT: '0' }, timeoutMs: GIT_MS, cwd: o.home })
+  const git = (args: string[]) => runFile(['git', ...args], { env: noPrompt(), timeoutMs: GIT_MS, cwd: o.home })
   // Its dir: the source's last part and its URL's hash, so two sources never share one.
   function clone(source: string) {
     if (!sourceOf(source)) throw new Error(`${JSON.stringify(source)}: a source is GitHub owner/repo or an https URL`)

@@ -50,6 +50,7 @@ import {
   gitNames,
   gitOp,
   hasRef,
+  noPrompt,
   originKey,
   removeCheckpoints,
   snapshot,
@@ -306,7 +307,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv()
     const r = await runFile(['git', ...args], {
       cwd: dir,
-      env: { ...h.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' },
+      env: { ...noPrompt(h.env), GIT_EDITOR: 'true' },
       timeoutMs: 60_000,
     })
     if (r.code === 0) return
@@ -901,7 +902,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
-            env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
+            env: noPrompt(h.env),
             timeoutMs: 10 * 60_000,
           })
           if (r.code !== 0) {
@@ -1023,7 +1024,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (p.fetch) {
         const r = await runFile(['git', 'fetch', '-q', '--prune', o], {
           cwd: proj.path,
-          env: { GIT_TERMINAL_PROMPT: '0' },
+          env: noPrompt(),
           timeoutMs: 60_000,
         })
         if (r.code !== 0)

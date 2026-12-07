@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { unattended } from './checkpoints.ts'
-import { checkBranch, GIT_SHA, git, hasRef, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, hasRef, noPrompt, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -112,7 +112,6 @@ function noteList(j: GhView): PrNote[] {
 
 // Repos outside any project: gh runs in the home dir. A clone or a push may take long, and never prompts.
 const LONG = 10 * 60_000
-const net = (env: Record<string, string>) => ({ ...env, GIT_TERMINAL_PROMPT: '0' })
 
 // The login, then the orgs gh may read: without the read:org scope that read fails, and the login stands alone.
 export async function repoOwners(env: Record<string, string>) {
@@ -152,14 +151,14 @@ export const repoMissing = (env: Record<string, string>, repo: string) =>
   )
 
 export const repoClone = (env: Record<string, string>, repo: string, dir: string) =>
-  gh(homedir(), ['repo', 'clone', repo, dir], net(env), LONG)
+  gh(homedir(), ['repo', 'clone', repo, dir], noPrompt(env), LONG)
 
 // A private repo from dir, its origin set and pushed; its URL as gh prints it.
 export async function repoCreate(env: Record<string, string>, repo: string, dir: string) {
   const out = await gh(
     dir,
     ['repo', 'create', repo, '--private', `--source=${dir}`, '--remote=origin', '--push'],
-    net(env),
+    noPrompt(env),
     LONG,
   )
   return /https:\/\/\S+/.exec(out)?.[0] ?? `https://github.com/${repo}`
@@ -447,7 +446,7 @@ interface Target {
   occupied?: string
 }
 
-const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0' }
+const NO_PROMPT = noPrompt()
 
 // o's branch a new worktree starts from, fetched (offline: as last fetched): want, else o/HEAD's, else main or master;
 // undefined without o. want missing on o is an error, not a silent cut from HEAD.
@@ -483,7 +482,7 @@ export async function resolveTarget(
 ): Promise<Target> {
   // With the host's credentials, never a prompt, capped: a create waits on it.
   const fetch = (src: string, dst: string) =>
-    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...unattended(env()), ...NO_PROMPT, LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
+    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...unattended(env()), LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr

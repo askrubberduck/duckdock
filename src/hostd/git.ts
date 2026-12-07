@@ -10,6 +10,8 @@ import { runFile } from './proc.ts'
 
 // A commit id in hex (sha-1 or sha-256).
 export const GIT_SHA = /^[0-9a-f]{40,64}$/
+// git over the network never prompts for a credential.
+export const noPrompt = (env: Record<string, string> = {}) => ({ ...env, GIT_TERMINAL_PROMPT: '0' })
 export async function git(
   dir: string,
   args: string[],
