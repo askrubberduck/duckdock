@@ -238,7 +238,7 @@ export function Popup({
 // (bold, on the selection's ground) till its at. live: one of l's still moves (its drawer calls useTick).
 const STEP_CPS = 70
 type Timed = [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
-const isSince = (c: Cell): c is [string, string, 'since', number] => c !== 'spin' && c[2] === 'since'
+const isSince = (c: Cell): c is [string, string, 'since', number, boolean?] => c !== 'spin' && c[2] === 'since'
 const isTimed = (c: Cell): c is Timed => c !== 'spin' && typeof c[3] === 'number' && !isSince(c)
 // its first n columns, padded with pad to its width
 const cols = (text: string, n: number, pad: string) => {
@@ -285,7 +285,10 @@ export const spans = (l: Cell[]) =>
         fg={s[1]}
       >
         {s[0]}
-        <Elapsed from={s[3]} />
+        <Elapsed
+          from={s[3]}
+          whole={s[4]}
+        />
       </span>
     ) : (
       <span

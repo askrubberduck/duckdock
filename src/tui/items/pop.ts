@@ -204,7 +204,7 @@ export type Cell =
   | [string, string]
   | [string, string, 'b' | 'rev']
   | [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
-  | [string, string, 'since', number]
+  | [string, string, 'since', number, boolean?] // whole: seconds, not tenths
   | 'spin'
 // The turns picker's act on the turn picked.
 export type TurnsHow = 'tab' | 'workspace' | 'host' | 'sub' | 'reset' | 'review'

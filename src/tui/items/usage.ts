@@ -11,7 +11,7 @@ import {
   windowTicks,
 } from '../../client/models.ts'
 import { loadUsage } from '../../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, notify, span, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, notify, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
 import { midTurn, type AgentUsage } from '../../protocol.ts'
@@ -90,6 +90,8 @@ export function usageItems(
     sid = cur.session.id,
     agent = cur.session.agent,
     status = cur.session.status
+  // The chat's age ticks (Elapsed, a since cell) inside its copy: the copy has {d} once, first.
+  const [ageAt, ageEnd = ''] = t('ctx.age', { d: '\0' }).split('\0')
   return [
     c
       ? {
@@ -108,7 +110,15 @@ export function usageItems(
           ],
         }
       : L(`${t('ctx.title')}  —`),
-    L(`${ctxHint(c)} · ${t('ctx.age', { d: span(now - cur.session.createdAt) })}`, C.dim),
+    {
+      ...L(ctxHint(c), C.dim),
+      lines: [
+        [
+          [`${ctxHint(c)} · ${ageAt}`, C.dim, 'since', cur.session.createdAt, true],
+          [ageEnd, C.dim],
+        ],
+      ],
+    },
     L(`${t('ctx.limits')}${u?.account?.plan ? ` · ${u.account.plan}` : ''}`),
     ...(!u
       ? [L(t('common.loading'), C.dim)]
