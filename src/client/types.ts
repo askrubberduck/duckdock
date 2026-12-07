@@ -81,26 +81,20 @@ export type Passthrough = (typeof PASSTHROUGH)[number]
 const passing: ReadonlySet<string> = new Set(PASSTHROUGH)
 export const passes = (name: string): name is Passthrough => passing.has(name)
 
+// Each passthrough name as a ClientUpdate: its notification's fields and the host's name. notice: '' is the client's own,
+// of no workspace.
+type Passed = {
+  [K in Passthrough]: { type: K; host: string } & (K extends 'notice'
+    ? Omit<Notifications[K], 'workspace'> & { workspace: WorkspaceId | '' }
+    : Notifications[K])
+}[Passthrough]
+
 export type ClientUpdate =
   // Re-read hosts(). Neither field: the host list changed; host alone: that host changed whole (its connection, its
   // hub); host and change: that one row of it.
   | { type: 'hosts'; host?: string; change?: RowChange }
   | { type: 'event'; host: string; event: SessionEvent }
-  | ({ type: 'script'; host: string } & Notifications['script']) // script output chunk
-  | ({ type: 'scriptExit'; host: string } & Notifications['scriptExit'])
-  | ({ type: 'output'; host: string } & Notifications['output']) // a running command's output so far
-  | ({ type: 'live'; host: string } & Notifications['live']) // a block the agent is still writing, so far
-  | ({ type: 'pending'; host: string } & Notifications['pending']) // a tool call whose input is still coming
-  | ({ type: 'usage'; host: string } & Notifications['usage']) // agent.usage after a live update
-  | ({ type: 'login'; host: string } & Notifications['login']) // an agent.login's end
-  | ({ type: 'view'; host: string } & Notifications['view']) // a view's build ended
-  | ({ type: 'notice'; host: string; workspace: WorkspaceId | '' } & Omit<Notifications['notice'], 'workspace'>) // '': the client's own, of no workspace
-  | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
-  | ({ type: 'kits'; host: string } & Notifications['kits']) // a host's kits, or its library (kit-sync follows that)
-  | ({ type: 'hostOps'; host: string } & Notifications['hostOps']) // the host's queue (client/installs.ts follows it)
-  | ({ type: 'load'; host: string } & Notifications['load']) // the host's load, each LOAD_EVERY_MS (host.load)
-  | ({ type: 'post'; host: string } & Notifications['post']) // a board post written, woke a chat, hidden or shown
-  | ({ type: 'channel'; host: string } & Notifications['channel']) // a private channel made, changed or closed
+  | Passed
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
   | {
       type: 'loadout'
