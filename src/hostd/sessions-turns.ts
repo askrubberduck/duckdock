@@ -39,11 +39,11 @@ import {
   mcpTrouble,
   type SessionId,
   type ProjectId,
+  titleOf,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
 import { snippetOf } from './chat-search.ts'
-import { titleOf } from './db.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, git, removeCheckpoints } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, liveEvents } from './handoff.ts'

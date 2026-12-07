@@ -33,9 +33,9 @@ import {
   type ProjectId,
   rankable,
   resolveRefusal,
+  titleOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { titleOf } from './db.ts'
 import { FP } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {

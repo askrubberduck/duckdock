@@ -8,8 +8,8 @@ import {
   type FactoryCriterion,
   type Params,
   type ProjectId,
+  titleOf,
 } from '../protocol.ts'
-import { titleOf } from './db.ts'
 import { backendOf, word } from './decide.ts'
 import { data } from './factory-line.ts'
 import { closestLesson, gist, lessonModel, wordsOf } from './factory-policy.ts'

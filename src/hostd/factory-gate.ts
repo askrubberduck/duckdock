@@ -38,6 +38,7 @@ import {
   type ProjectId,
   originKey,
   rankable,
+  titleOf,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import {
@@ -54,7 +55,6 @@ import {
   readyRowOf,
   type TicketView,
 } from '../tickets.ts'
-import { titleOf } from './db.ts'
 import {
   autopassOf,
   byOf,

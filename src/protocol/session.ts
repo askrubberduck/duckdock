@@ -787,3 +787,6 @@ export interface BgTask {
   // task_notification can, after the task ended). A client re-reads the output when it changes.
   outputRev?: number
 }
+
+// A chat title from message text: its first line, whitespace collapsed, 60 characters.
+export const titleOf = (text: string) => text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)

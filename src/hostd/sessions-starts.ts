@@ -14,8 +14,9 @@ import {
   type Session,
   type SessionId,
   type WorkspaceId,
+  titleOf,
 } from '../protocol.ts'
-import { defaultNamed, newSessionId, titleOf } from './db.ts'
+import { defaultNamed, newSessionId } from './db.ts'
 import type { checkFiles } from './files.ts'
 import type { checkImages } from './images.ts'
 import type { createAsks } from './sessions-asks.ts'

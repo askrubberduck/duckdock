@@ -27,8 +27,8 @@ import {
   type FactoryWatchEval,
   type SessionId,
   type ProjectId,
+  titleOf,
 } from '../protocol.ts'
-import { titleOf } from './db.ts'
 import { ask, askerOf, gateEnv, UNCLEAR, type Question } from './decide.ts'
 import { FP } from './factory-gate.ts'
 import { costOf, data, fixedCriterion, paid } from './factory-line.ts'

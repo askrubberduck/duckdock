@@ -1,6 +1,6 @@
-import type { AgentEvent, SessionId } from '../protocol.ts'
+import { type AgentEvent, type SessionId, titleOf } from '../protocol.ts'
 import { human } from './approval-review.ts'
-import { defaultNamed, titleOf } from './db.ts'
+import { defaultNamed } from './db.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
