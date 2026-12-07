@@ -2,9 +2,7 @@ import { t } from '../../i18n/index.ts'
 import { dirName } from '../../protocol.ts'
 import { inDir, rootOf, type AddProject } from '../hooks/use-add-project.ts'
 import { C } from '../views.tsx'
-import { type Item, type Pop, type SetPop } from './pop.ts'
-
-const note = (left: string, fg: string): Item => ({ left, right: '', fg, sticky: true, keep: true })
+import { type Item, note, type Pop, type SetPop } from './pop.ts'
 
 // Add project's new tab: q is the name. The create row (a folder name typed), the root it goes in (enter edits it) and
 // GitHub's private repo (enter toggles, ctrl+o the owner), off without gh: its error is the row. The host is the
