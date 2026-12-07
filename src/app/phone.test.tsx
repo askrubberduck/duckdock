@@ -3,7 +3,7 @@
 // OpenTUI's test renderer, the tree read and pressed without a DOM. The layout itself, in a browser: phone-layout.test.
 import { afterEach, expect, test } from 'bun:test'
 
-import { act, createElement, type ReactElement, type ReactNode } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
@@ -12,12 +12,12 @@ import { asSessionId } from '../ids.ts'
 import { fileItems } from './changes.tsx'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Omitted } from './chat-rows.tsx'
-import { Side } from './dock.tsx'
 import { all, mount } from './factory-harness.tsx'
 import { useDrawers } from './hooks/use-drawers.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { setLinks, syncLoadout } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
+import { sidePane } from './panes/side.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -532,22 +532,31 @@ test("the right column a phone's pane: shown whatever open, its head over the pa
   const d = { tab: 'run', mine: [], terms: [], show() {} } as any,
     ws = { id: 'w1', dir: '/w1', projectId: 'p', name: 'w1', mode: 'worktree' } as any
   const client = { call: () => new Promise(() => {}), on: () => () => {} } as never
-  const side = (head?: ReactElement) =>
+  const side = (columnShown: boolean) =>
     html(
-      createElement(Side, {
-        client,
-        d,
-        host: 'local',
-        ws,
-        tick: 0,
-        open: false,
-        column: createElement('div', { className: 'panel' }),
-        size() {},
-        head,
-      }),
+      sidePane(
+        {
+          client,
+          columnShown,
+          phone: true,
+          tick: 0,
+          ports: [],
+          wsKey: null,
+          wsRow: { host: { name: 'local' }, ws } as never,
+          project: undefined,
+          dock: d,
+          dockFolded: false,
+          acts: null,
+          behind: false,
+          column: createElement('div', { className: 'panel' }),
+          strip: false,
+          width: undefined,
+        },
+        { closeSide() {}, size() {}, foldDock() {} },
+      ),
     )
-  expect(side()).toContain('display:none')
-  const shown = side(createElement('div', { className: 'bar phone-side-bar' }))
+  expect(side(false)).toContain('display:none')
+  const shown = side(true)
   expect(shown).toContain('display:flex')
   expect(shown).not.toContain('width:')
   expect(shown.indexOf('phone-side-bar')).toBeLessThan(shown.indexOf('class="panel"'))

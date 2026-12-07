@@ -311,18 +311,19 @@ html.phone .phone-side-bar > .tt {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the dock under the panel (dock.tsx Dock): they share the pane; folded, its tab row alone */
 html.phone .app.pane-side .panel + .dock {
-  flex: 1;
-  height: auto !important;
-  max-height: none;
+  min-height: 96px;
+  border-top: 1px solid var(--border);
+}
+html.phone .app.pane-side .panel + .dock.min {
+  flex: none;
+  min-height: 0;
 }
 /* a terminal has the whole pane, its name in the head */
 html.phone aside.right.term-full > .panel,
 html.phone aside.right.term-full > .dock > .bar {
   display: none;
-}
-html.phone .app.pane-side .panel + .dock.min {
-  flex: none;
 }
 html.phone .term-keys {
   display: flex;

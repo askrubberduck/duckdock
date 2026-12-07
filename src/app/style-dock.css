@@ -1,5 +1,5 @@
 /* right panel */
-/* the right column (dock.tsx Side): the panel over the dock */
+/* the right column (panes/side.tsx sidePane): the panel over the dock */
 .right {
   position: relative;
   width: clamp(280px, 34vw, 440px);
@@ -10,14 +10,6 @@
   min-height: 0;
   border-left: 1px solid var(--border);
   background: var(--surface-1);
-}
-/* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
-.row.side-chat.sub {
-  padding-left: calc(var(--sp-2) * 3);
-}
-.row.side-chat.sub .name::before {
-  content: "↳ ";
-  color: var(--fg-muted);
 }
 /* a chat's child moved out (panes/sub.tsx ChildPane): its head over its chat, in its group */
 .child-pane {
@@ -711,24 +703,7 @@
   min-height: 0;
   flex-direction: column;
 }
-.panel + .dock {
-  flex: none;
-  height: 240px;
-  min-height: 96px;
-  max-height: calc(100% - 200px);
-  border-top: 1px solid var(--border);
-}
-:is(.dock, .panel) > .bar {
-  min-height: 0;
-  padding-block: 0;
-  justify-content: flex-start;
-  gap: var(--sp-1);
-}
 /* folded (⌘J, use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
-.panel + .dock.min {
-  height: auto;
-  min-height: 0;
-}
 .dock.min > :not(.bar) {
   display: none;
 }

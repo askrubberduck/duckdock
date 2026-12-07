@@ -11,11 +11,12 @@ import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { HostError, type Workspace, type WorkspaceTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
-import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
+import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, useDock, useScripts } from './dock.tsx'
 import { areaOf } from './hooks/use-panes.ts'
 import { SplitView } from './layout/split.tsx'
 import { syncLoadout } from './models.tsx'
 import { Panel } from './panel-fixture.tsx'
+import { sidePane } from './panes/side.tsx'
 import { Activity } from './pr-activity.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { asRemote } from './tauri.ts'
@@ -291,16 +292,26 @@ test("the column and the dock keep the stylesheet's size, or their dragged px, i
   try {
     const side = (width?: number) =>
       renderToStaticMarkup(
-        <Side
-          client={client}
-          d={m.d}
-          ws={ws(w1)}
-          tick={0}
-          open
-          column={<div className="panel" />} // a workspace with no chat: all the tree is the column
-          width={width}
-          size={() => {}}
-        />,
+        sidePane(
+          {
+            client,
+            columnShown: true,
+            phone: false,
+            tick: 0,
+            ports: [],
+            wsKey: null,
+            wsRow: { ws: ws(w1) } as never,
+            project: undefined,
+            dock: m.d,
+            dockFolded: false,
+            acts: null,
+            behind: false,
+            column: <div className="panel" />, // a workspace with no chat: all the tree is the column
+            strip: false,
+            width,
+          },
+          { closeSide() {}, size() {}, foldDock() {} },
+        ),
       )
     expect([side(), side(520)].map((h) => h.match(/<aside[^>]*style="([^"]*)"/)![1])).toEqual([
       'display:flex',

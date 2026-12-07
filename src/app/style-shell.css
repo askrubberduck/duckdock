@@ -309,6 +309,14 @@
 .row.sel {
   background: var(--selected);
 }
+/* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
+.row.side-chat.sub {
+  padding-left: calc(var(--sp-2) * 3);
+}
+.row.side-chat.sub .name::before {
+  content: "↳ ";
+  color: var(--fg-muted);
+}
 /* a workspace just created, pinned or moved: lit, then fading to its normal look */
 .side .flash {
   animation: flash 1.6s ease-out;
@@ -886,9 +894,6 @@ button.board-ic .icon {
   display: flex;
   flex-direction: column;
 }
-.pane-kid:first-child {
-  flex: 1;
-}
 /* a dock group in a column of groups (layout/split.tsx): its height till a drag sets its own */
 .pane-kid.dock-kid {
   flex: none;
@@ -909,7 +914,7 @@ button.board-ic .icon {
   display: flex;
   flex-direction: column;
 }
-.pane-group > .bar {
+:is(.pane-group, .dock, .panel) > .bar {
   min-height: 0;
   padding-block: 0;
   justify-content: flex-start;

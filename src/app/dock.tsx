@@ -26,7 +26,7 @@ import { prefs } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
+import { Boundary, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
@@ -224,52 +224,6 @@ type DockProps = {
   acts?: ReactNode
   min?: boolean // folded to its tab row (the tree's dock group: use-panes.ts dockFolded)
   fold?: (on: boolean) => void // folded (on) or opened: its fold button, a tab picked
-}
-
-// The right column, shown or hidden as one, its bodies mounted while hidden: column, the groups of the tree's column
-// under the PR's head (layout/main-area.tsx side), or its strip. width: its own in px, dragged (layout-domain.ts; none:
-// the stylesheet's, a share of the window's); size: a new one. open: it shows (use-panes.ts rightOpen; a tablet's drawer). head: a phone's pane of its
-// own (panes/side.tsx), this bar over it, full width, the panel over the dock (Dock).
-export function Side({
-  column,
-  strip,
-  width,
-  size,
-  inert,
-  open,
-  head,
-  ...dock
-}: DockProps & {
-  column: ReactNode
-  strip?: boolean
-  width?: number
-  size: (width?: number) => void
-  inert?: boolean
-  open?: boolean
-  head?: ReactNode
-}) {
-  const shown = !!dock.ws && (!!head || (!!column && (!!open || !!strip))) // a tree with no column: none
-  return (
-    <aside
-      className={`right${strip ? ' strip' : ''}${head && typeof dock.d.tab === 'number' && terminals() ? ' term-full' : ''}`}
-      inert={inert}
-      aria-label={strip ? t('panel.folded') : undefined}
-      style={{ width: head || strip ? undefined : width, display: shown ? 'flex' : 'none' }}
-    >
-      {!strip && (
-        <Resizer
-          edge="left"
-          set={size}
-          min={280}
-          max={() => innerWidth * 0.6}
-          label={t('panel.resize')}
-        />
-      )}
-      {head}
-      {column}
-      {head && <Dock {...dock} />}
-    </aside>
-  )
 }
 
 // A phone's dock, under the panel in the column's pane: Run, Ports and its terminals as a list, one over the whole

@@ -22,8 +22,8 @@ export function useLayout(overlay: unknown) {
   useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
   const drawers = useDrawers(device, overlay)
   const leftOpen = drawers.leftOpen // the sidebar (⌘B)
-  // the right column may show (dock.tsx Side): a drawer open, else unless the narrow window folds it; the tree's own fold
-  // (⌘D) and the toggle on a desktop are use-panes.ts's
+  // the right column may show (panes/side.tsx sidePane): a drawer open, else unless the narrow window folds it; the
+  // tree's own fold (⌘D) and the toggle on a desktop are use-panes.ts's
   const rightOpen = tablet || phone ? drawers.right : !folded
   return { phone, tablet, drawers, leftOpen, rightOpen, setUnfold }
 }

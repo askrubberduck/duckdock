@@ -13,11 +13,11 @@ import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
 import { Composer } from './composer.tsx'
-import { Side } from './dock.tsx'
 import { mount } from './factory-harness.tsx'
 import { Pair } from './pair.tsx'
 import { mainBar } from './panes/bar.tsx'
 import { statusBar } from './panes/footer.tsx'
+import { sidePane } from './panes/side.tsx'
 import {
   board,
   host,
@@ -335,34 +335,30 @@ async function render() {
   const [barPhone, barTablet] = [barOf(true), barOf(false)]
   const d = { tab: 'run', mine: [], terms: [], show() {} } as any,
     ws = { id: 'w1', dir: '/w1', projectId: 'p1', name: 'w1', mode: 'worktree' } as any
-  const right = html(
-    createElement(Side, {
-      client: { call: () => new Promise(() => {}), on: () => () => {} } as never,
-      d,
-      host: 'local',
-      ws,
-      tick: 0,
-      column: createElement('div', { className: 'panel' }),
-      size() {},
-      head: createElement(
-        'div',
-        { className: 'bar phone-side-bar' },
-        createElement('button', { className: 'phone-back' }, '←'),
+  const sideOf = (phone: boolean) =>
+    html(
+      sidePane(
+        {
+          client: { call: () => new Promise(() => {}), on: () => () => {} } as never,
+          columnShown: true,
+          phone,
+          tick: 0,
+          ports: [],
+          wsKey: null,
+          wsRow: { host: { name: 'local' }, ws } as never,
+          project: undefined,
+          dock: d,
+          dockFolded: false,
+          acts: null,
+          behind: false,
+          column: createElement('div', { className: 'panel' }),
+          strip: false,
+          width: undefined,
+        },
+        { closeSide() {}, size() {}, foldDock() {} },
       ),
-    }),
-  )
-  const rightOpen = html(
-    createElement(Side, {
-      client: { call: () => new Promise(() => {}), on: () => () => {} } as never,
-      d,
-      host: 'local',
-      ws,
-      tick: 0,
-      open: true,
-      column: createElement('div', { className: 'panel' }),
-      size() {},
-    }),
-  )
+    )
+  const [right, rightOpen] = [sideOf(true), sideOf(false)]
   const status = html(
     statusBar(
       { curHost: 'local', behind: false, card: null },
