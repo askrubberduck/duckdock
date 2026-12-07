@@ -177,6 +177,9 @@ export function nativeCut(events: (AgentEvent & { seq?: number })[]): NativeAt |
 // undefined: the source is gone, so the cut is not provably its last): the agent's session is older than the files.
 export const forkedEarlier = (at: number, last: number | undefined) => last === undefined || last > at
 
+// The event types that decide waiting(): the only ones it reads.
+export const WAITING_TYPES = ['message', 'message_resolved', 'rewound'] as const
+
 // A chat's messages waiting for its user (Session.pending): no message_resolved of their id, and not rewound away.
 // The events need only be its message, message_resolved and rewound ones. A relaying user event settles none: deliver
 // resolves the message in the tick its agent gets it.
