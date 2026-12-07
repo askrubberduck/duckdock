@@ -14,7 +14,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { isGroup, type Group, type Layout, type Side, type Split } from '../../client/layout.ts'
+import { groups, isDockGroup, isGroup, type Group, type Layout, type Side, type Split } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import { Resizer } from '../ui/ui.tsx'
 
@@ -25,6 +25,7 @@ type SplitProps = {
   path?: number[]
   group: (g: Group, path: number[]) => ReactNode
   resize: (path: number[], at: number[]) => void
+  size?: (pane: string, px?: number) => void // a dock group's height (use-panes.ts sizeDock)
 }
 export const SplitView = (p: SplitProps) =>
   isGroup(p.l) ? (
@@ -36,10 +37,12 @@ export const SplitView = (p: SplitProps) =>
     />
   )
 
-// A node: its first kid takes what the others leave; each other kid its share, dragged on its leading edge. A drag
-// saves the shares as fractions; a double click evens them. room: its size, as its observer last read it (the window's
-// till then: a kid's Resizer measures before this node's own effects run).
-function Node({ l, path = [], group, resize }: SplitProps & { l: Split }) {
+// A node: its first open kid takes what the others leave; each other kid its share, dragged on its leading edge; a
+// folded one (all its groups folded) its tab row; a dock group in a column its own height (px, else the stylesheet's
+// .pane-kid.dock-kid), kept in px as the window changes. A drag saves the shares as fractions; a double click evens them.
+// room: its size, as its observer last read it (the window's till then: a kid's Resizer measures before this node's
+// own effects run).
+function Node({ l, path = [], group, resize, size: sizeDock }: SplitProps & { l: Split }) {
   const ref = useRef<HTMLDivElement>(null)
   const room = useRef(0)
   const dim = l.dir === 'row' ? 'width' : 'height'
@@ -51,14 +54,22 @@ function Node({ l, path = [], group, resize }: SplitProps & { l: Split }) {
     return () => ro.disconnect()
   }, [dim])
   const size = () => room.current || (dim === 'width' ? innerWidth : innerHeight)
+  const shut = l.kids.map((k) => groups(k).every((g) => g.fold)),
+    fixed = l.kids.map((k, i) => !shut[i] && l.dir === 'col' && isGroup(k) && isDockGroup(k)),
+    rest = Math.max(
+      0,
+      shut.findIndex((x, i) => !x && !fixed[i]),
+    )
   const set = (i: number) => (px: number | undefined) => {
+    const k = l.kids[i]!
+    if (fixed[i] && isGroup(k)) return sizeDock?.(k.active, px)
     if (px === undefined)
       return resize(
         path,
         l.at.map(() => 1),
       )
     const at = l.at.map((a, j) => (j === i ? px / size() : a))
-    at[0] = Math.max(0.05, 1 - at.slice(1).reduce((a, b) => a + b, 0))
+    at[rest] = Math.max(0.05, 1 - at.reduce((a, b, j) => (j === rest ? a : a + b), 0))
     resize(path, at)
   }
   return (
@@ -69,10 +80,18 @@ function Node({ l, path = [], group, resize }: SplitProps & { l: Split }) {
       {l.kids.map((k, i) => (
         <div
           key={i}
-          className="pane-kid"
-          style={i ? { flex: 'none', [dim]: `${(l.at[i] ?? 0) * 100}%` } : undefined}
+          className={`pane-kid${fixed[i] && i !== rest ? ' dock-kid' : ''}`}
+          style={
+            shut[i]
+              ? { flex: 'none' }
+              : i === rest
+                ? { flex: 1 }
+                : fixed[i]
+                  ? { height: isGroup(k) ? k.px : undefined }
+                  : { flex: 'none', [dim]: `${(l.at[i] ?? 0) * 100}%` }
+          }
         >
-          {i > 0 && (
+          {i > 0 && i !== rest && !shut[i] && (
             <Resizer
               edge={l.dir === 'row' ? 'left' : 'top'}
               set={set(i)}
@@ -86,6 +105,7 @@ function Node({ l, path = [], group, resize }: SplitProps & { l: Split }) {
             path={[...path, i]}
             group={group}
             resize={resize}
+            size={sizeDock}
           />
         </div>
       ))}

@@ -541,7 +541,8 @@ test("the right column a phone's pane: shown whatever open, its head over the pa
         ws,
         tick: 0,
         open: false,
-        panel: createElement('div', { className: 'panel' }),
+        column: createElement('div', { className: 'panel' }),
+        size() {},
         head,
       }),
     )

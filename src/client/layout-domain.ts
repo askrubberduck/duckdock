@@ -2,12 +2,14 @@
 // last (chat: the workspace's open chat, reopened on coming back), by "host/workspaceId". The app loads them from its
 // storage and saves after each write (app/hooks/use-panes.ts); the TUI has none. side: a pane of the right column clicked
 // last, its group marked focused; focus stays the main area's (the app's view, keys and new chat's form are its).
+// width: the right column's, in px, dragged (none: the stylesheet's); strip: its chatless groups folded (⌘D), a strip of
+// their tab labels when it holds no chat. A group's own fold (⌘J) stays under it.
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import { chatOf, columnOf, groupOf, type Layout } from './layout.ts'
 
-export type WsLayout = { tree: Layout; focus: string; chat?: string; side?: string }
+export type WsLayout = { tree: Layout; focus: string; chat?: string; side?: string; width?: number; strip?: true }
 type LayoutsState = { by: Record<string, WsLayout> }
 type LayoutsActions = { set: Reduce<Record<string, WsLayout>> }
 

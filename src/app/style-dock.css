@@ -704,8 +704,7 @@
 .term-log .xterm-viewport {
   background-color: transparent;
 }
-/* the dock: setup, run and terminal tabs (dock.tsx); under the panel it keeps its dragged height and leaves the panel
-   200px */
+/* the dock: a group of setup, run and terminal tabs (layout/main-area.tsx), a phone's under its panel (dock.tsx Dock) */
 .dock {
   position: relative;
   flex: 1;
@@ -719,19 +718,13 @@
   max-height: calc(100% - 200px);
   border-top: 1px solid var(--border);
 }
-.dock > .resizer {
-  display: none;
-}
-.panel + .dock > .resizer {
-  display: block;
-}
 :is(.dock, .panel) > .bar {
   min-height: 0;
   padding-block: 0;
   justify-content: flex-start;
   gap: var(--sp-1);
 }
-/* folded (dock.tsx dockMin): its tab row alone, at the bottom; the terminals stay mounted */
+/* folded (⌘J, use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
 .panel + .dock.min {
   height: auto;
   min-height: 0;
@@ -744,4 +737,30 @@
 }
 .dock.min > .bar > .fold svg {
   transform: rotate(180deg);
+}
+/* the right column folded (⌘D, panes-split.html 6d): its toggle, then each group's tab labels on their side */
+.right.strip {
+  width: var(--h-bar);
+  min-width: 0;
+  align-items: center;
+  gap: var(--sp-1);
+  padding-top: var(--sp-1-5);
+}
+.right.strip > .tabs {
+  flex-direction: column;
+  overflow: hidden;
+  mask-image: none;
+}
+.right.strip > .tabs + .tabs {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-1);
+}
+.right.strip .tabs button.tab {
+  writing-mode: vertical-rl;
+  min-height: 0;
+  min-width: var(--h-bar);
+  padding: var(--sp-3) 0;
+}
+.right.strip > .fold svg {
+  transform: rotate(90deg);
 }

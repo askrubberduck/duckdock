@@ -105,10 +105,18 @@ test('mounted before the first host list: decided once it is in, nothing written
 test('a stored layout keeps the chat focused last; one without its tree is refused', async () => {
   const { layoutPref } = await fresh('layout')
   const tree = { panes: ['chat:local/s1'], active: 'chat:local/s1' }
-  layoutPref.save({ 'local/w1': { tree, focus: 'chat:local/s1', chat: 'chat:local/s1' } })
+  // a workspace with no chat: its tree all the column, its width dragged, folded (⌘D)
+  const column = {
+    tree: { panes: ['panel:files'], active: 'panel:files' },
+    focus: '',
+    width: 520,
+    strip: true as const,
+  }
+  layoutPref.save({ 'local/w1': { tree, focus: 'chat:local/s1', chat: 'chat:local/s1' }, 'local/w3': column })
   stored.set('duckdock.layout.2', JSON.stringify({ ...JSON.parse(stored.get('duckdock.layout.2')!), 'local/w2': {} }))
   expect((await fresh('layout-next')).layoutPref.load()).toEqual({
     'local/w1': { tree, focus: 'chat:local/s1', chat: 'chat:local/s1' },
+    'local/w3': column,
   })
 })
 

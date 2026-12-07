@@ -3,6 +3,7 @@
 // (panes/chat.tsx), the right panel's (panel.tsx) and the dock's (dock.tsx).
 import { lazy, type ReactNode, Suspense } from 'react'
 
+import type { DockKind as DockTabKind } from '../../client/layout.ts'
 import { wsLabel } from '../../client/store.ts'
 import { type Client, split } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -26,7 +27,7 @@ import { ViewPane } from '../view.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
 
 export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
-export type DockKind = 'run' | 'ports' | 'terms'
+export type DockKind = DockTabKind | 'terms' // terms: a phone's list of its terminals
 
 // listed: it has a tab; open: it shows when asked for without one (default: listed).
 type Pane = { title: ReactNode; listed: boolean; open?: boolean; render: () => ReactNode }
@@ -318,14 +319,15 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
   }
 }
 
-type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' | 'tick' | 'phone'> & {
+type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' | 'tick'> & {
   ports: NonNullable<Parameters<typeof Dock>[0]['ports']>
   may: boolean // terminals are allowed here
+  phone?: boolean // its terminals as a list (Terms), not tabs
 }
 
 // The dock's tabs but its terminals (termPane). term: a terminal's kind; a phone lists them on Terms instead.
 export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> & {
-  term: Pick<Pane, 'listed' | 'open'>
+  term: Pick<Pane, 'open'>
 } {
   return {
     run: {
@@ -414,7 +416,7 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
           </div>
         ),
     },
-    term: { listed: !phone && may, open: may },
+    term: { open: may },
   }
 }
 

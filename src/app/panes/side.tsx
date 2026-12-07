@@ -1,20 +1,17 @@
 /** @jsxImportSource react */
-// The right column: its groups over the dock (dock.tsx Side).
+// The right column: its groups, or their strip, under the PR's head (dock.tsx Side); a phone's pane over its dock.
 import type { ReactNode } from 'react'
 
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { Side, scriptTitle, type DockTerm, type useDock } from '../dock.tsx'
+import { Side, scriptTitle, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
-import { dragTab } from '../layout/split.tsx'
-import type { MenuOn } from '../main.tsx'
 import { terminals } from '../models.tsx'
 import { Icon } from '../ui/icons.tsx'
-import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: WsClient
@@ -26,18 +23,43 @@ export type SidePaneModel = {
   wsRow: WsRow | undefined
   project: Project | undefined
   dock: ReturnType<typeof useDock>
-  defScript: ScriptState | undefined
+  dockFolded: boolean // a phone's dock folded (use-panes.ts dockFolded)
+  acts: ReactNode // the dock's bar end (dockActs)
   behind: boolean
-  away: (x: DockTerm) => boolean // a terminal moved into the main area
-  column: ReactNode // its groups (layout/main-area.tsx side)
+  column: ReactNode // its groups or their strip (layout/main-area.tsx side)
+  strip: boolean
+  width: number | undefined // its own in px, dragged (layout-domain.ts); none: the stylesheet's
 }
 export type SidePaneActions = {
   closeSide: () => void
-  cmd: (id: string) => Cmd
-  menuOn: MenuOn
-  termMenu: (x: DockTerm) => MenuItems
-  dragPane: ((pane: string | null) => void) | undefined // a terminal dragged onto a group (layout/split.tsx dragTab)
+  size: (width?: number) => void
+  foldDock: (on: boolean) => void
 }
+
+// A dock's bar end: the default run script's run, or its stop while it runs (⌘R).
+export const dockActs = (defScript: ScriptState | undefined, cmd: (id: string) => Cmd) =>
+  defScript && (
+    <button
+      className="x"
+      title={`${t('bar.runTip', { name: scriptTitle(defScript), command: defScript.command })} (${kbd('r')})`}
+      aria-label={cmd('run').label}
+      onClick={cmd('run').run}
+    >
+      {defScript.running ? (
+        <span className="ok">
+          <Icon
+            name="stop"
+            size={12}
+          />
+        </span>
+      ) : (
+        <Icon
+          name="play"
+          size={12}
+        />
+      )}
+    </button>
+  )
 
 export const sidePane = (
   {
@@ -50,12 +72,14 @@ export const sidePane = (
     wsRow,
     project,
     dock,
-    defScript,
+    dockFolded,
+    acts,
     behind,
-    away,
     column,
+    strip,
+    width,
   }: SidePaneModel,
-  { closeSide, cmd, menuOn, termMenu, dragPane }: SidePaneActions,
+  { closeSide, size, foldDock }: SidePaneActions,
 ) => {
   const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
   return (
@@ -68,9 +92,11 @@ export const sidePane = (
       tick={tick}
       inert={behind}
       open={rightOpen}
-      phone={phone}
-      away={away}
-      termMenu={phone ? undefined : (x) => ({ ...menuOn(() => termMenu(x)), ...dragTab(`term:${x.n}`, dragPane) })}
+      strip={strip}
+      width={width}
+      size={size}
+      min={dockFolded}
+      fold={foldDock}
       head={
         phone && rightOpen && wsRow ? (
           <div className="bar phone-side-bar">
@@ -90,31 +116,8 @@ export const sidePane = (
           </div>
         ) : undefined
       }
-      acts={
-        defScript && (
-          <button
-            className="x"
-            title={`${t('bar.runTip', { name: scriptTitle(defScript), command: defScript.command })} (${kbd('r')})`}
-            aria-label={cmd('run').label}
-            onClick={cmd('run').run}
-          >
-            {defScript.running ? (
-              <span className="ok">
-                <Icon
-                  name="stop"
-                  size={12}
-                />
-              </span>
-            ) : (
-              <Icon
-                name="play"
-                size={12}
-              />
-            )}
-          </button>
-        )
-      }
-      panel={column && <Boundary key={wsKey}>{column}</Boundary>}
+      acts={acts}
+      column={column && <Boundary key={wsKey}>{column}</Boundary>}
     />
   )
 }

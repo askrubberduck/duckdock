@@ -4,6 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, type ReactElement, type ReactNode, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { groups, type Group } from '../client/layout.ts'
 import { scope } from '../client/scope.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -11,6 +12,8 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { HostError, type Workspace, type WorkspaceTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
+import { areaOf } from './hooks/use-panes.ts'
+import { SplitView } from './layout/split.tsx'
 import { syncLoadout } from './models.tsx'
 import { Panel } from './panel-fixture.tsx'
 import { Activity } from './pr-activity.tsx'
@@ -58,7 +61,8 @@ async function mount(at: DockWs) {
     refreshed = 0,
     setAt = (_: DockWs) => {},
     setList = (_: WorkspaceTerm[] | null) => {}
-  const asked: [string, () => Promise<unknown>][] = []
+  const asked: [string, () => Promise<unknown>][] = [],
+    revealed: string[] = []
   function Host() {
     const [cur, set] = useState(at)
     setAt = set
@@ -72,6 +76,7 @@ async function mount(at: DockWs) {
       0,
       list,
       (name, end) => asked.push([name, end]),
+      (p) => revealed.push(p),
     )
     return <text>dock</text>
   }
@@ -93,19 +98,14 @@ async function mount(at: DockWs) {
     asked,
     list: async (x: WorkspaceTerm[]) => (await act(async () => setList(x)), await frame()),
     move: async (x: DockWs) => (setAt(x), await frame()),
+    revealed,
     tree: (x = w1) => Dock({ client, d, host: x.host, ws: ws(x), tick: 0 }),
-    side: (panel: ReactNode) =>
-      renderToStaticMarkup(
-        <Side
-          client={client}
-          d={d}
-          host="local"
-          ws={ws(w1)}
-          tick={0}
-          open={prefs().sideOpen} // main.tsx's rightOpen on a wide desktop
-          panel={panel}
-        />,
-      ),
+    // the workspace's dock tabs, which the layout tree places, by their titles
+    named: () =>
+      d.tabs.map((p) => {
+        const x = d.mine.find((y) => `term:${y.n}` === p)
+        return x ? d.nameOf(x) : p === 'dock:run' ? t('dock.run') : p
+      }),
     done: () => s.renderer.destroy(),
   }
 }
@@ -115,15 +115,11 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out))
   return out
 }
-const labels = (n: ReactNode) =>
-  all(n)
-    .filter((e) => e.type === Tab)
-    .map((e) => String(e.props.children))
 const plus = (n: ReactNode) => all(n).find((e) => e.props.label === t('dock.newTerm'))!
 
 test("the dock shows a workspace's Run tab (setup and run scripts in one); + opens a terminal tab in its dir, + again a second", async () => {
   const m = await mount(w1)
-  expect(labels(m.tree())).toEqual(['Run'])
+  expect(m.named()).toEqual(['Run'])
   const parts = () => all(m.tree()).flatMap((e) => (e.props.stop && e.props.ws ? [[e.props.host, e.props.ws.id]] : []))
   expect(parts()).toEqual([['local', 'w1']])
   await act(async () => plus(m.tree()).props.onClick())
@@ -131,7 +127,7 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   expect(parts()).toEqual([]) // a terminal shows instead
   await act(async () => plus(m.tree()).props.onClick())
   await m.frame()
-  expect(labels(m.tree())).toEqual(['Run', 'shell 1', 'shell 2'])
+  expect(m.named()).toEqual(['Run', 'shell 1', 'shell 2'])
   expect(m.d.tab).toBe(m.d.mine[1]!.tid) // the new one shows
   const html = renderToStaticMarkup(m.tree())
   expect(html).toContain('class="dock"')
@@ -179,7 +175,7 @@ test('closing a terminal tab ends its terminal; one whose shell exited just goes
   expect(m.d.tab).toBe('run')
   await act(async () => await m.d.add())
   await m.frame()
-  expect(labels(m.tree())).toEqual(['Run', 'shell 1'])
+  expect(m.named()).toEqual(['Run', 'shell 1'])
   m.done()
 })
 
@@ -189,7 +185,9 @@ test("the host's terminals are tabs; one attaches when shown, asks before it end
   const term = (n: number, name: string, busy = false) => ({ workspace: w1.id, n, name, busy, at: 0 })
   const shown = () => all(m.tree()).flatMap((e) => (e.props.argv ? [e.props.argv] : []))
   await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')])
-  expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'bun', 'zsh 4'])
+  expect(m.named()).toEqual(['Run', 'zsh 1', 'bun', 'zsh 4'])
+  // Ports not listed now (none yet, a remote client) keeps its place in the tree: its tab only hides
+  expect(new Set(m.d.live)).toEqual(new Set(['dock:run', 'dock:ports', 'term:1', 'term:2', 'term:4']))
   expect(shown()).toEqual([])
   await act(async () => m.d.show(m.d.mine[1]!.tid))
   await m.frame()
@@ -199,7 +197,7 @@ test("the host's terminals are tabs; one attaches when shown, asks before it end
   await act(async () => m.d.close(m.d.mine[1]!))
   await m.frame()
   expect(m.asked[0]![0]).toBe('bun')
-  expect(labels(m.tree())).toContain('bun') // not ended yet
+  expect(m.named()).toContain('bun') // not ended yet
   await act(async () => void (await m.asked[0]![1]()))
   await m.frame()
   fails.clear()
@@ -208,9 +206,9 @@ test("the host's terminals are tabs; one attaches when shown, asks before it end
     true,
   ])
   await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')]) // read before it ended: no tab again
-  expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'zsh 4'])
+  expect(m.named()).toEqual(['Run', 'zsh 1', 'zsh 4'])
   await m.list([term(4, 'vim', true)]) // ended on another device
-  expect(labels(m.tree())).toEqual(['Run', 'vim'])
+  expect(m.named()).toEqual(['Run', 'vim'])
   // a new one's number is free on the host, though this client has not read its list; an ended one's × ends nothing
   there = [term(1, 'zsh'), term(2, 'zsh'), term(4, 'vim', true)]
   await act(async () => await m.d.add())
@@ -233,45 +231,122 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
   const w2 = { host: 'local', id: asWorkspaceId('w2'), dir: '/src/w2' }
   await m.move(w2)
   expect(m.d.tab).toBe('run')
-  expect(labels(m.tree(w2))).toEqual(['Run'])
+  expect(m.named()).toEqual(['Run'])
   expect(
     all(m.tree(w2))
       .filter((e) => e.props.argv)
       .map((e) => e.props.active),
   ).toEqual([false])
   await m.move(w1)
-  expect(labels(m.tree())).toEqual(['Run', 'shell 1'])
+  expect(m.named()).toEqual(['Run', 'shell 1'])
   m.done()
 })
 
 // ⌘R is the run command (main.tsx): the default script's dock.run, or dock.stop while it runs.
-test("⌘R's run and stop show the Run tab in an opened dock, then refresh", async () => {
+// The layout shows the revealed pane: it unfolds the column and the dock group (use-dock-panel.ts).
+test("⌘R's run and stop reveal the Run tab, then refresh", async () => {
   const m = await mount(w1)
-  setPrefs({ sideOpen: false, dockMin: true })
   calls.length = 0
   await act(async () => void m.d.run('dev'))
   await m.frame()
-  expect([m.d.tab, prefs().sideOpen, prefs().dockMin]).toEqual(['run', true, false])
+  expect([m.d.tab, m.revealed.at(-1)]).toEqual(['run', 'dock:run'])
   expect(calls).toEqual([['script.run', { workspace: 'w1', name: 'dev' }]])
   expect(m.refreshed).toBe(1)
-  await act(async () => (m.d.add(), setPrefs({ sideOpen: false, dockMin: true })))
+  await act(async () => void m.d.add())
+  await m.frame()
+  expect(m.revealed.at(-1)).toBe('term:1')
   await act(async () => void m.d.stop(['dev']))
   await m.frame()
-  expect([m.d.tab, prefs().sideOpen, prefs().dockMin]).toEqual(['run', true, false])
+  expect([m.d.tab, m.revealed.at(-1)]).toEqual(['run', 'dock:run'])
   expect(calls.at(-1)).toEqual(['script.stop', { workspace: 'w1', name: 'dev' }])
   m.done()
 })
 
-test('the dock folds down to its tab row and back; folded, its terminals stay mounted', async () => {
+test("a phone's dock folds down to its tab row and back; folded, its terminals stay mounted", async () => {
   const m = await mount(w1)
-  setPrefs({ dockMin: false })
   await act(async () => await m.d.add())
-  setPrefs({ dockMin: true })
-  expect(m.tree().props.className).toBe('dock min')
-  expect(all(m.tree()).filter((e) => e.props.argv)).toHaveLength(1)
-  setPrefs({ dockMin: false })
-  expect(m.tree().props.className).toBe('dock')
+  const asked: boolean[] = []
+  const tree = (min: boolean) =>
+    Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, min, fold: (on) => asked.push(on) })
+  expect(tree(true).props.className).toBe('dock min')
+  expect(all(tree(true)).filter((e) => e.props.argv)).toHaveLength(1)
+  expect(tree(false).props.className).toBe('dock')
+  // folded, its Terms tab opens it (it shows no pane of the tree to reveal)
+  await act(async () =>
+    all(tree(true))
+      .find((e) => e.type === Tab && e.key === 'terms')!
+      .props.onClick(),
+  )
+  expect(asked).toEqual([false])
   m.done()
+})
+
+// Catches: a column or a dock sized as a share of the window, so a window other than 1440x900 changes the default look
+// (main's: clamp(280px, 34vw, 440px) wide, 240 px high); a dragged size that does not stay in px; a column that cannot
+// take a width in a workspace with no chat.
+test("the column and the dock keep the stylesheet's size, or their dragged px, in a 1920x1080 window", async () => {
+  const m = await mount(w1)
+  const was = [(globalThis as any).innerWidth, (globalThis as any).innerHeight]
+  ;(((globalThis as any).innerWidth = 1920), ((globalThis as any).innerHeight = 1080))
+  try {
+    const side = (width?: number) =>
+      renderToStaticMarkup(
+        <Side
+          client={client}
+          d={m.d}
+          ws={ws(w1)}
+          tick={0}
+          open
+          column={<div className="panel" />} // a workspace with no chat: all the tree is the column
+          width={width}
+          size={() => {}}
+        />,
+      )
+    expect([side(), side(520)].map((h) => h.match(/<aside[^>]*style="([^"]*)"/)![1])).toEqual([
+      'display:flex',
+      'width:520px;display:flex',
+    ])
+    const dock = (px?: number) =>
+      renderToStaticMarkup(
+        <SplitView
+          l={{
+            dir: 'col',
+            at: [0.5, 0.5],
+            kids: [
+              { panes: ['panel:changes'], active: 'panel:changes' },
+              { panes: ['dock:run'], active: 'dock:run', ...(px && { px }) },
+            ],
+          }}
+          group={(g) => <i>{g.active}</i>}
+          resize={() => {}}
+        />,
+      ).match(/<div class="pane-kid dock-kid"[^>]*>/)![0]
+    expect([dock(), dock(300)]).toEqual([
+      '<div class="pane-kid dock-kid">',
+      '<div class="pane-kid dock-kid" style="height:300px">',
+    ])
+  } finally {
+    ;(((globalThis as any).innerWidth = was[0]), ((globalThis as any).innerHeight = was[1]))
+    m.done()
+  }
+})
+
+// Catches: ⌘D twice opening a dock that ⌘J folded; ⌘D hiding a chat dragged into the column.
+test("⌘D folds the column's chatless groups over their own folds; a chat in it stays open", () => {
+  const g = (p: string, fold?: true): Group => ({ panes: [p], active: p, ...(fold && { fold }) })
+  const folds = (tree: Parameters<typeof areaOf>[0]['tree'], strip?: true) =>
+    groups(areaOf({ tree, focus: '', ...(strip && { strip }) }, false).side!).map((x) => !!x.fold)
+  const column = { dir: 'col' as const, at: [0.5, 0.5], kids: [g('panel:changes'), g('dock:run', true)] }
+  expect([folds(column, true), folds(column)]).toEqual([
+    [true, true],
+    [false, true], // ⌘D again: the dock's ⌘J fold stays
+  ])
+  const chat = {
+    dir: 'row' as const,
+    at: [0.5, 0.5],
+    kids: [g('chat:local/s1'), { ...column, kids: [g('panel:changes'), g('chat:local/s2')] }],
+  }
+  expect(folds(chat, true)).toEqual([true, false])
 })
 
 // What main.tsx hands the Panel (its status, PR and changes).
@@ -492,7 +567,7 @@ test('a paired phone: no terminal until the Mac allows it; then a list, one over
   const wide = (globalThis as any).innerWidth
   ;(globalThis as any).innerWidth = 390
   const m = await mount(w1)
-  const phone = () => all(Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, phone: true }))
+  const phone = () => all(Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0 }))
   const add = () => phone().some((e) => e.props.label === t('dock.newTerm'))
   const term = () => phone().some((e) => e.type === Term)
   const listed = () => phone().some((e) => e.type === Tab && String(e.props.children).includes(t('dock.terms')))

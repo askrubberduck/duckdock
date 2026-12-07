@@ -53,7 +53,7 @@ import { fileMenus } from './items/files.tsx'
 import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
-import { mainArea, paneMenuOf, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
+import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
 import { links } from './markdown.tsx'
 import {
   boards,
@@ -76,7 +76,7 @@ import {
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
-import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
+import { dockActs, type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { ChildPane, type ChildDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
@@ -134,7 +134,7 @@ function App({ client }: { client: WsClient }) {
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
   const layout = useLayout(overlay)
-  const { phone, tablet, drawers, leftOpen, rightOpen, toggleSide } = layout
+  const { phone, tablet, drawers, leftOpen } = layout
   const [tick, setTick] = useState(0)
   const [prHard, setPrHard] = useState(0) // the PR views' explicit refreshes (acts/pr.ts): pr.view past hostd's cache
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
@@ -197,11 +197,10 @@ function App({ client }: { client: WsClient }) {
     tabs,
     wsTabs,
     tops,
-    phone,
-    side: rightOpen && !!wsRow,
+    layout,
     late: { restore: (...a) => restoreTab(...a), leave: () => chat.s.resetComposer() },
   })
-  const { view, setView, shown } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
+  const { view, setView, shown, rightOpen, toggleSide } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
   const onChanges = wsTabs.some((x) => x.changes && shown.includes(`t${x.id}`)),
     chatOn = !!cur && shown.includes(chatPane(cur.key))
@@ -684,6 +683,7 @@ function App({ client }: { client: WsClient }) {
       setCtx,
       unfoldSide,
       toggleSide,
+      foldDock: panes.foldDock,
       toggleLeft: drawers.toggleLeft,
       setPlan,
       chatPlan,
@@ -877,13 +877,12 @@ function App({ client }: { client: WsClient }) {
     },
     { setOverlay, openFile: openWsFile, confirm, showChanges, fileMenu, menuOn, dots },
   )
-  const l = panes.final(dock.live && dock.live.map((n) => `term:${n}`), panelView)
+  const l = panes.final(dock, panelView)
   const mainAreaActs: MainAreaActions = {
     bar: barActs,
     tabs: changesAndTermsActs,
     panes,
   }
-  const paneMenu = paneMenuOf({ l, phone, bar: barModel, dock, tops: panes.tops }, mainAreaActs) // a dock terminal's
   // A chat's children on screen (panes/sub.tsx): each its own chat pane, the open chat's context lent.
   const childDeps: ChildDeps = {
     pane: { ...paneDeps, acts: { ...paneDeps.acts, form: chat.s } }, // the new-chat form is the open chat's composer
@@ -912,7 +911,9 @@ function App({ client }: { client: WsClient }) {
     kids: childDeps,
     tabs: changesAndTermsModel,
     dock,
-    away: panes.away,
+    ports,
+    dockActs: dockActs(defScript, cmd),
+    strip: panes.strip,
     dragged: panes.dragged,
     panel: panelView,
   }
@@ -927,17 +928,17 @@ function App({ client }: { client: WsClient }) {
     wsRow,
     project,
     dock,
-    defScript,
+    dockFolded: panes.dockFolded,
+    acts: mainAreaModel.dockActs,
     behind,
-    away: panes.away,
     column: area.side,
+    strip: panes.strip,
+    width: l.width,
   }
   const sidePaneActs: SidePaneActions = {
     closeSide: drawers.close,
-    cmd,
-    menuOn,
-    termMenu: (x) => paneMenu(`term:${x.n}`),
-    dragPane: panes.drag,
+    size: panes.sizeSide,
+    foldDock: (on) => panes.foldDock(on),
   }
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {

@@ -3,9 +3,8 @@ import { expect, test } from 'bun:test'
 import type { Layout } from '../../client/layout.ts'
 import { paneMenu } from './panes.ts'
 
-// A tab's menu (panes-split.html 3) over the cases: a group's tab, the last tab of a group, a terminal moved in, a dock
-// terminal, a phone.
-test("a tab's menu: split while its group keeps a tab, move to the other groups (a terminal: the dock), close", () => {
+// A tab's menu (panes-split.html 3) over the cases: a group's tab, the last tab of a group (a dock terminal), a phone.
+test("a tab's menu: split while its group keeps a tab, move to the other groups, close", () => {
   const two: Layout = {
     dir: 'row',
     at: [0.5, 0.5],
@@ -18,18 +17,11 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
   const acts = {
     split: (p: string, d: string) => void calls.push(`split ${p} ${d}`),
     move: (p: string, to: string) => void calls.push(`move ${p} ${to}`),
-    drop: (p: string) => void calls.push(`drop ${p}`),
     close: (p: string) => void calls.push(`close ${p}`),
   }
   const menu = (pane: string, o: { phone?: boolean; tree?: Layout } = {}) => {
     const items = paneMenu(
-      {
-        tree: o.tree ?? two,
-        phone: !!o.phone,
-        title: (p) => p,
-        dock: pane.startsWith('term:'),
-        closable: pane !== 'chat',
-      },
+      { tree: o.tree ?? two, phone: !!o.phone, title: (p) => p, closable: pane === 't1' },
       acts,
       pane,
     )
@@ -60,19 +52,6 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
       [
         ['Left', 'chat', false],
         ['Right', 'term:1', true],
-        ['Dock', null, false],
-      ],
-    ],
-    ['Close tab', false, null], // back to the dock, still running
-  ])
-  expect(menu('term:2')).toEqual([
-    [
-      'Move to',
-      false,
-      [
-        ['Left', 'chat', false],
-        ['Right', 'term:1', false],
-        ['Dock', null, true],
       ],
     ],
   ])
@@ -87,10 +66,6 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups 
     'move t1 term:1',
     'close t1',
     'move term:1 chat',
-    'drop term:1',
-    'drop term:1',
-    'move term:2 chat',
-    'move term:2 term:1',
     'close t1',
     'split chat row',
     'split chat col',

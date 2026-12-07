@@ -1,15 +1,14 @@
 // App's page layout: the narrow window's fold of the right column, the device (phone, tablet) and its drawers, and
-// which columns show. The right column's toggle (⌘D) lives here too.
+// which columns show.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 import { phoneDoc, useDevice } from '../phone.tsx'
-import { prefs, setPrefs } from '../prefs.ts'
 import { onResize, useDrawers } from './use-drawers.ts'
 
 const NARROW = 1024
 
 export function useLayout(overlay: unknown) {
-  // At or below NARROW px the right column folds by itself (prefs untouched), so the chat keeps its room; the toggle, ⌘D,
+  // At or below NARROW px the right column folds by itself (the tree untouched), so the chat keeps its room; the toggle, ⌘D,
   // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
   const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW)
   const [unfold, setUnfold] = useState(false)
@@ -23,10 +22,8 @@ export function useLayout(overlay: unknown) {
   useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
   const drawers = useDrawers(device, overlay)
   const leftOpen = drawers.leftOpen // the sidebar (⌘B)
-  const rightOpen = tablet || phone ? drawers.right : !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
-  const toggleSide =
-    tablet || phone
-      ? drawers.toggleRight
-      : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
-  return { phone, tablet, drawers, leftOpen, rightOpen, toggleSide, setUnfold }
+  // the right column may show (dock.tsx Side): a drawer open, else unless the narrow window folds it; the tree's own fold
+  // (⌘D) and the toggle on a desktop are use-panes.ts's
+  const rightOpen = tablet || phone ? drawers.right : !folded
+  return { phone, tablet, drawers, leftOpen, rightOpen, setUnfold }
 }
