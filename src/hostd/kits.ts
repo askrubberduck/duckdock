@@ -46,6 +46,7 @@ import {
   type KitConflict,
   type KitRef,
   type Params,
+  SECRET_ONLY,
 } from '../protocol.ts'
 import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
@@ -62,7 +63,6 @@ type Row = {
   other: string // suppressed: the kit that has it
   mark: string // conflict: its reason; keep: the disk's sha256 kept; suppressed: the winner's sha256 then
 }
-const SECRET_ONLY = /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/
 type Install = {
   name: string
   version: string

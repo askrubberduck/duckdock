@@ -1,5 +1,6 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
 import type { ParamsOf } from '../params-schema.ts'
+import type { AgentKind } from './base.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
 import type { LiveKind } from './turn.ts'
@@ -267,6 +268,11 @@ export interface AgentImport {
   rename: ((id: string, title: string, o: ImportOpts) => Promise<unknown>) | null
 }
 
+// An agent's own stdio MCP server on a host, from its config (AgentModule.mcpServers); from: the file, or the project
+// path its entry is for. env: a secret-looking name's value is its ${secret:NAME}, never the value.
+export type AgentMcp = { name: string; from: string; command: string; args?: string[]; env?: Record<string, string> }
+export type FoundMcp = AgentMcp & { agent: AgentKind } // mcp.found's
+
 // An agent's adapter module (src/adapters/<agent>.ts exports it as module, adapters/index.ts loads it lazily): its
 // chats, lists, usage and own stored sessions. fork: its own session forks at a turn; login: hostd runs its sign-in
 // (AGENT_TRAITS.hostLogin); loginPolicy: its config can limit its sign-in ways (AGENT_TRAITS.loginPolicy); providers:
@@ -282,4 +288,7 @@ export interface AgentModule {
   loginPolicy?: ReadLoginPolicy
   providers?: ListProviders
   importer: AgentImport
+  // its own MCP servers in its user config and the projects' (projects: the trusted ones' paths, whose files it may
+  // read); none: it keeps none to take
+  mcpServers?: (o: { env: Record<string, string | undefined>; projects: string[] }) => Promise<AgentMcp[]>
 }

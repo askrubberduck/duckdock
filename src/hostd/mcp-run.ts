@@ -12,7 +12,9 @@ type Def = NonNullable<HostSettings['mcp']>[string]
 type Proc = { req(method: string, params: unknown): Promise<unknown>; kill(): void }
 
 export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000, errRaw: 64 << 10, errChars: 2000 } // backMs: a relayed answer's way back
-export const lists = (repos: string[], origin: string) => repos.some((r) => originKey(r) === originKey(origin))
+// "*": every origin (a 0.N-1 hostd matches it to none: that server does not run there)
+export const lists = (repos: string[], origin: string) =>
+  repos.some((r) => r === '*' || originKey(r) === originKey(origin))
 
 // A newline-delimited JSON-RPC client of a server's stdio, initialized. A call that times out kills it: a wedged
 // server is started again at the next call. A call sent and not answered (timed out, or the server exited) ends

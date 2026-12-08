@@ -788,6 +788,22 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     // No agents run here to call trackers or MCP servers.
     'mcp.offer': () => ({}),
+    // The agents' own servers: one on every host, one on local alone.
+    'mcp.found': (host) => ({
+      servers: [
+        {
+          name: 'github',
+          agent: 'claude',
+          from: '~/.claude.json',
+          command: 'npx',
+          args: ['-y', '@modelcontextprotocol/server-github'],
+          env: { GITHUB_TOKEN: '${secret:GITHUB_TOKEN}' },
+        },
+        ...(host === 'local'
+          ? [{ name: 'linear', agent: 'codex' as const, from: '~/.codex/config.toml', command: 'linear-mcp' }]
+          : []),
+      ],
+    }),
     'mcp.answer': (_, p) => {
       throw new Error(`no MCP ask ${p.id}`)
     },

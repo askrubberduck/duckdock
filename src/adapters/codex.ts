@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import {
@@ -12,8 +13,9 @@ import {
   type CodexThread,
   type CodexUsage,
 } from '../external-codex-schema.ts'
+import { codexConfigMcp } from '../external-plugin-schema.ts'
 import { longContext } from '../hostd/prices.ts'
-import { quiet } from '../hostd/proc.ts'
+import { agentHome, quiet } from '../hostd/proc.ts'
 import {
   type AdapterFactory,
   type AdapterImage,
@@ -43,6 +45,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { shownCommand } from '../shell-words.ts'
+import { readConfig, stdioOf } from './agent-mcp.ts'
 import { appServer, connect, noteOf } from './codex-app-server.ts'
 import { approvalOfRequest, decisionReply, neverKey, requestOf } from './codex-approvals.ts'
 import { codexTurnTokens, mapCodexNotification, mapNote, pathName, rateLimitsOf } from './codex-events.ts'
@@ -1017,9 +1020,16 @@ export const importer: AgentImport = {
   },
 }
 
+// Its MCP servers: config.toml's [mcp_servers.*] (codex has no project scope of its own).
+const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
+  const f = join(agentHome('codex', o.env), 'config.toml')
+  return stdioOf(f, (await readConfig(f, Bun.TOML.parse, codexConfigMcp))?.mcp_servers)
+}
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: codex,
+  mcpServers,
   fork,
   listModels,
   listCommands,
