@@ -9,6 +9,7 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { lineBuffer } from '../lines.ts'
 import { usesSecret } from '../protocol.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
@@ -84,17 +85,9 @@ export const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 
 // A stream's lines as they come, without their newline; an unterminated last one is dropped.
 export async function* lines(stream: ReadableStream<Uint8Array>) {
-  let buf = ''
+  const buf = lineBuffer()
   const dec = new TextDecoder()
-  for await (const chunk of stream) {
-    buf += dec.decode(chunk, { stream: true })
-    let i
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i)
-      buf = buf.slice(i + 1)
-      yield line
-    }
-  }
+  for await (const chunk of stream) yield* buf.push(dec.decode(chunk, { stream: true }))
 }
 
 // The temp dirs of runFile calls in flight: a process that exits never reaches their finally, and macOS's cleaner takes
