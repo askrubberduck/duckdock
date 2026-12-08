@@ -3,14 +3,14 @@ import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
+import { grokResult } from '../external-acp-schema.ts'
 import {
   claudeAuthStatus,
   claudeConfig,
   codexAuthFile,
-  grokResult,
   jwtClaims,
   type ClaudeAuthStatus,
-} from '../external-schema.ts'
+} from '../external-auth-schema.ts'
 import { sha256 } from '../kit.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'

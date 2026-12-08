@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 
-import { linear as LIN, linearOk, type LinearNode, type LinearRelations } from './external-schema.ts'
+import { linear as LIN, linearOk, type LinearNode, type LinearRelations } from './external-tracker-schema.ts'
 import type { Category, Ticket } from './tickets-shared.ts'
 // Linear's side of the tickets' ops (tickets.ts TrackerPort), over its GraphQL API.
 import type { Kind, Rel, Req, TrackerPort } from './tickets.ts'

@@ -1,5 +1,5 @@
 // GitHub and GHES through the host's `gh` (src/hostd/gh.ts): its own login, or GH_TOKEN in the host env.
-import { gh as GH } from './external-schema.ts'
+import { gh as GH } from './external-gh-schema.ts'
 import type { ForgeCx, ForgePort, ForgePr, PrNeed } from './forges.ts'
 import {
   checkList,

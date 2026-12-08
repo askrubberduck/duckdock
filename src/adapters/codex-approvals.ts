@@ -1,4 +1,4 @@
-import { CODEX_REQUESTS, codexRequest, type CodexItem, type CodexRequest } from '../external-schema.ts'
+import { CODEX_REQUESTS, codexRequest, type CodexItem, type CodexRequest } from '../external-codex-schema.ts'
 import { type ApprovalDecision } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 

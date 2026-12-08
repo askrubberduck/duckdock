@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { z } from 'zod'
 
-import { codexResult as CX, codexTitleReply, type CodexNotification } from '../external-schema.ts'
+import { codexResult as CX, codexTitleReply, type CodexNotification } from '../external-codex-schema.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { parse } from '../settings-schema.ts'
 import { appServer, noteOf } from './codex-app-server.ts'

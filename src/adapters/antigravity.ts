@@ -1,4 +1,4 @@
-import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-schema.ts'
+import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-acp-schema.ts'
 import type {
   AdapterFactory,
   AgentModule,

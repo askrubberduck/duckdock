@@ -1,7 +1,13 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { acpPeek, grokResult, type AcpPromptResult, type GrokBilling, type GrokInitialize } from '../external-schema.ts'
+import {
+  acpPeek,
+  grokResult,
+  type AcpPromptResult,
+  type GrokBilling,
+  type GrokInitialize,
+} from '../external-acp-schema.ts'
 import { agentHome } from '../hostd/proc.ts'
 import type {
   AdapterFactory,

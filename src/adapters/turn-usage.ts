@@ -1,4 +1,5 @@
-import type { ClaudeUsage, GrokModels, OpencodeRow } from '../external-schema.ts'
+import type { GrokModels } from '../external-acp-schema.ts'
+import type { ClaudeUsage, OpencodeRow } from '../external-transcript-schema.ts'
 import { longContext } from '../hostd/prices.ts'
 import type { TokenCounts, TurnUsage } from '../protocol.ts'
 

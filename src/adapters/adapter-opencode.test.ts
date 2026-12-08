@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { stepOf } from '../client/steps.ts'
-import { oc as OC } from '../external-schema.ts'
+import { oc as OC } from '../external-opencode-schema.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import { type AdapterEvent, type ApprovalDecision, isV1, NEEDS_V2, type SessionEvent } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
