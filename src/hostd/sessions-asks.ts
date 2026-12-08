@@ -411,7 +411,6 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
     turnStatus,
     openAsks,
     deadOf,
-    proposalOf,
     dismissProposal,
     deadReply,
     resume,
