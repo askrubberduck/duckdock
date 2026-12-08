@@ -1,6 +1,7 @@
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
 import { heatAt } from './models.ts'
+import { span } from './store.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'
@@ -89,13 +90,6 @@ export function loadCells(ownShare: number, allShare: number, count = 20): { c: 
   }))
 }
 
-function since(s: number) {
-  const d = Math.floor(s / 86400),
-    h = Math.floor((s % 86400) / 3600),
-    m = Math.floor((s % 3600) / 60)
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
-}
-
 // Non-duplicated host identity facts shown under <HostLoad /> in Settings › System and TUI's host popup.
 type SystemKey = 'host' | 'ip' | 'os' | 'uptime' | 'hostd'
 export function systemFacts(s: HostSystem, now = Date.now()) {
@@ -112,11 +106,11 @@ export function systemFacts(s: HostSystem, now = Date.now()) {
         ]
       : []),
     { key: 'os', label: t('settings.sys.os'), value: `${s.os} · ${s.arch} · ${s.kernel}` },
-    { key: 'uptime', label: t('settings.sys.uptime'), value: since(s.uptimeS) },
+    { key: 'uptime', label: t('settings.sys.uptime'), value: span(s.uptimeS * 1000) },
     {
       key: 'hostd',
       label: 'hostd',
-      value: `${s.hostd.version} · pid ${s.hostd.pid} · ${since((now - s.hostd.startedAt) / 1000)}`,
+      value: `${s.hostd.version} · pid ${s.hostd.pid} · ${span(now - s.hostd.startedAt)}`,
     },
   ]
   return facts
