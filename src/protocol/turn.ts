@@ -1,5 +1,6 @@
 // A chat's turn state: the status words and the rules on them that hostd, the mock and agents.ts share. Free of zod and node imports: the app bundles it.
-import type { Session } from './session.ts'
+import type { LimitMode } from '../settings-schema.ts'
+import type { Session, UsageLimit } from './session.ts'
 
 export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
@@ -25,3 +26,25 @@ export const atWork = (s: Pick<Session, 'status' | 'bg' | 'restartCuts'>) =>
 // wake, peer or Remote Control till restored.
 export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>
   !!s.archivedAt || !!s.workspace.archivedAt
+// What hostd keeps of a chat's usage limit: attemptedAt, the reset a resume was tried for; resuming, one on its way;
+// uncertain, one cut short (a restart, a failed send), not known to have reached the agent.
+export type LimitState = {
+  seq: number
+  resetAt: number | null
+  attemptedAt?: number
+  resuming?: true
+  uncertain?: true
+}
+// The limit as the chat shows it: a resume is allowed once its reset time is known, not tried for that reset, none on
+// its way and none uncertain; scheduled in mode auto, schedulable before the reset. hostd and the mock.
+export const usageLimitOf = (l: LimitState, mode: LimitMode, now: number): UsageLimit => {
+  const allowed = l.resetAt !== null && l.attemptedAt !== l.resetAt && !l.resuming && !l.uncertain
+  return {
+    seq: l.seq,
+    resetAt: l.resetAt,
+    scheduled: allowed && mode === 'auto',
+    canSchedule: allowed && l.resetAt! > now,
+    ...(l.resuming && { resuming: true as const }),
+    ...(l.uncertain && { uncertain: true as const }),
+  }
+}

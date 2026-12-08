@@ -1,6 +1,14 @@
 // hostd's usage limit (sessions-limits.ts) for the mock's chats: a scheduled resume, or one by hand.
 
-import { HostError, midTurn, limitModeOf, type LimitMode, shelved } from '../../protocol.ts'
+import {
+  HostError,
+  limitModeOf,
+  type LimitMode,
+  type LimitState,
+  settled,
+  shelved,
+  usageLimitOf,
+} from '../../protocol.ts'
 import type { Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import type { Core, Later } from './sessions-core.ts'
@@ -11,37 +19,52 @@ export function createLimits(cx: Deps, mods: () => Ctx, c: Core, t: Turns, later
   const { find, row } = c
   const { turn } = t
   const { play } = later
-  const limitModes = new Map<string, LimitMode>()
+  const kept = new Map<string, LimitState & { mode?: LimitMode }>() // hostd's StoredLimit
   const limitTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const clearLimit = (s: Session) => {
     clearTimeout(limitTimers.get(s.id))
     limitTimers.delete(s.id)
-    limitModes.delete(s.id)
+    kept.delete(s.id)
     delete s.limit
   }
   const updateLimit = (host: string, s: Session) => {
-    const l = s.limit
-    if (!l || l.resuming || shelved(s)) return
+    const k = kept.get(s.id)
+    if (!k || k.resuming || shelved(s)) return
     clearTimeout(limitTimers.get(s.id))
     limitTimers.delete(s.id)
-    const mode = limitModes.get(s.id) ?? limitModeOf(mods().dockOf(host) ?? {}, mods().hostOf(host) ?? {}, s.agent)
-    l.canSchedule = l.resetAt !== null && l.resetAt > Date.now()
-    l.scheduled = l.resetAt !== null && mode === 'auto'
+    const l = (s.limit = usageLimitOf(
+      k,
+      k.mode ?? limitModeOf(mods().dockOf(host) ?? {}, mods().hostOf(host) ?? {}, s.agent),
+      Date.now(),
+    ))
+    // hostd's sweep: due and the chat settled (a turn's end calls this again)
     if (l.scheduled)
       limitTimers.set(
         s.id,
         setTimeout(
           () => {
-            if (s.limit !== l || shelved(s)) return clearLimit(s)
-            resumeLimit(host, s, l.seq)
+            if (kept.get(s.id) !== k || shelved(s)) return clearLimit(s)
+            if (settled(s.status)) resumeLimit(host, s, k.seq)
           },
           Math.max(0, l.resetAt! - Date.now()),
         ),
       )
     emit(row(host, s))
   }
+  // hostd's hit: a new limit keeps the last one's mode and the reset a resume was tried for
+  const hitLimit = (host: string, s: Session, seq: number, resetAt: number | null) => {
+    const was = kept.get(s.id)
+    kept.set(s.id, {
+      seq,
+      resetAt,
+      ...(was?.mode && { mode: was.mode }),
+      ...(was?.attemptedAt && { attemptedAt: was.attemptedAt }),
+    })
+    updateLimit(host, s)
+  }
   const resumeLimit = (host: string, s: Session, seq: number) => {
-    if (s.limit?.seq !== seq || s.limit.resuming || midTurn(s.status) || shelved(s))
+    const k = kept.get(s.id)
+    if (k?.seq !== seq || k.resuming || !settled(s.status) || shelved(s))
       throw new HostError('busy', 'chat cannot resume after the usage limit')
     clearTimeout(limitTimers.get(s.id))
     limitTimers.delete(s.id)
@@ -56,19 +79,15 @@ export function createLimits(cx: Deps, mods: () => Ctx, c: Core, t: Turns, later
   const api = {
     'session.resumeLimit': (host, p) => resumeLimit(host, find(host, p.session).s, p.seq),
     'session.scheduleLimit': (host, p) => {
-      const { s } = find(host, p.session)
-      if (
-        s.limit?.seq !== p.seq
-        || s.limit.resuming
-        || shelved(s)
-        || (p.on && (s.limit.resetAt === null || s.limit.resetAt <= Date.now()))
-      )
+      const { s } = find(host, p.session),
+        k = kept.get(s.id)
+      if (k?.seq !== p.seq || k.resuming || shelved(s) || (p.on && !usageLimitOf(k, 'manual', Date.now()).canSchedule))
         throw new HostError('busy', 'usage limit changed')
-      limitModes.set(s.id, p.on ? 'auto' : 'manual')
+      kept.set(s.id, { ...k, mode: p.on ? 'auto' : 'manual' })
       updateLimit(host, s)
       return {}
     },
   } satisfies Partial<Handlers>
-  return { api, clearLimit, updateLimit, refreshLimits }
+  return { api, clearLimit, hitLimit, updateLimit, refreshLimits }
 }
 export type Limits = ReturnType<typeof createLimits>

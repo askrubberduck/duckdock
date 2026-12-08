@@ -4,6 +4,7 @@ import {
   limitModeOf,
   settled,
   shelved,
+  usageLimitOf,
   type AdapterEvent,
   type AgentEvent,
   type Params,
@@ -47,16 +48,7 @@ export function createUsageLimits({
   let limitAllowed: (s: Session) => boolean = () => true
   const limitOf = (s: Session, l = db.sessionOpts(s.id).limit): UsageLimit | undefined => {
     if (!l || shelved(s)) return
-    const allowed = l.resetAt !== null && l.attemptedAt !== l.resetAt && !l.resuming && !l.uncertain
-    const mode = l.mode ?? limitModeOf(db.settings('dock'), db.settings('host'), s.agent)
-    return {
-      seq: l.seq,
-      resetAt: l.resetAt,
-      scheduled: allowed && mode === 'auto',
-      canSchedule: allowed && l.resetAt! > Date.now(),
-      ...(l.resuming && { resuming: true as const }),
-      ...(l.uncertain && { uncertain: true as const }),
-    }
+    return usageLimitOf(l, l.mode ?? limitModeOf(db.settings('dock'), db.settings('host'), s.agent), Date.now())
   }
   const setLimit = (id: SessionId, limit?: StoredLimit, tell = true) => {
     const opts = db.sessionOpts(id)
