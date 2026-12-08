@@ -174,6 +174,14 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const o = db.sessionOpts(s.id)
       const { server, servers } = mcpFor(s, start.trusted, inFeed)
+      // A command in the agent's shell that opens a browser (gh auth login --web, python -m webbrowser) runs
+      // `duckdock open` instead: the link goes on the chat as a card (url.ask), never into a browser. A BROWSER of the
+      // human's settings wins. None for a process chats share (sharedServer): its env is no one chat's.
+      const shared = !!settings.get({}).host.permissions?.codexServer
+      const script =
+        server && !(shared && AGENT_TRAITS[s.agent].sharedServer) && browserCmd(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
+      // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none
+      const browser = script && /^[\w./-]+$/.test(script) ? { BROWSER: script } : undefined
       // only with duckdock's MCP server: the hook calls hostd with that server's token
       const hook =
         server
@@ -188,11 +196,12 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(servers && { servers }),
         ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
-        ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
+        ...(shared && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
+        env: { ...browser, ...start.env },
         instructions: [start.instructions, server && mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
       })
       return factory(s.agent)({
@@ -249,7 +258,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
   const hooks = join(cx.home, 'hooks'),
     hookFile = (id: string) => join(hooks, `${id}.json`)
-  const dropHook = (id: SessionId) => rmSync(hookFile(id), { force: true })
+  const browserFile = (id: string) => join(hooks, `${id}.browser`),
+    askFile = (id: string) => join(hooks, `${id}.open.json`)
+  const dropHook = (id: SessionId) => {
+    for (const f of [hookFile(id), browserFile(id), askFile(id)]) rmSync(f, { force: true })
+  }
   {
     // hostd's start: the files of chats gone meanwhile
     const ids = new Set<string>(db.list().map((s) => s.id))
@@ -260,7 +273,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         return [] // none made yet
       }
     })()
-    for (const f of files) if (!ids.has(f.replace(/\.json$/, ''))) rmSync(join(hooks, f), { force: true })
+    for (const f of files) if (!ids.has(f.split('.')[0]!)) rmSync(join(hooks, f), { force: true })
   }
   // ms: how long the hook waits for hostd: a routed start (spawn.native duckdock) may ask a classifier first.
   function subagentHook(id: SessionId, token: string, ms: number) {
@@ -268,6 +281,19 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     mkdirSync(hooks, { recursive: true, mode: 0o700 })
     writeFileSync(file, JSON.stringify({ token, home: cx.home, ms }), { mode: 0o600 })
     return [...self(), 'hook', file].map(quoted).join(' ')
+  }
+
+  // A chat's BROWSER: one executable (a consumer may run BROWSER as one program: the node open package, an older
+  // Python), a script that runs `duckdock open --ask <file>`. The token goes in that file, as the hook's: never in the
+  // env of each process the agent starts, nor in argv. One path per chat; a start writes its token.
+  function browserCmd(id: SessionId, token: string) {
+    const script = browserFile(id)
+    mkdirSync(hooks, { recursive: true, mode: 0o700 })
+    writeFileSync(askFile(id), JSON.stringify({ token, home: cx.home }), { mode: 0o600 })
+    writeFileSync(script, `#!/bin/sh\nexec ${[...self(), 'open', '--ask', askFile(id)].map(quoted).join(' ')} "$@"\n`, {
+      mode: 0o700,
+    })
+    return script
   }
 
   const RESTARTS = 'project trust changed: the agent restarts with it'

@@ -222,6 +222,11 @@ export const aTick = () => pulsed('ticks', 2, limits.factoryTickMs * 2 + 100)
 export const polls = (n: number) => pulsed('polls', n, n * limits.prPollMs)
 
 export const types = (es: SessionEvent[]) => es.map((e) => e.type)
+// An agent start's env as the settings made it: without the BROWSER hostd adds to each chat's (sessions-agent.ts).
+export const settingsEnv = (o: AdapterStart) => {
+  const { BROWSER: _, ...env } = o.env ?? {}
+  return env
+}
 
 // project.add + a fresh workspace + one chat in it.
 export async function chat(
