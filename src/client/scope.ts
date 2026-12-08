@@ -62,7 +62,7 @@ export const report = () => {}
 // The terminals that ended (term-ends-domain.ts): gone, till when a list naming one is stale (Infinity: ending); dying,
 // till when the number of one that ended by itself is not free.
 export const goneUntil = (k: string): number => scope.read('termEnds').gone[k] ?? 0
-export const dyingUntil = (k: string): number => scope.read('termEnds').dying[k] ?? 0
+const dyingUntil = (k: string): number => scope.read('termEnds').dying[k] ?? 0
 export const setGone = (k: string, until: number | null) => void scope.emit('termEnds.gone', { k, until }).catch(report)
 export const clearEnds = () => void scope.emit('termEnds.clear').catch(report)
 export const setDying = (k: string, until: number) => void scope.emit('termEnds.dying', { k, until }).catch(report)

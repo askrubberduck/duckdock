@@ -571,7 +571,7 @@ export const accessBadge = (st: RemoteStatus, short = false) =>
         ? t('devices.state.onShort')
         : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
 // What a frontend does about a cause: open a link, copy a command or a path, show a QR of the link, or nothing.
-export type CauseAct =
+type CauseAct =
   | { kind: 'link'; url: string; label: string }
   | { kind: 'copy'; text: string; label: string }
   | { kind: 'qr'; url: string }

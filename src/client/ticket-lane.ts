@@ -11,11 +11,9 @@ import {
   type FactorySettings,
   type FactoryVerdict,
   type Session,
-  type ProjectId,
 } from '../protocol.ts'
 import { acceptanceOf, keyOf } from '../tickets-shared.ts'
 import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
-import type { Client } from './types.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
@@ -212,10 +210,8 @@ export function chatLane(
 }
 
 // A factory.list is read again on hostd's factory notification, and every FACTORY_FALLBACK_MS besides (one missed over
-// a reconnect). onFactory: fn on that notification from host about project (any when unset); returns the unsubscribe.
+// a reconnect).
 export const FACTORY_FALLBACK_MS = 30_000
-export const onFactory = (c: Pick<Client, 'on'>, fn: () => void, host?: string, project?: ProjectId) =>
-  c.on((u) => void (u.type === 'factory' && (!host || u.host === host) && (!project || u.project === project) && fn()))
 
 // A run with a PR: its log moved it to pr with the URL.
 export const hasPr = (i: FactoryItem | undefined, log: FactoryLog[]) =>
