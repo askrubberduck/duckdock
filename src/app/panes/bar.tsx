@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { Dispatch, DragEvent, ReactNode, SetStateAction } from 'react'
 
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
@@ -51,6 +51,8 @@ export type BarModel = {
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
   terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; close?: () => void }[]
   add?: ReactNode // after its tabs: a dock group's new terminal (layout/main-area.tsx)
+  order?: string[] // the group's panes: its tabs but the chats, All changes and Files, in this order
+  over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
@@ -72,6 +74,8 @@ export type BarActions = {
   paneMenu?: (pane: string) => MenuItems // split and move (items/panes.ts), after a tab's own items
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
   movePane?: (pane: string, to: string) => void // into the group of to (usePanes move)
+  overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
+  dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
 }
 
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
@@ -187,6 +191,8 @@ export const tabRow = (
     chatHere = true,
     terms = [],
     add,
+    order,
+    over,
   }: BarModel,
   {
     setView,
@@ -205,11 +211,30 @@ export const tabRow = (
     paneMenu,
     dragPane,
     movePane,
+    overTab,
+    dropTab,
   }: BarActions,
 ) => {
   const files = wsTabs.filter((x) => x.file),
     all = wsTabs.find((x) => x.changes)
-  const more = (pane: string) => ({ ...(paneMenu && menuOn(() => paneMenu(pane))), ...dragTab(pane, dragPane) })
+  // a dragged pane goes before or after a tab: the half of the tab under the pointer
+  const after = (e: DragEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.clientX > r.left + r.width / 2
+  }
+  const dropOn = (pane: string) =>
+    overTab
+    && dropTab && {
+      onDragOver: (e: DragEvent) => (e.preventDefault(), overTab(pane, after(e))),
+      onDrop: (e: DragEvent) => (e.preventDefault(), dropTab(pane, after(e)), dragChat && setDragChat(null)),
+    }
+  const mark = (pane: string) => (over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined)
+  const more = (pane: string) => ({
+    ...(paneMenu && menuOn(() => paneMenu(pane))),
+    ...dragTab(pane, dragPane),
+    ...dropOn(pane),
+    className: mark(pane),
+  })
   const chatItems = (c: Row) => {
     const split = paneMenu?.(chatPane(c.key)) ?? []
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)
@@ -291,7 +316,7 @@ export const tabRow = (
                 </MenuButton>
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-              className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
+              className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
               title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               draggable
               // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
@@ -302,18 +327,20 @@ export const tabRow = (
                 setDragChat({ k: c.key })
               )}
               onDragOver={(e) => {
-                if (!dragChat) return
+                if (!dragChat) return dropOn(chatPane(c.key))?.onDragOver(e)
                 e.preventDefault()
-                const r = e.currentTarget.getBoundingClientRect(),
-                  after = e.clientX > r.left + r.width / 2
-                if (dragChat.to !== c.key || dragChat.after !== after) setDragChat({ ...dragChat, to: c.key, after })
+                const a = after(e)
+                if (dragChat.to !== c.key || dragChat.after !== a) setDragChat({ ...dragChat, to: c.key, after: a })
               }}
-              onDrop={(e) => (
-                e.preventDefault(),
-                dropChat(),
-                dragChat && movePane?.(chatPane(dragChat.k), chatPane(c.key)),
-                setDragChat(null) // a tab moved to another group is a new element: its dragend never comes
-              )}
+              onDrop={
+                (e) =>
+                  !dragChat
+                    ? dropOn(chatPane(c.key))?.onDrop(e)
+                    : (e.preventDefault(),
+                      dropChat(),
+                      dragChat && movePane?.(chatPane(dragChat.k), chatPane(c.key)),
+                      setDragChat(null)) // a tab moved to another group is a new element: its dragend never comes
+              }
               onDragEnd={() => (drag?.onDragEnd(), setDragChat(null))}
               onClick={() => pickChat(c.host.name, c.session)}
               {...menuOn(() => chatItems(c))}
@@ -345,45 +372,52 @@ export const tabRow = (
             </Tab>
           )
         })}
-        {wsTabs
-          .filter((x) => !x.file && !x.changes)
-          .map((x) => (
+        {[
+          ...wsTabs
+            .filter((x) => !x.file && !x.changes)
+            .map((x): [string, ReactNode] => [
+              `t${x.id}`,
+              <Tab
+                key={x.id}
+                on={x === activeTab}
+                onClick={() => setView(`t${x.id}`)}
+                close={() => closeTab(x.id)}
+                {...more(`t${x.id}`)}
+              >
+                {x.pr && (
+                  <Icon
+                    name="pullRequest"
+                    size={14}
+                  />
+                )}
+                {t(...x.title)}
+              </Tab>,
+            ]),
+          ...terms.map((x): [string, ReactNode] => [
+            x.pane,
             <Tab
-              key={x.id}
-              on={x === activeTab}
-              onClick={() => setView(`t${x.id}`)}
-              close={() => closeTab(x.id)}
-              {...more(`t${x.id}`)}
+              key={x.pane}
+              on={view === x.pane}
+              onClick={() => setView(x.pane)}
+              close={x.close}
+              closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
+              {...more(x.pane)}
             >
-              {x.pr && (
+              {x.panel ? null : x.mark ? (
+                <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
+              ) : (
                 <Icon
-                  name="pullRequest"
+                  name="terminal"
                   size={14}
                 />
               )}
-              {t(...x.title)}
-            </Tab>
-          ))}
-        {terms.map((x) => (
-          <Tab
-            key={x.pane}
-            on={view === x.pane}
-            onClick={() => setView(x.pane)}
-            close={x.close}
-            closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
-            {...more(x.pane)}
-          >
-            {x.panel ? null : x.mark ? (
-              <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
-            ) : (
-              <Icon
-                name="terminal"
-                size={14}
-              />
-            )}
-            {x.title}
-          </Tab>
-        ))}
+              {x.title}
+            </Tab>,
+          ]),
+        ]
+          // the group's order, which a drag sets (stable: none keeps the tabs' own)
+          .sort(([a], [b]) => (order ? order.indexOf(a) - order.indexOf(b) : 0))
+          .map(([, el]) => el)}
         {add}
       </Tabs>
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}

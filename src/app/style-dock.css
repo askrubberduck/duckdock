@@ -703,17 +703,17 @@
   min-height: 0;
   flex-direction: column;
 }
-/* folded (⌘J, use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
-.dock.min > :not(.bar) {
+/* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
+:is(.dock, .pane-group).min > :not(.bar) {
   display: none;
 }
-.dock > .bar > .fold svg {
+:is(.dock, .pane-group) > .bar > .fold svg {
   transition: transform var(--dur) var(--ease);
 }
-.dock.min > .bar > .fold svg {
+:is(.dock, .pane-group).min > .bar > .fold svg {
   transform: rotate(180deg);
 }
-/* the right column folded (⌘D, panes-split.html 6d): its toggle, then each group's tab labels on their side */
+/* the right column folded (⌘D, panes-split.html 6d): each group's tab labels on their side */
 .right.strip {
   width: var(--h-bar);
   min-width: 0;
@@ -735,7 +735,4 @@
   min-height: 0;
   min-width: var(--h-bar);
   padding: var(--sp-3) 0;
-}
-.right.strip > .fold svg {
-  transform: rotate(90deg);
 }

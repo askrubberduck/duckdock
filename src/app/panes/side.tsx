@@ -5,14 +5,11 @@ import type { ReactNode } from 'react'
 
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, ScriptState, WorkspacePort } from '../../protocol.ts'
+import type { Project, WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { Dock, scriptTitle, type useDock } from '../dock.tsx'
+import { Dock, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import type { Cmd } from '../items/palette.tsx'
-import { kbd } from '../keys.ts'
 import { terminals } from '../models.tsx'
-import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton, Resizer } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: WsClient
@@ -25,7 +22,6 @@ export type SidePaneModel = {
   project: Project | undefined
   dock: ReturnType<typeof useDock>
   dockFolded: boolean // a phone's dock folded (use-panes.ts dockFolded)
-  acts: ReactNode // the dock's bar end (dockActs)
   behind: boolean
   column: ReactNode // its groups or their strip (layout/main-area.tsx side)
   strip: boolean
@@ -36,31 +32,6 @@ export type SidePaneActions = {
   size: (width?: number) => void
   foldDock: (on: boolean) => void
 }
-
-// A dock's bar end: the default run script's run, or its stop while it runs (⌘R).
-export const dockActs = (defScript: ScriptState | undefined, cmd: (id: string) => Cmd) =>
-  defScript && (
-    <button
-      className="x"
-      title={`${t('bar.runTip', { name: scriptTitle(defScript), command: defScript.command })} (${kbd('r')})`}
-      aria-label={cmd('run').label}
-      onClick={cmd('run').run}
-    >
-      {defScript.running ? (
-        <span className="ok">
-          <Icon
-            name="stop"
-            size={12}
-          />
-        </span>
-      ) : (
-        <Icon
-          name="play"
-          size={12}
-        />
-      )}
-    </button>
-  )
 
 export const sidePane = (
   {
@@ -74,7 +45,6 @@ export const sidePane = (
     project,
     dock,
     dockFolded,
-    acts,
     behind,
     column,
     strip,
@@ -127,7 +97,6 @@ export const sidePane = (
           ws={head.ws}
           ports={ports}
           tick={tick}
-          acts={acts}
           min={dockFolded}
           fold={foldDock}
         />

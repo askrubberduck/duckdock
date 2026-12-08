@@ -11,6 +11,7 @@ import {
   folded,
   isLayout,
   move,
+  moveAt,
   open,
   place,
   prune,
@@ -95,6 +96,23 @@ const cases: [string, Layout, Layout][] = [
     g('t2', 'chat', 't1', 't2'),
   ],
   ['move into its own group: nothing', move(two, 't1', 'chat'), two],
+  // moveAt (a tab dropped on a tab row)
+  [
+    'moveAt before a tab of its own group: reordered, shown',
+    moveAt(two, 't1', 'chat', false),
+    row([0.5, 0.5], g('t1', 't1', 'chat'), g('t2', 't2')),
+  ],
+  [
+    'moveAt after a tab of its own group: back in place',
+    moveAt(row([0.5, 0.5], g('t1', 't1', 'chat'), g('t2', 't2')), 't1', 'chat', true),
+    row([0.5, 0.5], g('t1', 'chat', 't1'), g('t2', 't2')),
+  ],
+  [
+    'moveAt between the tabs of another group: the emptied group closes',
+    moveAt(two, 't2', 'chat', true),
+    g('t2', 'chat', 't2', 't1'),
+  ],
+  ['moveAt onto itself: nothing', moveAt(two, 't1', 't1', true), two],
   // close
   ['close the shown pane: the next one shows', close(g('t1', 'chat', 't1', 't2'), 't1'), g('t2', 'chat', 't2')],
   ['close the last shown pane: the one before it', close(g('t2', 'chat', 't1', 't2'), 't2'), g('t1', 'chat', 't1')],
@@ -126,7 +144,7 @@ const cases: [string, Layout, Layout][] = [
   ],
 ]
 
-test('layout: open, split, move, close, prune, resize and rename keep one pane in one group', () => {
+test('layout: open, split, move, moveAt, close, prune, resize and rename keep one pane in one group', () => {
   for (const [name, got, want] of cases) expect({ name, got }).toEqual({ name, got: want })
 })
 

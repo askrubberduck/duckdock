@@ -304,7 +304,6 @@ test("the column and the dock keep the stylesheet's size, or their dragged px, i
             project: undefined,
             dock: m.d,
             dockFolded: false,
-            acts: null,
             behind: false,
             column: <div className="panel" />, // a workspace with no chat: all the tree is the column
             strip: false,
@@ -409,8 +408,9 @@ function treeOf(draw: () => ReactNode) {
   return all(tree)
 }
 
-// Catches: a Work item that nothing in the panel links, or a ⋯ where the Ticket tab links it.
-test("the panel's ⋯ holds the work link only when no Ticket tab has it; else a Refresh button", () => {
+// Catches: a Work item that nothing in the panel links, a ⋯ where the Ticket tab links it, or a refresh back in the
+// panel's bar (Status' Fetch is its one).
+test("the panel's ⋯ holds the work link only when no Ticket tab has it; no refresh button", () => {
   const work = { key: 'DD-1', open: () => {} },
     ticket = { key: 'DD-1', view: async () => ({}) as never }
   const acts = (o: Partial<Parameters<typeof Panel>[0]>) =>
@@ -436,12 +436,12 @@ test("the panel's ⋯ holds the work link only when no Ticket tab has it; else a
           ? ['button']
           : [],
     )
-  const menu = [t('common.refresh'), t('work.link', { key: 'DD-1' })]
+  const menu = [t('work.link', { key: 'DD-1' })]
   for (const [o, want] of [
-    [{}, ['button']],
-    [{ git: false }, ['button']],
-    [{ work, ticket }, ['button']],
-    [{ work, lane: <i /> }, ['button']],
+    [{}, []],
+    [{ git: false }, []],
+    [{ work, ticket }, []],
+    [{ work, lane: <i /> }, []],
     [{ work }, menu],
     [{ work, ticket, lane: <i />, git: false }, menu],
   ] as const)

@@ -80,7 +80,7 @@ import {
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
-import { dockActs, type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
+import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
@@ -927,7 +927,6 @@ function App({ client }: { client: WsClient }) {
     tabs: changesAndTermsModel,
     dock,
     ports,
-    dockActs: dockActs(defScript, cmd),
     strip: panes.strip,
     dragged: panes.dragged,
     panel: panelView,
@@ -944,7 +943,6 @@ function App({ client }: { client: WsClient }) {
     project,
     dock,
     dockFolded: panes.dockFolded,
-    acts: mainAreaModel.dockActs,
     behind,
     column: area.side,
     strip: panes.strip,

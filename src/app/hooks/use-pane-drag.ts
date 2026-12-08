@@ -1,12 +1,14 @@
-// A tab dragged to a group (layout/split.tsx Drop): which pane, where it may drop, and the drop (usePanes).
+// A tab dragged to a group (layout/split.tsx Drop) or to a place in a tab row (panes/bar.tsx): which pane, where it may
+// drop, and the drop (usePanes).
 import { useEffect, useState } from 'react'
 
 import type { WsLayout } from '../../client/layout-domain.ts'
-import { groupOf, move, place, strands, type Side } from '../../client/layout.ts'
+import { groupOf, move, moveAt, place, strands, type Side } from '../../client/layout.ts'
 import { reveal } from './panes-area.ts'
 
 export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout, p: string) => void) {
   const [dragged, drag] = useState<string | null>(null) // a tab's pane on its way to a group (layout/split.tsx Drop)
+  const [over, setOver] = useState<{ to: string; after: boolean } | null>(null) // the tab it would drop beside
   // The tree after the dragged pane drops on the group of to (its edge: a new group there; its centre: into it); null:
   // the same tree or a stranded main area (layout.ts strands), so no drop there.
   const dropped = (p: string, to: string, at: Side | 'centre') => {
@@ -19,7 +21,7 @@ export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout
   // ends it, and so does its pane gone. The drop's listener bubbles: in capture, its render would unmount the Drop under
   // the pointer before React gives that Drop the drop.
   useEffect(() => {
-    if (!dragged) return
+    if (!dragged) return void (over && setOver(null))
     if (!groupOf(cur.current.tree, dragged)) return drag(null)
     const end = () => drag(null)
     addEventListener('dragend', end, true)
@@ -34,6 +36,16 @@ export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout
       drag(null) // its tab may be gone by now (moved), so it never sees its dragend
       const tree = dragged && dropped(dragged, to, at)
       if (tree) focusOn(reveal(cur.current, tree, dragged), dragged)
+    },
+    over,
+    // over a tab of a row: the dragged pane would go before it, or after it
+    overTab: (to: string, after: boolean) =>
+      dragged && (over?.to !== to || over.after !== after) && setOver({ to, after }),
+    dropTab(to: string, after: boolean) {
+      drag(null)
+      const t = cur.current.tree
+      if (dragged && !strands(t, dragged, to))
+        focusOn(reveal(cur.current, moveAt(t, dragged, to, after), dragged), dragged)
     },
   }
 }

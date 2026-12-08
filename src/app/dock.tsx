@@ -213,7 +213,7 @@ export function useScripts(
 }
 const NO_SCRIPTS: ScriptState[] = []
 
-// acts: the bar's end (main.tsx: run); ports: the workspace's listening ports (hostd host.ports)
+// ports: the workspace's listening ports (hostd host.ports)
 type DockProps = {
   client: WsClient
   d: Docked
@@ -221,14 +221,13 @@ type DockProps = {
   ws?: Workspace
   ports?: WorkspacePort[]
   tick: number
-  acts?: ReactNode
   min?: boolean // folded to its tab row (the tree's dock group: use-panes.ts dockFolded)
   fold?: (on: boolean) => void // folded (on) or opened: its fold button, a tab picked
 }
 
 // A phone's dock, under the panel in the column's pane: Run, Ports and its terminals as a list, one over the whole
 // pane. Hidden without a workspace: the terminals in it stay mounted. It folds down to its tab row (a tab unfolds it).
-export function Dock({ client, d, host, ws, ports = [], tick, acts, min = false, fold }: DockProps) {
+export function Dock({ client, d, host, ws, ports = [], tick, min = false, fold }: DockProps) {
   const open = !!ws
   const may = terminals()
   const p = dockPanes({ client, d, host, ws, ports, tick, phone: true, may })
@@ -243,7 +242,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, min = false,
         <IconButton
           icon="chevronDown"
           className="fold"
-          label={t(min ? 'dock.unfold' : 'dock.fold')}
+          label={t(min ? 'pane.unfold' : 'pane.fold')}
           onClick={() => fold?.(!min)}
         />
         <Tabs>
@@ -264,7 +263,6 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, min = false,
             />
           )}
         </Tabs>
-        {acts && <div className="acts">{acts}</div>}
       </div>
       {typeof tab !== 'number' && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       {(may ? d.terms : []).flatMap((x) => {
