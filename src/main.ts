@@ -35,7 +35,8 @@ switch (cmd) {
     console.log(VERSION)
     break
   case 'hostd':
-    await (await import('./hostd/main.ts')).main(rest)
+    if (rest[0] === '--osc') await (await import('./hostd/term-status.ts')).main(rest[1]!) // before hostd's own modules
+    else await (await import('./hostd/main.ts')).main(rest)
     break
   case 'host':
     await (await import('./client/hosts.ts')).main(rest)

@@ -25,9 +25,12 @@ import {
   rerunPicks,
   secretNames,
   liveEvents,
+  outlives,
+  programStatus,
 } from '../../protocol.ts'
 import type {
   AgentKind,
+  ProgramStatus,
   Method,
   ProjectId,
   Artifact,
@@ -184,9 +187,27 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     { name: 'dev', title: 'Dev server', command: 'bun run dev', default: true },
     { name: 'test', command: 'bun test', default: false },
   ]
-  const scriptOut = (host: string, workspace: WorkspaceId, name: string, chunk: string, delay = 0) =>
+  // Its OSC 7501 reports out of the log, into Workspace.scriptStatus, as hostd reads them (protocol/osc-status.ts).
+  const readers = new Map<string, ReturnType<typeof programStatus>>()
+  const said = (host: string, workspace: WorkspaceId, name: string, st: ProgramStatus | null) => {
+    const w = ws(host, workspace),
+      all = { ...w.scriptStatus }
+    if (st) all[name] = st
+    else delete all[name]
+    if (Object.keys(all).length) w.scriptStatus = all
+    else delete w.scriptStatus
+    wsRow(host, w)
+  }
+  const ended = (host: string, workspace: WorkspaceId, name: string) => {
+    const st = ws(host, workspace).scriptStatus?.[name]
+    if (st && !outlives(st)) said(host, workspace, name, null)
+  }
+  const scriptOut = (host: string, workspace: WorkspaceId, name: string, raw: string, delay = 0) =>
     setTimeout(() => {
       const k = `${host}/${workspace}/${name}`
+      if (!readers.has(k)) readers.set(k, programStatus())
+      const { text: chunk, status } = readers.get(k)!(raw)
+      if (status !== undefined) said(host, workspace, name, status)
       scriptLogs.set(k, (scriptLogs.get(k) ?? '') + chunk)
       emit({ type: 'script', host, workspace, name, chunk })
     }, delay)
@@ -205,6 +226,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     running.delete(k)
     exits.set(k, null)
     times.get(k)!.endedAt = Date.now()
+    ended(host, workspace, name)
     counted(host, workspace)
     emit({ type: 'scriptExit', host, workspace, name, code: null, ...times.get(k) })
   }
@@ -908,9 +930,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       stopScript(host, w.id, name)
       const k = `${host}/${w.id}/${name}`
       scriptLogs.set(k, '')
+      readers.delete(k)
+      if (w.scriptStatus?.[name]) said(host, w.id, name, null) // a run's status is its own
       times.set(k, { startedAt: Date.now() })
       let n = 0
-      scriptOut(host, w.id, name, `$ ${s.command}\n`)
+      // dev says it works (OSC 7501), as a program that knows the protocol would
+      scriptOut(host, w.id, name, `$ ${s.command}\n${name === 'dev' ? '\x1b]7501;state=working:app=bun\x07' : ''}`)
       running.set(
         k,
         setInterval(() => {
@@ -921,6 +946,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           running.delete(k)
           exits.set(k, 0)
           times.get(k)!.endedAt = Date.now()
+          ended(host, w.id, name)
           counted(host, w.id)
           emit({ type: 'scriptExit', host, workspace: w.id, name, code: 0, ...times.get(k) })
         }, 1000),

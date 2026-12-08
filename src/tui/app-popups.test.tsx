@@ -103,7 +103,9 @@ test('the running line above the composer opens the tasks popup with ↓', async
     "the scripts' list, loaded as it shows",
     (s) => s.includes('space run/stop') && /│ › setup\s/.test(s) && s.includes('Dev server'),
   )
-  await h.keys('Down', 'Space', 'Tab', 'Enter') // run dev; the workspaces, enter: the composer
+  await h.keys('Down', 'Space') // run dev: it says it works (OSC 7501), and its row says so after its state
+  await h.until("dev's own word", (s) => /Dev server.*running · busy/.test(s))
+  await h.keys('Tab', 'Enter') // the workspaces, enter: the composer
   await h.until('the running script counted', (s) => s.includes('1 command · 1 script running'))
   await h.keys('Down')
   const s = await h.until(

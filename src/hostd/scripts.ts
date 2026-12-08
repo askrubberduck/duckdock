@@ -15,7 +15,7 @@ import type {
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
-import { programStatus } from '../protocol.ts'
+import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { exitOf, killGroup, psRows, runFile } from './proc.ts'
 import { redactStream } from './redact.ts'
@@ -288,8 +288,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       time.endedAt = Date.now()
       if (procs.get(k) === p) {
         procs.delete(k)
-        const st = statuses.get(k)?.state
-        if (st === 'working' || st === 'blocked') statuses.delete(k) // these end with the program; done and error stay
+        const st = statuses.get(k)
+        if (st && !outlives(st)) statuses.delete(k)
       }
       release()
       sendNotes()

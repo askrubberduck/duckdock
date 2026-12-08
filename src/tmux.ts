@@ -89,12 +89,26 @@ export const tmuxHas = (name: string) => ['sh', '-c', ALIVE, 'sh', name]
 // `=`: tmux takes a name's prefix too, and dd-w-1's is dd-w-10's.
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
 // Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its pid, whether it ended,
-// its last output (epoch seconds), the command in it.
+// its last output (epoch seconds), whether its output is piped (tmuxPipe), its program's status (tmuxStatus, '' for none),
+// the command in it.
 export const tmuxList = [
   ...TMUX,
   'list-sessions',
   '-F',
-  '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_current_command}',
+  '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{pane_current_command}',
+]
+// A terminal's output, as it comes, to cmd (a shell command), which tmux runs on the host.
+export const tmuxPipe = (name: string, cmd: string) => [...TMUX, 'pipe-pane', '-O', '-t', `=${name}:`, cmd]
+// A terminal's program status (OSC 7501, osc-status.ts statusText) kept on its pane; '' unsets it.
+export const tmuxStatus = (name: string, v: string) => [
+  ...TMUX,
+  'set',
+  '-p',
+  ...(v ? [] : ['-u']),
+  '-t',
+  `=${name}:`,
+  '@dd_status',
+  ...(v ? [v] : []),
 ]
 // A workspace's terminal n: its session's name, and back (a chat's, nativeName's, is none).
 export const termName = (workspace: WorkspaceId, n: number) => `dd-${workspace}-${n}`

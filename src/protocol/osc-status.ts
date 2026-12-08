@@ -27,6 +27,15 @@ function report(body: string): ProgramStatus | null | undefined {
   return kind ? { state: s, kind } : { state: s }
 }
 
+// The spec's lifetimes: working and blocked end with their program (its exit, the shell's prompt); done, error and
+// idle stay till the next report.
+export const outlives = (s: ProgramStatus) => s.state !== 'working' && s.state !== 'blocked'
+
+// A status as one word (`blocked:auth`), as hostd keeps a terminal's on its tmux pane (terms.ts), and back: '' and any
+// word that is no status read as none.
+export const statusText = (s: ProgramStatus | null) => (s ? [s.state, s.kind].filter(Boolean).join(':') : '')
+export const statusOf = (v: string) => (v ? (report(`state=${v.replace(':', ':kind=')}`) ?? undefined) : undefined)
+
 // A stream's reader: each chunk's text without its 7501 reports, and the last report's status in it (undefined: none;
 // null: cleared). A report split across chunks waits for its end. end: the stream is over, what waits goes out as text.
 export function programStatus() {

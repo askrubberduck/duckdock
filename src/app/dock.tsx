@@ -351,7 +351,7 @@ export function ScriptRow({
           aria-label={state}
         />
         <span className="title trunc">{name}</span>
-        {said && programWord(said) && <span className={`small ${PROGRAM_ROLE[said.state]}`}>{programWord(said)}</span>}
+        <Said s={said} />
         {note}
         {code != null && <span className={`exit${code ? ' err' : ' dim'}`}>{t('script.exit', { code })}</span>}
         {time && <span className="dim time">{time}</span>}
@@ -416,10 +416,25 @@ export function scriptDone(
   return u.code === 0 ? t('script.done', { title }) : t('script.doneFailed', { title, code: u.code })
 }
 
-// The end of a listed terminal's line: its program runs, else its last output.
+// A program's own word on its state (OSC 7501) in its role's colour, a script's or a terminal's; idle says nothing.
+function Said({ s, lead = '' }: { s?: ProgramStatus; lead?: string }) {
+  const word = programWord(s)
+  return s && word ? <span className={`small ${PROGRAM_ROLE[s.state]}`}>{lead + word}</span> : null
+}
+
+// The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
 export function TermState({ row }: { row?: WorkspaceTerm }) {
   useTick(!!row && !row.busy, true)
-  return row && ` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`
+  if (!row) return undefined
+  return (
+    <>
+      {` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`}
+      <Said
+        s={row.status}
+        lead=" · "
+      />
+    </>
+  )
 }
 
 // A run script's row: its title, status, and time (running: for how long; ended: how long ago, and how long it ran).
