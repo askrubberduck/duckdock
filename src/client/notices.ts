@@ -24,7 +24,11 @@ let noticeId = 0,
 const expiry = new Map<number, ReturnType<typeof setTimeout>>()
 
 // down: it says serve is down (a call failed for it, or the standing notice itself).
-export function notify(msg: string, level?: NoticeLevel, alone = false, down = false): number {
+export function notify(
+  msg: string,
+  level?: NoticeLevel,
+  { alone = false, down = false }: { alone?: boolean; down?: boolean } = {},
+): number {
   if (!msg) return 0
   const text = msg.replace(/^✕ /, '')
   level ??= msg.startsWith('✕') ? 'error' : 'info'
@@ -48,12 +52,12 @@ export function notify(msg: string, level?: NoticeLevel, alone = false, down = f
 }
 // A failed call's error notice; one that failed for serve being down (ws.ts offline) counts on its standing notice.
 export const notifyError = (e: unknown, level: NoticeLevel = 'error') =>
-  notify(msg(e), level, false, isKind(e, 'disconnected') && serveUp?.() === false)
+  notify(msg(e), level, { down: isKind(e, 'disconnected') && serveUp?.() === false })
 export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
 // A notice with an action of its own (the app's toast shows its button): Undo, a view's Open or Log.
 export const noticeActs = new Map<number, { label: string; run: () => void }>()
 export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void) =>
-  void noticeActs.set(notify(msg, level, true), { label, run })
+  void noticeActs.set(notify(msg, level, { alone: true }), { label, run })
 export function dismiss(id: number) {
   clearTimeout(expiry.get(id))
   expiry.delete(id)
@@ -73,7 +77,7 @@ export function checkServe() {
   if (serveUp?.()) {
     wasUp = true
     if (offline) (dismiss(offline), (offline = 0))
-  } else if (serveUp && wasUp && !offline) offline = notify(t('bar.disconnected'), 'error', false, true)
+  } else if (serveUp && wasUp && !offline) offline = notify(t('bar.disconnected'), 'error', { down: true })
 }
 // serve's own notice (a refusal): it says why, not "reconnecting", and goes like that one on reconnect.
 export function serveRefused(text: string) {

@@ -341,8 +341,11 @@ export const exitCode = (out: string) => {
 // running background task (bg: store.ts taskRuns), its result or not (opencode's background shell has one), and no
 // approval still unanswered. A turn_end without the result (an interrupt) ends any other. The app's and the TUI's
 // rows: spinner, age, output.
-export const callRuns = (result: unknown, live: boolean, asking = false, bg = false) =>
-  (bg || (!result && live)) && !asking
+export const callRuns = (
+  result: unknown,
+  live: boolean,
+  { asking = false, bg = false }: { asking?: boolean; bg?: boolean } = {},
+) => (bg || (!result && live)) && !asking
 // The last n lines of a running command's output (store.ts outputOf), trailing blank ones dropped.
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
 

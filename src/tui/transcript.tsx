@@ -518,7 +518,7 @@ export const Entry = memo(
       const e = c,
         r = i.result,
         arg = toolArg(e.name, e.input),
-        runs = callRuns(r, !!turn, false, bg)
+        runs = callRuns(r, !!turn, { bg })
       const kids = i.sub ?? [],
         agent = kids.length > 0 || isAgentTool(e.name),
         calls = kids.flatMap((k) => (k.k === 'tool' && k.call ? [k.call] : []))
