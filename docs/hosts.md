@@ -15,6 +15,7 @@ missing ones (below).
 
 ```bash
 duckdock host add <ssh-alias>   # or: bun src/main.ts host add <ssh-alias>
+duckdock host add ssh://me@box:2222 --name box   # no alias yet: duckdock writes its Host block
 duckdock host ls
 duckdock host rm <ssh-alias>
 ```

@@ -5,6 +5,27 @@
 // Aliases end up in ssh argv: no option-looking, blank or control-char names.
 export const validAlias = (a: string) => a !== 'local' && /^[^-\s\p{Cc}][^\s\p{Cc}]*$/u.test(a)
 export const DEFAULT_BIN = '~/.duckdock/bin/duckdock'
+// `ssh://[user@]host[:port]` as an alias (name, else the host) and its Host block. The user and host go into the
+// block as they are: plain names only, so no escape can add a line.
+export function urlBlock(url: string, name?: string) {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    throw new Error(`invalid URL ${url}`)
+  }
+  const host = u.hostname.replace(/^\[(.*)\]$/, '$1')
+  if (u.protocol !== 'ssh:' || !/^[\w.:-]+$/.test(host) || !/^[\w.-]*$/.test(u.username))
+    throw new Error(`invalid ssh URL ${url}`)
+  if (u.password || u.search || u.hash || (u.pathname && u.pathname !== '/'))
+    throw new Error('an ssh URL takes a user, a host and a port only')
+  const alias = name ?? host
+  if (!validAlias(alias)) throw new Error(`invalid alias ${alias}`)
+  const raw = [`Host ${alias}`, `  HostName ${host}`]
+  if (u.username) raw.push(`  User ${u.username}`)
+  if (u.port) raw.push(`  Port ${u.port}`)
+  return { alias, raw: raw.join('\n') }
+}
 // A key file name under ~/.ssh that duckdock makes (Add host's new key).
 export const validKeyFile = (n: string) => /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(n)
 // The remote binary goes into a remote shell command unquoted: a plain path, ~ allowed.

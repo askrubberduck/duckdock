@@ -69,6 +69,8 @@ duckdock host add buildbox
 duckdock
 ```
 
+Алиаса ещё нет? Дайте ssh URL: `duckdock host add ssh://me@buildbox:2222`. duckdock сам запишет блок Host.
+
 Попап хоста (`H` в TUI, меню хоста в приложении) показывает, чего на нём не хватает, и ставит это:
 claude, codex, opencode, gh, git, tmux. Оттуда же логин. Браузер открывается на вашей машине, а трафик
 идёт через хост, поэтому логин принадлежит хосту. opencode нужен версии 2.
