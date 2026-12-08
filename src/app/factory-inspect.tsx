@@ -2,7 +2,6 @@
 // Factory's inspector (client/inspect.ts): a ticket card's details, and a release candidate's panel, fixed at the top
 // right: its R1–R5 and the runs it joins.
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 
 import { useReady, useReviews } from '../client/factory-reads.ts'
 import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../client/inspect.ts'
@@ -13,6 +12,7 @@ import type { FactoryItem } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
+import { InBody } from './ui/ui.tsx'
 
 // An act on a ticket (its card's buttons, its chip's menu) or a release (its panel's).
 export type InspectAct = {
@@ -27,28 +27,28 @@ export type InspectAct = {
 // the sections the head's facts already say
 const IN_HEAD = new Set(['why', 'kind', 'class', 'agent', 'reviewer', 'blockers'])
 
-// Fixed at the top right, 420 wide, in body as Menu's (an ancestor's mask or transform clips even a fixed popover); no
-// document: a server render (tests).
+// Fixed at the top right, 420 wide, in body (InBody).
 function Panel({ label, close, children, ...rest }: { label: string; close: () => void; children: ReactNode }) {
-  const portal = (x: ReactNode) => (globalThis.document ? createPortal(x, document.body) : x)
-  return portal(
-    <Popover
-      anchor={(el) => ({ x: innerWidth - 16 - el.offsetWidth, y: 52 })}
-      close={close}
-      role="dialog"
-      aria-label={label}
-      className="fac-insp"
-      {...rest}
-    >
-      <button
-        className="fac-insp-x mono"
-        aria-label={t('settings.close')}
-        onClick={close}
+  return (
+    <InBody>
+      <Popover
+        anchor={(el) => ({ x: innerWidth - 16 - el.offsetWidth, y: 52 })}
+        close={close}
+        role="dialog"
+        aria-label={label}
+        className="fac-insp"
+        {...rest}
       >
-        {t('factory.insp.esc')}
-      </button>
-      {children}
-    </Popover>,
+        <button
+          className="fac-insp-x mono"
+          aria-label={t('settings.close')}
+          onClick={close}
+        >
+          {t('factory.insp.esc')}
+        </button>
+        {children}
+      </Popover>
+    </InBody>
   )
 }
 const Row = ({ r }: { r: InspectRow }) => (

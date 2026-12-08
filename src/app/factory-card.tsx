@@ -6,7 +6,6 @@
 // A drawer at the right (60% on a tablet, the whole screen with a back arrow on a phone); Esc closes it (the screen's
 // keys). Render functions, as factory-floor.tsx's.
 import { lazy, Suspense, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 
 import type { Fmt } from '../client/fmt.ts'
 import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, type Station } from '../client/lane.ts'
@@ -19,9 +18,9 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, InBody } from './ui/ui.tsx'
 
-// The drawer, in body (an ancestor's transform clips even a fixed box); no document: a server render (tests).
+// The drawer, in body (InBody).
 export function drawer(label: string, close: () => void, head: ReactNode, card: string, children: ReactNode) {
   const box = (
     <aside
@@ -54,8 +53,6 @@ export function drawer(label: string, close: () => void, head: ReactNode, card: 
   )
   return <InBody>{box}</InBody>
 }
-const InBody = ({ children }: { children: ReactNode }) =>
-  globalThis.document ? createPortal(children, document.body) : children
 
 // The Diff tab: its workspace's branch against its base, read-only (no revert, no comment).
 const ChangesView = lazy(loadDiff)

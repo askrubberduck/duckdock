@@ -287,6 +287,37 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg);
 }
+/* A chip fills one line of the field; on hover a cross over its icon removes it (chip-text.tsx) */
+.composer .chip-text .att-chip-at {
+  position: relative;
+}
+.composer .chip-text .att-chip {
+  height: var(--lh-sm);
+  vertical-align: top;
+}
+.composer .chip-text .att-chip-x {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* the chip's margin and border, then its padding: over its icon */
+  left: calc(2px + var(--sp-2));
+  display: none;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.composer .chip-text .att-chip-x:hover {
+  color: var(--fg);
+}
+.composer .chip-text .att-chip-at:hover .att-chip-x {
+  display: flex;
+}
+.composer .chip-text .att-chip-at:hover .att-chip > .icon {
+  visibility: hidden;
+}
 /* A tag hostd reads (chip-text.tsx tagMarks): .tk's colour and underline, the text kept as typed */
 /* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
 ::highlight(reply-pending) {

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
-// Stat, Boundary, Fold, TicketChip, Message. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+// Stat, Boundary, Fold, TicketChip, Message, InBody. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
 import {
   Component,
   useLayoutEffect,
@@ -11,6 +11,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
@@ -529,3 +530,8 @@ export function Message({
     </div>
   )
 }
+
+// In document.body: an ancestor's mask (.chat's fade) or transform clips even a fixed element. No document: a server
+// render (tests).
+export const InBody = ({ children }: { children: ReactNode }) =>
+  globalThis.document ? createPortal(children, document.body) : children

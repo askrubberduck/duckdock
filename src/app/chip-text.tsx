@@ -6,6 +6,9 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { t } from '../i18n/index.ts'
+import { Icon } from './ui/icons.tsx'
+
 export type TextBox = HTMLDivElement & {
   value: string
   selectionStart: number
@@ -174,6 +177,30 @@ export function ChipText({
     caret.current = selection(e)[1]
     if (v !== value) change.current(v)
   }
+  // value's [a, b) replaced by s, the caret after it
+  const splice = (a: number, b: number, s: string) => {
+    const v = read(el.current!)
+    place.current = a + s.length
+    change.current(v.slice(0, a) + s + v.slice(b))
+  }
+  // A chip goes whole on one Backspace or Delete: WebKit's first one only moves the caret past a non-editable span.
+  const dropKey = (ev: React.KeyboardEvent) => {
+    const e = el.current
+    if (!e || (ev.key !== 'Backspace' && ev.key !== 'Delete') || ev.altKey || ev.metaKey || ev.ctrlKey) return
+    const [a, b] = selection(e)
+    if (a !== b) return
+    const v = read(e)
+    const back = ev.key === 'Backspace'
+    const tg = tags.find((x) => (back ? v.slice(0, a).endsWith(x) : v.startsWith(x, a)))
+    if (!tg) return
+    ev.preventDefault()
+    splice(back ? a - tg.length : a, back ? a : a + tg.length, '')
+  }
+  const drop = (sh: HTMLElement) => {
+    const e = el.current!
+    const i = at(e, e, [...e.childNodes].indexOf(sh))
+    splice(i, i + sh.dataset.tag!.length, '')
+  }
   const bind = (e: TextBox | null) => {
     el.current = e
     input.current = e
@@ -188,10 +215,8 @@ export function ChipText({
       setSelectionRange: { value: (a: number, b: number) => select(e, a, b) },
       insert: {
         value: (s: string) => {
-          const v = read(e),
-            [a, b] = selection(e)
-          place.current = a + s.length
-          change.current(v.slice(0, a) + s + v.slice(b))
+          const [a, b] = selection(e)
+          splice(a, b, s)
         },
       },
     })
@@ -217,6 +242,7 @@ export function ChipText({
         onKeyDown={(ev) => {
           onKeyDown?.(ev as React.KeyboardEvent<TextBox>)
           if (ev.defaultPrevented) return
+          dropKey(ev)
           // a newline as text, not the block the browser would make
           if (ev.key === 'Enter' && !ev.nativeEvent.isComposing) (ev.preventDefault(), el.current?.insert('\n'))
         }}
@@ -247,7 +273,29 @@ export function ChipText({
           onSelect?.(ev as React.SyntheticEvent<TextBox>)
         }}
       />
-      {shells.map((s) => createPortal(chip(s.dataset.tag!), s, s.dataset.tag))}
+      {shells.map((s) =>
+        createPortal(
+          <>
+            {chip(s.dataset.tag!)}
+            <button
+              type="button"
+              className="att-chip-x"
+              tabIndex={-1}
+              aria-label={t('common.remove')}
+              title={t('common.remove')}
+              onMouseDown={(ev) => ev.preventDefault()} // the composer keeps its cursor
+              onClick={() => drop(s)}
+            >
+              <Icon
+                name="x"
+                size={11}
+              />
+            </button>
+          </>,
+          s,
+          s.dataset.tag,
+        ),
+      )}
     </>
   )
 }
