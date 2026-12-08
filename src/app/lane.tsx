@@ -8,15 +8,16 @@ import { Fragment, type ReactNode, useState } from 'react'
 import { readFactory, useFactoryList, useReviews } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
-  alreadyOk,
   classTip,
   type Need,
   type Pip,
   PIP_ROLE,
   reviewLine,
+  RESOLVE_TO,
+  resolveActs,
+  resolveLabel,
   reworkOk,
   STAGES,
-  toPrOk,
   roundLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
@@ -446,7 +447,8 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const i = lane.item,
     n = lane.pin.need
   if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
-  const note: { note?: string } = text.trim() ? { note: text } : {}
+  const note: { note?: string } = text.trim() ? { note: text } : {},
+    acts = resolveActs(i, lane.config)
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
   const fire: Act = (m, p) => (
     setBusy(true),
@@ -465,54 +467,26 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   )
   const foot = (
     <>
-      {n.k === 'resolve' && (
-        <>
-          {alreadyOk(i) && (
-            <button
-              disabled={busy}
-              className="sm primary"
-              onClick={() => fire('factory.resolve', { to: 'already' })}
-            >
-              {t('factory.doneAlready')}
-            </button>
-          )}
-          {reworkOk(i) && (
-            <>
-              {field(t('factory.reworkNote'))}
+      {n.k === 'resolve'
+        && acts.map((x) => {
+          const primary =
+            x === 'already'
+            || x === 'rework'
+            || (x === 'toPr' && !reworkOk(i))
+            || (x === 'requeue' && i.kind !== 'code' && !reworkOk(i))
+          return (
+            <Fragment key={x}>
+              {x === 'rework' && field(t('factory.reworkNote'))}
               <button
                 disabled={busy}
-                className="sm primary"
-                onClick={() => fire('factory.resolve', { to: 'rework', ...note })}
+                className={primary ? 'sm primary' : 'sm'}
+                onClick={() => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })}
               >
-                {t('factory.rework')}
+                {resolveLabel(i, x)}
               </button>
-            </>
-          )}
-          {toPrOk(i, lane.config) && !alreadyOk(i) && (
-            <button
-              disabled={busy}
-              className={reworkOk(i) ? 'sm' : 'sm primary'}
-              onClick={() => fire('factory.resolve', { to: 'pr' })}
-            >
-              {t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
-            </button>
-          )}
-          <button
-            disabled={busy}
-            className={i.kind === 'code' || reworkOk(i) ? 'sm' : 'sm primary'}
-            onClick={() => fire('factory.resolve', { to: 'queued' })}
-          >
-            {t('factory.requeue')}
-          </button>
-          <button
-            disabled={busy}
-            className="sm"
-            onClick={() => fire('factory.resolve', { to: 'dropped' })}
-          >
-            {t('factory.drop')}
-          </button>
-        </>
-      )}
+            </Fragment>
+          )
+        })}
       {n.k === 'answer' && compact && (
         <>
           {field(t('factory.answerField'))}

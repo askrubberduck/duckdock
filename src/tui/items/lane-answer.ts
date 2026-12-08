@@ -1,10 +1,12 @@
-import { alreadyOk, reworkOk, stoppable, titleOf, toPrOk } from '../../client/lane.ts'
+import { RESOLVE_TO, resolveActs, stoppable, titleOf, type ResolveAct } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import type { FactoryItem } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
+import { RESOLVE_KEYS, resolveKeys } from '../lane.ts'
 import type { Cur, Run, SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
@@ -40,40 +42,14 @@ export function laneAnswer(
           : Promise.reject(new Error(t('factory.answerField'))),
     })
   else if (n.k === 'resolve') {
-    const done = alreadyOk(i),
-      code = toPrOk(i, lane?.config) && !done, // never started: no branch to PR; done already: no commits
-      rework = reworkOk(i)
+    const acts = resolveActs(i, lane?.config)
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      ...(rework && { verdict: i.verdict }), // the failed criteria and their evidence
-      hint: `${rework ? `r ${t('factory.rework')} · ` : ''}${done ? `a ${t('factory.doneAlready')} · ` : ''}${code ? `p ${t(rework ? 'factory.toPrAnyway' : 'factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
-      opts: {
-        ...(rework && {
-          r: () =>
-            setPop({
-              k: 'rename',
-              text: `${i.key}: ${t('factory.reworkNote')}`,
-              q: '',
-              save: (note) =>
-                call(host, 'factory.resolve', {
-                  ...base,
-                  to: 'rework',
-                  ...(note.trim() && { note: note.trim() }),
-                }).then(laneBump),
-            }),
-        }),
-        ...(done && { a: () => did(call(host, 'factory.resolve', { ...base, to: 'already' })) }),
-        ...(code && {
-          p: () => (
-            notify(`${i.key}: ${t('lane.need.busy')}`),
-            did(call(host, 'factory.resolve', { ...base, to: 'pr' }))
-          ),
-        }),
-        q: () => did(call(host, 'factory.resolve', { ...base, to: 'queued' })),
-        d: () => did(call(host, 'factory.resolve', { ...base, to: 'dropped' })),
-      },
+      ...(acts.includes('rework') && { verdict: i.verdict }), // the failed criteria and their evidence
+      hint: resolveKeys(i, acts),
+      opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
     })
   } else if (n.k === 'dispute') {
     const stop = stoppable(i)
@@ -106,4 +82,45 @@ export function laneAnswer(
             },
     })
   return true
+}
+
+// A waiting item's answers (resolveActs) on their keys (RESOLVE_KEYS): did runs each call; rework asks for its note
+// first, then after.
+export function resolveOpts(
+  i: FactoryItem,
+  acts: ResolveAct[],
+  {
+    host,
+    setPop,
+    call,
+    did,
+    after,
+  }: {
+    host: string
+    setPop: SetPop
+    call: Client['call']
+    did: (p: Promise<unknown>) => unknown
+    after: () => unknown
+  },
+) {
+  const base = { project: i.project, key: i.key }
+  const to = (a: Exclude<ResolveAct, 'rework'>) => () =>
+    did(call(host, 'factory.resolve', { ...base, to: RESOLVE_TO[a] }))
+  const go: Record<ResolveAct, () => unknown> = {
+    rework: () =>
+      setPop({
+        k: 'rename',
+        text: `${i.key}: ${t('factory.reworkNote')}`,
+        q: '',
+        save: (note) =>
+          call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
+            after,
+          ),
+      }),
+    already: to('already'),
+    requeue: to('requeue'),
+    toPr: () => (notify(`${i.key}: ${t('lane.need.busy')}`), to('toPr')()),
+    drop: to('drop'),
+  }
+  return Object.fromEntries(acts.map((a) => [RESOLVE_KEYS[a], go[a]]))
 }
