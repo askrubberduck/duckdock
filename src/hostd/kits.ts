@@ -19,7 +19,7 @@ import {
   writeSync,
 } from 'node:fs'
 import type { Stats } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
@@ -51,7 +51,7 @@ import {
 import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
 import type { Marketplaces } from './marketplaces.ts'
-import { userHome } from './proc.ts'
+import { configHome, userHome } from './proc.ts'
 import { table } from './schema.ts'
 
 type Row = {
@@ -140,12 +140,18 @@ export function createKits(o: {
   // One call at a time, in the host's queue: two applies never write the same dirs at once.
   const serial = o.ops.serial
 
-  // An agent's dir as its chats get it: the host env's (a ${secret:…} one is no path), hostd's, else under $HOME.
-  // ponytail: opencode's default ignores XDG_CONFIG_HOME; read it if a host sets one.
+  // An agent's dir as its chats get it: its own under $HOME, else its home: the host env's (a ${secret:…} one is no
+  // path), hostd's, else its default (under the config home, where host status reads opencode's, or under $HOME).
   const rootOf = (a: AgentKind, h: HostSettings) => {
-    const k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[a].kit!
-    const v = k.env ? envOver({ process: process.env, host: h, agent: a })[k.env] : undefined
-    return v && !usesSecret(v) ? v : join(userHome(), k.dir)
+    const t = AGENT_TRAITS[a],
+      k: NonNullable<AgentTraits['kit']> = t.kit!
+    if (k.dir) return join(userHome(), k.dir)
+    const env = envOver({ process: process.env, host: h, agent: a }),
+      v = env[t.homeEnv]
+    if (v && !usesSecret(v)) return v
+    if (!k.config) return join(userHome(), t.homeDir ?? '')
+    const c = join(configHome(env), k.config) // a host HOME that is a ${secret:…} or relative is no path
+    return isAbsolute(c) && !usesSecret(c) ? c : join(userHome(), '.config', k.config)
   }
   const agentsOf = (m: KitManifest, h: HostSettings) => {
     const all = m.agents ?? KIT_AGENTS
