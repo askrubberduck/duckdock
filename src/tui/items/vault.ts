@@ -10,6 +10,7 @@ import {
   rowCan,
 } from '../../client/env-list.ts'
 import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
+import { dateText } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
@@ -227,7 +228,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
           left:
             r.kind === 'var'
               ? `  ${r.name} = ${r.value ?? ''}`
-              : `  ${r.name}  ${t('vault.secret')}${at ? ` · ${t('settings.secrets.updated', { date: new Date(at.updatedAt).toLocaleDateString() })}` : ''}`,
+              : `  ${r.name}  ${t('vault.secret')}${at ? ` · ${t('settings.secrets.updated', { date: dateText(at.updatedAt) })}` : ''}`,
           right: r.from === 'over' ? t('env.over') : '',
           keep: true,
           keys: {

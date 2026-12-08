@@ -31,11 +31,12 @@ import {
 } from '../client/kit-look.ts'
 import { useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
+import { dateText } from '../client/look.ts'
 import { readGroups, readKits } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultLoad } from '../client/vault.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import {
   type GroupId,
   type HostGroups,
@@ -274,7 +275,7 @@ function Shared({
                         <>
                           <span className="badge">{t('vault.secret')}</span>
                           <span className="dim small">
-                            {` ${r.agent ? t('env.agentKey', { agent: r.agent }) : t('settings.secrets.updated', { date: new Date(r.e.at).toLocaleDateString(locale()) })}`}
+                            {` ${r.agent ? t('env.agentKey', { agent: r.agent }) : t('settings.secrets.updated', { date: dateText(r.e.at) })}`}
                           </span>
                         </>
                       ) : (

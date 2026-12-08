@@ -81,7 +81,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   expect(html(m.card('ENG-162'))).toContain('STOP')
   expect((await m.lineMenu()).at(-1)!.sub![0]).toMatchObject({
     label: 'Resume',
-    hint: expect.stringMatching(/^you · \d\d:\d\d$/),
+    hint: expect.stringMatching(/^you · \d{1,2}:\d\d\s[AP]M$/),
   })
   await m.lineMenu('Resume all')
   expect(cells(m.v.el)[0]).toBe('LINE RUN')

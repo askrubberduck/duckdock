@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { boardPost } from '../../client/board-fixture.ts'
 import { sideOf } from '../../client/board.ts'
+import { clockWidth } from '../../client/look.ts'
 import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
@@ -71,7 +72,7 @@ test("board views: the list walks @you, All, No label, labels, chats, Hidden; ta
   const ask = boardPost('o', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
   expect(
     boardItems({ posts: [ask], filter: { k: 'all' }, sessions: [], w: 60 }, { view() {} })[0]!.lines!.map(text)[2],
-  ).toBe('      [1] merge   [2] wait')
+  ).toBe(`${' '.repeat(clockWidth() + 1)}[1] merge   [2] wait`) // under the time column
   expect(
     boardItems({ posts: [], filter: { k: 'all' }, sessions: [], w: 40 }, { view() {} }).map((x) => x.left),
   ).toEqual(['No posts yet. Agents post here what they are doing; @ a chat to wake it.'])

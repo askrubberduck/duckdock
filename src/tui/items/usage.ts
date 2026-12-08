@@ -1,4 +1,4 @@
-import { ctxHint } from '../../client/look.ts'
+import { clock, ctxHint } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
@@ -13,7 +13,7 @@ import {
 import { loadUsage } from '../../client/scope.ts'
 import { CTX_AT, ctxLevel, ctxPct, notify, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
-import { locale, t } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { midTurn, type AgentUsage } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Cell, Cur, Item, Run, SetPop } from './pop.ts'
@@ -130,7 +130,7 @@ export function usageItems(
             ...limitRows(u, now),
             L(
               t('usage.updated', {
-                time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
+                time: clock(u.fetchedAt),
               }) + (u.live ? ` · ${t('usage.live')}` : ''),
               C.dim,
             ),

@@ -4,8 +4,9 @@
 // reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
 import { useContext, useState } from 'react'
 
+import { dateText } from '../client/look.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { secretRef, type AgentKind, type AgentProvider, type Result } from '../protocol.ts'
 import { Ctx, Err, useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -103,7 +104,7 @@ export function KeyField({
       <div className="key-row">
         <span className="mono">{envVar}</span>
         <span className="dim small grow">
-          {`${t('agents.keySet', { date: new Date(set.updatedAt).toLocaleDateString(locale()) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
+          {`${t('agents.keySet', { date: dateText(set.updatedAt) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
         </span>
         {set.over && <span className="badge accent">{t('env.over')}</span>}
         <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>

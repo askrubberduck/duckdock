@@ -13,7 +13,7 @@ import {
   type sideOf,
 } from '../../client/board.ts'
 import { prOfItem } from '../../client/lane.ts'
-import { FACTORY_LOOK, memberLook } from '../../client/look.ts'
+import { clock, clockWidth, FACTORY_LOOK, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
@@ -35,7 +35,6 @@ export function boardOf(p: Pop | null | undefined): BoardPop | undefined {
   for (let x = p; x; x = x.up) if (x.k === 'menu' && x.kind === 'board' && x.host && x.project) return x as BoardPop
 }
 export const sessionsOf = (host: string) => state.hosts.find((h) => h.name === host)?.sessions ?? []
-export const hhmm = (ts: number) => new Date(ts).toTimeString().slice(0, 5)
 
 // A post's options: [n] label each, the human's pick bright and the rest dim once they answered.
 const optionsLine = (p: Post, picked: string | undefined, pad: string): Cell[] => [
@@ -213,7 +212,7 @@ export function threadDoc(ps: readonly Post[], sessions: readonly Session[]) {
                   v.verdict.notes,
                 ].join('\n')
               : v.fields.map(([k, x]) => `- ${k}: ${x}`).join('\n')
-      return `**${who(p.author, sessions)}** ${hhmm(p.ts)}\n\n${body}`
+      return `**${who(p.author, sessions)}** ${clock(p.ts)}\n\n${body}`
     })
     .join('\n\n---\n\n')
 }
@@ -240,6 +239,7 @@ export function boardItems(
   { view }: { view: (ps: Post[]) => unknown },
 ): Item[] {
   const ths = threads(posts, filter, muted)
+  const cw = clockWidth() // the time column, one width for every row
   if (!ths.length) return [{ left: t('board.empty'), right: '', fg: C.dim }]
   const item = (p: Post, pad: string, open: () => unknown): Item => {
     const at = where?.(p),
@@ -249,7 +249,7 @@ export function boardItems(
       muted = a.kind === 'chat' && !!sessions.find((s) => s.id === a.id)?.muted,
       to = p.tags.flatMap((x) => (x.kind === 'chat' ? [`${title(x.ref)}${p.woke.includes(x.ref) ? ' ✓' : ''}`] : []))
     const head: Cell[] = [
-      [`${hhmm(p.ts)} `, C.dim],
+      [`${clock(p.ts).padEnd(cw)} `, C.dim],
       [pad, C.dim],
       ...(at ? [[`${at.name} `, at.fg] satisfies Cell] : []),
       [who(a, sessions), a.kind === 'human' ? C.accentText : C.text, 'b'],
@@ -271,7 +271,7 @@ export function boardItems(
               [
                 [
                   cut(
-                    `${hhmm(p.ts)} ${pad}${at ? `${at.name} ` : ''}${who(a, sessions)} → ${to.join(', ')} · ${v.summary}`,
+                    `${clock(p.ts).padEnd(cw)} ${pad}${at ? `${at.name} ` : ''}${who(a, sessions)} → ${to.join(', ')} · ${v.summary}`,
                     w,
                   ),
                   C.dim,
@@ -280,8 +280,8 @@ export function boardItems(
             ]
           : [
               head,
-              [[cut(`${' '.repeat(6)}${pad}${g}`, w), fg]],
-              ...(p.options?.length ? [optionsLine(p, pickedOf(p, posts), `${' '.repeat(6)}${pad}`)] : []),
+              [[cut(`${' '.repeat(cw + 1)}${pad}${g}`, w), fg]],
+              ...(p.options?.length ? [optionsLine(p, pickedOf(p, posts), `${' '.repeat(cw + 1)}${pad}`)] : []),
             ],
       view: open,
     }
@@ -297,7 +297,7 @@ export function boardItems(
               id: `${post.id}+`,
               left: t('board.replies', { n: more }),
               right: '',
-              lines: [[[`${' '.repeat(6)}│ ${t('board.replies', { n: more })}`, C.dim] satisfies Cell]],
+              lines: [[[`${' '.repeat(cw + 1)}│ ${t('board.replies', { n: more })}`, C.dim] satisfies Cell]],
               view: all,
             },
           ]

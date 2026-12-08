@@ -29,6 +29,7 @@ import {
   useBoardPage,
 } from '../../client/board.ts'
 import { useFactoryList } from '../../client/factory-reads.ts'
+import { fmtTime } from '../../client/look.ts'
 import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -142,7 +143,7 @@ export function useBoard(m: BoardModel) {
     setPop((m) => ({
       k: 'choose',
       title: who(p!.author, ss),
-      text: new Date(p!.ts).toLocaleString(),
+      text: fmtTime(p!.ts),
       doc: threadDoc([p!, ...replies], ss),
       opts: {},
       at: Date.now(),
