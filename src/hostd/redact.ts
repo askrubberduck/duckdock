@@ -126,7 +126,7 @@ export function redactStored<T>(v: T, ...sets: SecretSet[]): T {
 // those are redacted as well, matched as values are (a multi-line secret's lines too). The event's own keys, and
 // every other object's, never: they are the protocol's. Of two keys made equal, the first is kept.
 // One traversal: inInput, below an event's input, where keys are redacted too (each once, however the input nests).
-function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
+export function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
   if (!lines.length) return v
   const walk = (x: unknown, inInput: boolean): unknown => {
     if (typeof x === 'string') return text(x, lines, stored)

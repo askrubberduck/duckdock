@@ -105,13 +105,15 @@ export function secretStore(home: string, file = 'secrets.json') {
       if (d) write(d)
     })
   // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: what else
-  // it holds (then every string in it), redacted beside good. A failed read is tried again once a
-  // second while the file's stat holds, at once when it moves.
+  // it holds (then every string in it), redacted beside good, under a marker. A failed read is tried again once a
+  // second while the file's stat holds, at once when it moves. Both keep their objects till a read: redaction builds
+  // its lines again only then (settings.ts).
   let at = '-',
     good: Record<string, string> = {},
-    stray: string[] = [],
+    stray: [string, string][] = [],
     failed: string | undefined,
     failedAt = 0
+  const marked = (v: string): [string, string] => ['?', v] // ${secret:?}: a marker that names no secret
   const load = () => {
     let key = ''
     try {
@@ -127,12 +129,12 @@ export function secretStore(home: string, file = 'secrets.json') {
       text = textOf()
       const d = strict(text)
       good = Object.fromEntries(Object.entries(held(d)).map(([n, x]) => [n, x.value]))
-      stray = Object.values(d).flatMap((x) => (x.from === 'vault' /* before 0.10.0 */ ? [x.value] : []))
+      stray = Object.values(d).flatMap((x) => (x.from === 'vault' /* before 0.10.0 */ ? [marked(x.value)] : []))
       failed = undefined
     } catch (e) {
       failed = (e as Error).message
       failedAt = Date.now()
-      stray = text === null ? [] : strays(text)
+      stray = text === null ? [] : strays(text).map(marked)
     }
   }
   // The values, or kind settings naming the file while it does not read: nothing resolves from a last good read.
@@ -192,7 +194,13 @@ export function secretStore(home: string, file = 'secrets.json') {
     // under a marker.
     strays(): [string, string][] {
       load()
-      return stray.map((v) => ['?', v]) // ${secret:?}: a marker that names no secret
+      return stray
+    },
+    // values() and strays() after one read, for redaction on each event. Both are the store's own objects till its
+    // next read, so redaction keeps its lines while they hold: callers never mutate them.
+    redaction(): [Record<string, string>, [string, string][]] {
+      load()
+      return [good, stray]
     },
     // The file's read error, naming the file; undefined: it reads, or is not there.
     error() {
@@ -251,6 +259,12 @@ export function secretLayers(home: string) {
     // Every value of either layer, for redaction and a key scan: never one name's alone.
     layers: () => [own.values(), shared.values()],
     strays: () => [...own.strays(), ...shared.strays()],
+    // layers() and either's strays, each file read once: [own, shared, own's strays, shared's strays].
+    redaction: () => {
+      const [o, os] = own.redaction(),
+        [sh, ss] = shared.redaction()
+      return [o, sh, os, ss]
+    },
     error: () => [own.error(), shared.error()].filter(Boolean).join('; ') || undefined,
     // Replaces ${secret:NAME}; a missing one is an error naming it, never the value. used: the
     // values substituted, by name, for redacting them from agent output. Kind settings while a file does not read.

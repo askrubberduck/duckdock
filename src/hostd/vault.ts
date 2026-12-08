@@ -206,6 +206,8 @@ export function createVault(o: {
     values: () => values.values(),
     // Its secrets.json's strings while that does not read (secretStore's strays): redacted as the host's.
     strays: () => values.strays(),
+    // Both, its file read once (secretStore's redaction).
+    redaction: () => values.redaction(),
     // Its files' lines too (a token in a .netrc), for a kit's key scan: each line of 8 characters or more.
     fileLines: () =>
       read().flatMap((e) =>
