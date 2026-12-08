@@ -69,8 +69,8 @@ export function wsActs(m: WsActsModel) {
     turnStep,
   } = m
   const w = at?.w
-  // A new chat in a project of the chats layout (the app's newChatIn): a git one's Where (items/new-chat.ts); outside
-  // git, the new-chat form in the project's folder at once (startChat makes its workspace if it has none).
+  // A new chat in a project (the app's New workspace screen): a git one's places (items/new-chat.ts); outside git, the
+  // new-chat form in the project's folder at once (startChat makes its workspace if it has none).
   const chatIn = () => {
     if (!at?.h.connected) return false
     const host = at.h.name,
@@ -88,14 +88,9 @@ export function wsActs(m: WsActsModel) {
     openForm('new', undefined, undefined, { host, project, at: { k: 'folder' }, label: t('newChat.folder') })
   }
   const ACT: Record<string, (id?: string) => unknown> = {
-    // A new workspace: its popup (items/new-ws.ts), as the app's dialog; the workspace made, the new-chat form on it
-    // (use-new-ws.ts), filled in as the form fills itself; esc or its "no chat" row leave it without a chat. The chats
-    // layout: a new chat (chatIn).
-    newWs: () => {
-      if (!at) return false
-      if (at.p.layout === 'chats') return chatIn()
-      setPop({ k: 'menu', kind: 'newWs', q: '', idx: 0, host: at.h.name, project: at.p.id, src: 'new' })
-    },
+    // A new workspace, either layout: where its first chat runs (chatIn); the form's empty message makes the workspace
+    // alone.
+    newWs: () => (at ? chatIn() : false),
     // v: the row's project switches its layout, this copy's own setting (settings.setLocal), as the app's Layout menu.
     layout: () => {
       if (!at?.h.connected) return false

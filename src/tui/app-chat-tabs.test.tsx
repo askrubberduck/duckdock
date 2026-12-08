@@ -85,9 +85,9 @@ test("no command mode: the lists' hint says esc interrupts; the composer types t
     "the composer's keys",
     (s) => s.includes('keys · chat view') && /│[› ] \^k {6}palette/.test(s) && /│[› ] esc esc clear the draft/.test(s),
   )
-  await h.keys('Escape', 'Tab', 'n', 'Enter') // the workspaces list: n, enter is a new workspace (a new branch)
-  await h.until('its new-chat form', (s) => s.includes('─new chat─'))
-  await h.keys('Escape', 'Up', 'Enter') // the form (the workspace left without a chat), then the chat's row: its composer
+  await h.keys('Escape', 'Tab', 'n', 'Enter') // the workspaces list: n, enter is a chat in the project's folder
+  await h.until('its new-chat form', (s) => s.includes('› new chat'))
+  await h.keys('Escape', 'Escape', 'Enter') // the form, its places, then the chat's row: its composer
   await h.until(
     'the composer focused',
     (s) => s.includes('› message (enter to send)') && !s.includes('»workspaces') && !s.includes('» workspaces'),

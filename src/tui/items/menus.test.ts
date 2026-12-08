@@ -387,35 +387,37 @@ test("the project popup's Claude Doc copy: none with the lab off; enter steps it
   expect(steps).toEqual([{ artifactCopy: true }, { artifactCopy: false }, { artifactCopy: null }])
 })
 
-// n's Where in a git project of the chats layout: the folder, a workspace (its list), a new one; each place picked is
-// startChat's.
-test("the new chat's Where: the folder, the workspaces' list, a new workspace; a pick starts there", () => {
+// n's places in a git project: the folder, a new branch, a source's list, then the live workspaces; each pick starts there.
+test("the new chat's places: folder, new branch, sources, workspaces; a pick starts there", () => {
   demo()
-  const h = state.hosts[0]!,
-    p = h.projects[0]!
+  const p = state.hosts[0]!.projects[0]!
   const started: unknown[] = [],
-    opened: string[] = []
-  const acts = {
-    start: (at: unknown, label: string) => void started.push([at, label]),
-    pickWs: () => void opened.push('list'),
-    newWs: () => void opened.push('newWs'),
-  }
-  const rows = newChatItems({ host: 'local', p }, acts)
-  expect(rows.map((r) => [r.left, r.right])).toEqual([
-    ['Project folder', '/Users/me/code/demo'],
-    ['Workspace…', '3'],
-    ['New workspace…', 'branch, PR, ticket'],
+    srcs: string[] = []
+  const rows = newChatItems(
+    { host: 'local', p },
+    { start: (at, label) => void started.push([at, label]), src: (s) => void srcs.push(s) },
+  )
+  expect(rows.map((r) => r.left)).toEqual([
+    'Project folder',
+    'New branch',
+    'Branch…',
+    'PR…',
+    'Ticket…',
+    '── workspaces ──',
+    'Request logging',
+    'e441',
+    'Fix the login redirect loop',
   ])
-  rows[0]!.run!()
-  rows[1]!.run!()
-  rows[2]!.run!()
-  expect(started).toEqual([[{ k: 'folder' }, 'Project folder']])
-  expect(opened).toEqual(['list', 'newWs'])
-  const list = newChatItems({ host: 'local', p, list: true }, acts)
-  expect(list.map((r) => r.left)).toEqual(['Request logging', 'e441', 'Fix the login redirect loop'])
-  expect(by(list, 'Request').right).toBe('dd/a3f9 · 1 chat')
-  by(list, 'Request').run!()
-  expect(started.at(-1)).toEqual([{ k: 'workspace', id: 'a3f9' }, 'Request logging'])
+  for (const r of rows) r.run?.()
+  expect(srcs).toEqual(['branch', 'pr', 'ticket'])
+  expect(started).toEqual([
+    [{ k: 'folder' }, 'Project folder'],
+    [{ k: 'create', params: { mode: 'worktree' } }, 'New branch'],
+    [{ k: 'workspace', id: 'a3f9' }, 'Request logging'],
+    [{ k: 'workspace', id: 'e441' }, 'e441'],
+    [{ k: 'workspace', id: expect.any(String) }, 'Fix the login redirect loop'],
+  ])
+  expect(by(rows, 'Request').right).toBe('dd/a3f9 · 1 chat')
 })
 
 test("the host popup's hub row: a hub's members and stop, a member's hub, else make it one in two ⏎; MCP listed on ⏎", () => {

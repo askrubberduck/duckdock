@@ -2,19 +2,15 @@ import { useEffect, useState } from 'react'
 
 import { loadPrs, loadTickets, msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { type Project, type Result, type Workspace } from '../../protocol.ts'
+import { type Result } from '../../protocol.ts'
 import { type Tickets } from '../../tickets.ts'
-import { type NewWs } from '../items/new-ws.ts'
-import { findProject, run, wsId } from '../nav.ts'
-import { type ChatForm } from './use-form.tsx'
+import { findProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
-type NewWsModel = Pick<Nav, 'focusOn' | 'pop' | 'setWsPick'>
-  & Pick<ChatForm, 'openForm'> & { call: Client['call']; client: Client; tickets: Tickets }
-// n's popup (items/new-ws.ts): what a source lists, loaded as the source opens (branches fetched first, as the app's
-// dialog), and the create: the new workspace picked, then the new-chat form on it, as before.
+type NewWsModel = Pick<Nav, 'pop'> & { call: Client['call']; client: Client; tickets: Tickets }
+// A source's list in n (items/new-ws.ts), loaded as the source opens (branches fetched first, as the app's list).
 export function useNewWs(m: NewWsModel) {
-  const { call, client, focusOn, openForm, pop, setWsPick, tickets } = m
+  const { call, client, pop, tickets } = m
   const [br, setBr] = useState<{ for: string; r: Result<'project.branches'> } | null>(null)
   const nw = pop?.k === 'menu' && pop.kind === 'newWs' ? pop : undefined
   const at = nw ? `${nw.host}/${nw.project}` : ''
@@ -34,13 +30,5 @@ export function useNewWs(m: NewWsModel) {
     return () => void (live = false)
   }, [at, nw?.src])
   const branchesOf = (host: string, project: string) => (br?.for === `${host}/${project}` ? br.r : undefined)
-  const create = (host: string, p: Project, v: NewWs) =>
-    run(
-      call(host, 'workspace.create', { project: p.id, ...v }).then((w) => {
-        setWsPick(wsId(host, w.id))
-        openForm('new', { host, id: w.id })
-      }),
-    )
-  const open = (host: string, w: Workspace) => (setWsPick(wsId(host, w.id)), focusOn('ws'))
-  return { branchesOf, create, open }
+  return { branchesOf }
 }

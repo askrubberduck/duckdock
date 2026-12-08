@@ -205,42 +205,35 @@ test('the remembered chat removed: the usual start, no error', async () => {
   expect(notice).not.toContain('✕')
 })
 
-test('n, enter (a new branch, its name made up) opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines', async () => {
+test('n, a new branch: the form sent empty makes the workspace alone; the message field has the slash menu and keeps lines', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('Tab') // the workspaces panel's keys
   await h.until("the workspaces panel's keys", (s) => s.includes('n new workspace') && s.includes('I import chat'))
-  await h.keys('n', 'Enter')
-  await h.until(
-    'the new-chat form on the new workspace',
-    (s) => s.includes('─new chat─') && s.includes('mallard · local') && s.includes('open the workspace without a chat'),
-  )
-  await h.keys('Escape') // no chat: the workspace alone
+  await h.keys('n', 'Down', 'Enter')
+  await h.until('the new-chat form on a new branch', (s) => s.includes('› new chat') && s.includes('[New branch]'))
+  await h.keys('Enter') // no message: the workspace alone
   await h.until(
     'the workspace without a chat',
-    (s) => !s.includes('─new chat─') && /›\s+· mallard\s+│/.test(s) && s.includes('0 chats'),
+    (s) => !s.includes('› new chat') && /›\s+· mallard\s+│/.test(s) && s.includes('0 chats'),
   )
-  await h.keys('n', 'Enter')
-  await h.until("the second workspace's form", (s) => s.includes('─new chat─') && s.includes('teal · local'))
+  await h.keys('n', 'Down', 'Enter')
+  await h.until("the second workspace's form", (s) => s.includes('› new chat') && s.includes('[New branch]'))
   await h.keys('/', 'r')
   await h.until(
     'the slash menu in the message field',
     (s) => /│─+ 1\/\d+│/.test(s) && /│› \/review \[pr\]\s+Review the current changes/.test(s),
   )
   await h.keys('Escape', 'BSpace', 'BSpace') // esc closes the menu only
-  expect(await h.frame()).toContain('─new chat─')
-  // ↑ goes up a line in the message (not to the field above); tab to the "or" row and shift-tab come back to it.
+  expect(await h.frame()).toContain('› new chat')
+  // ↑ goes up a line in the message (not to the field above).
   await h.keys('Space', 'Space', 'o', 'n', 'e', 'M-Enter', 't', 'w', 'o', 'Up', 'X')
   await h.until("the edit on the message's first line", (s) => /› prompt\s+  oXne\s+│[^\n]*\n[^\n]*│\s+two\s/.test(s))
-  await h.keys('Tab')
-  await h.until('the "or" row focused', (s) => /│› or\s+open the workspace without a chat/.test(s))
-  await h.keys('BTab')
-  await h.until('the message focused again', (s) => /│› prompt\s+  oXne/.test(s))
   await h.keys('Enter')
   // Sent as typed: the leading spaces stay.
   const s = await h.until(
     'the chat started with both lines',
-    (s) => !s.includes('─new chat─') && /❯   oXne\s+│\n│.*││\s+two\s/.test(s),
+    (s) => !s.includes('› new chat') && /❯   oXne\s+│\n│.*││\s+two\s/.test(s),
   )
   expect(s).toMatch(/ 1 \S? ?oXne │/) // one chat, in the new workspace (teal)
   expect(s).toMatch(/· mallard\s+│/) // the first still has none (rows show no branch)
@@ -309,14 +302,14 @@ test("the composer and the form's message grow with a wrapping line and shrink w
   )
   await h.keys('C-c') // clear: back to one row
   await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*↓ to view.*\n)?.*│ › \S/.test(s)) // under the running line
-  await h.keys('Tab', 'n', 'Enter')
-  await h.until('the new-chat form', (s) => s.includes('─new chat─'))
+  await h.keys('Tab', 'n', 'Enter') // n's first place: the project's folder
+  await h.until('the new-chat form', (s) => s.includes('› new chat'))
   for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')
   await h.type('a')
   await h.keys('M-Enter')
   await h.type(long)
   await h.until("the form's message grown to its wrapped rows", (s) =>
-    /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│  or /.test(s),
+    /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│enter start/.test(s),
   )
 })
 
