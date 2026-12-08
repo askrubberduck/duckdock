@@ -428,10 +428,18 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
 // - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
 // - context: the usage ring (app usage.tsx);
-// - suggestion: the composer (app panes/composer.tsx).
+// - suggestion: the composer (app panes/composer.tsx);
+// - turnStat: the running turn's files (app panes/chat.tsx, through ChatLive's row).
 // A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,
 // palette, dock, counts, the order). todos is not one: the sidebar's workspace line shows its done/total.
-const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>(['said', 'lastSeq', 'replySeq', 'context', 'suggestion'])
+const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>([
+  'said',
+  'lastSeq',
+  'replySeq',
+  'context',
+  'suggestion',
+  'turnStat',
+])
 // Whether a row's change moves the tree: a field outside ROW_ONLY, its mark or its unread (apart: the mark hides it
 // behind working, input, error and bg). A new or a gone row moves it. A field compares by value: a row off the wire is
 // a new object whole, its nested ones too.
