@@ -16,6 +16,7 @@ import type { Changes, SQLQueryBindings } from 'bun:sqlite'
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 // Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
+import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
@@ -44,6 +45,7 @@ import {
   type FactoryState,
   type FactorySubject,
   type FactoryVerdict,
+  type FactoryMerge,
   type FactoryWhy,
   type FactoryWriteOp,
   type Params,
@@ -61,11 +63,12 @@ import type { Db, FactorySwitches } from './db.ts'
 import { createGate } from './factory-gate.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
+import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { askShown, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
-import { createRelease } from './factory-release.ts'
+import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
 import {
   askingOf,
@@ -251,13 +254,23 @@ export type Ctx = Deps & {
   admitted(project: ProjectId, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
   productTick(): void
-  // factory-release.ts: the PR, its ticket's status, merge, held windows, escape, release and cut.
+  // factory-release.ts: the PR, its ticket's status, held windows, escape, release and cut.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
   decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By): void
   headOf(dir: string, o: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
+  forge(project: ProjectId, dir: string, env: Record<string, string>): { f: ForgePort; cx: ForgeCx }
+  fetchOf(
+    dir: string,
+    o: string,
+    fetched: Fetched,
+    env: Record<string, string>,
+  ): Promise<{ code: number | null; stderr: string }>
+  // factory-merge.ts: [factory.merge]'s facts on a pr item, the merge queue and the merge.
+  mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
+  setWait(r: ItemRow, wait: FactoryWhy | null): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string
@@ -580,9 +593,10 @@ export function createFactory({
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
   const { api: release, prPoll, ...rl } = createRelease(deps, mods)
+  const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...wr, ...pd, ...rl, ...ls, ...m }
+  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...wr, ...pd, ...rl, ...mg, ...ls, ...m }
   const cx: Ctx = Object.assign(deps, helpers)
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
