@@ -310,7 +310,15 @@ export function useMenus(d: {
                             : m.kind === 'turns'
                               ? turnItems(
                                   { how: m.how!, cur, evs: chat.evs, now: Date.now() },
-                                  { review: actsChat.review, setPop, call, run, pickChat, copyTo: actsChat.copyTo },
+                                  {
+                                    review: actsChat.review,
+                                    setPop,
+                                    call,
+                                    run,
+                                    pickChat,
+                                    copyTo: actsChat.copyTo,
+                                    planTo: actsChat.planTo,
+                                  },
                                 )
                               : m.kind === 'trust'
                                 ? trustItems(

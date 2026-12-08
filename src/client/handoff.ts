@@ -21,6 +21,8 @@ export type Handoff = {
 }
 // This chat's workspace, a new one of its project, or one of another host's project of its origin (look.ts copyHosts).
 export type HandoffAt = 'chat' | 'workspace' | { host: string; project: ProjectId }
+// Where a fork goes: a hand-off's places, or a subchat of the chat.
+export type PlaceAt = HandoffAt | 'sub'
 
 export const handoffOf = (host: string, s: Session, plan: string, ask?: { id: string; seq: number }): Handoff => ({
   rid: crypto.randomUUID(),

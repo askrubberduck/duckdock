@@ -7,7 +7,14 @@ import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
-import { handoffOf, handoffProject, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
+import {
+  type Handoff,
+  handoffOf,
+  handoffProject,
+  planName,
+  startHandoff,
+  type HandoffAt,
+} from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { withReply } from '../../client/quotes.ts'
@@ -194,22 +201,27 @@ export function chatActs(deps: ChatDeps) {
       () => same,
     )
   }
-  // A waiting plan's Hand off: the new-chat form at that place with the plan in it; nothing starts, the plan waits till
-  // the form is sent. The comment typed here (its chips as text, its files) goes to the form's draft, unless one is
-  // typed there or this one changed meanwhile.
+  // A plan's Hand off: the new-chat form at that place with the plan (h) in it; nothing starts till the form is sent.
+  // moved: once the form is there (its key).
+  const handTo = async (r: Row, h: Handoff, at: HandoffAt, moved?: (k: Key) => void) => {
+    const to = handoffProject(r.host.name, r.session, at),
+      host = to?.host ?? r.host.name
+    const ws = to ? (await deps.createWs(host, { id: to.project }, { mode: 'worktree' })).id : r.session.workspace.id
+    const k: Key = `new:${key(host, ws)}`
+    deps.form.setHandoff(k, h)
+    moved?.(k)
+    if (!to) deps.pickWs(host, ws)
+    deps.setCompose(true) // pickWs shows the workspace's chat
+  }
+  // A waiting plan's: the plan waits till the form is sent. The comment typed here (its chips as text, its files) goes
+  // to the form's draft, unless one is typed there or this one changed meanwhile.
   const handPlan = (at: HandoffAt) => {
     const { cur: r, pending, thePlan, draftFor: from, text: was } = deps
     if (!r || !pending || thePlan === undefined || !r.host.connected || deps.isSending(from)) return
-    const h = handoffOf(r.host.name, r.session, thePlan, pending),
-      to = handoffProject(r.host.name, r.session, at),
-      host = to?.host ?? r.host.name
     const said = deps.quotes.out(was).trim(),
       atts = deps.att.atts,
       shot = deps.quotes.save()
-    const go = async () => {
-      const ws = to ? (await deps.createWs(host, { id: to.project }, { mode: 'worktree' })).id : r.session.workspace.id
-      const k = `new:${key(host, ws)}`
-      deps.form.setHandoff(k, h)
+    const moved = (k: Key) => {
       if (said && deps.draftNow(from) === was && (!shot || deps.quotes.kept?.(shot, from)) && !deps.draftNow(k)) {
         deps.form.att.restore(atts, k) // before its draft, as a failed send's
         deps.setDraft(k, said)
@@ -217,11 +229,11 @@ export function chatActs(deps: ChatDeps) {
         deps.att.clear(from)
         deps.quotes.clear(from, shot)
       }
-      if (!to) deps.pickWs(host, ws)
-      deps.setCompose(true) // pickWs shows the workspace's chat
     }
     deps.setSending(from, true)
-    void run(go()).finally(() => deps.setSending(from, false))
+    void run(handTo(r, handoffOf(r.host.name, r.session, thePlan, pending), at, moved)).finally(() =>
+      deps.setSending(from, false),
+    )
   }
   function remove(r = deps.cur) {
     if (!r) return
@@ -283,39 +295,46 @@ export function chatActs(deps: ChatDeps) {
       )
       .then((x) => (ok(copiedLine(to, x)), x.session))
   const forkAt = (r: Row): ForkAt => ({
+    to: (at, seq) =>
+      at === 'sub'
+        ? subAt(r, seq)
+        : typeof at === 'object'
+          ? void run(copyAt(r, seq, at.host, at.project).then((s) => deps.pickChat(at.host, s)))
+          : void run(
+              deps
+                .call(r.host.name, 'session.fork', {
+                  session: r.session.id,
+                  seq,
+                  ...(at === 'workspace' && { newWorkspace: true }),
+                })
+                .then((s) => deps.pickChat(r.host.name, s)),
+            ),
     at: (how, seq) =>
       how === 'review'
         ? review(r.host.name, r.session.workspace.id, r.session.id, seq)
-        : how === 'reset'
-          ? deps.setOverlay({
-              k: 'confirm',
-              text: t('fork.resetConfirm'),
-              label: t('fork.resetBtn'),
-              act: () => deps.call(r.host.name, 'session.rewind', { session: r.session.id, seq }),
-            })
-          : how === 'sub'
-            ? subAt(r, seq)
-            : void run(
-                deps
-                  .call(r.host.name, 'session.fork', {
-                    session: r.session.id,
-                    seq,
-                    ...(how === 'workspace' && { newWorkspace: true }),
-                  })
-                  .then((s) => deps.pickChat(r.host.name, s)),
-              ),
+        : deps.setOverlay({
+            k: 'confirm',
+            text: t('fork.resetConfirm'),
+            label: t('fork.resetBtn'),
+            act: () => deps.call(r.host.name, 'session.rewind', { session: r.session.id, seq }),
+          }),
     canSub: canSubchat(r.session),
     ...(r.session.parent && {
       back: (seq: number) => void run(deps.call(r.host.name, 'session.return', { session: r.session.id, seq })),
     }),
     hosts: () => copyHosts(state.hosts, r.host.name, r.session.workspace),
-    copy: (seq, to, project) => void run(copyAt(r, seq, to, project).then((s) => deps.pickChat(to, s))),
+    // a decided plan: its source is left as it was (handed.again); one at a time, as a waiting plan's
+    planTo: (plan, at) => {
+      if (!r.host.connected || deps.isSending(r.key)) return
+      deps.setSending(r.key, true)
+      void run(handTo(r, handoffOf(r.host.name, r.session, plan), at)).finally(() => deps.setSending(r.key, false))
+    },
   })
   // The chat's newest live event; events not loaded yet are read first.
   const lastLive = (r: Row) => lastLiveOf(deps.call, r.host.name, r.session.id, r.key)
   // "Continue with…": a fork of the whole chat (at its newest live event) in a new tab; its composer picks the agent
   // before the first message.
-  const continueWith = (r: Row) => void run(lastLive(r).then((seq) => seq !== undefined && forkAt(r).at('tab', seq)))
+  const continueWith = (r: Row) => void run(lastLive(r).then((seq) => seq !== undefined && forkAt(r).to('chat', seq)))
   // A subchat of r at seq (none: the whole chat), opened in r's panel (App opens a picked subchat there); quote: a
   // selection, quoted in its draft.
   function subAt(r: Row, seq?: number, quote?: string) {

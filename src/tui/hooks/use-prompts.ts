@@ -1,9 +1,8 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { handoffOf, handoffProject, type HandoffAt } from '../../client/handoff.ts'
+import { handoffOf } from '../../client/handoff.ts'
 import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
-import { loadStatus } from '../../client/scope.ts'
 import {
   rows,
   sessionOf,
@@ -14,13 +13,12 @@ import {
   state,
   type Key,
   notify,
-  wsLabel,
 } from '../../client/store.ts'
 import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Question } from '../../protocol.ts'
-import { hostPick } from '../host-pick.ts'
+import { handoffPick } from '../handoff-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
 import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
@@ -200,53 +198,16 @@ export function usePrompts(m: PromptsModel) {
         (p.done = true),
         run(answerPlan(call, r.host.name, r.session, p.id, a, '').catch((e) => ((p.done = false), Promise.reject(e))))
       )
-      // The place, then the new-chat form there with the plan; nothing starts, so the prompt answers again (a cancel).
-      // The choice closed meanwhile: no form.
-      const handTo = async (at: HandoffAt) => {
-        if (p.done) return
-        p.done = true
-        const open = popRef.current
-        try {
-          const { host, project } = handoffProject(r.host.name, r.session, at) ?? {
-            host: r.host.name,
-            project: r.session.workspace.projectId,
-          }
-          // awaited always: the form must not nest under the choice (Esc there closes it)
-          const w = await (at === 'chat'
-            ? r.session.workspace
-            : call(host, 'workspace.create', { project, mode: 'worktree' }))
-          await loadStatus(call, host).catch(() => {}) // for the form's agent (openForm)
-          if (popRef.current !== open) return
-          setPop(null)
-          m.late.openForm('new', undefined, undefined, undefined, {
-            h: handoffOf(r.host.name, r.session, plan, ask),
-            host,
-            workspace: w.id,
-            project,
-            label: wsLabel(w),
-          })
-        } finally {
-          p.done = false
-        }
-      }
       if (i < 2) return (act(i ? 'deny' : 'approve'), true)
       return (
-        setPop({
-          k: 'choose',
-          at: Date.now(),
-          text: t('tui.handoffAsk'),
-          hint: t('tui.handoffKeys'),
-          opts: {
-            c: () => handTo('chat'),
-            w: () => handTo('workspace'),
-            h: () => {
-              const h = hostPick(r.host.name, r.session, (host, project) => handTo({ host, project }), 'ap.hostTo')
-              return typeof h === 'string' ? notify(`✕ ${h}`) : setPop(h)
-            },
-          },
-        }),
+        handoffPick(
+          { call, popRef, setPop, openForm: m.late.openForm },
+          r,
+          handoffOf(r.host.name, r.session, plan, ask),
+          p,
+        ),
         true
-      )
+      ) // a cancel: the prompt answers again
     }
     const go = () => (
       (p.done = true),

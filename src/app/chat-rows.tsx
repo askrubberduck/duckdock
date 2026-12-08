@@ -4,6 +4,7 @@
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
 import type { PendingSend } from '../client/composer-domain.ts'
+import type { HandoffAt } from '../client/handoff.ts'
 import { stepLook } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
@@ -31,12 +32,15 @@ import { type AgentKind, type Session, type SessionEvent, type SessionStatus } f
 import { AttChip } from './attach.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
 import { str } from './chat-composer.tsx'
+import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { ItemView } from './item-body.tsx'
+import { forkMenu, placeMenu } from './items/turn.tsx'
 import { LiveMarkdown, Markdown, TicketText } from './markdown.tsx'
 import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Stat } from './ui/ui.tsx'
 
 // hostd's clock may be ahead of ours: a start never counts as later than now
@@ -84,6 +88,28 @@ export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => 
     label={t('chat.copy')}
     onClick={() => (copy(text), also?.())}
   />
+)
+
+// Fork: the chat up to seq, to the place picked (forkMenu).
+export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
+  <MenuButton
+    className="x copy reveal"
+    label={t('fork.here')}
+    items={() => forkMenu(seq, fork)}
+  >
+    <Icon name="gitFork" />
+  </MenuButton>
+)
+
+// Hand off: a decided plan, to the new-chat form at the place picked (placeMenu).
+export const HandBtn = ({ go, hosts }: { go: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }) => (
+  <MenuButton
+    className="x copy reveal"
+    label={t('ap.handoffPlan')}
+    items={() => placeMenu(go, hosts)}
+  >
+    <Icon name="forward" />
+  </MenuButton>
 )
 
 export const STEP_ICON: Record<StepKind, IconName> = {

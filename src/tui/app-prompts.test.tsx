@@ -168,6 +168,18 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
     (s) => s.includes('▸ Plan · 1 step · denied') && !s.includes('1. Wrap fetch') && !s.includes('⎿  denied'),
   )
   await h.until('the turn over', (s) => s.includes('OK, leaving the build dir alone.'))
+  // the denied plan handed off all the same: /handoff picks it, c opens the form with it; nothing starts
+  await h.type('/handoff')
+  await h.keys('Enter')
+  await h.until('the plan picker', (s) => s.includes('Hand off the plan') && s.includes('◇ Plan · plan logging'))
+  await h.keys('Enter')
+  await h.until('chat, workspace or host', (s) => s.includes('c chat  w workspace  h host'))
+  h.later(400)
+  await h.keys('c')
+  await h.until('the form', (s) => s.includes('plan from chat') && s.includes('Comment on the plan'))
+  expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
+  await h.keys('Escape')
+  await h.until('the chat again', (s) => !s.includes('Comment on the plan'))
   await h.type('plan again')
   await h.keys('Enter')
   await h.until('the plan prompt again', (s) => s.includes('3 Hand off'))

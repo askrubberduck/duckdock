@@ -43,8 +43,9 @@ export function todoItems({ cur }: { cur: Cur | undefined }): Item[] {
     : [{ left: t('todos.none'), right: '', keep: true, fg: C.dim }]
 }
 
-// A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. A fork
-// also lists the plans (a waiting one has no turn_end yet). Reset skips the latest: nothing after it to rewind.
+// A row per turn_end: its number and its user message's first line; acting at its seq as the app's Fork and ⋯ do. A
+// fork also lists the plans (a waiting one has no turn_end yet); a hand-off lists only the decided ones (a waiting one
+// goes from its prompt). Reset skips the latest: nothing after it to rewind.
 export function turnItems(
   {
     how,
@@ -64,6 +65,7 @@ export function turnItems(
     run,
     pickChat,
     copyTo,
+    planTo,
   }: {
     review: (turn?: number) => unknown
     setPop: SetPop
@@ -71,6 +73,7 @@ export function turnItems(
     run: Run
     pickChat: Nav['pickChat']
     copyTo: (seq: number) => void
+    planTo: (plan: string) => void
   },
 ): Item[] {
   if (!cur) return []
@@ -78,11 +81,22 @@ export function turnItems(
     session = cur.session.id,
     rows: Item[] = []
   let ask = ''
-  const fork = how === 'tab' || how === 'workspace' || how === 'host' || how === 'sub'
-  for (const e of liveEvents(evs ?? [])) {
+  const fork = how === 'tab' || how === 'workspace' || how === 'host' || how === 'sub',
+    hand = how === 'handoff',
+    plans = new Set<string>(), // a plan's ask and its call share an id: one row (a denied one has no call)
+    live = liveEvents(evs ?? []),
+    decided = new Set(live.flatMap((e) => (e.type === 'approval_resolved' ? [e.id] : [])))
+  for (const e of live) {
     if (e.type === 'user') ask = (e.origin?.body ?? e.text).trim().split('\n', 1)[0] ?? ''
-    const plan = fork && e.type === 'tool_call' && planOf({ tool: e.name, input: e.input }) // forks mid-turn too
-    if (e.type !== 'turn_end' && !plan) continue
+    const plan =
+      (fork || hand) && e.type === 'tool_call'
+        ? planOf({ tool: e.name, input: e.input }) // forks mid-turn too
+        : hand && e.type === 'approval_request'
+          ? planOf(e)
+          : undefined
+    const id = e.type === 'tool_call' || e.type === 'approval_request' ? e.id : ''
+    if (hand ? plan === undefined || !decided.has(id) || plans.has(id) : e.type !== 'turn_end' && !plan) continue
+    if (hand) plans.add(id)
     const seq = e.seq
     const turn = e.type === 'turn_end' ? e.turn : 0
     rows.unshift({
@@ -91,23 +105,25 @@ export function turnItems(
       run: () =>
         how === 'review'
           ? void review(turn)
-          : how === 'host'
-            ? copyTo(seq)
-            : how === 'reset'
-              ? setPop({
-                  k: 'choose',
-                  at: now,
-                  text: t('fork.resetConfirm'),
-                  opts: { y: () => call(host, 'session.rewind', { session, seq }) },
-                })
-              : run(
-                  call(host, 'session.fork', {
-                    session,
-                    seq,
-                    ...(how === 'workspace' && { newWorkspace: true }),
-                    ...(how === 'sub' && { sub: true }),
-                  }).then((n) => pickChat(key(host, n.id))),
-                ),
+          : how === 'handoff'
+            ? plan !== undefined && planTo(plan)
+            : how === 'host'
+              ? copyTo(seq)
+              : how === 'reset'
+                ? setPop({
+                    k: 'choose',
+                    at: now,
+                    text: t('fork.resetConfirm'),
+                    opts: { y: () => call(host, 'session.rewind', { session, seq }) },
+                  })
+                : run(
+                    call(host, 'session.fork', {
+                      session,
+                      seq,
+                      ...(how === 'workspace' && { newWorkspace: true }),
+                      ...(how === 'sub' && { sub: true }),
+                    }).then((n) => pickChat(key(host, n.id))),
+                  ),
     })
   }
   return how === 'reset' ? rows.slice(1) : rows

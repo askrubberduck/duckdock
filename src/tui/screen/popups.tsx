@@ -190,7 +190,9 @@ export function popupView(m: PopupViewModel) {
                                                           ? 'fork.host'
                                                           : p.how === 'sub'
                                                             ? 'sub.here'
-                                                            : 'fork.tab',
+                                                            : p.how === 'handoff'
+                                                              ? 'ap.handoffPlan'
+                                                              : 'fork.tab',
                                                 )
                                               : t('tui.k.log')
   }

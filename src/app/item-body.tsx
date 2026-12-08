@@ -34,6 +34,8 @@ import { ReviewCard } from './chat-rows-review.tsx'
 import {
   CopyBtn,
   Deliver,
+  ForkBtn,
+  HandBtn,
   LineAskRow,
   LinkRow,
   Mark,
@@ -51,11 +53,9 @@ import {
   type Link,
 } from './chat-rows.tsx'
 import type { ForkAt } from './chat.tsx'
-import { turnMenu } from './items/turn.tsx'
 import { ActLink, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
 import { Fold } from './ui/ui.tsx'
 
 // A message hostd sent the chat (fromOf). Asking for work: a strip in its source's colour, its head and its text folded;
@@ -405,7 +405,7 @@ function ItemBody({
   fork,
   fresh,
 }: {
-  fork?: ForkAt // a plan's ⋯: a new tab or workspace from it
+  fork?: ForkAt // a plan's Fork, and its Hand off once decided
   i: Item
   running: boolean
   pending?: boolean
@@ -714,13 +714,16 @@ function ItemBody({
               <div className="who dim small">
                 <CopyBtn text={plan} />
                 {fork && i.call && (
-                  <MenuButton
-                    className="x copy"
-                    label={t('menu.more')}
-                    items={() => turnMenu({ seq: i.call!.seq, busy: false }, fork)}
-                  >
-                    <Icon name="more" />
-                  </MenuButton>
+                  <ForkBtn
+                    seq={i.call.seq}
+                    fork={fork}
+                  />
+                )}
+                {fork && i.decision && (
+                  <HandBtn
+                    go={(at) => fork.planTo(plan, at)}
+                    hosts={fork.hosts}
+                  />
                 )}
               </div>
             </Row>

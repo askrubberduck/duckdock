@@ -389,7 +389,7 @@ export const commandItems = (
     {
       id: 'fork',
       label: t('fork.tab'),
-      run: () => cur && lastEnd && forkAt(cur).at('tab', lastEnd.seq),
+      run: () => cur && lastEnd && forkAt(cur).to('chat', lastEnd.seq),
       off: !cur || composing || busy(cur) || !lastEnd,
       keywords: 'fork branch copy',
     },

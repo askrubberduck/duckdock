@@ -6,6 +6,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
+import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
 import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
@@ -47,7 +48,6 @@ import {
   midTurn,
   type AgentKind,
   type BgTask,
-  type ProjectId,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -61,6 +61,7 @@ import {
   LiveRows,
   OpenEvent,
   CopyBtn,
+  ForkBtn,
   Omitted,
   type Link,
   ChatKey,
@@ -80,16 +81,17 @@ import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'
 
-// How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq; review (workspace.review) at its turn number.
-// hosts: where a copy can go (copyHosts); copy: the chat up to seq to host's project (copyChat). sub: a subchat from
-// there (session.fork sub), offered where canSub (the human's chat, not a subchat). back: a subchat's, its answer at seq
-// returned to its parent (session.return).
+// A turn's Fork (to: session.fork, a subchat, or copyChat to another host) at its end's seq, and its ⋯ (session.rewind
+// at seq, workspace.review at the turn number). hosts: where a copy can go (copyHosts). canSub: the human's chat, not a
+// subchat. back: a subchat's, its answer at seq returned to its parent (session.return). planTo: a decided plan to the
+// new-chat form at a place.
 export type ForkAt = {
-  at: (how: 'tab' | 'workspace' | 'sub' | 'reset' | 'review', seq: number) => void
+  to: (at: PlaceAt, seq: number) => void
+  at: (how: 'reset' | 'review', seq: number) => void
   canSub?: boolean
   back?: (seq: number) => void
   hosts: () => ReturnType<typeof copyHosts>
-  copy: (seq: number, host: string, project: ProjectId) => void
+  planTo: (plan: string, at: HandoffAt) => void
 }
 
 // The running turn's files so far (Session.turnStat), as its footer will show them; a click opens its diff.
@@ -204,6 +206,12 @@ function TurnFooter({
         </>
       )}
       {final?.k === 'text' && <CopyBtn text={final.e.text} />}
+      {fork && (
+        <ForkBtn
+          seq={end.seq}
+          fork={fork}
+        />
+      )}
       {fork && (
         <MenuButton
           className="x copy reveal"

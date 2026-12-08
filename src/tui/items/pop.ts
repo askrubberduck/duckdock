@@ -208,7 +208,7 @@ export type Cell =
   | [string, string, 'since', number, boolean?] // whole: seconds, not tenths
   | 'spin'
 // The turns picker's act on the turn picked.
-export type TurnsHow = 'tab' | 'workspace' | 'host' | 'sub' | 'reset' | 'review'
+export type TurnsHow = 'tab' | 'workspace' | 'host' | 'sub' | 'handoff' | 'reset' | 'review'
 export type Item = {
   lines?: Cell[][]
   left: string

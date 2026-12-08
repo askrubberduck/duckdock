@@ -130,6 +130,7 @@ export const KEYS: Binding[] = [
   { id: 'forkWs', ctx: ['chats'], keys: [], label: 'fork.workspace', desc: 'tui.d.forkWs' },
   { id: 'forkHost', ctx: ['chats'], keys: [], label: 'fork.host', desc: 'tui.d.forkHost' },
   { id: 'rewind', ctx: ['chats'], keys: [], label: 'fork.resetBtn', desc: 'tui.d.rewind' },
+  { id: 'handoffPlan', ctx: ['chats'], keys: [], label: 'ap.handoffPlan', desc: 'tui.d.handoffPlan' },
   // Subchats: one from a turn (the picker), the chat's list, and in a subchat its answer back, writes, its parent.
   { id: 'sub', ctx: ['chats'], keys: [], label: 'sub.here', desc: 'tui.d.sub' },
   { id: 'subs', ctx: ['chats'], keys: [], label: 'sub.list', desc: 'tui.d.subs' },
@@ -225,6 +226,7 @@ export const SLASH: Record<string, string> = {
   'fork-ws': 'forkWs',
   'fork-host': 'forkHost',
   reset: 'rewind',
+  handoff: 'handoffPlan',
   sub: 'sub',
   subs: 'subs',
   return: 'subReturn',
