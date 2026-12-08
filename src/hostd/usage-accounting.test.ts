@@ -1,7 +1,7 @@
 // Usage accounting: what each agent's turn reports (its adapter's mapping, its scanned transcript) and its price.
 import { expect, test } from 'bun:test'
 
-import { mapClaudeMessage } from '../adapters/claude.ts'
+import { mapClaudeMessage } from '../adapters/claude-events.ts'
 import { codexTurnTokens } from '../adapters/codex-events.ts'
 import codexModels from '../adapters/fixtures/codex-models.json'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
