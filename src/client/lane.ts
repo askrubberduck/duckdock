@@ -866,7 +866,7 @@ export function railOf(
         })
       if (p.state === 'merged') out.push({ kind: 'merge', mark: 'd', ts: Date.parse(p.mergedAt!), pr: p, reason: null })
     }
-  // undated (a workspace of an older hostd): first
+  // undated (a workspace's row from before created_at): first
   return [
     ...out.sort((a, b) => (a.ts || 0) - (b.ts || 0)),
     ...aheadOf(c, i).map((kind): Station => ({ kind, mark: 'f' })),
