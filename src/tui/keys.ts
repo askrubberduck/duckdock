@@ -124,6 +124,7 @@ export const KEYS: Binding[] = [
   { id: 'shellNew', ctx: ['chats'], keys: [], label: 'tui.k.shellNew', desc: 'tui.d.shellNew' },
   { id: 'views', ctx: ['chats'], keys: [], label: 'tui.k.views', desc: 'tui.d.views' }, // the workspace's views (ViewSettings): a chooser
   { id: 'remote', ctx: ['chats'], keys: [], label: 'tui.k.remote', desc: 'tui.d.remote' },
+  { id: 'keepWarm', ctx: ['chats'], keys: [], label: 'agents.keepWarm', desc: 'chat.keepWarmTip' }, // AGENT_TRAITS keepWarm only
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
   { id: 'forkTab', ctx: ['chats'], keys: [], label: 'fork.tab', desc: 'tui.d.forkTab' },
   { id: 'forkWs', ctx: ['chats'], keys: [], label: 'fork.workspace', desc: 'tui.d.forkWs' },

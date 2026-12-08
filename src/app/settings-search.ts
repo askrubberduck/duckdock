@@ -114,6 +114,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('agents.advTitle'),
     'proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME',
     t('settings.agents.defaultPermission'),
+    t('agents.keepWarm'),
     t('usageLimit.title'),
     t('perm.codexServer'),
     'settings.json config.toml',

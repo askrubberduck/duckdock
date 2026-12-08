@@ -187,12 +187,21 @@ export interface NativeAt {
 // fork: a new agent session of src's up to and with its turn at, src left as it is; its id resumes as AdapterStart's.
 // signal: the caller gave up (a timeout); the fork stops what it spawned. aside: an aside's fork (Session.aside),
 // kept out of the agent's own lists where it can (codex attachToSource).
+// warm (AGENT_TRAITS keepWarm): one hidden request on the chat's agent session (resume), sent as its start (o) sends
+// one, so it reads the chat's cached prompt and renews it (Session.keepWarm). No tool runs, no transcript stays.
+// signal: hostd stops; the request ends. session: the request's own agent session id; usage: its tokens.
 export type AdapterFactory = {
   (opts: AdapterStart): Promise<Adapter>
   fork?(
     src: NativeAt,
     o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal; aside?: boolean },
   ): Promise<{ resume: string }>
+  warm?(o: WarmStart): Promise<{ session: string; usage: TurnUsage[] }>
+}
+// A chat's start as a warm request takes it: no events, hooks or processes of a running agent.
+export type WarmStart = Omit<AdapterStart, 'emit' | 'beforeTool' | 'subagent' | 'spawned' | 'agentPid'> & {
+  resume: string
+  signal?: AbortSignal
 }
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
@@ -265,6 +274,7 @@ export interface AgentImport {
 export interface AgentModule {
   start: (opts: AdapterStart) => Promise<Adapter>
   fork?: NonNullable<AdapterFactory['fork']>
+  warm?: NonNullable<AdapterFactory['warm']>
   listModels: ListModels
   listCommands: ListCommands
   usage: ListUsage

@@ -82,6 +82,8 @@ export function createLifecycle(
           ? 'ask'
           : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
       if (src) s.handoffFrom = src.id
+      // hostd's: the agent's setting, for a chat the human starts (a fork's, a review's or a copy's has none)
+      if (AGENT_TRAITS[p.agent].keepWarm && mods().hostOf(host)?.agents?.[p.agent]?.keepWarm) s.keepWarm = true
       H(host).sessions.push(s)
       emit(row(host, s))
       boardChat(host, s, 'hatch')
@@ -142,6 +144,7 @@ export function createLifecycle(
       if (p.sub) Object.assign(s, { parent: src.id, readOnly: true, ...(p.ask && { aside: true }) })
       else s.title = src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`
       s.handoffFrom = src.id
+      delete s.keepWarm // hostd's fork: none
       log.set(
         s.id,
         log
@@ -206,6 +209,14 @@ export function createLifecycle(
       if (p.aside === false) {
         if (Object.keys(p).some((k) => k !== 'session' && k !== 'aside')) throw new Error('aside changes alone')
         delete s.aside
+        emit(row(host, s))
+        return s
+      }
+      if (p.keepWarm !== undefined) {
+        if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
+        if (p.keepWarm && !AGENT_TRAITS[s.agent].keepWarm) throw new HostError('refused', `${s.agent} cannot keep warm`)
+        if (p.keepWarm) s.keepWarm = true
+        else delete s.keepWarm
         emit(row(host, s))
         return s
       }

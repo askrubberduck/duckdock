@@ -51,6 +51,7 @@ import { mapClaudeMessage, windowOf } from './claude-events.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
+import { claudeAcc } from './turn-usage.ts'
 import { usageLimit } from './usage-limit.ts'
 
 // What answering "always" with these suggestions grants, in words.
@@ -662,6 +663,67 @@ export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
   return { resume: (await forkSession(src.resume, { upToMessageId: src.at })).sessionId }
 }
 
+// The chat's own options (claudeOptions), so the request's prefix is the chat's cached one: its tools stay listed (a
+// changed tool list would miss the cache), and a hook and canUseTool deny each call, bypass or not. A fork of the
+// session, not saved: the chat's transcript stays as it was. No suggestion: it would be a second request. The human's
+// settings hooks (SessionStart, UserPromptSubmit, Stop) run for none: hooks are not in the prompt, so the prefix stays.
+// It ends after WARM_MS, or with o.signal: a stalled CLI holds no chat's renewals.
+const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
+const WARM_MS = 2 * 60_000
+export const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
+  const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
+  const abortController = new AbortController(),
+    timer = setTimeout(() => abortController.abort(), WARM_MS),
+    stop = () => abortController.abort()
+  o.signal?.addEventListener('abort', stop, { once: true })
+  const q = query({
+    prompt: 'Reply with one word: ok.',
+    options: {
+      ...base,
+      abortController,
+      settings: { ...(typeof base.settings === 'object' && base.settings), disableAllHooks: true },
+      forkSession: true,
+      persistSession: false,
+      maxTurns: 1,
+      promptSuggestions: false,
+      includePartialMessages: false,
+      canUseTool: async () => denyAll,
+      hooks: {
+        PreToolUse: [
+          {
+            hooks: [
+              async () => ({
+                hookSpecificOutput: {
+                  hookEventName: 'PreToolUse' as const,
+                  permissionDecision: 'deny' as const,
+                  permissionDecisionReason: denyAll.message,
+                },
+              }),
+            ],
+          },
+        ],
+      },
+    },
+  })
+  const acc = claudeAcc()
+  let session = ''
+  try {
+    for await (const m of q) {
+      if (m.type === 'system' && m.subtype === 'init') session = m.session_id
+      if (m.type === 'assistant' && !m.parent_tool_use_id) acc.add(m)
+      if (m.type !== 'result') continue
+      if (m.subtype === 'success' && m.is_error) throw new Error(`claude: ${m.result}`)
+      if (m.subtype !== 'success' && m.subtype !== 'error_max_turns') throw new Error(`claude: ${m.errors.join('; ')}`)
+      return { session: session || m.session_id, usage: acc.sum() }
+    }
+    throw new Error('claude exited without an answer')
+  } finally {
+    clearTimeout(timer)
+    o.signal?.removeEventListener('abort', stop)
+    q.close()
+  }
+}
+
 export const claude: AdapterFactory = async (opts) => {
   const exe = mustExe(opts)
 
@@ -932,4 +994,13 @@ export const claude: AdapterFactory = async (opts) => {
 }
 
 // This agent for hostd (adapters/index.ts modules).
-export const module: AgentModule = { start: claude, fork, listModels, listCommands, usage: listUsage, login, importer }
+export const module: AgentModule = {
+  start: claude,
+  fork,
+  warm,
+  listModels,
+  listCommands,
+  usage: listUsage,
+  login,
+  importer,
+}

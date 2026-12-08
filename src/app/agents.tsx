@@ -125,6 +125,7 @@ export function AgentBody({
   const sign = useSave()
   const limitS = useSave()
   const serverS = useSave()
+  const warmS = useSave()
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
@@ -337,6 +338,26 @@ export function AgentBody({
             />
           </Row>
           <Err e={s.err} />
+          {AGENT_TRAITS[a].keepWarm && (
+            <>
+              <Row
+                id="keep-warm"
+                title={t('agents.keepWarm')}
+                desc={t('agents.keepWarmHint')}
+                mark={<Mark s={warmS} />}
+              >
+                <Switch
+                  aria-label={t('agents.keepWarm')}
+                  checked={!!cur.keepWarm}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    void warmS.go(() => setHost({ agents: { [a]: { keepWarm: on || null } } }))
+                  }}
+                />
+              </Row>
+              <Err e={warmS.err} />
+            </>
+          )}
           <Row
             id="usage-limit-mode"
             title={t('usageLimit.title')}

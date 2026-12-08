@@ -179,6 +179,7 @@ const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
+  keepWarm: bool, // a new chat renews its prompt cache while it waits (AGENT_TRAITS keepWarm)
   env,
 })
 export type AgentSettings = z.infer<typeof agentSettings>

@@ -4,7 +4,15 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { chatMark } from '../client/store.ts'
-import type { AdapterEvent, AdapterFactory, AdapterStart, Session, SessionEvent, Workspace } from '../protocol.ts'
+import type {
+  AdapterEvent,
+  AdapterFactory,
+  AdapterStart,
+  Session,
+  SessionEvent,
+  WarmStart,
+  Workspace,
+} from '../protocol.ts'
 import { createBlobs, MAX_LIVE } from './blob.ts'
 import { git } from './git.ts'
 import {
@@ -470,6 +478,44 @@ test('the idle stop keeps an agent whose background work makes no task events, a
         (e) => e.type === 'agent_stopped',
       ),
     ).toBe(false) // nothing ended with it
+  } finally {
+    Object.assign(idleLimits, saved)
+  }
+})
+
+test('keep warm: a waiting chat with it on renews its cache before it lapses, one with it off does not, a miss stops it', async () => {
+  const saved = { ...idleLimits }
+  Object.assign(idleLimits, { sweepMs: 20, warmLeadMs: 5 * 60_000 - 100 }) // a request ~100 ms after the last
+  try {
+    const warms: WarmStart[] = []
+    let miss = false
+    const f: AdapterFactory = Object.assign(async (o: AdapterStart) => fake(o), {
+      warm: async (o: WarmStart) => (
+        warms.push(o),
+        {
+          session: `warm-${warms.length}`,
+          usage: [{ model: 'm', tokens: { in: 1, out: 1, cacheRead: miss ? 0 : 900, cacheWrite: miss ? 900 : 5 } }],
+        }
+      ),
+    })
+    const c = await client((await start(await temp(), f)).path)
+    await c.call('settings.setHost', { patch: { agents: { claude: { keepWarm: true } } } })
+    const on = await chat(c, await temp(), 'folder')
+    const off = await chat(c, await temp(), 'folder')
+    expect([on.keepWarm, off.keepWarm]).toEqual([true, true]) // the agent's setting, for each new chat
+    expect((await c.call<Session>('session.configure', { session: off.id, keepWarm: false })).keepWarm).toBeUndefined()
+    for (const s of [on, off]) {
+      await c.call('session.send', { session: s.id, text: 'hi' })
+      await waitStatus(c, s.id, 'idle')
+    }
+    await until(() => warms.length >= 2)
+    const sid = (await c.call<Session[]>('session.list')).find((s) => s.id === on.id)!.agentSessionId
+    expect(warms.every((w) => w.resume === sid)).toBe(true) // the off chat got none
+    miss = true
+    const n = warms.length
+    await until(() => warms.length > n)
+    await Bun.sleep(300) // past several sweeps and request times (20 ms, ~100 ms)
+    expect(warms.length).toBe(n + 1)
   } finally {
     Object.assign(idleLimits, saved)
   }

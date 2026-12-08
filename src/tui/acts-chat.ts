@@ -338,6 +338,11 @@ export function chatActs(m: ChatActsModel) {
     editDraft: () => (cur ? void run(editDraft()) : false),
     remote: () =>
       cur && void run(call(cur.host.name, 'session.remote', { session: cur.session.id, on: !cur.session.remote })),
+    keepWarm: () =>
+      cur
+      && void run(
+        call(cur.host.name, 'session.configure', { session: cur.session.id, keepWarm: !cur.session.keepWarm }),
+      ),
     removeChat: () => {
       if (!cur) return false
       const { host, session: s } = cur,

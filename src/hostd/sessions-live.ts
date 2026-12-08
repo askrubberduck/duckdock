@@ -1,4 +1,5 @@
 import type {
+  WarmStart,
   Account,
   Adapter,
   AdapterEvent,
@@ -71,6 +72,10 @@ export interface Live {
   interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
   reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
   autoStop?: 'row' | 'window' // Session.autoStop
+  opts?: Omit<WarmStart, 'resume' | 'signal'> // the agent's start as last made, for a keep-warm request (warmChat)
+  // Keep warm (Session.keepWarm), from the last turn's end: ttl, its prompt cache's; at, its last request (the turn's
+  // end, then each renewal's start); pings, the requests since; busy: one runs. Apart from last: no idle stop waits on it.
+  warm?: { ttl: number; at: number; pings: number; busy?: true }
 }
 export interface Out {
   buf: string
