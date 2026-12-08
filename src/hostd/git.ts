@@ -18,6 +18,9 @@ export const netEnv = (env: Record<string, string> = {}) => ({
   GIT_ASKPASS: 'echo',
   GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
 })
+// A git call's cap: short (30 s) for most quick calls, call (60 s) for the longer ones, long (10 min) for a clone, a
+// worktree add or a restore's fetch. Each site keeps the cap it had.
+export const gitLimits = { shortMs: 30_000, callMs: 60_000, longMs: 10 * 60_000 }
 export async function git(
   dir: string,
   args: string[],
@@ -76,7 +79,6 @@ export async function checkBranch(repo: string, b: unknown) {
 // startRef, tracking it unless track is false, else at HEAD. One at a time per repo: an add reads every other worktree's admin dir, and
 // dies on one a concurrent add has made but not yet filled ("failed to read .git/worktrees/<x>/commondir").
 const adding = new Map<string, Promise<unknown>>()
-const ADD_MS = 10 * 60_000
 export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string, track = true) {
   const run = (adding.get(repo) ?? Promise.resolve())
     .catch(() => {})
@@ -91,7 +93,7 @@ export function worktreeAdd(repo: string, dir: string, branch: string, startRef?
             ? ['worktree', 'add', track ? '--track' : '--no-track', '-b', branch, dir, startRef]
             : ['worktree', 'add', '-b', branch, dir],
         {},
-        ADD_MS,
+        gitLimits.longMs,
       )
       return !exists
     })

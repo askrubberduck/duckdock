@@ -59,7 +59,7 @@ import { createPrompt, REMIND } from './factory-prompt.ts'
 import { alreadyOf, askingOf, droppedOf, rolesIn, said, whyOf, type By, type ItemRow } from './factory-store.ts'
 import { createViews } from './factory-views.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { git, tryGit } from './git.ts'
+import { git, gitLimits, tryGit } from './git.ts'
 import { limits } from './limits.ts'
 import { priceOf } from './prices.ts'
 import { runFile } from './proc.ts'
@@ -329,7 +329,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         ? (
             await runFile(['git', 'log', '--format=%B', `${st.baseSha}..${st.head?.sha}`], {
               cwd: dir,
-              timeoutMs: 30_000,
+              timeoutMs: gitLimits.shortMs,
             })
           ).stdout
         : ''
@@ -487,9 +487,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         : base
     const out =
       dir && from && sha
-        ? await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${from}...${sha}`], {}, 30_000).catch(
-            () => null,
-          )
+        ? await git(
+            dir,
+            ['diff', '--name-only', '--no-renames', '-z', `${from}...${sha}`],
+            {},
+            gitLimits.shortMs,
+          ).catch(() => null)
         : null
     if (out === null) return because('unlisted', {})
     const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))

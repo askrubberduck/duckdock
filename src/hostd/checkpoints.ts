@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
-import { checkpoint, netEnv, snapshot, tryGit } from './git.ts'
+import { checkpoint, gitLimits, netEnv, snapshot, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted, redact } from './redact.ts'
 
@@ -33,7 +33,7 @@ export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<s
   await runFile(['git', 'push', '-q', '--no-verify', remote, `:${autoRef(w)}`], {
     cwd: repo,
     env: netEnv(e),
-    timeoutMs: 30_000,
+    timeoutMs: gitLimits.shortMs,
   }).catch(() => {})
 }
 
@@ -65,7 +65,7 @@ export function createCheckpoints(o: {
     const r = await runFile(['git', 'push', '-q', '--force', '--no-verify', remote, `${autoRef(w)}:${autoRef(w)}`], {
       cwd: dir,
       env: netEnv(h.env),
-      timeoutMs: 60_000,
+      timeoutMs: gitLimits.callMs,
     })
     if (r.code === 0) return void (sent.set(w, key!), failed.delete(w))
     const why = capRedacted(r.stderr.trim(), (s) => redact(s, h.secrets), 500, 'head') || `exit ${r.code}`

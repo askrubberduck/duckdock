@@ -12,7 +12,7 @@ import {
 import { askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
 import { toItem, viewStates, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { tryGit, worktreeDetach } from './git.ts'
+import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
 // An item as shown (factory.view, list), and its views' builds and serves (views.ts). toPr: the line's To PR under way.
 export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string, unknown>) {
@@ -50,7 +50,7 @@ export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string,
     const main = db.project(r.project)?.path,
       env = gitEnv()
     if (!main) return null
-    await fetches.run(main, () => tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, 60_000))
+    await fetches.run(main, () => tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, gitLimits.callMs))
     const wt = views.gateDir(main)
     const o = settings.remote(r.project)
     for (const ref of [`${o}/${await mods().headOf(main, o, new Map(), env)}`, 'HEAD']) {
@@ -66,7 +66,7 @@ export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string,
   const dropDir = async (project: ProjectId, dir: string) => {
     views.stop(dir) // its builds' chats and its serves first
     const main = db.project(project)?.path
-    if (main) await tryGit(main, ['worktree', 'remove', '--force', dir], gitEnv(), 60_000)
+    if (main) await tryGit(main, ['worktree', 'remove', '--force', dir], gitEnv(), gitLimits.callMs)
   }
   // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move). At the
   // gate, after the project's builds before it (a build under way in the same tree joined instead).

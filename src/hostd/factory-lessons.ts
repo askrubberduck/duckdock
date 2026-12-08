@@ -15,6 +15,7 @@ import { data } from './factory-line.ts'
 import { closestLesson, gist, lessonModel, wordsOf } from './factory-policy.ts'
 import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
 
 const LESSON_ASK = `Word one lesson for the builder agents of this repo's later tasks, from what happened above: what to do, or not to do, so that it does not happen again. One or two sentences, at most ${MAX_LESSON} characters, about the repo and its work, not about this one task.`
@@ -112,7 +113,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
     if (!gate || cx.down) return
     try {
       const diff = stat?.dir
-        ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: 30_000 })).stdout.trim()
+        ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: gitLimits.shortMs })).stdout.trim()
         : ''
       const b = backendOf(gate, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.

@@ -23,6 +23,7 @@ import { costOf, fixedCriterion, paid, tableOf } from './factory-line.ts'
 import { acceptorFor, agentText, byOf, gist, overOf, retryLeft, roleAcceptor } from './factory-policy.ts'
 import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
 
 const REMIND_ROLE =
@@ -314,7 +315,10 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const stat =
       st.baseSha && w
         ? (
-            await runFile(['git', 'diff', '--shortstat', `${st.baseSha}...HEAD`], { cwd: w.dir, timeoutMs: 30_000 })
+            await runFile(['git', 'diff', '--shortstat', `${st.baseSha}...HEAD`], {
+              cwd: w.dir,
+              timeoutMs: gitLimits.shortMs,
+            })
           ).stdout.trim()
         : ''
     const v = verdictOf(r)

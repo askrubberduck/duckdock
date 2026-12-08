@@ -27,6 +27,7 @@ import {
   cleanOrigin,
   git,
   gitBusy,
+  gitLimits,
   gitOp,
   hasRef,
   netEnv,
@@ -175,7 +176,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const r = await runFile(['git', ...args], {
       cwd: dir,
       env: { ...netEnv(h.env), GIT_EDITOR: 'true' },
-      timeoutMs: 60_000,
+      timeoutMs: gitLimits.callMs,
     })
     if (r.code === 0) return
     const why = capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, 'head', '').trim()
