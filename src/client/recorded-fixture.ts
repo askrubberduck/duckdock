@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { mapClaudeMessage } from '../adapters/claude-events.ts'
 import { mapCodexNotification } from '../adapters/codex-events.ts'
-import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
+import { mapOpencodeEvent, newState } from '../adapters/opencode-events.ts'
 import { asSessionId } from '../ids.ts'
 import type { AdapterEvent, AgentEvent, SessionEvent } from '../protocol.ts'
 

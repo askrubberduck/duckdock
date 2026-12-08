@@ -8,7 +8,7 @@ import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude-events.ts'
 import { mapCodexNotification } from './codex-events.ts'
-import { mapOpencodeEvent, newState } from './opencode.ts'
+import { mapOpencodeEvent, newState } from './opencode-events.ts'
 
 export const lines = async (name: string): Promise<any[]> =>
   (await Bun.file(join(import.meta.dir, 'fixtures', name)).text())

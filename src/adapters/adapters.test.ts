@@ -13,15 +13,8 @@ import { approvalOf, decisionReply } from './codex-approvals.ts'
 import { mapCodexNotification } from './codex-events.ts'
 import { codexConfig, codexInput, codexMcp } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
-import {
-  mapOpencodeEvent,
-  newState,
-  opencodeCommands,
-  opencodeEnv,
-  opencodeFiles,
-  opencodeMcp,
-  shellPrefix,
-} from './opencode.ts'
+import { mapOpencodeEvent, newState } from './opencode-events.ts'
+import { opencodeCommands, opencodeEnv, opencodeFiles, opencodeMcp, shellPrefix } from './opencode.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { lines } from './recorded-edits.ts'
 import { outage, usageLimit } from './usage-limit.ts'
