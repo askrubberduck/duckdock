@@ -228,9 +228,9 @@ export const refusalText = (key: string, e: unknown) =>
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
 export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
   i.state === 'pr' && !!c?.merge && !!i.sha && i.signed !== i.sha
-// A waiting-human item's To PR (factory.resolve pr): a workspace's branch of code, or of a kind done by commits.
-export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
-  !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
+// A waiting-human item's To PR (factory.resolve pr): a workspace's branch of an item hostd does not deliver as a
+// document (FactoryItem.doc, fixed as it was put on the line: a kind's new done takes effect at its next run).
+export const toPrOk = (i: FactoryItem) => !!i.workspace && !i.doc
 // A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
 export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.why?.code === 'already'
 // A waiting-human item's Rework (factory.resolve rework): its failed review parked it, its builder chat still there.
@@ -689,13 +689,13 @@ export type CardAct =
 // A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (busy),
 // nothing to resolve till it lands; no drop during a dispute (the human, 2026-12-07).
 export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'requeue' | 'toPr' | 'drop'>
-export function resolveActs(i: FactoryItem, config?: FactorySettings): ResolveAct[] {
+export function resolveActs(i: FactoryItem): ResolveAct[] {
   if (i.state !== 'waiting-human' || i.busy) return []
   const acts: ResolveAct[] = []
   if (reworkOk(i)) acts.push('rework')
   if (alreadyOk(i)) acts.push('already')
   acts.push('requeue')
-  if (toPrOk(i, config) && !alreadyOk(i)) acts.push('toPr')
+  if (toPrOk(i) && !alreadyOk(i)) acts.push('toPr')
   if (!i.dispute) acts.push('drop')
   return acts
 }
@@ -728,7 +728,7 @@ export function actsFor(
   if (acceptable(i, config)) acts.push('acceptSha')
   if (signoff) acts.push('signoff')
   if (refinable(i)) acts.push('refine')
-  acts.push(...resolveActs(i, config))
+  acts.push(...resolveActs(i))
   if (i.state === 'pr') acts.push('drop')
   if (stoppable(i)) acts.push('stop')
   if (i.unsettled) acts.push('settle')

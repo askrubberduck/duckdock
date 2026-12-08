@@ -347,7 +347,7 @@ export const inboxOf = (
                       {t('factory.refine')}
                     </button>
                   )}
-                  {toPrOk(i, p.config) && (
+                  {toPrOk(i) && (
                     <button
                       className="sm"
                       onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}

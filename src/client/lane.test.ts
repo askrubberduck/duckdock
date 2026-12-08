@@ -258,14 +258,13 @@ test("the human's accept on a pr item's sha: only under [factory.merge], till it
   ]).toEqual([false, true, false, false])
 })
 
-test("To PR: a workspace's code, or a kind its project's [factory] does by commits", () => {
+test("To PR: a workspace's branch of an item hostd does not deliver as a document, whatever the kind", () => {
   const w = item('W', 'waiting-human', { workspace: asWorkspaceId('ws1') })
-  const commits = { kinds: { doc: { done: 'commits' } } } as const
   expect([
     toPrOk(w),
     toPrOk({ ...w, workspace: null }),
+    toPrOk({ ...w, kind: 'doc', doc: true }),
     toPrOk({ ...w, kind: 'doc' }),
-    toPrOk({ ...w, kind: 'doc' }, commits),
   ]).toEqual([true, false, false, true])
 })
 test('the stage pips: done up to its station, current there (waiting for you: w), failed in red, held while its window is open', () => {

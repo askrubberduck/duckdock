@@ -8,7 +8,6 @@ import {
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
-  type FactorySettings,
   type FactoryVerdict,
   type Session,
 } from '../protocol.ts'
@@ -176,11 +175,10 @@ export interface LaneData {
   item?: FactoryItem
   log: FactoryLog[]
   mine: boolean
-  config?: FactorySettings // the item's project's [factory], with the defaults
 }
 export function chatLane(
   s: Pick<Session, 'id' | 'workspace'>,
-  fl: { items: FactoryItem[]; log: FactoryLog[]; configured?: Record<string, FactorySettings> } | null,
+  fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
   ticket: { title: string; body: string; read: number } | null,
   title = '',
   reviews: FactoryReview[] = [],
@@ -205,7 +203,6 @@ export function chatLane(
     item,
     log,
     mine,
-    config: item && fl?.configured?.[item.project],
   }
 }
 

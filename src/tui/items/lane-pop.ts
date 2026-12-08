@@ -77,7 +77,6 @@ export function lanePop(
     reviews,
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
     cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
-    config: i && lists.find((x) => x.h === host)?.r.configured[i.project],
   }
   const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
@@ -114,7 +113,7 @@ export function lanePop(
           }),
           ...(need === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
           ...(need === 'waiting'
-            && resolveOpts(i!, resolveActs(i!, lane.config), {
+            && resolveOpts(i!, resolveActs(i!), {
               host,
               setPop,
               call,
