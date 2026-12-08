@@ -219,7 +219,7 @@ export function usePrompts(m: PromptsModel) {
           if (popRef.current !== open) return
           setPop(null)
           m.late.openForm('new', undefined, undefined, undefined, {
-            h: handoffOf(r.host.name, r.session, ask, plan),
+            h: handoffOf(r.host.name, r.session, plan, ask),
             host,
             workspace: w.id,
             project,

@@ -52,16 +52,21 @@ export function createLifecycle(
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-      // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, one from another
-      // host (title) neither checked nor linked
+      // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, a decided one's
+      // (again) linked unchecked, one from another host (title) neither checked nor linked
       const { handed } = p
       if (!p.from !== !handed) throw new Error('from and handed go together')
       if (handed && (!handed.plan.trim() || (handed.title !== undefined && !handed.title.trim())))
         throw new Error('handed.plan and handed.title must not be empty')
       const src = p.from && handed?.title === undefined ? find(host, p.from).s : undefined
       const asked = src && log.get(src.id)?.find((e) => e.seq === src.planSeq)
-      if (src && planOf(asked?.type === 'approval_request' ? asked : undefined) !== handed?.plan)
-        throw new HostError('stale', `chat ${src.title} has no plan waiting to hand off`)
+      if (src && (planOf(asked?.type === 'approval_request' ? asked : undefined) === handed?.plan) === !!handed?.again)
+        throw new HostError(
+          'stale',
+          handed?.again
+            ? `chat ${src.title} still waits for this plan's answer`
+            : `chat ${src.title} has no plan waiting to hand off`,
+        )
       const comment = handed && p.prompt?.trim(),
         text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
       const s = session(id, p.agent, 'idle', w.name, w)
@@ -107,7 +112,7 @@ export function createLifecycle(
           if (handed) cx.call(host, 'session.remove', { session: id }) // no chat of a failed hand-off stays, as hostd
           throw e
         }
-      if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      if (src && !handed?.again) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       return s
     },
     // Files are not modeled: a new workspace is workspace.create's.

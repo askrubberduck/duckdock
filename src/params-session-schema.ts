@@ -38,9 +38,12 @@ export const SESSION_PARAMS = {
       prompt: str.optional(),
       images: images.optional(),
       files: files.optional(),
-      // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host
+      // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host;
+      // again: a decided plan, handed off once more
       from: sessionId.optional(),
-      handed: z.object({ plan: chars(1, MAX_SEND), title: chars(1, 100).optional() }).optional(),
+      handed: z
+        .object({ plan: chars(1, MAX_SEND), title: chars(1, 100).optional(), again: z.literal(true).optional() })
+        .optional(),
     })
     .refine((p) => !p.from === !p.handed, { error: 'from and handed go together' }),
   'session.configure': P({
