@@ -215,6 +215,8 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 
 - A branch belongs to one workspace only.
 - Set work aside with a WIP commit, never `git stash`. All worktrees share the stash stack.
+- Push with `git push -u origin HEAD` and open a PR with `--head "$(git branch --show-current)"`. Never type a branch
+  name: hostd renames a workspace's placeholder branch after the chat's title, so the session-start name goes stale.
 
 ## The human's shorthand
 
