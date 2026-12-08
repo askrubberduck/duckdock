@@ -818,6 +818,7 @@ test('codex: a spawned sub-agent is an Agent call with its steps under it, a bac
     { type: 'tool_result', id: 'call_g', output: 'src/server.ts:2', isError: false, parent: 'call_s' },
     { type: 'delta', kind: 'text', id: 's1', chunk: 'two handlers', parent: 'call_s' }, // its answer as it is written
     { type: 'assistant_text', text: 'two handlers fetch', parent: 'call_s' },
+    { type: 'progress', text: '', tokens: 1200, parent: 'call_s' }, // its thread's tokens, on its call
     { type: 'tool_result', id: 'call_s', output: 'two handlers fetch', isError: false },
     { type: 'tool_call', id: 'call_w', name: 'wait', input: { agents: ['th-sub'] }, kind: 'agent' },
     { type: 'tool_result', id: 'call_w', output: 'two handlers fetch', isError: false },

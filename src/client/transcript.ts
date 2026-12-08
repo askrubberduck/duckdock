@@ -159,7 +159,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
           : undefined
     if (row) {
       const list = (row.sub ??= [])
-      if (e.type === 'progress') row.step = e
+      if (e.type === 'progress' && e.text) row.step = e
       else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
       else if (e.type === 'thinking') list.push({ k: 'think', seq: e.seq, e })
       else if (e.type === 'tool_call') {

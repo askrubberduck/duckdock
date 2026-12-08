@@ -331,13 +331,20 @@ export function mapClaudeMessage(
       emit(run)
     }
   } else if (m.type === 'system' && m.subtype === 'task_progress') {
-    // Where the subagent's own tool calls come too (cost.nested), they say more than a tool's name; a summary still shows.
-    // A report like the last one for that call is dropped: each is stored and sent to every client.
-    const text = m.summary || (!cost.nested?.has(m.tool_use_id ?? '') && m.last_tool_name),
-      said = `${text}\0${m.usage.tool_uses}`
-    if (m.tool_use_id && text && (cost.progress ??= new Map()).get(m.tool_use_id) !== said) {
+    // Where the subagent's own tool calls come too (cost.nested), they say more than a tool's name; a summary still shows,
+    // else its tokens alone. A report like the last one for that call (its tokens by the thousand) is dropped: each is
+    // stored and sent to every client.
+    const text = m.summary || (!cost.nested?.has(m.tool_use_id ?? '') && m.last_tool_name) || '',
+      said = `${text}\0${m.usage.tool_uses}\0${Math.floor(m.usage.total_tokens / 1000)}`
+    if (m.tool_use_id && (text || m.usage.total_tokens) && (cost.progress ??= new Map()).get(m.tool_use_id) !== said) {
       cost.progress.set(m.tool_use_id, said)
-      out.push({ type: 'progress', text, tools: m.usage.tool_uses, parent: m.tool_use_id })
+      out.push({
+        type: 'progress',
+        text,
+        tools: m.usage.tool_uses,
+        tokens: m.usage.total_tokens,
+        parent: m.tool_use_id,
+      })
     }
   } else if (m.type === 'system' && m.subtype === 'task_updated') {
     const id = cost.tasks?.get(m.task_id)
@@ -356,6 +363,15 @@ export function mapClaudeMessage(
   } else if (m.type === 'prompt_suggestion') {
     if (m.suggestion.trim()) out.push({ type: 'suggestion', text: m.suggestion.trim() })
   } else if (m.type === 'system' && m.subtype === 'task_notification') {
+    // its tokens in all, before the result that ends its row
+    if (m.tool_use_id && m.usage && runs.get(m.task_id)?.task.kind !== 'bash')
+      out.push({
+        type: 'progress',
+        text: '',
+        tools: m.usage.tool_uses,
+        tokens: m.usage.total_tokens,
+        parent: m.tool_use_id,
+      })
     if (m.tool_use_id && cost.bg?.delete(m.tool_use_id))
       out.push({ type: 'tool_result', id: m.tool_use_id, output: m.summary, isError: m.status !== 'completed' })
     const run = runs.get(m.task_id)

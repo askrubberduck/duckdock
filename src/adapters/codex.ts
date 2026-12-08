@@ -486,6 +486,7 @@ export const codex: AdapterFactory = async (opts) => {
       started: Set<string>
       running: boolean
       answered: boolean
+      tokens?: number // its thread's total as last sent, by the thousand
     }
   >()
   // names: a sub-agent thread's nickname (else its role), from its thread/started, before or after the spawn's item.
@@ -522,6 +523,13 @@ export const codex: AdapterFactory = async (opts) => {
       sub.text = ''
       sub.started.clear()
       return subTask(tid, sub, failed ? 'failed' : 'completed')
+    }
+    // its tokens, by the thousand: each report is stored and sent to every client
+    if (n.method === 'thread/tokenUsage/updated') {
+      const all = n.params.tokenUsage.total.totalTokens
+      if (Math.floor(all / 1000) === sub.tokens) return
+      sub.tokens = Math.floor(all / 1000)
+      return opts.emit({ type: 'progress', text: '', tokens: all, parent: sub.call })
     }
     // Its own agent's spawn: that thread is no sub of ours, so nothing would end the card.
     if ((n.method === 'item/started' || n.method === 'item/completed') && n.params.item.type === 'subAgentActivity')

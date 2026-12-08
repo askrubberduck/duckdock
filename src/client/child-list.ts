@@ -2,12 +2,12 @@
 // and asides (/btw), its agent's subagents (its Agent calls in the loaded events, its agent tasks; with the Labs'
 // subagents, a Workflow too) and its checkers, by group, each with its state. Commands and scripts are not children:
 // running.ts has them.
-import { tn, type MsgKey } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { checkOf, subchatAsks } from './children.ts'
 import { hideSubs } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
-import { isAgentTool } from './store.ts'
+import { isAgentTool, tokens } from './store.ts'
 import { headText, isWorkflow, modelName, note, runs, subagentHead } from './subagents.ts'
 import type { Client } from './types.ts'
 
@@ -51,12 +51,15 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
   const results = new Map<string, boolean>(), // a call's result: failed or not
     kids = new Map<string, Call[]>(),
-    steps = new Map<string, Progress>()
+    steps = new Map<string, Progress>(),
+    toks = new Map<string, number>() // a call's tokens, its latest report's
   for (const e of es) {
     if (rs) note(rs, e)
     if (e.type === 'tool_result') results.set(e.id, e.isError)
-    else if (e.type === 'progress') steps.set(e.parent, e)
-    else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
+    else if (e.type === 'progress') {
+      if (e.text) steps.set(e.parent, e)
+      if (e.tokens) toks.set(e.parent, e.tokens)
+    } else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
       kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
   }
   const turn = midTurn(s.status) ? (es.findLast((e) => e.type === 'turn_start')?.seq ?? 0) : Infinity
@@ -70,7 +73,10 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
     const head = rs && subagentHead(e, name, rs.ran.get(e.id), by, rs.routes.get(e.id))
     const calls = kids.get(e.id) ?? [],
       step = steps.get(e.id)
-    const uses = tn('count.toolUses', agentUses(calls.length, step)),
+    const used = toks.get(e.id),
+      uses = [tn('count.toolUses', agentUses(calls.length, step)), used && t('sub.tokens', { n: tokens(used) })]
+        .filter(Boolean)
+        .join(' · '),
       status: BgTask['status'] = task
         ? task.status
         : failed !== undefined

@@ -431,8 +431,9 @@ export type AgentEvent =
       patchCut?: { add: number; del: number }
     }
   // A running subagent's latest step where its own steps don't show (claude's task_progress): a summary, else the last
-  // tool's name; tools: how many it used.
-  | { type: 'progress'; text: string; tools?: number; parent: string }
+  // tool's name (none: a report of its tokens alone); tools: how many it used; tokens: its own, so far (claude's
+  // total_tokens, codex's child thread's total).
+  | { type: 'progress'; text: string; tools?: number; tokens?: number; parent: string }
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
   // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
   // of input cut to ASK_CAP, which the approval grants too; clients say so. before: a ticket_edit's ticket as hostd read it
@@ -540,7 +541,7 @@ export type AgentEvent =
   | { type: 'review'; review: Review }
   // spawn.native duckdock (session.subagent): how duckdock routed the agent's own subagent start, tool call `call`, as
   // task `task` of the matrix. by: a rule (the subagent type), or the classifier's backend. from: the model the agent
-  // chose (none: the chat's); to: the one it runs now; agent: another agent's, so the start was denied, a subchat
+  // chose (none: the chat's); to: the one it runs now; effort: the reasoning effort it runs at; agent: another agent's, so the start was denied, a subchat
   // offered. deny: the bounds refused the routed start, why. usd: the classifier's dollars.
   | {
       type: 'subagent_route'
@@ -549,6 +550,7 @@ export type AgentEvent =
       by: 'rule' | GateConfig['agent']
       from?: string
       to?: string
+      effort?: string
       agent?: AgentKind
       reason: string
       deny?: string

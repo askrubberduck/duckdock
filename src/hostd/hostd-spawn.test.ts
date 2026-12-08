@@ -511,7 +511,15 @@ test("Labs subagents, duckdock picks: an open start runs its task's model, by it
       agent: 'codex',
     } as const
   expect(await routed()).toEqual([
-    { call: 'a1', task: 'search', by: 'rule', from: 'sonnet', reason: 'subagent type Explore', to: 'haiku' },
+    {
+      call: 'a1',
+      task: 'search',
+      by: 'rule',
+      from: 'sonnet',
+      reason: 'subagent type Explore',
+      to: 'haiku',
+      effort: 'low',
+    },
     { call: 'a3', ...a3, usd },
     { call: 'a3b', ...a3 }, // the kept answer: paid once
     { call: 'a4', task: 'plan', by: 'rule', from: 'sonnet', reason: 'subagent type Plan', to: 'haiku' },
@@ -535,7 +543,15 @@ test("Labs subagents, duckdock picks: an open start runs its task's model, by it
     },
   })
   expect(await routed(cx.id)).toEqual([
-    { call: 'call_2', task: 'quick', by: 'typesafe', reason: 'the typesafe classifier', usd, to: 'gpt-5.5' },
+    {
+      call: 'call_2',
+      task: 'quick',
+      by: 'typesafe',
+      reason: 'the typesafe classifier',
+      usd,
+      to: 'gpt-5.5',
+      effort: 'low',
+    },
   ])
   // a subchat starts no subchat: another agent's task is no deny there, only the bounds' check
   const n = r.agents.length
