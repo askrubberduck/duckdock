@@ -14,7 +14,7 @@ import {
 import { sha256 } from '../kit.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { agentHome, runFile, userHome, which } from './proc.ts'
+import { agentHome, claudeJson, runFile, userHome, which } from './proc.ts'
 
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
 export const keyId = (key: string) => 'key:' + sha256(key).slice(0, 8)
@@ -64,7 +64,7 @@ const readText = (p: string) => {
 // The login's profile Claude Code caches in its global config: the plan's display name ("Ultra" where auth status
 // says "max"), its tier and billing start. null: no file, or not of its shape.
 function claudeProfile(env: Env) {
-  const text = readText(join(env.CLAUDE_CONFIG_DIR || userHome(env), '.claude.json'))
+  const text = readText(claudeJson(env))
   try {
     return text ? (parse(claudeConfig, JSON.parse(text), '.claude.json').oauthAccount ?? null) : null
   } catch {

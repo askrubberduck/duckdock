@@ -34,3 +34,29 @@ export const marketManifest = obj({
   ),
 })
 export type MarketManifest = z.infer<typeof marketManifest>
+// An agent's own MCP servers, by name (AgentModule.mcpServers): stdio ones have a command; type http/sse or a url
+// alone is another transport.
+const mcpServers = z
+  .record(
+    z.string(),
+    obj({ type: s.nullish(), command: s.nullish(), args: list(s).nullish(), env: z.record(z.string(), s).nullish() }),
+  )
+  .nullish()
+export type McpServers = z.infer<typeof mcpServers>
+// Which of a project's .mcp.json servers Claude Code runs: the human's approvals, in .claude.json's project entry and
+// the project's .claude/settings(.local).json.
+const mcpjsonUse = {
+  enabledMcpjsonServers: list(s).nullish(),
+  disabledMcpjsonServers: list(s).nullish(),
+  enableAllProjectMcpServers: b.nullish(),
+}
+export const claudeMcpjsonUse = obj(mcpjsonUse)
+// Claude Code's .claude.json: the user's servers and each project's (local scope), by its path.
+export const claudeMcpConfig = obj({
+  mcpServers,
+  projects: z.record(z.string(), obj({ mcpServers, ...mcpjsonUse })).nullish(),
+})
+// A project's .mcp.json (Claude Code's project scope).
+export const claudeProjectMcp = obj({ mcpServers })
+// codex's config.toml: its [mcp_servers.<name>] tables.
+export const codexConfigMcp = obj({ mcp_servers: mcpServers })

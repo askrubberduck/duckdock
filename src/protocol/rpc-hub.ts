@@ -1,4 +1,5 @@
 // JSON-RPC methods of the hub domain: name -> result (rpc.ts Methods).
+import type { FoundMcp } from './adapter.ts'
 import type { HubClaim } from './factory.ts'
 import type { TrackerReply } from './tracker.ts'
 
@@ -37,6 +38,9 @@ export interface HubMethods {
   // call, token as tracker.call's: this host's own server of that name for the chat's origin, else asked of the newest
   // offerer of one (an error when none, or no answer in 80 s). answer: an mcp.ask's, from the connection it went to.
   'mcp.offer': {}
+  // Each agent's own stdio MCP servers on this host (its user config, and its projects' files), for the human to take
+  // into the relay (Settings › MCP Relay). A secret-looking env value comes as its ${secret:NAME}.
+  'mcp.found': { servers: FoundMcp[] }
   'mcp.relay': unknown
   'mcp.answer': {}
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers

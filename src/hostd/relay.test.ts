@@ -520,6 +520,36 @@ describe('MCP server relay', () => {
     }
   }
 
+  test('a server of repos ["*"] reaches a chat of any origin, never a reviewer or role chat', () => {
+    const cases: [origin: string, allowed: boolean, servers: string[] | undefined][] = [
+      ['https://github.com/acme/app.git', true, ['all', 'app']],
+      ['git@gitlab.com:other/repo.git', true, ['all']],
+      ['https://github.com/acme/app.git', false, undefined], // a reviewer's or a role's
+    ]
+    for (const [origin, allowed, servers] of cases) {
+      const r = createMcpRelay<string>({
+        run: { servers: () => [], serves: () => false } as unknown as McpRunner,
+        who: () => undefined,
+        origin: () => origin,
+        allowed: () => allowed,
+        skipped: () => [],
+        note: () => {},
+        ask: () => {},
+      })
+      r.offer(
+        {
+          servers: [
+            { name: 'all', repos: ['*'] },
+            { name: 'app', repos: ['github.com/acme/app'] },
+          ],
+        },
+        'hub',
+      )
+      const got = r.specs(asSessionId('s1'), { command: 'duckdock', args: ['mcp'], env: {} })
+      expect([origin, allowed, got && Object.keys(got).sort()]).toEqual([origin, allowed, servers])
+    }
+  })
+
   test('a silent offerer: tools/list goes to the next one; tools/call ends unknown and goes to no other', () =>
     quick(async () => {
       const { r, asked, relay } = mcpUnit()

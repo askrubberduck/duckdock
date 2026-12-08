@@ -1,7 +1,9 @@
+import type { ProjectId } from '../protocol.ts'
 import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
 import type { createHubMember } from './hub-member.ts'
 import type { createHub } from './hub.ts'
+import { mcpFound } from './mcp-found.ts'
 import type { createMcpRelay } from './mcp-relay.ts'
 import type { Handlers, Sock } from './server.ts'
 import type { Sessions } from './sessions.ts'
@@ -24,6 +26,21 @@ type HubDeps = {
 export function hubHandlers({ db, settings, hub, member, line, relay, trackers, broadcast, hubKeys }: HubDeps) {
   return {
     'mcp.offer': relay.offer,
+    'mcp.found': async () => {
+      // a project file that does not read is not a trusted one
+      const ok = (p: { id: ProjectId }) => {
+        try {
+          return settings.trusted(p.id)
+        } catch {
+          return false
+        }
+      }
+      const projects = db
+        .projects()
+        .filter(ok)
+        .map((p) => p.path)
+      return { servers: await mcpFound(settings.get({}).host, projects, settings.redact) }
+    },
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
     'hub.set': async (p) => {

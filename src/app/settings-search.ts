@@ -85,7 +85,12 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('archive.checkpoints'),
     'checkpoints retention history cleanup',
   ],
-  mcp: () => ['mcp server tools stdio command repos origin secret', t('mcp.repos'), t('mcp.fromHub')],
+  mcp: () => [
+    'mcp server tools stdio command repos origin secret',
+    t('mcp.repos'),
+    t('mcp.fromAgent'),
+    t('mcp.allRepos'),
+  ],
   devices: () => [
     'phone iphone ipad tailscale tailnet remote pair qr code token revoke launchagent',
     t('devices.access'),

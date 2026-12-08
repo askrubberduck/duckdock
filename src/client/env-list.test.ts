@@ -2,9 +2,20 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
-import type { HostGroups, VaultHostState } from '../protocol.ts'
+import type { FoundMcp, HostGroups, SettingsView, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { canDropCopy, envList, envWrite, groupMcp, hostRows, hostSum, putMcp, saveKey } from './env-list.ts'
+import {
+  canDropCopy,
+  envList,
+  envWrite,
+  foundRows,
+  groupMcp,
+  hostRows,
+  hostSum,
+  putMcp,
+  relayRows,
+  saveKey,
+} from './env-list.ts'
 import { kitSyncClient as kitSync } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 import type { HostState } from './types.ts'
@@ -271,4 +282,56 @@ test("a key's wait for the shared copy keeps an own value saved after it, and on
   s2.sync('server-1')
   await until(async () => !live && !(await ownD()).length)
   s2.stop()
+})
+
+test('MCP Relay: one row a name over all hosts, with its hosts and where it is set; found servers one row a name and command', () => {
+  const gh = { command: 'npx', args: ['-y', '@mcp/github'], repos: ['*'] }
+  const g: HostGroups = { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: { figma: gh }, at: 1 } } }
+  const view = (x: Pick<SettingsView, 'app' | 'host' | 'mcpMissing'>): SettingsView => ({
+    effective: { branchPrefix: '' },
+    source: null,
+    ...x,
+  })
+  const relay = relayRows(g, [
+    // a group's server and a host's own of its name: one row, both sources; another account: its own row
+    ['a', view({ app: { mcp: { figma: gh } }, host: { mcp: { figma: gh, 'github-work': gh } } })],
+    ['b', view({ app: { mcp: { figma: gh } }, host: { mcp: { 'github-work': gh } }, mcpMissing: { figma: ['T'] } })],
+  ])
+  expect(relay.map((r) => [r.name, r.hosts, r.from, r.missing])).toEqual([
+    [
+      'figma',
+      ['a', 'b'],
+      [
+        { k: 'group', groups: [G] },
+        { k: 'host', host: 'a' },
+      ],
+      [{ host: 'b', names: ['T'] }],
+    ],
+    [
+      'github-work',
+      ['a', 'b'],
+      [
+        { k: 'host', host: 'a' },
+        { k: 'host', host: 'b' },
+      ],
+      [],
+    ],
+  ])
+  const f = (name: string, agent: FoundMcp['agent'], args?: string[]): FoundMcp => ({
+    name,
+    agent,
+    from: '~/.claude.json',
+    command: 'npx',
+    ...(args && { args }),
+  })
+  const found = foundRows([
+    ['a', [f('github', 'claude', ['-y', 'gh']), f('github-work', 'claude', ['-y', 'gh'])]],
+    ['b', [f('github', 'codex', ['-y', 'gh']), f('github', 'claude', ['-y', 'other'])]],
+  ])
+  // one server on two hosts: one row; one command under two names: two; one name, other args: another
+  expect(found.map((r) => [r.name, r.args, r.hosts, r.agents])).toEqual([
+    ['github', ['-y', 'gh'], ['a', 'b'], ['claude', 'codex']],
+    ['github-work', ['-y', 'gh'], ['a'], ['claude']],
+    ['github', ['-y', 'other'], ['b'], ['claude']],
+  ])
 })

@@ -20,8 +20,9 @@ import {
   type SlashCommand as SdkCommand,
 } from '@anthropic-ai/claude-agent-sdk'
 
+import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
 import { claudeAskInput, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
-import { agentHome, which } from '../hostd/proc.ts'
+import { agentHome, claudeJson, which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,
   MCP_CALL_SEC,
@@ -47,6 +48,7 @@ import {
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
+import { readConfig, stdioOf } from './agent-mcp.ts'
 import { mapClaudeMessage, windowOf } from './claude-events.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
@@ -993,9 +995,40 @@ export const claude: AdapterFactory = async (opts) => {
   }
 }
 
+// Its MCP servers: the user's and each project's (local scope) in .claude.json, and each trusted project's .mcp.json
+// servers the human approved there (enabledMcpjsonServers, enableAllProjectMcpServers; disabledMcpjsonServers wins).
+const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
+  const file = claudeJson(o.env),
+    c = await readConfig(file, JSON.parse, claudeMcpConfig)
+  const own = await Promise.all(
+    o.projects.map(async (p) => {
+      const f = join(p, '.mcp.json')
+      const uses = [
+        c?.projects?.[p],
+        ...(await Promise.all(
+          ['settings.json', 'settings.local.json'].map((x) =>
+            readConfig(join(p, '.claude', x), JSON.parse, claudeMcpjsonUse),
+          ),
+        )),
+      ]
+      const all = uses.some((u) => u?.enableAllProjectMcpServers),
+        on = new Set(uses.flatMap((u) => u?.enabledMcpjsonServers ?? [])),
+        off = new Set(uses.flatMap((u) => u?.disabledMcpjsonServers ?? []))
+      const servers = (await readConfig(f, JSON.parse, claudeProjectMcp))?.mcpServers
+      return stdioOf(f, servers, (n) => !off.has(n) && (all || on.has(n)))
+    }),
+  )
+  return [
+    ...stdioOf(file, c?.mcpServers),
+    ...Object.entries(c?.projects ?? {}).flatMap(([p, x]) => stdioOf(p, x.mcpServers)),
+    ...own.flat(),
+  ]
+}
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: claude,
+  mcpServers,
   fork,
   warm,
   listModels,

@@ -3,15 +3,15 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
-import { cleanup } from '../hostd/hostd-harness.ts'
-import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk } from '../protocol.ts'
+import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
 import { acpPrompt, newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude-events.ts'
-import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions } from './claude.ts'
+import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, module as claude } from './claude.ts'
 import { approvalOf, decisionReply } from './codex-approvals.ts'
 import { mapCodexNotification } from './codex-events.ts'
-import { codexConfig, codexInput, codexMcp } from './codex.ts'
+import { codexConfig, codexInput, codexMcp, module as codex } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
 import { mapOpencodeEvent, newState } from './opencode-events.ts'
 import { opencodeCommands, opencodeEnv, opencodeFiles, opencodeMcp, shellPrefix } from './opencode.ts'
@@ -320,6 +320,51 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     duckdock: { type: 'local', command: ['/bin/duckdock', 'mcp'], environment: mcp.env },
   })
   expect(opencodeEnv({ OPENCODE_CONFIG_CONTENT: '{bad' }, mcp)).toEqual({ OPENCODE_CONFIG_CONTENT: '{bad' }) // not theirs to lose
+})
+
+test("each agent's own stdio MCP servers in its files: http, duckdock and unapproved .mcp.json ones skipped, secrets as refs", async () => {
+  const home = await temp(),
+    proj = await temp()
+  const gh = { command: 'npx', args: ['-y', '@mcp/github'], env: { GITHUB_TOKEN: 'ghp_x', LOG: 'debug' } }
+  const web = ['-y', 'mcp-remote', '--header', 'Authorization: Bearer sk-1'] // its secret in an argument: marked
+  const others = {
+    web: { type: 'http', url: 'https://mcp.example.com' },
+    duckdock: { command: 'duckdock', args: ['mcp'] },
+  }
+  await Bun.write(
+    join(home, '.claude.json'),
+    JSON.stringify({
+      mcpServers: { github: gh, remote: { command: 'npx', args: web }, ...others },
+      projects: {
+        [proj]: {
+          mcpServers: { db: { command: 'db-mcp', env: { DATABASE_URL: 'postgres://u:pw@db/x' } } },
+          enabledMcpjsonServers: ['figma'], // the human approved this one of .mcp.json's
+        },
+      },
+    }),
+  )
+  await Bun.write(
+    join(proj, '.mcp.json'),
+    JSON.stringify({ mcpServers: { figma: { type: 'stdio', command: 'figma-mcp' }, unasked: { command: 'x' } } }),
+  )
+  await Bun.write(
+    join(home, '.codex/config.toml'),
+    '[mcp_servers.github]\ncommand = "npx"\nargs = ["-y", "@mcp/github"]\nenv = { GITHUB_TOKEN = "ghp_x", LOG = "debug" }\n'
+      + '[mcp_servers.web]\nurl = "https://mcp.example.com"\n',
+  )
+  const env = { HOME: home },
+    found = { ...gh, env: { GITHUB_TOKEN: '${secret:GITHUB_TOKEN}', LOG: 'debug' } }
+  expect(await claude.mcpServers!({ env, projects: [proj] })).toEqual([
+    { name: 'github', from: join(home, '.claude.json'), ...found },
+    { name: 'remote', from: join(home, '.claude.json'), command: 'npx', args: web },
+    { name: 'db', from: proj, command: 'db-mcp', env: { DATABASE_URL: '${secret:DATABASE_URL}' } },
+    { name: 'figma', from: join(proj, '.mcp.json'), command: 'figma-mcp' },
+  ])
+  expect(await codex.mcpServers!({ env, projects: [proj] })).toEqual([
+    { name: 'github', from: join(home, '.codex/config.toml'), ...found },
+  ])
+  expect(await codex.mcpServers!({ env: { HOME: proj }, projects: [] })).toEqual([]) // no file: none
+  expect([web, gh.args].map(secretArgs)).toEqual([true, false])
 })
 
 test('approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut', () => {

@@ -340,6 +340,9 @@ export const agentHome = (a: AgentKind, env: Env) => {
   throw new Error(`${a} has no home dir of its own`) // agy: its kit has a dir (kit.dir), its history vendorData's
 }
 
+// Claude Code's global config (its login's profile, its user and local MCP servers): in $CLAUDE_CONFIG_DIR, else $HOME.
+export const claudeJson = (env: Env) => join(env.CLAUDE_CONFIG_DIR || userHome(env), '.claude.json')
+
 // Where opencode and agy keep their history, as env gives it. Tests point them away.
 export const vendorData = {
   // OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.

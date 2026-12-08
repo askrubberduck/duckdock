@@ -6,6 +6,7 @@ import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { PKG_NAME } from './install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
+import { SECRET_ONLY } from './protocol/secret-ref.ts'
 import { groupId, httpsUrl, mcpServer, mcpName, rule, isStr, sharedEnvSchema, upTo } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
@@ -72,10 +73,7 @@ const kitMcp = mcpServer.extend({
   env: z
     .record(
       rule<string>('named like an environment variable', (k) => isStr(k) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)),
-      rule<string>(
-        '${secret:NAME}: a kit carries no values',
-        (v) => isStr(v) && /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/.test(v),
-      ),
+      rule<string>('${secret:NAME}: a kit carries no values', (v) => isStr(v) && SECRET_ONLY.test(v)),
       TABLE,
     )
     .optional(),

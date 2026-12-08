@@ -44,6 +44,7 @@ export const HUB_PARAMS = {
   'mcp.offer': P({
     servers: z.array(z.object({ name: mcpName, repos: z.array(str) }), { error: 'a list of servers' }).max(64),
   }),
+  'mcp.found': P({}),
   'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
   // kind unknown: the call was sent to the server and not answered (mcp-run.ts)
   'mcp.answer': P({

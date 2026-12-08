@@ -64,12 +64,12 @@ const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devic
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'mcp', 'factory', 'git']
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'factory', 'git']
 // Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
 const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'mcp', 'git']
-const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'mcp', 'git']
+const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git']
+const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
 // Factory only with the "factory" lab, MCP Relay with the "mcp" one. A paired phone has
 // every page but the Mac's own (archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
@@ -199,7 +199,6 @@ export function Settings({
       setLeaving(null)
     })
   }
-  const hostMcp = (to: string) => go({ k: 'mcp' }, to, undefined, to) // that host's own MCP row (a hub's), open
   const hostEnv = (to: string) => go({ k: 'host', tab: 'env' }, to) // that host's own values
   const leave = () => {
     const f = leaving
@@ -255,8 +254,7 @@ export function Settings({
     hostPage
     && ((HOST_ROWS.includes(page.k) ? !state.hosts.length : !h)
       || (page.k === 'repo' && !proj)
-      || (page.k === 'factory' && !lab('factory'))
-      || (page.k === 'mcp' && !lab('mcp')))
+      || (page.k === 'factory' && !lab('factory')))
   // HOST_ROWS' app-layer form reads a connected host's settings: the screen's, else any up
   const appH = h?.connected ? h : (state.hosts.find((x) => x.connected) ?? h)
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
@@ -745,7 +743,13 @@ export function Settings({
                 api={client.hub}
                 call={(...x) => client.call(...x)}
                 toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'trackers' }))}
-                toMcp={lab('mcp') ? hostMcp : undefined}
+                toMcp={lab('mcp') ? () => go({ k: 'mcp' }) : undefined}
+              />
+            )}
+            {page.k === 'mcp' && lab('mcp') && (
+              <McpPage
+                client={client}
+                copy={locked}
               />
             )}
             {page.k === 'groups' && (
@@ -947,21 +951,13 @@ export function Settings({
                             }
                             dock={layer}
                           />
-                        ) : page.k === 'git' ? (
+                        ) : (
                           <GitPage
                             key=""
                             client={client}
                             h={appH!}
                             app={saveDock}
                             dock={layer}
-                          />
-                        ) : (
-                          <McpPage
-                            key=""
-                            client={client}
-                            h={appH!}
-                            app
-                            toMcp={hostMcp}
                           />
                         )}
                       </Sec>
@@ -992,18 +988,11 @@ export function Settings({
                             client={client}
                             h={o}
                           />
-                        ) : page.k === 'git' ? (
+                        ) : (
                           <GitPage
                             key={o.name}
                             client={client}
                             h={o}
-                          />
-                        ) : (
-                          <McpPage
-                            key={o.name}
-                            client={client}
-                            h={o}
-                            toMcp={hostMcp}
                           />
                         )}
                       </>

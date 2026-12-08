@@ -6,13 +6,16 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import {
   AGENTS,
+  type FoundMcp,
   type GroupId,
   groupOf,
   type HostGroups,
+  type KitRef,
   type Method,
   type Params,
   type Result,
   secretRef,
+  type SettingsView,
   TYPESAFE_KEY,
   type VaultEntry,
   type VaultHostState,
@@ -229,9 +232,9 @@ export const envWrite = (call: Call) => ({
   dropCopy: (host: string, name: string) => call(host, 'secret.delete', { name }),
 })
 
-// Settings › MCP servers' All hosts: the groups' servers (HostGroup.mcp), one row a name with the groups that hold it,
-// its server main's, else the first group's. ponytail: a name with two servers in two groups shows one; the group pages
-// hold the rest.
+// Settings › MCP Relay's groups' servers (HostGroup.mcp), one row a name with the groups that hold it, its server
+// main's, else the first group's. ponytail: a name with two servers in two groups shows one; the group pages hold the
+// rest.
 type McpServer = HostGroups['groups'][GroupId]['mcp'][string]
 export function groupMcp(g: HostGroups) {
   const rows = new Map<string, { def: McpServer; groups: GroupId[] }>()
@@ -243,6 +246,90 @@ export function groupMcp(g: HostGroups) {
     }
   return rows
 }
+// Many hosts' lists as one: a row a key, its first item, all its items, and the hosts that have one, in their order.
+function mergeHosts<T>(perHost: readonly (readonly [string, readonly T[]])[], key: (x: T) => string) {
+  const rows = new Map<string, { x: T; all: T[]; hosts: string[] }>()
+  for (const [host, xs] of perHost)
+    for (const x of xs) {
+      const r = rows.get(key(x))
+      if (!r) rows.set(key(x), { x, all: [x], hosts: [host] })
+      else (r.all.push(x), r.hosts.includes(host) || r.hosts.push(host))
+    }
+  return [...rows.values()]
+}
+
+// Where a relay server is set: its groups (group.put), a host's own layer (settings.setHost), a kit (read-only here).
+// A group's with no groups known (group.list not read yet) is read-only too: a save would reach no group.
+export type McpFrom = { k: 'group'; groups: GroupId[] } | { k: 'host'; host: string } | { k: 'kit'; kit: KitRef }
+export const mcpEditable = (f: McpFrom, groups: boolean): f is Exclude<McpFrom, { k: 'kit' }> =>
+  f.k === 'host' || (f.k === 'group' && groups && f.groups.length > 0)
+// Settings › MCP Relay's table: a row a name and definition, as an agent sees it: one name on several hosts is one
+// server; a host's own other definition of it is its own row. hosts: those that run it; via: a hub's members, whose
+// chats the hub serves it to (mcp.offer); missing: each host's secrets that it lacks there (SettingsView.mcpMissing).
+// A group's server no connected host has yet still has its row.
+export type RelayRow = {
+  name: string
+  def: McpServer
+  from: McpFrom[]
+  hosts: string[]
+  via: { host: string; hub: string }[]
+  missing: { host: string; names: string[] }[]
+}
+export function relayRows(
+  g: HostGroups | null,
+  views: readonly (readonly [string, SettingsView])[],
+  hubs: Readonly<Record<string, readonly string[]>> = {}, // a hub's members, by hub (HostState.hub)
+): RelayRow[] {
+  const gs = g ? groupMcp(g) : new Map<string, { def: McpServer; groups: GroupId[] }>()
+  type It = { name: string; def: McpServer; from: McpFrom }
+  const of = (name: string): McpFrom => ({ k: 'group', groups: gs.get(name)?.groups ?? [] })
+  const key = (x: It) =>
+    JSON.stringify([x.name, x.def.command, x.def.args ?? [], Object.entries(x.def.env ?? {}).sort(), x.def.repos])
+  const rows = mergeHosts<It>(
+    [
+      ['', [...gs].map(([name, r]) => ({ name, def: r.def, from: of(name) }))],
+      ...views.map(([host, v]): [string, It[]] => [
+        host,
+        [
+          ...Object.entries(v.app?.mcp ?? {}).map(([name, def]) => ({ name, def, from: of(name) })),
+          ...Object.entries(v.host.mcp ?? {}).map(([name, def]): It => ({ name, def, from: { k: 'host', host } })),
+          ...Object.entries(v.kitMcp ?? {}).map(([name, { kit, ...def }]): It => ({
+            name,
+            def,
+            from: { k: 'kit', kit },
+          })),
+        ],
+      ]),
+    ],
+    key,
+  )
+  const fromKey = (f: McpFrom) => (f.k === 'group' ? 'group' : f.k === 'host' ? `host/${f.host}` : `kit/${f.kit.name}`)
+  return rows.map((r) => {
+    const hosts = r.hosts.filter(Boolean) // '': the groups' own list, no host
+    return {
+      name: r.x.name,
+      def: r.x.def,
+      from: [...new Map(r.all.map((x) => [fromKey(x.from), x.from])).values()],
+      hosts,
+      via: hosts.flatMap((hub) => (hubs[hub] ?? []).filter((m) => !hosts.includes(m)).map((host) => ({ host, hub }))),
+      missing: views.flatMap(([host, v]) => {
+        const names = hosts.includes(host) && v.mcpMissing?.[r.x.name]
+        return names ? [{ host, names }] : []
+      }),
+    }
+  })
+}
+// The agents' own servers on every host (mcp.found, redacted there), a row a server: one server on two hosts is one
+// row; one command under two names (two accounts), or with other env, two.
+export const foundRows = (perHost: readonly (readonly [string, readonly FoundMcp[]])[]) =>
+  mergeHosts(perHost, (x) => JSON.stringify([x.name, x.command, x.args ?? [], Object.entries(x.env ?? {}).sort()])).map(
+    (r) => ({
+      ...r.x,
+      hosts: r.hosts,
+      agents: [...new Set(r.all.map((x) => x.agent))],
+    }),
+  )
+
 // A server into its groups, by name (group.put patches), and out of the groups it left; was: its name and groups before
 // (a rename takes the old name out). def null: out of was's groups.
 export async function putMcp(
@@ -252,7 +339,9 @@ export async function putMcp(
   groups: readonly GroupId[],
   was?: { name: string; groups: readonly GroupId[] },
 ) {
-  for (const id of new Set([...(was?.groups ?? []), ...groups])) {
+  const ids = new Set([...(was?.groups ?? []), ...groups])
+  if (!ids.size || (def && !groups.length)) throw new Error(t('mcp.noGroup')) // never a save that reaches none
+  for (const id of ids) {
     const on = def !== null && groups.includes(id)
     const mcp: Record<string, McpServer | null> = {
       ...(was && (was.name !== name || !on) && { [was.name]: null }),
