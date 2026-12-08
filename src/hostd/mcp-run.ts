@@ -3,8 +3,8 @@
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
 // back has the host's and the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
 
+import { rpcLines } from '../adapters/rpc.ts'
 import { sha256 } from '../kit.ts'
-import { lineBuffer, rpcLine } from '../lines.ts'
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
 import { capRedacted } from './redact.ts'
 
@@ -33,54 +33,39 @@ async function open(
     stdout: 'pipe',
     stderr: 'pipe',
   })
-  let id = 0,
-    err = ''
-  const pending = new Map<number, { method: string; res: (v: unknown) => void; rej: (e: Error) => void }>()
+  let err = '',
+    exited = false
   void (async () => {
     const dec = new TextDecoder()
     for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-mcpLimits.errRaw)
   })()
-  void (async () => {
-    const dec = new TextDecoder()
-    const buf = lineBuffer()
-    for await (const c of p.stdout) {
-      for (const l of buf.push(dec.decode(c, { stream: true }))) {
-        let m: { id?: unknown; result?: unknown; error?: { message?: unknown } }
-        try {
-          m = JSON.parse(l)
-        } catch {
-          continue // a log line on stdout
-        }
-        const x = typeof m?.id === 'number' ? pending.get(m.id) : undefined
-        if (!x) continue // a notification, or a request of the server's: none is answered
-        pending.delete(m.id as number)
-        if (m.error) x.rej(new Error(String(m.error.message ?? 'MCP server error')))
-        else x.res(m.result ?? null)
-      }
-    }
-  })()
+  // A request of the server's is not answered (request returns no false), nor is a notification; a log line on stdout
+  // is skipped (chatter). error: a reply's error, or, once the server exited, every pending call's.
+  const rpc = rpcLines(p, {
+    label: def.command,
+    jsonrpc: '2.0',
+    quiet: true,
+    chatter: true,
+    request: () => {},
+    error: (method, why = 'MCP server error') => (exited ? unsure(method, why) : new Error(why)),
+  })
   void p.exited.then((code) => {
     gone()
     // the whole tail redacted, then cut: a cut secret would no longer match
     const why = capRedacted(hide(err).trim().split('\n').at(-1)!, (s) => s, mcpLimits.errChars, 'tail')
-    const e = `${def.command} exited (${code})${why ? `: ${why}` : ''}`
-    for (const x of pending.values()) x.rej(unsure(x.method, e))
-    pending.clear()
+    exited = true
+    rpc.fail(`${def.command} exited (${code})${why ? `: ${why}` : ''}`)
   })
-  const write = (m: object) => {
-    void p.stdin.write(rpcLine({ jsonrpc: '2.0', ...m }))
-    void Promise.resolve(p.stdin.flush()).catch(() => {})
-  }
   const req = (method: string, params: unknown, ms = mcpLimits.callMs) =>
     new Promise<unknown>((res, rej) => {
-      const n = ++id
       const t = setTimeout(() => {
-        pending.delete(n)
         rej(unsure(method, `${method}: no answer in ${ms / 1000} s`))
         p.kill()
       }, ms)
-      pending.set(n, { method, res: (v) => (clearTimeout(t), res(v)), rej: (e) => (clearTimeout(t), rej(e)) })
-      write({ id: n, method, ...(params !== undefined && { params }) })
+      rpc.call(method, params).then(
+        (v) => (clearTimeout(t), res(v ?? null)),
+        (e: Error) => (clearTimeout(t), rej(e)),
+      )
     })
   try {
     await req(
@@ -92,7 +77,7 @@ async function open(
     p.kill()
     throw e
   }
-  write({ method: 'notifications/initialized' })
+  rpc.write({ method: 'notifications/initialized' })
   return { req: (m, x) => req(m, x), kill: () => p.kill() }
 }
 
