@@ -166,6 +166,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     && may && (
       <IconButton
         icon="plus"
+        className="new-term"
         label={t('dock.newTerm')}
         onClick={() => void dock.add()}
       />
