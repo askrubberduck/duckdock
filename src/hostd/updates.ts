@@ -3,7 +3,8 @@ import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
+import { ttlCache } from '../cache.ts'
+import { type Params, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
@@ -119,4 +120,27 @@ export async function toolUpdates(
   }
   await Promise.all(asks)
   return { latest, ...(errs.length > 0 && { error: errs.join('; ') }) }
+}
+
+// tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it,
+// refresh or not. A check with an error is asked again next time, and drops an older cache; one that throws keeps it.
+export function createUpdates(find: () => Promise<Parameters<typeof toolUpdates>[0]>) {
+  const cache = ttlCache<Promise<Result<'tool.updates'>>>(3600_000, 1)
+  return (p: Params<'tool.updates'>) => {
+    const prev = cache.peek('updates')
+    const v = cache.once('updates', p.refresh, () =>
+      find()
+        .then((tools) => toolUpdates(tools))
+        .then((r) => ({ ...r, fetchedAt: Date.now() })),
+    )
+    void v.then(
+      (x) => x.error && cache.peek('updates') === v && cache.delete('updates'),
+      () =>
+        prev
+        && prev !== v
+        && !cache.peek('updates')
+        && void prev.then((o) => !cache.peek('updates') && cache.set('updates', prev, o.fetchedAt)),
+    )
+    return v
+  }
 }
