@@ -494,6 +494,8 @@ test('add an ssh host (mock): aliases, a block, its checks, the add, its failure
       'platform ok',
       'hostd run',
       'hostd ok',
+      'logout run',
+      'logout ok',
       'admin run',
       'admin ok',
     ])
@@ -537,6 +539,7 @@ test('add an ssh host (mock): aliases, a block, its checks, the add, its failure
       'connect ok',
       'platform ok',
       'hostd ok',
+      'logout ok',
       'admin ok',
     ])
     expect(b.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect fail'])

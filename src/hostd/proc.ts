@@ -64,6 +64,20 @@ export function killGroup(pid: number, sig: NodeJS.Signals = 'SIGTERM', orElse?:
   }
 }
 
+// Linux with a systemd user manager: argv in a scope of its own under that manager. The end of what started it (a
+// login session at logout under KillUserProcesses, a unit that stops) then leaves it running. Else argv as it is.
+let manager: boolean | undefined
+export function userScope(argv: string[]) {
+  if (process.platform !== 'linux' || !Bun.which('systemd-run')) return argv
+  try {
+    manager ??=
+      Bun.spawnSync(['systemctl', '--user', 'show-environment'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+  } catch {
+    manager = false // no systemctl
+  }
+  return manager ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', ...argv] : argv
+}
+
 // A free port of the OS's.
 export function freePort() {
   const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })

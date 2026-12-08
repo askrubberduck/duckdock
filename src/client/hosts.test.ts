@@ -240,6 +240,7 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
       'connect ok 0', // the login's uid: root here
       'platform ok Linux x86_64',
       'hostd ok',
+      'logout ok',
       'admin ok root',
     ])
     // the facts as fields: no frontend parses a detail
@@ -261,7 +262,7 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
         { ...s.env, ...env },
       )
     const out = run()
-    expect(steps(out).slice(-2)).toEqual(['hostd ok 0.2.81+1.abc', 'admin ok none'])
+    expect(steps(out).slice(-3)).toEqual(['hostd ok 0.2.81+1.abc', 'logout ok', 'admin ok none'])
     expect(out[3]).toMatchObject({ step: 'connect', root: false })
     expect(steps(run({ UNAME: 'SunOS sun4u' })).slice(2)).toEqual(['platform fail SunOS sun4u'])
   }
@@ -278,8 +279,10 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
       '#!/bin/sh\necho "$*" >> $F_LOG\n[ "$1" = -n ] || exit 9\n[ "$2" = true ] && exit $F_NOPASS\nexit $F_LIST\n',
       { mode: 0o755 },
     )
-    const s =
-      stub(`*"sudo -n true"*) [ -n "$F_DOWN" ] && exit 1; for a; do c=$a; done; PATH="${fake}:$PATH" sh -c "$c" ;;
+    writeFileSync(join(fake, 'busctl'), '#!/bin/sh\necho "b $F_KILL"\n', { mode: 0o755 })
+    writeFileSync(join(fake, 'loginctl'), '#!/bin/sh\necho $F_LINGER\n', { mode: 0o755 })
+    const s = stub(`*loginctl*) for a; do c=$a; done; PATH="${fake}:$PATH" sh -c "$c" ;;
+    *"sudo -n true"*) [ -n "$F_DOWN" ] && exit 1; for a; do c=$a; done; PATH="${fake}:$PATH" sh -c "$c" ;;
     *" id -u") echo 1000 ;;
     *" uname -sm") echo "Linux x86_64" ;;
     *"--version") echo 0.7.0 ;;`)
@@ -293,6 +296,15 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
     expect(admin({ F_GROUPS: 'me wheel' })).toMatchObject({ detail: 'pass' })
     expect(admin({})).toMatchObject({ step: 'admin', state: 'ok', detail: 'none' })
     expect(admin({ F_DOWN: '1' })).toMatchObject({ step: 'admin', state: 'ok', detail: 'none' })
+    // logout: hostd stops only where logind ends the login's processes and the login has no linger
+    const logout = (env: Record<string, string>) =>
+      inBun(
+        `const s = []; await d.check({ raw: "Host box\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s.find((x) => x.step === "logout" && x.state === "ok")))`,
+        { ...s.env, F_UID: '0', F_NOPASS: '1', F_LIST: '1', F_LOG: join(fake, 'log'), ...env },
+      )
+    expect(logout({ F_KILL: 'true', F_LINGER: 'no' })).toMatchObject({ stops: true })
+    expect(logout({ F_KILL: 'true', F_LINGER: 'yes' })).toMatchObject({ stops: false })
+    expect(logout({ F_KILL: 'false', F_LINGER: 'no' })).toMatchObject({ stops: false })
     expect(
       readFileSync(join(fake, 'log'), 'utf8')
         .split('\n')

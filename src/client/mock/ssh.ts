@@ -134,6 +134,7 @@ export function mockSsh() {
         !!(await step('connect', 812, user === 'root' ? '0' : '1000', { root: user === 'root' }))
         && !!(await step('platform', 64, 'Linux x86_64'))
         && !!(await step('hostd', 210, alias === 'staging-db' ? VERSION : ''))
+        && !!(await step('logout', 40, '', { stops: alias === 'pi' }))
         && !!(await step('admin', 90, admin, { admin }))
       )
     },
