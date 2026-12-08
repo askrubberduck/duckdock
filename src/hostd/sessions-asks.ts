@@ -7,6 +7,7 @@ import {
   REVIEW_STOP,
   handOffOk,
   implementPlan,
+  MCP_CALL_SEC,
   permissionsOf,
   planOf,
   reviewVerdict,
@@ -58,6 +59,8 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
   const { removingSessions, stopShells, msgQueue, turns } = t
   // A turn still waiting on an approval or question of the chat's, else just running.
   const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
+  // hostAsk's open asks, by id: each one's answer, undefined allowed, else why it did not run
+  const own = new Map<string, (no?: string) => void>()
   // hostd started: the asks the turn its restart cut short left open, read from the log, wait again, dead. A question
   // with a secret is not: its answer would go to the agent as plain text. true: the chat waits on them.
   const openAsks = (s: Session) => {
@@ -261,6 +264,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
   // closed it, when not the human.
   function closeAsk(id: SessionId, l: Live, ev: Ask, by?: 'agent', allow = false) {
     l.asks.delete(ev.id)
+    own.get(ev.id)?.("The chat's turn or agent ended before the human answered: nothing changed.")
     if (l.edits?.delete(ev.id)) mcp?.decided?.(id, ev.id, allow)
     append(
       id,
@@ -268,6 +272,11 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
         ? { type: 'answered', id: ev.id, answers: null, ...(by && { by }) }
         : { type: 'approval_resolved', id: ev.id, decision: allow ? 'allow' : 'deny', ...(by && { by }) },
     )
+  }
+  // The turn's or the adapter's asks all go (its end, its stop): hostd's own close as closeAsk does, the agent's with it.
+  function dropAsks(id: SessionId, l: Live) {
+    for (const { ev } of l.asks.values()) if (own.has(ev.id)) closeAsk(id, l, ev)
+    l.asks.clear()
   }
   // The human's own message or allow starts the reviewer again where it stopped.
   const reviewAgain = (id: SessionId, l: Live | undefined) => {
@@ -310,6 +319,26 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
       if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined))
         throw new Error('attachments go with a plan comment: deny, no hand-off')
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
+      const mine = own.get(p.id)
+      if (mine) {
+        const allow = p.decision === 'allow' || p.decision === 'always' // this one only
+        l.asks.delete(p.id)
+        append(p.session, {
+          type: 'approval_resolved',
+          id: p.id,
+          decision: allow ? 'allow' : 'deny',
+          ...(p.stop && { stop: true }),
+        })
+        if (!allow && p.message) append(p.session, { type: 'user', text: p.message })
+        mine(
+          allow
+            ? undefined
+            : `The human declined: nothing changed.${p.message ? `\n\nThe human said: ${p.message}` : ''}`,
+        )
+        setStatus(p.session, turnStatus(l))
+        if (p.stop) await turns.interrupt({ session: p.session }) // as the human's interrupt
+        return {}
+      }
       if (ask.dead && p.stop) {
         // a restart's ask the human denies and stops on: the cut turn ends, never resumed, the rest declined with it
         l.asks.delete(p.id)
@@ -355,6 +384,29 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
         await turns.send({ session: p.session, ...later }, via)
       }
       return {}
+    },
+
+    // A write hostd asks the human itself (MCP_HOSTD_ASKS), in every permission mode: its approval_request, the human's
+    // alone (no rule, no reviewer), open till the human answers, the ask closes (a turn's end, the agent's stop) or the
+    // agent's call has given up (MCP_CALL_SEC). undefined: allowed; else why the write did not run.
+    hostAsk(id: SessionId, tool: string, input: unknown): Promise<string | undefined> {
+      const l = lives.get(id),
+        gone = "This chat's agent is not running: nothing changed."
+      if (!l?.adapter) return Promise.resolve(gone)
+      const ask = crypto.randomUUID()
+      return new Promise<string | undefined>((res) => {
+        const timer = setTimeout(() => {
+          done('No answer from the human in time: nothing changed.') // first: the close below answers no more
+          const a = l.asks.get(ask)
+          if (a) (closeAsk(id, l, a.ev), setStatus(id, turnStatus(l)))
+        }, MCP_CALL_SEC * 1000)
+        const done = (no?: string) => (clearTimeout(timer), own.delete(ask), res(no))
+        own.set(ask, done)
+        const ev = append(id, { type: 'approval_request', id: ask, tool, input, human: true })
+        if (ev.type !== 'approval_request') return done(gone)
+        l.asks.set(ask, { ev, qs: null })
+        setStatus(id, turnStatus(l))
+      })
     },
 
     async answer(p: Params<'session.answer'>) {
@@ -419,5 +471,6 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
     askClosed,
     closedEarly,
     reviewAgain,
+    dropAsks,
   }
 }

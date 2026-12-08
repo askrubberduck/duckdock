@@ -31,6 +31,10 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'kit.agent_read': [{ token, name: '../x' }, 'name must be lower case letters'],
   'kit.agent_save': [{ token, name: 'a', folder: 'a', base: 'x' }, 'base must be a sha256 in hex'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
+  'mcp.agent_put': [
+    { token, name: 'duckdock', command: 'x' },
+    'name must be letters, digits, _ and - (up to 40), not duckdock',
+  ],
   'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
   'mcp.relay': [
     { token, server: 'duckdock', method: 'tools/list' },
@@ -55,7 +59,13 @@ test('every agent method refuses malformed params by path, before its handler', 
   const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
-    if (m === 'session.peers' || m === 'session.options' || m === 'session.review_read' || m === 'kit.agent_list')
+    if (
+      m === 'session.peers'
+      || m === 'session.options'
+      || m === 'session.review_read'
+      || m === 'kit.agent_list'
+      || m === 'mcp.agent_list'
+    )
       continue // a token alone
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)

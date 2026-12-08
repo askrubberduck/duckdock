@@ -45,6 +45,7 @@ type Port = {
   callsEnd: (l: Live) => void
   liveSession: (id: SessionId) => Session
   secretsOf: (a: AgentKind, project: ProjectId, o: object) => Record<string, string>
+  dropAsks: (id: SessionId, l: Live) => void
 }
 
 // A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
@@ -367,7 +368,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // reason: said in the chat when background work ends with the agent.
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
-    l?.asks.clear() // dead ones too, no adapter holding them
+    if (l) t.dropAsks(id, l) // dead ones too, no adapter holding them
     // its reviews went with it: a later adapter's ask under the same id is its own (a queued ask's record stays with
     // its run, so a close the agent made of it is logged when it comes up)
     l?.reviewing?.clear()

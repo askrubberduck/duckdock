@@ -46,7 +46,7 @@ export const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 function AskPreview({ ask }: { ask: Ask }) {
   const o = (ask.input && typeof ask.input === 'object' ? ask.input : {}) as Record<string, unknown>
   const chs = askChanges(ask.tool, ask.input),
-    what = askWhat(ask.input),
+    what = askWhat(ask.input, ask.tool),
     ed = ticketEditOf(ask)
   if (ed)
     return (

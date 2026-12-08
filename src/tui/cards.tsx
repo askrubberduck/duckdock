@@ -153,7 +153,7 @@ function Asked({
           fg={C.text}
           wrapMode="char"
         >
-          {askWhat(input)}
+          {askWhat(input, tool)}
         </text>
       )}
       {note(!ch.length && str(o.cwd) && t('ap.cwd', { dir: str(o.cwd)! }))}

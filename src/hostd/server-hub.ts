@@ -1,8 +1,8 @@
-import type { ProjectId } from '../protocol.ts'
 import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
 import type { createHubMember } from './hub-member.ts'
 import type { createHub } from './hub.ts'
+import type { createMcpAgent } from './mcp-agent.ts'
 import { mcpFound } from './mcp-found.ts'
 import type { createMcpRelay } from './mcp-relay.ts'
 import type { Handlers, Sock } from './server.ts'
@@ -17,30 +17,30 @@ type HubDeps = {
   member: ReturnType<typeof createHubMember<Sock>>
   line: ReturnType<typeof createFactory>
   relay: ReturnType<typeof createMcpRelay<Sock>>
+  mcpAgent: ReturnType<typeof createMcpAgent>
   trackers: ReturnType<typeof createTrackers<Sock>>
   broadcast: Broadcast
   hubKeys: (drop: (key: string) => boolean) => void
 }
 
 // The hub and its members, and the MCP servers and trackers that clients offer to this host's agents.
-export function hubHandlers({ db, settings, hub, member, line, relay, trackers, broadcast, hubKeys }: HubDeps) {
+export function hubHandlers({
+  db,
+  settings,
+  hub,
+  member,
+  line,
+  relay,
+  mcpAgent,
+  trackers,
+  broadcast,
+  hubKeys,
+}: HubDeps) {
   return {
     'mcp.offer': relay.offer,
-    'mcp.found': async () => {
-      // a project file that does not read is not a trusted one
-      const ok = (p: { id: ProjectId }) => {
-        try {
-          return settings.trusted(p.id)
-        } catch {
-          return false
-        }
-      }
-      const projects = db
-        .projects()
-        .filter(ok)
-        .map((p) => p.path)
-      return { servers: await mcpFound(settings.get({}).host, projects, settings.redact) }
-    },
+    'mcp.found': async () => ({ servers: await mcpFound(settings, db) }),
+    'mcp.agent_list': mcpAgent.list,
+    'mcp.agent_put': mcpAgent.put,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
     'hub.set': async (p) => {

@@ -16,6 +16,7 @@ import {
 import { exitOf, quiet, runFile } from '../hostd/proc.ts'
 import {
   isV1,
+  MCP_HOSTD_ASKS,
   MCP_READ_TOOLS,
   NEEDS_V2,
   type Adapter,
@@ -69,9 +70,14 @@ export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule
   // question: the question tool's own form is the ask.
   return [
     r('*', readOnly ? 'deny' : 'ask'),
-    ...['read', 'glob', 'grep', 'skill', 'question', ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) =>
-      r(x, 'allow'),
-    ),
+    ...[
+      'read',
+      'glob',
+      'grep',
+      'skill',
+      'question',
+      ...[...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS].map((t) => `duckdock_${t}`),
+    ].map((x) => r(x, 'allow')),
     r('subagent', 'deny'),
   ]
 }
@@ -125,7 +131,11 @@ export function opencodeEnv(
     command: [x.command, ...x.args],
     environment: x.env,
   })
-  const ours = Object.fromEntries(Object.entries(servers).map(([n, x]) => [n, local(x)]))
+  // opencode names a tool <server>_<tool>: a relayed server named duckdock… would match the allow rules of duckdock's own
+  // tools (opencodeRules), so it is not relayed to opencode.
+  const ours = Object.fromEntries(
+    Object.entries(servers).flatMap(([n, x]) => (/^duckdock/i.test(n) ? [] : [[n, local(x)]])),
+  )
   return {
     ...env,
     OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) } }),

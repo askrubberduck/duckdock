@@ -27,3 +27,8 @@ export const secretArgs = (args: readonly string[]) =>
       || (/^--?[\w-]+=./.test(a) && SECRET_LIKE.test(a.split('=')[0]!))
       || (i > 0 && /^--?[\w-]+$/.test(args[i - 1]!) && SECRET_LIKE.test(args[i - 1]!) && !a.startsWith('-')),
   )
+// args with each one secretArgs finds masked (***): for a listing an agent reads.
+export const maskArgs = (args: readonly string[]) =>
+  args.map((a, i) =>
+    secretArgs([a]) || (i > 0 && secretArgs([args[i - 1]!, a]) && !secretArgs([args[i - 1]!])) ? '***' : a,
+  )

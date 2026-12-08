@@ -130,6 +130,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'kit_list',
     'kit_read',
     'kit_save',
+    'mcp_relay_list',
+    'mcp_relay_put',
   ])
   expect(await s.req('ping')).toMatchObject({ id: 3, result: {} })
   expect(await s.req('server/discover')).toMatchObject({ id: 4, error: { code: -32601 } }) // a dual-era client falls back to initialize
@@ -194,6 +196,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'kit_list',
     'kit_read',
     'kit_save',
+    'mcp_relay_list',
+    'mcp_relay_put',
   ])
   const hints = (n: string) => tools.find((t) => t.name === n).annotations
   expect([hints('ticket_get'), hints('ticket_create'), hints('ticket_move')]).toEqual([
@@ -232,6 +236,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'kit_list',
     'kit_read',
     'kit_save',
+    'mcp_relay_list',
+    'mcp_relay_put',
   ])
   expect(await none.req('tools/call', { name: 'ticket_get', arguments: {} })).toMatchObject({ error: { code: -32602 } })
   await none.close()
