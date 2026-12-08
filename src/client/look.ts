@@ -15,6 +15,7 @@ import type {
   PrCheck,
   Project,
   ProviderOut,
+  ProgramStatus,
   ProjectId,
   PullRequest,
   ReviewRound,
@@ -422,6 +423,21 @@ export function syncState(st: WorkspaceStatus) {
 export const SCRIPT_ROLE: Record<SetupState['state'], Role> = { running: 'ok', ok: 'ok', failed: 'err' }
 export const scriptPhase = (s: ScriptState): SetupState['state'] | undefined =>
   s.running ? 'running' : s.code == null ? undefined : s.code === 0 ? 'ok' : 'failed'
+// A run script's own word on its state (OSC 7501, Workspace.scriptStatus) and its role: blocked and error as a chat's
+// wait and error. idle says nothing.
+export const PROGRAM_ROLE: Record<ProgramStatus['state'], Role> = {
+  idle: 'dim',
+  working: 'accent',
+  done: 'ok',
+  blocked: 'warn',
+  error: 'err',
+}
+export const programWord = (p?: ProgramStatus) =>
+  !p || p.state === 'idle'
+    ? ''
+    : p.kind
+      ? t('program.blockedKind', { kind: t(`program.kind.${p.kind}`) })
+      : t(`program.${p.state}`)
 export const scriptState = (s: ScriptState) =>
   s.running
     ? t('script.running')

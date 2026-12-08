@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import type {
   Notifications,
   Params,
+  ProgramStatus,
   ProjectId,
   Result,
   ScriptState,
@@ -14,6 +15,7 @@ import type {
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
+import { programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { exitOf, killGroup, psRows, runFile } from './proc.ts'
 import { redactStream } from './redact.ts'
@@ -139,9 +141,19 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   let shutting = false // stopAll began: nothing new starts
   const key = (ws: WorkspaceId, name: string) => `${ws}/${name}`
   // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
-  const runs = (ws: WorkspaceId) =>
-    [...procs.values()].filter((p) => p.ws === ws && p.name !== 'setup' && p.name !== 'teardown').length
-  const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w)
+  const isRun = (name: string) => name !== 'setup' && name !== 'teardown'
+  const runs = (ws: WorkspaceId) => [...procs.values()].filter((p) => p.ws === ws && isRun(p.name)).length
+  // Workspace.scriptStatus: what its run scripts said of themselves (OSC 7501), by "ws/name".
+  const statuses = new Map<string, ProgramStatus>()
+  const statusOf = (ws: WorkspaceId) => {
+    const of = [...statuses].filter(([k]) => k.startsWith(`${ws}/`))
+    return of.length ? Object.fromEntries(of.map(([k, v]) => [k.slice(ws.length + 1), v])) : undefined
+  }
+  const withRuns = (w: Workspace): Workspace => {
+    const n = runs(w.id),
+      st = statusOf(w.id)
+    return n || st ? { ...w, ...(n && { running: n }), ...(st && { scriptStatus: st }) } : w
+  }
   const runsChanged = (ws: WorkspaceId) => {
     const w = db.workspace(ws)
     if (w) broadcast('workspace', withRuns(w))
@@ -236,16 +248,30 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const pid = child.pid
     const release = pid ? track(pid) : () => {}
     const rests: (() => void)[] = [] // each stream's unterminated last line, once it ends
+    statuses.delete(k) // a run's status is its own
+    // A run script's OSC 7501 reports: out of its log, into Workspace.scriptStatus (setup and teardown's are dropped).
+    const said = (st: ProgramStatus | null) => {
+      if (!isRun(name) || JSON.stringify(st ?? undefined) === JSON.stringify(statuses.get(k))) return
+      if (st) statuses.set(k, st)
+      else statuses.delete(k)
+      runsChanged(w.id)
+    }
     for (const stream of [child.stdout!, child.stderr!]) {
       // Whole lines, a line over 4 KB in pieces (redact.ts).
       const push = redactStream(
         () => settings.secretLines(secrets),
         (s) => append(w.id, name, s),
       )
-      const rest = () => push('', true)
+      const osc = programStatus()
+      const feed = (d: string, end = false) => {
+        const r = osc(d, end)
+        push(r.text, end)
+        if (r.status !== undefined) said(r.status)
+      }
+      const rest = () => feed('', true)
       rests.push(rest)
       stream.setEncoding('utf8')
-      stream.on('data', (d: string) => push(d))
+      stream.on('data', (d: string) => feed(d))
       stream.on('end', rest)
     }
     let failed: string | undefined
@@ -260,7 +286,11 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       const c = failed ? null : (code ?? child.exitCode)
       codes.set(k, c)
       time.endedAt = Date.now()
-      if (procs.get(k) === p) procs.delete(k)
+      if (procs.get(k) === p) {
+        procs.delete(k)
+        const st = statuses.get(k)?.state
+        if (st === 'working' || st === 'blocked') statuses.delete(k) // these end with the program; done and error stay
+      }
       release()
       sendNotes()
       broadcast('scriptExit', { workspace: w.id, name, code: c, ...time })
@@ -423,9 +453,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       const runs = sc?.run ?? {}
       const names = new Set([
         ...Object.keys(runs),
-        ...[...procs.values()]
-          .filter((x) => x.ws === w.id && x.name !== 'setup' && x.name !== 'teardown')
-          .map((x) => x.name),
+        ...[...procs.values()].filter((x) => x.ws === w.id && isRun(x.name)).map((x) => x.name),
       ])
       return {
         run: [...names].map((name) => {

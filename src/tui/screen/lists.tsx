@@ -3,7 +3,7 @@ import { type ReactNode } from 'react'
 
 import { waitsAgent } from '../../client/artifacts.ts'
 import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
-import { scriptState } from '../../client/look.ts'
+import { PROGRAM_ROLE, programWord, scriptState } from '../../client/look.ts'
 import { ago, setupText } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type Artifact, type ArtifactThread, type FileContent, isMd } from '../../protocol.ts'
@@ -397,14 +397,19 @@ export function scriptsView(m: ScriptsViewModel) {
                 },
               ]
             : []),
-        ...(list ?? []).map((s, i) =>
-          textRow(
+        ...(list ?? []).map((s, i) => {
+          const said = w?.scriptStatus?.[s.name],
+            word = programWord(said)
+          return textRow(
             String(i + 1),
             `${s.title ?? s.name}${s.default ? ` (${t('common.default')})` : ''}  ${s.command}`,
-            scriptState(s),
+            <>
+              {scriptState(s)}
+              {said && word && <span fg={C[PROGRAM_ROLE[said.state]]}>{` · ${word}`}</span>}
+            </>,
             s.running ? C.ok : C.text,
-          ),
-        ),
+          )
+        }),
       ]
   // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
   // The scripts' list (a third of the rows at most), then the picked one's log.

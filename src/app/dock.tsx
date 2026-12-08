@@ -6,7 +6,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { useSlowTick, useTick } from '../client/clock.ts'
 import { DOCK_KINDS, dockPane } from '../client/layout.ts'
-import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
+import { PROGRAM_ROLE, programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
@@ -14,7 +14,15 @@ import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
+import type {
+  ProgramStatus,
+  ScriptState,
+  SetupState,
+  Workspace,
+  WorkspaceId,
+  WorkspacePort,
+  WorkspaceTerm,
+} from '../protocol.ts'
 import { isKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { links } from './markdown.tsx'
@@ -303,10 +311,25 @@ type RowProps = {
   log?: string
   command?: string
   actions?: ReactNode
+  said?: ProgramStatus // its own word on its state (Workspace.scriptStatus)
 }
 // One script, terminal-like (all mono, never chat's look): status dot, name, exit code, time and last output line; a click
 // shows its command and log.
-export function ScriptRow({ id, name, dot, state, host, changed, note, time, code, log, command, actions }: RowProps) {
+export function ScriptRow({
+  id,
+  name,
+  dot,
+  state,
+  host,
+  changed,
+  note,
+  time,
+  code,
+  log,
+  command,
+  actions,
+  said,
+}: RowProps) {
   const open = opened.has(id)
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed())
   const last = lastLine(log)
@@ -328,6 +351,7 @@ export function ScriptRow({ id, name, dot, state, host, changed, note, time, cod
           aria-label={state}
         />
         <span className="title trunc">{name}</span>
+        {said && programWord(said) && <span className={`small ${PROGRAM_ROLE[said.state]}`}>{programWord(said)}</span>}
         {note}
         {code != null && <span className={`exit${code ? ' err' : ' dim'}`}>{t('script.exit', { code })}</span>}
         {time && <span className="dim time">{time}</span>}
@@ -399,7 +423,8 @@ export function TermState({ row }: { row?: WorkspaceTerm }) {
 }
 
 // A run script's row: its title, status, and time (running: for how long; ended: how long ago, and how long it ran).
-export const runRow = (s: ScriptState, now: number) => ({
+export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
+  said,
   name: s.title ?? s.name,
   command: s.command,
   dot: dotOf(scriptPhase(s)),
@@ -508,7 +533,7 @@ export function Scripts({
         <ScriptRow
           key={s.name}
           {...row(s.name)}
-          {...runRow(s, now)}
+          {...runRow(s, now, ws.scriptStatus?.[s.name])}
           note={
             <>
               {s.default && <span className="dim small">{t('common.default')}</span>}

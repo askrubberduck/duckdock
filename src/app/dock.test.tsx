@@ -555,6 +555,16 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   expect(all(ScriptRow(props)).find((e) => e.type === LogView)!.props.text).toBe(props.log)
   click() // collapses again
   expect(renderToStaticMarkup(row())).not.toContain('term-log')
+  // its own word on its state (OSC 7501): blocked as a chat's wait, idle says nothing
+  const said = (st: Parameters<typeof runRow>[2]) =>
+    renderToStaticMarkup(
+      <ScriptRow
+        {...props}
+        {...runRow(dev, 182_000, st)}
+      />,
+    )
+  expect(said({ state: 'blocked', kind: 'auth' })).toContain('<span class="small warn">waits for you (login)</span>')
+  expect(said({ state: 'idle' })).not.toContain('class="small')
 })
 
 test('a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off', () => {
