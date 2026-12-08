@@ -4,12 +4,9 @@ import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { flights } from '../cache.ts'
-import { renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
-import { nativeCmd } from '../native-cmd.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
-  cleanName,
   canAutoAnswerApproval,
   HostError,
   planOf,
@@ -44,7 +41,7 @@ import {
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
-import { checkpoint, git, removeCheckpoints } from './git.ts'
+import { checkpoint, git } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
@@ -52,6 +49,7 @@ import { capHead, capRedacted } from './redact.ts'
 import { createAgent } from './sessions-agent.ts'
 import { createAsks } from './sessions-asks.ts'
 import { createHandles } from './sessions-handles.ts'
+import { createLifecycle } from './sessions-lifecycle.ts'
 import { createUsageLimits } from './sessions-limits.ts'
 import { bgCount, knownAccounts, ref, restartCuts, type Live, type Queued } from './sessions-live.ts'
 import { createOutput } from './sessions-output.ts'
@@ -287,11 +285,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     msgQueue,
     turns: { send: (p, via) => api.send(p, via), interrupt: (p) => api.interrupt(p) },
   })
-  // What its agent's own TUI resumes, where and by what
-  const nativeAt = (s: Session) => {
-    const exe = settings.exe(s.agent)
-    return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
-  }
   const notReleased = (s: Session) => {
     if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
   }
@@ -813,6 +806,34 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     await Promise.all([...lives.values()].map((l) => l.ending))
   }
 
+  const { api: lifecycleApi } = createLifecycle(cx, mods, {
+    lives,
+    removingSessions,
+    live,
+    append,
+    liveSession,
+    notReleased,
+    notMidTurn,
+    eventAt,
+    syncTodos,
+    setStatus,
+    cutShort,
+    dropFiles,
+    msgQueue,
+    limits,
+    adapterFor,
+    stopAdapter,
+    resetAgent,
+    nameAgent,
+    dropHook,
+    stopShells,
+    cancelTitle,
+    retitle,
+    heldIn,
+    fromHub,
+    rehome,
+    changed: (id) => api.changed(id),
+  })
   const api = {
     secrets: (id: SessionId) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
     list: () => db.list().map(withTasks),
@@ -828,23 +849,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         return atWork({ status: s.status, bg: bgCount(l), restartCuts: restartCuts(l) || undefined })
       }).length,
 
-    // session.rewind, see protocol.ts.
-    async rewind(p: Params<'session.rewind'>) {
-      await lives.get(p.session)?.ending
-      const s = liveSession(p.session)
-      notReleased(s)
-      notMidTurn(s)
-      mods().notDelivering(s)
-      eventAt(s, p.seq, s.lastSeq - 1)
-      msgQueue.clear(s.id, false) // written after the point it rewinds to
-      const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
-      resetAgent(s.id)
-      limits.clear(s.id, false)
-      append(s.id, { type: 'rewound', to: p.seq })
-      syncTodos(s.id)
-      await stopped
-      return api.changed(s.id)
-    },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
@@ -1084,28 +1088,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
-    // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
-    // takes it before it is persisted, so a refusal there changes nothing.
-    // A new title, a new handle (its old one kept as an alias, still tagged), or both.
-    async rename(p: Params<'session.rename'>) {
-      let s = liveSession(p.session)
-      if (p.handle !== undefined && p.handle !== s.handle) {
-        const { aliases } = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle) // refused here first
-        await fromHub(s.workspace.projectId, { chat: s.id, ws: s.workspace.name, key: p.handle, aliases, fixed: true })
-        s = liveSession(p.session) // as it is after the hub's answer
-        const r = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle)
-        db.setHandle(s.id, r.handle, r.aliases)
-      }
-      if (p.title !== undefined) {
-        const l = live(s.id)
-        cancelTitle(s.id)
-        retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
-        db.setRenamed(s.id, true)
-        nameAgent(s.id)
-      } else broadcast('session', must(s.id))
-      return must(s.id)
-    },
-
     // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
     // line in the chat, and its row sent out again.
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
@@ -1145,81 +1127,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       )
     },
 
-    async release(p: Params<'session.release'>) {
-      await stopAdapter(must(p.session).id, 'released')
-      setStatus(p.session, 'released')
-      return nativeAt(must(p.session))
-    },
-    // Its agent's own TUI, for term.attach to start: a released chat's alone.
-    native(id: SessionId) {
-      const s = liveSession(id)
-      mods().liveWs(s.workspace.id)
-      if (s.status !== 'released') throw new Error(`session ${id} is not released`)
-      const { agentSessionId, dir, exe } = nativeAt(s)
-      if (!agentSessionId) throw new Error(`session ${id} has no agent session`)
-      return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe) }
-    },
-
-    async reclaim(p: Params<'session.reclaim'>) {
-      const s = liveSession(p.session)
-      const stopped = stopAdapter(s.id, 'released')
-      setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
-      await stopped
-      await adapterFor(s)
-      return {}
-    },
-
-    // A chat's subchats go with it, archive and restore too.
-    remove(p: Params<'session.remove'>) {
-      return removingSessions.run(p.session, async () => {
-        const s = must(p.session)
-        for (const c of db.subchats(s.id)) await api.remove({ session: c.id })
-        cancelTitle(s.id)
-        stopShells(s.id)
-        msgQueue.clear(s.id, false)
-        await stopAdapter(s.id, 'released') // the chat goes, and its line with it
-        await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
-        await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
-        db.remove(s.id)
-        mods().childNews(s.id) // a wait for it ends
-        if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
-        lives.delete(s.id)
-        dropFiles(s)
-        dropHook(s.id)
-        broadcast('removed', { session: s.id })
-        return {}
-      })
-    },
-    // Flagged first, so liveSession refuses a send from here on; then its agent and shells stop, a turn cut short.
-    // Its row, log, agent session and attachments stay: restore goes on with them.
-    async archive(p: Params<'session.archive'>) {
-      const s = must(p.session)
-      if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
-      limits.clear(s.id, false)
-      msgQueue.clear(s.id, false)
-      cancelTitle(s.id)
-      db.setChatArchived(s.id, Date.now())
-      mods().childNews(s.id) // a wait for it ends
-      if (!s.parent) mods().boardChat(s, 'gone')
-      stopShells(s.id)
-      await stopAdapter(s.id, 'archived')
-      cutShort(must(s.id), 'stopped: chat archived')
-      for (const c of db.subchats(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
-      return api.changed(s.id)
-    },
-    // Its next send resumes the agent session it had.
-    restore(p: Params<'session.restore'>) {
-      const s = must(p.session)
-      if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
-      db.setChatArchived(s.id, null)
-      rehome(s.id)
-      // those archived with it, or after: one the human archived before stays
-      for (const c of db.subchats(s.id))
-        if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
-      return api.changed(s.id)
-    },
+    ...lifecycleApi,
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {

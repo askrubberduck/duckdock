@@ -1,0 +1,169 @@
+import type { flights } from '../cache.ts'
+import { renamed } from '../ducks.ts'
+import { nativeCmd } from '../native-cmd.ts'
+import {
+  cleanName,
+  type AgentEvent,
+  type Params,
+  type Session,
+  type SessionId,
+  type SessionStatus,
+} from '../protocol.ts'
+import { removeCheckpoints } from './git.ts'
+import type { createAgent } from './sessions-agent.ts'
+import type { createHandles } from './sessions-handles.ts'
+import type { createUsageLimits } from './sessions-limits.ts'
+import type { Live } from './sessions-live.ts'
+import type { createMessageQueue } from './sessions-queue.ts'
+import type { createShells } from './sessions-shell.ts'
+import type { createSessionTitles } from './sessions-titles.ts'
+import type { Ctx, Deps } from './sessions.ts'
+
+// What a chat's lifecycle needs of createTurns' own closure: its live chats, the removals under way, and its calls.
+type Port = Pick<ReturnType<typeof createAgent>, 'adapterFor' | 'stopAdapter' | 'resetAgent' | 'nameAgent' | 'dropHook'>
+  & Pick<ReturnType<typeof createHandles>, 'heldIn' | 'fromHub' | 'rehome'>
+  & Pick<ReturnType<typeof createSessionTitles>, 'cancelTitle' | 'retitle'>
+  & Pick<ReturnType<typeof createShells>, 'stopShells'> & {
+    lives: Map<SessionId, Live>
+    removingSessions: ReturnType<typeof flights<{}>>
+    live: (id: SessionId) => Live
+    append: (id: SessionId, e: AgentEvent) => unknown
+    liveSession: (id: SessionId) => Session
+    notReleased: (s: Session) => void
+    notMidTurn: (s: Session) => void
+    eventAt: (s: Session, seq: unknown, max: number) => void
+    syncTodos: (id: SessionId) => boolean
+    setStatus: (id: SessionId, status: SessionStatus) => void
+    cutShort: (s: Session, why: string, quiet?: boolean) => void
+    dropFiles: (s: Session) => void
+    msgQueue: ReturnType<typeof createMessageQueue>
+    limits: ReturnType<typeof createUsageLimits>
+    changed: (id: SessionId) => Session
+  }
+
+// A chat's lifecycle: rewound, renamed, released and reclaimed, archived and restored, removed.
+export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
+  const { db, settings, must, redact, broadcast } = cx
+  const { lives, removingSessions, live, append, liveSession, notReleased, notMidTurn, eventAt, syncTodos } = t
+  const { setStatus, cutShort, dropFiles, msgQueue, limits, adapterFor, stopAdapter, resetAgent, nameAgent } = t
+  const { dropHook, stopShells, cancelTitle, retitle, heldIn, fromHub, rehome, changed } = t
+  // What its agent's own TUI resumes, where and by what
+  const nativeAt = (s: Session) => {
+    const exe = settings.exe(s.agent)
+    return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
+  }
+  const api = {
+    // session.rewind, see protocol.ts.
+    async rewind(p: Params<'session.rewind'>) {
+      await lives.get(p.session)?.ending
+      const s = liveSession(p.session)
+      notReleased(s)
+      notMidTurn(s)
+      mods().notDelivering(s)
+      eventAt(s, p.seq, s.lastSeq - 1)
+      msgQueue.clear(s.id, false) // written after the point it rewinds to
+      const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
+      resetAgent(s.id)
+      limits.clear(s.id, false)
+      append(s.id, { type: 'rewound', to: p.seq })
+      syncTodos(s.id)
+      await stopped
+      return changed(s.id)
+    },
+    // A new title, a new handle (its old one kept as an alias, still tagged), or both.
+    async rename(p: Params<'session.rename'>) {
+      let s = liveSession(p.session)
+      if (p.handle !== undefined && p.handle !== s.handle) {
+        const { aliases } = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle) // refused here first
+        await fromHub(s.workspace.projectId, { chat: s.id, ws: s.workspace.name, key: p.handle, aliases, fixed: true })
+        s = liveSession(p.session) // as it is after the hub's answer
+        const r = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle)
+        db.setHandle(s.id, r.handle, r.aliases)
+      }
+      if (p.title !== undefined) {
+        const l = live(s.id)
+        cancelTitle(s.id)
+        retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
+        db.setRenamed(s.id, true)
+        nameAgent(s.id)
+      } else broadcast('session', must(s.id))
+      return must(s.id)
+    },
+    async release(p: Params<'session.release'>) {
+      await stopAdapter(must(p.session).id, 'released')
+      setStatus(p.session, 'released')
+      return nativeAt(must(p.session))
+    },
+    // Its agent's own TUI, for term.attach to start: a released chat's alone.
+    native(id: SessionId) {
+      const s = liveSession(id)
+      mods().liveWs(s.workspace.id)
+      if (s.status !== 'released') throw new Error(`session ${id} is not released`)
+      const { agentSessionId, dir, exe } = nativeAt(s)
+      if (!agentSessionId) throw new Error(`session ${id} has no agent session`)
+      return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe) }
+    },
+
+    async reclaim(p: Params<'session.reclaim'>) {
+      const s = liveSession(p.session)
+      const stopped = stopAdapter(s.id, 'released')
+      setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
+      await stopped
+      await adapterFor(s)
+      return {}
+    },
+
+    // A chat's subchats go with it, archive and restore too.
+    remove(p: Params<'session.remove'>) {
+      return removingSessions.run(p.session, async () => {
+        const s = must(p.session)
+        for (const c of db.subchats(s.id)) await api.remove({ session: c.id })
+        cancelTitle(s.id)
+        stopShells(s.id)
+        msgQueue.clear(s.id, false)
+        await stopAdapter(s.id, 'released') // the chat goes, and its line with it
+        await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
+        await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
+        db.remove(s.id)
+        mods().childNews(s.id) // a wait for it ends
+        if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
+        lives.delete(s.id)
+        dropFiles(s)
+        dropHook(s.id)
+        broadcast('removed', { session: s.id })
+        return {}
+      })
+    },
+    // Flagged first, so liveSession refuses a send from here on; then its agent and shells stop, a turn cut short.
+    // Its row, log, agent session and attachments stay: restore goes on with them.
+    async archive(p: Params<'session.archive'>) {
+      const s = must(p.session)
+      if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
+      limits.clear(s.id, false)
+      msgQueue.clear(s.id, false)
+      cancelTitle(s.id)
+      db.setChatArchived(s.id, Date.now())
+      mods().childNews(s.id) // a wait for it ends
+      if (!s.parent) mods().boardChat(s, 'gone')
+      stopShells(s.id)
+      await stopAdapter(s.id, 'archived')
+      cutShort(must(s.id), 'stopped: chat archived')
+      for (const c of db.subchats(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
+      return changed(s.id)
+    },
+    // Its next send resumes the agent session it had.
+    restore(p: Params<'session.restore'>) {
+      const s = must(p.session)
+      if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      db.setChatArchived(s.id, null)
+      rehome(s.id)
+      // those archived with it, or after: one the human archived before stays
+      for (const c of db.subchats(s.id))
+        if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
+      return changed(s.id)
+    },
+  }
+  return { api }
+}
