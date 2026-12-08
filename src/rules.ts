@@ -5,7 +5,7 @@
 import type { PermissionRule } from './settings-schema.ts'
 import { commands, SHELLS, words } from './shell-words.ts'
 
-// A repo file's allow rule is dropped with this (hostd/settings.ts checkProject, SettingsView.warning); clients count by it.
+// A repo file's allow rule is dropped with this (hostd/settings-layers.ts checkProject, SettingsView.warning); clients count by it.
 export const REPO_ALLOW = "a repo's file may only ask or deny"
 export type RuleDecision = PermissionRule['decision']
 type RuleVerdict = { decision: RuleDecision; rule: PermissionRule }

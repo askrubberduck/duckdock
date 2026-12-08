@@ -27,7 +27,7 @@ import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, gitLimits, hasRef, 
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { checkSessionOpts } from './settings.ts'
+import { checkSessionOpts } from './settings-layers.ts'
 
 // session.create's model check (agent-catalog.ts checkModel).
 type Check = (

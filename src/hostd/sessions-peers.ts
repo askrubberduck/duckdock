@@ -41,7 +41,7 @@ import { ask, askerOf, gateEnv, UNCLEAR } from './decide.ts'
 import { git } from './git.ts'
 import { handoffText, unfence } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
-import { hostLayersFactory } from './settings.ts'
+import { hostLayersFactory } from './settings-layers.ts'
 
 // What a delivered session.start task's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.

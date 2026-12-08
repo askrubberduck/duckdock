@@ -25,7 +25,7 @@ import type { createHandles } from './sessions-handles.ts'
 import type { Live } from './sessions-live.ts'
 import { ordinaryTitleMessage, type createSessionTitles } from './sessions-titles.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
-import { checkSessionOpts } from './settings.ts'
+import { checkSessionOpts } from './settings-layers.ts'
 
 // What creating a chat needs of createTurns' own closure: its live chats, events, titles, handles and its calls.
 type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'heldIn' | 'syncHandle'>

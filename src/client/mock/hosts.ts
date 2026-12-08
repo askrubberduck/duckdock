@@ -16,7 +16,7 @@ import {
   repoLayer,
   trustColor,
   trustState,
-} from '../../hostd/settings.ts'
+} from '../../hostd/settings-layers.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
 import { AGENTS, agentOn, atWork, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRUST_MODES } from '../../protocol.ts'

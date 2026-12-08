@@ -5,7 +5,7 @@ import type { KitRef } from './kits.ts'
 // Settings layers, later wins: app (the client's dock.json, settings.dock; factory, roles and git keys) -> host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
-// Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
+// Writing styles: a rule hostd puts before every agent's prompt (settings-layers.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets

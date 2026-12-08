@@ -107,7 +107,7 @@ export const env = rule<Record<string, string>>('a table of strings', isObj).sup
 })
 // Env names that run code, redirect TLS/network or reach into git/tmux/the shell. Only the host and session layers may set
 // them; the local and repo layers may still set provider config (PROVIDER_ENV), the project file neither
-// (hostd/settings.ts checkProject).
+// (hostd/settings-layers.ts checkProject).
 export const EXEC_ENV =
   /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/
 export const PROVIDER_ENV =
@@ -137,7 +137,7 @@ const filled = (hi: number, unset?: string) =>
 
 // A permission rule (rules.ts): a command's prefix (each word's alternatives) or a tool's name, and its answer. why: what
 // the agent reads in a deny. match, notMatch: examples it is checked against as it parses. A repo's file may not allow
-// (hostd/settings.ts checkProject): that file is a trust boundary.
+// (hostd/settings-layers.ts checkProject): that file is a trust boundary.
 const wordList = z.array(str, { error: 'a list of words' })
 export const permissionRule = z
   .strictObject(
@@ -731,7 +731,7 @@ const archiveSettings = table({
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
-// layer (hostd/settings.ts effective). Its factory holds limits, classes, roles' and gates' picks: no on (a line is turned
+// layer (hostd/settings-layers.ts effective). Its factory holds limits, classes, roles' and gates' picks: no on (a line is turned
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
@@ -757,7 +757,7 @@ export const dockSettings = table({
   // (${secret:…}) that each host resolves from its own; a value itself is never written here.
   mcp: z.record(mcpName, mcpServer, TABLE),
   // The repo layer: by repository (originKey of a project's origin), its settings on every host that has it, between
-  // the host's and the project file (hostd/settings.ts effective). Every project key: the file may set each of them, so
+  // the host's and the project file (hostd/settings-layers.ts effective). Every project key: the file may set each of them, so
   // none is a host's by nature; a host's own (a checkout's trust, its local layer) stays on the host. It applies to a copy
   // its host trusts only. on included: a line turns on per repository, by on alone. Its env: repoEnvSchema's names.
   repos: z.record(z.string(), projectSettings.extend({ env: repoEnvSchema.optional() }), TABLE),

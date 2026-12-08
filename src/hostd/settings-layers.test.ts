@@ -28,17 +28,8 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, repo, start, temp } from './hostd-harness.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import {
-  checkHost,
-  checkProject,
-  createSettings,
-  effective,
-  layersFrom,
-  merge,
-  readProjectFile,
-  repoLayer,
-  STYLE_TEXT,
-} from './settings.ts'
+import { checkHost, checkProject, effective, layersFrom, merge, repoLayer, STYLE_TEXT } from './settings-layers.ts'
+import { createSettings, readProjectFile } from './settings.ts'
 
 afterEach(cleanup)
 

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import type { Project, Workspace } from '../protocol.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
-import { checkProject } from './settings.ts'
+import { checkProject } from './settings-layers.ts'
 
 afterEach(cleanup)
 
