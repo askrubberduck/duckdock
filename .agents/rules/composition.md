@@ -13,11 +13,12 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes eight: `factory-line.ts` (tick, admission, builder and reviewer
+- `createFactory` (`src/hostd/factory.ts`) composes nine: `factory-line.ts` (tick, admission, builder and reviewer
   chats, settle, views), `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
-  questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class, tracker writes),
-  `factory-product.ts` (product, watch, decide model), `factory-release.ts` (PR, status comment, merge, held windows,
-  cut), `factory-lessons.ts`, `factory-metrics.ts`.
+  questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),
+  `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-product.ts` (product, watch, decide
+  model), `factory-release.ts` (PR, status comment, merge, held windows, cut), `factory-lessons.ts`,
+  `factory-metrics.ts`.
   `factory.ts` keeps the item's core (`set`, `move()`, `log`, config) and the startup.
 - `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,

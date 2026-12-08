@@ -453,7 +453,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
 }
 export type Tickets = ReturnType<typeof createTickets>
 
-// edit's and link's args past their parse, as runOp and hostd's factory writes (factory-gate.ts) both take them.
+// edit's and link's args past their parse, as runOp and hostd's factory writes (factory-writes.ts) both take them.
 export function editOf(a: z.output<typeof OP_ARGS.edit>) {
   if (a.title === undefined && a.body === undefined) throw new Error('give title, body or both')
   return { ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) }
