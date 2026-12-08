@@ -6,6 +6,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { tagBeside } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
 import { Icon } from './ui/icons.tsx'
 
@@ -189,9 +190,8 @@ export function ChipText({
     if (!e || (ev.key !== 'Backspace' && ev.key !== 'Delete') || ev.altKey || ev.metaKey || ev.ctrlKey) return
     const [a, b] = selection(e)
     if (a !== b) return
-    const v = read(e)
     const back = ev.key === 'Backspace'
-    const tg = tags.find((x) => (back ? v.slice(0, a).endsWith(x) : v.startsWith(x, a)))
+    const tg = tagBeside(read(e), a, tags, back)
     if (!tg) return
     ev.preventDefault()
     splice(back ? a - tg.length : a, back ? a : a + tg.length, '')

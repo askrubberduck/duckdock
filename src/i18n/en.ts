@@ -2874,7 +2874,7 @@ export const en = {
   'attach.sent': '[image · {name} · {size}]',
   'attach.fileChip': '{tag} {name} · {size}',
   'attach.fileSent': '[file · {name} · {size}]',
-  'attach.tuiHint': '⌫ after a placeholder drops its attachment',
+  'attach.tuiHint': '✕, or ⌫ after a tag, removes the attachment',
   'shell.exit': 'exit {code}',
   'shell.killed': 'killed',
   'shell.cut': 'earlier output cut',

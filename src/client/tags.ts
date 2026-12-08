@@ -25,8 +25,10 @@ export function freeN(n: number, text: string): number {
   while (text.includes(tag({ n, mime: 'image' })) || text.includes(tag({ n }))) n++
   return n
 }
-// The length of a live tag the text before the cursor ends with, else 0: ⌫ removes it whole.
-export const tagBefore = (before: string, xs: Tagged[]) => xs.map(tag).find((s) => before.endsWith(s))?.length ?? 0
+// The live tag (an attachment's or a chip's) right before offset at (⌫) or right after it (Delete), else none: the key
+// removes it whole, in the app and the TUI.
+export const tagBeside = (text: string, at: number, tags: string[], back: boolean) =>
+  tags.find((s) => (back ? at >= s.length && text.startsWith(s, at - s.length) : text.startsWith(s, at)))
 
 // A sent message's text cut at its tags: a tag is the attachment of its number (ImageRef.n, FileRef.n); refs with no
 // number (claude.ai's) go by order, the k-th image tag to appear images[k]. Refs no tag names come back in rest.

@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from 'react'
 import { uploaded } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
-import { type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
+import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import { slashAt } from '../../client/slash.ts'
 import {
   type Key,
@@ -98,6 +98,21 @@ export function useComposer(m: ComposerModel) {
     setQuotes(k, { ...q, chips: [...q.chips, c] })
     if (ta) ta.insertText(`${chipTag(c)} `)
     else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${chipTag(c)} `)
+  }
+  // The tags of k's attachments and chips: ⌫ and Delete take one whole, ✕ removes one.
+  const liveTags = (k: Key) => [
+    ...(attsRef.current.get(k) ?? []).map(tag),
+    ...(quotesRef.current.get(k)?.chips ?? []).map(chipTag),
+  ]
+  // The composer's tag s gone (its ✕), the cursor kept where it stood in the text.
+  function dropTag(s: string) {
+    const ta = inputRef.current,
+      v = ta?.plainText ?? '',
+      i = v.indexOf(s)
+    if (!ta || i < 0) return
+    const o = ta.cursorOffset
+    ta.replaceText(v.slice(0, i) + v.slice(i + s.length))
+    ta.cursorOffset = o > i ? Math.max(i, o - s.length) : o
   }
   // A long paste (bigPaste) as its tag at the cursor; it goes out as a fenced block (client/quotes.ts).
   function pasteIn(s: string) {
@@ -216,6 +231,9 @@ export function useComposer(m: ComposerModel) {
       xs = attsRef.current.get(cur.key) ?? []
     drafts.current.set(cur.key, d)
     if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)) // a placeholder edited away drops its image
+    const q = quotesRef.current.get(cur.key), // and a chip's tag its chip
+      live = q ? liveChips(d, q.chips) : []
+    if (q && live.length < q.chips.length) setQuotes(cur.key, { ...q, chips: live })
     reslash()
     setBang(isShell(d))
     setInRows(textRows(ta))
@@ -450,6 +468,8 @@ export function useComposer(m: ComposerModel) {
     setQuotes,
     quoteIn,
     pasteIn,
+    liveTags,
+    dropTag,
     inRows,
     slashQ,
     slashMid,

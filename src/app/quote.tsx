@@ -10,6 +10,7 @@ import {
   chipTag,
   commentAt,
   type Commented,
+  liveChips,
   nextChip,
   type Replied,
   type Quotes,
@@ -88,7 +89,7 @@ function setChips(f: (m: Record<string, Quotes>) => Record<string, Quotes>) {
 }
 void scope.emit('chips.set', loadChips()).catch(report)
 
-const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
+const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (liveChips(s, q.chips).length > 0 || !!q.reply)
 
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
 export function useQuotes(
@@ -99,7 +100,7 @@ export function useQuotes(
   readDraft: (key: string) => string = () => '',
 ) {
   const all = useDomainValue('chips', (s) => s.by)
-  const live = ((k && all[k]?.chips) || []).filter((c) => text.includes(chipTag(c)))
+  const live = liveChips(text, (k && all[k]?.chips) || [])
   const now = useRef({ k, text })
   now.current = { k, text }
   // body as a chip of to's draft (the composer's chat by default)

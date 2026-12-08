@@ -5,7 +5,7 @@ import { type useRenderer, useKeyboard, usePaste } from '@opentui/react'
 import { useRef, useState, useEffect } from 'react'
 
 import { canInterrupt, notify, release, state } from '../../client/store.ts'
-import { tagBefore } from '../../client/tags.ts'
+import { tagBeside } from '../../client/tags.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type NavActs } from '../acts-nav.ts'
@@ -54,11 +54,11 @@ type KeysModel = Pick<
     Composer,
     | 'asideTo'
     | 'atts'
-    | 'attsRef'
     | 'compose'
     | 'drafts'
     | 'histKey'
     | 'inputRef'
+    | 'liveTags'
     | 'quoteIn'
     | 'setAsideTo'
     | 'setAtts'
@@ -82,7 +82,6 @@ export function useKeys(m: KeysModel) {
     alsoOf,
     asking,
     atts,
-    attsRef,
     call,
     compose,
     cur,
@@ -94,6 +93,7 @@ export function useKeys(m: KeysModel) {
     focusRef,
     histKey,
     inputRef,
+    liveTags,
     lane,
     laneBump,
     mainW,
@@ -212,19 +212,22 @@ export function useKeys(m: KeysModel) {
     if (r === 'interrupt') return (ACT.interrupt!(), true)
     if (r === 'compose') return (pending || (quest && !qRef.current.other) ? focusOn('composer') : compose(c), true) // its prompt: typing is not an answer
     if (r === 'input') {
-      // ⌫ right after a placeholder takes it whole, and so its image
       const ta = inputRef.current,
         o = ta?.cursorOffset ?? 0
       // ⌫ in an empty composer leaves shell mode
       if (id === 'backspace' && cur && ta && !ta.plainText && isShell(drafts.current.get(cur.key)))
         return (drafts.current.set(cur.key, ''), setBang(false), true)
-      const n =
-        id === 'backspace' && cur && ta && !ta.hasSelection()
-          ? tagBefore(ta.getTextRange(Math.max(0, o - 16), o), attsRef.current.get(cur.key) ?? [])
-          : 0
-      if (n) {
-        for (let i = 0; i < n; i++) ta!.deleteCharBackward()
-        return true
+      // ⌫ right after a tag, or Delete right before it, takes it whole: its attachment or chip goes too (onText)
+      const back = id === 'backspace',
+        tags = (back || id === 'delete') && cur && ta && !ta.hasSelection() ? liveTags(cur.key) : []
+      if (tags.length) {
+        const w = Math.max(...tags.map((s) => s.length)),
+          near = back ? ta!.getTextRange(Math.max(0, o - w), o) : ta!.getTextRange(o, o + w),
+          s = tagBeside(near, back ? near.length : 0, tags, back)
+        if (s) {
+          for (let i = 0; i < s.length; i++) back ? ta!.deleteCharBackward() : ta!.deleteChar()
+          return true
+        }
       }
       if (slashKey(id)) return true
       if (id === 'down' && !ta?.plainText && runLines.length) return (openRun(), true)
