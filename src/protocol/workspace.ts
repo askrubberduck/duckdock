@@ -62,18 +62,18 @@ export interface Workspace {
   branch: string | null // checked out in dir as hostd last looked (a turn's end, workspace.list/status); a duck worktree's placeholder may be renamed once, see session.rename
   // Its own base is where HEAD left this branch, computed each time (workspace.diff): a PR's base for one made from or
   // switched to a PR, else the project path's branch a new one was cut from; null (an adopted branch, older rows): the
-  // repo's default (origin/HEAD, else main or master, else the project path's branch). Older hostds sent baseSha instead.
+  // repo's default (origin/HEAD, else main or master, else the project path's branch).
   baseBranch: string | null
   port?: number // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState // absent: no setup script ran (folder workspace, none set, or project file not trusted)
-  createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
+  createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows.
   archivedAt?: number // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
   feedOff?: true // board.workspaceOff: its chats are out of the feed
   movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
   // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
-  // its start, a create, restore or switch, a revert, a fetch, a chat's turn end, and every 2 min. Absent outside git, archived, older hostds.
+  // its start, a create, restore or switch, a revert, a fetch, a chat's turn end, and every 2 min. Absent outside git, archived.
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number }
   review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
@@ -106,7 +106,7 @@ export interface WorkspaceStatus {
   sessions: { id: SessionId; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[]
   origin?: string | null // the project's origin URL, credentials stripped; null: none
   // Against the branch's upstream as of the last fetch (git's own refs; workspace.git fetch moves them). upstream: its
-  // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached, older hostds.
+  // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached.
   upstream?: string | null
   sync?: { ahead: number; behind: number } | null // null: no upstream, or it is gone on the remote
   fetchedAt?: number | null // hostd's clock (ms), the repo's last fetch by anyone; null: never
