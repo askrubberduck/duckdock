@@ -24,11 +24,12 @@ hostd's factory and sessions are context modules that a root composes:
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published
   files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags).
-- `createTurns` keeps the live chats (`lives`), their events and turns. It builds five parts. Four read `lives`
+- `createTurns` keeps the live chats (`lives`), their events and turns. It builds six parts. Five read `lives`
   through a typed port, never by a global: `sessions-asks.ts` (approvals, questions, dead asks, plans, the auto
   reviewer), `sessions-agent.ts` (the adapter's start, resume and stop, configure), `sessions-output.ts` (streamed
-  output, background tasks' output), `sessions-starts.ts` (create, import). `sessions-handles.ts` (chat handles)
-  needs no port. `sessions-live.ts` holds the shared `Live` type and its helpers.
+  output, background tasks' output), `sessions-starts.ts` (create, import), `sessions-lifecycle.ts` (rewind, rename,
+  release, native, reclaim, archive, restore, remove). `sessions-handles.ts` (chat handles) needs no port.
+  `sessions-live.ts` holds the shared `Live` type and its helpers.
 - In `createFactory` and `createSessions`, each module owns its state. The other modules get it only through the
   typed `Ctx`, by a call, never by a read of its maps. A new `Ctx` member needs a second module that uses it.
 - A composition root (`createFactory`, `createSessions`, the mock's `createMockClient`) builds without a cast. Each
