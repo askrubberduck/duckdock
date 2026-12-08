@@ -42,7 +42,7 @@ await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests"
 ;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
 process.env.PATH = `${bin}:${process.env.PATH}`
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
-const { vendorData } = await import('./hostd/usage-scan.ts')
+const { vendorData } = await import('./hostd/proc.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 

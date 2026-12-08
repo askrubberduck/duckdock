@@ -82,11 +82,16 @@ export function mcpLoginArgv(
   const cmd = [...homeEnv(a, s), ...withDir([exe, ...AGENT_TRAITS[a].mcpLogin!, '--', server])] // a name never reads as a flag
   return ['sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dir, ...cmd]
 }
-// `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
+// `env VAR=dir …`: the agent's home-dir override and the home dirs (HOME, XDG) that the host's settings set, as its
+// chats get them (hostd's proc.ts agentHome), or nothing. A ${secret:…} value, or a relative home, is no dir.
 function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
-  const v = AGENT_TRAITS[a].homeEnv,
-    home = envOver({ host: s ?? {}, agent: a })[v]
-  return home && !usesSecret(home) ? ['env', `${v}=${home}`] : []
+  const e = envOver({ host: s ?? {}, agent: a }),
+    own = AGENT_TRAITS[a].homeEnv,
+    kv = [own, 'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME'].flatMap((k) => {
+      const v = e[k]
+      return v && !usesSecret(v) && (k === own || v.startsWith('/')) ? [`${k}=${v}`] : []
+    })
+  return kv.length ? ['env', ...kv] : []
 }
 
 // What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).

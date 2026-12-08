@@ -26,9 +26,9 @@ import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from 
 import { parse } from '../settings-schema.ts'
 import { netEnv } from './git.ts'
 import { runPath } from './host-ops.ts'
-import { runFile, userHome, which } from './proc.ts'
+import { agentHome, runFile, userHome, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import { homeOverride } from './remote.ts'
+import { envOf } from './remote.ts'
 import { inside } from './settings.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
@@ -50,7 +50,6 @@ export function createMarketplaces(o: {
   redact: (s: string) => string // an error's text, before it is cut
 }) {
   const cli = (a: AgentKind) => o.host().agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe, runPath()) ?? null
-  const agentHome = (a: 'claude' | 'codex') => homeOverride(o.host(), a) ?? join(userHome(), AGENT_TRAITS[a].homeDir)
   // A CLI's JSON, parsed; null: the CLI is not on this host.
   async function json<S extends z.ZodType>(a: AgentKind, args: string[], schema: S): Promise<z.output<S> | null> {
     const bin = cli(a)
@@ -136,11 +135,11 @@ export function createMarketplaces(o: {
   const lastList = (a: AgentKind) => last.peek(a) ?? (void listed(a), new Set<string>())
   const PRESENT: Record<AgentKind, ((plugin: string, market: string) => boolean) | null> = {
     claude: (p, m) => {
-      const f = join(agentHome('claude'), 'plugins', 'installed_plugins.json')
+      const f = join(agentHome('claude', envOf(o.host(), 'claude')), 'plugins', 'installed_plugins.json')
       return keysOf(f, (t) => parse(claudePlugins, JSON.parse(t), f).plugins).has(`${p}@${m}`)
     },
     codex: (p, m) => {
-      const f = join(agentHome('codex'), 'config.toml')
+      const f = join(agentHome('codex', envOf(o.host(), 'codex')), 'config.toml')
       return (
         lastList('codex').has(`${p}@${m}`)
         || keysOf(f, (t) => parse(codexConfigPlugins, Bun.TOML.parse(t), f).plugins).has(`${p}@${m}`)

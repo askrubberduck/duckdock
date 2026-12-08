@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { vendorData } from './usage-scan.ts'
+import { vendorData } from './proc.ts'
 
 export async function withVendorData<T>(home: string, f: () => Promise<T>) {
   const saved = { ...vendorData }
