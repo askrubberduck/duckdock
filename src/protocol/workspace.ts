@@ -4,6 +4,7 @@ import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentKind, WorkspaceMode } from './base.ts'
 import type { ViewState } from './board.ts'
 import type { ForgeInfo } from './forge.ts'
+import type { ProgramStatus } from './osc-status.ts'
 import type { PermissionMode, SessionEvent } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
@@ -72,6 +73,9 @@ export interface Workspace {
   movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
+  // Its run scripts' own word on their state (OSC 7501, osc-status.ts), by name; this hostd run's. working and blocked
+  // end with the script, done and error stay till its next run. Absent: none said one.
+  scriptStatus?: Record<string, ProgramStatus>
   // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
   // its start, a create, restore or switch, a revert, a fetch, a chat's turn end, and every 2 min. Absent outside git, archived.
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.

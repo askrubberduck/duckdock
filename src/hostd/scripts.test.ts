@@ -315,6 +315,28 @@ test('run scripts get secrets, redacted from their output', async () => {
   expect((await h.log(w, 'dev')).text).toBe('token=${secret:TOK}\n')
 })
 
+test("a run script's OSC 7501 report, split across writes, leaves its log for Workspace.scriptStatus; done outlasts it", async () => {
+  const h = await hostd()
+  const d = realpathSync(
+    await baseRepo({
+      's.sh': `printf 'a\\033]75'; sleep 0.3; printf '01;state=working:app=t\\007b\\n'
+while [ ! -e go ]; do sleep 0.05; done
+printf '\\033]7501;state=done\\033\\\\c\\n'
+`,
+    }),
+  )
+  setToml(d, '[scripts.run.dev]\ncommand = "sh s.sh"\n')
+  const w = await h.worktree(await h.project(d, 'trusted'))
+  const status = async () => (await h.call<Workspace[]>('workspace.list')).find((x) => x.id === w.id)?.scriptStatus
+  await h.call('script.run', { workspace: w.id })
+  await until(async () => (await status())?.dev?.state === 'working', 5000, 'working')
+  expect(h.notes.some((n) => n.method === 'workspace' && n.params.scriptStatus?.dev?.state === 'working')).toBe(true)
+  writeFileSync(join(w.dir, 'go'), '')
+  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, 'exit')
+  expect(await status()).toEqual({ dev: { state: 'done' } })
+  expect((await h.log(w, 'dev')).text).toBe('ab\nc\n')
+})
+
 test("a secret split across a long line's 4 KB cut is still redacted", async () => {
   const h = await hostd()
   await h.call('secret.set', { name: 'TOK', value: 'supersecretvalue123' })
