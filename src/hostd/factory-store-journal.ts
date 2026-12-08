@@ -1,4 +1,4 @@
-import { LISTED_OUTCOMES, OFF_LINE, OPEN_LESSON } from '../protocol.ts'
+import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, OFF_LINE, OPEN_LESSON } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
@@ -350,8 +350,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             AND verdict IS NOT NULL
             AND verdict != 'escalate'
             AND (
-              outcome IN ('confirmed', 'rejected')
-              OR (outcome IN ('blocked', 'unsure', 'confirm') AND pending = 0 AND subject != 'question')
+              outcome IN (${sqlIn(ANSWERED)})
+              OR (outcome IN (${sqlIn(TO_CONFIRM)}) AND pending = 0 AND subject != 'question')
             )
           ORDER BY id DESC
           LIMIT 50
@@ -433,7 +433,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           SELECT
             count(DISTINCT CASE WHEN question IS NOT NULL AND outcome = 'applied' THEN ${MATTER} END) AS decide,
             count(*) FILTER (WHERE by LIKE 'product:%' AND outcome = 'applied') AS product,
-            count(*) FILTER (WHERE by = 'human' OR outcome IN ('confirmed', 'rejected')) AS you,
+            count(*) FILTER (WHERE by = 'human' OR outcome IN (${sqlIn(ANSWERED)})) AS you,
             count(*) FILTER (WHERE question IS NOT NULL AND outcome = 'shadow' AND advice = 0) AS shadow,
             coalesce(sum(watch_usd) FILTER (WHERE question IS NOT NULL), 0)
             + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2 AND question != '') AS usd

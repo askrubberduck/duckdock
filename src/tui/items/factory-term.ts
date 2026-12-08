@@ -1,6 +1,6 @@
 import { answerWord, decidingOf, fp, type stagesOf } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { decidePass, watchPass, type FactorySettings } from '../../protocol.ts'
+import { ANSWERED, decidePass, watchPass, type FactorySettings } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Cell, FILL_MS } from './pop.ts'
@@ -135,7 +135,7 @@ export function stageRungs(
       ],
     },
     // the human's rung: … while it waits for them; their answer once given
-    (!!d?.pending || d?.outcome === 'confirmed' || d?.outcome === 'rejected') && {
+    (!!d?.pending || (!!d && ANSWERED.includes(d.outcome))) && {
       kind: 'human',
       cells: d!.pending
         ? [[`${t('factory.term.st.you')} …`, C.accentText, 'b']]
