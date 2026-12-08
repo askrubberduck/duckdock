@@ -33,7 +33,7 @@ import {
   VERSION,
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
-import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
+import { createTickets, runOp, trackerSecrets, TRACKERS, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
@@ -378,7 +378,7 @@ export function createClient(
           const had = await rpc('secret.list', {})
           const sync = mode === 'sync' && !hubPlaced(state) // a hub is none's member
           const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
-          for (const x of ['linear', 'jira'] as const) {
+          for (const x of TRACKERS) {
             const name = TRACKER_SECRETS[x],
               value = want[x]
             if (value) await rpc('secret.set', { name, value })

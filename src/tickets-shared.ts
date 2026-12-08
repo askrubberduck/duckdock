@@ -11,7 +11,8 @@ import {
   type TrackersPatch,
 } from './protocol.ts'
 
-export type Tracker = 'linear' | 'jira'
+export const TRACKERS = ['linear', 'jira'] as const
+export type Tracker = (typeof TRACKERS)[number]
 export type Category = 'todo' | 'started' | 'done' | 'canceled'
 export interface Ticket {
   key: string // ENG-123
@@ -95,6 +96,8 @@ export const trackersView = (c: Trackers): TrackersView => ({
 })
 
 export const TRACKER_NAME: Record<Tracker, string> = { linear: 'Linear', jira: 'Jira' }
+// The field of a repo's map that names its tracker's part: a Linear team, a Jira project.
+export const TRACKER_SCOPE = { linear: 'team', jira: 'project' } as const satisfies Record<Tracker, keyof RepoMap>
 
 // The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
 // Linear team's or Jira project's (a done ticket is no longer listed).

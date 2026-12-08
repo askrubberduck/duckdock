@@ -11,6 +11,8 @@ import { originKey } from '../protocol.ts'
 import {
   AGENTS_MODES,
   TRACKER_NAME as name,
+  TRACKER_SCOPE,
+  TRACKERS,
   type RepoMap,
   type Tracker,
   type TrackersPatch,
@@ -251,7 +253,7 @@ function RepoRow({
   busy: boolean
   save: (k: string, m: RepoMap | null) => void
 }) {
-  const own = (x: Tracker | '') => (x && x === m?.tracker ? m[x === 'jira' ? 'project' : 'team'] : '') ?? ''
+  const own = (x: Tracker | '') => (x && x === m?.tracker ? m[TRACKER_SCOPE[x]] : '') ?? ''
   const [tr, setTr] = useState<Tracker | ''>(m?.tracker ?? '')
   const [key, setKey] = useState(own(tr))
   const [scope, setScope] = useState<'' | 'free' | 'all'>(m?.scope ?? '')
@@ -271,7 +273,7 @@ function RepoRow({
             tr
               ? {
                   tracker: tr,
-                  ...(key.trim() && { [tr === 'jira' ? 'project' : 'team']: key.trim() }),
+                  ...(key.trim() && { [TRACKER_SCOPE[tr]]: key.trim() }),
                   ...(scope && { scope }),
                   ...(jql && { jql }),
                 }
@@ -285,7 +287,7 @@ function RepoRow({
           onChange={(x) => (setTr(x), setKey(own(x)))}
           options={[
             { value: '' as const, label: t('trackers.allTrackers') },
-            ...(['linear', 'jira'] as const).map((x) => ({
+            ...TRACKERS.map((x) => ({
               value: x,
               label: set[x] ? name[x] : `${name[x]} (${t('trackers.notSet')})`,
             })),
@@ -295,7 +297,7 @@ function RepoRow({
           <input
             value={key}
             onChange={(e) => setKey(e.target.value)}
-            placeholder={t(tr === 'jira' ? 'trackers.projectKey' : 'trackers.teamKey')}
+            placeholder={t(`trackers.${TRACKER_SCOPE[tr]}Key`)}
             spellCheck={false}
           />
         )}
