@@ -12,6 +12,7 @@ import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel, panelPane } from '../client/layout.ts'
+import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
@@ -19,6 +20,7 @@ import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } 
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type AgentKind, type PermissionMode, type Project, type WorkspaceId, type ProjectLayout } from '../protocol.ts'
+import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
@@ -161,6 +163,9 @@ function App({ client }: { client: WsClient }) {
   const [perm, setPerm] = useState<'' | PermissionMode>('')
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
+  // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
+  const [place, setPlace] = useState<Placed>(FOLDER)
+  const [preset, setPreset] = useState<Ticket | null>(null)
   const [noted, setNoted] = useState<Key | null>(null) // a chat whose model changed: "from the next turn" until then
   const [card, setCard] = useState<{ k: string; at: DOMRect } | null>(null) // a workspace row's hover card
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -216,7 +221,7 @@ function App({ client }: { client: WsClient }) {
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
   const paneDeps: ChatStateDeps = {
-    chat: { client, setView, overlay, call, wsKey, wsRow, project },
+    chat: { client, setView, overlay, call, wsKey, wsRow, bare, project },
     acts: {
       ...workspace,
       setNoted,
@@ -231,8 +236,8 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
-  const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur), panes.pane)
-  const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel }
+  const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
+  const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel, place, setPlace, preset, setPreset }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
   const paneChats = useRef<ChatPanes>(new Map()).current
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
@@ -397,7 +402,6 @@ function App({ client }: { client: WsClient }) {
     switchHost,
     switchPr,
     createWs,
-    fillTicket,
     archiveWs,
     restoreWs,
     addProjectAt,
@@ -429,6 +433,7 @@ function App({ client }: { client: WsClient }) {
     addProject,
     setRenaming,
     setCompose,
+    setPreset,
   })
   // A click on a chat's notification (desktop notes.rs): that chat, once its row is here (a click that launched the
   // app comes before the hosts' sync).
@@ -491,9 +496,16 @@ function App({ client }: { client: WsClient }) {
     unpeek,
     peekAt,
   } = sidebar
-  // ⌘N: in a project of the chats layout its new chat (new-chat.tsx), else the open workspace's composer.
+  // ⌘N: in a project of the chats layout its new chat, else the open workspace's composer; the New workspace screen
+  // stays with its place.
   const newChat = () =>
-    here && hereChats ? newChatIn(here.h.name, here.p) : wsRow ? (setCompose(true), toChat()) : addProject()
+    bare && !wsRow
+      ? toChat()
+      : here && hereChats
+        ? newChatIn(here.h.name, here.p)
+        : wsRow
+          ? (setCompose(true), toChat())
+          : addProject()
   const cmd = (id: string) => cmds.find((c) => c.id === id)!
 
   // Right-click and the hover ⋯ button open the same menu.
@@ -738,6 +750,7 @@ function App({ client }: { client: WsClient }) {
     rightOpen,
     wsKey,
     wsRow,
+    bare,
     project,
     chats: chatTabs,
     dragChat,
@@ -796,7 +809,7 @@ function App({ client }: { client: WsClient }) {
     showChanges,
     openFile: openWsFile,
     addProject,
-    newWsIn,
+    pickWs,
     addHost,
     restoreWs,
     showPanel,
@@ -969,6 +982,7 @@ function App({ client }: { client: WsClient }) {
     setCtx,
     pickChat,
     archiveWs,
+    newWsIn,
     facSetUp,
     facProject,
     openFactory,
@@ -999,7 +1013,6 @@ function App({ client }: { client: WsClient }) {
     prFor,
     switchPr,
     createWs,
-    fillTicket,
     openEditor,
     editorItems,
     setAsks,

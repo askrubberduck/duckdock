@@ -29,8 +29,6 @@ import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } f
 import { links } from '../markdown.tsx'
 import { lab } from '../models.tsx'
 import { MoveModal } from '../move-modal.tsx'
-import { NewChat } from '../new-chat.tsx'
-import { NewWorkspace } from '../new-workspace.tsx'
 import { ok } from '../notices.ts'
 import { OpenAsk, linkVia } from '../open-ask.tsx'
 import type { Overlay, SignInAsk } from '../overlay.ts'
@@ -55,6 +53,7 @@ export type BoardsActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
+  newWsIn: WorkspaceActs['newWsIn']
   facSetUp: (host: string, id?: string) => void
   facProject: (host: string, id: ProjectId) => void // the project's settings page
   openFactory: OpenFactory
@@ -85,7 +84,6 @@ export type DialogsActions = {
   prFor: (host: string, w: Workspace) => PullRequest | undefined
   switchPr: WorkspaceActs['switchPr']
   createWs: WorkspaceActs['createWs']
-  fillTicket: WorkspaceActs['fillTicket']
   openEditor: LinkActs['openEditor']
   editorItems: FileMenus['editorItems']
   setAsks: Dispatch<SetStateAction<{ url: string; host?: string; pty?: number }[]>>
@@ -106,7 +104,19 @@ export type DialogsActions = {
 
 export const boards = (
   { client, overlay, nav }: BoardsModel,
-  { setOverlay, setFacN, setCtx, pickChat, archiveWs, facSetUp, facProject, openFactory, menuOn, dots }: BoardsActions,
+  {
+    setOverlay,
+    setFacN,
+    setCtx,
+    pickChat,
+    archiveWs,
+    newWsIn,
+    facSetUp,
+    facProject,
+    openFactory,
+    menuOn,
+    dots,
+  }: BoardsActions,
 ) => (
   <>
     {overlay?.k === 'work' && (
@@ -122,7 +132,7 @@ export const boards = (
           close={() => setOverlay(null)}
           nav={nav}
           openChat={pickChat}
-          start={(host, project, ticket) => setOverlay({ k: 'workspace', host, project, ticket })}
+          start={(host, project, ticket) => (setOverlay(null), newWsIn(host, project, ticket))}
           factory={(pre) => openFactory(undefined, pre)}
           archive={archiveWs}
           menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }}
@@ -219,7 +229,6 @@ export const dialogs = (
     prFor,
     switchPr,
     createWs,
-    fillTicket,
     openEditor,
     editorItems,
     setAsks,
@@ -384,28 +393,6 @@ export const dialogs = (
         open={openProject}
         openWs={(host, id) => (setOverlay(null), pickWs(host, id))}
         close={() => setOverlay(null)}
-      />
-    )}
-    {overlay?.k === 'workspace' && (
-      <NewWorkspace
-        client={client}
-        host={overlay.host}
-        p={overlay.project}
-        ticket={overlay.ticket}
-        close={() => setOverlay(null)}
-        create={(v) => createWs(overlay.host, overlay.project, v)}
-        jump={(w) => pickWs(overlay.host, w.id)}
-        filled={(w, x, b) => void fillTicket(overlay.host, overlay.project, w, x, b)}
-      />
-    )}
-    {overlay?.k === 'chat' && (
-      <NewChat
-        client={client}
-        host={overlay.host}
-        p={overlay.project}
-        close={() => setOverlay(null)}
-        done={(s) => pickChat(overlay.host, s)}
-        settings={settings}
       />
     )}
     {overlay?.k === 'move' && (

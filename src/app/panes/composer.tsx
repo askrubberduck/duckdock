@@ -11,6 +11,7 @@ import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
+import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
 import { midTurn, type AgentKind, type PermissionMode, type Project, type Session } from '../../protocol.ts'
@@ -33,7 +34,7 @@ import { RunningStrip } from '../running.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
-  wsRow: WsRow | undefined
+  host: HostState | undefined
   bang: boolean
   sendAgent: AgentKind | undefined
   missing: boolean
@@ -65,6 +66,7 @@ export type ComposerPaneModel = {
   reviewer: boolean | null
   newPlan: boolean
   draftFor: string | undefined
+  at: { host: HostState; project: Project } | undefined // the new chat's host and project
   handoff: Handoff | undefined // the plan handed off to this new chat
   composer: Pick<
     Parameters<typeof Composer>[0],
@@ -106,36 +108,36 @@ export type ComposerPaneActions = {
 }
 
 export const agentMissing = (
-  { wsRow, bang, sendAgent, missing }: AgentMissingModel,
+  { host, bang, sendAgent, missing }: AgentMissingModel,
   { settings, install }: AgentMissingActions,
 ) =>
   missing
   && !bang
-  && wsRow
+  && host
   && sendAgent && (
     <div
       className="banner warn agent-missing"
       role="alert"
     >
-      <span className="grow">{t('chat.agentMissing', { agent: AGENT_NAME[sendAgent], host: wsRow.host.name })}</span>
+      <span className="grow">{t('chat.agentMissing', { agent: AGENT_NAME[sendAgent], host: host.name })}</span>
       {installable(sendAgent)
-        && (installing(installKey(wsRow.host.name, sendAgent)) ? (
+        && (installing(installKey(host.name, sendAgent)) ? (
           <button disabled>
             <span
               className="spin"
               aria-hidden
             />{' '}
             {(() => {
-              const x = installOf(installKey(wsRow.host.name, sendAgent))
+              const x = installOf(installKey(host.name, sendAgent))
               return t(x?.queued ? 'install.queued' : x?.terminal ? 'install.terminal' : 'install.installing')
             })()}
           </button>
         ) : (
-          <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
+          <button onClick={() => install(host.name, sendAgent)}>{t('install.button')}</button>
         ))}
       <button
         className="link"
-        onClick={() => settings('agents', { host: wsRow.host.name, agent: sendAgent })}
+        onClick={() => settings('agents', { host: host.name, agent: sendAgent })}
       >
         {t('chat.agentSettings')}
       </button>
@@ -144,11 +146,11 @@ export const agentMissing = (
 
 // The composer: a new chat's or the chat's, under the chat or All changes.
 export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
-  const { client, overlay, phone, perm, wsRow, project, cur, composing } = m,
-    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer } = m
+  const { client, overlay, phone, perm, wsRow, cur, composing } = m,
+    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer, at } = m
   const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, setHandoff, settings } = a
   const planMode = AGENT_TRAITS[agent].plan && !handoff
-  return composing ? (
+  return composing && at ? (
     <Composer
       {...composer}
       rows={phone ? 1 : 4}
@@ -162,9 +164,11 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           />
         )
       }
-      bare={!!handoff}
+      bare={!!handoff || !wsRow} // the New workspace screen: no text makes the workspace alone
       placeholder={
-        handoff ? t('ap.planComment') : t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })
+        handoff
+          ? t('ap.planComment')
+          : t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsRow ? wsLabel(wsRow.ws) : at.project.name })
       }
       mode={planMode && newPlan ? 'plan' : undefined}
       // the first chat ever: say once what the default means and where it changes
@@ -194,8 +198,8 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
         <>
           <ModelMenu
             call={call}
-            host={wsRow!.host.name}
-            project={project?.id}
+            host={at.host.name}
+            project={at.project.id}
             value={pickSel}
             set={setSel}
             editLoadout={() => settings('models')}
@@ -204,16 +208,16 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
               const { [id]: _, ...rest } = pickOpts
               setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } })
             }}
-            openAgent={(a) => settings('agents', { host: wsRow!.host.name, agent: a })}
+            openAgent={(a) => settings('agents', { host: at.host.name, agent: a })}
           />
           <ContextChip
             client={client}
-            host={wsRow!.host.name}
+            host={at.host.name}
             agent={pickSel.agent}
             open={overlay?.k === 'usage'}
             setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
             keyHint={kbd('u')!}
-            details={() => settings('agents', { host: wsRow!.host.name, agent: pickSel.agent })}
+            details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
           />
         </>
       }

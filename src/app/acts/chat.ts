@@ -8,11 +8,13 @@ import { exportChat } from '../../client/chat-md.ts'
 import { runningSubs } from '../../client/children.ts'
 import { handoffOf, handoffProject, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
+import type { Placed } from '../../client/new-ws.ts'
 import { withReply } from '../../client/quotes.ts'
 import { peekModels } from '../../client/scope.ts'
 import {
   btwOf,
   key,
+  placeWs,
   lastLive as lastLiveOf,
   msg,
   notify,
@@ -56,6 +58,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
   & Pick<
     ChatState,
     | 'composing'
+    | 'at'
     | 'why'
     | 'pickSel'
     | 'text'
@@ -95,6 +98,8 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     input: RefObject<TextBox | null>
     perm: '' | PermissionMode
     plan: PlanPick
+    place: Placed // the New workspace screen's (no workspace row)
+    setPlace: (p: Placed) => void
   }
 
 export function chatActs(deps: ChatDeps) {
@@ -368,13 +373,17 @@ export function chatActs(deps: ChatDeps) {
     deps.setText((h.shown = i < 0 ? h.draft : sent[i]!))
   }
   function send() {
+    const empty = !deps.text.trim() && !deps.att.atts.length,
+      // the New workspace screen sent empty: the workspace alone, no agent needed
+      alone = empty && deps.composing && !deps.wsRow && !deps.handoff
     if (
       deps.isSending(deps.draftFor)
-      || !deps.wsRow
-      || (deps.missing && !deps.bang)
+      || !(deps.wsRow || (deps.composing && deps.at))
+      || (deps.missing && !deps.bang && !alone)
       || deps.offline
       || deps.hostDown
-      || (!deps.text.trim() && !deps.att.atts.length && !(deps.composing && deps.handoff))
+      // no text: a plan handed off, or the workspace alone
+      || (empty && !alone && !(deps.composing && deps.handoff))
     )
       return
     const k = deps.draftFor
@@ -430,18 +439,26 @@ export function chatActs(deps: ChatDeps) {
           }),
       ).finally(() => (deps.setPendingSend(k, null), deps.setSending(k, false)))
     }
-    if (deps.composing) {
-      const host = deps.wsRow.host.name
+    if (deps.composing && deps.at) {
+      const host = deps.at.host.name,
+        project = deps.at.project.id
+      // the workspace's, else the New workspace screen's place, made as the chat starts
+      const place = deps.wsRow ? { k: 'workspace' as const, id: deps.wsRow.ws.id } : deps.place.at
+      if (alone) {
+        deps.setSending(k, true)
+        void run(placeWs(deps.call, host, project, place).then((id) => deps.pickWs(host, id))).finally(() =>
+          deps.setSending(k, false),
+        )
+        return
+      }
       const m = deps.pickSel
       const prompt = deps.quotes.out(deps.text),
-        ws = deps.wsRow.ws.id,
         h = deps.handoff,
         draft = deps.text,
         atts = deps.att.atts,
         chips = deps.quotes.save()
-      const fast = fastOf(host, m, deps.project?.id)
-      const chat = {
-        workspace: ws,
+      const fast = fastOf(host, m, project)
+      const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
         ...(m.model && { model: m.model }),
@@ -451,6 +468,10 @@ export function chatActs(deps: ChatDeps) {
         prompt,
       }
       optimistic(undefined, host, prompt.trim() || !h ? prompt : planName(h), async (up) => {
+        const workspace = await placeWs(deps.call, host, project, place)
+        // made: a retry after a failed start reuses it
+        if (place.k !== 'workspace') deps.setPlace({ ...deps.place, at: { k: 'workspace', id: workspace } })
+        const chat = { workspace, ...params }
         const { s, edited, warn }: Awaited<ReturnType<typeof startHandoff>> = h
           ? await startHandoff(deps.call, h, host, { ...chat, ...up }, [JSON.stringify(chat), ...atts])
           : {

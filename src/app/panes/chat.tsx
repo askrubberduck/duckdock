@@ -7,7 +7,7 @@ import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
-import { usageLimitText } from '../../client/look.ts'
+import { AGENT_NAME, usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
 import { canResume, wsLabel, run, tilde } from '../../client/store.ts'
@@ -16,6 +16,7 @@ import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
+  type AgentKind,
   type Project,
   type Session,
   type SessionEvent,
@@ -39,7 +40,6 @@ import type { FileView, TabFile } from '../file-view.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
-import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, MenuOn, OpenSettings, ShowChanges } from '../main.tsx'
@@ -145,6 +145,8 @@ export type ChatBodyModel = {
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
+  place?: ReactNode // the New workspace screen's place (new-place.tsx): a project without a workspace
+  agent?: AgentKind // the new chat's
   pendingSend?: PendingSend | null
   beside?: boolean // a child's (panes/sub.tsx): its chat is on screen beside the open one
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
@@ -163,7 +165,6 @@ export type ChatBodyActions = {
   forkAt: ChatActs['forkAt']
   settings: OpenSettings
   addProject: AddProject
-  newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
   quote: QuoteActs // a selection in the transcript: Add to chat, Reply, Ask in a subchat
   setText: (v: string | ((was: string) => string)) => void // the composer's draft: a returned answer's Edit
@@ -322,7 +323,6 @@ function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chat
 export const chatBody = (
   {
     overlay,
-    bare,
     wsRow,
     cur,
     composing,
@@ -337,6 +337,8 @@ export const chatBody = (
     connecting,
     localSt,
     composerEl,
+    place,
+    agent,
     pendingSend,
     beside,
     asides,
@@ -355,7 +357,6 @@ export const chatBody = (
     forkAt,
     settings,
     addProject,
-    newWsIn,
     addHost,
     quote,
     setText,
@@ -379,9 +380,17 @@ export const chatBody = (
               role="img"
               aria-label="duckdock"
             />
-            <p>{t('chat.listening')}</p>
+            {place && agent ? (
+              <>
+                <h2>{t('newWs.title', { agent: AGENT_NAME[agent] })}</h2>
+                <p className="dim">{t('newWs.lead')}</p>
+              </>
+            ) : (
+              <p>{t('chat.listening')}</p>
+            )}
           </div>
         )}
+        {!pendingSend && place}
         {composerEl}
       </div>
     ) : cur ? (
@@ -515,30 +524,7 @@ export const chatBody = (
       </Boundary>
     ) : (
       <div className="empty">
-        {bare ? (
-          <>
-            <p>
-              <b>{bare.p.name}</b>{' '}
-              <span className="dim">
-                {bare.h.name}:{bare.p.path}
-              </span>
-            </p>
-            <p className="dim">{t('empty.noWs')}</p>
-            <div className="actions">
-              <button
-                className="primary"
-                disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
-                onClick={() => newWsIn(bare.h.name, bare.p)}
-              >
-                <Icon
-                  name="plus"
-                  size={12}
-                />{' '}
-                {t('empty.newWs')} <kbd>{kbd('N')}</kbd>
-              </button>
-            </div>
-          </>
-        ) : noHosts ? (
+        {noHosts ? (
           <p>{t('empty.noHosts')}</p>
         ) : connecting ? (
           <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
@@ -547,28 +533,26 @@ export const chatBody = (
         ) : (
           <p className="dim">{t('chat.pick')}</p>
         )}
-        {!bare && (
-          <div className="actions">
-            {noHosts ? (
-              <button
-                className="primary"
-                autoFocus
-                onClick={() => settings()}
-              >
-                {t('empty.openHosts')}
-              </button>
-            ) : (
-              <button
-                className="primary"
-                autoFocus={noProjects}
-                onClick={() => addProject(curHost)}
-              >
-                {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
-              </button>
-            )}
-            {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
-          </div>
-        )}
+        <div className="actions">
+          {noHosts ? (
+            <button
+              className="primary"
+              autoFocus
+              onClick={() => settings()}
+            >
+              {t('empty.openHosts')}
+            </button>
+          ) : (
+            <button
+              className="primary"
+              autoFocus={noProjects}
+              onClick={() => addProject(curHost)}
+            >
+              {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
+            </button>
+          )}
+          {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
+        </div>
         {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
           <p className="dim agents-none">
             {t('empty.noAgents')}{' '}

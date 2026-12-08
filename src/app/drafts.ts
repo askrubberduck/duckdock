@@ -1,4 +1,5 @@
-// The composer's drafts by key: a chat's key, or "new:" + the workspace for its new-chat composer.
+// The composer's drafts by key: a chat's key, or "new:" + the workspace (or the project, on the New workspace
+// screen) for its new-chat composer.
 import { useEffect, useState } from 'react'
 
 import { useSelect } from './hooks/use-slice.ts'

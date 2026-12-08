@@ -259,20 +259,21 @@ test("a new chat being written (no chat yet) is its project's first row, selecte
   expect(e).not.toContain(t('side.noChats'))
 })
 
-test("New chat: a git project asks where (its dialog); outside git it opens the folder workspace's composer at once", async () => {
+test("New chat: a git project opens its New workspace screen; outside git the folder workspace's composer at once", async () => {
   const did: unknown[][] = []
   const deps = new Proxy(
     {
       setOverlay: (o: unknown) => did.push(['overlay', o]),
       setCompose: (v: unknown) => did.push(['compose', v]),
       setWsSel: (k: unknown) => did.push(['wsSel', k]),
+      setProjSel: (k: unknown) => did.push(['projSel', k]),
       call: async (...a: unknown[]) => (did.push(['call', ...a]), a[1] === 'workspace.list' ? [] : fNotes),
     } as Record<string, unknown>,
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },
   ) as unknown as WorkspaceDeps
   const { newChatIn } = workspaceActs(deps)
   void newChatIn('local', dd)
-  expect(did).toEqual([['overlay', { k: 'chat', host: 'local', project: dd }]])
+  expect(did.filter((x) => typeof x[1] !== 'function')).toEqual([['projSel', `local/${dd.id}`]])
   did.length = 0
   await newChatIn('local', notes)
   expect(did.filter((x) => typeof x[1] !== 'function')).toEqual([
@@ -280,6 +281,7 @@ test("New chat: a git project asks where (its dialog); outside git it opens the 
     ['call', 'local', 'workspace.list', { project: notes.id }],
     ['call', 'local', 'workspace.create', { project: notes.id, mode: 'folder' }],
     ['wsSel', 'local/f-notes'],
+    ['projSel', null],
     ['compose', true],
   ])
 })
