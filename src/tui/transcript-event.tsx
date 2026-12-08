@@ -534,6 +534,33 @@ export function eventEntry({
           <b>{artName(e)}</b> <span fg={C.dim}>{e.doc ? e.path : `${e.path}${e.url ? ` · ${e.url}` : ''}`}</span>
         </text>
       )
+    case 'open_ask':
+      // a link the agent or its command asks the human to open (url.ask): a click opens it by the Links setting, as
+      // any link in the transcript (use-links.ts)
+      return (
+        <box
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+        >
+          <text wrapMode="none">
+            <span fg={C.accentText}>↗</span> {t(e.by === 'cli' ? 'chat.openAskCli' : 'chat.openAsk')}
+          </text>
+          <Gutter
+            g="  ⎿  "
+            fg={C.dim}
+          >
+            <text>
+              <a href={e.url}>
+                <span fg={C.link}>
+                  <u>{e.url}</u>
+                </span>
+              </a>
+              {e.note && <span fg={C.dim}>{`\n${e.note}`}</span>}
+            </text>
+          </Gutter>
+        </box>
+      )
     case 'moved':
       return (
         <text

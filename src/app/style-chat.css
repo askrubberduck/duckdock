@@ -756,6 +756,9 @@ button.run-line,
 .ask-path {
   color: var(--fg-muted);
 }
+.open-card .open-url {
+  overflow-wrap: anywhere;
+}
 /* the agent's questions: one at a time in the strip, its options as rows; the feed keeps each question and its answer */
 .q-steps {
   display: inline-flex;

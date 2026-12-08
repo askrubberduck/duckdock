@@ -886,6 +886,10 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
           url: 'https://claude.ai/artifact/demo', // the Claude Doc it was exported from
         },
       ],
+      [
+        100,
+        { type: 'open_ask', url: 'http://localhost:5173/login', note: 'The login form after the fix.', by: 'agent' },
+      ],
       [300, { type: 'turn_end', turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH), model: 'opus' }],
       [0, { type: 'status', status: 'idle' }],
       [

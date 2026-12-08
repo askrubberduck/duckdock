@@ -7,6 +7,7 @@ import { artName } from '../client/artifacts.ts'
 import { fromOf } from '../client/board.ts'
 import { sentRefs } from '../client/complete.ts'
 import { AGENT_NAME, ctxSize, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
+import { loopback } from '../client/loopback.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../client/store.ts'
 import { planHead } from '../client/tools.ts'
@@ -53,8 +54,10 @@ import {
   type Link,
 } from './chat-rows.tsx'
 import type { ForkAt } from './chat.tsx'
-import { ActLink, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
-import { lab } from './models.tsx'
+import { ActLink, Link as WebLink, LinkHost, links, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
+import { lab, openLinks } from './models.tsx'
+import { linkVia } from './open-ask.tsx'
+import { copy, isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Fold } from './ui/ui.tsx'
 
@@ -270,6 +273,60 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
         )
       }
     >
+      {e.note && <div className="art-note">{e.note}</div>}
+    </AskCard>
+  )
+}
+
+// A link the agent or its command asks the human to open (url.ask). It opens by the Links setting, as any link a chat
+// gives, and only on the human's click; the hint says how. Muted: it never closes. A paired device cannot reach a
+// host's own address (localhost): Copy alone.
+function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
+  const host = useContext(LinkHost)
+  const via = linkVia(host),
+    local = !!loopback(e.url),
+    stuck = isRemote && local
+  const mode = openLinks()
+  const hint = stuck
+    ? t('chat.openAskCopy', { host: host ?? '' })
+    : mode === 'ask'
+      ? t('chat.openAskAsk')
+      : isRemote
+        ? t('chat.openAskDevice')
+        : mode === 'host' && via
+          ? t('chat.openAskHost', { host: via })
+          : via && local
+            ? t('chat.openAskTunnel')
+            : t('chat.openAskSystem')
+  const said = t(e.by === 'cli' ? 'chat.openAskCli' : 'chat.openAsk')
+  return (
+    <AskCard
+      done
+      className="open-card"
+      head={said}
+      label={said}
+      aside={host && <span className="dim small mono trunc">{host}</span>}
+      hint={hint}
+      foot={
+        <button
+          className="sm"
+          onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
+        >
+          {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
+        </button>
+      }
+    >
+      {stuck ? (
+        <span className="mono small open-url">{e.url}</span>
+      ) : (
+        <WebLink
+          href={e.url}
+          kind="host"
+          className="mono small open-url"
+        >
+          {e.url}
+        </WebLink>
+      )}
       {e.note && <div className="art-note">{e.note}</div>}
     </AskCard>
   )
@@ -623,6 +680,8 @@ function ItemBody({
     }
     case 'artifact':
       return <ArtifactCard e={i.e} />
+    case 'open':
+      return <OpenAskCard e={i.e} />
     case 'review':
       return (
         <ReviewCard
