@@ -106,8 +106,12 @@ test("the sidebar's line count follows an edit outside a chat on the periodic sw
       await until(() => lines() === 0, 3000, 'the first look')
       writeFileSync(join(s.workspace.dir, 'x.txt'), '1\n2\n')
       await look(c, s.workspace.id)
-      if (seen) await until(() => lines() === 2, 3000, 'the edit seen')
-      else {
+      if (seen) {
+        await until(() => lines() === 2, 3000, 'the edit seen')
+        await Bun.sleep(500) // quiet sweeps skip the look; a second edit of the same dirty file must not be skipped
+        writeFileSync(join(s.workspace.dir, 'x.txt'), '1\n2\n3\n')
+        await until(() => lines() === 3, 3000, 'the second edit seen')
+      } else {
         await Bun.sleep(300) // past delayMs: status must not queue a snapshot
         expect(lines()).toBe(0)
       }
