@@ -526,6 +526,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     | 'atts'
     | 'bang'
     | 'drafts'
+    | 'dropTag'
     | 'inRows'
     | 'inputRef'
     | 'onText'
@@ -549,6 +550,39 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     quoteSel: string | null // a transcript selection: ^l, ^r take it
     syntax: SyntaxStyle // its tag highlights' style (use-slash.ts)
   }
+// The composer's attachments or quotes, one line: each a ✕ that removes it (drop its tag), then its label.
+const chipRow = (xs: [tag: string, label: string][], drop: (tag: string) => void, hint?: string) => (
+  <box
+    height={1}
+    flexShrink={0}
+    flexDirection="row"
+    overflow="hidden"
+  >
+    {xs.map(([tg, label]) => (
+      <Fragment key={tg}>
+        <Click click={() => drop(tg)}>
+          <text fg={C.dim}>{'✕ '}</text>
+        </Click>
+        <text
+          flexShrink={0}
+          wrapMode="none"
+          fg={C.text}
+        >
+          {`${label}  `}
+        </text>
+      </Fragment>
+    ))}
+    {hint && (
+      <text
+        flexShrink={0}
+        wrapMode="none"
+        fg={C.dim}
+      >
+        {hint}
+      </text>
+    )}
+  </box>
+)
 // model, effort: what the chat runs, for its status line (transcriptView's).
 export function composerView(m: ComposerViewModel) {
   const {
@@ -558,6 +592,7 @@ export function composerView(m: ComposerViewModel) {
     bang,
     cur,
     drafts,
+    dropTag,
     effort,
     focus,
     inRows,
@@ -796,26 +831,17 @@ export function composerView(m: ComposerViewModel) {
               <span fg={C.dim}>{`  M-c ${t('lost.copy')} · M-x ${t('lost.dismiss')}`}</span>
             </text>
           )}
-          {pics.length > 0 && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.text}
-            >
-              {pics
-                .map((x) =>
-                  x.mime
-                    ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
-                    : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
-                )
-                .join('  ')}
-              <span fg={C.dim}>
-                {'  '}
-                {t('attach.tuiHint')}
-              </span>
-            </text>
-          )}
+          {pics.length > 0
+            && chipRow(
+              pics.map((x) => [
+                tag(x),
+                x.mime
+                  ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
+                  : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
+              ]),
+              dropTag,
+              t('attach.tuiHint'),
+            )}
           {quoteSel && (
             <text
               height={1}
@@ -826,22 +852,11 @@ export function composerView(m: ComposerViewModel) {
               {cut(`^l ${t('chat.addToChat')} · ^r ${t('chat.reply')} · esc`, aw)}
             </text>
           )}
-          {quoted?.chips.some((c) => c.kind === 'quote') && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.text}
-            >
-              {cut(
-                quoted.chips
-                  .filter((c) => c.kind === 'quote')
-                  .map((c) => `${chipTag(c)} ${first(c.text)}`)
-                  .join('  '),
-                aw,
-              )}
-            </text>
-          )}
+          {quoted?.chips.some((c) => c.kind === 'quote')
+            && chipRow(
+              quoted.chips.filter((c) => c.kind === 'quote').map((c) => [chipTag(c), `${chipTag(c)} ${first(c.text)}`]),
+              dropTag,
+            )}
           {quoted?.reply && (
             <text
               height={1}

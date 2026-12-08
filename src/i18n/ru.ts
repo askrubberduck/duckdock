@@ -2884,7 +2884,7 @@ export const ru: Record<keyof typeof en, string> = {
   'attach.sent': '[изображение · {name} · {size}]',
   'attach.fileChip': '{tag} {name} · {size}',
   'attach.fileSent': '[файл · {name} · {size}]',
-  'attach.tuiHint': '⌫ после метки убирает её вложение',
+  'attach.tuiHint': '✕ или ⌫ после метки убирает вложение',
   'shell.exit': 'код {code}',
   'shell.killed': 'остановлено',
   'shell.cut': 'начало вывода обрезано',
