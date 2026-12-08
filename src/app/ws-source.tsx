@@ -5,15 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
 import { peekPrs, peekTickets } from '../client/scope.ts'
-import { loadPrs, loadTickets, msg, wsLabel } from '../client/store.ts'
+import { loadPrs, loadTickets, msg, wsLabel, type WsParams } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Project, PullRequest, Result, Workspace, WorkspaceMode } from '../protocol.ts'
+import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
 import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
-import { PickList, Seg } from './ui/menu.tsx'
+import { PickList } from './ui/menu.tsx'
 
-// workspace.create's params but its project.
-export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number; label?: string }
 export type Src = 'new' | 'branch' | 'pr' | 'ticket'
 // A pick: what the new workspace is made from; w: the workspace already on it, which a pick opens instead.
 export type SourcePick =
@@ -70,22 +68,9 @@ export function useSources(client: WsClient, host: string, p: Project, ticket?: 
     x,
     badge: inWs(ticketWs(x)),
   }))
-  return { src, setSrc, q, setQ, br, branches, list, prs, tl, tickets, ticketWs, wss }
+  return { src, setSrc, q, setQ, br, branches, list, prs, tl, tickets, ticketWs }
 }
 type Sources = ReturnType<typeof useSources>
-
-export const SourceSeg = ({ s }: { s: Sources }) => (
-  <Seg
-    value={s.src}
-    onChange={s.setSrc}
-    options={[
-      { value: 'new', label: t('modal.src.new') },
-      { value: 'branch', label: t('modal.src.branch') },
-      { value: 'pr', label: t('modal.src.pr') },
-      { value: 'ticket', label: t('modal.src.ticket') },
-    ]}
-  />
-)
 
 // The picked source's list (none for a new branch).
 export function SourceList({ s, pick }: { s: Sources; pick: (x: SourcePick) => void }) {

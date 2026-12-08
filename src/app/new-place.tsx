@@ -56,7 +56,13 @@ export function NewPlace({
     )
   }
   const chats = (w: Workspace) => host.sessions.filter((x) => x.workspace.id === w.id).length
-  const pick = (spot: Spot) => (spot === 'folder' ? set(FOLDER) : spot === 'new' ? set(NEW_BRANCH) : s.setSrc(spot))
+  // another place: a ticket's draft still loading is dropped
+  const pick = (spot: Spot) =>
+    spot === 'folder'
+      ? (seq.current++, set(FOLDER))
+      : spot === 'new'
+        ? (seq.current++, set(NEW_BRANCH))
+        : s.setSrc(spot)
   const rows = placeRows({ p, dir: tilde(host.name, p.path), wss: liveWss(host.name, p), value, chats }, { pick, open })
   const picked = (x: SourcePick) => {
     s.setSrc('new')
@@ -65,6 +71,7 @@ export function NewPlace({
     set({ spot: x.k, at: { k: 'create', params: { mode: 'worktree', ...pickParams(x) } }, name })
     setTicket(x.k === 'ticket' ? x.x : null)
     if (x.k === 'ticket') fill(x.x, breakdown)
+    else seq.current++
   }
   const keys = (e: KeyboardEvent) => {
     const spot = SPOT_OF[e.key]
@@ -72,11 +79,21 @@ export function NewPlace({
     e.preventDefault()
     pick(spot)
   }
+  // ↑↓ walk both lists' rows, ⏎ takes the focused one
+  const walk = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (s.src !== 'new' || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=option]')],
+      i = rows.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Enter') return i >= 0 && (e.preventDefault(), rows[i]!.click())
+    e.preventDefault()
+    rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus()
+  }
   const list = (rs: PlaceRow[]) =>
     rs.map((r) => (
       <div
         key={r.id}
         role="option"
+        tabIndex={-1}
         aria-selected={!!r.sel}
         className={`row${r.sel ? ' sel' : ''}`}
         onClick={r.act}
@@ -92,7 +109,7 @@ export function NewPlace({
   return (
     <div
       className="new-place"
-      onKeyDown={(e) => e.key === 'Escape' && s.src !== 'new' && (e.stopPropagation(), s.setSrc('new'))}
+      onKeyDown={(e) => (e.key === 'Escape' && s.src !== 'new' ? (e.stopPropagation(), s.setSrc('new')) : walk(e))}
     >
       {s.src !== 'new' ? (
         <>

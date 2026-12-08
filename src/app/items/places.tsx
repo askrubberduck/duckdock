@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The New workspace screen's places (new-place.tsx): the project's spots (new-ws.ts spots), then its live workspaces.
-import { SPOT_KEY, spots, type Placed, type Spot } from '../../client/new-ws.ts'
+import { SPOT_KEY, SPOT_LABEL, spots, type Placed, type Spot } from '../../client/new-ws.ts'
 import { wsLabel } from '../../client/store.ts'
-import { t, tn, type MsgKey } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import type { Project, Workspace } from '../../protocol.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 
@@ -26,19 +26,12 @@ const GLYPH: Record<Spot, IconName> = {
   pr: 'pullRequest',
   ticket: 'listChecks',
 }
-const LABEL: Record<Spot, MsgKey> = {
-  folder: 'newWs.folder',
-  new: 'modal.src.new',
-  branch: 'newWs.branch',
-  pr: 'newWs.pr',
-  ticket: 'newWs.ticket',
-}
 
 export const placeRows = ({ p, dir, wss, value, chats }: PlacesModel, { pick, open }: PlacesActions) => ({
   spots: spots(p).map((s): PlaceRow => ({
     id: s,
     glyph: <Icon name={GLYPH[s]} />,
-    label: s === 'folder' ? dir : t(LABEL[s]),
+    label: s === 'folder' ? dir : t(SPOT_LABEL[s]),
     mono: s === 'folder',
     hint: s === 'folder' ? t('newWs.folder') : value.spot === s ? value.name : undefined,
     key: SPOT_KEY[s],

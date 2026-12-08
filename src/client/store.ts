@@ -709,13 +709,14 @@ export async function newChat(
   )
 }
 
+// workspace.create's params but its project.
+export type WsParams = Omit<Params<'workspace.create'>, 'project' | 'rid'>
 // Where a new chat of a project runs: its folder workspace (made if it has none, with: what that create also sends, for
-// hostd to refuse as it does; hostd keeps one, never archived), a workspace of it, or a new one (workspace.create's
-// params but its project).
+// hostd to refuse as it does; hostd keeps one, never archived), a workspace of it, or a new one.
 export type ChatPlace =
   | { k: 'folder'; with?: { branch?: string; pr?: number } }
   | { k: 'workspace'; id: WorkspaceId }
-  | { k: 'create'; params: Omit<Params<'workspace.create'>, 'project' | 'rid'> }
+  | { k: 'create'; params: WsParams }
 // A project's folder workspace on host, made if it has none: startChat's folder, the app's new chat outside git.
 export const folderWs = async (
   call: Client['call'],

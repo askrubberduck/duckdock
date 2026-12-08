@@ -148,6 +148,13 @@ test('→ in the tickets list reads the ticket; t without a ticket key says so',
     'back to the list',
     (s) => s.includes('New workspace from a ticket') && !s.includes('Seen on Safari too.'),
   )
+  // T's own path (n no longer takes it): the workspace first, then its form, which esc leaves without a chat.
+  await h.keys('Down', 'Enter') // ENG-151: no workspace has it
+  await h.until('the form on the new workspace', (s) => s.includes('open the workspace without a chat'))
+  expect(h.calls.filter(([, m]) => m === 'workspace.create')).toHaveLength(1)
+  await h.keys('Escape')
+  await h.until('the workspace without a chat', (s) => !s.includes('─new chat─') && s.includes('0 chats'))
+  expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
 })
 
 // The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a menu, every one), l a

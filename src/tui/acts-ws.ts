@@ -83,7 +83,8 @@ export function wsActs(m: WsActsModel) {
         idx: 0,
         host,
         project,
-        title: t('newChat.title', { name: at.p.name }),
+        // as the footer's n names it: a new chat in the chats layout, else a new workspace
+        title: t(at.p.layout === 'chats' ? 'newChat.title' : 'modal.newWs', { name: at.p.name }),
       })
     openForm('new', undefined, undefined, { host, project, at: { k: 'folder' }, label: t('newChat.folder') })
   }

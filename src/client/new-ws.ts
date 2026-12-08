@@ -1,9 +1,10 @@
+import type { MsgKey } from '../i18n/index.ts'
 import type { Project, Result, Workspace } from '../protocol.ts'
 import { slugOf, type Ticket } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { state, type ChatPlace } from './store.ts'
 
-// The new-workspace picker's lists, the app's dialog's and the TUI's n: a project's live workspaces on host, its
+// The new workspace's lists, the app's New workspace screen's and the TUI's n's: a project's live workspaces on host, its
 // branches (local, then origin's not local) and its open PRs, each with the workspace already on it (w), which a pick
 // opens instead of making another.
 export const liveWss = (host: string, p: Project) =>
@@ -29,6 +30,14 @@ export const ticketParams = (x: Ticket) => ({
 // spot's key in both lists.
 export type Spot = 'folder' | 'new' | 'branch' | 'pr' | 'ticket'
 export const SPOT_KEY: Record<Spot, string> = { folder: 'f', new: 'n', branch: 'b', pr: 'p', ticket: 't' }
+// Each place's name; the app shows the folder's path in its row instead.
+export const SPOT_LABEL: Record<Spot, MsgKey> = {
+  folder: 'newChat.folder',
+  new: 'modal.src.new',
+  branch: 'newWs.branch',
+  pr: 'newWs.pr',
+  ticket: 'newWs.ticket',
+}
 export const spots = (p: Pick<Project, 'git'>): Spot[] =>
   p.git ? ['folder', 'new', 'branch', 'pr', 'ticket'] : ['folder']
 // A pick: its spot, where the chat runs (startChat's place), and a source pick's name (its row shows it).

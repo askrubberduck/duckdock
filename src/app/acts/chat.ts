@@ -446,9 +446,12 @@ export function chatActs(deps: ChatDeps) {
       const place = deps.wsRow ? { k: 'workspace' as const, id: deps.wsRow.ws.id } : deps.place.at
       if (alone) {
         deps.setSending(k, true)
-        void run(placeWs(deps.call, host, project, place).then((id) => deps.pickWs(host, id))).finally(() =>
-          deps.setSending(k, false),
-        )
+        // a new one as the old dialog: its "PR has a workspace" notice and its row flashed
+        void run(
+          place.k === 'create'
+            ? deps.createWs(host, { id: project }, place.params)
+            : placeWs(deps.call, host, project, place).then((id) => deps.pickWs(host, id)),
+        ).finally(() => deps.setSending(k, false))
         return
       }
       const m = deps.pickSel

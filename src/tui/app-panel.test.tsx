@@ -25,7 +25,7 @@ test('n: a new branch made with its chat, or a branch picked and sent empty: the
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle()
   await h.keys('Tab', 'n')
-  await h.until('the places', (s) => s.includes('New chat · demo') && s.includes('Branch…'))
+  await h.until('the places', (s) => s.includes('New workspace in demo') && s.includes('Branch…'))
   await h.keys('Down', 'Enter')
   await h.until('the new-chat form', (s) => s.includes('› new chat') && s.includes('[New branch]'))
   expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
