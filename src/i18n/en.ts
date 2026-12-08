@@ -2252,6 +2252,8 @@ export const en = {
   'sub.nativeBy': 'started by {model}',
   'sub.nativeNote': 'Built-in subagent. Only its chat writes to it.',
   'sub.denied': 'denied by duckdock',
+  'sub.tokens': '{n} tokens',
+  'sub.effort': '{effort} effort',
   'sub.route': 'duckdock: {task} → {model}',
   'sub.routeRule': 'Task {task}: duckdock picked it by the subagent type.',
   'sub.routeAsk': 'Task {task}: {by} picked it: {reason}',

@@ -45,12 +45,19 @@ export function subagentHead(
     flow = isWorkflow(c.name),
     named = typeof i.model === 'string' ? i.model : undefined,
     to = swapOf(route, route?.from ?? named ?? by, name),
-    model = flow ? undefined : ran || to || named || by
+    model = flow ? undefined : ran || to || named || by,
+    effort = route && !route.agent && !route.deny ? route.effort : undefined
   return {
     model: model ? name(model) : undefined,
     who: flow ? 'Workflow' : agentWho(c.input),
     what: (flow && agentWho(c.input)) || stepOf(c).title,
-    route: route && to && t('sub.route', { task: taskName(route.task), model: name(to) }),
+    route:
+      route
+      && (to || effort)
+      && t('sub.route', {
+        task: taskName(route.task),
+        model: [to && name(to), effort && t('sub.effort', { effort })].filter(Boolean).join(', '),
+      }),
   }
 }
 export const headText = (h: ReturnType<typeof subagentHead>) => withWho(h.model, withWho(h.who, h.what))

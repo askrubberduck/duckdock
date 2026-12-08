@@ -527,7 +527,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if ('why' in pick) return checked(x)
     const p = pick.pick,
       call = x.call
-    const log = (o: { to?: string; agent?: AgentKind; deny?: string }) =>
+    const log = (o: { to?: string; effort?: string; agent?: AgentKind; deny?: string }) =>
       mods().append(id, {
         type: 'subagent_route',
         call,
@@ -553,7 +553,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       effort = p.effort && (!takes || takes.efforts.includes(p.effort)) ? p.effort : undefined
     if (!to && !effort) return checked(x)
     const deny = subagentWhy(id, to ? { ...x, check: 'model', model: to } : x)
-    log({ ...(to && { to }), ...(deny && { deny }) })
+    log({ ...(to && { to }), ...(effort && { effort }), ...(deny && { deny }) })
     if (deny) return { deny }
     return {
       ...(to && { model: to }),

@@ -122,13 +122,23 @@ test("a subchat's history, own agent and parent's wait show on its row, and noth
   expect(subMarks(sub({}))).toBe('')
 })
 
-// spawn.native duckdock: a swap shows on its own call's row and pane only; a deny (of the family or the bounds) is not
+// spawn.native duckdock: a swap (its model and effort) shows on its own call's row and pane only, its tokens on its row; a deny (of the family or the bounds) is not
 // a swap: the denied card tells it, the pane its reason.
 test("duckdock's swap of a built-in subagent's model shows on its row and its pane, not on another's", () => {
   const es = log([
     { type: 'turn_start', turn: 1 },
     { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'Find handlers', subagent_type: 'Explore' } },
-    { type: 'subagent_route', call: 'a', task: 'search', by: 'rule', to: 'haiku', reason: 'subagent type Explore' },
+    {
+      type: 'subagent_route',
+      call: 'a',
+      task: 'search',
+      by: 'rule',
+      to: 'haiku',
+      effort: 'low',
+      reason: 'subagent type Explore',
+    },
+    // its tokens alone (codex's child thread, claude's end): no step of its own
+    { type: 'progress', text: '', tokens: 12_400, parent: 'a' },
     { type: 'tool_call', id: 'c', name: 'Agent', input: { description: 'Check docs', subagent_type: 'general' } },
     {
       type: 'subagent_route',
@@ -147,7 +157,7 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
   const agents = (o: Parameters<typeof childList>[3]) =>
     childList({ sessions: [chat] }, chat, es, o).groups[0]!.rows.map((r) => r.kind === 'agent' && [r.text, r.step])
   expect(agents({ native: { host: 'local' } })).toEqual([
-    ['haiku · Explore · Find handlers', 'duckdock: Search → haiku · 0 tool uses'],
+    ['haiku · Explore · Find handlers', 'duckdock: Search → haiku, low effort · 0 tool uses · 12k tokens'],
     ['opus 5.5 · general · Check docs', '0 tool uses'],
     ['opus 5.5 · general · Read it', '0 tool uses'],
   ])
@@ -156,6 +166,23 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
     'duckdock: haiku is outside the bounds. · Task Search: Claude Code picked it: a lookup',
   )
   expect(subagentOf(chat, es, 'd', 'local')?.why).toBe('Task Search: TypeSafe picked it: a read')
+  // an effort alone, and an effort the bounds denied
+  const route = (r: object) =>
+    childList(
+      { sessions: [chat] },
+      chat,
+      [
+        ...es,
+        ...log([
+          { type: 'subagent_route', call: 'd', task: 'search', by: 'rule', reason: 'r', effort: 'high', ...r },
+        ]).map((e) => ({ ...e, seq: 99 })),
+      ],
+      {
+        native: { host: 'local' },
+      },
+    ).groups[0]!.rows.map((r) => r.kind === 'agent' && r.step)[2]
+  expect(route({})).toBe('duckdock: Search → high effort · 0 tool uses')
+  expect(route({ deny: 'no' })).toBe('0 tool uses')
   // the Labs' subagents off: no model, no route on the row
-  expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses', '0 tool uses', '0 tool uses'])
+  expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses · 12k tokens', '0 tool uses', '0 tool uses'])
 })

@@ -592,7 +592,7 @@ test('claude context: reported mid-turn once it moved 1% of the window', () => {
   expect(said(110_000)).toEqual([{ type: 'context', used: 110_000, window: 1_000_000 }])
 })
 
-test("claude task_progress: a subagent's latest step, once per change, unless its own tool calls show (a summary still does)", () => {
+test("claude task_progress: a subagent's latest step and tokens, once per change; its own tool calls shown, a summary or its tokens", () => {
   const prog = (id: string, o: object = {}) =>
     ({
       type: 'system',
@@ -606,12 +606,18 @@ test("claude task_progress: a subagent's latest step, once per change, unless it
     }) as any
   const cost = { total: 0 }
   expect(mapClaudeMessage(prog('toolu_a'), cost)).toEqual([
-    { type: 'progress', text: 'WebSearch', tools: 3, parent: 'toolu_a' },
+    { type: 'progress', text: 'WebSearch', tools: 3, tokens: 1, parent: 'toolu_a' },
   ])
   expect(mapClaudeMessage(prog('toolu_a'), cost)).toEqual([]) // the same report again: nothing new to store or send
   expect(mapClaudeMessage(prog('toolu_a', { usage: { total_tokens: 2, tool_uses: 4, duration_ms: 2 } }), cost)).toEqual(
-    [{ type: 'progress', text: 'WebSearch', tools: 4, parent: 'toolu_a' }],
+    [{ type: 'progress', text: 'WebSearch', tools: 4, tokens: 2, parent: 'toolu_a' }],
   )
+  // its tokens grew by a thousand, nothing else: sent; by less: not
+  const grown = (n: number) => prog('toolu_a', { usage: { total_tokens: n, tool_uses: 4, duration_ms: 3 } })
+  expect(mapClaudeMessage(grown(1200), cost)).toEqual([
+    { type: 'progress', text: 'WebSearch', tools: 4, tokens: 1200, parent: 'toolu_a' },
+  ])
+  expect(mapClaudeMessage(grown(1900), cost)).toEqual([])
   mapClaudeMessage(
     {
       type: 'assistant',
@@ -620,9 +626,12 @@ test("claude task_progress: a subagent's latest step, once per change, unless it
     } as any,
     cost,
   )
-  expect(mapClaudeMessage(prog('toolu_b'), cost)).toEqual([])
+  // its own steps show: its tokens alone
+  expect(mapClaudeMessage(prog('toolu_b'), cost)).toEqual([
+    { type: 'progress', text: '', tools: 3, tokens: 1, parent: 'toolu_b' },
+  ])
   expect(mapClaudeMessage(prog('toolu_b', { summary: 'Reading handlers' }), cost)).toEqual([
-    { type: 'progress', text: 'Reading handlers', tools: 3, parent: 'toolu_b' },
+    { type: 'progress', text: 'Reading handlers', tools: 3, tokens: 1, parent: 'toolu_b' },
   ])
 })
 
@@ -670,6 +679,7 @@ test("claude subagent output carries its Agent call and its model once; a backgr
       tool_use_id: 'toolu_c',
       status: 'failed',
       summary: 'Agent "scan" failed',
+      usage: { total_tokens: 5400, tool_uses: 6, duration_ms: 9 },
     },
     {
       type: 'system',
@@ -693,6 +703,7 @@ test("claude subagent output carries its Agent call and its model once; a backgr
     { type: 'tool_call', id: 'toolu_b', name: 'Grep', input: {}, kind: 'search', parent: 'toolu_a' },
     { type: 'assistant_text', text: 'still', parent: 'toolu_a' },
     { type: 'tool_result', id: 'toolu_b', output: 'hit', isError: false, parent: 'toolu_a' },
+    { type: 'progress', text: '', tools: 6, tokens: 5400, parent: 'toolu_c' }, // its tokens in all, before its end
     { type: 'tool_result', id: 'toolu_c', output: 'Agent "scan" failed', isError: true },
     { type: 'tool_result', id: 'toolu_d', output: 'moved, then done', isError: false },
   ])

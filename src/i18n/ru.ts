@@ -2263,6 +2263,8 @@ export const ru: Record<keyof typeof en, string> = {
   'sub.nativeBy': 'запустил {model}',
   'sub.nativeNote': 'Встроенный субагент. Пишет ему только его чат.',
   'sub.denied': 'запрещено duckdock',
+  'sub.tokens': 'токены: {n}',
+  'sub.effort': 'усилие {effort}',
   'sub.route': 'duckdock: {task} → {model}',
   'sub.routeRule': 'Задача {task}: duckdock выбрал её по типу субагента.',
   'sub.routeAsk': 'Задача {task}: её выбрал {by}: {reason}',
