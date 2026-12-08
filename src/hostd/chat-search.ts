@@ -13,10 +13,11 @@ import type { Bind } from './schema.ts'
 
 type HitRow = { session: SessionId; seq: number; ts: number; type: SessionEvent['type']; snippet: string }
 
+// An event of the chat's own agent, not of a sub-agent under one of its calls (AgentEvent parent).
+export const OWN = "json_extract(payload, '$.parent') IS NULL"
 // The chats' messages searched (session.search): the human's own words and the agent's main-thread replies. A relaying
 // user event carries another chat's framed text, a subagent's text is its own work: neither is the chat's message.
-const SEARCHED =
-  "type IN ('user', 'assistant_text') AND json_extract(payload, '$.relay') IS NULL AND json_extract(payload, '$.parent') IS NULL"
+const SEARCHED = `type IN ('user', 'assistant_text') AND json_extract(payload, '$.relay') IS NULL AND ${OWN}`
 // A message a later rewound event put away (protocol/session.ts liveEvents): never a hit. Without stats (no ANALYZE) the
 // planner walks the chat's (session_id, seq) range instead: 30 to 100 times slower.
 const LIVE = `

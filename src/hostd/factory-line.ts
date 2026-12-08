@@ -9,6 +9,7 @@ import {
   FACTORY_WATCH,
   OFF_LINE,
   RUNNING,
+  STEPPED,
   FACTORY_PROTECTED,
   queueOf,
   rerank,
@@ -382,7 +383,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // by still(). What changed meanwhile is the next call's to see.
   async function step(at: ItemRow) {
     const r = get(at.project, at.key)
-    if (!r || (r.state !== 'claimed' && r.state !== 'reviewing')) return
+    if (!r || !STEPPED.includes(r.state)) return
     const c = config(r.project)
     const over = overOf(r, c)
     if (over) return park(r, over)
@@ -855,7 +856,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (w.log) log(r, r.state, r.state, w.log)
         store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
       }
-      if (r.state === 'claimed' || r.state === 'reviewing') void serial(r, () => step(r))
+      if (STEPPED.includes(r.state)) void serial(r, () => step(r))
       else if (r.state === 'working' && !r.session) void start(r) // a restart between worktree and chat
       else if (r.state === 'working' && (r.asking || r.dispute)) void serial(r, () => mods().roleStep(r))
       else if (r.state === 'working' && r.wait_until && r.wait_until <= Date.now()) void resume(r)
