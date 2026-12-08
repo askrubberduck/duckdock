@@ -36,7 +36,8 @@ import type { Ctx, Deps } from './sessions.ts'
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
 // sweepMs: every live workspace is looked at again this often, for edits and commits made outside a chat. Mutable for
 // tests; read at start.
-// ponytail: a sweep snapshots each live worktree (git add -A to a temp index); watch it on hosts with many big trees.
+// ponytail: a sweep runs git status in each live worktree and snapshots a changed one (git add -A to a temp index);
+// watch it on hosts with many big trees.
 export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
 // origin: the project remote's copy (settings.remote), whatever its name.
 export type Base = { name: string; local: string | null; origin: string | null }
@@ -97,21 +98,81 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   }
 
   // Workspace.diff: workspace.diff's default view in lines, one workspace at a time (one git snapshot + numstat each).
-  const diffAsked = new Set<string>()
+  // id -> asked by the sweep alone: an ask from anywhere else looks whatever the sweep's state says.
+  const diffAsked = new Map<string, boolean>()
   let diffs = Promise.resolve()
-  function queueDiff(id: WorkspaceId) {
-    if (diffAsked.has(id)) return
-    diffAsked.add(id)
+  function queueDiff(id: WorkspaceId, sweep = false) {
+    if (diffAsked.has(id)) {
+      if (!sweep) diffAsked.set(id, false)
+      return
+    }
+    diffAsked.set(id, sweep)
     setTimeout(() => {
+      const s = diffAsked.get(id)
       diffAsked.delete(id)
       // Checked when its turn comes, not when queued: stopAll waits for the chain, and the DB closes after it.
-      diffs = diffs.then(() => (cx.down ? undefined : lookDiff(id))).catch(() => {})
+      diffs = diffs.then(() => (cx.down ? undefined : lookDiff(id, s))).catch(() => {})
     }, diffLimits.delayMs).unref()
   }
-  async function lookDiff(id: WorkspaceId) {
+  // What a look reads, in two gits instead of its ten: HEAD and the branch, each changed or untracked path with its
+  // lstat (a second edit of a dirty file changes no status line), and the refs baseOf picks from (a fetch moves the
+  // merge-base; %(worktreepath) is the main checkout's branch). null: look anyway.
+  async function stateOf(w: Workspace) {
+    const o = settings.remote(w.projectId)
+    const [st, refs] = await Promise.all([
+      git(
+        w.dir,
+        ['status', '-z', '--porcelain=v2', '--branch', '--untracked-files=all'],
+        { GIT_OPTIONAL_LOCKS: '0' }, // never writes the index under an agent
+      ).catch(() => null),
+      tryGit(w.dir, [
+        'for-each-ref',
+        '--format=%(refname)%00%(objectname)%00%(symref)%00%(worktreepath)',
+        'refs/heads',
+        `refs/remotes/${o}`,
+      ]),
+    ])
+    if (st === null || refs === null) return null
+    const files: string[] = []
+    const recs = st.split('\0')
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i]!
+      // "1 XY sub mH mI mW hH hI path", "2 … Xscore path" then its old path, "u … h3 path", "? path"
+      const cut = ({ '1': 8, '2': 9, u: 10, '?': 1 } as Record<string, number>)[r[0] ?? '']
+      if (cut === undefined) continue
+      if (r[0] === '2') i++
+      try {
+        const s = lstatSync(join(w.dir, r.split(' ').slice(cut).join(' ')))
+        files.push(`${s.mtimeMs} ${s.ctimeMs} ${s.size}`)
+      } catch {
+        if (r[0] === '?' || (r[2] !== 'D' && r[3] !== 'D')) return null // a dir below the repo's root: paths are the root's
+        files.push('-')
+      }
+    }
+    const rows = refs.split('\n').map((l) => l.split('\0'))
+    const originHead = `refs/remotes/${o}/HEAD`
+    const def = rows.find((r) => r[0] === originHead)?.[2]?.slice(`refs/remotes/${o}/`.length)
+    const here = rows.find((r) => r[3] === w.repoPath)?.[0]?.replace(/^refs\/heads\//, '')
+    const names = [w.baseBranch, def, 'main', 'master', here]
+    // the main checkout detached, or its path spelled otherwise: every ref counts
+    const kept =
+      here === undefined
+        ? rows
+        : rows.filter(
+            (r) =>
+              r[0] === originHead || names.some((n) => r[0] === `refs/heads/${n}` || r[0] === `refs/remotes/${o}/${n}`),
+          )
+    return JSON.stringify([w.dir, w.branch, w.baseBranch, o, st, files, kept])
+  }
+  // The last state a look saw, per workspace: the sweep skips a look while it holds.
+  const looked = new Map<WorkspaceId, string>()
+  async function lookDiff(id: WorkspaceId, sweep = false) {
     const w = db.workspace(id)
-    if (!w || w.archivedAt) return
+    if (!w || w.archivedAt) return void looked.delete(id)
     mods().holdsHome(w) // its snapshot would take duckdock's own files into the repo
+    const state = sweep ? await stateOf(w) : null
+    if (state !== null && looked.get(id) === state) return
+    looked.delete(id)
     const b = await mods().checkedOut(w.dir)
     mods().syncBranch(w, b)
     const own = await ownBase(w, b),
@@ -122,6 +183,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       ...size,
       ahead: own ? Number((await tryGit(w.dir, ['rev-list', '--count', `${own}..HEAD`])) ?? 0) : 0,
     }
+    if (state !== null) looked.set(id, state) // taken before the look: a change during it shows next sweep
     const now = db.workspace(id)
     if (!now || now.archivedAt || JSON.stringify(now.diff) === JSON.stringify(d)) return
     db.setDiff(id, d ?? null)
@@ -322,7 +384,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     life.every(
       diffLimits.sweepMs,
       () => {
-        for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id)
+        for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id, true)
       },
       { unref: true },
     )
