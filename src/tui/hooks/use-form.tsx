@@ -6,7 +6,7 @@ import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.
 import { AGENT_NAME } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
-import { newChat, notify, placeWs, select, key, startChat } from '../../client/store.ts'
+import { newChat, notify, placeWs, select, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
@@ -166,7 +166,7 @@ export function useForm(m: FormModel) {
   }
 
   // made: a workspace just created (T's ticket), preselected; the form can leave it without a chat. place: where n's chat runs,
-  // sent through startChat; an empty message makes the workspace alone. handoff: a waiting plan's, sent through startHandoff.
+  // its workspace made first (placeWs); an empty message makes the workspace alone. handoff: a waiting plan's, sent through startHandoff.
   function openForm(
     kind: 'new' | 'import',
     made?: { host: string; id: string },
@@ -300,7 +300,7 @@ export function useForm(m: FormModel) {
         setWsPick(wsId(host, id))
         return focusOn('ws')
       }
-      s = await startChat(call, host, project, { k: 'workspace', id }, { agent, ...permission, ...opts })
+      s = await call(host, 'session.create', { workspace: id, agent, ...permission, ...opts })
     } else if (m.kind === 'import') {
       if (!v('id')) throw new Error(t('tui.idRequired'))
       s = await call(v('host'), 'session.import', { agent, ...permission, agentSessionId: v('id') })

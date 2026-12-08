@@ -488,6 +488,7 @@ test('the New workspace screen: a failed start keeps its workspace for the retry
       setPlace: (p: Placed) => (place = p),
       quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
       pickWs: (host: string, ws: string) => did.push(['pick', host, ws]),
+      createWs: async (host: string, p: { id: string }, v: unknown) => (did.push(['ws', host, p.id, v]), { id: 'w7' }),
       pickChat: (host: string, s: { id: string }) => did.push(['chat', host, s.id]),
       setCompose() {},
       call: async (_h: string, m: string, p: unknown) => {
@@ -510,6 +511,6 @@ test('the New workspace screen: a failed start keeps its workspace for the retry
   calls.length = did.length = 0
   send('')
   await until(() => did.length > 0)
-  expect(calls.map(([m]) => m)).toEqual(['workspace.create'])
-  expect(did).toEqual([['pick', 'far', 'w7']])
+  expect(calls).toEqual([])
+  expect(did).toEqual([['ws', 'far', 'p2', { mode: 'worktree' }]]) // createWs: the old dialog's notice and flash
 })

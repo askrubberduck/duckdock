@@ -9,7 +9,18 @@ import { lastChatOf } from '../../client/layout-domain.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { scope } from '../../client/scope.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import { chatMark, folderWs, key, notify, rows, select, wsLabel, removeProjectText, run } from '../../client/store.ts'
+import {
+  chatMark,
+  folderWs,
+  key,
+  notify,
+  rows,
+  select,
+  wsLabel,
+  removeProjectText,
+  run,
+  type WsParams,
+} from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -24,7 +35,6 @@ import { ok, undoable } from '../notices.ts'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
-import type { WsParams } from '../ws-source.tsx'
 
 // What workspaceActs reads from App.
 export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
@@ -170,7 +180,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.resetComposer()
     deps.toChat()
   }
-  // New workspace: the project's screen (panes/new-place.tsx), where its first chat runs and the message. ticket: Start
+  // New workspace: the project's screen (new-place.tsx), where its first chat runs and the message. ticket: Start
   // work's, its list open on it.
   const newWsIn = (host: string, p: Project, ticket?: Ticket) => {
     pickProject(host, p.id)
