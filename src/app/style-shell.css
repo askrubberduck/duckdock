@@ -366,8 +366,7 @@ input.rename {
   color: var(--fg-faint);
 }
 .st-needs-approval .name,
-.mk-input .name,
-.mk-input .tt {
+.mk-input .name {
   color: var(--accent-text);
 }
 /* needs you: an orange disc with "!", in the glyph slot */
@@ -388,12 +387,9 @@ input.rename {
   font-weight: 600;
   color: var(--fg);
 }
-/* a chat tab's text colour: a question over an error over unread (tab-states.html) */
+/* a chat tab's text colour: an error over unread; a question shows its "!" only, so no title reads as focus */
 .chat-tab.mk-error .tt {
   color: var(--err);
-}
-.chat-tab.mk-input .tt {
-  color: var(--accent-text);
 }
 .glyph .spin {
   width: 8px;
@@ -934,11 +930,12 @@ button.board-ic .icon {
   flex: 1;
 }
 /* the group with the focus: its shown tab's underline in the accent, another group's grey (panes-split.html 6a) */
-.pane-group > .bar :is(.tab, .new-chat).on {
+:is(.pane-group, .main) > .bar :is(.tab, .new-chat).on {
   box-shadow: inset 0 -2px var(--fg-muted);
 }
-/* one group: its row is the main bar's (panes/bar.tsx mainBar), and the focus is in it */
-:is(.pane-group.focused, .main) > .bar :is(.tab, .new-chat).on {
+/* one group: its row is the main bar's (panes/bar.tsx mainBar); it holds the focus unless the right column does
+   (aside: WsLayout.side) */
+:is(.pane-group.focused, .main:not(.aside)) > .bar :is(.tab, .new-chat).on {
   box-shadow: inset 0 -2px var(--accent);
 }
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the

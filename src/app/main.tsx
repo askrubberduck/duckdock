@@ -1077,7 +1077,7 @@ function App({ client }: { client: WsClient }) {
         />
 
         <main
-          className="main"
+          className={`main${l.side ? ' aside' : ''}`}
           inert={behind}
           onFocusCapture={() => kids.setFocus(null)}
           onPointerDownCapture={() => kids.setFocus(null)}

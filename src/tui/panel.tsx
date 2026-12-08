@@ -516,7 +516,7 @@ export function Tabs({
       ) : null}
       {b.shown.map(({ i, title }) => {
         // the app's tab states (tab-states.html): the shown tab filled in the accent when the panel has the focus, else
-        // dim; text: a question in the accent, an error in red, unread bright, released or offline dim, the rest dim
+        // dim; text: an error in red, unread bright, released or offline dim, the rest dim (a question: its mark only)
         const sel = i === at,
           fg = sel ? C.bg : undefined,
           u = isUnread(keys[i]!)
@@ -548,16 +548,7 @@ export function Tabs({
               />
               <text
                 fg={
-                  fg
-                  ?? (!on || ss[i]!.status === 'released'
-                    ? C.dim
-                    : ms[i] === 'input'
-                      ? C.accentText
-                      : ms[i] === 'error'
-                        ? C.err
-                        : u
-                          ? C.text
-                          : C.dim)
+                  fg ?? (!on || ss[i]!.status === 'released' ? C.dim : ms[i] === 'error' ? C.err : u ? C.text : C.dim)
                 }
                 flexShrink={0}
                 wrapMode="none"
