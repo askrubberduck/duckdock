@@ -41,6 +41,7 @@ import {
   type FactoryItem,
   type FactoryKind,
   type GateVerdict,
+  type Params,
   type ProjectId,
   type Result,
   type Session,
@@ -276,9 +277,8 @@ export function Factory({
   // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
   // form); then its views, ticket, chat and its project's halt.
   const call =
-    (
-      x: Tok,
-      m:
+    <
+      M extends
         | 'factory.stop'
         | 'factory.accept'
         | 'factory.resolve'
@@ -286,10 +286,14 @@ export function Factory({
         | 'factory.class'
         | 'factory.dispute'
         | 'factory.gate',
-      rest: object = {},
+    >(
+      x: Tok,
+      m: M,
+      ...[rest]: {} extends Omit<Params<M>, 'project' | 'key'> ? [] : [Omit<Params<M>, 'project' | 'key'>]
     ) =>
     () =>
-      act(x.p.host, client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as never))
+      // the one cast: TypeScript cannot see that a generic M's params rebuild from their parts
+      act(x.p.host, client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as Params<M>))
   // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
     const { p, i } = x,
@@ -935,7 +939,7 @@ export function Factory({
           f: cur.f,
           form: formOf(cur),
           acts: actsOf(cur, true),
-          chat: (id) => chatOf(cur.p.host, cur.i, id as never),
+          chat: (id) => chatOf(cur.p.host, cur.i, id),
           openChat: (s) => openChat(cur.p.host, s),
           close: () => setOpen(''),
           more,

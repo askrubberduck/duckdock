@@ -103,6 +103,12 @@ interface Conn {
 const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
 export { limits }
 export type Sock = Socket<Conn>
+// Bun's socket has its file descriptor at run time, but its types leave it out: ours() asks the kernel for its peer.
+declare module 'bun' {
+  interface Socket<Data> {
+    readonly fd: number
+  }
+}
 // A handler called inside hostd, with no connection: only for the ones that read none (kits, blobs, host.status).
 const NO_SOCK = null as never
 export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
@@ -840,11 +846,7 @@ export async function startServer(
       })
     if (req.method !== 'pong') s.data.agent = isAgentMethod(req.method) && (s.data.agent ?? true)
     // pong: anyone's, an agent's MCP server too; it does nothing.
-    if (
-      req.method !== 'pong'
-      && !isAgentMethod(req.method)
-      && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))
-    ) {
+    if (req.method !== 'pong' && !isAgentMethod(req.method) && (s.data.ours ??= ours(s.fd))) {
       return send(s, {
         id: req.id,
         error: {

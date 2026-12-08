@@ -12,7 +12,7 @@ import type { Fmt } from '../client/fmt.ts'
 import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, type Station } from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryItem, Session, WorkspaceId } from '../protocol.ts'
+import type { FactoryItem, Session, SessionId, WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { loadDiff, useChanges } from './changes.tsx'
 import { ann } from './factory-floor.tsx'
@@ -102,7 +102,7 @@ export function ticketCard({
   f: Fmt
   form: ReactNode // its answer form, while it waits for the human
   acts: InspectAct[]
-  chat: (id: string | null) => Session | undefined
+  chat: (id: SessionId | null) => Session | undefined
   openChat: (s: Session) => void
   close: () => void
   more: boolean // its details open

@@ -37,6 +37,7 @@ import {
   type FactoryItem,
   type FactoryReview,
   needsHuman,
+  type Params,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -52,9 +53,9 @@ import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Fold } from './ui/ui.tsx'
 
-type Act = (
-  method: 'factory.resolve' | 'factory.answer' | 'factory.dispute' | 'factory.accept',
-  p: Record<string, string>,
+type Act = <M extends 'factory.resolve' | 'factory.answer' | 'factory.dispute' | 'factory.accept'>(
+  method: M,
+  p: Omit<Params<M>, 'project' | 'key'>,
 ) => Promise<unknown>
 
 // subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
@@ -79,9 +80,10 @@ export function useLane(
   const reviews = useReviews(client, host, run)?.v
   const d = s && chatLane(s, fl, ticket, opts.title, reviews ?? [])
   if (!d) return null
-  // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
+  // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text). The cast:
+  // TypeScript cannot see that a generic method's params rebuild from their parts.
   const act: Act = (method, p) =>
-    client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never).then(
+    client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as Params<typeof method>).then(
       () => void readFactory(client.call, host, project).catch(() => {}),
       (e: Error) => {
         notifyError(e)
@@ -444,7 +446,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const i = lane.item,
     n = lane.pin.need
   if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
-  const note: Record<string, string> = text.trim() ? { note: text } : {}
+  const note: { note?: string } = text.trim() ? { note: text } : {}
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
   const fire: Act = (m, p) => (
     setBusy(true),
