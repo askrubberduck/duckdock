@@ -13,7 +13,8 @@ export interface SessionMethods {
   // from and handed: a plan's hand-off. The first message is the plan (implementPlan), then prompt, the human's comment
   // (a leading / is no command); its user event says so (planFrom). Without title the plan waits in chat from on this
   // host (else kind stale): from gets a handoff event and the new chat's handoffFrom is from. With title from is on
-  // another host, which this one cannot see: no check, no link. A first send that fails leaves no chat.
+  // another host, which this one cannot see: no check, no link. again: a plan from decided already (still waiting: stale),
+  // handed off once more: the new chat's handoffFrom is from, from gets no event. A first send that fails leaves no chat.
   'session.create': Session
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.

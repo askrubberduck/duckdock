@@ -22,7 +22,7 @@ async function planned() {
   const first = (await list('local')).find((s) => s.agent === 'claude' && s.status === 'idle' && !s.parent)!
   await c.call('local', 'session.send', { session: first.id, text: 'plan logging' })
   const src = await until(async () => (await list('local')).find((s) => s.id === first.id && planOf(s.approval)))
-  const h = handoffOf('local', src, src.approval!, planOf(src.approval)!)
+  const h = handoffOf('local', src, planOf(src.approval)!, src.approval!)
   const row = async (host: string, id: string) => (await list(host)).find((s) => s.id === id)
   return { c, call, calls, h, src, list, row }
 }
@@ -68,7 +68,7 @@ test('a plan goes to another agent here, in a new workspace and on another host,
       planComment: 'use sqlite',
       ...(away && { planTitle: x.h.title }),
     })
-    const evs = await x.c.call('local', 'session.events', { session: x.src.id, since: x.h.seq })
+    const evs = await x.c.call('local', 'session.events', { session: x.src.id, since: x.h.waits!.seq })
     expect(evs.find((e) => e.type === 'approval_resolved')).toMatchObject({
       decision: 'deny',
       to: s.id,
@@ -87,10 +87,27 @@ test('an answered plan makes no chat; a failed create leaves the plan waiting', 
     m === 'session.create' ? Promise.reject(new Error('no')) : x.c.call(h, m, p)) as Client['call']
   await expect(go(down)).rejects.toThrow('no')
   expect(planOf((await x.row('local', x.src.id))!.approval)).toBe(x.h.plan)
-  await x.c.call('local', 'session.approve', { session: x.src.id, id: x.h.ask, decision: 'deny' })
+  await x.c.call('local', 'session.approve', { session: x.src.id, id: x.h.waits!.ask, decision: 'deny' })
   const err = await go(x.call).catch((e: HostError) => e)
   expect(err).toMatchObject({ kind: 'stale' })
   expect(await x.list('local')).toHaveLength(before)
+  // the answered plan handed off again: a new chat with it, the source's answer left as it was
+  const answers = async () =>
+    (await x.c.call('local', 'session.events', { session: x.src.id, since: 0 })).filter(
+      (e) => e.type === 'approval_resolved',
+    )
+  const was = await answers()
+  x.calls.length = 0
+  const { s } = await startHandoff(x.call, { ...x.h, waits: undefined }, 'local', {
+    workspace: x.src.workspace.id,
+    agent: 'codex',
+  })
+  expect(x.calls).toEqual([
+    ['local', 'session.create'],
+    ['local', 'session.list'],
+  ])
+  expect(s.handoffFrom).toBe(x.src.id)
+  expect(await answers()).toEqual(was)
 })
 
 // The create's answer lost: the chat may be there, so a resend is the first one again (review 2, finding 1: ONCE gave
@@ -111,7 +128,7 @@ test('a lost create is sent again as it was and says the edit did not go; a remo
   await x.c.call('local', 'session.remove', { session: made.id })
   lost = false
   await expect(go('use sqlite')).rejects.toMatchObject({ kind: 'stale' })
-  expect((await x.row('local', x.src.id))!.planSeq).toBe(x.h.seq) // not denied
+  expect((await x.row('local', x.src.id))!.planSeq).toBe(x.h.waits!.seq) // not denied
   lost = true
   await expect(go('use sqlite')).rejects.toThrow('connection lost')
   lost = false
@@ -135,7 +152,7 @@ test('a deny that failed: the chat comes with what the source says now', async (
       if (m !== 'session.approve') return x.c.call(host, m, p)
       if (how === 'taken') await x.c.call(host, m, p)
       if (how === 'answered')
-        await x.c.call('local', 'session.approve', { session: x.src.id, id: x.h.ask, decision: 'allow' })
+        await x.c.call('local', 'session.approve', { session: x.src.id, id: x.h.waits!.ask, decision: 'allow' })
       throw new Error('connection lost')
     }) as Client['call']
     const r = await startHandoff(call, x.h, 'local', { workspace: x.src.workspace.id, agent: 'codex' })

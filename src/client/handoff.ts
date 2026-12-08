@@ -1,34 +1,34 @@
-// A waiting plan handed off: its place, then the new-chat form there with the plan in it (both frontends), then the start.
-// The plan alone goes: no chat copy, none of the source's agent, model or permission. It waits till the start.
+// A plan handed off: its place, then the new-chat form there with the plan in it (both frontends), then the start.
+// The plan alone goes: no chat copy, none of the source's agent, model or permission. A waiting plan waits till the
+// start, then is denied to the new chat; a decided one (again) is left as it was.
 import { t } from '../i18n/index.ts'
 import { HostError, isKind, type Params, type ProjectId, type Session, type SessionId } from '../protocol.ts'
 import { msg } from './store.ts'
 import type { Client } from './types.ts'
 
 type Chat = Omit<Params<'session.create'>, 'rid' | 'from' | 'handed' | 'plan'>
-// The form's: the plan asked as `ask` (its event's seq) in a chat on host. rid: one start's, so a resend joins it
-// (ONCE) and never makes a second chat. sent: a create whose answer was lost, so it may have run: its resend is the same.
+// The form's: the plan of a chat on host. waits: the plan still waits there, asked as ask (its event's seq); absent: a
+// decided plan, handed off again. rid: one start's, so a resend joins it (ONCE) and never makes a second chat. sent: a
+// create whose answer was lost, so it may have run: its resend is the same.
 export type Handoff = {
   rid: string
   host: string
   session: SessionId
-  ask: string
-  seq: number
   plan: string
   title: string
+  waits?: { ask: string; seq: number }
   sent?: { params: Chat; typed: unknown[] }
 }
 // This chat's workspace, a new one of its project, or one of another host's project of its origin (look.ts copyHosts).
 export type HandoffAt = 'chat' | 'workspace' | { host: string; project: ProjectId }
 
-export const handoffOf = (host: string, s: Session, ask: { id: string; seq: number }, plan: string): Handoff => ({
+export const handoffOf = (host: string, s: Session, plan: string, ask?: { id: string; seq: number }): Handoff => ({
   rid: crypto.randomUUID(),
   host,
   session: s.id,
-  ask: ask.id,
-  seq: ask.seq,
   plan,
   title: (s.title.trim() || s.id).slice(0, 100),
+  ...(ask && { waits: { ask: ask.id, seq: ask.seq } }),
 })
 
 // The plan as its card and the form's line name it.
@@ -48,9 +48,10 @@ export async function startHandoff(
   params: Chat,
   typed: unknown[] = [JSON.stringify(params)],
 ): Promise<{ s: Session; edited: boolean; warn?: string }> {
+  const { waits: at } = h
   const waits = async () =>
-    (await call(h.host, 'session.list', {})).some((x) => x.id === h.session && x.planSeq === h.seq)
-  if (!(await waits())) throw new HostError('stale', t('ap.handoffStale'))
+    !!at && (await call(h.host, 'session.list', {})).some((x) => x.id === h.session && x.planSeq === at.seq)
+  if (at && !(await waits())) throw new HostError('stale', t('ap.handoffStale'))
   const away = host !== h.host,
     sent = h.sent ?? { params, typed }
   const s = await call(host, 'session.create', {
@@ -58,7 +59,7 @@ export async function startHandoff(
     rid: h.rid,
     plan: false,
     from: h.session,
-    handed: { plan: h.plan, ...(away && { title: h.title }) },
+    handed: { plan: h.plan, ...(away && { title: h.title }), ...(!at && { again: true }) },
   }).catch((e: unknown) => {
     h.sent = isKind(e, 'disconnected') || isKind(e, 'unknown') ? sent : undefined
     throw e
@@ -77,10 +78,11 @@ export async function startHandoff(
     h.rid = crypto.randomUUID()
     throw new HostError('stale', t('ap.handoffGone'))
   }
+  if (!at) return { s, edited }
   try {
     await call(h.host, 'session.approve', {
       session: h.session,
-      id: h.ask,
+      id: at.ask,
       decision: 'deny',
       message: 'The plan was handed off to another chat to implement; stop here.',
       to: s.id,
@@ -93,12 +95,12 @@ export async function startHandoff(
       // before: the read subscribes to nothing
       const evs = await call(h.host, 'session.events', {
         session: h.session,
-        since: h.seq,
+        since: at.seq,
         before: Number.MAX_SAFE_INTEGER,
       })
       const ours = evs.some(
         (x) =>
-          x.type === 'approval_resolved' && x.id === h.ask && x.to === s.id && x.host === (away ? host : undefined),
+          x.type === 'approval_resolved' && x.id === at.ask && x.to === s.id && x.host === (away ? host : undefined),
       )
       return { s, edited, ...(!ours && { warn: t('ap.handoffBoth') }) }
     } catch {

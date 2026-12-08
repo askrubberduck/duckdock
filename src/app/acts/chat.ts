@@ -200,7 +200,7 @@ export function chatActs(deps: ChatDeps) {
   const handPlan = (at: HandoffAt) => {
     const { cur: r, pending, thePlan, draftFor: from, text: was } = deps
     if (!r || !pending || thePlan === undefined || !r.host.connected || deps.isSending(from)) return
-    const h = handoffOf(r.host.name, r.session, pending, thePlan),
+    const h = handoffOf(r.host.name, r.session, thePlan, pending),
       to = handoffProject(r.host.name, r.session, at),
       host = to?.host ?? r.host.name
     const said = deps.quotes.out(was).trim(),

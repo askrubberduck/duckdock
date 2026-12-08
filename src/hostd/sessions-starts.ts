@@ -53,12 +53,18 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
   const { lives, live, append, liveSession, syncTodos, adapterFor, attachmentsOf, firstTitle, turns } = t
   const { handleIn, fromHub, heldIn, syncHandle } = t
   // A plan's hand-off (session.create handed) only while the source's plan waits: a retry, or one whose approve was lost,
-  // runs no plan twice.
-  const planWaits = (id: SessionId, plan: string) => {
+  // runs no plan twice. A decided plan's (again) runs again by the human's choice, never while it still waits: its
+  // answer could run it too.
+  const planCheck = (id: SessionId, { plan, again }: { plan: string; again?: true }) => {
     const s = liveSession(id)
-    if (!turns.pending(id).some((a) => planOf(a) === plan))
+    if (turns.pending(id).some((a) => planOf(a) === plan) === !!again)
       // as the client was given it
-      throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
+      throw new HostError(
+        'stale',
+        again
+          ? `chat ${s.title} still waits for this plan's answer`
+          : `chat ${s.title} has no plan waiting to hand off`,
+      )
     return s
   }
   function newId() {
@@ -129,7 +135,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const w = mods().liveWs(p.workspace)
       // a plan's hand-off; its chat on another host (title) is not here to check or link
       const { handed } = p,
-        src = p.from && handed && handed.title === undefined ? planWaits(p.from, handed.plan) : undefined // checked before the chat is made
+        src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
       if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
@@ -137,7 +143,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
-      if (src && handed) planWaits(src.id, handed.plan) // the source too
+      if (src && handed) planCheck(src.id, handed) // the source too
       const [pics, docs] = attachmentsOf(p)
       const comment = handed && p.prompt?.trim(),
         text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
@@ -195,7 +201,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
           if (handed) await turns.remove({ session: id }).catch(() => {}) // e is the one to tell; the plan still waits: a second try makes the one chat
           throw e
         }
-      if (src && db.has(src.id)) append(src.id, { type: 'handoff', to: id, agent: p.agent })
+      if (src && db.has(src.id) && !handed?.again) append(src.id, { type: 'handoff', to: id, agent: p.agent }) // a decided plan's source goes on
       return must(id)
     },
     async import(p: Params<'session.import'>) {

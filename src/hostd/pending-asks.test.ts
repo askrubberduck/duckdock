@@ -82,6 +82,29 @@ describe('a plan', () => {
       undefined,
       undefined,
     ])
+    // a waiting plan goes only as waiting, a decided one only as decided (again): never both ways at once
+    const ask = await askedAtRestart(PLAN)
+    await expect(
+      ask.c.call('session.create', {
+        workspace: ask.s.workspace.id,
+        agent: 'claude',
+        from: ask.s.id,
+        handed: { plan: '1. do it', again: true },
+      }),
+    ).rejects.toMatchObject({ kind: 'stale' })
+    const handed = (again?: true) =>
+      c.call<Session>('session.create', {
+        workspace: s.workspace.id,
+        agent: 'claude',
+        from: s.id,
+        handed: { plan: '1. do it', ...(again && { again }) },
+      })
+    await expect(handed()).rejects.toMatchObject({ kind: 'stale' })
+    const n = await handed(true)
+    expect(n.handoffFrom).toBe(s.id)
+    expect(await sent(3)).toBe('Implement this plan:\n\n1. do it')
+    const after = (await events()).slice(was)
+    expect(types(after)).toEqual(['approval_resolved']) // the source goes on: no hand-off row
   })
 
   test('a plan denied after a restart: the message goes to the resumed agent, plan mode stays; a hand-off sends nothing', async () => {
