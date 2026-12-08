@@ -14,7 +14,7 @@ export interface AgentTraits {
   // The env var naming its own home dir (its login and config). hostd's sign-in check and the app's login use the
   // agent env's value too, so they see the login its chats use.
   homeEnv: string
-  // Its config dir under $HOME when homeEnv is unset; null: none hostd reads.
+  // Its config dir under $HOME when homeEnv is unset; null: none under $HOME (opencode's: kit.config).
   homeDir: string | null
   // Runs Anthropic's models: the other family (otherAgent) is codex, else claude.
   anthropic: boolean
@@ -60,9 +60,10 @@ export interface AgentTraits {
   // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
   // it (${secret:…}); null: no such key (providers': a key per provider).
   key: { env: string; secret: string } | null
-  // Where a kit's parts go (hostd/kits.ts): its dir (env: the variable naming it, from the host env; else dir under
-  // $HOME) and each part's folder in it; null: a kit puts no file there (its instructions still reach the chats).
-  kit: { env: string | null; dir: string; skills: string; agents?: string; commands?: string } | null
+  // Where a kit's parts go (hostd/kits.ts): its home (homeEnv's dir from the host env, else homeDir under $HOME, or
+  // config under the XDG config home); dir: a dir of its own under $HOME instead. Each part's folder in it; null: a kit
+  // puts no file there (its instructions still reach the chats).
+  kit: { dir?: string; config?: string; skills: string; agents?: string; commands?: string } | null
   // Its MCP client waits at least MCP_CALL_SEC for a call of duckdock's server, so session_wait is listed for it: claude's
   // has no limit of its own, codex's tool_timeout_sec is set (adapters). false: it gives up sooner.
   longMcp: boolean
@@ -129,7 +130,7 @@ export const AGENT_TRAITS = {
     needsV2: false,
     rootBypass: 'IS_SANDBOX',
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
-    kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
+    kit: { skills: 'skills', agents: 'agents', commands: 'commands' },
     longMcp: true,
     subagentTakes: { models: ['sonnet', 'opus', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
     plugins: { add: ['claude', 'plugin', 'marketplace', 'add'], install: ['claude', 'plugin', 'install'] },
@@ -182,7 +183,7 @@ export const AGENT_TRAITS = {
     rootBypass: null,
     key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
-    kit: { env: null, dir: '.agents', skills: 'skills' },
+    kit: { dir: '.agents', skills: 'skills' },
     longMcp: true,
     subagentTakes: null,
     plugins: { add: ['codex', 'plugin', 'marketplace', 'add'], install: ['codex', 'plugin', 'add'] },
@@ -233,8 +234,7 @@ export const AGENT_TRAITS = {
     key: null,
     // opencode.ai/docs: skills, agents and commands under its config dir (the singular names are legacy).
     kit: {
-      env: 'OPENCODE_CONFIG_DIR',
-      dir: '.config/opencode',
+      config: 'opencode',
       skills: 'skills',
       agents: 'agents',
       commands: 'commands',
@@ -282,7 +282,7 @@ export const AGENT_TRAITS = {
     rootBypass: null,
     key: { env: 'GEMINI_API_KEY', secret: 'GEMINI_API_KEY' },
     // agy's global customizations (its builtin agy-customizations skill): ~/.gemini/config/skills/<name>/SKILL.md.
-    kit: { env: null, dir: '.gemini/config', skills: 'skills' },
+    kit: { dir: '.gemini/config', skills: 'skills' },
     longMcp: false,
     subagentTakes: null,
     // agy plugin install takes a folder (a Claude plugin's too); it has no marketplace of its own
@@ -328,7 +328,7 @@ export const AGENT_TRAITS = {
     needsV2: false,
     rootBypass: null,
     key: { env: 'XAI_API_KEY', secret: 'XAI_API_KEY' },
-    kit: { env: 'GROK_HOME', dir: '.grok', skills: 'skills' },
+    kit: { skills: 'skills' },
     longMcp: false,
     subagentTakes: null,
     plugins: null,

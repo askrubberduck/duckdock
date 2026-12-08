@@ -598,7 +598,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   // session.start as: an own agent of the chat's agent, its <name>.md in the workspace's kit dir, else in the host's
   // (kits.ts root: CLAUDE_CONFIG_DIR and the like). Its instructions without frontmatter, its description kept; its model
   // and tools are not carried. A file alone: no fifo, no dir.
-  // ponytail: a workspace's dir is the home one's name (.claude): opencode's own .opencode is not read.
+  // ponytail: a workspace's dir is the home one's name (.claude; opencode's ~/.config one's): its own .opencode is not
+  // read.
   function ownAgent(from: Session, name: string): string {
     const k: AgentTraits['kit'] = AGENT_TRAITS[from.agent].kit,
       root = k?.agents && settings.kits.root(from.agent)
@@ -607,7 +608,10 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     // (dotfiles) trusted
     const ws = mods().dirOf(from.workspace)
     const dirs: { dir: string; base?: string }[] = [
-      { dir: join(ws, k.dir, k.agents), base: ws },
+      {
+        dir: join(ws, k.dir ?? AGENT_TRAITS[from.agent].homeDir ?? join('.config', k.config ?? ''), k.agents),
+        base: ws,
+      },
       ...(root ? [{ dir: join(root, k.agents) }] : []),
     ]
     const at = dirs.find((x) => existsSync(join(x.dir, `${name}.md`)))

@@ -14,6 +14,7 @@ import { openDb } from './db.ts'
 import { cleanup, client, repo, sha256, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 const HOME = process.env.HOME
+delete process.env.OPENCODE_CONFIG_DIR // a shell's own would put opencode's kits there
 afterEach(async () => {
   await cleanup()
   process.env.HOME = HOME
@@ -123,6 +124,14 @@ test('kit.apply places a kit for its agents; a new version removes what left it 
   expect(existsSync(join(claude, 'skills/x'))).toBe(false)
   expect(readFileSync(join(claude, 'commands/go.md'), 'utf8')).toBe('mine')
   expect((await c.call<any>('kit.status')).kits).toEqual([])
+})
+
+test("opencode's kit goes under the host's XDG_CONFIG_HOME, where its config is read, without OPENCODE_CONFIG_DIR", async () => {
+  const { c, user, send } = await rig()
+  const xdg = join(user, 'xdg')
+  await c.call('settings.setHost', { patch: { env: { OPENCODE_CONFIG_DIR: null, XDG_CONFIG_HOME: xdg } } })
+  await send(kit(SKILL))
+  expect(readFileSync(join(xdg, 'opencode/skills/x/SKILL.md'), 'utf8')).toContain('hi')
 })
 
 test("a file not the kit's is a conflict; take writes the kit's, a stale take is refused; a same file is the kit's", async () => {
