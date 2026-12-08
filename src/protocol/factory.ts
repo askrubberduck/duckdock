@@ -73,6 +73,9 @@ export type GateVerdict = (typeof GATE_VERDICTS)[number]
 // What factory.list's decisions carry: the human's, those under way, and decide's answers; hostd keeps those of a
 // matter still open (openOf).
 export const LISTED_OUTCOMES: readonly FactoryDecision['outcome'][] = ['asked', 'watching']
+// A decision the human answered, and one put to the human to confirm (escalated stays apart: the app shows it done).
+export const ANSWERED: readonly FactoryDecision['outcome'][] = ['confirmed', 'rejected']
+export const TO_CONFIRM: readonly FactoryDecision['outcome'][] = ['blocked', 'unsure', 'confirm']
 export const listed = (d: Pick<FactoryDecision, 'pending' | 'outcome' | 'question'>) =>
   d.pending || LISTED_OUTCOMES.includes(d.outcome) || !!d.question
 // One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked

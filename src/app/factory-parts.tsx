@@ -5,7 +5,7 @@ import type { ScreenProject } from '../client/factory-screen.ts'
 import { answerWord, byText, decidingOf, fp, type stagesOf } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
+import { ANSWERED, decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 
@@ -42,7 +42,7 @@ export function Stages({
     ? null
     : who === 'you'
       ? { hu: true, text: `→ ${t('factory.term.st.you')}: ${d?.text ?? d?.matter}` }
-      : d?.outcome === 'confirmed' || d?.outcome === 'rejected'
+      : d && ANSWERED.includes(d.outcome)
         ? { text: `→ ${t('factory.term.st.you')} «${t(`factory.outcome.${d.outcome}`)}»` }
         : who === 'product' || who === 'watch'
           ? { text: `→ ${t('factory.st.deciding', { who: t(`factory.stage.${who}`) })}` }

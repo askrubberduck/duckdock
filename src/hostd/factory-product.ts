@@ -3,6 +3,8 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { AGENT_TRAITS } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
+  ANSWERED,
+  TO_CONFIRM,
   because,
   TYPESAFE_MODEL,
   DECIDE_QUESTIONS,
@@ -500,7 +502,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // journal's snapshot no context as it was: never in it.
   const recorded = (project: ProjectId) =>
     store.answered(project).flatMap((d) => {
-      if (d.outcome === 'confirmed' || d.outcome === 'rejected') return [{ d, ok: d.outcome === 'confirmed' }]
+      if (ANSWERED.includes(d.outcome)) return [{ d, ok: d.outcome === 'confirmed' }]
       const h = store.humanAfter(d)
       return h ? [{ d, ok: h.verdict === d.verdict }] : []
     })
@@ -996,7 +998,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       async confirm(p: Params<'factory.confirm'>): Promise<FactoryDecision> {
         const d = store.decision(p.decision),
           r = d && openOf(d)
-        if (!d || !r || d.project !== p.project || !d.pending || !['confirm', 'blocked', 'unsure'].includes(d.outcome))
+        if (!d || !r || d.project !== p.project || !d.pending || !TO_CONFIRM.includes(d.outcome))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
         else log(r, r.state, r.state, `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
