@@ -2,7 +2,7 @@
 // it, one second apart from ts 1000.
 import { join } from 'node:path'
 
-import { mapClaudeMessage } from '../adapters/claude.ts'
+import { mapClaudeMessage } from '../adapters/claude-events.ts'
 import { mapCodexNotification } from '../adapters/codex-events.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import { asSessionId } from '../ids.ts'

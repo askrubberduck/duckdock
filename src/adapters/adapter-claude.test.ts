@@ -8,18 +8,9 @@ import { join } from 'node:path'
 import { stepOf } from '../client/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart, ApprovalDecision, SessionEvent, SubagentStart } from '../protocol.ts'
-import {
-  agentChat,
-  claude,
-  claudeAgentOptions,
-  claudeModels,
-  claudeOptions,
-  claudeUsage,
-  mapClaudeMessage,
-  neverRules,
-  planSoFar,
-  rateLimitWindow,
-} from './claude.ts'
+import { mapClaudeMessage, planSoFar, rateLimitWindow } from './claude-events.ts'
+import { agentChat } from './claude-import.ts'
+import { claude, claudeAgentOptions, claudeModels, claudeOptions, claudeUsage, neverRules } from './claude.ts'
 import { lines } from './recorded-edits.ts'
 
 afterEach(cleanup)

@@ -193,7 +193,7 @@ export function createOutput(
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
         const raw = buf.subarray(i, n).toString('utf8')
         if (agent) {
-          const chat = (await import('../adapters/claude.ts')).agentChat(raw)
+          const chat = (await import('../adapters/claude-import.ts')).agentChat(raw)
           return {
             text: capRedacted(chat, (s) => redact(s, l!.secrets), TASK_TAIL, 'tail'),
             truncated: st.size > tail || chat.length > TASK_TAIL,

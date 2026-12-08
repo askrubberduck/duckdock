@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { AdapterEvent } from '../protocol.ts'
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
-import { mapClaudeMessage } from './claude.ts'
+import { mapClaudeMessage } from './claude-events.ts'
 import { mapCodexNotification } from './codex-events.ts'
 import { mapOpencodeEvent, newState } from './opencode.ts'
 
