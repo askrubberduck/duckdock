@@ -13,6 +13,7 @@ import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
+import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from './devices.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
@@ -296,7 +297,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
 async function trackersFail(t: Trackers): Promise<string[]> {
   const tk = createTickets(() => t)
-  const kinds = (['linear', 'jira'] as const).filter((k) => t[k])
+  const kinds = TRACKERS.filter((k) => t[k])
   return (
     await Promise.all(
       kinds.map((k) =>
