@@ -15,7 +15,15 @@ import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
-import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import {
+  keepHidden,
+  peekPorts,
+  peekStatus,
+  useHostReads,
+  useListReads,
+  usePorts,
+  useScriptPorts,
+} from '../client/scope.ts'
 import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -86,7 +94,7 @@ import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side
 import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
-import { lastPref, movesPref } from './prefs.ts'
+import { hiddenPref, lastPref, movesPref } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
 import type { SettingsTab } from './settings.tsx'
 import { shelf } from './shared.ts'
@@ -388,6 +396,7 @@ function App({ client }: { client: WsClient }) {
     wsRow
     && (openFile(wsRow.host.name, wsRow.ws.id, { ...f, path: inWorkspace(wsRow.ws.dir, f.path, wsRow.host.home) }, pin),
     phone && drawers.close())
+  useEffect(() => keepHidden(hiddenPref), [])
   useEffect(() => followMoves(client, movesPref), [client]) // a host's move into a group that waits for the host
   useEffect(() => followOps(client, opSteps), [client]) // its steps hold refs and setters only: the first render's do
   // The update waited for (the offer's When they go quiet): installed once no chat works.

@@ -23,6 +23,7 @@ import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { chips } from './chips-domain.ts'
 import { composers, type ComposerSlot } from './composer-domain.ts'
+import { hidden } from './hidden-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
 import { installs } from './installs-domain.ts'
@@ -46,6 +47,7 @@ export const scope = createScope({
     portForwards,
     answers,
     chips,
+    hidden,
     hub,
     termEnds,
     hostMoves,
@@ -80,6 +82,28 @@ export function putComposer(k: string, f: (was: ComposerSlot) => ComposerSlot) {
   const kept = Object.values(next).some((v) => v !== undefined)
   void scope.emit('composers.set', kept ? { ...rest, [k]: next } : rest).catch(report)
 }
+// The subagents the human hid from a chat's children list (hidden-domain.ts), and hiding more or showing them again.
+// keepHidden: the app's storage, loaded now and saved on each change; the TUI has none: they last till it quits.
+const NONE: string[] = []
+let saveHidden: ((by: Record<string, string[]>) => void) | undefined
+export function keepHidden(store: { load(): Record<string, string[]>; save(by: Record<string, string[]>): void }) {
+  saveHidden = store.save
+  void scope.emit('hidden.set', store.load()).catch(report)
+}
+export const useHidden = (k: string) => useDomainValue('hidden', (s) => s.by[k] ?? NONE)
+export const hiddenOf = (k: string) => scope.read('hidden').by[k] ?? NONE
+function setHidden(k: string, ids: string[]) {
+  const { [k]: _, ...rest } = scope.read('hidden').by,
+    by = ids.length ? { ...rest, [k]: ids } : rest
+  void scope.emit('hidden.set', by).catch(report)
+  saveHidden?.(by)
+}
+export const hideSubs = (k: string, ids: string[]) => setHidden(k, [...new Set([...hiddenOf(k), ...ids])])
+export const unhideSubs = (k: string, ids: string[]) =>
+  setHidden(
+    k,
+    hiddenOf(k).filter((x) => !ids.includes(x)),
+  )
 export const useComposerSlot = (k: string | undefined) => useDomainValue('composers', (s) => (k && s.by[k]) || EMPTY)
 // The one rule of a slot's end: its attachments last while its draft (draftOf: '' for a chat that is gone) tags them;
 // a slot left with no attachment, no send and no hand-off goes.

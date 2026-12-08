@@ -1,8 +1,10 @@
 import { homedir } from 'node:os'
 
 import { chatFile, exportChat } from '../client/chat-md.ts'
+import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
 import { withReply } from '../client/quotes.ts'
+import { hideSubs } from '../client/scope.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
   subagentBrief,
@@ -36,6 +38,7 @@ import { run } from './nav.ts'
 import { type synced } from './synced.ts'
 import { type ViewsLab } from './views-lab.ts'
 
+let archiving = false // TUI Archive finished runs, one at a time
 type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
   & Pick<Chat, 'setOpen' | 'unsent'>
   & Pick<Changes, 'turnLive'>
@@ -144,6 +147,44 @@ export function chatActs(m: ChatActsModel) {
       text: t('sub.writeAsk', { title: parent?.title.trim() || cur.session.parent }),
       opts: { y: () => setReadOnly(false) },
     })
+  }
+  // /subs over the open chat's children, its rows from the host as it is now; again after a hide or Archive finished
+  // (its rows are built once), at the same row, while /subs is still open.
+  const subsRows = (): Item[] => {
+    const now = cur && { ...cur, host: state.hosts.find((h) => h.name === cur.host.name) ?? cur.host }
+    return subsItems(
+      { cur: now },
+      {
+        pickChat,
+        cont: subFromAgent,
+        steps: (call) => setPop({ k: 'menu', kind: 'subSteps', q: '', idx: 0, title: t('sub.nativeTitle'), call }),
+        archive: (s) => archiveChat(cur!.host.name, s),
+        stop: (x) =>
+          setPop({
+            k: 'choose',
+            text: t('tasks.stopAsk', { name: x.description }),
+            opts: { y: () => call(cur!.host.name, 'session.stopTask', { session: cur!.session.id, task: x.id }) },
+            at: Date.now(),
+          }),
+        hide: (id) => (hideSubs(cur!.key, [id]), resubs()),
+        archiveDone: (rows) => void archiveDone(rows).then(resubs),
+      },
+    )
+  }
+  const resubs = () => setPop((p) => (p?.k === 'menu' && p.kind === 'subs' ? { ...p, rows: subsRows() } : p))
+  const openSubs = (): unknown =>
+    subsOn(cur) && setPop({ k: 'menu', kind: 'subs', q: '', idx: 0, title: t('sub.list'), rows: subsRows() })
+  // Archive finished (A in /subs, client archiveFinished): no question, it takes only finished ones; one run at a time.
+  const archiveDone = async (rows: ChildRow[]) => {
+    if (!cur || archiving) return
+    archiving = true
+    try {
+      const { done, error } = await archiveFinished(call, cur.host.name, cur.key, rows)
+      if (error) notify(`✕ ${msg(error)}`)
+      if (done.length) notify(tn('sub.archivedN', done.length))
+    } finally {
+      archiving = false
+    }
   }
   // A subchat of the whole chat that continues a subagent: its task and report quoted in its draft.
   const subFromAgent = (a: BgTask) => {
@@ -299,35 +340,7 @@ export function chatActs(m: ChatActsModel) {
     forkHost: () => turnsPick('host'),
     rewind: () => turnsPick('reset'),
     sub: () => (cur && canSubchat(cur.session) ? turnsPick('sub') : false),
-    subs: () =>
-      subsOn(cur)
-        ? setPop({
-            k: 'menu',
-            kind: 'subs',
-            q: '',
-            idx: 0,
-            title: t('sub.list'),
-            rows: subsItems(
-              { cur },
-              {
-                pickChat,
-                cont: subFromAgent,
-                steps: (call) =>
-                  setPop({ k: 'menu', kind: 'subSteps', q: '', idx: 0, title: t('sub.nativeTitle'), call }),
-                archive: (s) => archiveChat(cur!.host.name, s),
-                stop: (x) =>
-                  setPop({
-                    k: 'choose',
-                    text: t('tasks.stopAsk', { name: x.description }),
-                    opts: {
-                      y: () => call(cur!.host.name, 'session.stopTask', { session: cur!.session.id, task: x.id }),
-                    },
-                    at: Date.now(),
-                  }),
-              },
-            ),
-          })
-        : false,
+    subs: openSubs,
     subReturn,
     subWrite,
     btw,

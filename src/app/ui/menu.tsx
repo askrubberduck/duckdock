@@ -13,7 +13,8 @@ import { Empty } from './ui.tsx'
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
 // stay its own; a button's closes the menu after its act). bare: the glyph alone shows,
-// the label is its name (a colour swatch). alt: what a ⌘-click (ctrl elsewhere) does in place of act.
+// the label is its name (a colour swatch). alt: what a ⌘-click (ctrl elsewhere) does in place of act. keep: its pick leaves
+// the menu open (an act that shows its progress in it).
 interface MenuItem {
   label: string
   bare?: boolean
@@ -26,6 +27,7 @@ interface MenuItem {
   sub?: MenuItems
   act?: () => void
   alt?: () => void
+  keep?: boolean
   glyph?: ReactNode
   note?: ReactNode
   aside?: string
@@ -184,7 +186,7 @@ export function Menu({
     const it = items[i]
     if (!it || it.disabled) return
     if (it.sub) return openSub(i)
-    close()
+    if (!it.keep) close()
     it.act?.()
   }
   // in body: an ancestor's mask (.chat's fade) or transform clips even a fixed popover; no document: a server render (tests).

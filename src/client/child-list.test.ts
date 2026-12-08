@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { childList, type ChildRow } from './child-list.ts'
+import { childList, finished, type ChildRow } from './child-list.ts'
 import { childChip, childRow, subMarks } from './look.ts'
 import { subagentOf } from './subagents.ts'
 
@@ -88,6 +88,15 @@ test("a chat's children: each kind in its group, by state then start, counted fo
   expect(childRow(l.groups[0]!.rows[3]!, chat).note).toBe('side question · claude · idle')
   expect(childRow(l.groups[1]!.rows[4]!, chat).note).toBe('stopped · 0 tool uses')
   expect(childChip(l.count)).toBe('1 waits for you · 3 failed · 4 work')
+  // Archive finished takes the done and failed ones, not a subchat the human wrote to; a hidden subagent is not listed
+  const own = s({ id: 'mine', parent: 'c', child: { own: true, from: 0, costUsd: 0 } })
+  const kept = childList({ sessions: [...sessions, own] }, chat, es, { hidden: ['ok', 't-gone'] })
+  expect(kept.groups.flatMap((g) => g.rows.filter(finished).map((r) => childRow(r, chat).label))).toEqual([
+    '↳ Crash',
+    '↳ why?',
+    '⚙ Break it',
+    '⚙ Cut off',
+  ])
   // the Labs' subagents: a Workflow is one; the human hid the subagents: none
   expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(7)
   expect(childList({ sessions }, chat, es, { agents: false }).groups.map((g) => g.kind)).toEqual(['subs', 'checks'])

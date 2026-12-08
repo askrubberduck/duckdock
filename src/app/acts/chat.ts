@@ -5,12 +5,13 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
+import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
 import { handoffOf, handoffProject, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { withReply } from '../../client/quotes.ts'
-import { peekModels } from '../../client/scope.ts'
+import { peekModels, unhideSubs } from '../../client/scope.ts'
 import {
   btwOf,
   key,
@@ -18,6 +19,7 @@ import {
   lastLive as lastLiveOf,
   msg,
   notify,
+  notifyError,
   recall,
   rows,
   type Key,
@@ -247,6 +249,17 @@ export function chatActs(deps: ChatDeps) {
         .call(h.name, 'session.archive', { session: s.id })
         .then(() => undoable(t('toast.archived', { name: s.title }), () => restoreChat(h, s))),
     )
+  // Archive finished (the children list, client archiveFinished): one toast's Undo restores the chats and shows the
+  // subagents again; a failed archive's error shows, the ones before it archived.
+  const archiveDone = (h: HostState, k: Key, rows: ChildRow[], step: (n: number) => void) =>
+    archiveFinished(deps.call, h.name, k, rows, step).then(({ done, hid, error }) => {
+      if (error) notifyError(error)
+      if (done.length || hid.length)
+        undoable(tn('sub.archivedN', done.length || hid.length), () => {
+          unhideSubs(k, hid)
+          void run(Promise.all(done.map((s) => deps.call(h.name, 'session.restore', { session: s.id }))))
+        })
+    })
   const restoreChat = (h: HostState, s: Session) =>
     run(
       deps
@@ -595,6 +608,7 @@ export function chatActs(deps: ChatDeps) {
     handPlan,
     remove,
     archiveChat,
+    archiveDone,
     restoreChat,
     remote,
     keepWarm,

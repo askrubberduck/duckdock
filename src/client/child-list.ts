@@ -5,9 +5,11 @@
 import { tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { checkOf, subchatAsks } from './children.ts'
+import { hideSubs } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool } from './store.ts'
 import { headText, isWorkflow, modelName, note, runs, subagentHead } from './subagents.ts'
+import type { Client } from './types.ts'
 
 export type ChildState = 'asks' | 'failed' | 'running' | 'done'
 const ORDER: ChildState[] = ['asks', 'failed', 'running', 'done']
@@ -41,7 +43,7 @@ type Progress = Extract<SessionEvent, { type: 'progress' }>
 // The subagents of chat s in its loaded events es. native (the Labs' subagents on; host: whose model list names the
 // models): a row heads with its model and duckdock's route, and a Workflow is one. A call in the running turn works
 // till its result; a background one while its task does; one cut with its turn is done.
-function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }): ChildRow[] {
+function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
   const name = (m: string) => (native ? modelName(s, native.host, m) : m),
     rs = native ? runs() : undefined,
     by = native ? ranModel(es, s) : undefined
@@ -58,7 +60,7 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }): Ch
       kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
   }
   const turn = midTurn(s.status) ? (es.findLast((e) => e.type === 'turn_start')?.seq ?? 0) : Infinity
-  const out: ChildRow[] = [],
+  const out: (ChildRow & { kind: 'agent' })[] = [],
     shown = new Set<string>()
   for (const e of es) {
     if (e.type !== 'tool_call' || e.parent || !(isAgentTool(e.name) || (native && isWorkflow(e.name)))) continue
@@ -104,7 +106,7 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }): Ch
     if (!shown.has(x.id))
       out.push({
         kind: 'agent',
-        id: x.id,
+        id: x.tool ?? x.id, // its call's, as its call's row: a hide holds once the call loads
         call: x.tool,
         task: x,
         status: x.status,
@@ -118,20 +120,49 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }): Ch
 }
 
 const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.at - b.at
+// A child that "Archive finished" takes: done or failed, and not a subchat the human wrote to (Child.own) nor the
+// factory's reviewer (its item's next round may use it).
+export const finished = (r: ChildRow) =>
+  (r.state === 'done' || r.state === 'failed') && !(r.kind !== 'agent' && (r.s.child?.own || r.s.itemReviewOf))
+// Archive finished (both frontends): the chats of rows one by one (step: how many are archived), then, all archived,
+// the subagents hidden. done: the archived chats, for an Undo; hid: the hidden ids; error: the archive that failed,
+// the rest left as they are.
+export async function archiveFinished(
+  call: Client['call'],
+  host: string,
+  k: string,
+  rows: ChildRow[],
+  step: (n: number) => void = () => {},
+) {
+  const done: Session[] = []
+  try {
+    for (const r of rows)
+      if (r.kind !== 'agent')
+        (await call(host, 'session.archive', { session: r.s.id }), done.push(r.s), step(done.length))
+  } catch (error) {
+    return { done, hid: [], error }
+  }
+  const hid = rows.flatMap((r) => (r.kind === 'agent' ? [r.id] : []))
+  hideSubs(k, hid)
+  return { done, hid }
+}
 // The groups in their order (subchats, subagents, checkers), an empty one left out; each by state (asks, failed,
-// running, done), then by start. agents false: the human hid the subagents (Settings › Appearance). count: the
-// children by state, the chip's text (look.ts childChip).
+// running, done), then by start. agents false: the human hid the subagents (Settings › Appearance); hidden: the ones
+// the human hid one by one (hidden-domain.ts). count: the children by state, the chip's text (look.ts childChip).
 export function childList(
   h: { sessions: Session[] },
   chat: Session,
   es: SessionEvent[],
-  o: { agents?: boolean; native?: { host: string } } = {},
+  o: { agents?: boolean; native?: { host: string }; hidden?: readonly string[] } = {},
 ) {
   const live = h.sessions.filter((s) => !s.archivedAt),
     chatRow = (kind: 'sub' | 'check') => (s: Session) => ({ kind, s, state: sessionState(s), at: s.createdAt })
   const groups: ChildGroup[] = [
     { kind: 'subs' as const, rows: live.filter((s) => s.parent === chat.id).map(chatRow('sub')) },
-    { kind: 'agents' as const, rows: o.agents === false ? [] : agentsOf(chat, es, o.native) },
+    {
+      kind: 'agents' as const,
+      rows: o.agents === false ? [] : agentsOf(chat, es, o.native).filter((r) => !o.hidden?.includes(r.id)),
+    },
     { kind: 'checks' as const, rows: live.filter((s) => checkOf(s) === chat.id).map(chatRow('check')) },
   ]
     .map((g) => ({ ...g, rows: g.rows.sort(rank) }))
