@@ -80,6 +80,7 @@ import {
   type Out,
   type RunRow,
 } from './factory-store.ts'
+import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
@@ -99,7 +100,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   views: Views
-  // createFactory's tracker callbacks; track, fileTicket, tell and released as the gate's mine wraps them.
+  // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory-writes.ts) wraps them.
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
     project: ProjectId,
@@ -217,7 +218,7 @@ export type Ctx = Deps & {
     conf?: number | null,
   ): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
-  // class, and the line's tracker writes.
+  // class.
   gateBy(p: Params<'factory.gate'>, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
@@ -228,6 +229,10 @@ export type Ctx = Deps & {
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow): Promise<void>
+  fpKey(project: ProjectId): string
+  // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
+  applyBatch(r: ItemRow): Promise<void>
+  goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: ProjectId, subject: FactorySubject): boolean
@@ -571,12 +576,13 @@ export function createFactory({
   const { api: line, judgeNow, gateViews, ...l } = createLine(deps, mods)
   const out = createOutage(deps, mods)
   const { api: roles, ...o } = createRoles(deps, mods)
-  const { api: gate, mine, ...g } = createGate(deps, mods)
+  const { api: gate, ...g } = createGate(deps, mods)
+  const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
   const { api: release, prPoll, ...rl } = createRelease(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...pd, ...rl, ...ls, ...m }
+  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...wr, ...pd, ...rl, ...ls, ...m }
   const cx: Ctx = Object.assign(deps, helpers)
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
@@ -617,6 +623,7 @@ export function createFactory({
     ...line,
     ...roles,
     ...gate,
+    ...writes,
     ...product,
     ...release,
     ...lessons,
