@@ -211,6 +211,17 @@ export function move(l: Layout, pane: string, to: string) {
   )
 }
 
+// pane before or after to in the group of to, shown there (a tab dropped on a tab row); its old group closes once empty.
+export function moveAt(l: Layout, pane: string, to: string, after: boolean) {
+  if (pane === to) return l
+  return mapGroups(move(l, pane, to), (g) => {
+    if (!g.panes.includes(to)) return g
+    const panes = g.panes.filter((p) => p !== pane)
+    panes.splice(panes.indexOf(to) + (after ? 1 : 0), 0, pane)
+    return { ...g, panes, active: pane }
+  })
+}
+
 // pane in a new group at side of the group of to, half of its room (a tab dropped on its edge); its old group closes once
 // empty. A pane not in the tree comes in (a dock terminal). A group of one pane stays: beside itself is where it is.
 export type Side = 'left' | 'right' | 'top' | 'bottom'

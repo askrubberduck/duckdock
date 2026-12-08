@@ -9,6 +9,7 @@ import type { ReactNode } from 'react'
 import type { WsLayout } from '../../client/layout-domain.ts'
 import {
   chatHome,
+  chatOf,
   chatPane,
   dockKind,
   groupOf,
@@ -32,7 +33,7 @@ import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { paneBodies } from './pane-bodies.tsx'
-import { inOrder, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
+import { paneMenuOf, termKey, titleOf } from './pane-menu.ts'
 import { sideStrip } from './side-strip.tsx'
 import { Drop, PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
 
@@ -50,7 +51,6 @@ export type MainAreaModel = {
   tabs: Omit<ChangesAndTermsModel, 'on' | 'strip'>
   dock: Docked
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)
-  dockActs: ReactNode // a dock group's bar end (panes/side.tsx dockActs: run)
   strip: boolean // the right column folded to its tab labels (usePanes strip)
   dragged: string | null // a tab's pane on its way to a group (usePanes)
   panel: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
@@ -129,10 +129,12 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     dragPane: a.panes.drag,
     // a chat tab dropped on another group's: its pane goes there; in its own, only their order changes
     movePane: (p, to) => groupOf(m.l.tree, p) !== groupOf(m.l.tree, to) && a.panes.move(p, to),
+    overTab: a.panes.overTab,
+    dropTab: a.panes.dropTab,
   }
   // a group's dock terminals, panel and dock tabs and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
-    inOrder(g.panes).flatMap((p): NonNullable<BarModel['terms']> => {
+    g.panes.flatMap((p): NonNullable<BarModel['terms']> => {
       const x = term.get(p),
         k = panelOf(p),
         dk = dockKind(p),
@@ -143,15 +145,15 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       if (dk && dp && dock.tabs.includes(p)) return [{ pane: p, title: dp[dk].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []
     })
-  // a dock group's fold (⌘J) before its tab row; its new terminal and its run after. A chat's group with a terminal is
-  // no dock group.
+  // a dock group's fold (⌘J), and a column group's under its top one, before its tab row; a dock group's new terminal
+  // after. A chat's group with a terminal is no dock group, and never folds.
   const docked = (g: Group) => !phone && isDockGroup(g)
   const fold = (g: Group) =>
-    docked(g) && (
+    (docked(g) || (!phone && ss.indexOf(g) > 0 && !g.panes.some((p) => chatOf(p) !== undefined))) && (
       <IconButton
         icon="chevronDown"
         className="fold"
-        label={t(g.fold ? 'dock.unfold' : 'dock.fold')}
+        label={t(g.fold ? 'pane.unfold' : 'pane.fold')}
         onClick={() => (g.fold ? a.panes.show(g.active) : a.panes.foldDock(true, g.active))}
       />
     )
@@ -208,11 +210,12 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
               chatHere: g === into || g.panes.some(isTop),
               terms: termTabs(g),
               add: add(g),
+              order: g.panes,
+              over: a.panes.over,
             },
             keep ? { ...barActs, setView: (p) => typeof p === 'string' && a.panes.show(p) } : barActs,
           )}
           {m.panel && g.panes.some(isPanel) && panelActs(m.panel)}
-          {docked(g) && m.dockActs && <div className="acts">{m.dockActs}</div>}
         </div>
         {body(g)}
       </div>
@@ -226,7 +229,11 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
           bodies={bodies}
           parked={bodies.map(([k]) => k).filter((k) => !placed.has(k))}
         />
-        {mainBar({ ...bar, composing: !!into, terms: termTabs(gs[0]!) }, barActs, one ? undefined : null)}
+        {mainBar(
+          { ...bar, composing: !!into, terms: termTabs(gs[0]!), order: gs[0]!.panes, over: a.panes.over },
+          barActs,
+          one ? undefined : null,
+        )}
         {m.banners.window}
         {/* a chat on screen has its own (panes/chat-pane.tsx ChatPane) */}
         {!into && !gs.some((g) => isTop(g.active)) && m.banners.chat(bar.view)}

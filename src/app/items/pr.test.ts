@@ -108,8 +108,7 @@ test("the panel head's stack menu and its ⋯", () => {
   expect([two[0]!.sub, run(two.slice(0, 1))]).toEqual([undefined, ['tab 2']])
   expect(rows(menu('merged'))).toEqual(list(['tab 1', 'gh u1']))
 
-  const more = { refresh: () => void did.push('refresh'), openWork: () => void did.push('work') }
-  expect(run(panelItems('DD-1', more))).toEqual(['refresh', 'work'])
+  expect(run(panelItems('DD-1', () => void did.push('work')))).toEqual(['work'])
 })
 
 // Catches: Close on a PR that is merged or closed, Edit or Delete offered on a comment that is not the viewer's, Delete

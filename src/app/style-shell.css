@@ -1034,7 +1034,7 @@ button.board-ic .icon {
     transform: translateX(250%);
   }
 }
-.chat-tab:is(.drop-l, .drop-r)::before {
+.tab:is(.drop-l, .drop-r)::before {
   content: "";
   position: absolute;
   top: 20%;
@@ -1042,10 +1042,10 @@ button.board-ic .icon {
   width: 2px;
   background: var(--fg);
 }
-.chat-tab.drop-l::before {
+.tab.drop-l::before {
   left: 0;
 }
-.chat-tab.drop-r::before {
+.tab.drop-r::before {
   right: 0;
 }
 /* the title ellipsizes at its end (button centering clipped its start); a short one keeps 3ch clear of ⋯ and close (24px each, past the tab's end padding) */

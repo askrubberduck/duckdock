@@ -349,7 +349,6 @@ async function render() {
           project: undefined,
           dock: d,
           dockFolded: false,
-          acts: null,
           behind: false,
           column: createElement('div', { className: 'panel' }),
           strip: false,

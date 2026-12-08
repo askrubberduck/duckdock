@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: the PR's head (panel-pr.tsx), then Changes (the list, changes.tsx; a file opens
 // in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the branch's, tickets.ts), Artifacts, Files,
-// Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (manual refresh, a turn_end or a script
+// Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (Status' fetch, a turn_end or a script
 // exit in this workspace, or a script run).
 import { type ReactNode, useRef } from 'react'
 
@@ -21,7 +21,6 @@ import { PANEL_ORDER, panelPanes, type PanelTab } from './panes/registry.tsx'
 import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
 
 // st, stErr: use-workspace-git.ts's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
@@ -152,24 +151,17 @@ export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed }: Pan
   </LinkHost.Provider>
 )
 
-// A group of panel tabs' acts, after its tab row: refresh, or the ⋯ menu with the work item.
-export const panelActs = ({ refresh, menuWork }: PanelView) => (
-  <div className="acts">
-    {menuWork ? (
+// A group of panel tabs' acts, after its tab row: the ⋯ menu with the work item, where the Ticket tab does not link it.
+export const panelActs = ({ menuWork }: PanelView) =>
+  menuWork && (
+    <div className="acts">
       <MenuButton
         className="x"
         label={t('menu.more')}
         first
-        items={() => panelItems(menuWork.key, { refresh, openWork: menuWork.open })}
+        items={() => panelItems(menuWork.key, menuWork.open)}
       >
         <Icon name="more" />
       </MenuButton>
-    ) : (
-      <IconButton
-        icon="refresh"
-        label={t('common.refresh')}
-        onClick={refresh}
-      />
-    )}
-  </div>
-)
+    </div>
+  )

@@ -130,7 +130,7 @@ export function usePanes({
     const t = cur.current.tree
     commit({ ...cur.current, tree: fold(t, gs(t), on ?? !folded(gs(t))) })
   }
-  const { dragged, drag, canDrop, dropAt } = usePaneDrag(cur, focusOn)
+  const { dragged, drag, canDrop, dropAt, over, overTab, dropTab } = usePaneDrag(cur, focusOn)
   // App's "chat": a workspace's own chat, or none (the new chat); a phone's column pane focused shows the chat there
   const asView = (p: string) => (!p || tops.has(p) || (phone && isSide(p)) ? 'chat' : p)
   const pane = shownOf(early)
@@ -222,6 +222,9 @@ export function usePanes({
     drag: phone ? undefined : drag, // a tab's drag starts and ends (layout/split.tsx dragTab); a phone's tabs do not drag
     canDrop,
     dropAt,
+    over: phone ? null : over, // the tab a dragged pane would drop beside, and on which side
+    overTab,
+    dropTab,
     // out of the tree, its tab gone (a moved-out child)
     drop(pane: string) {
       const c = cur.current,

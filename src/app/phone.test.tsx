@@ -546,7 +546,6 @@ test("the right column a phone's pane: shown whatever open, its head over the pa
           project: undefined,
           dock: d,
           dockFolded: false,
-          acts: null,
           behind: false,
           column: createElement('div', { className: 'panel' }),
           strip: false,
