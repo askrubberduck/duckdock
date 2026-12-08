@@ -21,7 +21,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { cleanup, client, repo, settingsEnv, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { idleLimits } from './sessions-turns.ts'
@@ -62,7 +62,7 @@ async function untrustedBreaks(setup: (src: string) => void, err: string | RegEx
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
   expect(ws.branch).toBe('duckdock/a')
   const sess = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({ H: 'host' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({ H: 'host' })
   await until(async () =>
     (await h.call<SessionEvent[]>('session.events', { session: sess.id, since: 0 })).some((e) => e.type === 'turn_end'),
   )
@@ -159,12 +159,12 @@ test('unknown keys in the project file are dropped with a warning; a trusted fil
   await h.trust(project.id)
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({ FOO: 'repo' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({ FOO: 'repo' })
   // Only unknown keys, trusted: nothing applies, nothing throws.
   writeFileSync(join(src, '.duckdock/settings.toml'), 'future = 1\n')
   await h.trust(project.id)
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({})
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({})
   await expect(h.call('settings.setLocal', { project: project.id, patch: { futrue: 1 } })).rejects.toThrow(
     'unknown setting local.futrue',
   )
@@ -356,7 +356,7 @@ test('trust gate: untrusted project file applies only branchPrefix; trust needs 
   expect(ws.branch).toBe('p/a')
   expect(existsSync(join(ws.dir, '.env'))).toBe(false)
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({ H: 'host' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({ H: 'host' })
   expect(h.starts.at(-1)!.instructions).toBe(ins(WRITING))
 
   await expect(h.call('settings.trust', { project: project.id, hash: '0'.repeat(64) })).rejects.toThrow(
@@ -373,7 +373,7 @@ test('trust gate: untrusted project file applies only branchPrefix; trust needs 
   view = await h.call<SettingsView>('settings.get', { project: project.id })
   expect(view.trust!.state).toBe('changed')
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({ H: 'host' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({ H: 'host' })
   expect(h.starts.at(-1)!.instructions).toBe(ins(WRITING))
 
   await h.trust(project.id)
@@ -412,7 +412,7 @@ test('malicious project file: denied env and secret references are rejected and 
     expect(view.error).toContain(err)
     await expect(h.trust(project.id)).rejects.toThrow('fix the project settings file before trusting it')
     await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-    expect(h.starts.at(-1)!.env).toEqual({})
+    expect(settingsEnv(h.starts.at(-1)!)).toEqual({})
   }
   // Conductor's env table too.
   rmSync(join(src, '.duckdock'), { recursive: true })

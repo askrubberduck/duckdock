@@ -26,7 +26,7 @@ import { dockSettings, parse } from '../settings-schema.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, commit, repo, start, temp } from './hostd-harness.ts'
+import { cleanup, client, commit, repo, settingsEnv, start, temp } from './hostd-harness.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { checkHost, checkProject, effective, layersFrom, merge, repoLayer, STYLE_TEXT } from './settings-layers.ts'
 import { createSettings, readProjectFile } from './settings.ts'
@@ -141,7 +141,7 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   })
   expect(s.permission).toBe('ask') // defaultPermission
   const st = h.starts.at(-1)!
-  expect(st.env).toEqual({ A: 'host', B: 'agent', C: 'project', D: 'local', E: 'session', T: 'x-s3cret' })
+  expect(settingsEnv(st)).toEqual({ A: 'host', B: 'agent', C: 'project', D: 'local', E: 'session', T: 'x-s3cret' })
   expect(st).toMatchObject({
     binary: '/opt/claude',
     model: 'm1',

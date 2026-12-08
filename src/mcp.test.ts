@@ -717,6 +717,29 @@ test('open_url puts an http(s) link on the chat as a card; other schemes are ref
   expect(row?.replySeq).toBe(asks[0]!.seq)
 })
 
+// A chat's BROWSER is one executable that runs `duckdock open`: a command that opens a browser (gh auth login --web)
+// puts its link on the chat as a card (by cli) and opens nothing. The token stays out of the env. Out of a chat it fails
+// and names the link, so the command's fallback shows it.
+test("a chat's BROWSER puts the link on the chat; out of a chat it fails with the link", async () => {
+  const env = starts.find((o) => o.cwd === me.ws.dir)!.env!
+  expect(Object.values(env)).not.toContain(me.mcp.env.DUCKDOCK_MCP_TOKEN)
+  const url = 'https://github.com/login/device'
+  // async: hostd runs in this process and must answer
+  const run = async (argv: string[]) => {
+    const p = Bun.spawn(argv, { stderr: 'pipe' })
+    return [await p.exited, await new Response(p.stderr).text()]
+  }
+  const ok = await run([env.BROWSER!, url])
+  expect(ok).toEqual([0, `duckdock: the link is in the chat for the human to open: ${url}\n`])
+  const last = (await c.call<SessionEvent[]>('session.events', { session: me.id, since: 0 })).findLast(
+    (e) => e.type === 'open_ask',
+  )
+  expect(last).toMatchObject({ url, by: 'cli' })
+  // duckdock itself, as hostd starts its MCP server (its args end in mcp)
+  const out = await run([me.mcp.command, ...me.mcp.args!.slice(0, -1), 'open', url])
+  expect(out).toEqual([1, `duckdock open: not in a duckdock chat. Open it yourself: ${url}\n`])
+})
+
 // artifact.publish through the shim and workspace.artifacts on the real hostd. A changed document is listed by
 // itself: untracked, or committed on the branch; one removed is not. A publish wins over its path, spelt as git spells
 // it. A path out of the tree is refused, and a removed file leaves the list.

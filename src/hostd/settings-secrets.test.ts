@@ -24,7 +24,7 @@ import {
 import { ENV_ONLY_HOST } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { cleanup, client, readBlob, repo, settingsEnv, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
 import { secretLayers, secretStore } from './secrets.ts'
 import { BOARD_RULES } from './sessions-board.ts'
@@ -553,7 +553,7 @@ test("a repo env's secret a host lacks: its variable left out there, the chat st
   ] as const) {
     const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'a' })
     await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-    expect(h.starts.at(-1)!.env).toEqual(env)
+    expect(settingsEnv(h.starts.at(-1)!)).toEqual(env)
   }
 })
 
@@ -578,7 +578,10 @@ test("the env's layers, each over the one before: the chat's, a script's, gh's a
   await h.call('settings.setLocal', { project: p.id, patch: { env: from('LOCAL') } })
   const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'a' })
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi', env: from('CHAT') })
-  expect(h.starts.at(-1)!.env).toEqual({ ...Object.fromEntries(names.map((n) => [n, n])), TOK: 'token-value-1' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({
+    ...Object.fromEntries(names.map((n) => [n, n])),
+    TOK: 'token-value-1',
+  })
 
   await h.call('script.run', { workspace: ws.id, name: 'show' })
   const shown = await until(() => {
@@ -600,7 +603,7 @@ test("the env's layers, each over the one before: the chat's, a script's, gh's a
   // the host group's env (settings.group) takes dock.json's place, whole, under the host's
   await h.call('settings.group', { env: { SHARED: 'GROUP', HOST: 'GROUP' } })
   await h.call('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi', env: from('CHAT') })
-  expect(h.starts.at(-1)!.env).toEqual(Object.fromEntries(names.map((n) => [n, n === 'SHARED' ? 'GROUP' : n])))
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual(Object.fromEntries(names.map((n) => [n, n === 'SHARED' ? 'GROUP' : n])))
 
   // the same layers where no project is: gh, then an MCP server's own env on top
   const home = await temp()
@@ -630,7 +633,7 @@ test("a shared variable's secret a host lacks: left out, the chat starts, settin
   const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
   await h.call('settings.dock', { dock: { env: { A: '${secret:GONE}', B: 'b' } } })
   await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-  expect(h.starts.at(-1)!.env).toEqual({ B: 'b' })
+  expect(settingsEnv(h.starts.at(-1)!)).toEqual({ B: 'b' })
   const host = await h.call<SettingsView>('settings.get')
   expect([host.sharedMissing, host.effective.env]).toEqual([['GONE'], { B: 'b' }])
   expect((await h.call<SettingsView>('settings.get', { project: p.id })).sharedMissing).toEqual(['GONE'])

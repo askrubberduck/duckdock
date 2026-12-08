@@ -66,6 +66,9 @@ switch (cmd) {
   case 'hook': // hidden: an agent's hook for its own subagent start, set by hostd (src/mcp.ts hook)
     await (await import('./mcp.ts')).hook(rest)
     break
+  case 'open': // a chat's BROWSER, set by hostd (src/mcp.ts open)
+    await (await import('./mcp.ts')).open(rest)
+    break
   case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/browse-keeper.ts)
     await (await import('./client/browse-keeper.ts')).main(rest)
     break

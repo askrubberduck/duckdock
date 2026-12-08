@@ -67,6 +67,9 @@ export interface AgentTraits {
   // Its MCP client waits at least MCP_CALL_SEC for a call of duckdock's server, so session_wait is listed for it: claude's
   // has no limit of its own, codex's tool_timeout_sec is set (adapters). false: it gives up sooner.
   longMcp: boolean
+  // With the host's codexServer on, its chats of one binary and env share one process (AdapterStart.shared): their env
+  // holds nothing of one chat's, so no BROWSER (url.ask) of a chat's.
+  sharedServer: boolean
   // The model names and efforts its own subagent start's input takes, as hostd routes one (spawn.native duckdock):
   // claude's Agent tool's enums (sdk-tools AgentInput); null: any id, any effort.
   subagentTakes: { models: readonly string[]; efforts: readonly string[] } | null
@@ -134,6 +137,7 @@ export const AGENT_TRAITS = {
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { skills: 'skills', agents: 'agents', commands: 'commands' },
     longMcp: true,
+    sharedServer: false,
     subagentTakes: { models: ['sonnet', 'opus', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
     plugins: { add: ['claude', 'plugin', 'marketplace', 'add'], install: ['claude', 'plugin', 'install'] },
     markets: [
@@ -188,6 +192,7 @@ export const AGENT_TRAITS = {
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
     kit: { dir: '.agents', skills: 'skills' },
     longMcp: true,
+    sharedServer: true,
     subagentTakes: null,
     plugins: { add: ['codex', 'plugin', 'marketplace', 'add'], install: ['codex', 'plugin', 'add'] },
     markets: [
@@ -244,6 +249,7 @@ export const AGENT_TRAITS = {
       commands: 'commands',
     },
     longMcp: false, // ponytail: opencode's MCP call timeout is not set; set it, then list session_wait
+    sharedServer: false,
     subagentTakes: null,
     plugins: null, // its plugins are npm modules in opencode.json, no marketplace
     markets: null,
@@ -289,6 +295,7 @@ export const AGENT_TRAITS = {
     // agy's global customizations (its builtin agy-customizations skill): ~/.gemini/config/skills/<name>/SKILL.md.
     kit: { dir: '.gemini/config', skills: 'skills' },
     longMcp: false,
+    sharedServer: false,
     subagentTakes: null,
     // agy plugin install takes a folder (a Claude plugin's too); it has no marketplace of its own
     plugins: { add: null, install: ['agy', 'plugin', 'install'], dir: true },
@@ -336,6 +343,7 @@ export const AGENT_TRAITS = {
     key: { env: 'XAI_API_KEY', secret: 'XAI_API_KEY' },
     kit: { skills: 'skills' },
     longMcp: false,
+    sharedServer: false,
     subagentTakes: null,
     plugins: null,
     markets: null,

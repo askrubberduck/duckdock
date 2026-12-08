@@ -961,6 +961,33 @@ export async function main() {
   process.stdin.on('end', () => void Promise.allSettled(inflight).then(() => process.exit(0))) // answers still due go out first
 }
 
+// `duckdock open --ask <file> <url>...`: a chat's BROWSER (hostd/sessions-agent.ts browserCmd; file: hostd's, 0600,
+// with the chat's token and duckdock's home). Each link goes on the chat as a card (url.ask) for the human to open;
+// nothing opens here. As BROWSER it exits 0 even when hostd refuses a link: a caller that tries the next browser on a
+// failure (Python's webbrowser) would open it with no click. The link goes on stderr either way. Out of a duckdock
+// chat it fails, so the command's own fallback (print the link) shows it.
+export async function open(argv: string[]) {
+  const file = argv[0] === '--ask' ? argv[1] : undefined,
+    urls = argv.slice(file ? 2 : 0)
+  if (!urls.length) {
+    process.stderr.write('usage: duckdock open <url>\n')
+    process.exit(2)
+  }
+  if (!file) {
+    process.stderr.write(`duckdock open: not in a duckdock chat. Open it yourself: ${urls.join(' ')}\n`)
+    process.exit(1)
+  }
+  for (const url of urls)
+    try {
+      const { token, home } = JSON.parse(readFileSync(file, 'utf8')) as { token: string; home: string } // hostd's own
+      await hostd(join(home, 'hostd.sock'))('url.ask', { token, url, by: 'cli' })
+      process.stderr.write(`duckdock: the link is in the chat for the human to open: ${url}\n`)
+    } catch (e) {
+      process.stderr.write(`duckdock open: ${e instanceof Error ? e.message : String(e)}. Open it yourself: ${url}\n`)
+    }
+  process.exit(0)
+}
+
 // `duckdock hook <file>`: an agent's PreToolUse command hook for its own subagent start (codex's spawn_agent;
 // AdapterStart.subagent.hook). stdin: the hook's JSON; stdout: a deny with hostd's reason, else nothing, which allows.
 // file: hostd's, readable by the human alone (0600), with the chat's token and duckdock's home. argv would show the
