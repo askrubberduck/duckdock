@@ -79,15 +79,17 @@ async function fakeBin(script: string) {
   return bin
 }
 
-// The fake adapter, naming its session when told: a send "!title <name>" emits that name as it starts the turn.
+// The fake adapter, naming its session when told: a send "!title <name>" emits that name as it starts the turn. The
+// message is the last paragraph: hostd's notes (a branch rename's) come before it.
 const naming: AdapterFactory = async (o) => {
   const a = await fake(o)
   return {
     ...a,
-    send: (text, images) => (
-      text.startsWith('!title ') && o.emit({ type: 'title', title: text.slice(7) }),
-      a.send(text, images)
-    ),
+    send: (text, images) => {
+      const last = text.split('\n\n').at(-1)!
+      if (last.startsWith('!title ')) o.emit({ type: 'title', title: last.slice(7) })
+      return a.send(text, images)
+    },
   }
 }
 
@@ -420,6 +422,25 @@ test("a codex chat's first auto title renames a fresh duck worktree's placeholde
         (n) => n.method === 'workspace' && n.params.id === w.id && n.params.branch === 'duckdock/fix-safari-login-loop',
       ),
     ).toBe(true)
+    // DD-248: the chat gets one line, and its agent the new name on the next send.
+    const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(evs.filter((e) => e.type === 'branch_switch')).toMatchObject([
+      { from: `duckdock/${w.name}`, to: 'duckdock/fix-safari-login-loop', rename: true },
+    ])
+    await waitStatus(c, s.id, 'idle', 5000)
+    await c.call('session.send', { session: s.id, text: 'push it' })
+    await until(
+      async () =>
+        (await c.call<SessionEvent[]>('session.events', { session: s.id, since: evs.length })).some(
+          (e) =>
+            e.type === 'assistant_text'
+            && e.text.includes(
+              `[duckdock: the workspace branch was renamed from duckdock/${w.name} to duckdock/fix-safari-login-loop]`,
+            ),
+        ),
+      5000,
+      'the rename note',
+    )
     // A second chat there does not rename again.
     expect((await titled(await fresh('worktree', w.id), 'Other work\nother-work-here', 'Other work')).branch).toBe(
       'duckdock/fix-safari-login-loop',

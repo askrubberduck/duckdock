@@ -8,7 +8,7 @@ import { artName } from '../client/artifacts.ts'
 import { AGENT_NAME, ctxSize, msgHead, msgState, stepLook } from '../client/look.ts'
 import { commentAt, msgSegs } from '../client/quotes.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../client/steps.ts'
-import { imgExt, kb, noticeLine, report, summary } from '../client/store.ts'
+import { imgExt, kb, noticeLine, report, summary, switchLine } from '../client/store.ts'
 import { ctxKey, ctxParts, planKey, refsKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type SessionId } from '../protocol.ts'
@@ -520,7 +520,7 @@ export function eventEntry({
           marginTop={1}
           wrapMode="none"
         >
-          ⎇ {e.from ? t('pr.switchLine', { from: e.from, to: e.to }) : t('pr.switchLineDetached', { to: e.to })}
+          ⎇ {switchLine(e)}
         </text>
       )
     case 'artifact':

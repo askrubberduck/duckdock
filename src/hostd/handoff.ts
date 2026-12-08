@@ -99,7 +99,9 @@ function line(e: AgentEvent, agent?: string): string | null {
     case 'handoff':
       return `[continued in chat ${e.to} with ${e.agent}]`
     case 'branch_switch':
-      return `[workspace switched from branch ${e.from ?? '(detached HEAD)'} to ${e.to}]`
+      return e.rename
+        ? `[workspace branch renamed from ${e.from} to ${e.to}]`
+        : `[workspace switched from branch ${e.from ?? '(detached HEAD)'} to ${e.to}]`
     case 'moved':
       return `[workspace moved here from host ${e.fromHost}]`
     case 'artifact':

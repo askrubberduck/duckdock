@@ -220,6 +220,12 @@ export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph:
   if (e.kind === 'compact') return { glyph: '⇣', text: `${t('ev.compact')}${why}` }
   return { glyph: '!', text: e.text }
 }
+export const switchLine = (e: Extract<AgentEvent, { type: 'branch_switch' }>) =>
+  e.rename
+    ? t('pr.renameLine', { from: e.from ?? '', to: e.to })
+    : e.from
+      ? t('pr.switchLine', { from: e.from, to: e.to })
+      : t('pr.switchLineDetached', { to: e.to })
 // The events a transcript shows: a turn's retries as one line, its latest.
 export const shownEvents = <E extends SessionEvent>(es: readonly E[]): readonly E[] => {
   const later = new Set<E>()

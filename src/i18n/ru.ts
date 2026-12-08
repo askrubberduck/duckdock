@@ -2603,6 +2603,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.switched': '{name} теперь на {branch}',
   'pr.switchLine': 'Воркспейс переключён с {from} на {to}',
   'pr.switchLineDetached': 'Воркспейс переключён на {to}',
+  'pr.renameLine': 'Ветка переименована: {from} → {to}',
   'pr.existing': '{branch} уже открыта в {name}; переходим туда',
   'cmd.archive': 'Архивировать воркспейс',
   'cmd.pin': 'Закрепить воркспейс',

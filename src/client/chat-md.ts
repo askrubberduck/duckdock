@@ -6,7 +6,7 @@ import { liveEvents } from '../protocol.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { artName } from './artifacts.ts'
 import { AGENT_NAME } from './look.ts'
-import { allEvents } from './store.ts'
+import { allEvents, switchLine } from './store.ts'
 import { toolArg, toolLabel } from './tools.ts'
 import { callOf, groupTurns, omittedIn, toolName, type Ev, type Item } from './transcript.ts'
 import type { HostState } from './types.ts'
@@ -94,9 +94,7 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       const e = i.e
       return quote(
         e.type === 'branch_switch'
-          ? e.from
-            ? t('pr.switchLine', { from: e.from, to: e.to })
-            : t('pr.switchLineDetached', { to: e.to })
+          ? switchLine(e)
           : e.type === 'moved'
             ? t('move.line', { host: e.fromHost })
             : e.type === 'cleared'

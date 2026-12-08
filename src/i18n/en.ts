@@ -2593,6 +2593,7 @@ export const en = {
   'pr.switched': '{name} is now on {branch}',
   'pr.switchLine': 'Workspace switched from {from} to {to}',
   'pr.switchLineDetached': 'Workspace switched to {to}',
+  'pr.renameLine': 'Branch renamed: {from} → {to}',
   'pr.existing': '{branch} is checked out in {name}; opened it',
   'cmd.archive': 'Archive workspace',
   'cmd.pin': 'Pin workspace',
