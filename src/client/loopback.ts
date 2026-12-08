@@ -6,7 +6,7 @@ import { report, scope } from './scope.ts'
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']) // 0.0.0.0: as dev servers print it
 
 // The host's port a link points at, when it points at the host itself; v6: at its ::1. Else undefined.
-function loopback(url: string): { port: number; v6: boolean } | undefined {
+export function loopback(url: string): { port: number; v6: boolean } | undefined {
   try {
     const u = new URL(url)
     const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80))

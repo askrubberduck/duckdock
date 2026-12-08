@@ -76,6 +76,8 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       return quote(i.e.message)
     case 'notice':
       return quote(i.e.text)
+    case 'open':
+      return quote(`${t(i.e.by === 'cli' ? 'chat.openAskCli' : 'chat.openAsk')}: ${i.e.url}`)
     case 'artifact':
       return quote(`${t(i.e.doc ? 'chat.artifactDoc' : 'chat.artifact')} ${artName(i.e)} (${i.e.path})`)
     case 'handoff': {
