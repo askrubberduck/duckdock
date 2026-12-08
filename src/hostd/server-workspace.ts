@@ -87,6 +87,7 @@ export function workspaceHandlers({
     'artifact.publish': sessions.artifactPublish,
     'artifact.threads_of': sessions.artifactThreadsOf,
     'artifact.reply': sessions.artifactReply,
+    'url.ask': sessions.urlAsk,
     'workspace.status': sessions.workspaceStatus,
     'workspace.review': (p) => review.start(p),
     'workspace.review_dismiss': (p) => review.dismiss(p),

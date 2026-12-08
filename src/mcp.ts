@@ -414,6 +414,16 @@ const TOOLS = [
     text: (th) => `Thread ${th.id}: ${th.state}.`,
   }),
   tool({
+    name: 'open_url',
+    for: 'chat',
+    method: 'url.ask',
+    description:
+      "Ask the human to open a link in their browser: a dev server's page on this host (http://localhost:5173 works: duckdock tunnels it), a PR, a sign-in page. It opens nothing: the link goes on this chat as a card, and the human opens it with a click. A command that opens a browser itself (gh auth login --web, gh pr view --web) does the same through BROWSER.",
+    args: PARAMS['url.ask'].pick({ url: true, note: true }),
+    send: (a, token) => ({ token, by: 'agent', ...a }),
+    text: (_, a) => `Shown to the human: ${a.url}. It opens when they click it.`,
+  }),
+  tool({
     name: 'kit_list',
     for: 'chat',
     method: 'kit.agent_list',

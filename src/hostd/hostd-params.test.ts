@@ -26,6 +26,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'session.subagent': [{ token, tool: 'Agent', check: 'model', model: 1 }, 'model must be a string'],
   'session.review': [{ token, rid: '' }, 'rid must be 1 to 100 characters'],
   'artifact.publish': [{ token, path: 'a.md', url: 'https://' }, 'url must be an https URL of up to 2000 characters'],
+  'url.ask': [{ token, url: 'javascript:alert(1)' }, 'url must be an http(s) URL of up to 2000 characters'],
   'artifact.threads_of': [{ token, path: 1 }, 'path must be a string'],
   'artifact.reply': [{ token, thread: '' }, 'thread must be 1 to 64 characters'],
   'kit.agent_read': [{ token, name: '../x' }, 'name must be lower case letters'],
