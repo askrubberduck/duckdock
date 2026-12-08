@@ -220,7 +220,7 @@ export function chatActs(m: ChatActsModel) {
     const { host, session, key: k } = cur
     const event = state.events.get(k)?.find((e) => e.seq === l.seq)
     const rows: Item[] = [
-      ...(host.connected && !l.resuming ? [{ left: t('usageLimit.resume'), right: '', run: resumeLimit }] : []),
+      ...(canResume(host, session) ? [{ left: t('usageLimit.resume'), right: '', run: resumeLimit }] : []),
       ...(host.connected && (l.scheduled || l.canSchedule)
         ? [
             {
