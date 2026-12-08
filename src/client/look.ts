@@ -34,6 +34,7 @@ import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
+import type { ChangedFile } from './changes.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
@@ -120,6 +121,11 @@ export const VIEW_LOOK = {
   building: { glyph: '◌', role: 'dim' },
   failed: { glyph: '✕', role: 'err' },
 } as const satisfies Record<ViewState['state'], { glyph: string; role: Role }>
+// A changed file's status by its role: added, modified, deleted, renamed.
+export const FILE_ROLE = { A: 'ok', M: 'warn', D: 'err', R: 'text' } as const satisfies Record<
+  ChangedFile['status'],
+  Role
+>
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = '⚖'
 // A build waiting at its provider (its seat out), a ticket blocked on another, the stopped line's band (Andon).

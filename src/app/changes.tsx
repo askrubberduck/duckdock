@@ -15,6 +15,7 @@ import {
   type ChangedFile,
 } from '../client/changes.ts'
 import type { LineRange } from '../client/line-threads.ts'
+import { FILE_ROLE } from '../client/look.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
 import { notify, sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -36,7 +37,6 @@ import { Chip, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, Stat } from './ui/ui.tsx'
 
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>, danger?: false) => void
-const CT: Record<ChangedFile['status'], string> = { A: 'ok', D: 'err', M: 'warn', R: 'fg' }
 
 // @pierre/diffs + shiki: their own chunk, fetched once a workspace's changes are shown so the first open does not
 // wait on it
@@ -322,10 +322,11 @@ export function ChangesList({
 }
 
 // A file's line: its status as a coloured dot (the letter for a screen reader), dir (dim), name, +N −M.
+// a dot's class is its role, the text role's fg
 export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
   <>
     <span
-      className={`dot ${CT[f.status]}`}
+      className={`dot ${FILE_ROLE[f.status] === 'text' ? 'fg' : FILE_ROLE[f.status]}`}
       role="img"
       aria-label={f.status}
       title={f.status}
