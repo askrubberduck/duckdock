@@ -1,6 +1,6 @@
-import { answerWord, decidingOf, fp, type stagesOf } from '../../client/lane.ts'
+import { answerWord, fp, type Rung, rungsOf, type stagesOf } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { ANSWERED, decidePass, watchPass, type FactorySettings } from '../../protocol.ts'
+import { decidePass, watchPass, type FactorySettings } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Cell, FILL_MS } from './pop.ts'
@@ -74,12 +74,11 @@ const answerMark = (q: string, v: string | null): Cell => {
       ? [` ${v}`, C.ok]
       : ['✓', C.ok]
 }
-// The matter's rungs, each its kind: decide's answers, each its question, its bar (decisionBar at its configured pass),
-// p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n answers, the rest …); the
-// product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p → its outcome; the human's,
-// … while it waits for them, or their answer. typeAt: when a decision came (motion.ts decide), the bars fill one
-// after another, 150 ms apart.
-type Rung = { kind: 'decide' | 'product' | 'watch' | 'human'; cells: Cell[] }
+// The matter's rungs (rungsOf), each its kind: decide's answers, each its question, its bar (decisionBar at its
+// configured pass), p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n
+// answers, the rest …); the product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p →
+// its outcome (… while it still watches), or … alone; the human's, … while it waits for them, or their answer; else settled · verdict ·
+// who. typeAt: when a decision came (motion.ts decide), the bars fill one after another, 150 ms apart.
 export function stageRungs(
   s: ReturnType<typeof stagesOf>,
   c: FactorySettings | undefined,
@@ -87,60 +86,50 @@ export function stageRungs(
   bars = true,
   n = s.fast.length,
   reason = Infinity,
-): Rung[] {
+): { kind: Rung['kind']; cells: Cell[] }[] {
   const at = (k: number) => (typeAt === undefined ? undefined : typeAt + k * 150)
-  const d = s.product,
-    w = d?.watch
-  const who = decidingOf(s),
-    deciding = who === 'product'
-  const rungs: (Rung | false)[] = [
-    s.fast.length > 0 && {
-      kind: 'decide',
-      cells: [
-        [`${t('factory.by.decide')} `, C.dim],
-        ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
-          const admitted = x.outcome !== 'shadow',
-            p = x.p ?? 0
-          return [
-            [`${k ? '  ' : ''}${x.question}${bars ? ' ' : ''}`, admitted ? C.dim : C.faint],
-            ...(bars ? decisionBar(p, admitted, decidePass(c, x.question), at(k)) : []),
-            [`${bars ? '' : ' '}${fp(p)}`, admitted ? C.text : C.faint],
-            admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
+  return rungsOf(s).map((r) => ({
+    kind: r.kind,
+    cells:
+      r.kind === 'decide'
+        ? [
+            [`${t('factory.by.decide')} `, C.dim],
+            ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
+              const admitted = x.outcome !== 'shadow',
+                p = x.p ?? 0
+              return [
+                [`${k ? '  ' : ''}${x.question}${bars ? ' ' : ''}`, admitted ? C.dim : C.faint],
+                ...(bars ? decisionBar(p, admitted, decidePass(c, x.question), at(k)) : []),
+                [`${bars ? '' : ' '}${fp(p)}`, admitted ? C.text : C.faint],
+                admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
+              ]
+            }),
+            ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
           ]
-        }),
-        ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
-      ],
-    },
-    (deciding || !!d) && {
-      kind: 'product',
-      cells: deciding
-        ? [[`${t('factory.stage.product')} …`, C.faint]]
-        : [
-            [`${t('factory.stage.product')} `, C.dim],
-            [d!.verdict ? `«${d!.verdict}»` : t(`factory.outcome.${d!.outcome}`), C.text, 'b'],
-            ...(d!.reason && reason > 3
-              ? [[` ${cut(d!.reason.replace(/\s+/g, ' '), reason)}`, C.dim] satisfies Cell]
-              : []),
-          ],
-    },
-    // the watch on the product's decision: … till it answers
-    who === 'watch' && !w && { kind: 'watch', cells: [[`${t('factory.stage.watch')} …`, C.faint]] },
-    !!w && {
-      kind: 'watch',
-      cells: [
-        [`${t('factory.stage.watch')} `, C.dim],
-        [`${w!.answer} `, w!.answer === 'ok' ? C.ok : C.warn, 'b'],
-        ...decisionBar(w!.p, true, watchPass(c), at(s.fast.length)),
-        [` ${fp(w!.p)} → ${t(`factory.outcome.${d!.outcome}`)}`, C.text],
-      ],
-    },
-    // the human's rung: … while it waits for them; their answer once given
-    (!!d?.pending || (!!d && ANSWERED.includes(d.outcome))) && {
-      kind: 'human',
-      cells: d!.pending
-        ? [[`${t('factory.term.st.you')} …`, C.accentText, 'b']]
-        : [[`${t('factory.term.st.you')} «${t(`factory.outcome.${d!.outcome}`)}»`, C.text, 'b']],
-    },
-  ]
-  return rungs.filter((r): r is Rung => !!r)
+        : r.kind === 'settled'
+          ? [[t('factory.st.settled', { what: r.what }), C.text, 'b']]
+          : r.kind === 'product'
+            ? r.now
+              ? [[`${t('factory.stage.product')} …`, C.faint]]
+              : [
+                  [`${t('factory.stage.product')} `, C.dim],
+                  [r.d.verdict ? `«${r.d.verdict}»` : t(`factory.outcome.${r.d.outcome}`), C.text, 'b'],
+                  ...(r.d.reason && reason > 3
+                    ? [[` ${cut(r.d.reason.replace(/\s+/g, ' '), reason)}`, C.dim] satisfies Cell]
+                    : []),
+                ]
+            : r.kind === 'watch'
+              ? !r.w
+                ? [[`${t('factory.stage.watch')} …`, C.faint]]
+                : [
+                    [`${t('factory.stage.watch')} `, C.dim],
+                    [`${r.w.answer} `, r.w.answer === 'ok' ? C.ok : C.warn, 'b'],
+                    ...decisionBar(r.w.p, true, watchPass(c), at(s.fast.length)),
+                    [` ${fp(r.w.p)}`, C.text],
+                    r.now ? [' …', C.faint] : [` → ${t(`factory.outcome.${r.d.outcome}`)}`, C.text],
+                  ]
+              : r.now
+                ? [[`${t('factory.term.st.you')} …`, C.accentText, 'b']]
+                : [[`${t('factory.term.st.you')} «${t(`factory.outcome.${r.d.outcome}`)}»`, C.text, 'b']],
+  }))
 }

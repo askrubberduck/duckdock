@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: a matter's stages, an item's verdict and view buttons.
+import { Fragment } from 'react'
+
 import { AGENT_TRAITS } from '../agents.ts'
 import type { ScreenProject } from '../client/factory-screen.ts'
-import { answerWord, byText, decidingOf, fp, type stagesOf } from '../client/lane.ts'
+import { answerWord, fp, rungsOf, type stagesOf } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { ANSWERED, decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
+import { decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 
@@ -19,100 +21,103 @@ const PBar = ({ p, pass, n = 0 }: { p: number; pass: number; n?: number }) => (
     <b style={{ left: `${pct(pass)}%` }} />
   </span>
 )
-// A matter's rungs (the TUI's stageSegs), the card's strip in its track (its matter is live: factory.list's decisions
-// are its open matters'): decide's answers, each its question, a bar of p with the pass marked, p and the answer when
-// not yes/no/none (a shadow one a dashed ghost, said so); → product «verdict» and its reason; → watch, its answer, bar
-// and p. tail: where it goes on: → you: why (the human's, accent), → you «their answer», → product… or watch… while
-// it decides, else settled · verdict · who. fresh: a decision just came (motion.ts decide), its bars grow in turn.
+// A matter's rungs (rungsOf): decide's answers, each its question, a bar of p with the pass marked, p and the answer
+// when not yes/no/none (a shadow one a dashed ghost, said so); → product «verdict» and its reason, or → product… while
+// it decides; → watch, its answer, bar and p → its outcome, and → watch… while it still watches; → you: why (the
+// human's, accent) or → you «their answer»; else settled · verdict · who. fresh: a decision just came (motion.ts
+// decide), its bars grow in turn.
 export function Stages({
   s,
   config,
   fresh,
-  tail,
 }: {
   s: ReturnType<typeof stagesOf>
   config: FactorySettings | undefined
   fresh?: boolean
-  tail?: boolean
 }) {
-  const d = s.product,
-    w = d?.watch
-  const who = decidingOf(s)
-  const end = !tail
-    ? null
-    : who === 'you'
-      ? { hu: true, text: `→ ${t('factory.term.st.you')}: ${d?.text ?? d?.matter}` }
-      : d && ANSWERED.includes(d.outcome)
-        ? { text: `→ ${t('factory.term.st.you')} «${t(`factory.outcome.${d.outcome}`)}»` }
-        : who === 'product' || who === 'watch'
-          ? { text: `→ ${t('factory.st.deciding', { who: t(`factory.stage.${who}`) })}` }
-          : {
-              settled: true,
-              text: t('factory.st.settled', {
-                what: [
-                  d?.verdict ?? s.fast.find((x) => answerWord(x.verdict))?.verdict,
-                  d ? byText(d.by, null) : t('factory.by.decide'),
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              }),
-            }
+  const tail = (who: 'product' | 'watch') => (
+    <span
+      key={`${who}…`}
+      data-tail
+    >
+      → {t('factory.st.deciding', { who: t(`factory.stage.${who}`) })}
+    </span>
+  )
   return (
     <div
-      className={tail ? 'fac-stages-in strip' : 'fac-stages-in small'}
+      className="fac-stages-in small"
       data-fresh={fresh || undefined}
       data-stages
     >
-      {s.fast.length > 0 && <span className="dim">{t('factory.by.decide')}</span>}
-      {s.fast.map((x, n) => (
-        <span
-          key={x.question}
-          className={`fac-stage ${x.outcome}`}
-          data-q={x.question}
-        >
-          <span className="mono">{x.question}</span>
-          <PBar
-            p={x.p ?? 0}
-            pass={decidePass(config, x.question)}
-            n={n}
-          />
-          <span className="mono">{fp(x.p ?? 0)}</span>
-          {answerWord(x.verdict) && <span>{x.verdict}</span>}
-          {x.outcome === 'shadow' && <span className="dim">{t('factory.outcome.shadow')}</span>}
-        </span>
-      ))}
-      {d && (
-        <span
-          className="fac-stage-product trunc"
-          title={d.reason ?? undefined}
-        >
-          <span className="dim">
-            {s.fast.length > 0 && '→ '}
-            {t('factory.stage.product')}
-          </span>{' '}
-          {d.verdict ? `«${d.verdict}»` : t(`factory.outcome.${d.outcome}`)}
-          {d.reason && <span className="dim"> {d.reason}</span>}
-        </span>
-      )}
-      {w && (
-        <span className={`fac-stage ${w.answer === 'ok' ? 'applied' : 'unsure'}`}>
-          <span className="dim">→ {t('factory.stage.watch')}</span>
-          <span>{w.answer}</span>
-          <PBar
-            p={w.p}
-            pass={watchPass(config)}
-            n={s.fast.length}
-          />
-          <span className="mono">{fp(w.p)}</span>
-        </span>
-      )}
-      {end && (
-        <span
-          className={end.hu ? 'hu' : end.settled ? 'rg' : undefined}
-          data-tail
-        >
-          {end.text}
-        </span>
+      {rungsOf(s).map((r) =>
+        r.kind === 'decide' ? (
+          <Fragment key="decide">
+            <span className="dim">{t('factory.by.decide')}</span>
+            {s.fast.map((x, n) => (
+              <span
+                key={x.question}
+                className={`fac-stage ${x.outcome}`}
+                data-q={x.question}
+              >
+                <span className="mono">{x.question}</span>
+                <PBar
+                  p={x.p ?? 0}
+                  pass={decidePass(config, x.question)}
+                  n={n}
+                />
+                <span className="mono">{fp(x.p ?? 0)}</span>
+                {answerWord(x.verdict) && <span>{x.verdict}</span>}
+                {x.outcome === 'shadow' && <span className="dim">{t('factory.outcome.shadow')}</span>}
+              </span>
+            ))}
+          </Fragment>
+        ) : r.kind === 'product' ? (
+          r.now ? (
+            tail('product')
+          ) : (
+            <span
+              key="product"
+              className="fac-stage-product trunc"
+              title={r.d.reason ?? undefined}
+            >
+              <span className="dim">
+                {s.fast.length > 0 && '→ '}
+                {t('factory.stage.product')}
+              </span>{' '}
+              {r.d.verdict ? `«${r.d.verdict}»` : t(`factory.outcome.${r.d.outcome}`)}
+              {r.d.reason && <span className="dim"> {r.d.reason}</span>}
+            </span>
+          )
+        ) : r.kind === 'watch' ? (
+          <Fragment key="watch">
+            {r.w && (
+              <span className={`fac-stage ${r.w.answer === 'ok' ? 'applied' : 'unsure'}`}>
+                <span className="dim">→ {t('factory.stage.watch')}</span>
+                <span>{r.w.answer}</span>
+                <PBar
+                  p={r.w.p}
+                  pass={watchPass(config)}
+                  n={s.fast.length}
+                />
+                <span className="mono">{fp(r.w.p)}</span>
+                {!r.now && <span className="dim">→ {t(`factory.outcome.${r.d.outcome}`)}</span>}
+              </span>
+            )}
+            {r.now && tail('watch')}
+          </Fragment>
+        ) : (
+          <span
+            key={r.kind}
+            className={r.kind === 'human' && r.now ? 'hu' : r.kind === 'settled' ? 'rg' : undefined}
+            data-tail
+          >
+            {r.kind === 'settled'
+              ? t('factory.st.settled', { what: r.what })
+              : r.now
+                ? `→ ${t('factory.term.st.you')}: ${r.d.text ?? r.d.matter}`
+                : `→ ${t('factory.term.st.you')} «${t(`factory.outcome.${r.d.outcome}`)}»`}
+          </span>
+        ),
       )}
     </div>
   )

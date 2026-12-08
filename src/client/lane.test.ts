@@ -53,6 +53,7 @@ import {
   reworkOf,
   runsOf,
   decidingOf,
+  rungsOf,
   stagesOf,
   standing,
   toPrOk,
@@ -808,6 +809,38 @@ test("decidingOf: who decides a matter now: you, the product, the watch; none on
       { fast: [], product: d({}) },
     ].map(decidingOf),
   ).toEqual(['you', 'product', null, 'watch', null, null])
+})
+
+test("rungsOf: a matter's steps in one order, the same for the app and the TUI", () => {
+  const fast = [{ ...decision({ by: 'decide', verdict: 'yes' }), question: 'clear' as const }]
+  const watch = { point: 'c1', answer: 'ok', p: 0.9, reason: 'r', model: 'm' }
+  const steps = (s: Parameters<typeof rungsOf>[0]) =>
+    rungsOf(s)
+      .map((r) =>
+        r.kind === 'settled'
+          ? `settled:${r.what}`
+          : `${r.kind}${r.kind === 'watch' && r.w ? `:${r.w.answer}` : ''}${'now' in r && r.now ? '…' : ''}`,
+      )
+      .join(' ')
+  expect(
+    [
+      { fast, product: undefined },
+      { fast, product: decision({ outcome: 'asked' }) },
+      { fast: [], product: decision({ outcome: 'watching', verdict: 'go' }) },
+      { fast: [], product: decision({ outcome: 'watching', verdict: 'go', watch }) },
+      { fast, product: decision({ outcome: 'confirm', verdict: 'go', watch, pending: true }) },
+      { fast: [], product: decision({ outcome: 'confirmed', verdict: 'go' }) },
+      { fast: [], product: decision({ verdict: 'go', watch }) },
+    ].map(steps),
+  ).toEqual([
+    'decide settled:decide',
+    'decide product…',
+    'product watch…',
+    'product watch:ok…',
+    'decide product watch:ok human…',
+    'product human',
+    'product watch:ok settled:go · product + watch',
+  ])
 })
 
 test("a direct enqueue of a key on another host's line warns which host", () => {
