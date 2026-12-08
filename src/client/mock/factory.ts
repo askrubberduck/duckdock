@@ -835,6 +835,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
       if (p.to === 'rework' && !reworkOk(i))
         throw new Error(`${p.key} is not parked on a failed review: queue it again`)
+      if (p.to === 'pr' && i.doc)
+        throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
+      if (p.to === 'pr' && !i.workspace) throw new Error(`${i.key} has no workspace branch`)
       if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
       else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
       return i

@@ -35,7 +35,6 @@ import {
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
-  type FactorySettings,
   type FactoryWrite,
   type ProjectId,
 } from '../protocol.ts'
@@ -80,7 +79,6 @@ export interface LaneData {
   kids: (key: string) => FactoryItem | undefined
   cost?: number
   reviews?: FactoryReview[]
-  config?: FactorySettings // the item's project's [factory], with the defaults
 }
 export const WIDE = 100
 
@@ -197,7 +195,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                 : ''
     const keys =
       need === 'waiting'
-        ? resolveKeys(i, resolveActs(i, d.config))
+        ? resolveKeys(i, resolveActs(i))
         : [...NEED_KEYS[need], ...(need === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : [])]
             .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
             .join(' · ')

@@ -448,7 +448,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     n = lane.pin.need
   if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
   const note: { note?: string } = text.trim() ? { note: text } : {},
-    acts = resolveActs(i, lane.config)
+    acts = resolveActs(i)
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
   const fire: Act = (m, p) => (
     setBusy(true),

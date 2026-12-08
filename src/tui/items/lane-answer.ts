@@ -42,7 +42,7 @@ export function laneAnswer(
           : Promise.reject(new Error(t('factory.answerField'))),
     })
   else if (n.k === 'resolve') {
-    const acts = resolveActs(i, lane?.config)
+    const acts = resolveActs(i)
     setPop({
       k: 'choose',
       at: now,

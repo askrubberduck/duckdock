@@ -416,7 +416,7 @@ export function Item({
                     foot={
                       <>
                         {need === 'waiting'
-                          && resolveActs(i, lists[host]?.configured[i.project]).map((x, k) => (
+                          && resolveActs(i).map((x, k) => (
                             <button
                               key={x}
                               className={k === 0 ? 'sm primary' : 'sm'}
