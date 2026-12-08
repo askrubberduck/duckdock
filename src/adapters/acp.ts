@@ -6,7 +6,7 @@ import {
   acpUpdateParams,
   type AcpPromptResult,
   type AcpUpdate,
-} from '../external-schema.ts'
+} from '../external-acp-schema.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,

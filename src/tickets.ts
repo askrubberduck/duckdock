@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
 import { ttlCache } from './cache.ts'
-import { trackerError, type TrackerError } from './external-schema.ts'
+import { trackerError, type TrackerError } from './external-tracker-schema.ts'
 // Linear and Jira Cloud tickets for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.

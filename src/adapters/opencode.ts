@@ -15,7 +15,7 @@ import {
   type OcMessage,
   type OcModelInfo,
   type OpenrouterKey,
-} from '../external-schema.ts'
+} from '../external-opencode-schema.ts'
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, quiet, runFile } from '../hostd/proc.ts'
 import {

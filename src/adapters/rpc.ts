@@ -1,4 +1,4 @@
-import { jsonRpc } from '../external-schema.ts'
+import { jsonRpc } from '../external-codex-schema.ts'
 import { lines } from '../hostd/proc.ts'
 import { parse } from '../settings-schema.ts'
 

@@ -6,7 +6,7 @@ import {
   codexItemPeek,
   codexNotification,
   type CodexNotification,
-} from '../external-schema.ts'
+} from '../external-codex-schema.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import { parse } from '../settings-schema.ts'
 import { rpcLines } from './rpc.ts'

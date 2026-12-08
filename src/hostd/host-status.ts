@@ -8,7 +8,7 @@ import { modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { claudePlugins } from '../external-schema.ts'
+import { claudePlugins } from '../external-plugin-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
   AGENTS,

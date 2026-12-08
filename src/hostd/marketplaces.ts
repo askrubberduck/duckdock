@@ -19,7 +19,7 @@ import {
   codexPluginList,
   marketManifest,
   type MarketManifest,
-} from '../external-schema.ts'
+} from '../external-plugin-schema.ts'
 import { partName, sha256 } from '../kit.ts'
 import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'

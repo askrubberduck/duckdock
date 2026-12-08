@@ -22,15 +22,15 @@ import {
   type ClaudeSeen,
 } from '../adapters/turn-usage.ts'
 import { AGENT_TRAITS } from '../agents.ts'
+import { grokResult } from '../external-acp-schema.ts'
 import {
   claudeLine,
   codexLine,
-  grokResult,
   opencodeRow,
   type CodexMeta,
   type CodexTokens,
   type OpencodeRow,
-} from '../external-schema.ts'
+} from '../external-transcript-schema.ts'
 import {
   AGENTS,
   midTurn,

@@ -1,7 +1,7 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
 import { homedir } from 'node:os'
 
-import { gh as GH, type GhCheck, type GhPr, type GhReviews, type GhView } from '../external-schema.ts'
+import { gh as GH, type GhCheck, type GhPr, type GhReviews, type GhView } from '../external-gh-schema.ts'
 import type { ForgePort } from '../forges.ts'
 import {
   actionsRun,

@@ -3,7 +3,7 @@
 // shows goes back through send. No localhost callback: the page works from any machine. BROWSER=true opens nothing on
 // the host. A wrong code prints "Couldn't log in: <why>" and still exits 0, so the end is read from the output and
 // `claude auth status`. Both run without ANTHROPIC_API_KEY, as hostd's status check does: a key would read as a login.
-import { claudeAuthStatus } from '../external-schema.ts'
+import { claudeAuthStatus } from '../external-auth-schema.ts'
 import { killGroup, runFile, which } from '../hostd/proc.ts'
 import type { AgentLogin } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'

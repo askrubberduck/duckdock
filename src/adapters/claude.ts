@@ -26,7 +26,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 
 import { capDiff, content } from '../diff.ts'
-import { claudeAskInput, claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
+import { claudeAskInput, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
+import { claudeLine } from '../external-transcript-schema.ts'
 import { agentHome, which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,

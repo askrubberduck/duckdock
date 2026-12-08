@@ -7,7 +7,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 
-import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-schema.ts'
+import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-typesafe-schema.ts'
 import {
   TYPESAFE_CREDIT_USD,
   TYPESAFE_KEY,

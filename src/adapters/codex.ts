@@ -11,7 +11,7 @@ import {
   type CodexRequest,
   type CodexThread,
   type CodexUsage,
-} from '../external-schema.ts'
+} from '../external-codex-schema.ts'
 import { longContext } from '../hostd/prices.ts'
 import { quiet } from '../hostd/proc.ts'
 import {

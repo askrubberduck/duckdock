@@ -1,5 +1,10 @@
 import { capDiff, content, unified } from '../diff.ts'
-import { type CodexItem, type CodexNotification, type CodexRateLimits, type CodexUsage } from '../external-schema.ts'
+import {
+  type CodexItem,
+  type CodexNotification,
+  type CodexRateLimits,
+  type CodexUsage,
+} from '../external-codex-schema.ts'
 import { type AdapterEvent, type AgentUsage, type FileDiff, type TokenCounts, type UsageWindow } from '../protocol.ts'
 import { noteOf } from './codex-app-server.ts'
 import { todosOf } from './todos.ts'
