@@ -2,9 +2,7 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 
 import { ttlCache } from '../cache.ts'
 import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
@@ -42,7 +40,7 @@ import { blocks, remoteBin } from './hosts.ts'
 import { hubPlaced } from './kit-look.ts'
 import { sharedLabs } from './labs.ts'
 import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
-import { routeOf } from './route.ts'
+import { ALIVE_OPTS, mux, routeOf } from './route.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import { hostTerm } from './terms.ts'
 import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
@@ -72,8 +70,6 @@ export type Via = {
 const binOf = (host: string, via: Via) =>
   extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN
 
-// A bridge dead after a sleep ends in 30 s.
-export const BRIDGE_ALIVE = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
 // Remote: onClose gets ssh's last stderr line, if any.
 async function open(
   host: string,
@@ -97,8 +93,8 @@ async function open(
   }
   const p = Bun.spawn(
     via
-      ? [...ssh(via.config), ...BRIDGE_ALIVE, host, binOf(host, via), 'hostd', '--bridge']
-      : routeOf(host).bridge(host, remoteBin(host), BRIDGE_ALIVE),
+      ? [...ssh(via.config), ...ALIVE_OPTS, host, binOf(host, via), 'hostd', '--bridge']
+      : routeOf(host).bridge(host, remoteBin(host)),
     { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, // stderr: kept as a tail, never printed (it would garble the TUI)
   )
   let closed = false,
@@ -138,23 +134,10 @@ async function open(
   }
 }
 
-// A host's terminals share one ssh connection: the first opens it, it outlives that tab (its own process) and stays
-// 10 min after the last. A new tab or tmux probe skips the handshake (3.3 s to 0.6 s). Keepalive as the bridge's: a
-// connection dead after a sleep ends in 30 s, not hangs the next tab. The socket in ~/.ssh: a macOS socket path is at
-// most 104 bytes, and a tmpdir or config dir with ssh's 40-char %C and its temp suffix passes that. None under
-// DUCKDOCK_SSH: another ssh command (tests).
-const SSH_DIR = join(homedir(), '.ssh')
-const mux = () =>
-  process.env.DUCKDOCK_SSH || !existsSync(SSH_DIR)
-    ? []
-    : [
-        ...['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600'],
-        ...['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2'],
-      ]
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
 // hidden run, duckdock's own update).
 export const terminalArgv = (host: string, argv: string[], tty = true) =>
-  host === 'local' ? argv : [...ssh(), ...mux(), ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
+  host === 'local' ? argv : [...ssh(), ...mux(), ...ALIVE_OPTS, ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
 
 const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
@@ -577,6 +560,7 @@ export function createClient(
 
     async function connect() {
       if (removed) return
+      const at = performance.now()
       let closed = false,
         up = false,
         why: string | undefined // why: this side's reason to close it
@@ -590,6 +574,7 @@ export function createClient(
             clearTimeout(silence)
             silence = undefined
             const garbled = skip // failed() already
+            if (why && !via && name !== 'local') routeOf(name).forget?.(name) // timed out: a dead link to drop
             onClose()
             if (!up && !garbled) void failed(why ?? err ?? 'hostd closed the connection')
           },
@@ -633,7 +618,9 @@ export function createClient(
         })
         said = ''
         upAt = Date.now()
-        log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
+        log?.(
+          `${name}: connected to hostd ${info!.version} in ${Math.round(performance.now() - at)} ms, ${state.sessions.length} chats`,
+        )
         if (dock) void syncDock() // sent first: a settings.get after the emit finds the app layer
         emit({ type: 'hosts', host: name })
         // a frontend's load, live (the hosts domain keeps its history); a hub's link to its member shows none

@@ -6,7 +6,7 @@ import { rpcLine } from '../lines.ts'
 import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
-import { BRIDGE_ALIVE, terminalArgv } from './conn.ts'
+import { terminalArgv } from './conn.ts'
 import { remoteBin } from './hosts.ts'
 import { routeOf } from './route.ts'
 import type { Terminal, TerminalOpts } from './types.ts'
@@ -174,7 +174,6 @@ export function hostTerm(o: TerminalOpts, terms: () => Promise<Result<'host.term
   const route = o.host === 'local' ? undefined : routeOf(o.host)
   return openTerm({
     ...o,
-    ...(route
-      && !route.shell && { wire: hostdWire(route.bridge(o.host, remoteBin(o.host), BRIDGE_ALIVE), o.argv, terms) }),
+    ...(route && !route.shell && { wire: hostdWire(route.bridge(o.host, remoteBin(o.host)), o.argv, terms) }),
   })
 }
