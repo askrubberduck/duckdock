@@ -74,7 +74,7 @@ import {
   syncedTrackers,
   unknownKey,
 } from '../settings-schema.ts'
-import type { Trackers } from '../tickets.ts'
+import { TRACKERS, type Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin } from './git.ts'
 import { which } from './proc.ts'
@@ -898,9 +898,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const trackerGaps = () => {
     const t = db.settings('trackers'),
       v = secrets.values()
-    return (['linear', 'jira'] as const)
-      .filter((k) => t[k] && !v[TRACKER_SECRETS[k]])
-      .map((k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`)
+    return TRACKERS.filter((k) => t[k] && !v[TRACKER_SECRETS[k]]).map(
+      (k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`,
+    )
   }
   // dock.env as it runs on this host.
   const shared = () => {

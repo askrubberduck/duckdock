@@ -11,7 +11,18 @@ import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp, type Tra
 import { parse, trackersPatch } from './settings-schema.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
-import type { Created, RepoMap, Status, Ticket, TicketList, Tracker, Trackers, TicketView } from './tickets-shared.ts'
+import {
+  TRACKER_SCOPE,
+  TRACKERS,
+  type Created,
+  type RepoMap,
+  type Status,
+  type Ticket,
+  type TicketList,
+  type Tracker,
+  type Trackers,
+  type TicketView,
+} from './tickets-shared.ts'
 export * from './tickets-shared.ts'
 export { adfOf, adfToMd, jiraTicket } from './tickets-jira.ts'
 export { linearTicket } from './tickets-linear.ts'
@@ -38,14 +49,12 @@ export type Req = <S extends z.ZodType>(url: string, schema: S, init?: RequestIn
 // want: the status type move('started' | 'done') picks; lacks: the refusal when there is none. relations: key's, id
 // the one relate takes for it; issueId: another key's. create: the items in order onto ids and created, before the
 // relations. found: the tracker has key. user: who the credentials are. auth: the Authorization header (s: c's secrets,
-// as req redacts them). absent: a refusal (its status, e: its error fields) is the tracker's own not-found. prefix: a
-// mapped repo's key prefix (its team or project); a key of another is hand-made.
+// as req redacts them). absent: a refusal (its status, e: its error fields) is the tracker's own not-found.
 export interface TrackerPort {
   readonly name: Tracker
   readonly tenant: string
   auth(c: Trackers, s: ReturnType<typeof trackerSecrets>): string
   absent(status: number, e: TrackerError): boolean
-  prefix(m: RepoMap): string | undefined
   list(m?: RepoMap): Promise<Ticket[]>
   view(key: string): Promise<Omit<TicketView, 'blockedBy' | 'blocks' | 'related' | 'fetchedAt'> & { rels: Rel[] }>
   editComment(key: string, raw: string, text: string): Promise<unknown>
@@ -244,13 +253,13 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     return { ...v, ...grouped(rels), fetchedAt: Date.now() }
   }
 
-  const set = (c: Trackers) => (['linear', 'jira'] as const).filter((x) => c[x])
+  const set = (c: Trackers) => TRACKERS.filter((x) => c[x])
   const repo = (c: Trackers, origin?: string) => (origin && c.repos?.[originKey(origin) ?? '']) || undefined
   // The factory line's ops (mapped): the repo's mapped tracker only, and a key of its team or project (a mapping without
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
   const mappedFor = (c: Trackers, key: string, origin?: string) => {
     const m = repo(c, origin),
-      own = m && port(c, m.tracker).prefix(m)
+      own = m && m[TRACKER_SCOPE[m.tracker]] // the mapped repo's key prefix; a key of another is hand-made
     if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return false
     if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`)
     return true

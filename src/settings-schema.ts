@@ -23,7 +23,7 @@ import {
   type Style,
 } from './protocol.ts'
 import { selfTest } from './rules.ts'
-import { AGENTS_MODES } from './tickets-shared.ts'
+import { AGENTS_MODES, TRACKERS } from './tickets-shared.ts'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
@@ -555,7 +555,7 @@ export const hostSettings = table({
 })
 export type HostSettings = z.infer<typeof hostSettings>
 
-export const tracker = oneOf(['linear', 'jira'])
+export const tracker = oneOf(TRACKERS)
 const repoMap = {
   tracker,
   team: str.optional(),
