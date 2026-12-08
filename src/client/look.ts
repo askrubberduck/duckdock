@@ -59,7 +59,8 @@ export const AGENT_NAME: Record<AgentKind, string> = {
 // TypeSafe's name: the factory's decide and watch model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 
-// A chat's mark (store.ts MARKS): its text glyph (the TUI's, where text cannot spin; working and bg spin in both, in their own colours) and role.
+// A chat's mark (store.ts MARKS): its text glyph (the TUI's, and the app's bare "!"; working and bg move in both, in
+// their own colours: the TUI spins, the app ripples) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   input: { glyph: '!', role: 'accent' },
   working: { glyph: '◐', role: 'dim' },

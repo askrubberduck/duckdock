@@ -5,7 +5,7 @@ import { archivedRows, type Group } from '../client/sidebar.ts'
 import { ago, key, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { prefs, setPrefs } from './prefs.ts'
-import { pressKeys, type SideActions, StatusDot } from './side.tsx'
+import { pressKeys, type SideActions } from './side.tsx'
 import { Chev } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -49,7 +49,6 @@ export function SideArchive({
               {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
               title={`${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
             >
-              <StatusDot idle />
               <span className="name trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
               <span className="ws-end">
                 <span className="arch-p">{p.name}</span>
@@ -75,7 +74,6 @@ export function SideArchive({
               {...menuOn(() => wsMenu(h, w))}
               title={`${h.name} · ${w.branch} · ${w.dir}`}
             >
-              <StatusDot idle />
               <span className="name trunc">
                 {wsLabel(w)}
                 {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
