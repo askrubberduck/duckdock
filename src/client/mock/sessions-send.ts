@@ -5,7 +5,7 @@ import { checkFiles } from '../../hostd/files.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { sha256 } from '../../kit.ts'
-import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds, titleOf } from '../../protocol.ts'
+import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds, sendStatusOf, titleOf } from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
@@ -56,8 +56,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
       blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
       return ref
     })
-    // hostd's sendStatus: a plan proposal alone runs no turn, a send dismisses it
-    const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
+    const status = sendStatusOf(s.status, s.approval ? [{ ev: s.approval }] : []) // hostd's sendStatus
     if (!handed && queueHolds({ status, queued: qOf(s.id).length })) {
       if (qOf(s.id).length >= MAX_QUEUED)
         throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)

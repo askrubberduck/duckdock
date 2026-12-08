@@ -59,6 +59,13 @@ export const taggable = (
   project: ProjectId,
 ) => liveIn(s, project) && !s.feedOff
 export const CODEX_PLAN = 'CodexPlan'
+// A chat's status as a send sees it (hostd's live asks, the mock's open approval): a plan proposal, or an ask a hostd
+// restart left dead, waits on the human's reply, which ends it: the send runs a turn of its own, settled.
+export const sendStatusOf = (
+  status: SessionStatus,
+  asks: Iterable<{ ev: { type: string; tool?: string }; dead?: boolean }>,
+): SessionStatus =>
+  [...asks].some((a) => a.dead || (a.ev.type === 'approval_request' && a.ev.tool === CODEX_PLAN)) ? 'idle' : status
 // A plan cut for transport (hidden) cannot be implemented from this ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
   const plan =

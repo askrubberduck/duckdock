@@ -13,6 +13,7 @@ import {
   canAutoAnswerApproval,
   HostError,
   planOf,
+  sendStatusOf,
   CODEX_PLAN,
   settled,
   midTurn,
@@ -209,10 +210,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     send: (p, via) => api.send(p, via),
   })
   // A chat's status as a send sees it: a plan or dead asks wait on the human's reply, which ends them.
-  const sendStatus = (s: Session): SessionStatus => {
-    const l = lives.get(s.id)
-    return l && (deadOf(l).length || proposalOf(l)) ? 'idle' : s.status
-  }
+  const sendStatus = (s: Session) => sendStatusOf(s.status, lives.get(s.id)?.asks.values() ?? [])
   const msgQueue = createMessageQueue({
     db,
     redact,
@@ -264,7 +262,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     turnStatus,
     openAsks,
     deadOf,
-    proposalOf,
     dismissProposal,
     deadReply,
     resume,

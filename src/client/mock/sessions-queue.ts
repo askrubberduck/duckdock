@@ -1,7 +1,7 @@
 // hostd's queue (sessions-queue.ts) for the mock's chats: messages held while a turn runs, and their steer.
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { CODEX_PLAN, HostError, midTurn, canDrain, QUEUE_PREVIEW, shelved } from '../../protocol.ts'
+import { HostError, midTurn, canDrain, QUEUE_PREVIEW, sendStatusOf, shelved } from '../../protocol.ts'
 import type { FileRef, ImageRef, Session, SessionId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
@@ -87,7 +87,7 @@ export function createQueue(cx: Deps, mods: () => Ctx, c: Core, later: Later) {
       }
       notReleased(s)
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
-      const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
+      const status = sendStatusOf(s.status, s.approval ? [{ ev: s.approval }] : [])
       if (midTurn(status) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming') // hostd's beforeSend, mid-turn too
