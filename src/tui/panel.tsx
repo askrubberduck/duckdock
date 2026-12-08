@@ -1,7 +1,7 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { checkOf, checkTitle } from '../client/children.ts'
-import { AGENT_NAME, hostLook, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import { AGENT_NAME, FILE_ROLE, hostLook, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, prsError, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
@@ -624,7 +624,6 @@ export function Tabs({
 }
 
 // A changed file's line, width columns: its status (coloured), name, dir (dim, its start cut), +N -M at the right.
-const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.text }
 export function FileLine({
   f,
   width: w,
@@ -650,7 +649,7 @@ export function FileLine({
       wrapMode="none"
     >
       {indent}
-      <span fg={STATUS_FG[f.status]}>{f.status}</span>{' '}
+      <span fg={C[FILE_ROLE[f.status]]}>{f.status}</span>{' '}
       <span fg={sel ? C.bright : C.text}>
         <b>{name}</b>
       </span>
