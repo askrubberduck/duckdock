@@ -1,4 +1,4 @@
-// The composers domain (eddy): what each draft (a chat's key, "new:" + a workspace) holds besides its text, shared by
+// The composers domain (eddy): what each draft (a chat's key, "new:" + a workspace or a project) holds besides its text, shared by
 // every composer that shows it (a chat's pane, App's, a child's): its attachments, its send in flight with the guard
 // against a second one, its handed-off plan and its sent pulse. Not kept: they end with the window.
 import { defineDomain, reduce } from '@askrubberduck/eddy'

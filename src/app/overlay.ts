@@ -1,6 +1,5 @@
 // What the app's dialogs share with main.tsx: the overlay union and its helpers.
-import type { AgentKind, Project, Workspace, ProjectId, PostId } from '../protocol.ts'
-import type { Ticket } from '../tickets-shared.ts'
+import type { AgentKind, Workspace, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -21,8 +20,6 @@ export type Overlay =
     }
   | { k: 'host' }
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
-  | { k: 'workspace'; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
-  | { k: 'chat'; host: string; project: Project } // New chat in a git project of the chats layout (new-chat.tsx)
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
   | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
   | { k: 'import' }

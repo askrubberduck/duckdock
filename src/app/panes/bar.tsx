@@ -36,6 +36,7 @@ export type BarModel = {
   rightOpen: boolean
   wsKey: string | null
   wsRow: WsRow | undefined
+  bare?: { h: { name: string }; p: Project } // a project without a workspace: its New workspace screen
   project: Project | undefined
   chats: Row[]
   dragChat: { k: string; to?: string; after?: boolean } | null
@@ -80,7 +81,7 @@ export type BarActions = {
 
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
 export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a)) => {
-  const { phone, nav, rightOpen, wsRow, project, cur, composing, activeTab, chatsView, thePr } = m
+  const { phone, nav, rightOpen, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
   const { toggleSide, pickChat, projectSettings, menuOn, wsMenu } = a
   return (
     <>
@@ -89,6 +90,14 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
         data-tauri-drag-region
       >
         {nav}
+        {!wsRow && bare && (
+          <span className="crumb">
+            <b>{t('newWs.crumb')}</b>{' '}
+            <span className="mono dim trunc">
+              {bare.h.name} › {bare.p.name}
+            </span>
+          </span>
+        )}
         {wsRow
           && !(activeTab && !activeTab.k && !activeTab.ws) && ( // a host's tab (login, install) is no workspace's
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's

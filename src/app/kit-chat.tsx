@@ -5,13 +5,31 @@ import { useEffect, useState } from 'react'
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, ProjectId, Session } from '../protocol.ts'
+import type { AgentKind, Params, Project, ProjectId, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
-import { loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
-import { chatParams } from './new-chat.tsx'
+import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
 import { Chip } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
+
+// The kit chat's params: the model pick, the first message if any.
+export const chatParams = (
+  host: string,
+  p: Project,
+  m: Slot,
+  options: Record<string, string>,
+  prompt: string,
+): Omit<Params<'session.create'>, 'workspace' | 'rid'> => {
+  const fast = fastOf(host, m, p.id)
+  return {
+    agent: m.agent,
+    ...(m.model && { model: m.model }),
+    ...(m.effort && { effort: m.effort }),
+    ...(fast && { fast: true }),
+    ...(Object.keys(options).length && { options }),
+    ...(prompt.trim() && { prompt }),
+  }
+}
 
 export function KitChat({
   call,

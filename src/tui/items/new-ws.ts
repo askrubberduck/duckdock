@@ -9,7 +9,7 @@ import { type Item, NEW_WS_SRC, type NewWsSrc, note } from './pop.ts'
 export type NewWs = Omit<Params<'workspace.create'>, 'project' | 'rid'>
 // The sources n's tab cycles: a folder project has only a new (folder) workspace.
 export const newWsSrcs = (p: Project | undefined): readonly NewWsSrc[] => (p?.git ? NEW_WS_SRC : ['new'])
-// n's rows, by source (the app's NewWorkspace; client/new-ws.ts the lists): new, a row to create (q its name) and the
+// n's rows, by source (the app's New workspace screen; client/new-ws.ts the lists): new, a row to create (q its name) and the
 // folder workspace while the project has none; branch, its branches; pr, its open PRs; ticket, ticketItems' (passed in).
 // A branch or PR some workspace already has opens that one instead.
 export function newWsItems(

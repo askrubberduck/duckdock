@@ -5,13 +5,16 @@
 import { useEffect, useRef } from 'react'
 
 import { asidesOf, subchatsOf } from '../../client/children.ts'
+import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { key, notify, state, subagentBrief, type Key } from '../../client/store.ts'
 import { planOf } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { canSubchat, type PermissionMode, type Session } from '../../protocol.ts'
+import type { Ticket } from '../../tickets-shared.ts'
 import { chatActs, type ChatDeps } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import { openTool } from '../chat.tsx'
 import type { TextBox } from '../chip-text.tsx'
@@ -20,6 +23,7 @@ import type { useChildren } from '../hooks/use-children.ts'
 import type { ChatKeys } from '../hooks/use-keys.ts'
 import { subchatMenu } from '../items/subchats.tsx'
 import { lab } from '../models.tsx'
+import { NewPlace } from '../new-place.tsx'
 import { prefs } from '../prefs.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
@@ -37,15 +41,32 @@ import type { ChatPaneDeps } from './sub.tsx'
 
 type ChatArgs = Parameters<typeof useChat>[0]
 // The new-chat form (App's): App's chat holds it, every chat pane a form that does nothing.
-type ChatForm = Pick<ChatArgs, 'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel'> & {
+// place, preset: the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket.
+type ChatForm = Pick<
+  ChatArgs,
+  'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
+> & {
   perm: '' | PermissionMode
+  place: Placed
+  preset: Ticket | null
 }
 // What App lends every chat pane's state: the open workspace's context, and the acts that pick and create.
 export type ChatStateDeps = {
   chat: Omit<ChatArgs, 'input' | keyof ChatForm | 'cur' | 'attach'>
   acts: Omit<
     ChatDeps,
-    keyof ChatState | 'cur' | 'wsRow' | 'setSel' | 'thePlan' | 'hist' | 'input' | 'perm' | 'plan' | 'form'
+    | keyof ChatState
+    | 'cur'
+    | 'wsRow'
+    | 'setSel'
+    | 'thePlan'
+    | 'hist'
+    | 'input'
+    | 'perm'
+    | 'plan'
+    | 'place'
+    | 'setPlace'
+    | 'form'
   > & { form?: ChatDeps['form'] } // a chat pane's: the new-chat form's (a plan handed off there); none: its own
 }
 const none = () => {}
@@ -57,7 +78,11 @@ const NO_FORM: ChatForm = {
   setPlan: none,
   sel: null,
   setSel: none,
+  setPlace: none,
+  setPreset: none,
   perm: '',
+  place: FOLDER,
+  preset: null,
 }
 
 // A chat's state, acts and keys. attach: dropped and pasted files come to its composer. child: a chat's child's (no
@@ -85,6 +110,8 @@ export function useChatPane(
     input,
     perm: f.perm,
     plan: f.plan,
+    place: f.place,
+    setPlace: f.setPlace,
     form: d.acts.form ?? s,
   })
   const keys: ChatKeys = {
@@ -116,9 +143,10 @@ export type ChatViewModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phon
     replyEdit: (NonNullable<QuoteActs['editing']> & { k: string }) | null // a reply chip clicked, the composer's it is in
   }
 export type ChatViewActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call' | 'settings' | 'mcpLogin'>
-  & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'newWsIn' | 'addHost'>
+  & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
   & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
     install: ToolActs['install']
+    pickWs: WorkspaceActs['pickWs'] // the New workspace screen's live workspace
     openEvent: TabActs['openEvent']
     endEdit: () => void // the reply's edit saved
     open: ReturnType<typeof useChildren>['open'] // a chat's child, beside it
@@ -137,7 +165,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       perm: f.perm,
       cur,
       composer: {
-        warn: agentMissing({ ...s, wsRow: m.wsRow }, a),
+        warn: agentMissing({ ...s, host: s.at?.host }, a),
         slash: s.slash,
         att: s.att,
         quotes: s.quotes,
@@ -165,11 +193,26 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       }),
     },
   )
+  const bare = !child && s.composing && !m.wsRow ? m.bare : undefined
   const body = chatBody(
     {
       ...m,
       cur,
       composing: s.composing,
+      agent: s.agent,
+      place: bare && (
+        <NewPlace
+          key={`${key(bare.h.name, bare.p.id)}/${f.preset?.key ?? ''}`} // Start work's ticket opens its list
+          client={m.client}
+          host={bare.h}
+          p={bare.p}
+          value={f.place}
+          set={f.setPlace}
+          preset={f.preset}
+          open={(w) => a.pickWs(bare.h.name, w.id)}
+          setText={s.setText}
+        />
+      ),
       pending: s.pending,
       quest: s.quest,
       hostDown: s.hostDown,

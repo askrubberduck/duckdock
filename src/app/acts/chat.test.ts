@@ -6,6 +6,7 @@ import { act, createElement, useState } from 'react'
 import type { Att } from '../../client/composer-domain.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
+import type { Placed } from '../../client/new-ws.ts'
 import { expandChips } from '../../client/quotes.ts'
 import { key, state } from '../../client/store.ts'
 import { pendingMatched } from '../../client/transcript.ts'
@@ -432,6 +433,7 @@ test("a plan's hand-off: the form opens with the plan and the comment; a failed 
         handoff: plans.get('new:far/w9'),
         text: drafts.get('new:far/w9'),
         wsRow: { host: { name: 'far' }, ws: { id: 'w9' } },
+        at: { host: { name: 'far' }, project: { id: 'p2' } },
         pickSel: { agent: 'codex', model: '' },
         pickOpts: {},
         perm: '',
@@ -462,4 +464,52 @@ test("a plan's hand-off: the form opens with the plan and the comment; a failed 
   })
   expect(did).toContainEqual(['chat', 'far', 'n1'])
   expect(plans.size).toBe(0)
+})
+
+// The New workspace screen (no workspace row): the place is made as the chat starts. A failed start keeps the
+// workspace made, and the retry reuses it (review of the screen: a retry made a second one). Sent empty: the workspace
+// alone, then open.
+test('the New workspace screen: a failed start keeps its workspace for the retry; sent empty, the workspace alone', async () => {
+  const calls: [string, unknown][] = [],
+    did: unknown[] = []
+  let place: Placed = { spot: 'new', at: { k: 'create', params: { mode: 'worktree' } } },
+    refuse = true
+  const send = (text: string) =>
+    chatActs({
+      ...sendHarness(text).deps,
+      draftFor: 'new:far/p2',
+      composing: true,
+      at: { host: { name: 'far' }, project: { id: 'p2' } },
+      pickSel: { agent: 'claude', model: '' },
+      pickOpts: {},
+      perm: '',
+      plan: '',
+      place,
+      setPlace: (p: Placed) => (place = p),
+      quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
+      pickWs: (host: string, ws: string) => did.push(['pick', host, ws]),
+      pickChat: (host: string, s: { id: string }) => did.push(['chat', host, s.id]),
+      setCompose() {},
+      call: async (_h: string, m: string, p: unknown) => {
+        calls.push([m, p])
+        if (m === 'session.create' && refuse) throw new Error('refused')
+        return m === 'session.list' ? [] : m === 'workspace.create' ? { id: 'w7' } : { id: 'n1' }
+      },
+    } as unknown as ChatDeps).send()
+  send('fix it')
+  await until(() => calls.some(([m]) => m === 'session.create'))
+  await until(() => place.at.k === 'workspace')
+  expect<unknown>(place.at).toEqual({ k: 'workspace', id: 'w7' })
+  refuse = false
+  calls.length = 0
+  send('fix it')
+  await until(() => did.some((x) => (x as unknown[])[0] === 'chat'))
+  expect(calls.filter(([m]) => m === 'workspace.create')).toEqual([])
+  expect(calls.find(([m]) => m === 'session.create')![1]).toMatchObject({ workspace: 'w7', prompt: 'fix it' })
+  place = { spot: 'new', at: { k: 'create', params: { mode: 'worktree' } } }
+  calls.length = did.length = 0
+  send('')
+  await until(() => did.length > 0)
+  expect(calls.map(([m]) => m)).toEqual(['workspace.create'])
+  expect(did).toEqual([['pick', 'far', 'w7']])
 })

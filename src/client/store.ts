@@ -725,7 +725,19 @@ export const folderWs = async (
 ) =>
   (await call(host, 'workspace.list', { project })).find((w) => w.mode === 'folder')
   ?? (await call(host, 'workspace.create', { project, mode: 'folder', ...extra }))
-// A chat started in project on host, at place (the factory's refine, the chats layout's new chat).
+// The workspace at place, made if place makes one.
+export const placeWs = async (
+  call: Client['call'],
+  host: string,
+  project: ProjectId,
+  place: ChatPlace,
+): Promise<WorkspaceId> =>
+  place.k === 'workspace'
+    ? place.id
+    : place.k === 'create'
+      ? (await call(host, 'workspace.create', { project, ...place.params })).id
+      : (await folderWs(call, host, project, place.with)).id
+// A chat started in project on host, at place (the factory's refine, the kit chat).
 export async function startChat(
   call: Client['call'],
   host: string,
@@ -733,13 +745,7 @@ export async function startChat(
   place: ChatPlace,
   chat: Omit<Params<'session.create'>, 'workspace' | 'rid'>,
 ): Promise<Session> {
-  const ws =
-    place.k === 'workspace'
-      ? place.id
-      : place.k === 'create'
-        ? (await call(host, 'workspace.create', { project, ...place.params })).id
-        : (await folderWs(call, host, project, place.with)).id
-  return call(host, 'session.create', { workspace: ws, ...chat })
+  return call(host, 'session.create', { workspace: await placeWs(call, host, project, place), ...chat })
 }
 
 export function connect(client: Client, seen?: SeenStore) {

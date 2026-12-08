@@ -1159,6 +1159,28 @@ button.link.omitted {
   letter-spacing: -0.01em;
   color: var(--fg);
 }
+/* the New workspace screen's place (new-place.tsx), between the duck and the composer */
+.new-place {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto var(--sp-4);
+  display: flex;
+  flex-direction: column;
+}
+.new-place .pick-list {
+  max-height: none;
+}
+.new-place .row .mark {
+  color: var(--accent);
+  font-weight: 600;
+}
+.new-place .check {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  margin: var(--sp-2) var(--sp-2) 0;
+  color: var(--fg-muted);
+}
 /* the logo's tile is the dark ground's colour: a faint ring outside it */
 .logo {
   flex: none;

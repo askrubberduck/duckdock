@@ -1,18 +1,19 @@
 /** @jsxImportSource react */
-// Where a new workspace comes from, picked from a filtered list: a new branch, an existing branch (local or origin's,
-// fetched first), an open PR or a ticket. New workspace's dialog (new-workspace.tsx) and New chat's (new-chat.tsx) share it.
+// Where a new workspace comes from, picked from a filtered list: an existing branch (local or origin's, fetched first),
+// an open PR or a ticket: the New workspace screen's sources (new-place.tsx).
 import { useEffect, useRef, useState } from 'react'
 
 import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
 import { peekPrs, peekTickets } from '../client/scope.ts'
 import { loadPrs, loadTickets, msg, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
+import type { Project, PullRequest, Result, Workspace, WorkspaceMode } from '../protocol.ts'
 import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
-import type { WsParams } from './new-workspace.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
 
+// workspace.create's params but its project.
+export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number; label?: string }
 export type Src = 'new' | 'branch' | 'pr' | 'ticket'
 // A pick: what the new workspace is made from; w: the workspace already on it, which a pick opens instead.
 export type SourcePick =

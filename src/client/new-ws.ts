@@ -1,7 +1,7 @@
 import type { Project, Result, Workspace } from '../protocol.ts'
 import { slugOf, type Ticket } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
-import { state } from './store.ts'
+import { state, type ChatPlace } from './store.ts'
 
 // The new-workspace picker's lists, the app's dialog's and the TUI's n: a project's live workspaces on host, its
 // branches (local, then origin's not local) and its open PRs, each with the workspace already on it (w), which a pick
@@ -23,3 +23,18 @@ export const ticketParams = (x: Ticket) => ({
   ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }),
   ...(x.title.trim() && { label: x.title.slice(0, 100) }),
 })
+
+// Where a new workspace's first chat runs, the app's New workspace screen and the TUI's n alike: the project's folder,
+// a new branch, or a branch, PR or ticket picked from its list. A project outside git has its folder only. key: the
+// spot's key in both lists.
+export type Spot = 'folder' | 'new' | 'branch' | 'pr' | 'ticket'
+export const SPOT_KEY: Record<Spot, string> = { folder: 'f', new: 'n', branch: 'b', pr: 'p', ticket: 't' }
+export const spots = (p: Pick<Project, 'git'>): Spot[] =>
+  p.git ? ['folder', 'new', 'branch', 'pr', 'ticket'] : ['folder']
+// A pick: its spot, where the chat runs (startChat's place), and a source pick's name (its row shows it).
+export type Placed = { spot: Spot; at: ChatPlace; name?: string }
+export const FOLDER: Placed = { spot: 'folder', at: { k: 'folder' } }
+export const NEW_BRANCH: Placed = { spot: 'new', at: { k: 'create', params: { mode: 'worktree' } } }
+// A ticket's draft as the first message while the text is empty or still the last draft filled (last); once edited,
+// the human's text stays.
+export const nextDraft = (text: string, last: string, draft: string) => (!text.trim() || text === last ? draft : text)
