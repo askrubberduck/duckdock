@@ -78,7 +78,7 @@ import type { Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin } from './git.ts'
 import { which } from './proc.ts'
-import { redact, redactStored, secretLines } from './redact.ts'
+import { redactWith, secretLines } from './redact.ts'
 import { secretLayers } from './secrets.ts'
 
 const MAX_PROJECT_FILE = 256 << 10
@@ -645,7 +645,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const board = { you: (_: ProjectId) => 0, on: () => {}, moved: (_?: ProjectId) => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
-  const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
+  const none: [Record<string, string>, [string, string][]] = [{}, []]
+  const vault = { strays: (): [string, string][] => [], redaction: () => none }
   const kits = {
     instructions: (): string[] => [],
     root: (_: AgentKind): string | null => null, // an agent's kit dir (kits.ts rootOf)
@@ -866,10 +867,23 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
-  const known = () => [...secrets.layers(), secrets.strays(), vault.strays(), vault.values()]
-  const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T => redact(v, ...known(), ...extra)
+  const known = () => {
+    const [vv, vs] = vault.redaction()
+    return [...secrets.redaction(), vs, vv]
+  }
+  // known()'s lines, built again only when a store read its file anew: each keeps its objects till then (secrets.ts).
+  let sets: object[] = [],
+    lines: [string, string][] = []
+  const knownLines = () => {
+    const k = known()
+    if (k.length !== sets.length || k.some((s, i) => s !== sets[i])) ((sets = k), (lines = secretLines(...k)))
+    return lines
+  }
+  const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
+    redactWith(v, [...knownLines(), ...secretLines(...extra)], false)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
-  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, ...known(), extra)
+  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
+    redactWith(v, [...knownLines(), ...secretLines(extra)], true)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)

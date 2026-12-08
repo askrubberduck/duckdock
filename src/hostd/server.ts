@@ -436,7 +436,7 @@ export async function startServer(
     notPending: () => library.notPending(),
     main: () => library.groups().main,
   })
-  settings.vault.values = vault.values
+  settings.vault.redaction = vault.redaction
   settings.vault.strays = vault.strays
   const kitsDir = (s: HostSettings) => s.kits?.dir ?? join(home, 'kits')
   const library = createKitLibrary({
