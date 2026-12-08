@@ -120,9 +120,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
-.file-row .tab.file:not(.on, :hover) > .x {
-  visibility: hidden;
-}
 .file-row .seg button {
   display: grid;
   place-items: center;

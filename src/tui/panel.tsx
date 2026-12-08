@@ -515,8 +515,11 @@ export function Tabs({
         </Click>
       ) : null}
       {b.shown.map(({ i, title }) => {
+        // the app's tab states (tab-states.html): the shown tab filled in the accent when the panel has the focus, else
+        // dim; text: a question in the accent, an error in red, unread bright, released or offline dim, the rest dim
         const sel = i === at,
-          fg = sel ? C.bg : undefined
+          fg = sel ? C.bg : undefined,
+          u = isUnread(keys[i]!)
         return (
           <box
             key={keys[i]}
@@ -525,7 +528,7 @@ export function Tabs({
           >
             <Click
               click={() => pick(keys[i]!)}
-              backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}
+              backgroundColor={sel ? (on && focused ? C.accent : C.dim) : undefined}
             >
               <text
                 fg={fg ?? C.dim}
@@ -544,11 +547,22 @@ export function Tabs({
                 post=" "
               />
               <text
-                fg={fg ?? (!on ? C.dim : ms[i] === 'input' ? C.warn : C.text)}
+                fg={
+                  fg
+                  ?? (!on || ss[i]!.status === 'released'
+                    ? C.dim
+                    : ms[i] === 'input'
+                      ? C.accentText
+                      : ms[i] === 'error'
+                        ? C.err
+                        : u
+                          ? C.text
+                          : C.dim)
+                }
                 flexShrink={0}
                 wrapMode="none"
               >
-                {sel || isUnread(keys[i]!) ? <b>{title}</b> : title}{' '}
+                {sel || u ? <b>{title}</b> : title}{' '}
               </text>
             </Click>
             <text

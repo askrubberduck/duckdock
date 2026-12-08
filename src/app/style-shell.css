@@ -388,6 +388,13 @@ input.rename {
   font-weight: 600;
   color: var(--fg);
 }
+/* a chat tab's text colour: a question over an error over unread (tab-states.html) */
+.chat-tab.mk-error .tt {
+  color: var(--err);
+}
+.chat-tab.mk-input .tt {
+  color: var(--accent-text);
+}
 .glyph .spin {
   width: 8px;
   height: 8px;
@@ -1015,8 +1022,9 @@ button.board-ic .icon {
 .chat-tab.check {
   color: var(--fg-muted);
 } /* a reviewer (review or factory), after the chat it checks */
-/* working: a bar sweeping the tab's bottom edge (reduced motion: a still one) */
-.chat-tab.mk-working::after {
+/* running (a chat's turn, a terminal's program): a bar sweeping the tab's bottom edge, over the shown tab's underline;
+   background tasks alone: the same bar, dim (reduced motion: a still one) */
+:is(.chat-tab:is(.mk-working, .mk-bg), .tab.run)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -1025,6 +1033,19 @@ button.board-ic .icon {
   height: 2px;
   background: var(--ok);
   animation: tab-sweep 1.4s ease-in-out infinite;
+}
+.chat-tab.mk-bg::after {
+  background: var(--fg-faint);
+}
+.tab.run {
+  overflow: hidden;
+}
+/* released, or its host offline: faint, whatever its mark, and no sweep */
+.chat-tab:is(.off, .st-released) .tt {
+  color: var(--fg-faint);
+}
+.chat-tab:is(.off, .st-released)::after {
+  content: none;
 }
 @keyframes tab-sweep {
   from {
@@ -1048,23 +1069,10 @@ button.board-ic .icon {
 .tab.drop-r::before {
   right: 0;
 }
-/* the title ellipsizes at its end (button centering clipped its start); a short one keeps 3ch clear of ⋯ and close (24px each, past the tab's end padding) */
+/* the title ellipsizes at its end (button centering clipped its start); close has its own slot after it (ui.css) */
 .chat-tab .tt {
-  min-width: calc(3ch + 2 * var(--h-sm) - var(--sp-3));
   max-width: 28ch;
   text-align: start;
-}
-/* ⋯ and close: over the title's end on hover or keyboard focus only, so they take no room and catch no stray clicks */
-.chat-tab > :is(.rm, .more) {
-  position: absolute;
-  right: 4px;
-  background-color: var(--bg);
-}
-.chat-tab > .more:not(:last-child) {
-  right: calc(4px + var(--h-xs));
-}
-.chat-tab:not(:hover, :focus-within) > :is(.rm, .more) {
-  visibility: hidden;
 }
 /* the workspace crumb, a label; the workspace menu's ⋯ right after it */
 .bar > .crumb {
