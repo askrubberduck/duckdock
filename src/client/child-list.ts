@@ -1,0 +1,148 @@
+// A chat's children in one list (the app's chip over the composer, the TUI's /subs and its status line): its subchats
+// and asides (/btw), its agent's subagents (its Agent calls in the loaded events, its agent tasks; with the Labs'
+// subagents, a Workflow too) and its checkers, by group, each with its state. Commands and scripts are not children:
+// running.ts has them.
+import { tn, type MsgKey } from '../i18n/index.ts'
+import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
+import { checkOf, subchatAsks } from './children.ts'
+import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
+import { isAgentTool } from './store.ts'
+import { headText, isWorkflow, modelName, note, runs, subagentHead } from './subagents.ts'
+
+export type ChildState = 'asks' | 'failed' | 'running' | 'done'
+const ORDER: ChildState[] = ['asks', 'failed', 'running', 'done']
+// A child's row: a chat (a subchat, an aside, a checker), or a subagent: its call (absent: a task whose call is not
+// loaded), its task, its status (a call cut with its turn: stopped), its text and step as its row shows them. at: its
+// start, the order within its state.
+export type ChildRow =
+  | { kind: 'sub' | 'check'; s: Session; state: ChildState; at: number }
+  | {
+      kind: 'agent'
+      id: string
+      call?: string
+      task?: BgTask
+      status: BgTask['status']
+      text: string
+      step: string
+      state: ChildState
+      at: number
+      endedAt?: number
+    }
+export type ChildGroup = { kind: 'subs' | 'agents' | 'checks'; rows: ChildRow[] }
+
+// A chat child's state: it asks (an approval, a first task held for Deliver), failed, works, or is done.
+const sessionState = (s: Session): ChildState =>
+  subchatAsks(s) ? 'asks' : s.status === 'error' ? 'failed' : midTurn(s.status) || s.bg ? 'running' : 'done'
+const stateOf = (status: BgTask['status']): ChildState =>
+  status === 'running' ? 'running' : status === 'failed' ? 'failed' : 'done'
+
+type Call = Extract<SessionEvent, { type: 'tool_call' }>
+type Progress = Extract<SessionEvent, { type: 'progress' }>
+// The subagents of chat s in its loaded events es. native (the Labs' subagents on; host: whose model list names the
+// models): a row heads with its model and duckdock's route, and a Workflow is one. A call in the running turn works
+// till its result; a background one while its task does; one cut with its turn is done.
+function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }): ChildRow[] {
+  const name = (m: string) => (native ? modelName(s, native.host, m) : m),
+    rs = native ? runs() : undefined,
+    by = native ? ranModel(es, s) : undefined
+  const tasks = (s.tasks ?? []).filter((x) => x.kind === 'agent')
+  const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
+  const results = new Map<string, boolean>(), // a call's result: failed or not
+    kids = new Map<string, Call[]>(),
+    steps = new Map<string, Progress>()
+  for (const e of es) {
+    if (rs) note(rs, e)
+    if (e.type === 'tool_result') results.set(e.id, e.isError)
+    else if (e.type === 'progress') steps.set(e.parent, e)
+    else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
+      kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
+  }
+  const turn = midTurn(s.status) ? (es.findLast((e) => e.type === 'turn_start')?.seq ?? 0) : Infinity
+  const out: ChildRow[] = [],
+    shown = new Set<string>()
+  for (const e of es) {
+    if (e.type !== 'tool_call' || e.parent || !(isAgentTool(e.name) || (native && isWorkflow(e.name)))) continue
+    const task = byCall.get(e.id),
+      failed = results.get(e.id)
+    if (task) shown.add(task.id)
+    const head = rs && subagentHead(e, name, rs.ran.get(e.id), by, rs.routes.get(e.id))
+    const calls = kids.get(e.id) ?? [],
+      step = steps.get(e.id)
+    const uses = tn('count.toolUses', agentUses(calls.length, step)),
+      status: BgTask['status'] = task
+        ? task.status
+        : failed !== undefined
+          ? failed
+            ? 'failed'
+            : 'completed'
+          : e.seq >= turn
+            ? 'running'
+            : 'stopped',
+      state = stateOf(status),
+      now = state === 'running' ? agentNow(step, calls.at(-1)) : ''
+    out.push({
+      kind: 'agent',
+      id: e.id,
+      call: e.id,
+      task,
+      status,
+      state,
+      at: task?.startedAt ?? e.ts,
+      endedAt: task?.endedAt,
+      ...(head
+        ? {
+            text: headText(head),
+            step: [head.route, uses, isWorkflow(e.name) && now].filter(Boolean).join(' · '),
+          }
+        : {
+            text: withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title),
+            step: [uses, now].filter(Boolean).join(' · '),
+          }),
+    })
+  }
+  for (const x of tasks)
+    if (!shown.has(x.id))
+      out.push({
+        kind: 'agent',
+        id: x.id,
+        call: x.tool,
+        task: x,
+        status: x.status,
+        state: stateOf(x.status),
+        at: x.startedAt,
+        endedAt: x.endedAt,
+        text: withWho(by && name(by), withWho(x.name ?? x.agentType, x.description)),
+        step: '',
+      })
+  return out
+}
+
+const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.at - b.at
+// The groups in their order (subchats, subagents, checkers), an empty one left out; each by state (asks, failed,
+// running, done), then by start. agents false: the human hid the subagents (Settings › Appearance). count: the
+// children by state, the chip's text (look.ts childChip).
+export function childList(
+  h: { sessions: Session[] },
+  chat: Session,
+  es: SessionEvent[],
+  o: { agents?: boolean; native?: { host: string } } = {},
+) {
+  const live = h.sessions.filter((s) => !s.archivedAt),
+    chatRow = (kind: 'sub' | 'check') => (s: Session) => ({ kind, s, state: sessionState(s), at: s.createdAt })
+  const groups: ChildGroup[] = [
+    { kind: 'subs' as const, rows: live.filter((s) => s.parent === chat.id).map(chatRow('sub')) },
+    { kind: 'agents' as const, rows: o.agents === false ? [] : agentsOf(chat, es, o.native) },
+    { kind: 'checks' as const, rows: live.filter((s) => checkOf(s) === chat.id).map(chatRow('check')) },
+  ]
+    .map((g) => ({ ...g, rows: g.rows.sort(rank) }))
+    .filter((g) => g.rows.length)
+  const count: Record<ChildState, number> = { asks: 0, failed: 0, running: 0, done: 0 }
+  for (const g of groups) for (const r of g.rows) count[r.state]++
+  return { groups, count }
+}
+// A group's name
+export const CHILD_GROUP = {
+  subs: 'tasks.subs',
+  agents: 'sub.agents',
+  checks: 'sub.checks',
+} as const satisfies Record<ChildGroup['kind'], MsgKey>

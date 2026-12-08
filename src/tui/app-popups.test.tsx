@@ -94,21 +94,21 @@ test('remove chat asks y: esc and n cancel, y removes', async () => {
 // on the script there shows its log.
 test('the running line above the composer opens the tasks popup with ↓', async () => {
   const h = await appHarness()
-  await h.until('the line', (s) => /│ \S 1 agent · 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s))
+  // the chat's background agent is a child: on the children line, not the running one
+  await h.until('the line', (s) =>
+    /│ ⑂ 1 works\s+│\n.*│ \S 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s),
+  )
   await h.keys('C-s')
   await h.until(
     "the scripts' list, loaded as it shows",
     (s) => s.includes('space run/stop') && /│ › setup\s/.test(s) && s.includes('Dev server'),
   )
   await h.keys('Down', 'Space', 'Tab', 'Enter') // run dev; the workspaces, enter: the composer
-  await h.until('the running script counted', (s) => s.includes('1 agent · 1 command · 1 script running'))
+  await h.until('the running script counted', (s) => s.includes('1 command · 1 script running'))
   await h.keys('Down')
   const s = await h.until(
     'the tasks popup',
-    (s) => s.includes('Background tasks · 1 agent · 1 command · 1 script') && /▶ Dev server/.test(s),
-  )
-  await h.until("the background agent's latest step under its group", (s) =>
-    /Agents[\s│]+\n.*◐ Run the slow suite · 4 tool uses · Bash bun test e2e/.test(s),
+    (s) => s.includes('Background tasks · 1 command · 1 script') && /▶ Dev server/.test(s),
   )
   expect(s).toMatch(/Commands[\s│]+\n.*⧗ bun run dev --watch/)
   expect(s).toContain('▸ Ended · 1')
@@ -120,7 +120,7 @@ test('the running line above the composer opens the tasks popup with ↓', async
     const frame = await h.until(`the task's elapsed time on tick ${step}`, (s) => !!age(s) && age(s) !== previous, 700)
     previous = age(frame)
   }
-  await h.keys('Down', 'Enter') // the command opens under its row
+  await h.keys('Enter') // the first row, the command, opens under its row
   await h.until("the command's output under it", (s) => /⧗ bun run dev --watch.*\n[^\n]*│  │ \S/.test(s))
   await h.keys('Down', 'Enter')
   await h.until(

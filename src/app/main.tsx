@@ -816,6 +816,7 @@ function App({ client }: { client: WsClient }) {
     openEvent,
     endEdit: () => setReplyEdit(null),
     open: kids.open,
+    tab: (c) => (kids.slot && childPane(kids.slot) === childPane(c) && kids.close(), panes.detach(childPane(c))),
   }
   const { composerEl, body: chatEl, banners } = chatView(chat, chatViewModel, chatViewActs)
   const thePrActs = prActs({
@@ -929,6 +930,7 @@ function App({ client }: { client: WsClient }) {
     pin: pinChat,
     detach: (c) => (kids.close(), panes.detach(childPane(c))),
     close: kids.close,
+    toChat: (k) => (select(k), panes.focus(chatPane(k))),
   }
   const mainAreaModel: MainAreaModel = {
     client,

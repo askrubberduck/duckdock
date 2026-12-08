@@ -49,6 +49,7 @@ import { prefsItems } from '../items/prefs.ts'
 import { queueItems } from '../items/queue.ts'
 import { messageRows, searchItems } from '../items/search.ts'
 import { statusLineItems } from '../items/statusline.ts'
+import { stepsItems } from '../items/subs.ts'
 import { ticketItems } from '../items/tickets.ts'
 import { trustItems } from '../items/trust.ts'
 import { usageItems } from '../items/usage.ts'
@@ -613,21 +614,25 @@ export function useMenus(d: {
                                                                       { cur: nav.cur },
                                                                       { act: actsChat.queueAct },
                                                                     )
-                                                                  : m.kind === 'statuses'
-                                                                      || m.kind === 'views'
-                                                                      || m.kind === 'decisions'
-                                                                      || m.kind === 'subs'
-                                                                      || m.kind === 'arts'
-                                                                      || m.kind === 'kitEdit'
-                                                                      || m.kind === 'kitSec'
-                                                                      || m.kind === 'kitPick'
-                                                                      || m.kind === 'usageLimit'
-                                                                      || m.kind === 'wherePick'
-                                                                    ? (m.rows ?? [])
-                                                                    : activity.map((a): Item => ({
-                                                                        left: a,
-                                                                        right: '',
-                                                                      }))
+                                                                  : m.kind === 'subSteps'
+                                                                    ? nav.cur && m.call
+                                                                      ? stepsItems(nav.cur, m.call)
+                                                                      : []
+                                                                    : m.kind === 'statuses'
+                                                                        || m.kind === 'views'
+                                                                        || m.kind === 'decisions'
+                                                                        || m.kind === 'subs'
+                                                                        || m.kind === 'arts'
+                                                                        || m.kind === 'kitEdit'
+                                                                        || m.kind === 'kitSec'
+                                                                        || m.kind === 'kitPick'
+                                                                        || m.kind === 'usageLimit'
+                                                                        || m.kind === 'wherePick'
+                                                                      ? (m.rows ?? [])
+                                                                      : activity.map((a): Item => ({
+                                                                          left: a,
+                                                                          right: '',
+                                                                        }))
             )
               .filter((x) => x.head || x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
               .filter(underHead)

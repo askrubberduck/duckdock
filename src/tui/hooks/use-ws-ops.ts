@@ -289,6 +289,6 @@ export function useWsOps(m: WsOpsModel) {
     )
   }
 
-  return { slashRun, removeWs, restoreWs, restartHostd, moveWs, gitOp, stackStep, prView, openChecks }
+  return { slashRun, removeWs, restoreWs, restartHostd, moveWs, gitOp, stackStep, prView, openChecks, archiveChat }
 }
 export type WsOps = ReturnType<typeof useWsOps>

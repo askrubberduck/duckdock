@@ -71,7 +71,7 @@ test('/btw: an aside card with its reply, out of the chat; Return waits in the p
           what: [],
           slot: true,
         },
-        { call: c.call, setOverlay: none, close: none, detach: none, pin: none },
+        { call: c.call, setOverlay: none, close: none, back: none, detach: none, pin: none },
       ),
     )
   expect(head({ costUsd: 0, history: true, as: 'reviewer' })).toContain(

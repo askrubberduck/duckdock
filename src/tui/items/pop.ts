@@ -89,6 +89,7 @@ export type Pop = { up?: Pop } & (
         | 'trust'
         | 'turns'
         | 'subs'
+        | 'subSteps' // a subagent's steps (its /subs row's enter), live: call
         | 'arts'
         | 'tickets'
         | 'factory'
@@ -125,6 +126,7 @@ export type Pop = { up?: Pop } & (
       project?: ProjectId
       how?: TurnsHow
       rows?: Item[]
+      call?: string
       title?: string
       pick?: ConfigPick
       fv?: 'floor' | 'board' // /factory's view (tab or v)
