@@ -22,12 +22,9 @@ export const procNames = (h?: Pick<HostState, 'sessions' | 'workspaces'>): Names
   workspace: (id) => h?.workspaces.find((w) => w.id === id)?.name,
 })
 
-// a figure and its unit, apart: the app sets the unit in a lighter face
+// a figure and its unit, apart: the app sets the unit in a lighter face (a size: archive-rule.ts byteParts)
 export const cpuParts = (n: number): [string, string] => [n.toFixed(1), '%']
-export const memParts = (b: number): [string, string] =>
-  b >= 2 ** 30 ? [(b / 2 ** 30).toFixed(2), 'GB'] : [(b / 2 ** 20).toFixed(1), 'MB']
 export const cpuText = (n: number) => cpuParts(n).join('')
-export const memText = (b: number) => memParts(b).join(' ')
 
 type Node = { key: string; label: string; cpu: number; rss: number; kids: Node[]; group?: true } // a group: its sums always
 const sum = (n: Node): { cpu: number; rss: number } =>

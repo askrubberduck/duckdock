@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 
 import { useArchiveOnHub } from '../client/archive-hub.ts'
 import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
-import { archiveEvery, archivedHost, archiveSize } from '../client/archive-rule.ts'
+import { archiveEvery, archivedHost, bytes } from '../client/archive-rule.ts'
 import { archiveLook, cpWord, daysWord } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -242,7 +242,7 @@ export function ArchivePage({
                     key="size"
                     className="mono"
                   >
-                    {st?.size !== undefined ? archiveSize(st.size) : '—'}
+                    {st?.size !== undefined ? bytes(st.size) : '—'}
                   </span>,
                 ]}
                 action={
@@ -282,7 +282,7 @@ export function ArchivePage({
                       <p className="warn small">{t('archive.waits', { host: h.name })}</p>
                     )}
                     {!!st?.cleaned?.bytes && (
-                      <p className="dim small">{t('archive.cleaned', { size: archiveSize(st.cleaned.bytes) })}</p>
+                      <p className="dim small">{t('archive.cleaned', { size: bytes(st.cleaned.bytes) })}</p>
                     )}
                     {pick === h.name && (
                       <div className="secret-row">

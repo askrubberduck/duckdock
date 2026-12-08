@@ -1,5 +1,5 @@
 import { restoreTargets } from '../../client/archive-pick.ts'
-import { archiveSize, ownOr } from '../../client/archive-rule.ts'
+import { bytes, ownOr } from '../../client/archive-rule.ts'
 import { archiveLook, cpWord, daysWord } from '../../client/look.ts'
 import { hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -122,9 +122,9 @@ export function archiveItems(
         [name, C.text],
         [`  ${look.word}`, trees && look.role !== 'err' ? C.warn : C[look.role]],
         ...(viaHub ? [[`  ${t('archive.onHub')}`, C.dim] as Cell] : []),
-        ...(st?.size !== undefined ? [[`  ${archiveSize(st.size)}`, C.dim] as Cell] : []),
+        ...(st?.size !== undefined ? [[`  ${bytes(st.size)}`, C.dim] as Cell] : []),
         ...(st?.cleaned?.bytes
-          ? [[`  ${t('archive.cleaned', { size: archiveSize(st.cleaned.bytes) })}`, C.dim] as Cell]
+          ? [[`  ${t('archive.cleaned', { size: bytes(st.cleaned.bytes) })}`, C.dim] as Cell]
           : []),
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
