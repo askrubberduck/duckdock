@@ -192,6 +192,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
             open: (c: Child) => a.open(cur.key, c),
             tab: a.tab,
             archive: (x) => acts.archiveChat(cur.host, x),
+            archiveDone: (rows, step) => acts.archiveDone(cur.host, cur.key, rows, step),
             show: (call) => openTool(cur.key, { tool: call }) || notify(t('sub.notLoaded')),
             cont: (x) => acts.subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], x)),
             stop: (x) =>

@@ -309,6 +309,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           <div className="run-row">
             {a.children && (
               <ChildrenChip
+                key={cur.key}
                 host={cur.host}
                 chat={cur.session}
                 events={events}

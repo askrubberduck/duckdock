@@ -91,6 +91,29 @@ export const movesPref = {
   },
 }
 
+// The subagents the human hid from a chat's children list (client/scope.ts keepHidden), by chat key.
+// ponytail: a gone chat's ids stay stored; prune them by the chats if it grows.
+const HIDDEN_KEY = 'duckdock.hiddenSubs'
+export const hiddenPref = {
+  load: (): Record<string, string[]> => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '{}')
+      if (typeof v === 'object' && v)
+        return Object.fromEntries(
+          Object.entries(v).flatMap(([k, ids]: [string, unknown]) =>
+            Array.isArray(ids) ? [[k, ids.filter((x): x is string => typeof x === 'string')]] : [],
+          ),
+        )
+    } catch {}
+    return {}
+  },
+  save: (by: Record<string, string[]>) => {
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(by))
+    } catch {}
+  },
+}
+
 // Each workspace's main area (hooks/use-panes.ts), by "host/workspaceId", its tabs by what they show: a key of its own.
 // Its version goes up when the panes' grammar changes: the older layouts go.
 const LAYOUT_KEY = 'duckdock.layout.2'
