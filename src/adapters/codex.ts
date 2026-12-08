@@ -17,6 +17,8 @@ import { codexConfigMcp } from '../external-plugin-schema.ts'
 import { longContext } from '../hostd/prices.ts'
 import { agentHome, quiet } from '../hostd/proc.ts'
 import {
+  bareToolName,
+  MCP_HOSTD_ASKS,
   type AdapterFactory,
   type AdapterImage,
   type AdapterStart,
@@ -413,7 +415,8 @@ export const codex: AdapterFactory = async (opts) => {
       stop: boolean | undefined
     const key = neverKey(a)
     if (key && never.has(key)) d = 'deny'
-    else if (opts.permission === 'ask') {
+    // a write hostd asks the human itself: asked once, there
+    else if (opts.permission === 'ask' && !MCP_HOSTD_ASKS.some((t) => t === bareToolName(a.tool))) {
       const decision = new Promise<{ d: ApprovalDecision; stop?: boolean }>((r) =>
         pending.set(a.id, (d, stop) => r({ d, stop })),
       )

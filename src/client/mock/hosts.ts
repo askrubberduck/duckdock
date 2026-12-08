@@ -810,6 +810,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'mcp.relay': () => {
       throw new Error('mcp.relay: invalid token')
     },
+    // No agent holds a token here: hostd's first refusal (mcp-agent.ts)
+    'mcp.agent_list': () => {
+      throw new Error('mcp: invalid token')
+    },
+    'mcp.agent_put': () => {
+      throw new Error('mcp: invalid token')
+    },
     'tracker.offer': () => ({}),
     pong: () => ({}),
     'tracker.sync': () => ({}),

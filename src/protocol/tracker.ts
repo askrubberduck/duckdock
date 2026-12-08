@@ -39,7 +39,9 @@ export const createdKeys = (text: string) =>
 // untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
 // and artifact_reply read and answer its own chat's threads. The subchat
 // tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
-// them, in hostd, and mode ask holds each message for the human's Deliver. factory_enqueue, review_request and kit_save are not: the chat's user approves each.
+// them, in hostd, and mode ask holds each message for the human's Deliver. mcp_relay_list reads the relay's servers, env
+// names only. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put is not
+// either: hostd asks the human itself (MCP_HOSTD_ASKS).
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
@@ -61,7 +63,11 @@ export const MCP_READ_TOOLS = [
   'artifact_reply',
   'kit_list',
   'kit_read',
+  'mcp_relay_list',
 ] as const
+// The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
+// a duckdock tool): the adapters let them through unasked, so the human is asked once.
+export const MCP_HOSTD_ASKS = ['mcp_relay_put'] as const
 // tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView

@@ -4,7 +4,14 @@ import { z } from 'zod'
 import { blockError } from './client/sshconfig.ts'
 import { P, chars, epoch, handle, hubKey, hubName, rid, ticketKey, token, trackerArgs } from './params-base-schema.ts'
 import { type Method, TRACKER_OPS, type TrackerOp } from './protocol.ts'
-import { bool, isStr, mcpName, oneOf, rule, str, syncedTrackers } from './settings-schema.ts'
+import { bool, isStr, mcpName, oneOf, rule, str, syncedTrackers, typed } from './settings-schema.ts'
+
+// An agent's text the human reads on an approval card: no control character to hide or fake a line.
+const plain = typed(
+  (e) => z.string(e),
+  'a string without control characters',
+  (v) => !/\p{Cc}/u.test(v),
+)
 
 export const HUB_PARAMS = {
   // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host
@@ -45,6 +52,30 @@ export const HUB_PARAMS = {
     servers: z.array(z.object({ name: mcpName, repos: z.array(str) }), { error: 'a list of servers' }).max(64),
   }),
   'mcp.found': P({}),
+  // The MCP server's relay tools (mcp.ts): what this host runs, and a server put into its own layer (hostd checks it
+  // against mcpServer, and asks the human).
+  'mcp.agent_list': P(token),
+  'mcp.agent_put': P({
+    ...token,
+    name: typed(
+      (e) => z.string(e),
+      'letters, digits, _ and - (up to 40), not duckdock',
+      (v) => mcpName.safeParse(v).success,
+    ).describe('The server name. Another name is another server: one per account.'),
+    command: plain.describe('The command that starts the stdio server; not with remove').optional(),
+    args: z.array(plain, { error: 'a list of strings' }).describe('Its arguments').optional(),
+    env: z
+      .record(plain, plain, { error: 'an object of strings' })
+      .describe(
+        'Its environment. A secret goes by reference only: GITHUB_TOKEN = "${secret:GITHUB_TOKEN}", never its value.',
+      )
+      .optional(),
+    repos: z
+      .array(plain, { error: 'a list of strings' })
+      .describe('The git origins whose chats get it; ["*"], the default: every repository')
+      .optional(),
+    remove: bool.describe('Remove the server of this name from this host').optional(),
+  }),
   'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
   // kind unknown: the call was sent to the server and not answered (mcp-run.ts)
   'mcp.answer': P({

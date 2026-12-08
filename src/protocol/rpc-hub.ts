@@ -41,6 +41,24 @@ export interface HubMethods {
   // Each agent's own stdio MCP servers on this host (its user config, and its projects' files), for the human to take
   // into the relay (Settings › MCP Relay). A secret-looking env value comes as its ${secret:NAME}.
   'mcp.found': { servers: FoundMcp[] }
+  // The MCP server's relay tools (mcp.ts mcp_relay_list, mcp_relay_put), token as tracker.call's. list: what this host
+  // runs for its chats, by layer (host: its own; group: its host group's; kit), each server's missing secrets, and the
+  // agents' own servers here (mcp.found); env by name only, a secret arg masked. put: into this host's own layer (settings.setHost's write),
+  // once the human allows it (hostd asks, in every permission mode); never a group's. A reviewer's or role's chat is
+  // refused, and so is a literal value under a secret-looking env name.
+  'mcp.agent_list': {
+    servers: {
+      name: string
+      layer: 'host' | 'group' | 'kit'
+      command?: string // with args and env: only for a server of the chat's repo; redacted, secret args masked
+      args?: string[]
+      env?: string[]
+      repos: string[]
+      missing?: string[]
+    }[]
+    found: (Omit<FoundMcp, 'env'> & { env?: string[] })[]
+  }
+  'mcp.agent_put': {}
   'mcp.relay': unknown
   'mcp.answer': {}
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers

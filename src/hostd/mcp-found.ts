@@ -1,12 +1,26 @@
 // mcp.found: each agent's own stdio MCP servers on this host (AgentModule.mcpServers), with its agent. An agent whose
-// module keeps none, or whose files do not read, gives none. projects: the trusted ones' paths (a project's own file
-// is repo content). What leaves goes through redact: a known secret's value in a command, an argument or env is its
-// ${secret:NAME}.
+// module keeps none, or whose files do not read, gives none. Only a trusted project's own files are read (they are repo
+// content); one whose settings do not read is not trusted. What leaves goes through redact: a known secret's value in a
+// command, an argument or env is its ${secret:NAME}.
 import { modules } from '../adapters/index.ts'
-import { AGENTS, type FoundMcp, type HostSettings } from '../protocol.ts'
+import { AGENTS, type FoundMcp } from '../protocol.ts'
+import type { Db } from './db.ts'
 import { envOf } from './remote.ts'
+import type { Settings } from './settings.ts'
 
-export async function mcpFound(host: HostSettings, projects: string[], redact: <T>(v: T) => T): Promise<FoundMcp[]> {
+export async function mcpFound(settings: Settings, db: Db): Promise<FoundMcp[]> {
+  const ok = (id: Parameters<Settings['trusted']>[0]) => {
+    try {
+      return settings.trusted(id)
+    } catch {
+      return false
+    }
+  }
+  const host = settings.get({}).host,
+    projects = db
+      .projects()
+      .filter((p) => ok(p.id))
+      .map((p) => p.path)
   const each = await Promise.all(
     AGENTS.map(async (agent) => {
       const read = (await modules[agent]()).mcpServers
@@ -14,5 +28,5 @@ export async function mcpFound(host: HostSettings, projects: string[], redact: <
       return xs.map((x) => ({ ...x, agent }))
     }),
   )
-  return redact(each.flat())
+  return settings.redact(each.flat())
 }

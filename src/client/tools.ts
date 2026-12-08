@@ -42,6 +42,7 @@ export const duckdockAsk = byBare({
   factory_enqueue: 'ap.factoryEnqueue',
   ticket_edit: 'ap.ticketEdit',
   kit_save: 'ap.kitSave',
+  mcp_relay_put: 'ap.mcpRelay',
 } as const)
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
 const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
@@ -71,6 +72,14 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
   }
   const { tool } = a,
     k = duckdockAsk(tool) ?? (Object.hasOwn(QUESTION, tool) ? QUESTION[tool] : undefined)
+  if (k === 'ap.mcpRelay') {
+    // hostd knows no name of its own host: the chat's host is the one the card stands in
+    const o = (a.input && typeof a.input === 'object' ? a.input : {}) as Record<string, unknown>,
+      name = String(o.name ?? ''),
+      was = wasOf(o)
+    if (o.remove === true) return t('ap.mcpRelayRemove', { name })
+    return was ? t('ap.mcpRelayReplace', { name, layer: t(LAYER[was.layer]) }) : t('ap.mcpRelay', { name })
+  }
   return k ? t(k) : t('ap.tool', { tool })
 }
 
@@ -102,6 +111,8 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   factory_accept_verdict: { act: 'effect', glyph: '✓' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
   factory_decide: { act: 'effect', glyph: '◇' },
+  mcp_relay_put: { act: 'effect', glyph: '⚙' },
+  mcp_relay_list: { act: 'read', glyph: '≡' },
 })
 export const duckActOf = (name: string) => DUCK(name)?.act
 export const duckGlyph = (name: string) => DUCK(name)?.glyph
@@ -202,6 +213,13 @@ export function duckRow(
       return {
         verb: v('act.decide', 'act.decideLive'),
         what: at(s('subject'), s('verdict'), firstLine(s('reason')) && `· ${firstLine(s('reason'))}`),
+      }
+    case 'mcp_relay_list':
+      return { verb: v('act.relayList', 'act.relayListLive'), what: '', saw: t('act.saw.relay') }
+    case 'mcp_relay_put':
+      return {
+        verb: o.remove === true ? v('act.relayRemove', 'act.relayRemoveLive') : v('act.relayPut', 'act.relayPutLive'),
+        what: s('name'),
       }
     case 'feed_post': // its own row, while it waits for its approval
       return { verb: v('act.post', 'act.postLive'), what: firstLine(s('text')) }
@@ -601,14 +619,43 @@ export function writeText(w: FactoryWrite): { target: string; text: string } {
   return { target: `${a.key}${w.parts?.length ? ` · ${w.parts.join(', ')}` : ''}`, text }
 }
 // The request as text when it changes no file: its command, a bare string, its files, else its input as JSON.
-export function askWhat(input: unknown) {
+export function askWhat(input: unknown, tool = '') {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  if (bareToolName(tool) === 'mcp_relay_put') return relayLines(o)
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
     str(o.command)
     ?? str(o.CommandLine)
     ?? (typeof input === 'string' ? input : files.length ? files.join('\n') : JSON.stringify(input, null, 2))
   )
+}
+
+// An mcp_relay_put's ask, as hostd shows it: its command line, each env line (a secret only by its ${secret:…}: hostd
+// refuses a value), its repos.
+// A word with a space, a quote or a backslash comes quoted (JSON's), so the line reads as the args go.
+const quote = (w: string) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w))
+const cmdLine = (o: Record<string, unknown>) =>
+  [typeof o.command === 'string' ? o.command : '', ...list(o.args)].map(quote).join(' ')
+// was: the server of that name the put replaces or shadows, in its layer (hostd's ask input)
+const LAYER = { host: 'ap.mcpLayerHost', group: 'ap.mcpLayerGroup', kit: 'ap.mcpLayerKit' } as const
+const wasOf = (o: Record<string, unknown>) => {
+  const w = o.was && typeof o.was === 'object' ? (o.was as Record<string, unknown>) : undefined
+  return w && typeof w.layer === 'string' && Object.hasOwn(LAYER, w.layer)
+    ? { ...w, layer: w.layer as keyof typeof LAYER }
+    : undefined
+}
+const relayLines = (o: Record<string, unknown>) => {
+  const was = wasOf(o),
+    old = was ? [t('ap.mcpRelayWas', { line: cmdLine(was) })] : []
+  if (o.remove === true) return old.join('\n')
+  const env = o.env && typeof o.env === 'object' ? Object.entries(o.env as Record<string, unknown>) : [],
+    repos = list(o.repos)
+  return [
+    cmdLine(o),
+    ...old,
+    ...env.map(([k, v]) => `env: ${k} = ${quote(String(v))}`),
+    `${t('mcp.repos')}: ${repos.includes('*') ? t('mcp.allShort') : repos.join(', ')}`,
+  ].join('\n')
 }
 
 export { planOf } from '../protocol.ts'

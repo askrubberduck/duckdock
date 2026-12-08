@@ -24,6 +24,7 @@ import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external
 import { claudeAskInput, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { agentHome, claudeJson, which } from '../hostd/proc.ts'
 import {
+  MCP_HOSTD_ASKS,
   MCP_READ_TOOLS,
   MCP_CALL_SEC,
   type AdapterEvent,
@@ -501,13 +502,19 @@ export function claudeOptions(
       toolInput,
       { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath, decisionReason },
     ): Promise<PermissionResult> => {
-      // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
+      // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback), the writes hostd
+      // asks the human itself (MCP_HOSTD_ASKS)
       // and a factory role's answer and acceptance verdict, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
       if (
         opts.mcp
-        && [...MCP_READ_TOOLS, 'factory_answer', 'factory_accept_verdict', 'factory_decide', 'factory_revise'].some(
-          (t) => tool === `mcp__duckdock__${t}`,
-        )
+        && [
+          ...MCP_READ_TOOLS,
+          ...MCP_HOSTD_ASKS,
+          'factory_answer',
+          'factory_accept_verdict',
+          'factory_decide',
+          'factory_revise',
+        ].some((t) => tool === `mcp__duckdock__${t}`)
       )
         return { behavior: 'allow', updatedInput: toolInput }
       const id = toolUseID ?? crypto.randomUUID()

@@ -57,6 +57,8 @@ export const AGENT_METHODS = [
   'kit.agent_list',
   'kit.agent_read',
   'kit.agent_save',
+  'mcp.agent_list',
+  'mcp.agent_put',
   'factory.submit',
   'tracker.call',
   'factory.verdict',

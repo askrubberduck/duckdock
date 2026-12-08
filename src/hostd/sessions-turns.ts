@@ -272,6 +272,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     askClosed,
     closedEarly,
     reviewAgain,
+    dropAsks,
   } = createAsks(cx, mods, {
     lives,
     live,
@@ -587,7 +588,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = live(id)
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
-    l.asks.clear()
+    dropAsks(id, l)
     l.interrupted = undefined
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
@@ -737,6 +738,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     callsEnd,
     liveSession,
     secretsOf,
+    dropAsks,
   })
   const { api: handlesApi, heldIn, handleIn, rehome, fromHub, syncHandle } = createHandles(cx, mods)
   const { api: startsApi, newId } = createStarts(cx, mods, {

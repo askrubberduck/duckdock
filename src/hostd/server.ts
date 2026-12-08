@@ -25,6 +25,7 @@ import {
   type Result,
   type RpcRequest,
   type Session,
+  type SessionId,
   type SessionEvent,
   isAgentMethod,
   LOAD_EVERY_MS,
@@ -57,6 +58,7 @@ import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
+import { createMcpAgent } from './mcp-agent.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
@@ -328,18 +330,21 @@ export async function startServer(
     home,
     settings.redact,
   )
+  // A chat that gets the relay's servers and tools: no reviewer's, role's or read-only (they only read)
+  const relayAllowed = (id: SessionId) => {
+    const o = db.sessionOpts(id)
+    return !o.role && !o.reviewOf && !o.readOnly
+  }
+  const chatOrigin = (id: SessionId) => {
+    const s = db.get(id),
+      p = s && db.project(s.workspace.projectId)
+    return p && settings.approvedOrigin(p)
+  }
   const relay = createMcpRelay<Sock>({
     run: runner,
     who: (t) => trackers.who(t),
-    origin: (id) => {
-      const s = db.get(id),
-        p = s && db.project(s.workspace.projectId)
-      return p && settings.approvedOrigin(p)
-    },
-    allowed: (id) => {
-      const o = db.sessionOpts(id)
-      return !o.role && !o.reviewOf && !o.readOnly // read-only chats: none
-    },
+    origin: chatOrigin,
+    allowed: relayAllowed,
     skipped: () => {
       const { all, missing } = settings.mcp()
       return Object.entries(missing).map(([name, m]) => ({ name, repos: all[name]!.repos, missing: m }))
@@ -773,7 +778,26 @@ export async function startServer(
     }),
     ...boardHandlers({ sessions, member }),
     ...factoryHandlers({ db, sessions, line, review }),
-    ...hubHandlers({ db, settings, hub, member, line, relay, trackers, broadcast, hubKeys }),
+    ...hubHandlers({
+      db,
+      settings,
+      hub,
+      member,
+      line,
+      relay,
+      mcpAgent: createMcpAgent({
+        db,
+        settings,
+        chat: (t) => sessions.chatCaller(t), // a line's chat refused
+        allowed: relayAllowed,
+        origin: chatOrigin,
+        ask: (id, input) => sessions.hostAsk(id, 'mcp__duckdock__mcp_relay_put', input),
+        setHost: (patch) => handlers['settings.setHost']({ patch }, NO_SOCK),
+      }),
+      trackers,
+      broadcast,
+      hubKeys,
+    }),
     ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
   }
 

@@ -10,6 +10,7 @@ import {
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,
+  MCP_HOSTD_ASKS,
   MCP_READ_TOOLS,
   type Adapter,
   type AdapterEvent,
@@ -395,7 +396,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
     // each (h.edits); bypass allows the rest.
-    const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
+    const read = !!opts.mcp && [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS].some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
     if (opts.readOnly || (plan && editTool && !h.edits)) return reply('deny')
     const hidden = editTool && guard?.hidden(r.toolCall, input, opts.cwd)
