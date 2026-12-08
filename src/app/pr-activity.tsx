@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { REVIEW_ROLE } from '../client/look.ts'
 import { prLineThread } from '../client/pr-threads.ts'
 import { forgeName } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
@@ -354,7 +355,7 @@ export function Activity({
   )
 }
 const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
-const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
+const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'dim' } as const
 
 // A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one
 // to the agent. Reply and Resolve go to the forge, when it has them.
