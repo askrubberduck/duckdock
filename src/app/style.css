@@ -3,6 +3,8 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "./style-shell.css";
 @import "./style-chat.css";
+@import "./style-composer.css";
+@import "./style-markdown.css";
 @import "./style-dialogs.css";
 @import "./style-dock.css";
 @import "./style-settings.css";

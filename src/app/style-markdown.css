@@ -1,0 +1,176 @@
+/* assistant markdown (markdown.tsx) */
+.prose {
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.prose > *,
+.prose li > *,
+.prose blockquote > * {
+  margin: 0;
+}
+.prose > * + *,
+.prose blockquote > * + *,
+.prose li > * + * {
+  margin-top: var(--sp-3);
+}
+.prose * + :is(h1, h2, h3) {
+  margin-top: var(--sp-6);
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.prose h1 {
+  font-size: var(--text-xl);
+  line-height: var(--lh-xl);
+}
+.prose h2 {
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+}
+.prose h3 {
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+}
+.prose :is(h4, h5, h6) {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.prose strong {
+  font-weight: 600;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: var(--sp-1);
+}
+.prose li::marker {
+  color: var(--fg-faint);
+}
+.prose li.task {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.prose li.task > input {
+  margin: 0 var(--sp-2) 0 0;
+  vertical-align: -1px;
+}
+.prose a,
+.file-ref {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.prose a:hover,
+.file-ref:hover {
+  text-decoration: underline;
+}
+.prose :not(pre) > code {
+  font-size: 1em;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  padding: 0.05em 0.35em;
+}
+.prose blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-3);
+  color: var(--fg-muted);
+}
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.prose .md-raw {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  color: var(--fg-muted);
+}
+.md-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+.md-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.md-table th {
+  text-align: left;
+  font-weight: 600;
+}
+.md-table :is(th, td) {
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.md-table tr:last-child td {
+  border-bottom: none;
+}
+/* a code block: no header bar; its language (when set) and copy sit in a corner that the code keeps clear of:
+   --corner is the language's length (markdown.tsx), measured in the code's own wider ch; --copy is the copy
+   button's size, a touch target on phone and tablet */
+.md-code {
+  --copy: var(--touch, var(--h-xs));
+  position: relative;
+  min-height: calc(var(--copy) + 2 * var(--sp-1));
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.md-code > .corner {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  color: var(--fg-muted);
+  background: var(--surface-1); /* a first line wider than the block scrolls under it */
+}
+.md-code > .corner > button {
+  width: var(--copy);
+  height: var(--copy);
+  padding: 0;
+}
+/* copy shows on hover or focus, and stays in the Tab order */
+.md-code > .corner > .reveal {
+  visibility: visible;
+}
+@media (hover: hover) {
+  .md-code:not(:hover, :focus-within) > .corner > .reveal {
+    opacity: 0;
+  }
+}
+.md-code pre {
+  margin: 0;
+  padding: var(--sp-3) calc(var(--corner, 0ch) + var(--copy) + 2 * var(--sp-1) + var(--sp-2)) var(--sp-3) var(--sp-3);
+  overflow-x: auto;
+  white-space: pre;
+  word-break: normal;
+  font: var(--text-code)/var(--lh-code) var(--font-mono);
+}
+.md-code code span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md-code code span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+  }
+}
+:root[data-theme="dark"] .md-code code span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}
