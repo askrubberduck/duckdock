@@ -995,9 +995,6 @@ button.board-ic .icon {
 .tabrow > button:is(.new-chat, .new-term):hover:not(:disabled) {
   color: var(--fg);
 }
-.tabrow > button.history {
-  margin-left: auto;
-}
 /* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
   min-width: 280px;
