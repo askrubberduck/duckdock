@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 
 import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
+import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
@@ -28,12 +29,7 @@ export const BUILT = () => join(dirname(PREFS), 'remote.build')
 export const plistPath = () =>
   join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(homedir(), 'Library/LaunchAgents'), `${LABEL}.plist`)
 export const unitPath = () =>
-  join(
-    process.env.DUCKDOCK_MOCK
-      ? dirname(PREFS)
-      : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'systemd/user'),
-    UNIT,
-  )
+  join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(configHome(), 'systemd/user'), UNIT)
 const servicePath = () => (LINUX ? unitPath() : plistPath())
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 // Started by launchd as the user, kept alive; its log beside the prefs.

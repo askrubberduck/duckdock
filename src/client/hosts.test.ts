@@ -508,3 +508,10 @@ agent('sshKeys: a key in the real ssh-agent is marked without its .pub: plain, p
     a.kill()
   }
 })
+
+test('an empty or relative XDG_CONFIG_HOME means ~/.config: the client config never goes under the working dir', () => {
+  for (const x of ['', 'rel'])
+    expect(inBun('console.log(JSON.stringify(h.CONFIG))', { XDG_CONFIG_HOME: x, HOME: dir })).toBe(
+      join(dir, '.config', 'duckdock'),
+    )
+})

@@ -1,10 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import type { Subprocess } from 'bun'
 
-import { exitOf } from '../hostd/proc.ts'
+import { configHome, exitOf } from '../hostd/proc.ts'
 
 // What the client holds outside its hosts' connections (logins, browsers through a host, keepers, forwards): one
 // registry that a client exiting ends, and the small helpers they share.
@@ -35,7 +34,7 @@ export const resetLoginsForTests = () => void (over = false)
 // The client's side of a login, one line per event, for a login that doesn't open its page (the host keeps its own
 // in ~/.duckdock/login.log): ~/.config/duckdock/login.log, private, its last 200 lines kept. serve and the TUI pass it.
 export function loginLog(line: string) {
-  const f = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'duckdock', 'login.log')
+  const f = join(configHome(), 'duckdock', 'login.log')
   try {
     mkdirSync(dirname(f), { recursive: true, mode: 0o700 }) // the mode applies to dirs it makes
     const old = existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).slice(-199) : []
