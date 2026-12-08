@@ -42,12 +42,15 @@ import { Elapsed } from './ui/elapsed.tsx'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Stat } from './ui/ui.tsx'
+import { type FileAt, FilePreview, rendered } from './viewer.tsx'
 
 // hostd's clock may be ahead of ours: a start never counts as later than now
 export const since = (ts: number) => Math.min(Date.now(), ts)
 
 // The open chat (its live command output, store.ts outputOf).
 export const ChatKey = createContext<Key | undefined>(undefined)
+// Where the open chat's files are read; none: its steps show their text output alone.
+export const ChatFiles = createContext<FileAt | undefined>(undefined)
 
 const LIVE = 10 // a running command's last output lines shown under its row
 
@@ -336,6 +339,7 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
 export function ToolRow({ x, running, compact = false }: { x: Tool; running: boolean; compact?: boolean }) {
   const open = useContext(Opens).isOpen(openKey(x), false)
   const k = useContext(ChatKey)
+  const at = useContext(ChatFiles)
   const input = x.call?.input ?? x.ask?.input
   const asking = !x.call && !!x.ask && !x.decision
   const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
@@ -363,6 +367,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
   const className = `tool${bad ? ' bad' : ''}`
+  // a read of one file with a rendered view (an image, a pdf, html, md): open, it shows as its tab does
+  const shown = s.kind === 'read' && s.done && !bad && s.files?.length === 1 && rendered(s.files[0]!) && s.files[0]
   const head = (
     <>
       <Mark l={l} />
@@ -429,7 +435,17 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         {open && !ch && input !== undefined && (
           <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
-        {open && (ch ? <FileDiffs ch={ch} /> : out && <pre className="log">{out}</pre>)}
+        {open
+          && (ch ? (
+            <FileDiffs ch={ch} />
+          ) : at && shown ? (
+            <FilePreview
+              at={at}
+              path={shown}
+            />
+          ) : (
+            out && <pre className="log">{out}</pre>
+          ))}
       </Row>
       {live.lines}
     </>

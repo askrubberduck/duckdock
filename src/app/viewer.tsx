@@ -4,8 +4,10 @@
 // svg goes through <img> (no script there), never inline.
 import { lazy, Suspense, useEffect, useState } from 'react'
 
+import { readFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
-import { byteType, type FileContent, isHtml, isMd } from '../protocol.ts'
+import type { Client } from '../client/types.ts'
+import { byteType, type FileContent, isHtml, isMd, type WorkspaceId } from '../protocol.ts'
 import type { Focus } from './diff.tsx'
 import { Markdown } from './markdown.tsx'
 
@@ -22,6 +24,34 @@ export type LineComment = {
 
 // A type with a rendered view and its source.
 export const hasSource = (path: string) => isMd(path) || isHtml(path)
+// A type that shows other than as its text.
+export const rendered = (path: string) => !!byteType(path) || hasSource(path)
+
+// Where a chat's files are read (panes/chat.tsx sets it): its host and workspace.
+export type FileAt = { call: Client['call']; host: string; ws: WorkspaceId }
+
+// A file shown in place (a chat's open Read step), read once while it shows; a failed read or a file too large to
+// read whole shows nothing.
+export function FilePreview({ at, path }: { at: FileAt; path: string }) {
+  const [file, setFile] = useState<FileContent | null>(null)
+  useEffect(() => {
+    let live = true
+    readFile(at.call, at.host, at.ws, path).then(
+      (f) => live && setFile(f),
+      () => {},
+    )
+    return () => void (live = false)
+  }, [at.host, at.ws, path])
+  if (!file || viewOf(file, false) === 'text') return null
+  return (
+    <div className="tool-view">
+      <Viewer
+        file={file}
+        source={false}
+      />
+    </div>
+  )
+}
 
 // A blob: URL of base64 data, revoked when it changes or the view goes.
 function useBlobUrl(data: string | undefined, type: string | undefined) {
