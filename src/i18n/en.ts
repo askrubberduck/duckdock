@@ -2138,6 +2138,7 @@ export const en = {
   'tui.d.btw': "/btw question: ask in an aside that the chat's agent does not see. Its card shows under the chat.",
   'tui.btwKeys': 'f follow up · r return · k keep · d dismiss · o open · esc · on the newest side question',
   'tui.btwTo': '→ side question · esc cancels',
+  'run.waitSub': 'waits for subchat «{title}»',
   'run.subsWork': '{n} works|{n} work',
   'run.subsAsk': '{n} waits for you|{n} wait for you',
   'run.subAsks': 'waits for you',

@@ -55,7 +55,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
-import { kidsOf } from '../items/subs.ts'
+import { kidsOf, subsOn } from '../items/subs.ts'
 import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
@@ -539,7 +539,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     | 'slashErr'
     | 'submit'
   >
-  & Pick<ChatActs, 'lostHere' | 'openQueue' | 'usageLimit' | 'resumeLimit'>
+  & Pick<ChatActs, 'lostHere' | 'openQueue' | 'openSubs' | 'usageLimit' | 'resumeLimit'>
   & Pick<HostInfo, 'uKey' | 'usage'>
   & Pick<Slash, 'reslash' | 'slashList' | 'mentionList'> & {
     effort: string
@@ -606,6 +606,7 @@ export function composerView(m: ComposerViewModel) {
     model,
     onText,
     openQueue,
+    openSubs,
     openRun,
     otherAnswer,
     pending,
@@ -667,6 +668,17 @@ export function composerView(m: ComposerViewModel) {
     const run = asking || questing || !runLines.length ? undefined : summary(runLines),
       kids = asking || questing ? undefined : kidsOf(cur), // the children chip's text (/subs lists them)
       aw = mainW - 4
+    // the children line: a click opens /subs where the chat has it
+    const kidsLine = kids && (
+      <text
+        height={1}
+        flexShrink={0}
+        wrapMode="none"
+        fg={C.dim}
+      >
+        {cut(`⑂ ${childChip(kids)}`, aw)}
+      </text>
+    )
     const todos = openTodos(cur.session) // the plan line above the prompt
     const queued = asking || questing ? [] : (cur.session.queue ?? [])
     const rawPending = asking || questing ? undefined : pendingSends.get(cur.key)
@@ -804,16 +816,7 @@ export function composerView(m: ComposerViewModel) {
         </>
       ) : (
         <>
-          {kids && kids.groups.length > 0 && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.dim}
-            >
-              {cut(`⑂ ${childChip(kids.count)}`, aw)}
-            </text>
-          )}
+          {kids && kids.groups.length > 0 && (subsOn(cur) ? <Click click={openSubs}>{kidsLine}</Click> : kidsLine)}
           {run && (
             <Click click={openRun}>
               <RunSum

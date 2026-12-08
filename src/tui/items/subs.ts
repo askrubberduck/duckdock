@@ -1,7 +1,7 @@
 // /subs: the open chat's children (client/child-list.ts) by group, as the app's children chip lists them. Enter opens a
 // chat child (/parent comes back) or a subagent's steps; a archives a subchat or a checker and hides a subagent; A
 // archives the finished ones (client finished); tab continues a subagent in a subchat; x stops a background one.
-import { CHILD_GROUP, childList, finished, type ChildRow } from '../../client/child-list.ts'
+import { CHILD_GROUP, childList, type ChildRow } from '../../client/child-list.ts'
 import { checkOf } from '../../client/children.ts'
 import { childRow } from '../../client/look.ts'
 import { readLabs } from '../../client/prefs.ts'
@@ -48,8 +48,7 @@ export function subsItems(
 ): Item[] {
   if (!cur) return []
   const sub = canSubchat(cur.session),
-    { groups } = kidsOf(cur),
-    done = groups.flatMap((g) => g.rows.filter(finished)),
+    { groups, done } = kidsOf(cur),
     all: Record<string, () => unknown> = done.length ? { A: () => archiveDone(done) } : {}
   const item = (r: ChildRow): Item => {
     const { label, note: right } = childRow(r, cur.session)

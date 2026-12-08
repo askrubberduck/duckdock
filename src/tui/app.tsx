@@ -727,6 +727,7 @@ export function App({ deps }: { deps: AppDeps }) {
             asideTo: comp.asideTo,
             lostHere: actsChat.lostHere,
             openQueue: actsChat.openQueue,
+            openSubs: actsChat.openSubs,
             usageLimit: actsChat.usageLimit,
             resumeLimit: actsChat.resumeLimit,
             uKey: host.uKey,

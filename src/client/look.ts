@@ -40,6 +40,7 @@ import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, timer, tokens, type Mark } from './store.ts'
 import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
+import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -720,9 +721,11 @@ export function childRow(r: ChildRow, of: Session) {
       : { label: `◇ ${checkTitle(r.s, of)}`, note: [r.s.agent, t(`status.${r.s.status}`)].join(' · ') }
   return { label: `⚙ ${r.text}`, note: [t(`tasks.${r.status}`), r.step].filter(Boolean).join(' · ') }
 }
-// The children chip's text: what waits for the human, failed and works, in that order; none of them, how many there are.
-export function childChip(c: Record<ChildState, number>) {
+// The children chip's text: the subchat the chat waits on, then what waits for the human, failed and works, in that
+// order; none of them, how many there are.
+export function childChip({ count: c, waits }: { count: Record<ChildState, number>; waits?: Session }) {
   const live = [
+    waits && t('run.waitSub', { title: capped(waits.title.trim() || waits.id, 24) }),
     c.asks && tn('run.subsAsk', c.asks),
     c.failed && tn('sub.failed', c.failed),
     c.running && tn('run.subsWork', c.running),

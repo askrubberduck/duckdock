@@ -2,7 +2,7 @@
 // The children chip's list (children.tsx): Archive finished, then the chat's children by group (client/child-list.ts).
 // A row opens its child beside the chat; ↗ or a ⌘-click opens it in a tab. A subchat or a checker archives; a subagent
 // shows in the chat, goes on in a subchat or hides; a background one stops. Then a new subchat.
-import { CHILD_GROUP, finished, type ChildRow, type childList } from '../../client/child-list.ts'
+import { CHILD_GROUP, type ChildRow, type childList } from '../../client/child-list.ts'
 import { childRow } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
@@ -69,7 +69,7 @@ export function childMenu({ chat, list, archiving }: ChildMenuModel, a: ChildMen
       ),
     }
   }
-  const done = list.groups.flatMap((g) => g.rows.filter(finished))
+  const done = list.done
   return [
     ...(done.length || archiving
       ? [
