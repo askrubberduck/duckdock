@@ -2,6 +2,7 @@
 paths:
   - "src/settings-schema.ts"
   - "src/hostd/settings.ts"
+  - "src/hostd/settings-layers.ts"
 ---
 # Settings
 
@@ -12,7 +13,7 @@ paths:
 - An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in `src/settings-schema.ts`).
   This applies to a task's model, a kind's builder, a role, the loadout's `Slot`, and a gate's model
   (`gateConfig`: claude or typesafe). A layer and a patch replace it whole (`merge`'s `ATOMIC` in
-  `src/hostd/settings.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
+  `src/hostd/settings-layers.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
 - `envOver` (`src/env-over.ts`) owns the order of the env layers. The later one wins: process, shared
   (the host group's env, else `dock.env`), host, agent, repo, project file, project on the host, chat. Never spread
   env layers by hand.

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { effective, merge } from '../hostd/settings.ts'
+import { effective, merge } from '../hostd/settings-layers.ts'
 import { patchAt } from '../protocol.ts'
 import { diffPatch, prune } from './settings-kit.tsx'
 

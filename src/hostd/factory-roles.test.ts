@@ -404,7 +404,7 @@ describe("a role's answer", () => {
   }, 30_000)
 
   test('[roles]: a plan-mode agent and a brief of at most 4000 characters, under a name that is not human', async () => {
-    const { checkProject } = await import('./settings.ts')
+    const { checkProject } = await import('./settings-layers.ts')
     const roles = (r: object) => () => checkProject({ roles: r }, 'local')
     expect(roles(ARCHITECT)).not.toThrow()
     expect(roles({ architect: { agent: 'codex', brief: 'b' } })).toThrow(

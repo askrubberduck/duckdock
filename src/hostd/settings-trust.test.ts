@@ -25,7 +25,8 @@ import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-h
 import { limits } from './limits.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { idleLimits } from './sessions-turns.ts'
-import { createSettings, readProjectFile, STYLE_TEXT } from './settings.ts'
+import { STYLE_TEXT } from './settings-layers.ts'
+import { createSettings, readProjectFile } from './settings.ts'
 
 afterEach(cleanup)
 

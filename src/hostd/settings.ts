@@ -16,9 +16,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { forgeInfo, forgeOf } from '../forges.ts'
-import { sessionOpts } from '../params-schema.ts'
 import {
-  AGENTS,
   agentOn,
   spawnBounds,
   taskRows,
@@ -26,13 +24,10 @@ import {
   keyMoved,
   keyPatch,
   layoutOf,
-  originKey,
   repoKey,
   TRACKER_SECRETS,
   type AgentKind,
   type DockSettings,
-  type EffectiveSettings,
-  type FactorySettings,
   type HostSettings,
   type KitRef,
   type Notifications,
@@ -40,37 +35,22 @@ import {
   type Project,
   type ProjectSettings,
   type SettingsSource,
-  type SettingsLayer,
   type SettingsView,
   type Trust,
   type TrustMode,
-  type Style,
   type ProjectId,
   DEFAULT_REMOTE,
   RETENTION_DAYS,
   STYLE_DEFAULT,
-  ARTIFACT_COPY,
-  ARTIFACT_DIR,
-  COMMENT_WAKE,
-  permissionsOf,
-  planOn,
-  type Inherited,
-  type InheritedText,
-  RUN_MODE_DEFAULT,
-  SECRET_REF,
   usesSecret,
 } from '../protocol.ts'
-import { REPO_ALLOW } from '../rules.ts'
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
-  ENV_ONLY_HOST,
-  EXEC_ENV,
   hostSettings,
   isObj,
   parse,
   projectSettings,
-  PROVIDER_ENV,
   syncedTrackers,
   unknownKey,
 } from '../settings-schema.ts'
@@ -80,89 +60,28 @@ import { cleanOrigin } from './git.ts'
 import { which } from './proc.ts'
 import { redactWith, secretLines } from './redact.ts'
 import { secretLayers } from './secrets.ts'
+import {
+  checkHost,
+  checkProject,
+  effective,
+  fileLayer,
+  layersFrom,
+  mcpMissing,
+  merge,
+  type Obj,
+  originMoved,
+  repoApplies,
+  repoEnv,
+  repoLayer,
+  STYLE_TEXT,
+  trustColor,
+  trustState,
+  underOf,
+} from './settings-layers.ts'
 
 const MAX_PROJECT_FILE = 256 << 10
 
-type Obj = Record<PropertyKey, unknown>
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep)
-
-// JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings: a T patched
-// with an object of its own keys is a T. An AgentConfig (builder, a gate's model) is one value: it replaces whole, so
-// a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a role, its brief merging):
-// a layer that sets any part of its pick sets all of it.
-const ATOMIC = new Set(['builder', 'model']),
-  PICK = ['model', 'effort', 'fast']
-export function merge<T extends object>(a: T, b: object): T
-export function merge(a: unknown, b: unknown): unknown
-export function merge(a: unknown, b: unknown): unknown {
-  return mergeAt(a, b, '')
-}
-// at: b's path from the patch's root ("permissions.rules", "repos.<origin>.permissions.rules")
-function mergeAt(a: unknown, b: unknown, at: string): unknown {
-  if (!isObj(b)) return b
-  const out: Obj = isObj(a) ? { ...a } : {}
-  const tasks = at === 'tasks' || (/^repos\..+\.tasks$/.test(at) && !/\.(roles|factory\.kinds)\.tasks$/.test(at)) // keyed by the human's names: none is a pick's key
-  if (!tasks && 'agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
-  for (const [k, v] of Object.entries(b)) {
-    if (k === '__proto__') continue
-    if (v === null) delete out[k]
-    // a permission rule is one value too: an edit replaces it, never keeps the old one's tool, why or examples
-    else
-      out[k] =
-        (!tasks && ATOMIC.has(k)) || at === 'permissions.rules' || at.endsWith('.permissions.rules')
-          ? v
-          : mergeAt(out[k], v, at ? `${at}.${k}` : k)
-  }
-  return out
-}
-
-// An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
-// anything: only a literal absolute path works in all three.
-export const checkHost = (v: unknown): HostSettings => {
-  const s = parse(hostSettings, v, 'host')
-  for (const a of AGENTS) {
-    for (const [at, x] of [
-      ['env', s.env?.[AGENT_TRAITS[a].homeEnv]],
-      [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_TRAITS[a].homeEnv]],
-    ] as const) {
-      if (x !== undefined && !/^\/[^$]*$/.test(x))
-        throw new Error(`host.${at}.${AGENT_TRAITS[a].homeEnv}: an absolute path, without ~, $VAR or \${secret:…}`)
-    }
-  }
-  return s
-}
-// at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
-// dropped: collects the project file's unknown keys, removed from v, instead of throwing.
-export const checkProject = (v: unknown, at: 'project' | 'local' = 'project', dropped?: string[]): ProjectSettings => {
-  const p = parse(projectSettings, v, at, dropped)
-  for (const k of Object.keys(p.env ?? {})) {
-    if (EXEC_ENV.test(k) || (at === 'project' && PROVIDER_ENV.test(k)))
-      throw new Error(`${at}.env.${k} ${ENV_ONLY_HOST}`)
-  }
-  if (at === 'project' && usesSecret(JSON.stringify(p)))
-    throw new Error('project file may not reference secrets; set it in local settings')
-  const rules = p.permissions?.rules ?? {}
-  const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
-  if (at === 'project' && allows.length) {
-    // the repo's file is a trust boundary: its allow is dropped and shown as ignored, its ask and deny stay
-    const said = allows.map((k) => `project.permissions.rules.${k}: ${REPO_ALLOW}`)
-    if (!dropped) throw new Error(said[0])
-    dropped.push(...said)
-    for (const k of allows) delete rules[k]
-  }
-  return p
-}
-export const checkSessionOpts = (p: unknown) => {
-  const o = parse(sessionOpts, p, '')
-  return {
-    env: o.env,
-    model: o.model,
-    effort: o.effort,
-    ...(o.fast && { fast: true }),
-    ...(o.options && Object.keys(o.options).length && { options: o.options }),
-    ...(o.plan !== undefined && { plan: o.plan }),
-  }
-}
 
 // Drops undefined values and empty tables.
 const prune = (o: Obj): Obj =>
@@ -318,218 +237,6 @@ function fileKey(dir: string) {
     if (k !== 'ENOENT' && k !== 'ENOTDIR') break // readBounded's null: the next candidate
   }
   return parts.join(',')
-}
-
-// Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
-export const trustState = (
-  mode: TrustMode,
-  source: SettingsSource,
-  hash: string | null | undefined,
-  approved: string | undefined,
-): Trust['state'] =>
-  mode === 'trusted' ? 'trusted' : !hash ? 'none' : !approved ? 'untrusted' : approved === hash ? 'trusted' : 'changed'
-export const trustColor = (mode: TrustMode, source: SettingsSource, state: Trust['state']): Project['trustColor'] =>
-  mode === 'unsafe' ? 'red' : state === 'trusted' ? 'green' : !source ? 'grey' : 'yellow'
-
-// Each style's rule, before the project's prompt so that one (and the repo's or the human's own) wins.
-export const STYLE_TEXT: Record<Style, string> = {
-  askrubberduck:
-    "duckdock writing rule. Write to the human in the language they write to you, else in the task's language. "
-    + 'Follow Simplified Technical English, in that language too: one idea per sentence, sentences of at most 20 words, active voice, '
-    + 'the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging. '
-    + 'Address the human as "you"; in the third person call them "the human" (in Russian «человек»), never the user or the owner. '
-    + 'A question states the fact you lack, why it blocks you and the options; nothing more. '
-    + "The project's instructions below, the repo's agent files (CLAUDE.md, AGENTS.md) and the human's own instructions take precedence over this rule.",
-  none: '',
-}
-
-// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, factory-line.ts
-// tick); the line runs where factory.on says so, else where the project's own layers have a [factory]. No factory in the
-// result: no line.
-const hostFactory = (host: HostSettings) => {
-  const { wip: _, ...hf } = host.factory ?? {}
-  return hf
-}
-// The app's and the host's factory merged, the host's over the app's (false stays: it turns a lower model off): the
-// line's base (effective), and the host's gate model outside the line (sessions-peers.ts taskOf).
-export const hostLayersFactory = (app: DockSettings = {}, host: HostSettings) =>
-  merge<FactorySettings>(app.factory ?? {}, hostFactory(host))
-// The repo layer of a project with this origin (Project.origin): the app's for its repository (repoKey).
-export const repoLayer = (app: DockSettings, origin: string | null): ProjectSettings | undefined => {
-  const k = repoKey(origin)
-  return k ? app.repos?.[k] : undefined
-}
-// Whether a copy gets its repository's layer: trusted, or opted in (settings.useRepo); never an unsafe one. hostd's and
-// the mock's.
-export const repoApplies = (mode: TrustMode, state: Trust['state'], optedIn: boolean) =>
-  mode !== 'unsafe' && (state === 'trusted' || optedIn)
-// { was, now } when a copy's origin names another repository than the one the human approved it for (approvedOf):
-// SettingsView.originChanged, hostd's and the mock's.
-// No approved one (the copy never had an origin): nothing to hold.
-export const originMoved = (was: string | null, now: string | null) => {
-  const k = (o: string | null) => (o && originKey(o)) || null
-  return !was || k(was) === k(now) ? null : { was, now }
-}
-// The repo layer's or the shared (dock.env) env as a host runs it: an entry naming a secret has() lacks is left out, so its chats still start;
-// missing: those secrets (SettingsView.repoMissing, sharedMissing), hostd's and the mock's.
-export const repoEnv = (env: Record<string, string> = {}, has: (secret: string) => boolean) => {
-  const missing = new Set<string>()
-  const kept = Object.entries(env).filter(([, v]) => {
-    const lack = [...v.matchAll(SECRET_REF)].map((x) => x[1]!).filter((n) => !n || !has(n))
-    for (const n of lack) if (n) missing.add(n) // an empty ${secret:} names none: its variable alone goes
-    return !lack.length
-  })
-  return { env: Object.fromEntries(kept), missing: [...missing].sort() }
-}
-// Layers in order: default < app < host < repo < project (the gated file) < local. The repo layer applies to a trusted
-// copy only (createSettings layers); it turns the line on only by its factory.on, a project's own [factory] does by
-// being there.
-export const effective = (
-  host: HostSettings,
-  project?: ProjectSettings | null,
-  local?: ProjectSettings,
-  app: DockSettings = {},
-  repo?: ProjectSettings,
-): EffectiveSettings & { pushUpstream: boolean } => {
-  const { factory: _, spawn: _s, ...h } = host
-  const { factory: _f, mcp: _m, repos: _r, spawn: _a, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
-  const {
-    factory: own,
-    spawn: _o,
-    ...e
-  } = [repo, project, local].reduce<EffectiveSettings & { pushUpstream: boolean }>(
-    (x, l) => merge(x, l ?? {}),
-    merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
-  )
-  const f = merge(hostLayersFactory(app, host), own ?? {})
-  // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
-  // but a host's every host's (permissionsOf)
-  const { common, own: hostOwn } = permissionsOf(app, host)
-  const rules = Object.fromEntries(
-    (
-      [
-        ['app', common],
-        ['host', hostOwn],
-        ['repo', repo?.permissions?.rules],
-        ['file', project?.permissions?.rules],
-        ['local', local?.permissions?.rules],
-      ] as const
-    ).flatMap(([at, rs]) => Object.entries(rs ?? {}).map(([k, r]) => [`${at}/${k}`, r])),
-  )
-  if (Object.keys(rules).length) e.permissions = { ...e.permissions, rules }
-  return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
-}
-
-// SettingsView.under, hostd's and the mock's; effective's layers.
-export const underOf = (
-  host: HostSettings,
-  project: ProjectSettings | null | undefined,
-  app: DockSettings,
-  repo: ProjectSettings | undefined,
-): NonNullable<SettingsView['under']> => {
-  const of = (e: ReturnType<typeof effective>): Inherited & InheritedText => ({
-    autoArchiveOnMerge: e.autoArchiveOnMerge ?? false,
-    deleteBranchOnArchive: e.deleteBranchOnArchive ?? false,
-    pushUpstream: e.pushUpstream,
-    plan: planOn(e.plan),
-    style: e.style ?? STYLE_DEFAULT,
-    subchats: e.subchats ?? false,
-    feed: e.feed !== false,
-    artifactCopy: e.artifactCopy ?? ARTIFACT_COPY,
-    commentWake: e.commentWake ?? COMMENT_WAKE,
-    branchPrefix: e.branchPrefix,
-    baseBranch: e.baseBranch,
-    artifactDir: e.artifactDir ?? ARTIFACT_DIR,
-    files: e.files,
-    layout: e.layout,
-    scripts: {
-      setup: e.scripts?.setup,
-      teardown: e.scripts?.teardown,
-      runMode: e.scripts?.runMode ?? RUN_MODE_DEFAULT,
-    },
-  })
-  return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
-}
-
-// SettingsView.file: the file's factory, roles, permissions and tasks, none when it has none of them.
-export const fileLayer = (s: ProjectSettings | null | undefined) =>
-  s?.factory || s?.roles || s?.permissions || s?.tasks
-    ? {
-        ...(s.factory && { factory: s.factory }),
-        ...(s.roles && { roles: s.roles }),
-        ...(s.permissions && { permissions: s.permissions }),
-        ...(s.tasks && { tasks: s.tasks }),
-      }
-    : undefined
-
-// SettingsView.from: the layers in effective's order, each path's last setter wins.
-const SOURCED = [
-  'factory',
-  'roles',
-  'branchPrefix',
-  'autoArchiveOnMerge',
-  'baseBranch',
-  'deleteBranchOnArchive',
-  'pushUpstream',
-  'env',
-  'scripts',
-  'files',
-  'prompt',
-  'plan',
-  'style',
-  'layout',
-  'subchats',
-  'views',
-  'feed',
-  'artifactCopy',
-  'artifactDir',
-  'commentWake',
-] as const
-type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
-export const layersFrom = (
-  host: HostSettings,
-  project?: ProjectSettings | null,
-  local?: ProjectSettings,
-  app: DockSettings = {},
-  repo?: ProjectSettings,
-) => {
-  const from: Record<string, SettingsLayer> = {}
-  const walk = (v: unknown, at: string, l: SettingsLayer) => {
-    if (v === undefined) return
-    from[at] = l
-    if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`, l)
-  }
-  const layers: [SettingsLayer, Sourced | null | undefined][] = [
-    ['app', app],
-    ['host', { ...host, factory: hostFactory(host) }],
-    ['repo', repo],
-    ['file', project],
-    ['local', local],
-  ]
-  for (const [l, s] of layers) for (const k of SOURCED) walk(s?.[k], k, l)
-  delete from.factory
-  delete from.roles
-  return from
-}
-
-// By server, the secrets its env over base (what mcpEnv puts it over) names (${secret:…}) that has() lacks:
-// SettingsView.mcpMissing, hostd's and the mock's.
-export const mcpMissing = (
-  servers: NonNullable<HostSettings['mcp']>,
-  has: (secret: string) => boolean,
-  base: Record<string, string> = {},
-) => {
-  const missing: Record<string, string[]> = {}
-  for (const [name, d] of Object.entries(servers)) {
-    const names = new Set(
-      Object.values(envOver({ shared: base, own: d.env })).flatMap((v) =>
-        [...v.matchAll(SECRET_REF)].map((x) => x[1]!),
-      ),
-    )
-    const lack = [...names].filter((n) => !has(n))
-    if (lack.length) missing[name] = lack
-  }
-  return missing
 }
 
 // A notification to every client. clients: for them only, not hostd's own listeners (the factory's onSession reads a

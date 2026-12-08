@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { checkProject, effective, layersFrom, merge } from '../hostd/settings.ts'
+import { checkProject, effective, layersFrom, merge } from '../hostd/settings-layers.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {

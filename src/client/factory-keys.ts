@@ -211,7 +211,7 @@ const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
 export const shownIn = (r: FacRow, k: FacKey, app: boolean) => (app ? undefined : r.host) ?? r.app ?? def(k)
 // A row value as an agent or gate config; null: none (off).
 export const asConfig = (x: unknown) => (x && typeof x === 'object' ? (x as AgentConfig) : null)
-// An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
+// An agent or gate key set in a layer, whole (settings-layers.ts merge: a config replaces); null unsets it there. A gate's
 // off: null in the bottom layer (app: nothing under it), else false, so a lower layer's gate stays off (↺ writes null itself).
 export const configPatch = (k: FacKey, bottom: boolean, c: AgentConfig | GateConfig | null) =>
   patchAt(k.path, c ?? (k.kind === 'gate' && !bottom ? false : null))

@@ -38,7 +38,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.agents/rules/tests.md`          | `**/*.test.{ts,tsx}`, `src/**/*-harness.{ts,tsx}`, `src/**/*-fixture.ts`, `src/test-setup.ts`, `scripts/test.sh`                                                                                                                                                                                            |
 | `.agents/rules/sql.md`            | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/*-store-*.ts`, `src/hostd/db.ts`                                                                                                                                                                                                                                            |
-| `.agents/rules/settings.md`       | `src/settings-schema.ts`, `src/hostd/settings.ts`                                                                                                                                                                                                                                                           |
+| `.agents/rules/settings.md`       | `src/settings-schema.ts`, `src/hostd/settings.ts`, `src/hostd/settings-layers.ts`                                                                                                                                                                                                                           |
 | `.agents/rules/schemas.md`        | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts`, `src/hostd/server-*.ts`, `src/protocol/rpc*.ts` |
 | `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts`, `src/protocol/adapter.ts`, `src/protocol/base.ts` |
 | `.agents/rules/composition.md`    | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts`                                                                                                   |
@@ -202,7 +202,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
     details go to the row's hint: check that it has one.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
   - Never cut a warning about safety, data loss or a confirmation. Make it shorter, with its condition.
-- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings.ts`).
+- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings-layers.ts`).
 - Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24).
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the
   owner".

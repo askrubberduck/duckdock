@@ -321,7 +321,7 @@ describe("a dispute and a role's acceptance", () => {
     expect([(await item('ENG-3')).acceptor, (await item('ENG-4')).acceptor]).toEqual(['human', 'role:architect'])
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { accept: { default: 'role:reviewer' } } } })
     expect((await item('ENG-4')).acceptor).toBe('human')
-    const { checkProject } = await import('./settings.ts')
+    const { checkProject } = await import('./settings-layers.ts')
     const accept = (v: object) => () => checkProject({ factory: { accept: v } }, 'local')
     expect(accept({ default: 'human', research: 'role:architect', plan: 'role+report:architect' })).not.toThrow()
     expect(accept({ code: 'role:architect' })).toThrow('unknown setting local.factory.accept.code')

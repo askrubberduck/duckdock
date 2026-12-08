@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
 import { withLockSync } from '../hostd/flock.ts'
-import { merge } from '../hostd/settings.ts'
+import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks } from './board.ts'

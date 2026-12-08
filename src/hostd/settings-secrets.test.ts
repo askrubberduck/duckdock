@@ -28,7 +28,8 @@ import { cleanup, client, readBlob, repo, start, temp, until, waitStatus } from 
 import { redact } from './redact.ts'
 import { secretLayers, secretStore } from './secrets.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { createSettings, STYLE_TEXT } from './settings.ts'
+import { STYLE_TEXT } from './settings-layers.ts'
+import { createSettings } from './settings.ts'
 
 afterEach(cleanup)
 
