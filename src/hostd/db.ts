@@ -472,6 +472,13 @@ export function openDb(home: string) {
       return r ? toSession(r, waitsOf('?', id).get(id) ?? []) : null
     },
     list: () => listWhere(''),
+    // Each chat's status alone: host.info's count of chats at work, with list's workspace join only.
+    statuses: () =>
+      db
+        .query<{ id: SessionId; status: SessionStatus }, Bind>(
+          'SELECT s.id, s.status FROM sessions s JOIN workspaces w ON w.id = s.workspace_id',
+        )
+        .all(),
     // list's chats of one workspace, of one project, or of one parent (its subchats), in list's order.
     inWorkspace: (ws: WorkspaceId) => listWhere(' WHERE s.workspace_id = ?', ws),
     inProject: (project: ProjectId) =>

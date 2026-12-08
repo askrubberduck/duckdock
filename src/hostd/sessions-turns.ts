@@ -823,7 +823,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     onItem: (f: typeof itemOf) => void (itemOf = f),
     touch: (id: SessionId) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
-    busy: () => db.list().map(withTasks).filter(atWork).length,
+    // withTasks' status, bg and restartCuts, read without its row: host.info polls it.
+    busy: () =>
+      db.statuses().filter((s) => {
+        const l = lives.get(s.id)
+        return atWork({ status: s.status, bg: bgCount(l), restartCuts: restartCuts(l) || undefined })
+      }).length,
 
     // session.rewind, see protocol.ts.
     async rewind(p: Params<'session.rewind'>) {

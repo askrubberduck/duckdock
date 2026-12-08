@@ -50,9 +50,12 @@ async function run(
 const firstLine = (s: string) => s.split('\n')[0] ?? ''
 
 // A tool's version, kept by its binary's path, mtime and size: an update moves the key, so no age is needed. A probe that
-// fails or passes VERSION_MS is not kept: the next status asks again. refresh asks again whole.
+// fails or passes VERSION_MS, or a tool not on PATH, is kept MISS_MS (host.info polls each 5 s): an install or a PATH
+// change moves its key. refresh asks again whole.
 const VERSION_MS = 3000
+const MISS_MS = 60_000
 const versions = ttlCache<Promise<string | null>>(Infinity, 100)
+const misses = ttlCache<true>(MISS_MS, 100)
 async function toolVersion(
   tool: string,
   path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool,
@@ -64,15 +67,15 @@ async function toolVersion(
     run([bin, tool === 'tmux' ? '-V' : '--version'], undefined, VERSION_MS).then((r) =>
       r?.code === 0 ? firstLine(r.out) || null : null,
     )
-  let key: string
+  let st: ReturnType<typeof statSync> | undefined
   try {
-    const st = statSync(bin)
-    key = `${tool}\0${bin}\0${st.mtimeMs}\0${st.size}`
-  } catch {
-    return probe()
-  }
-  const v = await versions.once(key, refresh, probe)
-  if (v === null) versions.delete(key)
+    st = statSync(bin)
+  } catch {}
+  const key = st ? `${tool}\0${bin}\0${st.mtimeMs}\0${st.size}` : `${tool}\0${bin}\0${process.env.PATH ?? ''}`
+  if (!refresh && misses.get(key)) return null
+  const v = st ? await versions.once(key, refresh, probe) : await probe()
+  if (v === null) (versions.delete(key), misses.set(key, true))
+  else misses.delete(key) // a refresh found it
   return v
 }
 
