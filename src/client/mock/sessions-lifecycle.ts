@@ -21,7 +21,7 @@ import type { Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
-import type { Core, Later } from './sessions-core.ts'
+import { type Core, type Later, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
@@ -110,7 +110,7 @@ export function createLifecycle(
     // Files are not modeled: a new workspace is workspace.create's.
     'session.rewind': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+      notReleased(s)
       if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
       if (p.seq >= s.lastSeq || !log.get(s.id)?.some((e) => e.seq === p.seq))
         throw new Error(`seq must be an event of session ${s.id} before its last`)

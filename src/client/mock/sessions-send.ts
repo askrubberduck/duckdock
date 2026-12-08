@@ -9,7 +9,7 @@ import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds, titleOf } from 
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
-import type { Core, Handed, Later } from './sessions-core.ts'
+import { type Core, type Handed, type Later, notReleased } from './sessions-core.ts'
 import type { Limits } from './sessions-limits.ts'
 import type { MockQueued, Queue } from './sessions-queue.ts'
 import type { Turns } from './sessions-turns.ts'
@@ -25,7 +25,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
   // session.send; handed: session.create's first message, a plan handed off (hostd's Via).
   const send = (host: string, p: Params<'session.send'>, handed?: Handed) => {
     const { s } = find(host, p.session)
-    if (s.status === 'released') throw new Error('session is released')
+    notReleased(s)
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))

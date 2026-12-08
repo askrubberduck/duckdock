@@ -5,7 +5,7 @@ import { CODEX_PLAN, HostError, midTurn, canDrain, QUEUE_PREVIEW, shelved } from
 import type { FileRef, ImageRef, Session, SessionId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
-import type { Core, Later } from './sessions-core.ts'
+import { type Core, type Later, notReleased } from './sessions-core.ts'
 
 export type MockQueued = { id: string; text: string; refs: ImageRef[]; docs: FileRef[]; at: number; rid?: string }
 
@@ -85,7 +85,7 @@ export function createQueue(cx: Deps, mods: () => Ctx, c: Core, later: Later) {
         const n = q.refs.length + q.docs.length
         return p.action === 'edit' ? { text: q.text, ...(n && { droppedAttachments: n }) } : {}
       }
-      if (s.status === 'released') throw new Error('session is released')
+      notReleased(s)
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
       const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
       if (midTurn(status) && !AGENT_TRAITS[s.agent].steersMidTurn)

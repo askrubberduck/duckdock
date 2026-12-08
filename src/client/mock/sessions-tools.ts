@@ -6,7 +6,7 @@ import { liveEvents } from '../../hostd/handoff.ts'
 import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
 import type { MessageHit } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
-import type { Core, Later } from './sessions-core.ts'
+import { type Core, type Later, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
@@ -23,7 +23,7 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
     // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
     'session.shell': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+      notReleased(s)
       if (!p.command.trim()) throw new Error('command must be a non-empty string')
       const id = Math.random().toString(16).slice(2, 10)
       push(host, s.id, { type: 'shell', id, command: p.command })
