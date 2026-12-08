@@ -507,7 +507,7 @@ export type AgentEvent =
   // The agent's task list (claude's TodoWrite, opencode's todowrite, codex's plan), always the whole of it.
   | { type: 'todos'; items: TodoItem[] }
   // session.rewind: the events after seq `to` and before this one are rewound away (kept; clients fold them, transcripts
-  // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
+  // leave them out; several compose, see liveEvents). Files stay as they are.
   | { type: 'rewound'; to: number }
   // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept); agent and model:
   // the source's then, the agent that wrote those events. fromHost: a copy from that host (workspace.import of a
@@ -797,3 +797,46 @@ export interface BgTask {
 
 // A chat title from message text: its first line, whitespace collapsed, 60 characters.
 export const titleOf = (text: string) => text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
+
+// A fork's title once its agent changes (session.configure agent): the source's with the new agent appended, replacing
+// the one an earlier change appended ("fix the build · codex", then "fix the build · claude"), so the chats' tabs differ.
+export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom?: string }, agent: AgentKind) {
+  const tag = ` · ${src.agent}`
+  return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`
+}
+
+// The events not rewound away: each rewound event drops those after its `to` and before itself, so rewinds compose
+// (one rewinding past an earlier one drops it too).
+export function liveEvents<T extends AgentEvent & { seq?: number }>(events: T[]): T[] {
+  const cuts = events.flatMap((e) => (e.type === 'rewound' ? [[e.to, e.seq ?? 0] as const] : []))
+  return cuts.length
+    ? events.filter((e) => !cuts.some(([to, at]) => e.seq !== undefined && e.seq > to && e.seq < at))
+    : events
+}
+
+// The event types that decide waiting(): the only ones it reads.
+export const WAITING_TYPES = ['message', 'message_resolved', 'rewound'] as const
+
+// A chat's messages waiting for its user (Session.pending): no message_resolved of their id, and not rewound away.
+// The events need only be its message, message_resolved and rewound ones. A relaying user event settles none: deliver
+// resolves the message in the tick its agent gets it.
+export function waiting<T extends AgentEvent & { seq?: number }>(events: T[]) {
+  const done = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
+  return liveEvents(events).filter((e): e is Extract<T, { type: 'message' }> => e.type === 'message' && !done.has(e.id))
+}
+
+// A search's typed words (session.search): lowercased letters and digits. null: no word.
+export const searchWords = (q: string) => q.toLowerCase().match(/[\p{L}\p{N}]+/gu)
+// A hit's snippet, made from its text after redaction (FTS5's snippet() would cut a secret, or put a marker inside
+// it, before the redactor sees it): about 60 characters from a little before the first typed word, each word that
+// starts with a typed one between HIT_ON and HIT_OFF.
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export function snippetOf(text: string, q: string) {
+  const ws = (searchWords(q) ?? []).map(esc)
+  const words = ws.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${ws.join('|')})[\\p{L}\\p{N}]*`, 'giu') : null
+  const i = words ? text.search(words) : -1
+  const from = Math.max(0, i - 20),
+    to = Math.min(text.length, from + 60),
+    cut = text.slice(from, to)
+  return `${from ? '…' : ''}${words ? cut.replace(words, (m) => `${HIT_ON}${m}${HIT_OFF}`) : cut}${to < text.length ? '…' : ''}`
+}

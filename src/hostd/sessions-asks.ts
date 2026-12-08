@@ -20,10 +20,10 @@ import {
   type SessionEvent,
   type SessionId,
   type SessionStatus,
+  liveEvents,
 } from '../protocol.ts'
 import { review, reviewState } from './approval-review.ts'
 import { askerOf, gateEnv } from './decide.ts'
-import { liveEvents } from './handoff.ts'
 import { maskAnswers } from './redact.ts'
 import type { Ask, Live, Queued } from './sessions-live.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'

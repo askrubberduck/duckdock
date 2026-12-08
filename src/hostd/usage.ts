@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite' // type only: the app bundle imports periodOf from here
+import type { Database } from 'bun:sqlite'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import type {
@@ -14,7 +14,7 @@ import type {
   UsageRow,
   UsageState,
 } from '../protocol.ts'
-import { PENDING_ACCOUNT } from '../protocol.ts'
+import { PENDING_ACCOUNT, periodOf } from '../protocol.ts'
 import { priceOf } from './prices.ts'
 import { type Bind, table } from './schema.ts'
 
@@ -208,29 +208,6 @@ export function recordUsage(db: Database, u: UsageInsert): void {
       u.started ?? null,
     )
   }
-}
-
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-// The last tz's formatter: making one costs about 40 µs, a report formats each row in one tz. One kept, so a caller's
-// tz strings cannot grow it. An unknown tz throws and is not kept.
-let format: { tz: string; f: Intl.DateTimeFormat } | undefined
-// Local day, or the Monday of the local week (UTC arithmetic on the local date, so DST shifts cannot move it).
-export function periodOf(ts: number, by: 'day' | 'week', tz: string): string {
-  let f = format?.tz === tz ? format.f : undefined
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      weekday: 'short',
-    })
-    format = { tz, f }
-  }
-  const p = Object.fromEntries(f.formatToParts(ts).map((x) => [x.type, x.value]))
-  const d = new Date(Date.UTC(+p.year!, +p.month! - 1, +p.day!))
-  if (by === 'week') d.setUTCDate(d.getUTCDate() - DAYS.indexOf(p.weekday!))
-  return d.toISOString().slice(0, 10)
 }
 
 // usage's row (recordUsage writes every token count) with the report's state; accounts' row.

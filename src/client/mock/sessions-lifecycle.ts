@@ -2,7 +2,6 @@
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
-import { handoffTitle, waiting } from '../../hostd/handoff.ts'
 import { asSessionId } from '../../ids.ts'
 import {
   canSubchat,
@@ -16,6 +15,8 @@ import {
   midTurn,
   planOf,
   shelved,
+  handoffTitle,
+  waiting,
 } from '../../protocol.ts'
 import type { Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'

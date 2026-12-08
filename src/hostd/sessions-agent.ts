@@ -21,11 +21,12 @@ import {
   type SessionId,
   type SessionStatus,
   type StopReason,
+  handoffTitle,
 } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
-import { nativeCut, handoffTitle } from './handoff.ts'
+import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
 import type { Ctx, Deps } from './sessions.ts'

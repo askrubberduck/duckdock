@@ -22,7 +22,6 @@ import {
   type Result,
   type SessionId,
 } from '../protocol.ts'
-import type { HandleAsk } from './hub-member.ts'
 import {
   claimFor,
   fit,
@@ -34,7 +33,8 @@ import {
   unknownRoom,
   type HandleRow,
   type Room,
-} from './hub-policy.ts'
+} from '../protocol/hub-policy.ts'
+import type { HandleAsk } from './hub-member.ts'
 import { table } from './schema.ts'
 
 export type HubCall = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>

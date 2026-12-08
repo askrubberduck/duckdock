@@ -1,7 +1,6 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
-import { periodOf } from '../../hostd/usage.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { FORGE_CAPS, type ForgeInfo, forgeKind, layoutOf, repoKey, VERSION } from '../../protocol.ts'
+import { FORGE_CAPS, type ForgeInfo, forgeKind, layoutOf, repoKey, VERSION, periodOf } from '../../protocol.ts'
 import type {
   AgentProvider,
   Account,
