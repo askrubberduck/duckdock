@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
-import { rows, state, versionOf, subscribeTo, type Key, type Slice } from '../../client/store.ts'
+import { sessionOf, state, versionOf, subscribeTo, type Key, type Slice } from '../../client/store.ts'
 import { spentOf } from '../../client/usage.ts'
 import type { SessionEvent } from '../../protocol.ts'
 
@@ -9,7 +9,7 @@ import type { SessionEvent } from '../../protocol.ts'
 export function useSlice(want: Slice | ((s: Slice) => boolean)) {
   const is = useMemo(() => (typeof want === 'function' ? want : (s: Slice) => s === want), [want])
   const sub = useCallback((fn: () => void) => subscribeTo(is, fn), [is])
-  const snap = useCallback(() => versionOf(is), [is])
+  const snap = useCallback(() => versionOf(want), [want])
   return useSyncExternalStore(sub, snap, snap)
 }
 
@@ -30,7 +30,7 @@ export const COLD = (s: Slice) =>
 // A chat's session row as the store has it now, re-read on each change of the row (row:k).
 export function useRow(k: Key | undefined) {
   useSlice(`row:${k ?? ''}`)
-  return k ? rows().find((r) => r.key === k)?.session : undefined
+  return k ? sessionOf(k) : undefined
 }
 
 // The latest message from another chat still held (not resolved): y delivers it, n discards it.

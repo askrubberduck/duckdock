@@ -125,10 +125,16 @@ export function subscribeTo(want: (s: Slice) => boolean, fn: () => void) {
   sliceSubs.add(x)
   return () => void sliceSubs.delete(x)
 }
-// The sum of the wanted slices' versions: it only rises, a useSyncExternalStore snapshot.
-export const versionOf = (want: (s: Slice) => boolean) => {
+// The sum of the wanted slices' versions: it only rises, a useSyncExternalStore snapshot. One slice reads its own;
+// a predicate walks them once per bump (version), as a render asks for it again between bumps.
+const sums = new WeakMap<(s: Slice) => boolean, { version: number; n: number }>()
+export const versionOf = (want: Slice | ((s: Slice) => boolean)) => {
+  if (typeof want === 'string') return versions.get(want) ?? 0
+  const was = sums.get(want)
+  if (was?.version === version) return was.n
   let n = 0
   for (const [s, v] of versions) if (want(s)) n += v
+  sums.set(want, { version, n })
   return n
 }
 // The versions move at once; subscribers hear once per frame, so a burst of events re-renders once.
