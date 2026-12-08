@@ -1,7 +1,7 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { checkOf, checkTitle } from '../client/children.ts'
-import { AGENT_NAME, FILE_ROLE, hostLook, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import { AGENT_NAME, FILE_ROLE, hostLook, RELEASED_GLYPH, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, prsError, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
@@ -275,7 +275,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
           <MarkText
             m={chatMark(h.name, s)}
             on={on}
-            none={s.status === 'released' ? '◌' : ' '}
+            none={s.status === 'released' ? RELEASED_GLYPH : ' '}
             pre={`${mark(sel)} `}
             post=" "
           />
@@ -539,7 +539,7 @@ export function Tabs({
                 m={ms[i]}
                 on={on}
                 fg={fg}
-                none={ss[i]!.status === 'released' ? '◌' : ' '}
+                none={ss[i]!.status === 'released' ? RELEASED_GLYPH : ' '}
                 pre=" "
                 post=" "
               />
@@ -917,7 +917,7 @@ export function WsInfo({
       {ss.map((s) => {
         const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd,
           m = chatMark(h.name, s),
-          [g, fg] = s.status === 'released' ? ['◌', C.dim] : m ? MARK(m) : ['○', C.dim]
+          [g, fg] = s.status === 'released' ? [RELEASED_GLYPH, C.dim] : m ? MARK(m) : ['○', C.dim]
         return (
           <text
             key={s.id}

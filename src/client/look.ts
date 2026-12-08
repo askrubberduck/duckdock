@@ -131,6 +131,8 @@ export const DISPUTE_GLYPH = '⚖'
 // A build waiting at its provider (its seat out), a ticket blocked on another, the stopped line's band (Andon).
 export const WAIT_GLYPH = '⏸'
 export const BLOCKED_GLYPH = '⛔'
+// A released chat (session.release, till it is reclaimed): its mark in the TUI's lists.
+export const RELEASED_GLYPH = '◌'
 // A received message's source (board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
 // TUI's C[x]); a failure's report is err.
 export const FROM_LOOK = {
