@@ -37,8 +37,7 @@ import {
   sessionsOf,
 } from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
-import { newWsSrcs } from '../items/new-ws.ts'
-import { ADD_MODES, type Pop, type Item, type Cell } from '../items/pop.ts'
+import { ADD_MODES, NEW_WS_SRC, type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX, run } from '../nav.ts'
@@ -159,13 +158,9 @@ export function popupView(m: PopupViewModel) {
                           : p.kind === 'tickets'
                             ? t('tui.ticketsTitle')
                             : p.kind === 'newWs'
-                              ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${newWsSrcs(
-                                  findProject(p.host!, p.project!),
-                                )
-                                  .map((s) =>
-                                    s === (p.src ?? 'new') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`),
-                                  )
-                                  .join(' ')}`
+                              ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${NEW_WS_SRC.map(
+                                  (s) => (s === (p.src ?? 'branch') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`)),
+                                ).join(' ')}`
                               : p.kind === 'board'
                                 ? t('tui.boardTitle', {
                                     project: p.all
@@ -232,13 +227,7 @@ export function popupView(m: PopupViewModel) {
             : pop.kind === 'tickets' || (pop.kind === 'subs' && !!pop.rows?.some((x) => x.add))
               ? t(pop.kind === 'subs' ? 'tui.subsKeys' : 'tui.ticketKeys')
               : pop.kind === 'newWs'
-                ? t(
-                    pop.src === 'ticket'
-                      ? 'tui.newWsTicketKeys'
-                      : pop.src === 'new' || !pop.src
-                        ? 'tui.newWsKeys'
-                        : 'tui.newWsPickKeys',
-                  )
+                ? t(pop.src === 'ticket' ? 'tui.newWsTicketKeys' : 'tui.newWsPickKeys')
                 : pop.kind === 'board'
                   ? t(pop.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
                   : fac
@@ -389,13 +378,7 @@ export function popupView(m: PopupViewModel) {
             items={items}
             idx={selAt(pop, items)}
             height={h - 4 - more}
-            prompt={
-              pop.kind === 'add'
-                ? `${pop.host}:`
-                : pop.kind === 'newWs' && (pop.src ?? 'new') === 'new' && findProject(pop.host!, pop.project!)?.git
-                  ? `${t('common.name')}: `
-                  : '/'
-            }
+            prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
             pick={pick}
           />
         )}

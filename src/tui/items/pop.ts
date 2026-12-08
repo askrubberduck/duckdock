@@ -42,7 +42,7 @@ export const gatePick = (
   head: gateHead(cur, typesafe, set),
   set: (c) => set({ ...c, agent: 'claude' }), // agents: claude's models alone
 })
-export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
+export const NEW_WS_SRC = ['branch', 'pr', 'ticket'] as const
 export type NewWsSrc = (typeof NEW_WS_SRC)[number]
 export const ADD_MODES = ['folder', 'clone', 'new'] as const
 export type AddMode = (typeof ADD_MODES)[number]
@@ -138,7 +138,7 @@ export type Pop = { up?: Pop } & (
       all?: true // the board of all projects (DD-239); host and project: the open one's, where a post goes by default
       only?: string // all projects' view of one project (its FeedScope key)
       to?: string // all projects': the project a post goes to (ctrl+p cycles); none: the open one
-      src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
+      src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is the filter
       // add's tab (shift+tab cycles; none: folder): folder's q is the path; clone's the source typed; new's the name.
       // root: the folder clone and new make theirs in (folder's dir when it left); owner: the gh owner listed or
       // created under (none: gh's login); github: new makes the GitHub repo too.
