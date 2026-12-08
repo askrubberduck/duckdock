@@ -40,7 +40,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
   const q = createQueue(cx, mods, c, later)
   const s = createSend(cx, mods, c, q, l, t, later)
   const { start } = s
-  const { updateLimit } = l
+  const { hitLimit, updateLimit } = l
   const { pauseQueue, drain } = q
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
@@ -54,13 +54,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
       s.status = e.status
       if (e.status === 'idle') updateLimit(host, s)
     }
-    if (e.type === 'usage_limit')
-      s.limit = {
-        seq: ev.seq,
-        resetAt: e.resetAt,
-        scheduled: false,
-        canSchedule: false,
-      }
+    if (e.type === 'usage_limit') hitLimit(host, s, ev.seq, e.resetAt)
     if (e.type === 'todos') s.todos = e.items
     if (e.type === 'tool_call' && e.name === 'mcp__duckdock__factory_ask' && !s.asking) mods().lineAsk(s, id, e.input)
     if (e.type === 'cleared') delete s.todos
