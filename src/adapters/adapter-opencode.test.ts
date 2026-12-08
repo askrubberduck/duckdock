@@ -435,6 +435,7 @@ test('opencode rules and replies', () => {
     'duckdock_artifact_publish:allow',
     'duckdock_artifact_threads:allow',
     'duckdock_artifact_reply:allow',
+    'duckdock_open_url:allow',
     'duckdock_kit_list:allow',
     'duckdock_kit_read:allow',
     'duckdock_mcp_relay_list:allow',

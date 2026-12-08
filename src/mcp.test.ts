@@ -127,6 +127,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'artifact_publish',
     'artifact_threads',
     'artifact_reply',
+    'open_url',
     'kit_list',
     'kit_read',
     'kit_save',
@@ -193,6 +194,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'artifact_publish',
     'artifact_threads',
     'artifact_reply',
+    'open_url',
     'kit_list',
     'kit_read',
     'kit_save',
@@ -233,6 +235,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'artifact_publish',
     'artifact_threads',
     'artifact_reply',
+    'open_url',
     'kit_list',
     'kit_read',
     'kit_save',
@@ -692,6 +695,26 @@ test('tool arguments parse with the zod schema before hostd; rid is required of 
   for (const name of ['ticket_create', 'ticket_comment'])
     expect(tools.find((t) => t.name === name).inputSchema.required).toContain('rid')
   await s.close()
+})
+
+// open_url through the shim on the real hostd: an http(s) link goes on the chat as an open_ask card and makes it
+// unread; hostd opens nothing. A file: or javascript: link is refused before the chat sees it.
+test('open_url puts an http(s) link on the chat as a card; other schemes are refused', async () => {
+  const s = shim()
+  expect(await s.text('open_url', { url: 'http://localhost:5173/login', note: 'the form' })).toBe(
+    'Shown to the human: http://localhost:5173/login. It opens when they click it.',
+  )
+  for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'https://evil.example/\u202Emoc.buhtig'])
+    expect(await s.text('open_url', { url })).toMatch(/url must be an http\(s\) URL/)
+  await s.close()
+  const asks = (await c.call<SessionEvent[]>('session.events', { session: me.id, since: 0 })).filter(
+    (e) => e.type === 'open_ask',
+  )
+  expect(asks).toEqual([
+    expect.objectContaining({ type: 'open_ask', url: 'http://localhost:5173/login', note: 'the form', by: 'agent' }),
+  ])
+  const row = (await c.call<Session[]>('session.list', {})).find((x) => x.id === me.id)
+  expect(row?.replySeq).toBe(asks[0]!.seq)
 })
 
 // artifact.publish through the shim and workspace.artifacts on the real hostd. A changed document is listed by

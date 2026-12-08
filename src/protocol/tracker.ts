@@ -37,7 +37,7 @@ export const createdKeys = (text: string) =>
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
 // untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
-// and artifact_reply read and answer its own chat's threads. The subchat
+// and artifact_reply read and answer its own chat's threads; open_url only puts a card on its own chat. The subchat
 // tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
 // them, in hostd, and mode ask holds each message for the human's Deliver. mcp_relay_list reads the relay's servers, env
 // names only. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put is not
@@ -61,6 +61,7 @@ export const MCP_READ_TOOLS = [
   'artifact_publish',
   'artifact_threads',
   'artifact_reply',
+  'open_url',
   'kit_list',
   'kit_read',
   'mcp_relay_list',

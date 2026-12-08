@@ -106,6 +106,8 @@ function line(e: AgentEvent, agent?: string): string | null {
       return `[workspace moved here from host ${e.fromHost}]`
     case 'artifact':
       return `[${e.doc ? 'made the Claude Doc' : 'published'} ${e.path}${e.title ? `: ${cut(firstLine(e.title), 200)}` : ''}]`
+    case 'open_ask':
+      return `[asked the human to open ${cut(e.url, 200)}]`
     case 'rewound':
       return '[chat reset to this point; files were not reverted]'
     case 'forked':

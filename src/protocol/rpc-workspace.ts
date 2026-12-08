@@ -184,6 +184,9 @@ export interface WorkspaceMethods {
   // The MCP server's artifact_publish: a file of the caller's workspace, checked as workspace.read checks it, goes
   // on the caller's chat as an artifact event.
   'artifact.publish': {}
+  // The MCP server's open_url and `duckdock open` (BROWSER): an open_ask event on the caller's chat. It opens
+  // nothing; the human's click on its card does, by the Links setting.
+  'url.ask': {}
   // The MCP server's artifact_threads: the open threads of the caller's workspace (path: one file's).
   'artifact.threads_of': ArtifactThread[]
   // The MCP server's artifact_reply: the agent's answer in a thread of its own chat; resolve closes it.

@@ -289,6 +289,9 @@ export function createBoard(cx: Deps, mods: () => Ctx, c: Core) {
     'artifact.publish': () => {
       throw new Error('no agents in mock mode')
     },
+    'url.ask': () => {
+      throw new Error('no agents in mock mode')
+    },
     'artifact.threads_of': () => {
       throw new Error('no agents in mock mode')
     },

@@ -54,6 +54,7 @@ export const AGENT_METHODS = [
   'artifact.publish',
   'artifact.threads_of',
   'artifact.reply',
+  'url.ask',
   'kit.agent_list',
   'kit.agent_read',
   'kit.agent_save',

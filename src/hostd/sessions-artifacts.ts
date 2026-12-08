@@ -20,7 +20,7 @@ import { createThreadStore } from './thread-store.ts'
 
 const MAX_NOTES = 200 // a thread's notes: an agent in a loop stops here
 
-// A chat's results for the human: artifact.publish, workspace.artifacts and the files' comment threads.
+// A chat's results for the human: artifact.publish, url.ask, workspace.artifacts and the files' comment threads.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
   const { db, must, settings } = cx
   const threads = createThreadStore(db.raw)
@@ -90,6 +90,13 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
         ...(p.note && { note: p.note }),
         ...(p.url && { url: p.url }),
       })
+      return {}
+    },
+
+    // The agent's or its command's link for the human (open_ask): a card on its chat, opened by the human's click alone.
+    urlAsk(p: Params<'url.ask'>): Result<'url.ask'> {
+      const s = must(mods().chatCaller(p.token))
+      mods().append(s.id, { type: 'open_ask', url: p.url, by: p.by ?? 'agent', ...(p.note && { note: p.note }) })
       return {}
     },
 

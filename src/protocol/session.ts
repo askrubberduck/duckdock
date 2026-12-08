@@ -501,6 +501,9 @@ export type AgentEvent =
   // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives. doc: a Claude Doc
   // the agent made (the claude adapter reads its tool's answer, artifacts.html 2b): no file, path and url are its link.
   | { type: 'artifact'; path: string; title?: string; note?: string; url?: string; doc?: true }
+  // url.ask: the agent (MCP open_url) or a command in its shell (cli: duckdock open as BROWSER) asks the human to open
+  // an http(s) link. Nothing opens it but the human's click on its card, by the Links setting.
+  | { type: 'open_ask'; url: string; note?: string; by: 'agent' | 'cli' }
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: 'agent_stopped'; reason: StopReason; tasks: number }
@@ -644,6 +647,7 @@ export const REPLY: ReadonlySet<SessionEvent['type']> = new Set([
   'turn_end',
   'error',
   'message',
+  'open_ask',
 ])
 // What moves a chat's activity (Session.activeAt): a message sent or a turn ended, not every event, so rows hold
 // still mid-turn.

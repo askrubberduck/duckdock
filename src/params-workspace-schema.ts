@@ -29,7 +29,16 @@ import {
   ws,
 } from './params-base-schema.ts'
 import { MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
-import { bool, httpsUrl, isStr, oneOf, rule, str, upTo } from './settings-schema.ts'
+import { bool, httpsUrl, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+
+// A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
+// a browser. The length first and a pattern that cannot backtrack, as httpsUrl. No format character (\p{Cf}: a bidi
+// override would show the human another link than the one that opens).
+const webUrl = typed(
+  (e) => z.string(e),
+  'an http(s) URL of up to 2000 characters',
+  (v) => v.length <= 2000 && /^https?:\/\/[^\s/\x00-\x1f\x7f-\x9f\p{Cf}][^\s\x00-\x1f\x7f-\x9f\p{Cf}]*$/iu.test(v),
+)
 
 export const WORKSPACE_PARAMS = {
   'project.add': P({ path: str }),
@@ -150,6 +159,14 @@ export const WORKSPACE_PARAMS = {
     url: httpsUrl
       .describe('The original this file is a copy of, such as the Claude Doc you exported it from')
       .optional(),
+  }),
+  // by: who asked, the agent (MCP open_url) or a command in its shell (duckdock open, as BROWSER); the tool sets it.
+  // The caller's own word: an agent may run duckdock open itself. Either way the card opens nothing.
+  'url.ask': P({
+    ...token,
+    url: webUrl.describe('The http(s) link, such as a dev server on this host (http://localhost:5173) or a PR'),
+    note: chars(1, 2000).describe('What the human sees there, in a sentence').optional(),
+    by: oneOf(['agent', 'cli']).optional(),
   }),
   'artifact.threads_of': P({
     ...token,
