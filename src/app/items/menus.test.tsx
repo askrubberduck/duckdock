@@ -44,6 +44,7 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     remove: (x) => void did.push(['remove', x]),
     interrupt: async (x) => void did.push(['interrupt', x]),
     remote: (x) => void did.push(['remote', x]),
+    keepWarm: (x) => void did.push(['keepWarm', x]),
     review: (host) => void did.push(['review', host]),
     exportMd: (x) => void did.push(['exportMd', x]),
   }

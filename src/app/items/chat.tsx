@@ -2,6 +2,7 @@
 // The chat tab's menu, built from App's model and acts.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { canInterrupt, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ChatActs } from '../acts/chat.ts'
@@ -25,6 +26,7 @@ export type ChatMenuActions = {
   remove: ChatActs['remove']
   interrupt: ChatActs['interrupt']
   remote: ChatActs['remote']
+  keepWarm: ChatActs['keepWarm']
   review: ChatActs['review']
   exportMd: ChatActs['exportMd']
 }
@@ -43,6 +45,7 @@ export const chatMenu = (
     remove,
     interrupt,
     remote,
+    keepWarm,
     review,
     exportMd,
   }: ChatMenuActions,
@@ -82,6 +85,17 @@ export const chatMenu = (
     title: t(r.session.remote ? 'remote.offTip' : 'remote.onTip'),
     act: () => remote(r),
   },
+  ...(AGENT_TRAITS[r.session.agent].keepWarm
+    ? [
+        {
+          label: t('agents.keepWarm'),
+          checked: !!r.session.keepWarm,
+          disabled: !r.host.connected,
+          title: t('chat.keepWarmTip'),
+          act: () => keepWarm(r),
+        },
+      ]
+    : []),
   ...(r.session.remote
     ? [
         {

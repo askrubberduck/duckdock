@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../../agents.ts'
 import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { spentText } from '../../client/models.ts'
@@ -111,6 +112,27 @@ export function accountsItems(
                               [agent]: { limitMode: own === 'manual' ? 'auto' : own === 'auto' ? null : 'manual' },
                             },
                           },
+                        }).then(() => reloadLimits(name)),
+                      ),
+                  }
+                })
+              : []
+          }),
+          // Keep warm: the default for the agent's new chats on the host
+          line(t('agents.keepWarm')),
+          ...on.flatMap(({ name }) => {
+            const hs = limits.host[name]
+            return hs
+              ? AGENTS.filter((a) => AGENT_TRAITS[a].keepWarm).map((agent): Item => {
+                  const own = !!hs.agents?.[agent]?.keepWarm
+                  return {
+                    left: `  ${AGENT_NAME[agent]} · ${name}`,
+                    right: t(own ? 'agents.on' : 'agents.off'),
+                    keep: true,
+                    run: () =>
+                      run(
+                        call(name, 'settings.setHost', {
+                          patch: { agents: { [agent]: { keepWarm: own ? null : true } } },
                         }).then(() => reloadLimits(name)),
                       ),
                   }

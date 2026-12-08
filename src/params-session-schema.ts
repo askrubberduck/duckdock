@@ -53,6 +53,7 @@ export const SESSION_PARAMS = {
     plan: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     readOnly: bool.optional(), // a subchat's (Session.readOnly): its agent restarts with it
     aside: rule<false>('false', (v) => v === false).optional(), // Keep: an aside becomes a plain subchat
+    keepWarm: bool.optional(), // Session.keepWarm, alone: no agent restart
     // A bad key is the table's: its path would end in it, empty or 200+ characters.
     options: z
       .record(z.string(), orNull('a non-empty string', nonEmpty200), { error: 'a table of strings or nulls' })

@@ -1996,6 +1996,10 @@ export const en = {
   'agents.onTip': 'Off: new chats and the factory do not use {agent} on {host}. Open chats go on.',
   'agents.hosts': 'Hosts',
   'agents.permissionHint': 'What a new chat asks before it runs a tool.',
+  'agents.keepWarm': 'Keep warm',
+  'agents.keepWarmHint':
+    'New chats start with it. While a chat waits for you, duckdock renews its cache. Each renewal costs a cache read.',
+  'chat.keepWarmTip': 'While this chat waits for you, duckdock renews its cache. Each renewal costs a cache read.',
   'agents.settingsFile': 'Settings file',
   'agents.settingsFileHint': "The agent's own configuration on this host.",
   'agents.executable': 'executable',

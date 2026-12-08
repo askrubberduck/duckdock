@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 
-import { zeroTokens } from '../adapters/turn-usage.ts'
+import { addTokens, zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { flights } from '../cache.ts'
@@ -27,6 +27,7 @@ import {
   type AgentKind,
   type Params,
   type Session,
+  type TurnUsage,
   PENDING_ACCOUNT,
   type SessionEvent,
   type SessionStatus,
@@ -64,8 +65,10 @@ const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
 
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
-// Mutable for tests; read at start.
-export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 }
+// warmLeadMs: how long before its prompt cache lapses a keep-warm request goes (Session.keepWarm); the sweep runs
+// more often than that. Mutable for tests; read at start.
+export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 30_000, warmLeadMs: 60_000 }
+const WARM_PINGS = 12 // a chat's keep-warm requests at most, from its last turn
 
 const KEEP_TASKS = 20
 
@@ -543,6 +546,42 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     limits.hit(id, e, live.retrySeq)
   }
 
+  // A live usage row of the chat's agent session at turn (a turn's, a keep-warm request's).
+  function record(
+    s: Session,
+    agentSession: string,
+    turn: number,
+    started: number | undefined,
+    account: Account,
+    usage: TurnUsage[],
+  ) {
+    const ws = s.workspace,
+      p = db.project(ws.projectId)
+    try {
+      recordUsage(db.raw, {
+        agent: s.agent,
+        agentSession,
+        turn,
+        ts: Date.now(),
+        started,
+        sessionId: s.id,
+        project: p
+          ? { id: p.id, name: p.name, path: p.path }
+          : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
+        workspaceName: ws.name,
+        title: s.title,
+        cwd: ws.dir,
+        branch: ws.branch,
+        account,
+        assumed: false,
+        source: 'live',
+        usage,
+      })
+    } catch (e) {
+      console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`) // the turn ends regardless
+    }
+  }
+
   async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
     const { costUsd, model, usage: use, proposal, native } = completed ?? {}
     const l = live(id)
@@ -561,36 +600,26 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const s = db.get(id)!
     const rows = use?.length ? use : [{ model: model ?? 'unknown', tokens: zeroTokens(), costUsd }]
     const ws = s.workspace,
-      p = db.project(ws.projectId),
       turn = l.turn,
       agentSession = s.agentSessionId ?? id
     // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING_ACCOUNT
     // there until it is known (a hostd stopped first: its next start resolves it).
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
     const known = accP && knownAccounts.get(accP)
-    try {
-      recordUsage(db.raw, {
-        agent,
-        agentSession,
-        turn,
-        ts: Date.now(),
-        started,
-        sessionId: id,
-        project: p
-          ? { id: p.id, name: p.name, path: p.path }
-          : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
-        workspaceName: ws.name,
-        title: s.title,
-        cwd: ws.dir,
-        branch: ws.branch,
-        account: known || (accP ? { id: PENDING_ACCOUNT, agent, kind: 'other' } : unknown),
-        assumed: false,
-        source: 'live',
-        usage: rows,
-      })
-    } catch (e) {
-      console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`) // the turn ends regardless
-    }
+    record(
+      s,
+      agentSession,
+      turn,
+      started,
+      known || (accP ? { id: PENDING_ACCOUNT, agent, kind: 'other' } : unknown),
+      rows,
+    )
+    // Keep warm: a completed turn's cache lasts an hour if any of it was written so, else five minutes; none after a
+    // turn cut short (a stop, an exit, a usage limit)
+    l.warm =
+      completed && !l.limitHit
+        ? { ttl: use?.some((u) => (u.cache1h ?? 0) > 0) ? 60 * 60_000 : 5 * 60_000, at: Date.now(), pings: 0 }
+        : undefined
     const end = await safeCheckpoint(id, ref(id, l.turn, 'end'))
     let diffstat
     if (end && l.startTaken) {
@@ -689,6 +718,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     resetAgent,
     syncAgentId,
     nativeFork,
+    warmChat,
     nameAgent,
     retrust,
     secretsNow,
@@ -741,13 +771,46 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     outEnd,
   })
 
+  // Keep warm (Session.keepWarm): while the chat waits for the human, a request shortly before its prompt cache lapses
+  // (Live.warm's ttl after its at) renews it, WARM_PINGS at most. No agent needs to run: the request
+  // is its own. A miss (it wrote more of the cache than it read: the cache had lapsed) or a failure stops them till
+  // the next turn.
+  function keepWarm(id: SessionId, l: Live, now: number, signal: AbortSignal) {
+    const w = l.warm
+    if (!w || w.busy || w.pings >= WARM_PINGS || now < w.at + w.ttl - idleLimits.warmLeadMs) return
+    if (l.ending || l.asks.size || l.shells?.size || bgCount(l)) return
+    const s = db.get(id)
+    if (!s?.keepWarm || !AGENT_TRAITS[s.agent].keepWarm || !settled(s.status)) return
+    if (s.archivedAt || s.workspace.archivedAt) return
+    w.busy = true
+    void (async () => {
+      const at = Date.now()
+      try {
+        const { session, usage } = await warmChat(s, signal)
+        const unknown: Account = { id: 'unknown', agent: s.agent, kind: 'other' }
+        record(s, session, 1, at, (await l.account?.catch(() => unknown)) ?? unknown, usage)
+        if (l.warm !== w) return // a turn since: its own
+        w.busy = undefined
+        const t = usage.reduce((a, u) => addTokens(a, u.tokens), zeroTokens())
+        if (t.cacheWrite > t.cacheRead) l.warm = undefined
+        else (w.pings++, (w.at = at))
+      } catch (e) {
+        if (l.warm === w) l.warm = undefined
+        console.warn(`duckdock hostd: keep warm of ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`)
+      }
+    })()
+  }
+
   // The idle stop, started by createSessions once the startup cleanup ran.
-  const sweep = (life: Lifetime) =>
-    life.every(
+  const sweep = (life: Lifetime) => {
+    const stopped = new AbortController() // hostd's stop: a keep-warm request under way ends
+    life.add(() => stopped.abort())
+    return life.every(
       idleLimits.sweepMs,
       () => {
         const now = Date.now()
         for (const [id, l] of lives) {
+          keepWarm(id, l, now, stopped.signal)
           if (!l.instance || l.ending || l.asks.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs)
             continue
           if (bgCount(l)) continue
@@ -761,6 +824,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       },
       { unref: true },
     )
+  }
 
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
   const eventAt = (s: Session, seq: unknown, max: number) => {

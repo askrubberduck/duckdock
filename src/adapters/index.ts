@@ -19,6 +19,11 @@ export const adapterOf = (a: AgentKind): AdapterFactory =>
       if (!fork) throw new Error(`${a} has no fork`)
       return fork(...f)
     },
+    warm: async (o: Parameters<NonNullable<AdapterFactory['warm']>>[0]) => {
+      const warm = (await modules[a]()).warm
+      if (!warm) throw new Error(`${a} cannot keep warm`)
+      return warm(o)
+    },
   })
 // The sign-in hostd runs for an agent (AGENT_TRAITS.hostLogin, agent.login); undefined: it signs in through its CLI.
 export const loginOf = (a: AgentKind): AgentLogin | undefined =>

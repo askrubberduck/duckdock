@@ -149,6 +149,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
+        ...(!link && settings.keepWarm(p.agent) && { keepWarm: true }),
         ...((src || link?.handoffFrom) && { handoffFrom: src?.id ?? link?.handoffFrom }),
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),

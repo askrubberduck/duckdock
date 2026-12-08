@@ -351,6 +351,7 @@ export function openDb(home: string) {
       ...(o.fast && { fast: true }),
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
+      ...(o.keepWarm && { keepWarm: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
@@ -934,6 +935,7 @@ type SessionOpts = {
   fast?: boolean
   options?: Record<string, string>
   plan?: boolean
+  keepWarm?: boolean
   handoffFrom?: SessionId
   factory?: boolean
   reviewer?: boolean

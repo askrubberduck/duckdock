@@ -705,6 +705,9 @@ export interface Session {
   archivedAt?: number // session.archive: its agent stopped, its transcript kept; session.restore undoes it
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
+  // hostd renews its prompt cache while it waits (AGENT_TRAITS keepWarm only): session.create from the agent's setting,
+  // session.configure keepWarm.
+  keepWarm?: true
   handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
   // A fork with no user event at all since its forked event: session.configure may still change its agent. Any user
   // event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.

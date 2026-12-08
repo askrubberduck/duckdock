@@ -103,6 +103,8 @@ export interface AgentTraits {
   adv: { base: string | null; keys: string[] }
   // Its credits are a balance (AgentUsage.credits), not used of a limit.
   balance: boolean
+  // While its chat waits, hostd can renew the chat's prompt cache with a hidden one-shot request (AdapterFactory.warm).
+  keepWarm: boolean
 }
 
 export const AGENT_TRAITS = {
@@ -157,6 +159,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch' },
     adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
     balance: false,
+    keepWarm: true,
   },
   codex: {
     exe: 'codex',
@@ -206,6 +209,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--codex' },
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
+    keepWarm: false,
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (hostd/proc.ts vendorData).
   opencode: {
@@ -253,6 +257,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch --opencode' },
     adv: { base: null, keys: [] }, // its provider keys are its sign-in
     balance: false,
+    keepWarm: false,
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
   // login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for agy
@@ -303,6 +308,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch --agent antigravity' },
     adv: { base: null, keys: [] },
     balance: true,
+    keepWarm: false,
   },
   grok: {
     exe: 'grok',
@@ -346,6 +352,7 @@ export const AGENT_TRAITS = {
     setup: null, // rtk and codegraph have no target for it
     adv: { base: null, keys: [] },
     balance: false,
+    keepWarm: false,
   },
 } satisfies Record<AgentKind, AgentTraits>
 

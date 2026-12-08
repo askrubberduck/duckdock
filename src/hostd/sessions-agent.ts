@@ -114,6 +114,39 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     setStatus(id, 'error')
   }
 
+  // duckdock's MCP server for the chat's agent, with a fresh token, and the project's servers beside it.
+  const mcpFor = (s: Session, trusted: boolean, inFeed: boolean) => {
+    const labs = settings.subagentsOn() && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
+    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs)
+    return { server, servers: server && mcp?.servers?.(s.id, server) }
+  }
+
+  // A keep-warm request for the chat (sessions-turns.ts keepWarm): its agent's start as last made (Live.opts), on its
+  // agent session. A stopped agent's MCP token is void: a new one, dropped after unless an agent started meanwhile.
+  async function warmChat(s: Session, signal: AbortSignal) {
+    const l = live(s.id),
+      warm = factory(s.agent).warm
+    if (!l.opts || !warm || !s.agentSessionId) throw new Error('no start to warm')
+    const stopped = !l.adapter
+    const fresh = stopped && l.opts.mcp ? mcpFor(s, !!l.opts.trusted, !mods().feedOff(s)) : undefined
+    const { model, effort, fast, options } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)) // a configure since
+    try {
+      return await warm({
+        ...l.opts,
+        model,
+        effort,
+        fast,
+        options,
+        ...(fresh?.server && { mcp: fresh.server }),
+        ...(fresh?.servers && { servers: fresh.servers }),
+        resume: s.agentSessionId,
+        signal,
+      })
+    } finally {
+      if (fresh && !l.adapter) mcp?.drop(s.id)
+    }
+  }
+
   // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
   function adapterFor(was: Session, quiet = false): Promise<Adapter> {
     const s = must(was.id) // the row as it is now: a configure may have changed its agent or permission since
@@ -139,9 +172,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       )
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const o = db.sessionOpts(s.id)
-      const labs = settings.subagentsOn() && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
-      const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s), labs)
-      const servers = server && mcp?.servers?.(s.id, server)
+      const { server, servers } = mcpFor(s, start.trusted, inFeed)
       // only with duckdock's MCP server: the hook calls hostd with that server's token
       const hook =
         server
@@ -151,19 +182,22 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           server.env.DUCKDOCK_MCP_TOKEN!,
           settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? ROUTE_MS + HOOK_MS : HOOK_MS,
         )
-      return factory(s.agent)({
+      const plain = (l.opts = {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
-        resume: resumed ?? undefined,
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         instructions: [start.instructions, server && mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
+      })
+      return factory(s.agent)({
+        ...plain,
+        resume: resumed ?? undefined,
+        ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
         spawned: (pid) => (agentPid(pid), scripts.track(pid)),
         agentPid,
@@ -432,6 +466,17 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       broadcast('session', must(s.id))
       return must(s.id)
     }
+    if (p.keepWarm !== undefined) {
+      // Only the chat's flag: the idle sweep (sessions-turns.ts) reads it, its agent untouched
+      if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
+      if (p.keepWarm && !AGENT_TRAITS[s.agent].keepWarm) throw new HostError('refused', `${s.agent} cannot keep warm`)
+      const opts = db.sessionOpts(s.id)
+      if (p.keepWarm) opts.keepWarm = true
+      else delete opts.keepWarm
+      db.setSessionOpts(s.id, opts)
+      broadcast('session', must(s.id))
+      return must(s.id)
+    }
     if (p.permission && !p.agent) throw new Error('permission changes only with agent')
     if (p.agent && !s.agentOpen)
       throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
@@ -568,6 +613,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     resetAgent,
     syncAgentId,
     nativeFork,
+    warmChat,
     nameAgent,
     retrust,
     secretsNow,

@@ -2004,6 +2004,10 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.onTip': 'Выключен: новые чаты и фабрика не используют {agent} на {host}. Открытые чаты работают.',
   'agents.hosts': 'Хосты',
   'agents.permissionHint': 'О чём новый чат спросит перед запуском инструмента.',
+  'agents.keepWarm': 'Держать кэш тёплым',
+  'agents.keepWarmHint':
+    'Новые чаты начинают с этим. Пока чат ждёт вас, duckdock обновляет его кэш. Каждое обновление стоит одного чтения кэша.',
+  'chat.keepWarmTip': 'Пока этот чат ждёт вас, duckdock обновляет его кэш. Каждое обновление стоит одного чтения кэша.',
   'agents.settingsFile': 'Файл настроек',
   'agents.settingsFileHint': 'Собственная конфигурация агента на этом хосте.',
   'agents.executable': 'исполняемый файл',

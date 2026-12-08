@@ -616,6 +616,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         plan: false,
       })
       r.reviewOf = target.id
+      delete r.keepWarm // hostd's review chat: none
       r.kind = chatKind(r)
       const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] }
       r.title = `review r${v.rounds.length + 1}: ${target.title}` // as hostd titles it
@@ -1050,6 +1051,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         let s: Session
         try {
           s = cx.call(host, 'session.create', { workspace: w.id, agent })
+          delete s.keepWarm // hostd's copy: none
         } catch (e) {
           cx.call(host, 'workspace.remove', { id: w.id, undoImport: true, force: true }) // hostd's rollback
           throw e

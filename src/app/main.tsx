@@ -459,6 +459,7 @@ function App({ client }: { client: WsClient }) {
     archiveChat,
     restoreChat,
     remote,
+    keepWarm,
     forkAt,
     subAt,
     busy,
@@ -595,6 +596,7 @@ function App({ client }: { client: WsClient }) {
     remove,
     interrupt,
     remote,
+    keepWarm,
     review,
     exportMd,
   }

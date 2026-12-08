@@ -956,6 +956,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>
       modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,
+    // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.
+    keepWarm: (a: AgentKind) => AGENT_TRAITS[a].keepWarm && host().agents?.[a]?.keepWarm === true,
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.

@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../agents.ts'
 import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
@@ -177,29 +178,31 @@ export function acts(m: ActsModel) {
                   ? !!cur && !!(b.id === 'subParent' ? parentOf(cur.session) : cur.session.parent)
                   : b.id === 'subWrite' || b.id === 'subRead'
                     ? !!cur?.session.parent && !!cur.session.readOnly === (b.id === 'subWrite')
-                    : b.id === 'restoreWs'
-                      ? !!w?.archivedAt || !!at?.s?.archivedAt
-                      : b.id === 'removeWs'
-                        ? (b.label === 'tui.k.archiveChat') === (!!at?.s && !at.s.archivedAt)
-                        : b.id === 'newWs'
-                          ? (b.label === 'tui.k.newChat') === (at?.p.layout === 'chats')
-                          : b.id === 'restartHostd'
-                            ? !!at?.h.connected
-                            : b.id === 'tasks'
-                              ? taskRows.length > 0
-                              : b.id === 'lostCopy' || b.id === 'lostDismiss'
-                                ? lostHere.length > 0
-                                : b.id === 'turnDiff'
-                                  ? liveTurn(cur?.session) !== undefined && !!at?.p.git
-                                  : b.id === 'moveWs'
-                                    ? w?.mode === 'worktree' && !w.archivedAt
-                                    : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
-                                      ? !!st?.branch && !!st.origin && !w?.archivedAt
-                                      : b.id === 'checks'
-                                        ? !!stack?.pr
-                                        : b.id === 'stackDown' || b.id === 'stackUp'
-                                          ? !!stack?.stack && stack.pr?.state !== 'merged'
-                                          : true)
+                    : b.id === 'keepWarm'
+                      ? !!cur && AGENT_TRAITS[cur.session.agent].keepWarm
+                      : b.id === 'restoreWs'
+                        ? !!w?.archivedAt || !!at?.s?.archivedAt
+                        : b.id === 'removeWs'
+                          ? (b.label === 'tui.k.archiveChat') === (!!at?.s && !at.s.archivedAt)
+                          : b.id === 'newWs'
+                            ? (b.label === 'tui.k.newChat') === (at?.p.layout === 'chats')
+                            : b.id === 'restartHostd'
+                              ? !!at?.h.connected
+                              : b.id === 'tasks'
+                                ? taskRows.length > 0
+                                : b.id === 'lostCopy' || b.id === 'lostDismiss'
+                                  ? lostHere.length > 0
+                                  : b.id === 'turnDiff'
+                                    ? liveTurn(cur?.session) !== undefined && !!at?.p.git
+                                    : b.id === 'moveWs'
+                                      ? w?.mode === 'worktree' && !w.archivedAt
+                                      : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
+                                        ? !!st?.branch && !!st.origin && !w?.archivedAt
+                                        : b.id === 'checks'
+                                          ? !!stack?.pr
+                                          : b.id === 'stackDown' || b.id === 'stackUp'
+                                            ? !!stack?.stack && stack.pr?.state !== 'merged'
+                                            : true)
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(
