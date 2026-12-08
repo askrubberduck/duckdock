@@ -10,7 +10,7 @@ import { t } from '../i18n/index.ts'
 import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
-import { Menu, type MenuItems } from './ui/menu.tsx'
+import { MenuButton, type MenuItems } from './ui/menu.tsx'
 
 type Past = Result<'workspace.history'>[number]
 
@@ -27,13 +27,11 @@ export function ChatHistory({
   done: (s: Session) => void
   label?: string
 }) {
-  const [at, setAt] = useState<DOMRect | null>(null)
   const [list, setList] = useState<Past[]>([])
   const [waiting, setWaiting] = useState(0)
   const opened = useRef(0) // an earlier open's answers are dropped
-  const open = (r: DOMRect) => {
+  const load = () => {
     const n = ++opened.current
-    setAt(r)
     setList([])
     setWaiting(AGENTS.length)
     for (const agent of AGENTS)
@@ -60,30 +58,18 @@ export function ChatHistory({
       ? rows
       : [{ label: t('history.none'), disabled: true }]
   return (
-    <>
-      <button
-        className={label ? 'proj-hist' : 'new-chat history'}
-        aria-label={label ? undefined : t('history.title')}
-        title={label ? undefined : t('history.title')}
-        aria-haspopup="menu"
-        aria-expanded={!!at}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => (at ? setAt(null) : open(e.currentTarget.getBoundingClientRect()))}
-      >
-        <Icon
-          name="history"
-          size={label ? 12 : undefined}
-        />
-        {label}
-      </button>
-      {at && (
-        <Menu
-          anchor={at}
-          items={items}
-          close={() => setAt(null)}
-          right={!!label}
-        />
-      )}
-    </>
+    <MenuButton
+      className={label ? 'proj-hist' : 'new-chat history'}
+      label={label ? undefined : t('history.title')}
+      right={!!label}
+      onOpen={load}
+      items={() => items}
+    >
+      <Icon
+        name="history"
+        size={label ? 12 : undefined}
+      />
+      {label}
+    </MenuButton>
   )
 }

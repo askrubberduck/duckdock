@@ -274,6 +274,7 @@ export function Menu({
 }
 
 // A button that opens a dropdown menu; items are built when it opens. label: the name of an icon-only button (its tooltip too).
+// onOpen: runs as it opens (a list it loads then); right: the menu opens beside it.
 export function MenuButton({
   items,
   children,
@@ -282,6 +283,8 @@ export function MenuButton({
   label,
   disabled,
   first,
+  onOpen,
+  right,
 }: {
   items: () => MenuItems
   children: ReactNode
@@ -290,6 +293,8 @@ export function MenuButton({
   label?: string
   disabled?: boolean
   first?: boolean // opened by a key (a click without a pointer, e.detail 0): its first item highlighted
+  onOpen?: () => void
+  right?: boolean
 }) {
   const [at, setAt] = useState<DOMRect | null>(null),
     [byKey, setByKey] = useState(false)
@@ -304,7 +309,10 @@ export function MenuButton({
         aria-haspopup="menu"
         aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()} // focus stays put; the menu returns it there
-        onClick={(e) => (setByKey(e.detail === 0), setAt(at ? null : e.currentTarget.getBoundingClientRect()))}
+        onClick={(e) => (
+          setByKey(e.detail === 0),
+          at ? setAt(null) : (onOpen?.(), setAt(e.currentTarget.getBoundingClientRect()))
+        )}
       >
         {children}
       </button>
@@ -314,6 +322,7 @@ export function MenuButton({
           items={items()}
           close={() => setAt(null)}
           first={first && byKey}
+          right={right}
         />
       )}
     </>

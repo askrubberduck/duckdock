@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, type ContextType, createElement, type ReactNode, useMemo, useState } from 'react'
+import { act, type ContextType, createElement, type ReactElement, type ReactNode, useMemo, useState } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { createMockClient } from '../client/mock.ts'
@@ -259,10 +259,9 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   const r = await testRender(<Host />, { width: 20, height: 2 })
   done.push(() => r.renderer.destroy())
   await settle(r)
-  const labels = () =>
-    (all(el).find((e) => Array.isArray(e.props.items))!.props.items as { label: string }[]).map((x) => x.label)
-  const button = all(el).find((e) => e.type === 'button')!
-  await act(async () => button.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }))
+  const items = () => (el as ReactElement<{ items: () => { label: string; aside?: string }[] }>).props.items()
+  const labels = () => items().map((x) => x.label)
+  await act(async () => (el as ReactElement<{ onOpen: () => void }>).props.onOpen())
   await settle(r)
   expect(labels()).toEqual([t('history.loading')])
   const past = { agent: 'claude', agentSessionId: 'c1', title: 'mine', at: 2, kind: 'chat' },
@@ -271,9 +270,7 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   await settle(r)
   expect(labels()).toEqual(['mine', 'built', t('history.loading')])
   // one line: its kind, agent and age at the end; the human's own chat has no kind word
-  const asides = (all(el).find((e) => Array.isArray(e.props.items))!.props.items as { aside?: string }[]).map((x) =>
-    x.aside?.split(' · ').slice(0, -1),
-  )
+  const asides = items().map((x) => x.aside?.split(' · ').slice(0, -1))
   expect(asides).toEqual([['claude'], [t('history.kind.builder'), 'claude'], undefined])
   for (const [a, ok] of pending) if (a !== 'claude') await act(async () => ok([]))
   await settle(r)
