@@ -37,7 +37,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import { chatSearchTables, searchChats } from './chat-search.ts'
+import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -127,8 +127,6 @@ const IDLE = '(SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DE
 const COST =
   "SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'"
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
-// An event of the chat's own agent, not of a sub-agent under one of its calls (AgentEvent parent).
-const OWN = "json_extract(payload, '$.parent') IS NULL"
 // Chat s was forked: few chats are, so the rest skip the sort of all their user events (sessionSql agent_open).
 const FORKED = "SELECT 1 FROM events e INDEXED BY events_type WHERE e.session_id = s.id AND e.type = 'forked'"
 // A user event that the human wrote: no relay and of no origin (approval-review.ts human).
