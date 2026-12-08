@@ -3,12 +3,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { parentOf } from '../../client/children.ts'
+import { chatOf } from '../../client/layout.ts'
 import { key, rows, select, type Key } from '../../client/store.ts'
 import type { Row } from '../app-types.ts'
 import { childPane, type Child } from './panes-area.ts'
 import type { Panes } from './use-panes.ts'
 
 export const SLOT = 'slot' // the focus of the slot's child; a moved-out child's is its pane
+
+// The one composer that takes the keys and the dropped files: a child's clicked into, else the focused pane's chat (a
+// workspace chat or a moved-out subchat), else App's: the new chat's form (it shows in place of the focused chat,
+// layout/main-area.tsx composeIn) or the composer under All changes.
+export const ownerOf = (focus: string | null, composing: boolean, pane: string) =>
+  focus ?? (!composing && chatOf(pane) ? pane : 'app')
 
 export function useChildren({
   cur,

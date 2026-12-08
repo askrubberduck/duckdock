@@ -29,7 +29,8 @@ import { startApp } from './boot.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { childPane, panelOf } from './hooks/panes-area.ts'
-import { SLOT, useChildren } from './hooks/use-children.ts'
+import { composingOf } from './hooks/use-chat.ts'
+import { ownerOf, SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
 import { ComposerSweep } from './hooks/use-composer.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
@@ -230,15 +231,14 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
-  // the composer with the files: a child's in focus, a workspace chat's pane, else App's (the new chat, All changes)
-  const owner = kids.focus ?? (!compose && panes.tops.has(panes.pane) ? panes.pane : 'app')
+  const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur), panes.pane)
   const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
   const paneChats = useRef<ChatPanes>(new Map()).current
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
     chat.s
-  const focused = () => (kids.focus ? paneChats.get(kids.focus) : !composing && paneChats.get(panes.pane))
-  // the focused chat's composer: a chat's pane, else App's (the new chat, under All changes)
+  const focused = () => paneChats.get(owner)
+  // the owner's composer: a chat's pane, else App's (the new chat, under All changes)
   const input = {
     get current() {
       return (focused() || chat).keys.input.current

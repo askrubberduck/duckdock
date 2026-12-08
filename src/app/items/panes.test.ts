@@ -1,7 +1,26 @@
 import { expect, test } from 'bun:test'
 
-import type { Layout } from '../../client/layout.ts'
+import { agentPane, chatPane, type Layout } from '../../client/layout.ts'
+import { ownerOf, SLOT } from '../hooks/use-children.ts'
 import { paneMenu } from './panes.ts'
+
+// The one composer that takes the keys and the files (main.tsx owner, focused()). Regression: a moved-out subchat pane
+// focused without a click (Move out, a keyboard switch) took the keys, but its files went to App's composer.
+test('the keys and the files go to one composer: the focused chat pane, else App', () => {
+  const top = chatPane('h/a'),
+    sub = chatPane('h/sub')
+  const cases: [focus: string | null, composing: boolean, pane: string, owner: string][] = [
+    [SLOT, false, top, SLOT], // a child in its slot, clicked into
+    [sub, true, top, sub], // a moved-out child, clicked into
+    [null, false, top, top], // a workspace chat's pane
+    [null, false, sub, sub], // a moved-out subchat, focused without a click
+    [null, true, top, 'app'], // the new chat's form in place of the focused chat (no chat open, or New chat)
+    [null, false, agentPane('h/a', 'c1'), 'app'], // a subagent has no composer
+    [null, false, 't1', 'app'], // All changes or a file
+    [null, false, '', 'app'], // no pane
+  ]
+  expect(cases.map(([f, c, p]) => ownerOf(f, c, p))).toEqual(cases.map((x) => x[3]))
+})
 
 // A tab's menu (panes-split.html 3) over the cases: a group's tab, the last tab of a group (a dock terminal), a phone.
 test("a tab's menu: split while its group keeps a tab, move to the other groups, close", () => {

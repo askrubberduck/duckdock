@@ -18,6 +18,10 @@ import { heldOf, useSelect } from './use-slice.ts'
 // approval, a question, a held message), the turn's retry, and whether Send can go.
 import type { WsRow } from './use-workspace.ts'
 
+// App's composer is the new chat's form: asked for, or no chat is open in a workspace
+export const composingOf = (wsRow: WsRow | undefined, compose: boolean, cur: Row | undefined) =>
+  !!wsRow && (compose || !cur)
+
 export function useChat({
   client,
   setView,
@@ -55,7 +59,7 @@ export function useChat({
   input: RefObject<TextBox | null>
   attach: boolean // dropped and pasted files come here (false: hidden, or another composer has the focus)
 }) {
-  const composing = !!wsRow && (compose || !cur)
+  const composing = composingOf(wsRow, compose, cur)
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key
   const {
     text,
