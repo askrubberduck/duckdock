@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { chatFile, exportChat } from '../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
+import { handoffOf } from '../client/handoff.ts'
 import { withReply } from '../client/quotes.ts'
 import { hideSubs } from '../client/scope.ts'
 import { pagerCmd } from '../client/steps.ts'
@@ -22,6 +23,7 @@ import { type Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { canSubchat, midTurn, type BgTask, type QueueAction, type Session, liveEvents } from '../protocol.ts'
 import { editText } from './editor.ts'
+import { type HandoffDeps, handoffPick } from './handoff-pick.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -46,6 +48,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'next'>
+  & HandoffDeps
   & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
@@ -105,6 +108,8 @@ export function chatActs(m: ChatActsModel) {
       }).then(() => notify(t('review.running'))),
     ),
     true)
+  // A decided plan handed off again: the place, then the new-chat form with it.
+  const planTo = (plan: string) => cur && handoffPick(m, cur, handoffOf(cur.host.name, cur.session, plan))
   // The open chat up to seq copied to another host (host-pick.ts).
   const copyTo = (seq: number) => {
     if (!cur) return
@@ -339,6 +344,7 @@ export function chatActs(m: ChatActsModel) {
     forkWs: () => turnsPick('workspace'),
     forkHost: () => turnsPick('host'),
     rewind: () => turnsPick('reset'),
+    handoffPlan: () => turnsPick('handoff'),
     sub: () => (cur && canSubchat(cur.session) ? turnsPick('sub') : false),
     subs: openSubs,
     subReturn,
@@ -399,6 +405,6 @@ export function chatActs(m: ChatActsModel) {
       return focusRef.current === 'composer' && !inputRef.current?.plainText ? compose('!') : notify(t('tui.ap.none'))
     },
   }
-  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, openQueue, openSubs, queueAct, ACT }
+  return { review, copyTo, planTo, lostHere, dump, usageLimit, resumeLimit, openQueue, openSubs, queueAct, ACT }
 }
 export type ChatActs = ReturnType<typeof chatActs>

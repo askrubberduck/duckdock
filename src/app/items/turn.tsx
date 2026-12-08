@@ -1,83 +1,56 @@
 /** @jsxImportSource react */
-// A turn's ⋯ menu (its footer's) and a waiting plan's: new tab, workspace or host from here work mid-turn; a rewind
-// does not.
+// The places a chat or a plan goes from here (one menu, one order, one set of words), as Fork and Hand off open it;
+// and a turn's ⋯: its rewind and review. Forks work mid-turn; a rewind does not.
 import type { HandoffAt } from '../../client/handoff.ts'
 import { t } from '../../i18n/index.ts'
-import type { ProjectId } from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-// seq: the event to fork at. end: the finished turn's, for its rewind and review (a plan mid-turn has none); last:
-// whether it is the chat's latest (nothing to rewind).
-type TurnMenuModel = { seq: number; busy: boolean; end?: { turn: number; last: boolean } }
+// end: the finished turn's, for its rewind and review; last: whether it is the chat's latest (nothing to rewind).
+type TurnMenuModel = { seq: number; busy: boolean; end: { turn: number; last: boolean } }
 
-// The places a chat goes from here, the turn's ⋯ and a plan's Hand off alike: a tab, a workspace, another host. The
-// host item's submenu: every other host, one that cannot take it off with why; none at all: the item off.
-type Places = {
-  tab: () => void
-  workspace: () => void
-  host: (host: string, project: ProjectId) => void
-  hosts: ForkAt['hosts']
-}
-export function placeItems(
-  { tab, workspace, host, hosts: list }: Places,
-  label = { tab: t('fork.tab'), workspace: t('fork.workspace'), host: t('fork.host') },
-): MenuItems {
-  const { why, hosts } = list()
+// The places, in their one order: a new chat, a new workspace, another host, then a subchat where sub is given. The
+// host item's submenu: every other host, one that cannot take it off with why; none at all: the item off. The button
+// names the act, so the words name the place. A new place: a PlaceAt case, its item here, its act in each go.
+export function placeMenu(go: (at: HandoffAt) => void, hosts: ForkAt['hosts'], sub?: () => void): MenuItems {
+  const { why, hosts: list } = hosts()
   return [
-    { label: label.tab, glyph: <Icon name="plus" />, act: tab },
-    { label: label.workspace, glyph: <Icon name="gitBranch" />, act: workspace },
+    { label: t('ap.toChat'), glyph: <Icon name="plus" />, act: () => go('chat') },
+    { label: t('ap.toWorkspace'), glyph: <Icon name="gitBranch" />, act: () => go('workspace') },
     {
-      label: label.host,
+      label: t('ap.toHost'),
       glyph: <Icon name="server" />,
       disabled: !!why,
       hint: why,
-      sub: hosts.map((h) => ({
+      sub: list.map((h) => ({
         label: h.name,
         disabled: !h.project,
         note: h.why,
-        act: () => h.project && host(h.name, h.project),
+        act: () => h.project && go({ host: h.name, project: h.project }),
       })),
     },
+    ...(sub ? [{ label: t('sub.title'), glyph: <Icon name="messageSquare" />, act: sub }] : []),
   ]
 }
 
-// A waiting plan's Hand off: where the form of the chat that implements it opens: here, a new workspace, another host.
-export const handoffMenu = (go: (at: HandoffAt) => void, hosts: ForkAt['hosts']): MenuItems =>
-  placeItems(
-    {
-      tab: () => go('chat'),
-      workspace: () => go('workspace'),
-      host: (host, project) => go({ host, project }),
-      hosts,
-    },
-    { tab: t('ap.toChat'), workspace: t('ap.toWorkspace'), host: t('ap.toHost') },
-  )
+// Fork: the chat up to seq, to a place, or a subchat of it where canSub. Hand off is placeMenu itself: the plan
+// alone, no subchat (it only reads).
+export const forkMenu = (seq: number, fork: ForkAt): MenuItems =>
+  placeMenu((at) => fork.to(at, seq), fork.hosts, fork.canSub ? () => fork.to('sub', seq) : undefined)
 
 export const turnMenu = ({ seq, busy, end }: TurnMenuModel, fork: ForkAt): MenuItems => [
-  ...(!fork.canSub ? [] : [{ label: t('sub.here'), glyph: '⑂', act: () => fork.at('sub', seq) }, null]),
-  ...placeItems({
-    tab: () => fork.at('tab', seq),
-    workspace: () => fork.at('workspace', seq),
-    host: (host, project) => fork.copy(seq, host, project),
-    hosts: fork.hosts,
-  }),
-  ...(end
-    ? [
-        {
-          label: t('fork.reset'),
-          glyph: <Icon name="undo" />,
-          disabled: busy || end.last,
-          hint: busy ? t('handoff.busy') : undefined,
-          act: () => fork.at('reset', seq),
-        },
-        {
-          label: t('review.turn'),
-          title: t('review.tip'),
-          glyph: <Icon name="eye" />,
-          act: () => fork.at('review', end.turn),
-        },
-      ]
-    : []),
+  {
+    label: t('fork.reset'),
+    glyph: <Icon name="undo" />,
+    disabled: busy || end.last,
+    hint: busy ? t('handoff.busy') : undefined,
+    act: () => fork.at('reset', seq),
+  },
+  {
+    label: t('review.turn'),
+    title: t('review.tip'),
+    glyph: <Icon name="eye" />,
+    act: () => fork.at('review', end.turn),
+  },
 ]

@@ -27,7 +27,7 @@ import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
 import type { ForkAt } from './chat.tsx'
-import { handoffMenu } from './items/turn.tsx'
+import { placeMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
 import { FileLink, PathText } from './markdown.tsx'
 import { touch } from './phone.tsx'
@@ -283,7 +283,7 @@ function AlwaysForm({
 // hosts: the chat's other hosts, for its hand-off.
 type PlanOf = { act: (a: PlanAct) => void; handOff: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }
 // The strip's answers to a plan: each sends the composer's text with it; Hand off picks where the new chat's form opens
-// (handoffMenu, as the turn's ⋯), that text in it.
+// (placeMenu, as the turn's Fork), that text in it.
 function PlanButtons({ act, handOff, hosts }: PlanOf) {
   const off = useContext(HostDown)
   return (
@@ -307,7 +307,7 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
       <MenuButton
         className="ghost sm"
         disabled={off}
-        items={() => handoffMenu(handOff, hosts)}
+        items={() => placeMenu(handOff, hosts)}
       >
         {t('ap.handoff')}
         <Icon

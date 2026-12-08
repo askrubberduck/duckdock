@@ -5,34 +5,79 @@ import type { HostState } from '../../client/types.ts'
 import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { Project, Workspace } from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
-import { handoffMenu, turnMenu } from './turn.tsx'
+import { forkMenu, placeMenu, turnMenu } from './turn.tsx'
 
 const fake = (hosts: ReturnType<ForkAt['hosts']>, calls: unknown[]): ForkAt => ({
-  at: (how, at) => void calls.push([how, at]),
+  to: (at, seq) => void calls.push([at, seq]),
+  at: (how, seq) => void calls.push([how, seq]),
   canSub: true,
   hosts: () => hosts,
-  copy: (seq, host, project) => void calls.push(['host', seq, host, project]),
+  planTo: () => {},
 })
 
-// Mid-turn a subchat, a new tab, workspace or host from here still works; only the rewind waits. A waiting plan has no
-// rewind or review. A subchat's menu has no subchat.
-test('turn menu: mid-turn only the rewind is off; a plan gets the forks', () => {
+// Fork and Hand off open one places menu: the same words in the same order, a subchat last and only on a fork of the
+// human's chat. The ⋯ keeps the rewind (off mid-turn and on the latest turn) and the review.
+test('fork, hand-off and turn menus: their items, acts and when one is off', () => {
   const calls: unknown[] = []
   const fork = fake({ hosts: [{ name: 'b', project: asProjectId('p') }] }, calls)
-  const items = turnMenu({ seq: 7, busy: true, end: { turn: 2, last: false } }, fork).filter((x) => x !== null)
-  expect(items.map((x) => !!x.disabled)).toEqual([false, false, false, false, true, false])
-  for (const x of items) x.act?.()
-  items[3]!.sub![0]!.act!()
-  expect(calls).toEqual([
-    ['sub', 7],
-    ['tab', 7],
-    ['workspace', 7],
-    ['reset', 7],
-    ['review', 2],
-    ['host', 7, 'b', 'p'],
-  ])
-  expect(turnMenu({ seq: 9, busy: true }, fork)).toHaveLength(5)
-  expect(turnMenu({ seq: 9, busy: true }, { ...fork, canSub: false })).toHaveLength(3)
+  const run = (items: ReturnType<typeof forkMenu>) => {
+    const xs = items.filter((x) => x !== null)
+    for (const x of xs) (x.sub ? x.sub[0]!.act : x.act)?.()
+    return xs.map((x) => [x.label, !!x.disabled])
+  }
+  const places = [
+    ['New chat', false],
+    ['New workspace', false],
+    ['On another host', false],
+  ]
+  for (const [items, labels, acts] of [
+    [
+      forkMenu(7, fork),
+      [...places, ['Subchat', false]],
+      [
+        ['chat', 7],
+        ['workspace', 7],
+        [{ host: 'b', project: 'p' }, 7],
+        ['sub', 7],
+      ],
+    ],
+    [
+      forkMenu(7, { ...fork, canSub: false }),
+      places,
+      [
+        ['chat', 7],
+        ['workspace', 7],
+        [{ host: 'b', project: 'p' }, 7],
+      ],
+    ],
+    [placeMenu((a) => void calls.push(a), fork.hosts), places, ['chat', 'workspace', { host: 'b', project: 'p' }]],
+    [
+      turnMenu({ seq: 7, busy: true, end: { turn: 2, last: false } }, fork),
+      [
+        ['Rewind chat to here', true],
+        ['Review turn', false],
+      ],
+      [
+        ['reset', 7],
+        ['review', 2],
+      ],
+    ],
+    [
+      turnMenu({ seq: 7, busy: false, end: { turn: 2, last: true } }, fork),
+      [
+        ['Rewind chat to here', true],
+        ['Review turn', false],
+      ],
+      [
+        ['reset', 7],
+        ['review', 2],
+      ],
+    ],
+  ] as const) {
+    calls.length = 0
+    expect(run(items as ReturnType<typeof forkMenu>)).toEqual(labels as never)
+    expect(calls).toEqual(acts as never)
+  }
 })
 
 const project = (id: string, o: Partial<Project> = {}): Project => ({
@@ -75,14 +120,14 @@ test('turn menu: the host submenu says why a host cannot take the copy', () => {
     host('c', [project('c1', { approvedOrigin: 'git@github.com:o/other.git' })]),
     host('d', [project('d1')], false),
   ]
-  const item = turnMenu({ seq: 1, busy: false }, fake(copyHosts(hosts, 'a', ws), []))[4]!
+  const item = forkMenu(1, fake(copyHosts(hosts, 'a', ws), []))[2]!
   expect(item.disabled).toBe(false)
   expect(item.sub!.map((x) => [x!.label, !!x!.disabled, x!.note])).toEqual([
     ['b', false, undefined],
     ['c', true, 'No project of git@github.com:o/r.git'],
     ['d', true, 'Not connected'],
   ])
-  const off = (hs: HostState[]) => turnMenu({ seq: 1, busy: false }, fake(copyHosts(hs, 'a', ws), []))[4]!
+  const off = (hs: HostState[]) => forkMenu(1, fake(copyHosts(hs, 'a', ws), []))[2]!
   expect(off([host('a', [project('a1', { git: false })]), hosts[1]!])).toMatchObject({
     disabled: true,
     hint: 'A folder without git: a tab or a workspace only',
@@ -91,18 +136,4 @@ test('turn menu: the host submenu says why a host cannot take the copy', () => {
     'The project has no origin to find it on another host',
   )
   expect(off([hosts[0]!]).hint).toBe('No other host')
-})
-
-// A plan's Hand off is the turn's places: a new chat, a workspace, another host by its project there.
-test("plan's hand-off menu: a chat, a workspace or another host", () => {
-  const acts: unknown[] = []
-  const items = handoffMenu(
-    (a) => void acts.push(a),
-    () => ({ hosts: [{ name: 'b', project: asProjectId('p') }] }),
-  ).filter((x) => x !== null)
-  expect(items.map((x) => x.label)).toEqual(['New chat', 'New workspace', 'On another host'])
-  items[0]!.act!()
-  items[1]!.act!()
-  items[2]!.sub![0]!.act!()
-  expect(acts).toEqual(['chat', 'workspace', { host: 'b', project: 'p' }])
 })

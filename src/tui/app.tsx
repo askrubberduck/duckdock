@@ -432,6 +432,8 @@ export function App({ deps }: { deps: AppDeps }) {
     openRun: running.openRun,
     wsViews: views.wsViews,
     approveAt: prompts.approveAt,
+    popRef: nav.popRef,
+    openForm: form.openForm,
     next: prompts.next,
     compose: comp.compose,
     drafts: comp.drafts,

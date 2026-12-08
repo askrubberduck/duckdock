@@ -110,7 +110,7 @@ test("a returned subchat answer: its card with Edit; a subchat's turn: Return to
         link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
         events: evs(...turn),
-        fork: { at: () => {}, hosts: () => ({ hosts: [] }), copy: () => {}, ...(back && { back }) },
+        fork: { to: () => {}, at: () => {}, hosts: () => ({ hosts: [] }), planTo: () => {}, ...(back && { back }) },
       }),
     )
   expect(fork(() => {})).toContain('Return to chat')
