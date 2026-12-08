@@ -686,6 +686,29 @@ export type CardAct =
   | 'settle'
   | 'escape'
   | 'class'
+// A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (busy),
+// nothing to resolve till it lands; no drop during a dispute (the human, 2026-12-07).
+export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'requeue' | 'toPr' | 'drop'>
+export function resolveActs(i: FactoryItem, config?: FactorySettings): ResolveAct[] {
+  if (i.state !== 'waiting-human' || i.busy) return []
+  const acts: ResolveAct[] = []
+  if (reworkOk(i)) acts.push('rework')
+  if (alreadyOk(i)) acts.push('already')
+  acts.push('requeue')
+  if (toPrOk(i, config) && !alreadyOk(i)) acts.push('toPr')
+  if (!i.dispute) acts.push('drop')
+  return acts
+}
+// Each one's factory.resolve to and its word.
+export const RESOLVE_TO = {
+  rework: 'rework',
+  already: 'already',
+  requeue: 'queued',
+  toPr: 'pr',
+  drop: 'dropped',
+} as const
+export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
+  t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && reworkOk(i) ? 'factory.toPrAnyway' : `factory.${a}`)
 export function actsFor(
   i: FactoryItem,
   { config, ruling, signoff }: { config?: FactorySettings; ruling?: boolean; signoff?: boolean },
@@ -705,14 +728,7 @@ export function actsFor(
   if (acceptable(i, config)) acts.push('acceptSha')
   if (signoff) acts.push('signoff')
   if (refinable(i)) acts.push('refine')
-  // going to PR (busy): nothing to resolve till it lands
-  if (i.state === 'waiting-human' && !i.busy) {
-    if (reworkOk(i)) acts.push('rework')
-    if (alreadyOk(i)) acts.push('already')
-    acts.push('requeue')
-    if (toPrOk(i, config) && !alreadyOk(i)) acts.push('toPr')
-    if (!i.dispute) acts.push('drop')
-  }
+  acts.push(...resolveActs(i, config))
   if (i.state === 'pr') acts.push('drop')
   if (stoppable(i)) acts.push('stop')
   if (i.unsettled) acts.push('settle')

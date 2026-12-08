@@ -129,3 +129,15 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
   expect(asked.length).toBe(2)
   expect(await roundsFor(lists(), 'DD-29', async () => Promise.reject(new Error('gh down')))).toEqual([])
 })
+
+test("a parked item's needs-you bar has actsFor's answers: done already, no drop during a dispute", () => {
+  const bar = (o: Parameters<typeof item>[0]) =>
+    text(
+      laneLines(data({ i: item({ asking: null, state: 'waiting-human', ...o }) }), 200).find((l) =>
+        text(l).startsWith('▌'),
+      )!,
+    )
+  expect(bar({ why: { code: 'already', args: {} } })).toEndWith('a Done already · q Queue again · d Drop')
+  const dispute = { criterion: 'c1', text: 'x', why: 'y', evidence: '', product: true, ts: 1 }
+  expect(bar({ dispute })).not.toContain('d Drop')
+})

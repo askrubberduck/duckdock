@@ -8,8 +8,10 @@ import {
   PIP_GLYPH,
   PIP_ROLE,
   railOf,
+  resolveActs,
+  resolveLabel,
+  type ResolveAct,
   reviewLine,
-  reworkOk,
   runsOf,
   STATION_LOOK,
   type NeedKind,
@@ -33,6 +35,7 @@ import {
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
+  type FactorySettings,
   type FactoryWrite,
   type ProjectId,
 } from '../protocol.ts'
@@ -77,6 +80,7 @@ export interface LaneData {
   kids: (key: string) => FactoryItem | undefined
   cost?: number
   reviews?: FactoryReview[]
+  config?: FactorySettings // the item's project's [factory], with the defaults
 }
 export const WIDE = 100
 
@@ -115,6 +119,17 @@ const when = (ms?: number) =>
     ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     : ''
 
+// A waiting item's answers (resolveActs): their keys and words, the same in the needs-you bar, the ticket page and ^a.
+export const RESOLVE_KEYS: Record<ResolveAct, string> = {
+  rework: 'r',
+  already: 'a',
+  requeue: 'q',
+  toPr: 'p',
+  drop: 'd',
+}
+export const resolveKeys = (i: FactoryItem, acts: ResolveAct[]) =>
+  acts.map((a) => `${RESOLVE_KEYS[a]} ${resolveLabel(i, a)}`).join(' · ')
+
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
 const NEED_KEYS: Record<NeedKind, [string, string][]> = {
   asking: [['a', 'factory.answer']],
@@ -128,10 +143,7 @@ const NEED_KEYS: Record<NeedKind, [string, string][]> = {
     ['r', 'factory.reject'],
   ],
   report: [['n', 'factory.seen']],
-  waiting: [
-    ['q', 'factory.requeue'],
-    ['d', 'factory.drop'],
-  ],
+  waiting: [], // resolveKeys
   watch: [['c', 'work.openChat']],
   busy: [],
 }
@@ -183,13 +195,12 @@ export function laneLines(d: LaneData, cols: number): Line[] {
               : need === 'waiting'
                 ? whyLine(i.why)
                 : ''
-    const keys = [
-      ...(need === 'waiting' && reworkOk(i) ? [['r', 'factory.rework']] : []),
-      ...NEED_KEYS[need],
-      ...(need === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : []),
-    ]
-      .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
-      .join(' · ')
+    const keys =
+      need === 'waiting'
+        ? resolveKeys(i, resolveActs(i, d.config))
+        : [...NEED_KEYS[need], ...(need === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : [])]
+            .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
+            .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
       [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],

@@ -12,6 +12,9 @@ import {
   needKind,
   pagePips,
   railOf,
+  RESOLVE_TO,
+  resolveActs,
+  resolveLabel,
   reviewLine,
   runsOf,
   type Station,
@@ -413,15 +416,21 @@ export function Item({
                     foot={
                       <>
                         {need === 'waiting'
-                          && (['dropped', 'queued'] as const).map((x) => (
+                          && resolveActs(i, lists[host]?.configured[i.project]).map((x, k) => (
                             <button
                               key={x}
-                              className={x === 'queued' ? 'sm primary' : 'sm'}
+                              className={k === 0 ? 'sm primary' : 'sm'}
                               onClick={() =>
-                                act(client.call(host, 'factory.resolve', { project: i.project, key: i.key, to: x }))
+                                act(
+                                  client.call(host, 'factory.resolve', {
+                                    project: i.project,
+                                    key: i.key,
+                                    to: RESOLVE_TO[x],
+                                  }),
+                                )
                               }
                             >
-                              {t(x === 'queued' ? 'factory.requeue' : 'factory.drop')}
+                              {resolveLabel(i, x)}
                             </button>
                           ))}
                         {(need === 'ask' || need === 'watch') && chatOf(i.session) && (

@@ -1,4 +1,4 @@
-import { blockersOf, itemOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
+import { blockersOf, itemOf, needKind, resolveActs, stoppable } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { peekLists } from '../../client/scope.ts'
@@ -14,6 +14,7 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { type LaneData } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
+import { resolveOpts } from './lane-answer.ts'
 import { type SetPop, type Run, type Pop } from './pop.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
@@ -76,6 +77,7 @@ export function lanePop(
     reviews,
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
     cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
+    config: i && lists.find((x) => x.h === host)?.r.configured[i.project],
   }
   const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
@@ -111,24 +113,14 @@ export function lanePop(
             r: () => go(call(host, 'factory.accept', { ...q, verdict: 'reject' })),
           }),
           ...(need === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
-          ...(need === 'waiting' && {
-            ...(reworkOk(i!) && {
-              r: () =>
-                setPop({
-                  k: 'rename',
-                  text: `${i!.key}: ${t('factory.reworkNote')}`,
-                  q: '',
-                  save: (note) =>
-                    call(host, 'factory.resolve', {
-                      ...q,
-                      to: 'rework',
-                      ...(note.trim() && { note: note.trim() }),
-                    }).then(() => void setTimeout(again)),
-                }),
-            }),
-            q: () => go(call(host, 'factory.resolve', { ...q, to: 'queued' })),
-            d: () => go(call(host, 'factory.resolve', { ...q, to: 'dropped' })),
-          }),
+          ...(need === 'waiting'
+            && resolveOpts(i!, resolveActs(i!, lane.config), {
+              host,
+              setPop,
+              call,
+              did: go,
+              after: () => void setTimeout(again),
+            })),
         }
   // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
   // ticket (title, description, epic: this one unless changed); the page read again after each.
