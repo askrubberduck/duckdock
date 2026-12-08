@@ -310,9 +310,6 @@
   background: var(--selected);
 }
 /* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
-.row.side-chat.sub {
-  padding-left: calc(var(--sp-2) * 3);
-}
 .row.side-chat.sub .name::before {
   content: "↳ ";
   color: var(--fg-muted);
@@ -367,7 +364,12 @@ input.rename {
 .mk-input .name {
   color: var(--accent-text);
 }
-/* needs you: an orange disc with "!", in the glyph slot */
+/* needs you, in a mark's slot: a bare "!" */
+.glyph .bang {
+  font: 800 var(--text-sm)/1 var(--font-mono);
+  color: var(--accent);
+}
+/* needs you, in the transcript: an orange disc with "!" */
 .mk-bang {
   display: inline-grid;
   place-items: center;
@@ -394,9 +396,50 @@ input.rename {
   height: 8px;
   color: var(--ok);
 }
-/* background tasks after the turn: a spinner, dim to tell it from a turn */
-.glyph .bg-spin {
-  color: var(--dim);
+/* running, in a mark's slot: the duck's dot and a ring spreading from it (the TUI's ripple); background tasks after
+   the turn grey, to tell them from a turn. Reduced motion: a still ring. */
+/* one wave: the mark's ring and the row's light share its period and easing */
+.ripple,
+.row.ws {
+  --wave-c: var(--ok);
+  --wave-t: 2.4s;
+  --wave-ease: cubic-bezier(0.2, 0, 0.4, 1);
+}
+.ripple {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  color: var(--wave-c);
+}
+.ripple.bg,
+.row.ws.mk-bg {
+  --wave-c: var(--fg-muted);
+}
+.ripple::before,
+.ripple::after {
+  content: "";
+  position: absolute;
+  border-radius: var(--r-full);
+}
+.ripple::before {
+  inset: 4px;
+  background: currentColor;
+}
+.ripple::after {
+  inset: 0;
+  box-shadow: inset 0 0 0 1.25px currentColor;
+  opacity: 0.5;
+  animation: ripple var(--wave-t) var(--wave-ease) infinite;
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
 }
 .proj-name .badge {
   margin-left: var(--sp-1);
@@ -439,9 +482,84 @@ input.rename {
 .proj-name.sel {
   background: var(--selected);
 }
+/* a workspace's or chat's row: its name under the project's name; its mark hangs in the indent, left of the name, and
+   an idle row draws none (side.tsx). --o: the mark's centre, where a running row's wave starts. */
 .row.ws {
+  --o: calc(var(--sp-6) - var(--sp-2) - 0.5em);
   position: relative;
-  padding-left: var(--sp-6); /* the glyph under the project's name, past its chevron */
+  padding-left: var(--sp-6);
+}
+.row.ws > .glyph:first-child {
+  position: absolute;
+  left: calc(var(--o) - 0.5em);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.side .row.ws.sel:has(> .glyph:first-child)::before {
+  content: none; /* the mark takes the beak's place; the fill shows the selection */
+}
+/* a running row: a ring of light spreads from its mark across the row, and its name lights where the ring passes */
+@property --wave {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.row.ws:is(.mk-working, .mk-bg):not(.off) {
+  isolation: isolate;
+}
+.row.ws:is(.mk-working, .mk-bg):not(.off)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--o) 50%,
+    transparent calc(var(--wave) - 12px),
+    color-mix(in srgb, var(--wave-c) 30%, transparent) calc(var(--wave) - 3px),
+    transparent var(--wave)
+  );
+  animation: wave var(--wave-t) var(--wave-ease) infinite;
+}
+.row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
+  background: linear-gradient(90deg, currentColor 0 42%, var(--wave-c) 50%, currentColor 58% 100%) 95% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: glint var(--wave-t) var(--wave-ease) infinite;
+}
+@keyframes wave {
+  from {
+    --wave: 4px;
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.35;
+  }
+  to {
+    --wave: 240px;
+    opacity: 0;
+  }
+}
+@keyframes glint {
+  to {
+    background-position: -20% 0;
+  }
+}
+/* the name's own muted parts keep their colour and take no glint */
+.row.ws:is(.mk-working, .mk-bg):not(.off) > .name :is(.branch, .dim),
+.row.ws.side-chat.sub:is(.mk-working, .mk-bg):not(.off) > .name::before {
+  -webkit-text-fill-color: currentColor;
+}
+/* reduced motion: no wave; forced colours drop the gradient, so the name keeps its own fill */
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .row.ws:is(.mk-working, .mk-bg):not(.off)::after {
+    content: none;
+  }
+  .row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 /* the selected row (a workspace, a project, Work, Usage, Factory): the duck's beak, an accent › at its left edge */
 .side :is(.row, .proj-name).sel {

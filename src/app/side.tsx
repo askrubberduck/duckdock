@@ -4,7 +4,7 @@
 import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME, hostLook } from '../client/look.ts'
+import { AGENT_NAME, hostLook, MARK_LOOK } from '../client/look.ts'
 import {
   type ArchivedRow,
   membersOn,
@@ -64,20 +64,26 @@ export const hostSt = (h: HostState) => {
   const l = hostLook(h)
   return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
 }
-export const StatusDot = ({ released, idle }: { released?: boolean; idle?: boolean }) => (
-  <span className="glyph">
-    <span className={`dot ${released ? 'released' : idle ? 'hollow idle' : 'none'}`} />
-  </span>
-)
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
-// unread; none: idle, a faint ring (a released chat's dashed one).
-export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: boolean }) {
+// unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws nothing (the sidebar's rows,
+// whose mark hangs in their indent).
+export function MarkGlyph({
+  m,
+  n = 0,
+  released,
+  ring = true,
+}: {
+  m?: Mark
+  n?: number
+  released?: boolean
+  ring?: boolean
+}) {
+  if (!m && !released && !ring) return null
   if (!m)
     return (
-      <StatusDot
-        released={released}
-        idle
-      />
+      <span className="glyph">
+        <span className={`dot ${released ? 'released' : 'hollow idle'}`} />
+      </span>
     )
   const tip = m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`)
   return (
@@ -87,12 +93,10 @@ export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; releas
       title={tip}
       aria-label={tip}
     >
-      {m === 'working' ? (
-        <span className="spin" />
-      ) : m === 'bg' ? (
-        <span className="spin bg-spin" />
+      {m === 'working' || m === 'bg' ? (
+        <span className={`ripple${m === 'bg' ? ' bg' : ''}`} />
       ) : m === 'input' ? (
-        <b className="mk-bang">!</b>
+        <b className="bang">{MARK_LOOK.input.glyph}</b>
       ) : m === 'error' ? (
         <span className="err">
           <Icon
@@ -468,6 +472,7 @@ export function Sidebar({
           m={m}
           n={unread}
           released={allReleased}
+          ring={false}
         />
         {renaming === rk ? (
           <Rename
@@ -599,6 +604,7 @@ export function Sidebar({
         <MarkGlyph
           m={m}
           released={released}
+          ring={false}
         />
         {renaming === rk ? (
           <Rename
@@ -1054,7 +1060,6 @@ export function Sidebar({
                       <>
                         {drafting && (
                           <div className="row ws side-chat sel">
-                            <MarkGlyph />
                             <span className="name trunc">{t('cmd.newChat')}</span>
                           </div>
                         )}
