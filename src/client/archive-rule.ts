@@ -3,9 +3,11 @@ import type { ArchiveStatus, DockSettings, HostSettings } from '../protocol.ts'
 // every 15 minutes.
 import type { ArchiveSettings } from '../settings-schema.ts'
 
-// A size as both frontends show it.
-export const archiveSize = (n: number) =>
-  n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${(n / (1 << 20)).toFixed(1)} MB`
+// A size in bytes as both frontends show it (here, not in store.ts: look.ts imports this module). byteParts: the
+// figure and its unit apart, the app sets the unit in a lighter face.
+export const byteParts = (n: number): [string, string] =>
+  n >= 2 ** 30 ? [(n / 2 ** 30).toFixed(1), 'GB'] : [(n / 2 ** 20).toFixed(1), 'MB']
+export const bytes = (n: number) => byteParts(n).join(' ')
 export const archiveEvery = (s?: ArchiveSettings) => s?.every ?? 15
 // A host is archived while the archive is on, unless its own on is false: local (this machine) as any other.
 export const archivedHost = (s: ArchiveSettings | undefined, host: string) => !!s?.on && (s.hosts?.[host]?.on ?? true)

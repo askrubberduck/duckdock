@@ -3,9 +3,10 @@
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
 import { useState, type CSSProperties } from 'react'
 
+import { byteParts } from '../client/archive-rule.ts'
 import { fmtTime } from '../client/look.ts'
 import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../client/metrics.ts'
-import { cpuParts, memParts, procNames, procRows } from '../client/procs.ts'
+import { cpuParts, procNames, procRows } from '../client/procs.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostLoad as HostLoadData } from '../protocol.ts'
@@ -75,7 +76,7 @@ function HostMetricCard({
             <tbody>
               {top.slice(0, 6).map((r) => {
                 const [cv, cu] = cpuParts(r.cpu),
-                  [mv, mu] = memParts(r.rss)
+                  [mv, mu] = byteParts(r.rss)
                 return (
                   <tr key={r.key}>
                     <td>{r.label}</td>

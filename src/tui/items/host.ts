@@ -1,5 +1,6 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { allows, deviceRow, policyNote } from '../../client/agent-login.ts'
+import { bytes } from '../../client/archive-rule.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
@@ -7,7 +8,7 @@ import { versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
 import { AGENT_NAME, daysWord, fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
-import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
+import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { peekUpdates } from '../../client/scope.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
@@ -194,7 +195,7 @@ function procItems(
     view,
     ...procRows(p, procs.view, 'mem', procs.closed, names).map((r) => ({
       left: `  ${'  '.repeat(r.depth)}${r.kids ? (r.open ? '▾' : '▸') : ' '} ${r.label}`,
-      right: `${cpuText(r.cpu).padStart(7)} ${memText(r.rss).padStart(10)}`,
+      right: `${cpuText(r.cpu).padStart(7)} ${bytes(r.rss).padStart(10)}`,
       fg: C.dim,
       keep: true,
       ...(r.kids && { id: `procs/${r.key}`, run: () => fold(r.key) }),

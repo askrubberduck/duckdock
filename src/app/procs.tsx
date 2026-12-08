@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type CSSProperties } from 'react'
 
-import { cpuParts, memParts, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
+import { byteParts } from '../client/archive-rule.ts'
+import { cpuParts, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
 import { useHostLoad } from '../client/scope.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -142,7 +143,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
                 </span>
               </td>
               {num(cpuParts(r.cpu))}
-              {num(memParts(r.rss), ' ')}
+              {num(byteParts(r.rss), ' ')}
             </tr>
           ))}
         </tbody>
