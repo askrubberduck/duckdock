@@ -10,6 +10,7 @@ import {
   notify,
   hasOlder,
   canInterrupt,
+  canResume,
   pendingApproval,
   state,
   key,
@@ -17,7 +18,7 @@ import {
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { canSubchat, midTurn, settled, type BgTask, type QueueAction, liveEvents } from '../protocol.ts'
+import { canSubchat, midTurn, type BgTask, type QueueAction, liveEvents } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
@@ -209,7 +210,7 @@ export function chatActs(m: ChatActsModel) {
   }
   const resumeLimit = () => {
     const l = cur?.session.limit
-    if (!cur || !l || !cur.host.connected || !settled(cur.session.status) || l.resuming) return false
+    if (!cur || !l || !canResume(cur.host, cur.session)) return false
     void run(call(cur.host.name, 'session.resumeLimit', { session: cur.session.id, seq: l.seq }))
     return true
   }

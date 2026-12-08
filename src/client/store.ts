@@ -605,6 +605,9 @@ export function canInterrupt(k: Key, status: SessionStatus) {
     ended = new Set(evs.flatMap((e) => (e.type === 'shell_end' ? [e.id] : [])))
   return evs.some((e) => e.type === 'shell' && !ended.has(e.id))
 }
+// A chat past its usage limit can resume by hand: its host is on, it is settled and not resuming already.
+export const canResume = (host: Pick<HostState, 'connected'>, s: Pick<Session, 'status' | 'limit'>) =>
+  !!s.limit && host.connected && settled(s.status) && !s.limit.resuming
 // The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !),
 // less except. The count of "other chats waiting" is this list (app, TUI).
 export function waitingAfter(from: Key | null | undefined, except?: Key) {

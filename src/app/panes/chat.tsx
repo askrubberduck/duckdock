@@ -10,13 +10,12 @@ import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
-import { wsLabel, run, tilde } from '../../client/store.ts'
+import { canResume, wsLabel, run, tilde } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
-  settled,
   type Project,
   type Session,
   type SessionEvent,
@@ -69,7 +68,7 @@ function UsageLimitStrip({
   if (!limit) return null
   const event = events.findLast((e): e is Ev<'usage_limit'> => e.type === 'usage_limit' && e.seq === limit.seq)
   const params = { session: row.session.id, seq: limit.seq }
-  const disabled = !row.host.connected || !settled(row.session.status) || limit.resuming
+  const disabled = !canResume(row.host, row.session)
   return (
     <div className="usage-limit">
       <span
