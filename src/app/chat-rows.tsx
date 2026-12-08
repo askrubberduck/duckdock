@@ -244,7 +244,7 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
-  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id)),
+  const runs = callRuns(r, running, { bg: !!k && taskRuns(k, x.id) }),
     l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
     no = deniedBy(r) // duckdock's check denied its start
   const className = `tool${r?.isError ? ' bad' : ''}`
@@ -312,7 +312,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const k = useContext(ChatKey)
   const input = x.call?.input ?? x.ask?.input
   const asking = !x.call && !!x.ask && !x.decision
-  const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
+  const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
   const s = useMemo(
     () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
     [x.call, x.ask, x.result, compact, spin],

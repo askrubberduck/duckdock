@@ -165,7 +165,7 @@ export function NativeBody({
   stop: (task: string) => Promise<unknown>
 }) {
   const [open, setOpen] = useState(new Map<OpenKey, boolean>())
-  const running = !!n && callRuns(n.x.result, midTurn(parent.status), false, taskRuns(k, call)),
+  const running = !!n && callRuns(n.x.result, midTurn(parent.status), { bg: taskRuns(k, call) }),
     task = parent.tasks?.find((x) => x.tool === call && x.status === 'running')
   return (
     <>
