@@ -804,6 +804,11 @@ export const en = {
   'host.step.connect': 'Connect & authenticate',
   'host.step.platform': 'Platform',
   'host.step.hostd': 'duckdock on host',
+  'host.step.logout': 'After logout',
+  'host.logout.stays': 'duckdock keeps running',
+  'host.logout.stops': 'duckdock stops',
+  'host.logout.hint':
+    'The host ends your processes when you log out. duckdock and its chats stop with them. Turn on linger for your login:',
   'host.step.admin': 'Admin rights',
   'host.admin.root': 'root',
   'host.admin.nopass': 'sudo without a password',
@@ -820,7 +825,7 @@ export const en = {
   'host.check.missing': 'not installed · will deploy',
   'host.check.skipped': 'skipped',
   'host.check.idle':
-    'Checks the config, the login, the platform, duckdock on the host and admin rights without a password.',
+    'Checks the config, the login, the platform, duckdock on the host and after logout, and admin rights without a password.',
   'host.hint.auth': 'No key offered is authorized on the host. Add the key to ssh-agent, or pick another identity:',
   'host.hint.hostkey': 'The host key is unknown or has changed. Connect once in a terminal to check and accept it:',
   'host.hint.newkey': 'The host key is new. Compare its fingerprint with the one the host shows, then trust it:',

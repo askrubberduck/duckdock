@@ -729,7 +729,7 @@ export function useCheck() {
   }
   return [c, start, reset] as const
 }
-const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd', 'admin']
+const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd', 'logout', 'admin']
 export const checkState = (c: Checks) =>
   STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.admin?.state === 'ok' ? 'ok' : 'run'
 export const ADMIN_TEXT: Record<Admin, Parameters<typeof t>[0]> = {
@@ -738,6 +738,7 @@ export const ADMIN_TEXT: Record<Admin, Parameters<typeof t>[0]> = {
   pass: 'host.admin.pass',
   none: 'host.admin.none',
 }
+const LINGER = 'loginctl enable-linger'
 // The check's admin rights (deploy.ts Admin); none: a warning, preparing the server needs them.
 const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.admin === 'none'
 // The check logged in as root (its connect step's uid 0): claude's bypass will not start there (rootBlocked).
@@ -815,7 +816,9 @@ export function CheckList({
               ? t('host.check.supported', { platform: x.detail ?? '' })
               : s === 'admin'
                 ? t(ADMIN_TEXT[x.admin ?? 'none'])
-                : x.detail || t('host.check.missing')
+                : s === 'logout'
+                  ? t(x.stops ? 'host.logout.stops' : 'host.logout.stays')
+                  : x.detail || t('host.check.missing')
   return (
     <div
       className="check"
@@ -839,7 +842,7 @@ export function CheckList({
       <div className="steps">
         {STEPS.map((s, i) => {
           const x = c[s],
-            warn = (s === 'connect' && root) || (s === 'admin' && noAdmin(c)),
+            warn = (s === 'connect' && root) || (s === 'admin' && noAdmin(c)) || (s === 'logout' && !!x?.stops),
             wait = s === 'connect' && waits,
             state = warn ? 'warn' : wait ? 'run' : (x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending')),
             r = wait ? t('host.key.wait') : x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
@@ -860,6 +863,20 @@ export function CheckList({
                 <span className="ms">{x?.ms !== undefined && !wait ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
               </div>
               {warn && s === 'connect' && <RootWarn fix={fix} />}
+              {warn && s === 'logout' && (
+                <div className="fix warn">
+                  <span className="hint">{t('host.logout.hint')}</span>
+                  <div className="cmd">
+                    <span className="p">$</span>
+                    <code className="trunc">{LINGER}</code>
+                    <IconButton
+                      icon="copy"
+                      label={t('host.copyCmd')}
+                      onClick={() => copy(LINGER)}
+                    />
+                  </div>
+                </div>
+              )}
               {warn && s === 'admin' && (
                 <div className="fix warn">
                   <span className="hint">{t('host.admin.noneHint')}</span>

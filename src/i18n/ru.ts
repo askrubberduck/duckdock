@@ -810,6 +810,11 @@ export const ru: Record<keyof typeof en, string> = {
   'host.step.connect': 'Подключение и вход',
   'host.step.platform': 'Платформа',
   'host.step.hostd': 'duckdock на хосте',
+  'host.step.logout': 'После выхода',
+  'host.logout.stays': 'duckdock продолжает работать',
+  'host.logout.stops': 'duckdock останавливается',
+  'host.logout.hint':
+    'Хост завершает ваши процессы при выходе. duckdock и его чаты остановятся с ними. Включите linger для вашего пользователя:',
   'host.step.admin': 'Права администратора',
   'host.admin.root': 'root',
   'host.admin.nopass': 'sudo без пароля',
@@ -825,7 +830,8 @@ export const ru: Record<keyof typeof en, string> = {
   'host.check.supported': '{platform} · поддерживается',
   'host.check.missing': 'не установлен · будет развёрнут',
   'host.check.skipped': 'пропущено',
-  'host.check.idle': 'Проверяет конфигурацию, вход, платформу, duckdock на хосте и права администратора без пароля.',
+  'host.check.idle':
+    'Проверяет конфигурацию, вход, платформу, duckdock на хосте и после выхода, права администратора без пароля.',
   'host.hint.auth': 'Ни один предложенный ключ не принят хостом. Добавьте ключ в ssh-agent или выберите другой:',
   'host.hint.hostkey':
     'Ключ хоста неизвестен или изменился. Подключитесь один раз в терминале, чтобы проверить и принять его:',

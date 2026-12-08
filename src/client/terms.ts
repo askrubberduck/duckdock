@@ -1,7 +1,7 @@
 // A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
-import { exitOf, pipeWrite } from '../hostd/proc.ts'
+import { exitOf, pipeWrite, userScope } from '../hostd/proc.ts'
 import { rpcLine } from '../lines.ts'
 import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
@@ -31,10 +31,7 @@ const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => 
 
 // A panel that systemd runs (remote-cli.ts unit) takes what it started with it as it stops: a tmux server started there
 // goes to a scope of its own, or a restart of the panel ends every terminal of the host.
-const scoped = (argv: string[]) =>
-  process.platform === 'linux' && process.env.INVOCATION_ID && Bun.which('systemd-run')
-    ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', ...argv]
-    : argv
+const scoped = (argv: string[]) => (process.env.INVOCATION_ID ? userScope(argv) : argv)
 
 // tmux itself, over ssh or here.
 function sshWire(host: string, argv: string[], env: Record<string, string | undefined>): Wire {

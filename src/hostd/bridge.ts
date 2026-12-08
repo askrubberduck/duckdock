@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { lineBuffer, rpcLine } from '../lines.ts'
 import { duckdockHome, ensureHome } from './db.ts'
-import { loginPath, PATH_STALE, withUserBin } from './proc.ts'
+import { loginPath, PATH_STALE, userScope, withUserBin } from './proc.ts'
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb). Linux adds " (deleted)" once an update replaces the binary.
@@ -31,12 +31,13 @@ export async function connectHostd(): Promise<Socket> {
   const logPath = join(home, 'hostd.log')
   const log = openSync(logPath, 'a', 0o600)
   const from = statSync(logPath).size
-  const [cmd, ...args] = self()
+  // In a user scope (userScope): systemd's KillUserProcesses would end hostd and its tmux with the last ssh session.
+  const [cmd, ...args] = userScope([...self(), 'hostd'])
   // Bun resolves executables (Bun.which, spawn without env) against the PATH a process started with, not later
   // changes to process.env, so hostd starts with the login shell's PATH rather than fixing its own.
   const env: Record<string, string | undefined> = { ...process.env }
   env.PATH = withUserBin(await loginPath(undefined, undefined, () => (env[PATH_STALE] = '1')))
-  spawn(cmd!, [...args, 'hostd'], { detached: true, stdio: ['ignore', log, log], env }).unref()
+  spawn(cmd!, args, { detached: true, stdio: ['ignore', log, log], env }).unref()
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100)
     if ((s = await tryConnect(path))) return s

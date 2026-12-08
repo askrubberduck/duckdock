@@ -277,10 +277,12 @@ export async function keyLogin(target: { alias?: string; raw?: string }, key: st
   ]
 }
 
-export type Step = 'resolve' | 'connect' | 'platform' | 'hostd' | 'admin'
+export type Step = 'resolve' | 'connect' | 'platform' | 'hostd' | 'logout' | 'admin'
 // ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`), platform `uname -sm`, hostd its version ("" = not there: deploy puts it), admin an Admin.
 // The facts go as fields, never parsed from a detail: resolve user and hostname, connect root (uid 0, rootLogin),
-// admin admin.
+// admin admin, logout stops.
+// logout: stops when logind ends the login's processes at logout (KillUserProcesses) and the login has no linger: its
+// systemd user manager goes too, and hostd with it. A warning, never a failure, as admin's none.
 // admin asks no password: none is no failure (a host to add needs no sudo), only what preparing the server may do.
 // fail: why is ssh's last stderr line, detail all of it; key: an unknown host key's fingerprint (scanKey), for trustKey.
 export type CheckStep = {
@@ -294,8 +296,9 @@ export type CheckStep = {
   hostname?: string
   root?: boolean
   admin?: Admin
+  stops?: boolean
 }
-type StepOk = Pick<CheckStep, 'detail' | 'user' | 'hostname' | 'root' | 'admin'>
+type StepOk = Pick<CheckStep, 'detail' | 'user' | 'hostname' | 'root' | 'admin' | 'stops'>
 // Check connection: the alias (raw: a draft block for it) step by step, stopping at the first failure. Resolves to ok.
 // signal: its UI gone; the running step's ssh is killed and nothing more is emitted.
 export async function check(
@@ -307,6 +310,15 @@ export async function check(
   const go = async (config?: string) => {
     const bin = target.raw ? (extra(target.raw, 'bin') ?? DEFAULT_BIN) : remoteBin(alias)
     let r: Resolved | null = null
+    // A probe that fails (a timeout, rc noise) reads as none: it never keeps a host from being added. Its UI gone
+    // (aborted): nothing more is emitted.
+    const probe = <T>(cmd: string, read: (out: string) => T, none: T) =>
+      sh([...ssh(config), alias, cmd], 15_000, false, signal)
+        .then(read)
+        .catch((e: unknown) => {
+          if (signal?.aborted) throw e
+          return none
+        })
     const steps: [Step, () => Promise<string | StepOk>][] = [
       [
         'resolve',
@@ -339,18 +351,8 @@ export async function check(
         },
       ],
       ['hostd', () => sh([...ssh(config), alias, bin, '--version'], 15_000, true, signal)],
-      // a probe that fails (a timeout, rc noise) is no rights found: it never keeps a host from being added
-      [
-        'admin',
-        () =>
-          sh([...ssh(config), alias, ADMIN], 15_000, false, signal)
-            .then(adminOf)
-            .catch((e: unknown): Admin => {
-              if (signal?.aborted) throw e // its UI gone: nothing more is emitted
-              return 'none'
-            })
-            .then((admin) => ({ detail: admin, admin })),
-      ],
+      ['logout', () => probe(LOGOUT, stopsOf, false).then((stops) => ({ stops }))],
+      ['admin', () => probe(ADMIN, adminOf, 'none' as Admin).then((admin) => ({ detail: admin, admin }))],
     ]
     for (const [step, fn] of steps) {
       if (signal?.aborted) return false
@@ -383,6 +385,10 @@ const adminOf = (out: string): Admin => {
 }
 // BatchMode's refusal of a host key it can't confirm: an unknown one or a changed one alike (scanKey tells them apart).
 const UNKNOWN_KEY = /Host key verification failed/
+// logind's KillUserProcesses ("b true") and the login's Linger, on one line; nothing without loginctl (macOS). One line
+// with no "!": a csh login shell runs it. The last line: a login's rc may print before it.
+const LOGOUT = `sh -c 'command -v loginctl >/dev/null || exit 0; echo "$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager KillUserProcesses 2>/dev/null) linger=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)"'`
+const stopsOf = (out: string) => /\btrue linger=no$/.test(out.split('\n').at(-1)?.trim() ?? '')
 // The known_hosts files ssh reads for the alias (`ssh -G`); ssh adds a key to the first.
 async function knownFiles(alias: string, config?: string) {
   const g = await runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 })
