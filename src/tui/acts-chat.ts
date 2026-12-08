@@ -399,6 +399,6 @@ export function chatActs(m: ChatActsModel) {
       return focusRef.current === 'composer' && !inputRef.current?.plainText ? compose('!') : notify(t('tui.ap.none'))
     },
   }
-  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, openQueue, queueAct, ACT }
+  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, openQueue, openSubs, queueAct, ACT }
 }
 export type ChatActs = ReturnType<typeof chatActs>

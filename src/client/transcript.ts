@@ -100,7 +100,7 @@ export interface Turn {
 }
 
 // A call that ends after its placeholder result, its end a second result (claude's run_in_background).
-const endsLate = (i: unknown) =>
+export const endsLate = (i: unknown) =>
   typeof i === 'object' && i !== null && 'run_in_background' in i && i.run_in_background === true
 
 // A turn runs turn_start..turn_end; a user message right before turn_start opens it, one inside it is

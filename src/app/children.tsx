@@ -74,7 +74,7 @@ export function ChildrenChip({
         )
       }
     >
-      ⑂ {archiving ? t('sub.archiving', archiving) : childChip(list.count)} ▾
+      ⑂ {archiving ? t('sub.archiving', archiving) : childChip(list)} ▾
     </MenuButton>
   )
 }

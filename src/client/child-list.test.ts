@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { childList, finished, type ChildRow } from './child-list.ts'
+import { childList, type ChildRow } from './child-list.ts'
 import { childChip, childRow, subMarks } from './look.ts'
 import { subagentOf } from './subagents.ts'
 
@@ -23,10 +23,11 @@ const rows = (l: ReturnType<typeof childList>, of: Session) =>
   l.groups.map((g) => [g.kind, g.rows.map((r: ChildRow) => [r.state, childRow(r, of).label])])
 
 // The children chip and /subs (design subagents-panel): each kind of child in its group (subchats with the asides,
-// subagents, checkers), by state (asks, failed, running, done), then by start. A subagent is its Agent call (done by
-// its result, failed by an error, cut with an earlier turn: done, stopped) or its background task; an ended task is
-// done or failed. Archived children and other chats' are not there; commands never are.
-test("a chat's children: each kind in its group, by state then start, counted for the chip", () => {
+// subagents, checkers), by state (asks, failed, running, done), then newest first. A subagent is its Agent call (done
+// by its result, a background one's second; failed by an error; cut with an earlier turn: done, stopped) or its
+// background task; an ended task is done or failed. Archived children and other chats' are not there; commands never
+// are. The chip leads with the subchat the chat waits on.
+test("a chat's children: each kind in its group, by state then newest first, counted for the chip", () => {
   const es = log([
     { type: 'turn_start', turn: 1 },
     { type: 'tool_call', id: 'cut', name: 'Agent', input: { description: 'Cut off' } },
@@ -40,6 +41,15 @@ test("a chat's children: each kind in its group, by state then start, counted fo
     { type: 'tool_call', id: 'bg', name: 'Agent', input: { description: 'Run e2e' } },
     { type: 'tool_result', id: 'bg', output: 'launched', isError: false },
     { type: 'tool_call', id: 'w', name: 'Workflow', input: { name: 'release' } },
+    // a background start before its task: its placeholder result is not its end
+    { type: 'tool_call', id: 'late', name: 'Agent', input: { description: 'Late', run_in_background: true } },
+    { type: 'tool_result', id: 'late', output: 'Async agent launched successfully.', isError: false },
+    // one that ended (its second result), one refused at launch
+    { type: 'tool_call', id: 'end', name: 'Agent', input: { description: 'Ended', run_in_background: true } },
+    { type: 'tool_result', id: 'end', output: 'Async agent launched successfully.', isError: false },
+    { type: 'tool_result', id: 'end', output: 'found it', isError: false },
+    { type: 'tool_call', id: 'nope', name: 'Agent', input: { description: 'Refused', run_in_background: true } },
+    { type: 'tool_result', id: 'nope', output: 'no', isError: true },
   ])
   const chat = s({
     id: 'c',
@@ -52,7 +62,14 @@ test("a chat's children: each kind in its group, by state then start, counted fo
   })
   const sessions = [
     chat,
-    s({ id: 'sub1', title: 'Port it', parent: 'c', status: 'working', createdAt: 2 }),
+    s({
+      id: 'sub1',
+      title: 'Port it',
+      parent: 'c',
+      status: 'working',
+      createdAt: 2,
+      child: { wait: true, from: 0, costUsd: 0 },
+    }),
     s({ id: 'sub2', title: 'Ask me', parent: 'c', status: 'needs-approval', createdAt: 3 }),
     s({ id: 'btw', title: 'why?', parent: 'c', aside: true, createdAt: 1 }),
     s({ id: 'oops', title: 'Crash', parent: 'c', status: 'error', createdAt: 4 }),
@@ -75,35 +92,40 @@ test("a chat's children: each kind in its group, by state then start, counted fo
     [
       'agents',
       [
-        ['failed', '⚙ Old scan'],
+        ['failed', '⚙ Refused'],
         ['failed', '⚙ Break it'],
-        ['running', '⚙ Run e2e'],
+        ['failed', '⚙ Old scan'],
+        ['running', '⚙ Late'],
         ['running', '⚙ Explore · Scan'],
-        ['done', '⚙ Cut off'],
+        ['running', '⚙ Run e2e'],
+        ['done', '⚙ Ended'],
         ['done', '⚙ Read docs'],
+        ['done', '⚙ Cut off'],
       ],
     ],
     ['checks', [['running', '◇ review r2']]],
   ])
   expect(childRow(l.groups[0]!.rows[3]!, chat).note).toBe('side question · claude · idle')
-  expect(childRow(l.groups[1]!.rows[4]!, chat).note).toBe('stopped · 0 tool uses')
-  expect(childChip(l.count)).toBe('1 waits for you · 3 failed · 4 work')
+  expect(childRow(l.groups[1]!.rows[8]!, chat).note).toBe('stopped · 0 tool uses')
+  expect(childChip(l)).toBe('waits for subchat «Port it» · 1 waits for you · 4 failed · 5 work')
   // Archive finished takes the done and failed ones, not a subchat the human wrote to; a hidden subagent is not listed
   const own = s({ id: 'mine', parent: 'c', child: { own: true, from: 0, costUsd: 0 } })
   const kept = childList({ sessions: [...sessions, own] }, chat, es, { hidden: ['ok', 't-gone'] })
-  expect(kept.groups.flatMap((g) => g.rows.filter(finished).map((r) => childRow(r, chat).label))).toEqual([
+  expect(kept.done.map((r) => childRow(r, chat).label)).toEqual([
     '↳ Crash',
     '↳ why?',
+    '⚙ Refused',
     '⚙ Break it',
+    '⚙ Ended',
     '⚙ Cut off',
   ])
   // the Labs' subagents: a Workflow is one; the human hid the subagents: none
-  expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(7)
+  expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(10)
   expect(childList({ sessions }, chat, es, { agents: false }).groups.map((g) => g.kind)).toEqual(['subs', 'checks'])
   // none of them active: how many there are; no children: no groups
   setLang('ru')
-  expect(childChip({ asks: 0, failed: 0, running: 0, done: 5 })).toBe('5 детей')
-  expect(childChip({ asks: 0, failed: 0, running: 2, done: 1 })).toBe('2 работают')
+  expect(childChip({ count: { asks: 0, failed: 0, running: 0, done: 5 } })).toBe('5 детей')
+  expect(childChip({ count: { asks: 0, failed: 0, running: 2, done: 1 } })).toBe('2 работают')
   setLang('en')
   expect(childList({ sessions: [chat] }, s({ id: 'c' }), []).groups).toEqual([])
 })
@@ -157,9 +179,9 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
   const agents = (o: Parameters<typeof childList>[3]) =>
     childList({ sessions: [chat] }, chat, es, o).groups[0]!.rows.map((r) => r.kind === 'agent' && [r.text, r.step])
   expect(agents({ native: { host: 'local' } })).toEqual([
-    ['haiku · Explore · Find handlers', 'duckdock: Search → haiku, low effort · 0 tool uses · 12k tokens'],
-    ['opus 5.5 · general · Check docs', '0 tool uses'],
     ['opus 5.5 · general · Read it', '0 tool uses'],
+    ['opus 5.5 · general · Check docs', '0 tool uses'],
+    ['haiku · Explore · Find handlers', 'duckdock: Search → haiku, low effort · 0 tool uses · 12k tokens'],
   ])
   expect(subagentOf(chat, es, 'a', 'local')?.why).toBe('Task Search: duckdock picked it by the subagent type.')
   expect(subagentOf(chat, es, 'c', 'local')?.why).toBe(
@@ -180,9 +202,9 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
       {
         native: { host: 'local' },
       },
-    ).groups[0]!.rows.map((r) => r.kind === 'agent' && r.step)[2]
+    ).groups[0]!.rows.map((r) => r.kind === 'agent' && r.step)[0]
   expect(route({})).toBe('duckdock: Search → high effort · 0 tool uses')
   expect(route({ deny: 'no' })).toBe('0 tool uses')
   // the Labs' subagents off: no model, no route on the row
-  expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses · 12k tokens', '0 tool uses', '0 tool uses'])
+  expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses', '0 tool uses', '0 tool uses · 12k tokens'])
 })

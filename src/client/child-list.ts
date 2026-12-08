@@ -9,6 +9,7 @@ import { hideSubs } from './scope.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, tokens } from './store.ts'
 import { headText, isWorkflow, modelName, note, runs, subagentHead } from './subagents.ts'
+import { endsLate } from './transcript.ts'
 import type { Client } from './types.ts'
 
 export type ChildState = 'asks' | 'failed' | 'running' | 'done'
@@ -42,21 +43,26 @@ type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type Progress = Extract<SessionEvent, { type: 'progress' }>
 // The subagents of chat s in its loaded events es. native (the Labs' subagents on; host: whose model list names the
 // models): a row heads with its model and duckdock's route, and a Workflow is one. A call in the running turn works
-// till its result; a background one while its task does; one cut with its turn is done.
+// till its result (a background one's: the second, transcript.ts endsLate) or while its task does; one cut with its
+// turn is done.
 function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
   const name = (m: string) => (native ? modelName(s, native.host, m) : m),
     rs = native ? runs() : undefined,
     by = native ? ranModel(es, s) : undefined
   const tasks = (s.tasks ?? []).filter((x) => x.kind === 'agent')
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
-  const results = new Map<string, boolean>(), // a call's result: failed or not
+  const results = new Map<string, boolean>(), // a call's result: failed or not; a background one's, its second
+    late = new Set<string>(), // a background call that gave its placeholder result
     kids = new Map<string, Call[]>(),
     steps = new Map<string, Progress>(),
     toks = new Map<string, number>() // a call's tokens, its latest report's
   for (const e of es) {
     if (rs) note(rs, e)
-    if (e.type === 'tool_result') results.set(e.id, e.isError)
-    else if (e.type === 'progress') {
+    if (e.type === 'tool_call' && endsLate(e.input)) late.add(e.id)
+    if (e.type === 'tool_result') {
+      if (late.delete(e.id) && !e.isError) continue // a refused launch is its end
+      results.set(e.id, e.isError)
+    } else if (e.type === 'progress') {
       if (e.text) steps.set(e.parent, e)
       if (e.tokens) toks.set(e.parent, e.tokens)
     } else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
@@ -125,7 +131,7 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
   return out
 }
 
-const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.at - b.at
+const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.at - a.at
 // A child that "Archive finished" takes: done or failed, and not a subchat the human wrote to (Child.own) nor the
 // factory's reviewer (its item's next round may use it).
 export const finished = (r: ChildRow) =>
@@ -153,8 +159,9 @@ export async function archiveFinished(
   return { done, hid }
 }
 // The groups in their order (subchats, subagents, checkers), an empty one left out; each by state (asks, failed,
-// running, done), then by start. agents false: the human hid the subagents (Settings › Appearance); hidden: the ones
-// the human hid one by one (hidden-domain.ts). count: the children by state, the chip's text (look.ts childChip).
+// running, done), then newest first. agents false: the human hid the subagents (Settings › Appearance); hidden: the
+// ones the human hid one by one (hidden-domain.ts). count: the children by state, and waits: the subchat the chat
+// waits on, the chip's text (look.ts childChip); done: what Archive finished takes.
 export function childList(
   h: { sessions: Session[] },
   chat: Session,
@@ -175,7 +182,14 @@ export function childList(
     .filter((g) => g.rows.length)
   const count: Record<ChildState, number> = { asks: 0, failed: 0, running: 0, done: 0 }
   for (const g of groups) for (const r of g.rows) count[r.state]++
-  return { groups, count }
+  const rows = groups.flatMap((g) => g.rows)
+  return {
+    groups,
+    count,
+    done: rows.filter(finished),
+    // session.wait: the subchat the chat's turn waits on
+    waits: rows.flatMap((r) => (r.kind === 'sub' && r.s.child?.wait ? [r.s] : []))[0],
+  }
 }
 // A group's name
 export const CHILD_GROUP = {
