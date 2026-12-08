@@ -12,6 +12,7 @@ import { summary } from '../../client/running.ts'
 import { peekPrs } from '../../client/scope.ts'
 import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
 import {
+  canResume,
   state,
   outputOf,
   turnSince,
@@ -41,7 +42,7 @@ import {
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
-import { midTurn, ranModel, settled, type UsageWindow } from '../../protocol.ts'
+import { midTurn, ranModel, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -1006,7 +1007,7 @@ export function composerView(m: ComposerViewModel) {
             flexDirection="row"
             gap={2}
           >
-            {!l.resuming && settled(cur.session.status) && cur.host.connected && (
+            {canResume(cur.host, cur.session) && (
               <Click click={m.resumeLimit}>
                 <text fg={C.text}>{t('usageLimit.resume')}</text>
               </Click>
