@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import { withLock } from '../hostd/flock.ts'
 import { configHome } from '../hostd/proc.ts'
 import { silentSource } from '../protocol.ts'
-import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
+import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, urlBlock, validAlias } from './sshconfig.ts'
 
 export { validAlias }
 export const CONFIG = join(configHome(), 'duckdock') // this machine's client config
@@ -223,8 +223,10 @@ export const restoreBlock = (alias: string, raw?: string, user = false) =>
 export const remoteBin = (alias: string) =>
   extra(readOwn().get(alias) ?? readMarked().get(alias) ?? '', 'bin') ?? DEFAULT_BIN
 
-export async function main([cmd, alias, flag]: string[]) {
-  const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module
+const USAGE =
+  'usage: duckdock host add|rm|on|off|hub|unhub <ssh-alias> | host add ssh://[user@]host[:port] [--name <alias>] | host on|off|hub|unhub local | host ls'
+export async function main([cmd, alias, flag, name]: string[]) {
+  const { deploy, info, setSshHost } = await import('./deploy.ts') // deploy.ts imports this module
   const { hostNames, readOff, readTrackers, setHostOn, trackersKnown } = await import('./prefs.ts')
   const hosts = readHosts(),
     off = readOff()
@@ -241,6 +243,19 @@ export async function main([cmd, alias, flag]: string[]) {
         console.log(`${h}\t${r}`)
       }
       return
+    }
+    // An ssh URL: its block first, then the deploy; a failed deploy puts the old block back (serve's host.add).
+    if (cmd === 'add' && alias?.includes('://')) {
+      if (flag !== undefined && (flag !== '--name' || !name)) throw new Error(USAGE)
+      const u = urlBlock(alias, name),
+        was = await setSshHost(u.alias, u.raw)
+      try {
+        await deploy(u.alias)
+      } catch (e) {
+        await restoreBlock(u.alias, was)
+        throw e
+      }
+      return void (await addAlias(u.alias))
     }
     const named = !!alias && (alias === 'local' || validAlias(alias))
     if (flag !== undefined && !(flag === '--own' && (cmd === 'hub' || cmd === 'unhub')))
@@ -281,10 +296,7 @@ export async function main([cmd, alias, flag]: string[]) {
       if (alias !== 'local' && !hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
       return void (await setHostOn(alias, cmd === 'on'))
     }
-    if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
-      throw new Error(
-        'usage: duckdock host add|rm|on|off|hub|unhub <ssh-alias> | host on|off|hub|unhub local | host ls',
-      )
+    if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm')) throw new Error(USAGE)
     if (cmd === 'add') {
       await deploy(alias)
       await addAlias(alias)

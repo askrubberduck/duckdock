@@ -69,6 +69,8 @@ duckdock host add buildbox
 duckdock
 ```
 
+No alias yet? Give the ssh URL: `duckdock host add ssh://me@buildbox:2222`. duckdock writes the Host block itself.
+
 The host popup (`H` in the TUI, the host's menu in the app) shows what is missing there and installs it:
 claude, codex, opencode, gh, git, tmux. Log in from the same popup. The browser opens on your machine;
 the traffic goes through the host, so the login belongs to the host. opencode must be v2.

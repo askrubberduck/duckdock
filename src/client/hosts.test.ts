@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import { hostsHarness } from './hosts-harness.ts'
 import { blocks, ownFile, readMarked, systemConfig, withMarked } from './hosts.ts'
-import { blockError, extra, kv, resolved } from './sshconfig.ts'
+import { blockError, extra, kv, resolved, urlBlock } from './sshconfig.ts'
 
 const { dir, inBun, stub } = hostsHarness()
 
@@ -349,6 +349,24 @@ test('hostNames: local and the added hosts, less those off; host off and on; off
       { ...s.env, DUCKDOCK_MOCK: undefined, DUCKDOCK_HOME: home }, // no hostd there: off local stops none
     ),
   ).toEqual([['local', 'a', 'b'], ['b'], 'local is off', false, ['local', 'b'], [], ['b']])
+})
+
+test('host add ssh://user@host:port: the deploy runs on its Host block; a failed deploy leaves no block and no host', () => {
+  const s = stub(`*uname*) cp "$XDG_CONFIG_HOME/duckdock/ssh_config" "$XDG_CONFIG_HOME/seen"; echo Plan9 ;;`)
+  expect(
+    inBun(
+      `process.exit = (c) => { throw new Error("exit " + c) }; console.error = () => {}
+      await h.main(["add", "ssh://me@box:2222", "--name", "gpu"]).catch(() => {})
+      console.log(JSON.stringify([[...h.readOwn().keys()], h.readHosts()]))`,
+      s.env,
+    ),
+  ).toEqual([[], []])
+  expect([...blocks(readFileSync(join(s.d, 'seen'), 'utf8'))]).toEqual([
+    ['gpu', 'Host gpu\n  HostName box\n  User me\n  Port 2222'],
+  ])
+  // no escape in a user or a host adds a line to the block
+  for (const bad of ['ssh://a%0AProxyCommand@x', 'ssh://x%0Ay', 'ssh://x/path', 'ssh://me:pw@x', 'http://x'])
+    expect(() => urlBlock(bad)).toThrow()
 })
 
 // The real OpenSSH: its reading of duckdock's file and of a draft. Nothing connects anywhere it could reach.
