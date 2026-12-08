@@ -11,15 +11,13 @@ import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import { type AdapterEvent, type ApprovalDecision, isV1, NEEDS_V2, type SessionEvent } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
+import { COMPACTION_LOOP, mapOpencodeEvent, newState } from './opencode-events.ts'
 import {
   commandLimits,
-  COMPACTION_LOOP,
   granted,
   listCommands as listOpencodeCommands,
   listModels as listOpencodeModels,
   listUsage as opencodeListUsage,
-  mapOpencodeEvent,
-  newState,
   opencode,
   opencodeAuthOf,
   opencodeLimits,

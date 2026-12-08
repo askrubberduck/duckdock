@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { z } from 'zod'
 
-import { ocModelId } from '../adapters/opencode.ts'
+import { ocModelId } from '../adapters/opencode-events.ts'
 import {
   addRequest,
   addTokens,
