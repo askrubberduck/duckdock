@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
+import { readFile, readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { artQuote } from '../client/quotes.ts'
 import { notifyError } from '../client/store.ts'
@@ -121,7 +121,7 @@ export function FileView({
     if (!active || read.current === want) return
     let live = true
     setFile((f) => (f?.path === path ? f : null))
-    client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
+    readFile(client.call, host, ws.id, path).then(
       (r) => live && ((read.current = want), setFile(r)),
       // none read yet: the tab closes; else mid-edit (a rewrite by rename), the shown one stays
       (e) => live && !read.current && (close(), notifyError(e)),

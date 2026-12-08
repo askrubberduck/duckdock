@@ -63,6 +63,9 @@ export const useThreads = (
   ws?: Workspace,
   reading?: boolean,
 ) => useWsRead(client, host, ws, 'threads', ['user', 'tool_result', 'turn_end'], reading)
+// A file as a reader shows it: a pdf or an image whole, as bytes; the rest as text.
+export const readFile = (call: Client['call'], host: string, ws: WorkspaceId, path: string) =>
+  call(host, 'workspace.read', { id: ws, path, ...(byteType(path) && { as: 'bytes' as const }) })
 export const readThreads = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'threads', { ws }).catch(() => {})
 // A file's threads: the open ones first, oldest first; and how many are open on each file.
