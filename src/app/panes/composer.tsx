@@ -4,7 +4,6 @@
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
-import { runningSubs } from '../../client/children.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
@@ -14,13 +13,14 @@ import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { midTurn, type AgentKind, type PermissionMode, type Project, type Session } from '../../protocol.ts'
+import { midTurn, type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
 import { PlanFrom } from '../chat-rows.tsx'
+import { ChildrenChip, type ChildActs } from '../children.tsx'
 import { Composer } from '../composer.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -103,8 +103,7 @@ export type ComposerPaneActions = {
   queueAct: ChatActs['queueAct']
   settings: OpenSettings
   mcpLogin: ToolActs['mcpLogin']
-  openSub?: (s: Session) => void // a running subchat, beside the chat
-  openNative?: (call: string) => void // a running built-in subagent, beside the chat
+  children?: ChildActs // the open chat's children chip (a child's composer has none)
 }
 
 export const agentMissing = (
@@ -307,16 +306,22 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               ))}
             </div>
           )}
-          <RunningStrip
-            client={client}
-            host={cur.host.name}
-            connected={cur.host.connected}
-            session={cur.session}
-            events={events}
-            subs={runningSubs(cur.host, cur.session.id)}
-            openSub={a.openSub}
-            openNative={a.openNative}
-          />
+          <div className="run-row">
+            {a.children && (
+              <ChildrenChip
+                host={cur.host}
+                chat={cur.session}
+                events={events}
+                acts={a.children}
+              />
+            )}
+            <RunningStrip
+              client={client}
+              host={cur.host.name}
+              connected={cur.host.connected}
+              session={cur.session}
+            />
+          </div>
           <QueueStrip
             items={cur.session.queue ?? []}
             pending={pendingSend?.queued ? pendingSend : null}

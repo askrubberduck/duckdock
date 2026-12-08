@@ -39,6 +39,7 @@ export type ChatPaneDeps = {
   pin: (k: Key) => void
   detach: (c: Child) => void // out of the slot, a pane of the layout
   close: () => void // the slot's
+  toChat: (k: Key) => void // a moved-out child's way back: its parent chat, selected and focused
 }
 
 // Writes are the human's to allow, once (the subchat shares its parent's files); read-only again at once.
@@ -80,10 +81,11 @@ type HeadModel = {
 }
 type HeadActions = Pick<ChatPaneDeps, 'call' | 'setOverlay'> & {
   close: () => void
+  back: () => void // a moved-out child's: to its parent
   detach: () => void
   pin: () => void
 }
-// The one head of a child (frame 4d): the way back to the parent (a narrow window), its mark (⑂ a subchat or a subagent,
+// The one head of a child (frame 4d): the way back to the parent (a narrow window's slot, a tab), its mark (⑂ a subchat or a subagent,
 // ◇ a checker), kind and name, its chip, Move out and Pin (in the slot; Pin a chat's), close (the slot's; a pane's is its tab).
 export function childHead(m: HeadModel, a: HeadActions) {
   const { s } = m,
@@ -107,10 +109,10 @@ export function childHead(m: HeadModel, a: HeadActions) {
   )
   return (
     <div className="subhead">
-      {m.slot && (
+      {(m.slot || m.parent) && (
         <button
-          className="link sub-back trunc"
-          onClick={a.close}
+          className={`link sub-back trunc${m.slot ? '' : ' in-tab'}`}
+          onClick={m.slot ? a.close : a.back}
         >
           ← {m.parent?.title.trim() || m.parent?.id}
         </button>
@@ -245,6 +247,7 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChatPan
       call: d.call,
       setOverlay: d.setOverlay,
       close: d.close,
+      back: () => parent && d.toChat(key(host, parent.id)),
       detach: () => d.detach(c),
       pin: () => (d.pin(k), d.close(), select(k)),
     },

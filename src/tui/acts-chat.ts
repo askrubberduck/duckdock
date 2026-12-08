@@ -18,7 +18,7 @@ import {
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { canSubchat, midTurn, type BgTask, type QueueAction, liveEvents } from '../protocol.ts'
+import { canSubchat, midTurn, type BgTask, type QueueAction, type Session, liveEvents } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
@@ -49,12 +49,14 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
     pane: Pick<TermPane, 'native' | 'open'>
     copyOut: (s: string) => void
     shared: ReturnType<typeof synced>
+    archiveChat: (host: string, s: Session) => void
   }
 // The open chat's bindings: its model, fork and rewind, review, messages waiting, tasks, its native session and
 // shell, interrupt, remove; the approvals waiting anywhere.
 export function chatActs(m: ChatActsModel) {
   const {
     approveAt,
+    archiveChat,
     call,
     chats,
     client,
@@ -310,7 +312,18 @@ export function chatActs(m: ChatActsModel) {
               {
                 pickChat,
                 cont: subFromAgent,
-                steps: (a) => setPop({ k: 'tasks', at: a.id, open: a.id, ended: a.status !== 'running' }),
+                steps: (call) =>
+                  setPop({ k: 'menu', kind: 'subSteps', q: '', idx: 0, title: t('sub.nativeTitle'), call }),
+                archive: (s) => archiveChat(cur!.host.name, s),
+                stop: (x) =>
+                  setPop({
+                    k: 'choose',
+                    text: t('tasks.stopAsk', { name: x.description }),
+                    opts: {
+                      y: () => call(cur!.host.name, 'session.stopTask', { session: cur!.session.id, task: x.id }),
+                    },
+                    at: Date.now(),
+                  }),
               },
             ),
           })

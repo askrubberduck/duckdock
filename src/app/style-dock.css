@@ -52,22 +52,11 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
-.subhead .sub-back {
+.subhead .sub-back:not(.in-tab) {
   display: none;
 }
-.subfloat {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: flex-end;
-  height: 0;
-  overflow: visible;
-  padding-right: var(--sp-2);
-}
-.subfloat .chip {
-  margin-top: var(--sp-1);
-  font-size: var(--text-sm);
+.subhead .sub-back.in-tab {
+  min-width: 0;
 }
 @media (max-width: 900px) {
   .subpane {

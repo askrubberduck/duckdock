@@ -6,9 +6,8 @@ import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { AGENT_NAME, clock } from '../../client/look.ts'
 import { GROUP } from '../../client/running.ts'
-import { stepOf, todoCount } from '../../client/steps.ts'
-import { lastLines, state } from '../../client/store.ts'
-import { subagentOf } from '../../client/subagents.ts'
+import { todoCount } from '../../client/steps.ts'
+import { lastLines } from '../../client/store.ts'
 import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
@@ -74,7 +73,7 @@ const AP_WORD = {
 } as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
 
 // /tasks' glyph of a running row by kind
-const GLYPH = { sub: '↳', agent: '◐', bash: '⧗', script: '▶' } as const
+const GLYPH = { bash: '⧗', script: '▶' } as const
 
 export function popupView(m: PopupViewModel) {
   const {
@@ -224,7 +223,7 @@ export function popupView(m: PopupViewModel) {
           ? t(pop.mode === 'clone' ? 'tui.add.cloneKeys' : pop.mode === 'new' ? 'tui.add.newKeys' : 'tui.addKeys')
           : pop.kind === 'help'
             ? t('tui.helpKeys')
-            : pop.kind === 'tickets' || (pop.kind === 'subs' && !!pop.rows?.some((x) => x.add))
+            : pop.kind === 'tickets' || pop.kind === 'subs'
               ? t(pop.kind === 'subs' ? 'tui.subsKeys' : 'tui.ticketKeys')
               : pop.kind === 'newWs'
                 ? t(pop.src === 'ticket' ? 'tui.newWsTicketKeys' : 'tui.newWsPickKeys')
@@ -430,14 +429,11 @@ export function popupView(m: PopupViewModel) {
           </text>,
         )
       const label = cut(x.text, room),
-        step = x.line?.step ? cut(` · ${x.line.step}`, room - width(label)) : '',
         from = x.task?.startedAt ?? x.line?.startedAt
       body.push(
         <Click
           key={x.id}
-          click={() =>
-            setPop({ ...pop, at: x.id, open: (x.task || x.line?.native) && pop.open !== x.id ? x.id : undefined })
-          }
+          click={() => setPop({ ...pop, at: x.id, open: x.task && pop.open !== x.id ? x.id : undefined })}
         >
           <text
             height={1}
@@ -449,7 +445,7 @@ export function popupView(m: PopupViewModel) {
               {status === 'running' ? GLYPH[x.kind] : status === 'completed' ? '✓' : '✕'}{' '}
             </span>
             <span fg={status === 'running' ? C.text : C.dim}>{label}</span>
-            <span fg={C.dim}>{step.padEnd(room - width(label))}</span>
+            <span fg={C.dim}>{''.padEnd(room - width(label))}</span>
             <span fg={C.dim}>
               {from === undefined ? (
                 ''.padStart(9)
@@ -464,34 +460,6 @@ export function popupView(m: PopupViewModel) {
           </text>
         </Click>,
       )
-      // a built-in subagent, opened: its model and the chat's, then its own steps, a line each
-      const n =
-        x.line?.native && x.line.call && x.id === pop.open
-          ? subagentOf(cur.session, state.events.get(cur.key) ?? [], x.line.call, cur.host.name)
-          : undefined
-      if (n)
-        for (const [i, l] of [
-          n.line,
-          ...(n.why ? [n.why] : []),
-          ...n.sub.flatMap((k) => {
-            if (k.k === 'text') return [k.e.text.split('\n')[0]!]
-            if (k.k !== 'tool' || !k.call) return []
-            const st = stepOf(k.call, k.result)
-            return [`${k.result ? (st.isError ? '✕' : '✓') : '◐'} ${st.title} ${st.preview}`]
-          }),
-        ].entries())
-          body.push(
-            <text
-              key={`n ${i}`}
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={i < (n.why ? 2 : 1) ? C.dim : C.text}
-            >
-              <span fg={C.dim}>{'  │ '}</span>
-              {cut(l, w - 6)}
-            </text>,
-          )
       const cmd = x.task?.command
       if (x.task && x.task.id === task?.id)
         for (const [i, l] of [

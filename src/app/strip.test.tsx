@@ -28,12 +28,6 @@ const client = {
     m === 'session.taskOutput' ? { text: 'listening on :3000' } : {}
   ),
 } as never
-const es = (
-  [
-    { type: 'tool_call', id: 'ag1', name: 'Agent', input: { description: 'Check handlers' } },
-    { type: 'progress', text: 'Grep fetch', tools: 2, parent: 'ag1' },
-  ] as AgentEvent[]
-).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: Date.now() }) as SessionEvent)
 const session = {
   id: 's',
   status: 'working',
@@ -46,6 +40,8 @@ const session = {
       status: 'running',
       startedAt: Date.now() - 60_000,
     },
+    // a child: the children chip has it, not the strip
+    { id: 'a1', kind: 'agent', description: 'Check handlers', status: 'running', startedAt: Date.now() - 90_000 },
   ],
 } as Session
 
@@ -55,10 +51,10 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   return out
 }
 
-test('the running line counts what runs in the chat, no run scripts; it opens the tasks popover, a row its output under it', async () => {
+test('the running line counts what runs in the chat, no children, no run scripts; it opens the tasks popover, a row its output under it', async () => {
   let el: ReactNode
   function Host() {
-    el = RunningStrip({ client, host: 'local', connected: true, session, events: es })
+    el = RunningStrip({ client, host: 'local', connected: true, session })
     return <text>strip</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
@@ -72,7 +68,7 @@ test('the running line counts what runs in the chat, no run scripts; it opens th
   const press = (f: (e: ReactElement<any>) => boolean) => act(async () => all(el).find(f)!.props.onClick())
   // one line, always: the kinds counted, the oldest one's time
   expect(html()).toContain(
-    '<span class="run-text run-kinds trunc">1 agent · 1 command running</span><span class="run-text run-total trunc">2 tasks running</span><span class="run-time"><span class="clock">1m 0.0s</span></span><span class="run-chev">›</span>',
+    '<span class="run-text run-kinds trunc">1 command running</span><span class="run-text run-total trunc">1 task running</span><span class="run-time"><span class="clock">1m 0.0s</span></span><span class="run-chev">›</span>',
   )
   expect(html()).not.toMatch(/[◐⧗▶]/)
   expect(html()).not.toContain('role="dialog"')
@@ -80,10 +76,9 @@ test('the running line counts what runs in the chat, no run scripts; it opens th
   await press((e) => e.props.className === 'ghost run-line')
   await frame()
   expect(html()).toContain('role="dialog"')
-  expect(html()).toContain('<b>Background tasks</b><span class="dim">1 agent · 1 command</span>')
-  expect(html()).toMatch(
-    /Agents<\/div>.*Check handlers<span class="dim"> · 2 tool uses · Grep fetch.*Commands<\/div>.*dev server/,
-  )
+  expect(html()).toContain('<b>Background tasks</b><span class="dim">1 command</span>')
+  expect(html()).toMatch(/Commands<\/div>.*dev server/)
+  expect(html()).not.toContain('Check handlers')
   expect(html()).not.toContain('$ bun run dev') // nothing opened yet
   await press((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
   await frame()
@@ -105,7 +100,6 @@ test('nothing runs: no strip', async () => {
       host: 'local',
       connected: true,
       session: { ...session, status: 'idle', tasks: [] },
-      events: [],
     })
     return <text>strip</text>
   }
@@ -115,54 +109,6 @@ test('nothing runs: no strip', async () => {
     await s.renderOnce()
   })
   expect(el).toBeNull()
-  s.renderer.destroy()
-})
-
-// Agents running in the turn have no background task: the popover lists them too, newest first, and a click opens
-// the one clicked to its step and Show in chat.
-test('a subagent of the turn is in the popover; a click opens it in place, a second folds it', async () => {
-  const turn = (
-    [
-      { type: 'turn_start', turn: 1 },
-      ...['one', 'two', 'three', 'four'].map((d) => ({
-        type: 'tool_call',
-        id: d,
-        name: 'Agent',
-        input: { description: `Agent ${d}` },
-      })),
-    ] as AgentEvent[]
-  ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: Date.now() + i }) as SessionEvent)
-  let el: ReactNode
-  function Host() {
-    el = RunningStrip({ client, host: 'local', connected: true, session: { ...session, tasks: [] }, events: turn })
-    return <text>strip</text>
-  }
-  const s = await testRender(<Host />, { width: 20, height: 2 })
-  const frame = () =>
-    act(async () => {
-      await Bun.sleep(0)
-      await s.renderOnce()
-    })
-  await frame()
-  const html = () => renderToStaticMarkup(el as ReactElement)
-  const two = () =>
-    all(el).find((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('Agent two'))!
-  expect(html()).toContain('4 agents running')
-  await act(async () =>
-    all(el)
-      .find((e) => e.props.className === 'ghost run-line')!
-      .props.onClick(),
-  )
-  await frame()
-  expect(html()).not.toContain('No background tasks')
-  expect(html()).toMatch(/Agent four.*Agent three.*Agent two.*Agent one/)
-  await act(async () => two().props.onClick())
-  await frame()
-  expect(two().props['aria-pressed']).toBe(true)
-  expect(html()).toMatch(/Agent two.*<div class="task-detail">.*Show in chat.*Agent one/)
-  await act(async () => two().props.onClick())
-  await frame()
-  expect(html()).not.toContain('task-detail')
   s.renderer.destroy()
 })
 
@@ -210,7 +156,7 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
             what: [n?.who, n?.what].filter((x): x is string => !!x),
             slot: true,
           },
-          { call: () => new Promise(none), setOverlay: none, close: none, detach: none, pin: none },
+          { call: () => new Promise(none), setOverlay: none, close: none, back: none, detach: none, pin: none },
         )}
         {NativeBody({ k, parent, call: 'ag1', n, stop: async (x) => void stopped.push(x) })}
       </>

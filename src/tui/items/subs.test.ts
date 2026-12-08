@@ -7,7 +7,7 @@ import { subsItems, subsOn } from './subs.ts'
 
 setLang('en')
 const s = (x: Record<string, unknown>) =>
-  ({ agent: 'claude', status: 'idle', kind: 'chat', ...x }) as unknown as Session
+  ({ agent: 'claude', status: 'idle', kind: 'chat', createdAt: 0, ...x }) as unknown as Session
 const agent = (id: string, tool?: string) =>
   ({ id, kind: 'agent', status: 'running', description: 'Scan', agentType: 'Explore', tool }) as BgTask
 const chat = s({ id: 'c', title: 'Fix it', tasks: [agent('t1', 'call1'), agent('t2')] })
@@ -22,28 +22,52 @@ const sessions = [
 ]
 const cur = (session: Session) => ({ host: { name: 'h', sessions }, session }) as unknown as Nav['cur']
 
-// /subs over each kind of child (children.ts): a subchat and a live checker open as the chat (an aside and an archived
-// checker are not listed), a subagent's enter opens its steps (none without its Agent call) and tab continues it. A
-// builder has /subs for its reviewer, and no tab on its subagents: hostd forks no subchat of a factory chat.
-test("/subs lists a chat's subchats, live checkers and subagents, each to its own path", () => {
+// /subs over each kind of child (client/child-list.ts), by group: a subchat, an aside and a live checker open as the
+// chat and archive on a (an archived checker is not listed); a subagent's enter opens its steps (none without its Agent
+// call: its call is not loaded), tab continues it and x stops a background one. A builder has /subs for its reviewer, and no tab on its
+// subagents: hostd forks no subchat of a factory chat.
+test("/subs lists a chat's children by group, each to its own path", () => {
   const did: string[] = []
   const acts = {
     pickChat: (k: string | undefined) => void did.push(`open ${k}`),
-    steps: (a: BgTask) => void did.push(`steps ${a.id}`),
+    steps: (call: string) => void did.push(`steps ${call}`),
     cont: (a: BgTask) => void did.push(`cont ${a.id}`),
+    archive: (x: Session) => void did.push(`archive ${x.id}`),
+    stop: (a: BgTask) => void did.push(`stop ${a.id}`),
   }
   const walk = (x: Session) => {
     did.length = 0
     const rows = subsItems({ cur: cur(x) }, acts)
-    for (const r of rows) (r.run?.(), r.add?.())
+    for (const r of rows) (r.run?.(), r.add?.(), r.keys?.a?.(), r.keys?.x?.())
     return rows.map((r) => r.left)
   }
-  expect(walk(chat)).toEqual(['↳ Port it', '◇ review r2', '⚙ Explore · «Scan»', '⚙ Explore · «Scan»'])
-  expect(did).toEqual(['open h/sub', 'open h/rv', 'steps t1', 'cont t1', 'cont t2'])
+  expect(walk(chat)).toEqual([
+    '── Subchats ──',
+    '↳ Port it',
+    '↳ aside',
+    '── Subagents ──',
+    '⚙ Explore · Scan',
+    '⚙ Explore · Scan',
+    '── Reviews ──',
+    '◇ review r2',
+  ])
+  expect(did).toEqual([
+    'open h/sub',
+    'archive sub',
+    'open h/btw',
+    'archive btw',
+    'steps call1',
+    'cont t1',
+    'stop t1',
+    'cont t2',
+    'stop t2',
+    'open h/rv',
+    'archive rv',
+  ])
 
   const b = sessions.find((x) => x.id === 'b')!
   expect(subsOn(cur(b))).toBe(true)
-  expect(walk(b)).toEqual(['◇ reviewer', '⚙ Explore · «Scan»'])
-  expect(did).toEqual(['open h/frv', 'steps t3'])
+  expect(walk(b)).toEqual(['── Subagents ──', '⚙ Explore · Scan', '── Reviews ──', '◇ reviewer'])
+  expect(did).toEqual(['steps call3', 'stop t3', 'open h/frv', 'archive frv'])
   expect(subsOn(cur(sessions.find((x) => x.id === 'sub')!))).toBe(false)
 })

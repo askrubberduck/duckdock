@@ -9,7 +9,6 @@ import type {
   ContextUsage,
   ArchiveStatus,
   UsageLimit,
-  BgTask,
   ChatReviewFinding,
   FactoryReview,
   FactoryState,
@@ -35,6 +34,7 @@ import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { ChangedFile } from './changes.ts'
+import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
@@ -697,11 +697,12 @@ export const subMarks = (s: Session) =>
   ]
     .filter(Boolean)
     .join(' · ')
-// The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task);
-// the TUI's /subs adds a checker's (checkRow).
-export const subchatRow = (s: Session) => ({
+// A child's row (child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
+// marked), a checker (its name less the chat's (of), its agent and status), a subagent (its text, status and step).
+const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,
   note: [
+    s.aside && t('sub.aside'),
     s.agent,
     s.child?.model,
     subchatAsks(s) ? t('run.subAsks') : t(`status.${s.status}`),
@@ -712,12 +713,19 @@ export const subchatRow = (s: Session) => ({
     .filter(Boolean)
     .join(' · '),
 })
-// A checker's row under the chat it checks (of): its name less that chat's, its agent and status.
-export const checkRow = (s: Session, of?: Session) => ({
-  label: `◇ ${checkTitle(s, of)}`,
-  note: [s.agent, t(`status.${s.status}`)].join(' · '),
-})
-export const subagentRow = (a: BgTask) => ({
-  label: `⚙ ${a.agentType ?? a.name ?? t('tasks.agent')} · «${a.description}»`,
-  note: t(`tasks.${a.status}`),
-})
+export function childRow(r: ChildRow, of: Session) {
+  if (r.kind !== 'agent')
+    return r.kind === 'sub'
+      ? subchatRow(r.s)
+      : { label: `◇ ${checkTitle(r.s, of)}`, note: [r.s.agent, t(`status.${r.s.status}`)].join(' · ') }
+  return { label: `⚙ ${r.text}`, note: [t(`tasks.${r.status}`), r.step].filter(Boolean).join(' · ') }
+}
+// The children chip's text: what waits for the human, failed and works, in that order; none of them, how many there are.
+export function childChip(c: Record<ChildState, number>) {
+  const live = [
+    c.asks && tn('run.subsAsk', c.asks),
+    c.failed && tn('sub.failed', c.failed),
+    c.running && tn('run.subsWork', c.running),
+  ].filter(Boolean)
+  return live.length ? live.join(' · ') : tn('sub.kids', c.done)
+}

@@ -1075,6 +1075,15 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
   font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg-muted);
 }
+/* a row's own actions (the children list's): shown on the highlighted row */
+@media (hover: hover) {
+  .mi:not(:hover, .on) .mi-acts {
+    visibility: hidden;
+  }
+}
+.mi-acts {
+  display: inline-flex;
+}
 .mi kbd {
   margin: 0;
   border: none;

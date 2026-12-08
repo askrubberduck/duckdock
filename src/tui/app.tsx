@@ -175,7 +175,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { reslash: () => slash.reslash(), slashRun: (name) => wsOps.slashRun(name) },
   })
   const host = useHostInfo({ call, client, cur: nav.cur, pop: nav.pop })
-  const running = useRunning({ call, at: nav.at, cur: nav.cur, pop: nav.pop, setPop: nav.setPop, evs: chat.evs })
+  const running = useRunning({ call, at: nav.at, cur: nav.cur, pop: nav.pop, setPop: nav.setPop })
   const prompts = usePrompts({
     call,
     pending: chat.pending,
@@ -413,6 +413,7 @@ export function App({ deps }: { deps: AppDeps }) {
     drafts: comp.drafts,
   })
   const actsChat = chatActs({
+    archiveChat: wsOps.archiveChat,
     pane,
     call,
     shared,
@@ -570,7 +571,6 @@ export function App({ deps }: { deps: AppDeps }) {
     focusOn: nav.focusOn,
     mode: nav.mode,
     opener: nav.opener,
-    pickChat: nav.pickChat,
     pickWs: nav.pickWs,
     popRef: nav.popRef,
     setPop: nav.setPop,

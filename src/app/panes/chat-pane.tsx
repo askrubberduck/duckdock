@@ -4,12 +4,12 @@
 // shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
-import { asidesOf, subchatsOf } from '../../client/children.ts'
+import { asidesOf } from '../../client/children.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { key, notify, state, subagentBrief, type Key } from '../../client/store.ts'
 import { planOf } from '../../client/tools.ts'
-import { t, tn } from '../../i18n/index.ts'
-import { canSubchat, type PermissionMode, type Session } from '../../protocol.ts'
+import { t } from '../../i18n/index.ts'
+import { canSubchat, type PermissionMode } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
 import { chatActs, type ChatDeps } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -18,15 +18,12 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import { openTool } from '../chat.tsx'
 import type { TextBox } from '../chip-text.tsx'
+import type { Child } from '../hooks/panes-area.ts'
 import { useChat, type ChatState } from '../hooks/use-chat.ts'
 import type { useChildren } from '../hooks/use-children.ts'
 import type { ChatKeys } from '../hooks/use-keys.ts'
-import { subchatMenu } from '../items/subchats.tsx'
-import { lab } from '../models.tsx'
 import { NewPlace } from '../new-place.tsx'
-import { prefs } from '../prefs.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
-import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { asideCards } from './aside.tsx'
 import {
   chatBanners,
@@ -150,6 +147,7 @@ export type ChatViewActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted
     openEvent: TabActs['openEvent']
     endEdit: () => void // the reply's edit saved
     open: ReturnType<typeof useChildren>['open'] // a chat's child, beside it
+    tab: (c: Child) => void // a chat's child, in a tab of its own
   }
 
 // A chat pane's elements: its composer (the selected chat's goes under All changes too), its body, and the banners over
@@ -187,10 +185,25 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       setPerm: f.setPerm,
       setPlan: f.setPlan,
       setSel: f.setSel,
-      ...(!child && {
-        openSub: (x: Session) => cur && a.open(cur.key, { sub: key(cur.host.name, x.id) }),
-        openNative: (call: string) => cur && lab('subagents') && a.open(cur.key, { parent: cur.key, call }),
-      }),
+      ...(!child
+        && cur
+        && !s.composing && {
+          children: {
+            open: (c: Child) => a.open(cur.key, c),
+            tab: a.tab,
+            archive: (x) => acts.archiveChat(cur.host, x),
+            show: (call) => openTool(cur.key, { tool: call }) || notify(t('sub.notLoaded')),
+            cont: (x) => acts.subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], x)),
+            stop: (x) =>
+              a.setOverlay({
+                k: 'confirm',
+                text: t('tasks.stopAsk', { name: x.description }),
+                label: t('tasks.stop'),
+                act: () => a.call(cur.host.name, 'session.stopTask', { session: cur.session.id, task: x.id }),
+              }),
+            create: () => acts.subAt(cur),
+          },
+        }),
     },
   )
   const bare = !child && s.composing && !m.wsRow ? m.bare : undefined
@@ -253,31 +266,9 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       setText: s.setText,
     },
   )
-  const sub =
-    !child
-    && cur
-    && !s.composing
-    && subButton(subchatsOf(cur.host, cur.session.id), () =>
-      subchatMenu(
-        { host: cur.host, chat: cur.session, subagents: prefs().subagents !== false },
-        {
-          open: (x) => a.open(cur.key, { sub: key(cur.host.name, x.id) }),
-          create: () => acts.subAt(cur),
-          show: (x) => openTool(cur.key, x) || notify(t('sub.notLoaded')),
-          cont: (x) => acts.subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], x)),
-        },
-      ),
-    )
   return {
     composerEl,
-    body: child ? (
-      body
-    ) : (
-      <>
-        {sub}
-        {body}
-      </>
-    ),
+    body,
     banners: {
       // the window's (App's: once over the groups), and the chat's own (view: the main area's)
       window: windowBanners({ client: m.client, wsRow: m.wsRow, hostDown: s.hostDown }, a),
@@ -322,17 +313,3 @@ export function ChatPane({ row, id, d, top }: { row: Row; id: string; d: ChatPan
     v.body
   )
 }
-
-// The ⑂ button: how many subchats the chat has, its list on a click; none: no button.
-const subButton = (subs: Session[], items: () => MenuItems) =>
-  subs.length > 0 && (
-    <div className="subfloat">
-      <MenuButton
-        className="chip"
-        label={t('sub.list')}
-        items={items}
-      >
-        ⑂ {tn('sub.n', subs.length)} ▾
-      </MenuButton>
-    </div>
-  )

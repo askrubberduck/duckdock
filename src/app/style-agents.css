@@ -445,6 +445,24 @@ html.phone .ctx-cell:nth-child(odd)::before {
   font-size: var(--text-sm);
 }
 /* the running strip above the composer and its tasks popover (running.tsx RunningStrip) */
+/* the children chip and the running line, one row over the composer */
+.run-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  box-sizing: border-box;
+  max-width: var(--composer-max);
+  margin: 0 auto;
+}
+.run-row > .chip {
+  flex: none;
+  margin-bottom: var(--sp-1);
+}
+.run-row > .run-strip {
+  flex: 1;
+  min-width: 0;
+}
 .run-strip {
   display: flex;
   flex-direction: column;

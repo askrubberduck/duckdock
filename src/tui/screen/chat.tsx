@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
-import { AGENT_NAME, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
+import { AGENT_NAME, childChip, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { chipTag } from '../../client/quotes.ts'
@@ -55,6 +55,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
+import { kidsOf } from '../items/subs.ts'
 import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
@@ -664,6 +665,7 @@ export function composerView(m: ComposerViewModel) {
       </text>
     )
     const run = asking || questing || !runLines.length ? undefined : summary(runLines),
+      kids = asking || questing ? undefined : kidsOf(cur), // the children chip's text (/subs lists them)
       aw = mainW - 4
     const todos = openTodos(cur.session) // the plan line above the prompt
     const queued = asking || questing ? [] : (cur.session.queue ?? [])
@@ -686,7 +688,8 @@ export function composerView(m: ComposerViewModel) {
         + card.length
         + (todos ? 1 : 0)
         + qRows
-        + (run ? 1 : 0) // and the running line's, the lost, queue and plan lines
+        + (run ? 1 : 0)
+        + (kids?.groups.length ? 1 : 0) // and the running and children lines', the lost, queue and plan lines
     // rows left above the composer (its bottom border) less the notes under the list
     const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
     segs = statusSegs(
@@ -801,6 +804,16 @@ export function composerView(m: ComposerViewModel) {
         </>
       ) : (
         <>
+          {kids && kids.groups.length > 0 && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+            >
+              {cut(`⑂ ${childChip(kids.count)}`, aw)}
+            </text>
+          )}
           {run && (
             <Click click={openRun}>
               <RunSum

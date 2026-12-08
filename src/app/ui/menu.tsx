@@ -11,8 +11,9 @@ import { Icon, type IconName } from './icons.tsx'
 import { Empty } from './ui.tsx'
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
-// note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
-// the label is its name (a colour swatch).
+// note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
+// stay its own; a button's closes the menu after its act). bare: the glyph alone shows,
+// the label is its name (a colour swatch). alt: what a ⌘-click (ctrl elsewhere) does in place of act.
 interface MenuItem {
   label: string
   bare?: boolean
@@ -24,6 +25,7 @@ interface MenuItem {
   checked?: boolean
   sub?: MenuItems
   act?: () => void
+  alt?: () => void
   glyph?: ReactNode
   note?: ReactNode
   aside?: string
@@ -225,7 +227,7 @@ export function Menu({
             title={it.title ?? (it.bare ? it.label : undefined)}
             className={`mi${i === idx ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))}
-            onClick={() => pick(i)}
+            onClick={(e) => (it.alt && !it.disabled && (e.metaKey || e.ctrlKey) ? (close(), it.alt()) : pick(i))}
           >
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             {it.glyph}
@@ -238,7 +240,11 @@ export function Menu({
             )}
             {it.aside && <span className="mi-aside">{it.aside}</span>}
             {it.kbd && <kbd>{it.kbd}</kbd>}
-            {it.end && <span onClick={(e) => e.stopPropagation()}>{it.end}</span>}
+            {it.end && (
+              <span onClick={(e) => (e.stopPropagation(), (e.target as Element).closest?.('button') && close())}>
+                {it.end}
+              </span>
+            )}
             {it.sub && (
               <span className="dim">
                 <Icon name="chevronRight" />
