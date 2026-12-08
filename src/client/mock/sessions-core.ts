@@ -16,6 +16,11 @@ export type Later = {
   start(host: string, s: Session, q: Pick<MockQueued, 'text' | 'refs' | 'docs'>, handed?: Handed): void
 }
 
+// hostd's refusal of a released chat (sessions-turns.ts notReleased).
+export const notReleased = (s: Session) => {
+  if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+}
+
 // hostd's derived fields (db.ts toSession, sessions-turns.ts withTasks), from the chat's log: an ask dies with its
 // turn, a question once the chat stopped waiting.
 export function derive(s: Session, evs: SessionEvent[]) {
