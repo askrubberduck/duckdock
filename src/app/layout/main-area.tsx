@@ -140,7 +140,10 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         dk = dockKind(p),
         c = childOf(p),
         y = c && !isTop(p) && childTab(c)
-      if (x) return dock.tabs.includes(p) ? [{ pane: p, title: dock.nameOf(x), close: () => dock.close(x) }] : []
+      if (x)
+        return dock.tabs.includes(p)
+          ? [{ pane: p, title: dock.nameOf(x), run: dock.rowOf(x)?.busy, close: () => dock.close(x) }]
+          : []
       if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true }]
       if (dk && dp && dock.tabs.includes(p)) return [{ pane: p, title: dp[dk].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []

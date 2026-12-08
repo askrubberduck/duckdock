@@ -49,7 +49,7 @@ export type BarModel = {
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
-  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; close?: () => void }[]
+  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; run?: boolean; close?: () => void }[]
   add?: ReactNode // after its tabs: a dock group's new terminal (layout/main-area.tsx)
   order?: string[] // the group's panes: its tabs but the chats, All changes and Files, in this order
   over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
@@ -229,11 +229,12 @@ export const tabRow = (
       onDrop: (e: DragEvent) => (e.preventDefault(), dropTab(pane, after(e)), dragChat && setDragChat(null)),
     }
   const mark = (pane: string) => (over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined)
-  const more = (pane: string) => ({
+  // run: its program runs (the tab's green sweep)
+  const more = (pane: string, run = false) => ({
     ...(paneMenu && menuOn(() => paneMenu(pane))),
     ...dragTab(pane, dragPane),
     ...dropOn(pane),
-    className: mark(pane),
+    className: [mark(pane), run && 'run'].filter(Boolean).join(' '),
   })
   const chatItems = (c: Row) => {
     const split = paneMenu?.(chatPane(c.key)) ?? []
@@ -299,24 +300,26 @@ export const tabRow = (
             pin = pinnedChat(c.key),
             drag = dragTab(chatPane(c.key), dragPane)
           return (
-            // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
-            // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
+            // a mark's glyph only when there is one (an idle tab keeps no slot); working and bg are the underline's sweep
+            // instead. close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its
+            // menu's (a right click): its pin takes the close's slot.
             <Tab
               key={c.key}
               on={on}
               close={c.host.connected && !pin ? () => remove(c) : undefined}
               closeLabel={t('cmd.removeChat')}
               extra={
-                <MenuButton
-                  className="x more"
-                  label={`${t('menu.more')}: ${title}`}
-                  items={() => chatItems(c)}
-                >
-                  <Icon name="more" />
-                </MenuButton>
+                pin && (
+                  <span className="pin">
+                    <Icon
+                      name="pin"
+                      size={12}
+                    />
+                  </span>
+                )
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-              className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
+              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' off'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
               title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               draggable
               // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
@@ -351,19 +354,13 @@ export const tabRow = (
                 && (e.preventDefault(), remove(c))
               }
             >
-              {pin && (
-                <Icon
-                  name="pin"
-                  size={12}
-                />
-              )}
               {of && (
                 <Icon
                   name="eye"
                   size={12}
                 />
               )}
-              {m && m !== 'working' && <MarkGlyph m={m} />}
+              {m && m !== 'working' && m !== 'bg' && <MarkGlyph m={m} />}
               <span className="tt trunc">
                 <LinkHost.Provider value={wsRow?.host.name}>
                   <TicketText s={of ? checkTitle(c.session, ofS) : title} />
@@ -382,7 +379,7 @@ export const tabRow = (
                 on={x === activeTab}
                 onClick={() => setView(`t${x.id}`)}
                 close={() => closeTab(x.id)}
-                {...more(`t${x.id}`)}
+                {...more(`t${x.id}`, !!x.argv && !x.note)}
               >
                 {x.pr && (
                   <Icon
@@ -401,7 +398,7 @@ export const tabRow = (
               onClick={() => setView(x.pane)}
               close={x.close}
               closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
-              {...more(x.pane)}
+              {...more(x.pane, x.run)}
             >
               {x.panel ? null : x.mark ? (
                 <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
