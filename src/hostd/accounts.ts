@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../cache.ts'
 import {
   claudeAuthStatus,
   claudeConfig,
@@ -30,20 +30,29 @@ interface Opts {
 const cache = ttlCache<Promise<Account>>(60_000, 100)
 export const resetAccounts = () => cache.clear()
 
-// The one run of `claude auth status --json`, for each reader to parse. Without the key, so the status shows the login
-// itself.
-export const claudeAuthRun = (exe: string, env: Env, timeoutMs: number) =>
-  runFile([exe, 'auth', 'status', '--json'], { env: { ANTHROPIC_API_KEY: undefined, ...env }, timeoutMs })
+// The one check of claude's login, `claude auth status --json`, for the account and the host status. Without the key,
+// so the status shows the login itself. Concurrent checks of one exe and env share one run; nothing is kept after it.
+// status: null when the output is not a status; out: stdout, else stderr, for the host status to show.
+// An env as a key: sorted, an unset var kept, no secret held in the clear.
+const envKey = (env: Env) => sha256(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
+const authRuns = flights<{ status: ClaudeAuthStatus | null; out: string }>()
+export const claudeAuthCheck = (exe: string, env: Env) =>
+  authRuns.run(`${exe}\0${envKey(env)}`, async () => {
+    const r = await runFile([exe, 'auth', 'status', '--json'], {
+      env: { ANTHROPIC_API_KEY: undefined, ...env },
+      timeoutMs: 15_000,
+    }).catch(() => null)
+    const out = r ? r.stdout.trim() || r.stderr.trim() : ''
+    try {
+      return { status: parse(claudeAuthStatus, JSON.parse(out), 'claude auth status'), out }
+    } catch {
+      return { status: null, out }
+    }
+  })
 
 async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
   const exe = which(AGENT_TRAITS.claude.exe)
-  if (!exe) return null
-  try {
-    const r = await claudeAuthRun(exe, env, 5000)
-    return parse(claudeAuthStatus, JSON.parse(r.stdout.trim()), 'claude auth status')
-  } catch {
-    return null
-  }
+  return exe ? (await claudeAuthCheck(exe, env)).status : null
 }
 const readText = (p: string) => {
   try {
@@ -193,7 +202,7 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
     def = AGENT_TRAITS[agent].homeDir
   if (dir && def && absolute(dir) === join(userHome(env), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
-  const k = sha256(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
+  const k = envKey(env)
   const run = () => {
     const p = resolve(agent, env, o)
     void p.then(
