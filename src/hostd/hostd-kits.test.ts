@@ -134,6 +134,21 @@ test("opencode's kit goes under the host's XDG_CONFIG_HOME, where its config is 
   expect(readFileSync(join(xdg, 'opencode/skills/x/SKILL.md'), 'utf8')).toContain('hi')
 })
 
+test("claude's kit goes under the host env's HOME, where its chats read it, not hostd's", async () => {
+  const { c, user, send } = await rig()
+  const home = join(user, 'host-home'),
+    keep = process.env.CLAUDE_CONFIG_DIR // test-setup's, else it wins over any HOME
+  delete process.env.CLAUDE_CONFIG_DIR
+  try {
+    await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: null, HOME: home } } })
+    await send(kit(SKILL))
+    expect(readFileSync(join(home, '.claude/skills/x/SKILL.md'), 'utf8')).toContain('hi')
+    expect(existsSync(join(user, '.claude/skills/x'))).toBe(false)
+  } finally {
+    process.env.CLAUDE_CONFIG_DIR = keep
+  }
+})
+
 test("a file not the kit's is a conflict; take writes the kit's, a stale take is refused; a same file is the kit's", async () => {
   const { c, claude, oc, send } = await rig()
   mkdirSync(join(claude, 'agents'), { recursive: true })

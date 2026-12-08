@@ -30,8 +30,8 @@ import {
 import { parse } from '../settings-schema.ts'
 import { claudeAuthCheck } from './accounts.ts'
 import { authProbe } from './auth-probe.ts'
-import { agentHome, configHome, runFile, userHome, which } from './proc.ts'
-import { claudeHome, envOf, homeOverride } from './remote.ts'
+import { agentHome, configHome, dataHome, runFile, userHome, which } from './proc.ts'
+import { envOf, homeOverride } from './remote.ts'
 import { viaOf } from './updates.ts'
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -235,14 +235,24 @@ const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolv
 
 const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
 
-// The home-dir override as the agent's chats get it (remote.ts homeOverride), as an env.
-export const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> =>
-  ((v) => (v ? { [AGENT_TRAITS[a].homeEnv]: v } : {}))(homeOverride(s, a))
+// The dirs the agent's chats get (its home-dir override: remote.ts homeOverride), as an env: a status command reads
+// the login and config they use. A dir that equals hostd's own stays out: the command inherits hostd's env as it is.
+export const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> => {
+  const e = envOf(s, a),
+    v = homeOverride(s, a),
+    out: Record<string, string> = {}
+  for (const [k, f] of [
+    ['HOME', userHome],
+    ['XDG_CONFIG_HOME', configHome],
+    ['XDG_DATA_HOME', dataHome],
+  ] as const)
+    if (f(e) !== f()) out[k] = f(e)
+  return { ...out, ...(v && { [AGENT_TRAITS[a].homeEnv]: v }) }
+}
 
 // A Claude Code plugin as a tool: its install in the plugins file of the claude home its chats get.
 async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | null> {
-  const home = claudeHome(s)
-  const f = join(home, 'plugins', 'installed_plugins.json')
+  const f = join(agentHome('claude', envOf(s, 'claude')), 'plugins', 'installed_plugins.json')
   try {
     const i = parse(claudePlugins, JSON.parse(await readFile(f, 'utf8')), f).plugins?.[id]?.[0]
     return i ? { path: i.installPath, version: i.version ?? null } : null
@@ -252,18 +262,21 @@ async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | n
 }
 
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
-// a path built from a ${secret:…} value is no path.
+// a file whose dir rests on a ${secret:…} value is unknown here (agentHome would give its fallback).
 export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
-  const oc = env.OPENCODE_CONFIG_DIR
-    ? join(env.OPENCODE_CONFIG_DIR, 'opencode')
-    : join(configHome(env), 'opencode', 'opencode')
-  const ok = (p: string) => (usesSecret(p) ? undefined : p)
+  // The var the agent's dir rests on, as agentHome picks it.
+  const rests = (a: AgentKind) => {
+    const k = AGENT_TRAITS[a].homeEnv
+    return env[k] ? k : AGENT_TRAITS[a].homeDir || !env.XDG_CONFIG_HOME ? 'HOME' : 'XDG_CONFIG_HOME'
+  }
+  const at = (a: AgentKind, f: string) => (usesSecret(env[rests(a)] ?? '') ? undefined : join(agentHome(a, env), f))
+  const oc = at('opencode', 'opencode')
   return {
     claude: undefined,
-    codex: ok(join(agentHome('codex', env), 'config.toml')),
-    opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
+    codex: at('codex', 'config.toml'),
+    opencode: oc && (existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
     antigravity: undefined,
-    grok: ok(join(agentHome('grok', env), 'config.toml')),
+    grok: at('grok', 'config.toml'),
   }
 }
 

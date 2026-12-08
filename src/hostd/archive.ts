@@ -18,7 +18,7 @@ import { fileShaAsync } from '../archive.ts'
 import { sha256 } from '../kit.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
 import { userHome } from './proc.ts'
-import { openVendor, vendorData, type TranscriptRoots } from './usage-scan.ts'
+import { openVendor, type TranscriptRoots } from './usage-scan.ts'
 
 // A walk stops there: a path set on a whole disk by mistake.
 // ponytail: a sync walk and serialize, ~0.1 s on 6 GB of transcripts; async if it ever stalls hostd.
@@ -48,12 +48,12 @@ export function archiveRoots(home: string, roots: TranscriptRoots) {
         ...roots.claude,
         ...roots.codex,
         ...roots.grok,
-        vendorData.antigravity(),
+        ...roots.antigravity,
         join(home, 'files'),
         join(home, 'images'),
       ]),
     ],
-    dbs: [join(home, 'state.db'), vendorData.opencode()],
+    dbs: [join(home, 'state.db'), ...roots.opencode],
   }
 }
 
@@ -132,8 +132,10 @@ export function createArchive(o: {
       const out = new Map<string, ArchiveFile & { src: string }>()
       uncut()
       snapshot(id, rel(join(o.home, 'state.db')), o.db.serialize(), out)
-      const oc = vendorData.opencode()
-      if (existsSync(oc)) {
+      const { dirs, dbs } = archiveRoots(o.home, o.roots())
+      for (const oc of dbs.slice(1)) {
+        // opencode's, after state.db
+        if (!existsSync(oc)) continue
         try {
           const v = openVendor(oc)
           try {
@@ -143,7 +145,6 @@ export function createArchive(o: {
           }
         } catch {} // not a DB we can read: left out
       }
-      const { dirs, dbs } = archiveRoots(o.home, o.roots())
       // and hostd's tmp: the lists' snapshots are in it, a new name each list
       const skip = new Set([join(o.home, 'tmp'), ...dbs.flatMap((d) => SQLITE_FILES.map((x) => d + x))])
       for (const d of [...dirs, ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(userHome(), x.slice(2)) : x))])

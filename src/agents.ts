@@ -207,7 +207,7 @@ export const AGENT_TRAITS = {
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
   },
-  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
+  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (hostd/proc.ts vendorData).
   opencode: {
     exe: 'opencode',
     homeEnv: 'OPENCODE_CONFIG_DIR',

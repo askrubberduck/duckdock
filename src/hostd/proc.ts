@@ -8,9 +8,9 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { lineBuffer } from '../lines.ts'
-import { usesSecret } from '../protocol.ts'
+import { type AgentKind, usesSecret } from '../protocol.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
 export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
@@ -305,27 +305,54 @@ export const reloadPath = async (log: (m: string) => void = () => {}) =>
 export const PATH_STALE = 'DUCKDOCK_PATH_STALE'
 export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })
 
-// $HOME, else the OS home.
-export const userHome = (env: Record<string, string | undefined> = process.env) => env.HOME || homedir()
+type Env = Record<string, string | undefined>
+// A dir an env names: a ${secret:…} or relative one is no path.
+const dirIn = (v: string | undefined) => (v && isAbsolute(v) && !usesSecret(v) ? v : undefined)
+// $HOME, else hostd's own HOME.
+export const userHome = (env: Env = process.env) => dirIn(env.HOME) ?? homedir()
 // $XDG_CONFIG_HOME, else ~/.config: the XDG spec ignores an empty or relative one.
-export const configHome = (env: Record<string, string | undefined> = process.env) =>
-  env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(userHome(env), '.config')
+export const configHome = (env: Env = process.env) => dirIn(env.XDG_CONFIG_HOME) ?? join(userHome(env), '.config')
+// $XDG_DATA_HOME, else ~/.local/share (xdg-basedir's, on macOS too).
+export const dataHome = (env: Env = process.env) => dirIn(env.XDG_DATA_HOME) ?? join(userHome(env), '.local/share')
 
-// An agent's home dir in env, its homeEnv's or its default (AGENT_TRAITS; only an agent with a default has one here).
-export const agentHome = (a: 'claude' | 'codex' | 'grok', env: Record<string, string | undefined>) =>
-  env[AGENT_TRAITS[a].homeEnv] || join(userHome(env), AGENT_TRAITS[a].homeDir)
-
-type Layer = Record<string, string | undefined> | undefined
-// Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env and each of the agent's
-// layers (host, project, repo, chat) set it; unset in hostd's env, the default under $HOME. A ${secret:…} one is no path.
-const agentHomes = (a: 'claude' | 'codex' | 'grok', layers: Layer[]) => {
-  const set = [process.env, ...layers]
-    .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
-    .filter((v): v is string => !!v && !usesSecret(v))
-  return process.env[AGENT_TRAITS[a].homeEnv] ? set : [...set, agentHome(a, process.env)]
+// An agent's home dir as env gives it (the host env over hostd's: envOver): its homeEnv's (a ${secret:…} one is no
+// path), else its default under env's $HOME (homeDir) or config home (kit.config). The one rule for every agent dir.
+export const agentHome = (a: AgentKind, env: Env) => {
+  const t: AgentTraits = AGENT_TRAITS[a],
+    v = env[t.homeEnv]
+  if (v && !usesSecret(v)) return v
+  if (t.homeDir) return join(userHome(env), t.homeDir)
+  if (t.kit?.config) return join(configHome(env), t.kit.config)
+  throw new Error(`${a} has no home dir of its own`) // agy: its kit has a dir (kit.dir), its history vendorData's
 }
-export const transcriptRoots = (layers: (a: 'claude' | 'codex' | 'grok') => Layer[]) => ({
-  claude: agentHomes('claude', layers('claude')).map((d) => join(d, 'projects')),
-  codex: agentHomes('codex', layers('codex')).map((d) => join(d, 'sessions')),
-  grok: agentHomes('grok', layers('grok')).map((d) => join(d, 'sessions')),
-})
+
+// Where opencode and agy keep their history, as env gives it. Tests point them away.
+export const vendorData = {
+  // OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
+  opencode: (env: Env) => join(dataHome(env), 'opencode/opencode.db'),
+  // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
+  antigravity: (env: Env) => join(userHome(env), '.gemini/antigravity-cli/conversations'),
+}
+
+type Layer = Env | undefined
+// Each path f gives for hostd's env and for each layer (host, agent, project, repo, chat) over it that sets one of vars,
+// the env vars the path rests on. A layer with a ${secret:…} one has no known path.
+const layered = (layers: Layer[], vars: string[], f: (e: Env) => string) => [
+  ...new Set(
+    [undefined, ...layers]
+      .filter((e) => !e || (vars.some((k) => e[k]) && !vars.some((k) => usesSecret(e[k] ?? ''))))
+      .map((e) => f({ ...process.env, ...e })),
+  ),
+]
+// The agents' history roots: transcript dirs, opencode's DBs, agy's conversation dirs.
+export const transcriptRoots = (layers: (a: AgentKind) => Layer[]) => {
+  const home = (a: 'claude' | 'codex' | 'grok', sub: string) =>
+    layered(layers(a), [AGENT_TRAITS[a].homeEnv, 'HOME'], (e) => join(agentHome(a, e), sub))
+  return {
+    claude: home('claude', 'projects'),
+    codex: home('codex', 'sessions'),
+    grok: home('grok', 'sessions'),
+    opencode: layered(layers('opencode'), ['XDG_DATA_HOME', 'HOME'], vendorData.opencode),
+    antigravity: layered(layers('antigravity'), ['HOME'], vendorData.antigravity),
+  }
+}

@@ -17,14 +17,13 @@ import { typesafeModels } from './decide.ts'
 import type { createFactory } from './factory.ts'
 import { gitSigning } from './git.ts'
 import type { HostOps } from './host-ops.ts'
-import { hostInfo, hostStatus } from './host-status.ts'
+import { homeEnv, hostInfo, hostStatus } from './host-status.ts'
 import type { createHubMember } from './hub-member.ts'
 import type { createHub } from './hub.ts'
 import type { createKitLibrary } from './kit-library.ts'
 import { watchLoginLoss } from './login-loss.ts'
 import { workspacePorts } from './ports.ts'
 import { reloadPath } from './proc.ts'
-import { homeOverride } from './remote.ts'
 import type { createRestore, takeRestore } from './restore.ts'
 import type { Scripts } from './scripts.ts'
 import type { Handlers, Sock } from './server.ts'
@@ -161,7 +160,13 @@ export function hostHandlers(d: HostDeps) {
       const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
       for (const a of AGENTS) {
         const read = loginReads[a]
-        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), read?.sample ?? check, agents[a], Date.now())
+        agents[a] = observeLogin(
+          a,
+          read?.scope ?? JSON.stringify(homeEnv(host, a)),
+          read?.sample ?? check,
+          agents[a],
+          Date.now(),
+        )
       }
       // secrets.json does not read: no agent starts (spawn's kind settings), each says why
       const bad = settings.secrets.error()

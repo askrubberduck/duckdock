@@ -21,6 +21,7 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
+import { vendorData } from './proc.ts'
 import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from './usage-fixtures.ts'
 import { CHUNK, createScanner, pacing, parseClaude, parseCodex, STEP } from './usage-scan.ts'
 
@@ -180,7 +181,13 @@ function scanner(home: string) {
     db: db.raw,
     dbApi: db,
     home,
-    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')], grok: [] }),
+    roots: () => ({
+      claude: [join(home, 'claude')],
+      codex: [join(home, 'codex')],
+      grok: [],
+      opencode: [vendorData.opencode({})],
+      antigravity: [vendorData.antigravity({})],
+    }),
     account: async (agent) => ({ id: 'acc', agent, kind: 'other' }),
   })
   const rows = () =>

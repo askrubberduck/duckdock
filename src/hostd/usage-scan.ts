@@ -43,7 +43,6 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
-import { userHome } from './proc.ts'
 import { type Bind, sqlIn } from './schema.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 import { repoDir } from './views.ts'
@@ -395,14 +394,6 @@ function grokFold(path: string, st: GrokState = { n: 0 }): Fold {
   }
 }
 
-// Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
-export const vendorData = {
-  // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
-  opencode: () => join(process.env.XDG_DATA_HOME || join(userHome(), '.local/share'), 'opencode/opencode.db'),
-  // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
-  antigravity: () => join(userHome(), '.gemini/antigravity-cli/conversations'),
-}
-
 // A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.
 export function openVendor(path: string) {
   return existsSync(`${path}-shm`)
@@ -527,8 +518,8 @@ function namesIn(dir: string): string[] {
 
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
 
-// The agents' transcript dirs (server.ts agentHomes).
-export type TranscriptRoots = Record<'claude' | 'codex' | 'grok', string[]>
+// The agents' history roots (proc.ts transcriptRoots).
+export type TranscriptRoots = Record<AgentKind, string[]>
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {
   id: SessionId
@@ -718,8 +709,7 @@ export function createScanner(o: {
   const changed = (key: string, mtime: number) => cursor.get(key)?.mtime !== mtime
 
   // opencode: one DB; a session with its subagents' (parent_id) is changed when any of theirs was updated.
-  async function scanOpencode() {
-    const path = vendorData.opencode()
+  async function scanOpencode(path: string) {
     if (!existsSync(path)) return
     const odb = openVendor(path)
     try {
@@ -761,8 +751,7 @@ export function createScanner(o: {
   }
 
   // agy: <conversation id>.db each, written through its -wal.
-  async function scanAntigravity() {
-    const dir = vendorData.antigravity()
+  async function scanAntigravity(dir: string) {
     let names: string[]
     try {
       names = readdirSync(dir).filter((f) => f.endsWith('.db'))
@@ -801,7 +790,7 @@ export function createScanner(o: {
   // The JSONL transcripts under roots: claude's <dir>/<project>/<session>.jsonl (its subagents beside, in
   // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl; grok's <cwd>/<session>/updates.jsonl.
   const JSONL: {
-    agent: keyof TranscriptRoots
+    agent: 'claude' | 'codex' | 'grok'
     names: (dir: string) => string[]
     file: (f: string) => boolean
     subagents: boolean
@@ -857,15 +846,16 @@ export function createScanner(o: {
 
   async function scan() {
     adopt()
-    try {
-      await scanOpencode()
-    } catch (e) {
-      console.warn(`duckdock hostd: usage scan of opencode: ${(e as Error)?.message ?? e}`)
-    }
-    if (stopped) return
-    await scanAntigravity()
-    if (stopped) return
     const roots = o.roots()
+    for (const path of roots.opencode)
+      try {
+        await scanOpencode(path)
+      } catch (e) {
+        console.warn(`duckdock hostd: usage scan of opencode: ${(e as Error)?.message ?? e}`)
+      }
+    if (stopped) return
+    for (const dir of roots.antigravity) await scanAntigravity(dir)
+    if (stopped) return
     let n = 0
     for (const j of JSONL) {
       const { agent, file, subagents } = j
