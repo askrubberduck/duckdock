@@ -102,6 +102,9 @@ test('untrusted broken project file: bad TOML, directory, denied env, secret ref
     writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'),
     'project.env.ANTHROPIC_BASE_URL may only be set',
   )
+  // The other provider keys: the same refusal, read off the file (one hostd run each made the test outlast its timeout).
+  const d = await temp()
+  mkdirSync(join(d, '.duckdock'))
   for (const k of [
     'XAI_API_KEY',
     'GROK_HOME',
@@ -109,8 +112,10 @@ test('untrusted broken project file: bad TOML, directory, denied env, secret ref
     'OPENROUTER_API_KEY',
     'OPENCODE_CONFIG',
     'DUCKDOCK_HOME',
-  ])
-    await untrustedBreaks(writeProject(`[env]\n${k} = "x"\n`), `project.env.${k} may only be set`)
+  ]) {
+    writeFileSync(join(d, '.duckdock/settings.toml'), `[env]\n${k} = "x"\n`)
+    expect(readProjectFile(d).error).toContain(`project.env.${k} may only be set`)
+  }
   await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), 'project file may not reference secrets')
 })
 
