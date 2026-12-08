@@ -12,11 +12,11 @@ test('the board: B opens it, enter posts, r replies, h hides, the list shows Hid
   expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
   await h.type('posting here') // no empty-prompt key (1-9, r, h, x, m) first: the board has posts to act on
   await h.keys('Enter')
-  await h.until('the post', (s) => /\d\d:\d\d You/.test(s) && s.includes('posting here'))
+  await h.until('the post', (s) => /\d{1,2}:\d\d\s[AP]M +You/.test(s) && s.includes('posting here'))
   expect(says()).toEqual([expect.objectContaining({ text: 'posting here' })])
   expect(says()[0]).not.toHaveProperty('parent')
   await h.keys('r')
-  await h.until('replying', (s) => /replying to You · \d\d:\d\d/.test(s))
+  await h.until('replying', (s) => /replying to You · \d{1,2}:\d\d\s[AP]M/.test(s))
   await h.type('a reply')
   await h.keys('Enter')
   await h.until('the reply', (s) => s.includes('│ You') && s.includes('a reply'))
@@ -34,7 +34,7 @@ test('a paste goes to the board prompt, its lines as one line, and posts with en
   await h.paste('pasted\r\nlines\r\x07')
   await h.until('the pasted text', (s) => s.includes('post: pasted lines '))
   await h.keys('Enter')
-  await h.until('posted', (s) => /\d\d:\d\d You/.test(s))
+  await h.until('posted', (s) => /\d{1,2}:\d\d\s[AP]M +You/.test(s))
   expect(h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)).toEqual([
     expect.objectContaining({ text: 'pasted lines' }), // trimmed by enter
   ])

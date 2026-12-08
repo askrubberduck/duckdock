@@ -6,7 +6,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { useElapsed } from '../client/clock.ts'
 import { goodUsage } from '../client/host-domain.ts'
-import { AGENT_NAME, ctxHint, usd } from '../client/look.ts'
+import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
 import {
   BAR_TICKS,
   creditsText,
@@ -22,7 +22,7 @@ import {
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
 import { CTX_AT, ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Link } from './markdown.tsx'
 import { Row } from './settings-kit.tsx'
@@ -49,7 +49,7 @@ export function useUsage(
 // When the usage was read; live: usage notifications keep it current.
 const updatedText = (u: AgentUsage) =>
   t('usage.updated', {
-    time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
+    time: clock(u.fetchedAt),
   }) + (u.live ? ` · ${t('usage.live')}` : '')
 
 // A window's gauge: 3 ticks an hour or 2 a day; its accent tick where the window's time is now.

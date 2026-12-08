@@ -4,7 +4,7 @@ import { type ReactNode } from 'react'
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { AGENT_NAME, clock } from '../../client/look.ts'
 import { GROUP } from '../../client/running.ts'
 import { stepOf, todoCount } from '../../client/steps.ts'
 import { lastLines, state } from '../../client/store.ts'
@@ -32,7 +32,6 @@ import {
   shownKey,
   channelHead,
   filterOf,
-  hhmm,
   labelHead,
   LIST_W,
   sessionsOf,
@@ -316,7 +315,7 @@ export function popupView(m: PopupViewModel) {
               flexShrink={0}
               wrapMode="none"
             >
-              {t('board.replying', { who: who(to.author, sessionsOf(b.host!)), at: hhmm(to.ts) })}
+              {t('board.replying', { who: who(to.author, sessionsOf(b.host!)), at: clock(to.ts) })}
             </text>
           )}
           {ro ? (

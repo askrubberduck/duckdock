@@ -424,9 +424,17 @@ export const scriptState = (s: ScriptState) =>
 
 const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts)
 const DAY = 86_400_000
+// A time of day and a date in the interface language (en 2:32 PM, ru 09:32): the app, the TUI and the factory's. A 24 h
+// clock keeps two hour digits. clockWidth: its widest, for a column (the TUI board's).
+export const clock = (ts: number) => {
+  const h12 = new Intl.DateTimeFormat(locale(), { hour: 'numeric' }).resolvedOptions().hour12
+  return fmt({ hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' }, ts)
+}
+export const clockWidth = () => Math.max(...[23, 12].map((h) => clock(new Date(2026, 0, 1, h, 59).getTime()).length))
+export const dateText = (ts: number) => fmt({}, ts)
 // Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
 export function fmtTime(ts: number, now = Date.now()) {
-  const time = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, ts)
+  const time = clock(ts)
   const day = (x: number) => new Date(x).setHours(0, 0, 0, 0)
   const days = Math.round((day(now) - day(ts)) / DAY)
   if (days === 0) return time
@@ -444,9 +452,7 @@ export function usageLimitText(limit: UsageLimit) {
     days === 0
       ? t('usageLimit.at', { time })
       : days === 1
-        ? t('usageLimit.tomorrowAt', {
-            time: fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, limit.resetAt),
-          })
+        ? t('usageLimit.tomorrowAt', { time: clock(limit.resetAt) })
         : time
   return t(limit.scheduled ? 'usageLimit.scheduled' : 'usageLimit.manual', { at })
 }

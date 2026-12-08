@@ -26,7 +26,7 @@ import {
 // projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
 // not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
-import { usageLimitText } from './look.ts'
+import { clock, usageLimitText } from './look.ts'
 
 export const PHASES = [
   'BACKLOG',
@@ -123,10 +123,6 @@ const dur = (ms: number) => {
       : s < 86_400
         ? `${Math.floor(s / 3600)}h`
         : `${Math.floor(s / 86_400)}d`
-}
-const clock = (ts: number) => {
-  const d = new Date(ts)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 const prN = (i: FactoryItem) => {
   const n = prOfItem(i)?.n

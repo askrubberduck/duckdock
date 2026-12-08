@@ -5,8 +5,8 @@ import type { ReactNode } from 'react'
 
 import { groupHead, labelsOf, postView, tagsYou, who } from '../client/board.ts'
 import { DUCK_GRID, DUCK_PALETTE, duckOf } from '../client/ducks.ts'
-import { fullTime } from '../client/look.ts'
-import { locale, t } from '../i18n/index.ts'
+import { clock, fullTime } from '../client/look.ts'
+import { t } from '../i18n/index.ts'
 import type { Post, Session, SessionId } from '../protocol.ts'
 import { Dispute, Verdict } from './chat-cards.tsx'
 import { AgentMark } from './chat.tsx'
@@ -47,8 +47,6 @@ export function DuckMark({ s, small }: { s: Pick<Session, 'agent' | 'handle'>; s
     </span>
   )
 }
-
-export const clock = (ts: number) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 export type PostDeps = {
   chats: readonly Session[] // the project's, for titles

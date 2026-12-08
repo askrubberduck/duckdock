@@ -35,7 +35,7 @@ import {
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { AGENT_NAME, clock } from '../client/look.ts'
 import { notifyError, state, run } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -50,7 +50,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { clock, postRow, type PostDeps } from './board-post.tsx'
+import { postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'

@@ -134,7 +134,7 @@ test("review fixes: a not-ready proposal is its author's, a To PR under way the 
       why: because('unreadable', { text: 'no answer in 30 s' }),
       waitUntil: NOW + 60_000,
     }),
-  ).toMatch(/^QUEUE WAIT tracker retry \d\d:\d\d$/)
+  ).toMatch(/^QUEUE WAIT tracker retry \d{1,2}:\d\d\s[AP]M$/)
 })
 
 test("a project's release sign-off is one YOU entry, whatever its held tickets; a card owing its own need stays", () => {

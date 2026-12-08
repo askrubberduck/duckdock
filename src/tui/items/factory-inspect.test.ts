@@ -92,7 +92,7 @@ test("the inspector's panel: goal, where, came in, inspector read-only, criteria
   ).map(txt)
   expect(ls).toContain('           goal: ship v2')
   expect(ls).toContain('kind       duckdock · mini-1')
-  expect(ls).toContainEqual(expect.stringMatching(/^ {11}agent · \d\d:\d\d$/))
+  expect(ls).toContainEqual(expect.stringMatching(/^ {11}agent · \d{1,2}:\d\d\s[AP]M$/))
   expect(ls).toContain('reviewer   → inspector Codex (read-only)')
   expect(ls).toContainEqual(expect.stringMatching(/^criteria   ✓ one {2}✕ two {2}· three$/))
   expect(ls).toContain('           ◆ gate · go  «fix it»')
