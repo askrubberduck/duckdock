@@ -3,7 +3,16 @@
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 
-import { HostError, type Params, type Result, type WorkspaceId, type WorkspaceTerm } from '../protocol.ts'
+import {
+  HostError,
+  type Params,
+  type Result,
+  outlives,
+  statusOf,
+  type WorkspaceId,
+  type WorkspaceTerm,
+} from '../protocol.ts'
+import { quote } from '../shell-words.ts'
 import {
   nativeName,
   nativeOf,
@@ -16,7 +25,9 @@ import {
   tmuxKill,
   tmuxList,
   tmuxNew,
+  tmuxPipe,
 } from '../tmux.ts'
+import { self } from './bridge.ts'
 import { runFile } from './proc.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
@@ -72,8 +83,11 @@ async function running() {
     throw failed(r)
   }
   return r.stdout.split('\n').flatMap((l) => {
-    const [, session = '', pid = '', dead, at, name = ''] = /^(\S+) (\d+) (\d) (\d+) (.*)$/.exec(l) ?? []
-    return dead === '0' ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * 60_000 }] : []
+    const [, session = '', pid = '', dead, at, piped, status = '', name = ''] =
+      /^(\S+) (\d+) (\d) (\d+) (\d) (\S*) (.*)$/.exec(l) ?? []
+    return dead === '0'
+      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * 60_000, piped: piped === '1', status }]
+      : []
   })
 }
 
@@ -83,14 +97,29 @@ async function workspaceTerms(
 ): Promise<WorkspaceTerm[]> {
   const rows = all.flatMap(({ session, ...r }) => {
     const x = termOf(session)
-    return x && workspaces.has(x.workspace) ? [{ ...x, ...r }] : []
+    return x && workspaces.has(x.workspace) ? [{ ...x, session, ...r }] : []
   })
+  // A terminal not read yet gets its reader (term-status.ts): its program's status shows from the next list on.
+  // ponytail: a status said before the first list is missed; a tmux hook at the session's start if that bites.
+  for (const x of rows)
+    if (!x.piped) void run(tmuxPipe(x.session, [...self(), 'hostd', '--osc', x.session].map(quote).join(' ')))
   const front = await inFront(rows.map((x) => x.pid))
   const busy = rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
   const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
-    .map(({ pid: _, ...x }, i) => ({ ...x, name: shownName(args.get(leaders[i]!) ?? '', x.name), busy: busy[i]! }))
+    .map(({ workspace, n, at, status, name }, i) => {
+      const said = statusOf(status),
+        shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
+      return {
+        workspace,
+        n,
+        name: shownName(args.get(leaders[i]!) ?? '', name),
+        busy: busy[i]!,
+        at,
+        ...(shown && { status: shown }),
+      }
+    })
     .sort((a, b) => a.n - b.n)
 }
 

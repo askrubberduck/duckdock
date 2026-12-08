@@ -88,6 +88,42 @@ test.skipIf(!Bun.which('tmux'))(
   60_000,
 )
 
+// OSC 7501 in a terminal: tmux hides the bytes from hostd, so its list pipes each terminal's output to a reader
+// (term-status.ts), which keeps the status on the pane. working ends at the shell's prompt; done stays.
+test.skipIf(!Bun.which('tmux'))(
+  "a terminal's program says its status (OSC 7501): it shows while it runs, and done stays after it",
+  async () => {
+    const tmp = mkdtempSync('/tmp/dd-osc-')
+    process.env.TMUX_TMPDIR = tmp
+    const env = { ...process.env, TMUX: undefined, TERM: 'xterm-256color' }
+    const run = (argv: string[]) => Bun.spawnSync(argv, { env })
+    try {
+      const dir = await repo()
+      const { call } = await client((await start(dir)).path)
+      const p = await call<Project>('project.add', { path: dir })
+      const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+      const name = termName(ws.id, 1)
+      const list = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms[0]
+      expect(run(tmuxNew(name, tmp, ['sh']).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
+      await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
+      const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
+      const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
+      expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, cmd, 'Enter']).exitCode).toBe(0)
+      writeFileSync(join(tmp, 'go'), '')
+      await until(async () => (await list())?.status?.state === 'working', 10_000, 'working')
+      expect(await list()).toMatchObject({ busy: true })
+      writeFileSync(join(tmp, 'end'), '')
+      await until(async () => (await list())?.status?.state === 'done', 10_000, 'done')
+      await until(async () => !(await list())?.busy, 5000, 'at the prompt')
+      expect((await list())?.status).toEqual({ state: 'done' })
+    } finally {
+      run(['tmux', '-L', 'duckdock', 'kill-server'])
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  },
+  60_000,
+)
+
 // A host that no ssh command reaches (behind a hub): hostd opens the terminal on a connection of its own, which is tmux's
 // from then on. The bridge is the real one, its hostd this test's.
 test.skipIf(!Bun.which('tmux'))(

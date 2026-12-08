@@ -7,7 +7,8 @@ switch (cmd) {
     console.log((await import('../protocol.ts')).VERSION)
     break
   case 'hostd':
-    await (await import('./main.ts')).main(rest)
+    if (rest[0] === '--osc') await (await import('./term-status.ts')).main(rest[1]!) // before hostd's own modules
+    else await (await import('./main.ts')).main(rest)
     break
   case 'mcp': // started by hostd (trackers.ts)
     await (await import('../mcp.ts')).main()

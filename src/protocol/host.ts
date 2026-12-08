@@ -4,6 +4,7 @@ import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
 import type { AgentKind, Tool } from './base.ts'
 import type { HubEpoch } from './hub.ts'
+import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
 export interface HostInfo {
@@ -144,6 +145,7 @@ export interface WorkspaceTerm {
   name: string
   busy: boolean
   at: number
+  status?: ProgramStatus // its program's own word on its state (OSC 7501); working and blocked only while it runs
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
