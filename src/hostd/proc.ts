@@ -6,7 +6,7 @@ import { dlopen, FFIType, ptr } from 'bun:ffi'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { usesSecret } from '../protocol.ts'
@@ -314,6 +314,9 @@ export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(c
 
 // $HOME, else the OS home.
 export const userHome = (env: Record<string, string | undefined> = process.env) => env.HOME || homedir()
+// $XDG_CONFIG_HOME, else ~/.config: the XDG spec ignores an empty or relative one.
+export const configHome = (env: Record<string, string | undefined> = process.env) =>
+  env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(userHome(env), '.config')
 
 // An agent's home dir in env, its homeEnv's or its default (AGENT_TRAITS; only an agent with a default has one here).
 export const agentHome = (a: 'claude' | 'codex' | 'grok', env: Record<string, string | undefined>) =>

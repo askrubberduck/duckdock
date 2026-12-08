@@ -30,7 +30,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import { claudeAuthCheck } from './accounts.ts'
 import { authProbe } from './auth-probe.ts'
-import { agentHome, runFile, userHome, which } from './proc.ts'
+import { agentHome, configHome, runFile, userHome, which } from './proc.ts'
 import { claudeHome, envOf, homeOverride } from './remote.ts'
 import { viaOf } from './updates.ts'
 
@@ -254,10 +254,9 @@ async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | n
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
 // a path built from a ${secret:…} value is no path.
 export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
-  const home = userHome(env)
   const oc = env.OPENCODE_CONFIG_DIR
     ? join(env.OPENCODE_CONFIG_DIR, 'opencode')
-    : join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode', 'opencode')
+    : join(configHome(env), 'opencode', 'opencode')
   const ok = (p: string) => (usesSecret(p) ? undefined : p)
   return {
     claude: undefined,

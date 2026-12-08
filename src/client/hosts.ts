@@ -15,11 +15,12 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { withLock } from '../hostd/flock.ts'
+import { configHome } from '../hostd/proc.ts'
 import { silentSource } from '../protocol.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
 
 export { validAlias }
-export const CONFIG = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'duckdock') // this machine's client config
+export const CONFIG = join(configHome(), 'duckdock') // this machine's client config
 export const HOSTS = join(CONFIG, 'hosts')
 export const SSH_CONFIG = join(CONFIG, 'ssh_config')
 
