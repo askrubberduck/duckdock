@@ -391,28 +391,6 @@
   flex-wrap: wrap;
   color: var(--fg-muted);
 }
-/* in a card's track: one line under its stations, 2xs mono */
-.fac-stages-in.strip {
-  flex-wrap: nowrap;
-  margin-top: var(--sp-1);
-  overflow: hidden;
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  white-space: nowrap;
-}
-.fac-stages-in.strip > * {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* where the matter goes on: always shown, the rungs before it give way */
-.fac-stages-in.strip > [data-tail] {
-  flex: none;
-}
-html.phone .fac-stages-in.strip {
-  flex-wrap: wrap;
-  white-space: normal;
-}
 .fac-stages-in .hu {
   color: var(--accent-text);
 }

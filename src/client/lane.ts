@@ -4,6 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
+  ANSWERED,
   because,
   factOf,
   type AgentKind,
@@ -969,6 +970,35 @@ export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'p
 export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | null => {
   const d = s.product
   return d?.pending ? 'you' : d?.outcome === 'asked' ? 'product' : d?.outcome === 'watching' ? 'watch' : null
+}
+// A matter's rungs in order (stagesOf), the same in both clients: decide's answers; the product's decision (now: it
+// decides); the watch's answer on it (now: it watches, an answer in already or not); the human's (now: it waits for them, else their answer); else
+// settled, its verdict and who.
+export type Rung =
+  | { kind: 'decide' }
+  | { kind: 'product' | 'human'; d: FactoryDecision; now: boolean }
+  | { kind: 'watch'; d: FactoryDecision; w: FactoryDecision['watch']; now: boolean }
+  | { kind: 'settled'; what: string }
+export function rungsOf(s: ReturnType<typeof stagesOf>): Rung[] {
+  const d = s.product,
+    who = decidingOf(s)
+  if (!d)
+    return [
+      ...(s.fast.length > 0 ? [{ kind: 'decide' } as const] : []),
+      {
+        kind: 'settled',
+        what: [s.fast.find((x) => answerWord(x.verdict))?.verdict, t('factory.by.decide')].filter(Boolean).join(' · '),
+      },
+    ]
+  const rungs: (Rung | false)[] = [
+    s.fast.length > 0 && { kind: 'decide' },
+    { kind: 'product', d, now: who === 'product' },
+    (who === 'watch' || !!d.watch) && { kind: 'watch', d, w: d.watch, now: who === 'watch' },
+    who === 'you' || ANSWERED.includes(d.outcome)
+      ? { kind: 'human', d, now: who === 'you' }
+      : !who && { kind: 'settled', what: [d.verdict, byText(d.by, null)].filter(Boolean).join(' · ') },
+  ]
+  return rungs.filter((r): r is Rung => !!r)
 }
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')

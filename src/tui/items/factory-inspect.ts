@@ -48,8 +48,9 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
     [`${r.mark === CRITERION_LOOK.none.glyph ? '·' : r.mark} `, r.mark === CRITERION_LOOK.none.glyph ? C.faint : fg(r)],
     [cut(r.text, room - 2), r.tone === 'dim' ? C.dim : C.text],
   ]
-  // the matter: ◆ subject · verdict «text», then its rungs a line each, numbered by kind, each in its own room
-  const RUNG = { decide: 1, product: 2, watch: 3, human: 4 } as const
+  // the matter: ◆ subject · verdict «text», then its rungs a line each, numbered by kind (settled in the human's place),
+  // each in its own room
+  const RUNG = { decide: 1, product: 2, watch: 3, human: 4, settled: 4 } as const
   const matter = (st: NonNullable<InspectSection['stages']>): Cell[][] => {
     const d = st.s.product
     const head: Cell[][] = d

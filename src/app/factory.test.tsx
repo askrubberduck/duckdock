@@ -977,7 +977,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
   t2.done()
 })
 
-test("the strip's tail: the product deciding, the human's answer, settled with its verdict and who", () => {
+test("a matter's tail as the inspector renders it: the product deciding, the watch's answer while it still watches, the human's answer, settled", () => {
   const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
     id: 1,
     project: asProjectId('p1'),
@@ -1004,11 +1004,12 @@ test("the strip's tail: the product deciding, the human's answer, settled with i
         <Stages
           s={{ fast: [], product: d(o) }}
           config={undefined}
-          tail
         />,
       ),
     )![1]
   expect(tail({ outcome: 'asked', verdict: null })).toBe('→ product…')
+  const watch = { point: 'c1', answer: 'ok', p: 0.9, reason: 'r', model: 'm' }
+  expect(tail({ outcome: 'watching', watch })).toBe('→ watch…')
   expect(tail({ outcome: 'confirmed' })).toBe(`→ you «${t('factory.outcome.confirmed')}»`)
   expect(tail({})).toMatch(/^settled · go · /)
 })
