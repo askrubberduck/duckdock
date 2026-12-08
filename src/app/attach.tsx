@@ -27,6 +27,7 @@ import { ChipView } from './quote.tsx'
 import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
+import { InBody } from './ui/ui.tsx'
 
 // What session.send and session.create take of them.
 export const sendable = (atts: Att[]) => ({
@@ -408,28 +409,30 @@ export function AttChip({
         <span className="nm trunc">{name}</span>
       </span>
       {at && !big && (
-        <span
-          className={`att-peek${mime ? '' : ' file'}`}
-          style={{
-            left: Math.max(8, Math.min(at.left, window.innerWidth - 296)),
-            ...(up ? { bottom: window.innerHeight - at.top + 6 } : { top: at.bottom + 6 }),
-          }}
-        >
-          {mime
-            && (src ? (
-              <img
-                src={src}
-                alt={name}
-              />
-            ) : (
-              <span className="pic-wait" />
-            ))}
-          <span className="meta">
-            <b className="trunc">{name}</b>
-            <span>{save ? `${meta} · ${t('attach.clickSave')}` : meta}</span>
+        <InBody>
+          <span
+            className={`att-peek${mime ? '' : ' file'}`}
+            style={{
+              left: Math.max(8, Math.min(at.left, window.innerWidth - 296)),
+              ...(up ? { bottom: window.innerHeight - at.top + 6 } : { top: at.bottom + 6 }),
+            }}
+          >
+            {mime
+              && (src ? (
+                <img
+                  src={src}
+                  alt={name}
+                />
+              ) : (
+                <span className="pic-wait" />
+              ))}
+            <span className="meta">
+              <b className="trunc">{name}</b>
+              <span>{save ? `${meta} · ${t('attach.clickSave')}` : meta}</span>
+            </span>
+            {head && <pre>{head}</pre>}
           </span>
-          {head && <pre>{head}</pre>}
-        </span>
+        </InBody>
       )}
       {big && src && (
         <Lightbox
@@ -570,7 +573,7 @@ export function MsgText({
     if (!r || !e.currentTarget.contains(r.commonAncestorContainer)) return
     const box = document.createElement('div')
     box.append(r.cloneContents())
-    for (const el of box.querySelectorAll<HTMLElement>('[data-tag], .att-peek')) el.replaceWith(el.dataset.tag ?? '')
+    for (const el of box.querySelectorAll<HTMLElement>('[data-tag]')) el.replaceWith(el.dataset.tag ?? '')
     const copy = box.textContent ?? ''
     e.preventDefault()
     e.clipboardData.setData('text/plain', copy)
