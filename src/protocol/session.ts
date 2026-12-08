@@ -494,7 +494,8 @@ export type AgentEvent =
   // began. Clients show the latest retry of a turn only (client/store.ts shownEvents).
   | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
-  | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
+  // workspace.switch; from: null when HEAD was detached. rename: hostd's auto-title renamed the branch, no files changed.
+  | { type: 'branch_switch'; from: string | null; to: string; rename?: true }
   // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts). url: the
   // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives. doc: a Claude Doc
   // the agent made (the claude adapter reads its tool's answer, artifacts.html 2b): no file, path and url are its link.

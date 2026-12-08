@@ -122,6 +122,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           branch = `${base}-${n}`
         await git(w.dir, ['branch', '-m', old, await checkBranch(w.repoPath, branch)])
         db.renameBranch(ws, branch)
+        for (const s of chatsIn(ws)) mods().append(s.id, { type: 'branch_switch', from: old, to: branch, rename: true })
         wsChanged(ws)
       },
       false,

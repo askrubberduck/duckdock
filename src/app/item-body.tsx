@@ -8,7 +8,7 @@ import { fromOf } from '../client/board.ts'
 import { sentRefs } from '../client/complete.ts'
 import { AGENT_NAME, ctxSize, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
-import { isAgentTool, noticeLine, key, report, sessionOf, summary, type Key } from '../client/store.ts'
+import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../client/store.ts'
 import { planHead } from '../client/tools.ts'
 import {
   type Item,
@@ -571,9 +571,7 @@ function ItemBody({
                 ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
                 : i.e.type === 'moved'
                   ? t('move.line', { host: i.e.fromHost })
-                  : i.e.from
-                    ? t('pr.switchLine', { from: i.e.from, to: i.e.to })
-                    : t('pr.switchLineDetached', { to: i.e.to })}
+                  : switchLine(i.e)}
         </div>
       )
     case 'done': {

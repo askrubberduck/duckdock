@@ -884,13 +884,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       const { s, pics, docs, cmd } = checked()
       const l = live(s.id)
-      // The first send after a workspace.switch tells the agent its files changed under it.
-      const sw = db.lastEvent(s.id, 'branch_switch')
       const lastTurn = l.ctxSince ?? db.lastEvent(s.id, 'turn_start')?.seq ?? 0
-      const note =
-        sw && sw.seq > lastTurn
-          ? `[duckdock: the workspace was switched from branch ${sw.from ?? '(detached HEAD)'} to ${sw.to}; files changed]`
-          : ''
+      // The first send after a workspace.switch tells the agent its files changed under it; after hostd's branch
+      // rename, the branch's new name. Read after the awaits: a rename may land during them.
+      const note = () => {
+        const sw = db.lastEvent(s.id, 'branch_switch')
+        if (!sw || sw.seq <= lastTurn) return ''
+        return sw.rename
+          ? `[duckdock: the workspace branch was renamed from ${sw.from} to ${sw.to}]`
+          : `[duckdock: the workspace was switched from branch ${sw.from ?? '(detached HEAD)'} to ${sw.to}; files changed]`
+      }
       // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
       const fresh = (['moved', 'rewound', 'forked'] as const)
         .map((k) => db.lastEvent(s.id, k))
@@ -952,14 +955,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
                     )
                   : undefined,
               )
-            ? [FORKED_EARLIER, note, bash, told].filter(Boolean).join('\n\n') // the files are newer than its session
+            ? [FORKED_EARLIER, note(), bash, told].filter(Boolean).join('\n\n') // the files are newer than its session
             : undefined)
       // The snapshots of the tags of the human's own text, for its new send only, stored with it: a redelivery (a limit's
       // replay) sends the stored context, none if it had none. A command, a relay and a wake get none. A plan's hand-off:
       // the tags of the human's comment after the plan only.
       const own = handed ? (handed.planComment ?? '') : p.text
       const tagged = own && !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, own) : ''
-      const ctx = [context ?? [note, bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
+      const ctx = [context ?? [note(), bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
       const kept = tagged ? ctx : context
       const steers = AGENT_TRAITS[s.agent].steersCommand
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
