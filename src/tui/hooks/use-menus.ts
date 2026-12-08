@@ -159,15 +159,15 @@ export function useMenus(d: {
   } = d
   const { cur, pop, setPop, ctx, also, pickChat } = nav
   const { hostRows, helpRows } = act
-  // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat
-  // form there (start), the workspace made as the chat starts. newChat: n's Where in the chats layout.
+  // n's rows: its source's (items/new-ws.ts); a ticket's are T's. Each pick opens the new-chat form there (start), the
+  // workspace made as the chat starts. newChat: n's places.
   const newWsMenu = (m: Extract<Pop, { k: 'menu' }>): Item[] => {
     const host = m.host!,
       p = findProject(host, m.project!)
     if (!p) return []
-    if (m.kind === 'newChat') return newChatMenu(host, p, m.chat)
+    if (m.kind === 'newChat') return newChatMenu(host, p)
     const start = startIn(host, p.id),
-      fromTicket: typeof tk.fromTicket = m.chat ? (h, p, x, b) => tk.fromTicket(h, p, x, b, start) : tk.fromTicket
+      fromTicket: typeof tk.fromTicket = (h, p, x, b) => tk.fromTicket(h, p, x, b, start)
     return newWsItems(
       {
         host,
@@ -180,33 +180,28 @@ export function useMenus(d: {
             ? ticketItems({ host, id: p.id }, { run, setPop, fromTicket, showTicket: tk.showTicket })
             : [],
       },
-      m.chat
-        ? {
-            create: (v) =>
-              start(
-                { k: 'create', params: v },
-                `${t('newChat.newWs')} ${v.branch ?? v.name ?? (v.pr ? `#${v.pr}` : '')}`.trim(),
-              ),
-            open: (w) => start({ k: 'workspace', id: w.id }, wsLabel(w)),
-          }
-        : { create: (v) => nws.create(host, p, v), open: (w) => nws.open(host, w) },
-    )
-  }
-  // The new-chat form at a place of the project's (the chats layout's n), sent through startChat.
-  const startIn = (host: string, project: ProjectId) => (at: ChatPlace, label: string, prompt?: string) =>
-    form.openForm('new', undefined, prompt, { host, project, at, label })
-  // n in a git project of the chats layout: where the chat runs (items/new-chat.ts); its Workspace… lists theirs (list).
-  const newChatMenu = (host: string, p: Project, list?: boolean): Item[] => {
-    const go = { host, project: p.id, q: '', idx: 0 }
-    return newChatItems(
-      { host, p, ...(list && { list }) },
       {
-        start: startIn(host, p.id),
-        pickWs: () => setPop({ k: 'menu', kind: 'newChat', ...go, chat: true, title: t('newChat.ws') }),
-        newWs: () => setPop({ k: 'menu', kind: 'newWs', ...go, src: 'new', chat: true }),
+        create: (v) =>
+          start(
+            { k: 'create', params: v },
+            `${t('newChat.newWs')} ${v.branch ?? v.name ?? (v.pr ? `#${v.pr}` : '')}`.trim(),
+          ),
+        open: (w) => start({ k: 'workspace', id: w.id }, wsLabel(w)),
       },
     )
   }
+  // The new-chat form at a place of the project's (n's places), sent through startChat.
+  const startIn = (host: string, project: ProjectId) => (at: ChatPlace, label: string, prompt?: string) =>
+    form.openForm('new', undefined, prompt, { host, project, at, label })
+  // n in a git project: where the chat runs (items/new-chat.ts); a source opens its list, each pick the form there.
+  const newChatMenu = (host: string, p: Project): Item[] =>
+    newChatItems(
+      { host, p },
+      {
+        start: startIn(host, p.id),
+        src: (src) => setPop({ k: 'menu', kind: 'newWs', host, project: p.id, q: '', idx: 0, src }),
+      },
+    )
   // A menu's rows, from its builder, filtered by its query.
   const menuItems = (m: Extract<Pop, { k: 'menu' }>): Item[] =>
     m.kind === 'add'

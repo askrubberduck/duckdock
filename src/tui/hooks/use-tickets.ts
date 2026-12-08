@@ -151,7 +151,7 @@ export function useTickets(m: TicketsModel) {
   // Its own branch (Linear's) or <branchPrefix>eng-123-title (ticketParams); then the new-chat form with the ticket as
   // the message (its key and title), to read and send.
   // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.
-  // to: a new chat's place (the chats layout's n): the form there, the workspace made as the chat starts.
+  // to: a new chat's place (n's ticket source): the form there, the workspace made as the chat starts.
   async function fromTicket(
     host: string,
     p: Project,

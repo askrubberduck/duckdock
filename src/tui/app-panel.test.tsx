@@ -18,49 +18,52 @@ test('enter on a project row folds it; again opens it', async () => {
   await h.until('demo open', (s) => /›\s*▾ demo/.test(s) && s.includes('Request logging'))
 })
 
-// n: the new-workspace popup, as the app's dialog. A typed name makes that branch; tab goes to the project's branches,
-// enter on one makes a workspace on it.
-test('n: a named new branch, or tab to a branch to create from', async () => {
+// n: the places, as the app's New workspace screen. A new branch is made as the chat starts; a branch's form sent
+// empty makes the workspace alone.
+test('n: a new branch made with its chat, or a branch picked and sent empty: the workspace alone', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle()
   await h.keys('Tab', 'n')
-  await h.until('the popup', (s) => s.includes('New workspace in demo') && s.includes('[New branch]'))
+  await h.until('the places', (s) => s.includes('New chat · demo') && s.includes('Branch…'))
+  await h.keys('Down', 'Enter')
+  await h.until('the new-chat form', (s) => s.includes('› new chat') && s.includes('[New branch]'))
+  expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
   await h.type('tidy')
-  await h.until('the named row', (s) => s.includes('New branch tidy'))
   await h.keys('Enter')
-  await h.until('the new-chat form', (s) => s.includes('─new chat─'))
+  await h.until('sent', () => h.calls.some(([, m]) => m === 'session.create'))
   expect(h.calls.filter(([, m]) => m === 'workspace.create').at(-1)).toEqual([
     'local',
     'workspace.create',
-    expect.objectContaining({ mode: 'worktree', name: 'tidy' }),
+    expect.objectContaining({ mode: 'worktree' }),
   ])
-  await h.keys('Escape')
-  await h.until('the form closed', (s) => !s.includes('─new chat─'))
-  await h.keys('n', 'Tab')
+  await h.until('the chat open', (s) => s.includes('❯ tidy'))
+  await h.keys('Tab', 'n', 'Down', 'Down', 'Enter')
   await h.until('the branches, fetched', (s) => s.includes('[Branch]') && s.includes('feat/log-rotate'))
   await h.type('rotate')
   await h.keys('Enter')
-  await h.until('its new-chat form', (s) => s.includes('─new chat─'))
+  await h.until('its new-chat form', (s) => s.includes('› new chat'))
+  await h.keys('Enter')
+  await h.until('the form closed', (s) => !s.includes('› new chat'))
   expect(h.calls.filter(([, m]) => m === 'workspace.create').at(-1)).toEqual([
     'local',
     'workspace.create',
     expect.objectContaining({ mode: 'worktree', branch: 'feat/log-rotate' }),
   ])
+  expect(h.calls.filter(([, m]) => m === 'session.create')).toHaveLength(1)
 })
 
-// A branch some workspace already has opens that workspace (client/new-ws.ts): no second one.
-test('n: a branch held by a workspace opens it', async () => {
+// A branch some workspace already has: the form in that workspace (client/new-ws.ts), no second one.
+test('n: a branch held by a workspace starts the chat there', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle()
-  await h.keys('Tab', 'n', 'Tab')
+  await h.keys('Tab', 'n', 'Down', 'Down', 'Enter')
   await h.until('the held branch', (s) => /dd\/a3f9\s+in /.test(s))
   await h.type('a3f9')
   await h.keys('Enter')
-  await h.until('the popup closed', (s) => !s.includes('[Branch]'))
+  await h.until('its form there', (s) => s.includes('[Request logging]'))
   expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
-  expect(await h.frame()).not.toContain('─new chat─')
 })
 
 // A document the agent published (the mock's demo play: artifact.publish's event): a line in its chat, and a row of the

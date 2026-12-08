@@ -42,7 +42,7 @@ test('n in a project without git: the new-chat form in its folder at once, sent 
   expect(created(h, 'workspace.create')).toEqual([]) // the folder workspace there already
 })
 
-test('v turns demo to the chats layout; n there asks where: a workspace picked, or a new one made with the chat', async () => {
+test('v turns demo to the chats layout; n there asks where: a workspace picked, or a new branch made with the chat', async () => {
   const h = await appHarness()
   await h.until('the panel', (s) => s.includes('Request logging'))
   await h.idle()
@@ -51,27 +51,22 @@ test('v turns demo to the chats layout; n there asks where: a workspace picked, 
   await h.until('demo lists its chats', (s) => s.includes('explain build') && s.includes('dd/a3f9'))
   expect(created(h, 'settings.setLocal').at(-1)).toMatchObject({ patch: { layout: 'chats' } })
   await h.keys('n')
-  await h.until('where', (s) => s.includes('New chat · demo') && s.includes('Workspace…'))
-  await h.keys('Down', 'Enter')
-  await h.until('the workspaces', (s) => s.includes('Request logging') && s.includes('dd/a3f9'))
+  await h.until('where', (s) => s.includes('New chat · demo') && s.includes('Branch…') && s.includes('dd/a3f9'))
   await h.type('Request')
   await h.keys('Enter')
   await h.until('the form there', (s) => s.includes('› new chat') && s.includes('[Request logging]'))
+  await h.type('hi')
   await h.keys('Enter')
   await h.until('sent there', () => created(h, 'session.create').length === 1)
   expect(created(h, 'session.create')[0]).toMatchObject({ workspace: 'a3f9' })
-  await h.until('the chat open', (s) => /demo › a3f9/.test(s)) // titled by its id till its first send
-  await h.keys('Tab', 'n', 'Down', 'Down', 'Enter')
-  await h.until('new workspace', (s) => s.includes('[New branch]'))
-  await h.type('tidy')
-  await h.keys('Enter')
-  await h.until('the form', (s) => s.includes('› new chat') && s.includes('[New workspace tidy]'))
+  await h.until('the chat open', (s) => s.includes('❯ hi'))
+  await h.keys('Tab', 'n', 'Down', 'Enter')
+  await h.until('the form', (s) => s.includes('› new chat') && s.includes('[New branch]'))
   expect(created(h, 'workspace.create')).toEqual([]) // made as the chat starts
   await h.type('go')
   await h.keys('Enter')
   await h.until('sent', () => created(h, 'session.create').length === 2)
-  expect(created(h, 'workspace.create')).toEqual([expect.objectContaining({ mode: 'worktree', name: 'tidy' })])
-  await h.until('its row, branch dim at its end', (s) => /go\s.*tidy/.test(s))
+  expect(created(h, 'workspace.create')).toEqual([expect.objectContaining({ mode: 'worktree' })])
 }, 20_000)
 
 // R1-1: a workspace opened from the palette in the chats layout has no row: the row that shows it (nav.ts shownRow),

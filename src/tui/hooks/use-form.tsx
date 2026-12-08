@@ -6,12 +6,12 @@ import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.
 import { AGENT_NAME } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
-import { newChat, notify, select, key, startChat } from '../../client/store.ts'
+import { newChat, notify, placeWs, select, key, startChat } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
 import { type Pop, type FormPop, type ChatAt, type HandoffTo, type KitAt } from '../items/pop.ts'
-import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf } from '../nav.ts'
+import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf, findProject } from '../nav.ts'
 import { type Field } from '../popup.tsx'
 import { C } from '../views.tsx'
 import { type Composer } from './use-composer.ts'
@@ -131,7 +131,7 @@ export function useForm(m: FormModel) {
         model,
         { key: 'kitNote', label: '', choices: [t('kits.agentWaits')] },
       ]
-    // n's place (the chats layout): fixed, shown as its one choice
+    // n's place: fixed, shown as its one choice
     if (m.place)
       return [
         { key: 'where', label: t('newChat.where'), choices: [m.place.label] },
@@ -165,8 +165,8 @@ export function useForm(m: FormModel) {
     reslash()
   }
 
-  // made: a workspace just created (n), preselected; the form can leave it without a chat. place: where n's chat runs
-  // (the chats layout), sent through startChat. handoff: a waiting plan's, sent through startHandoff.
+  // made: a workspace just created (T's ticket), preselected; the form can leave it without a chat. place: where n's chat runs,
+  // sent through startChat; an empty message makes the workspace alone. handoff: a waiting plan's, sent through startHandoff.
   function openForm(
     kind: 'new' | 'import',
     made?: { host: string; id: string },
@@ -279,9 +279,29 @@ export function useForm(m: FormModel) {
       s = await startKitChat(call, m.kit.host, to.id, { agent, ...chat }, values.prompt!).finally(
         () => (making.current = false),
       )
-    } else if (m.place)
-      s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })
-    else if (m.kind === 'import') {
+    } else if (m.place) {
+      const place = m.place,
+        { host, project, at } = place
+      if (making.current) return notify(t('newWs.making'))
+      making.current = true
+      const id = await placeWs(call, host, project, at).finally(() => (making.current = false))
+      // made: a retry after a failed start reuses it
+      if (at.k !== 'workspace')
+        setPop((p) =>
+          p?.k === 'form' && p.place === place ? { ...p, place: { ...place, at: { k: 'workspace' as const, id } } } : p,
+        )
+      if (!v('prompt')) {
+        // no first message: the workspace alone, as the app's New workspace screen
+        if (findProject(host, project)?.layout === 'chats') notify(t('newWs.made'))
+        const on = popRef.current
+        if (on?.k !== 'form' || on.place?.project !== project) return
+        setPop(null)
+        setFilter(null)
+        setWsPick(wsId(host, id))
+        return focusOn('ws')
+      }
+      s = await startChat(call, host, project, { k: 'workspace', id }, { agent, ...permission, ...opts })
+    } else if (m.kind === 'import') {
       if (!v('id')) throw new Error(t('tui.idRequired'))
       s = await call(v('host'), 'session.import', { agent, ...permission, agentSessionId: v('id') })
     } else if (v('workspace') === NEW()) {

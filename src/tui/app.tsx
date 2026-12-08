@@ -376,10 +376,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     client,
     tickets,
-    focusOn: nav.focusOn,
     pop: nav.pop,
-    setWsPick: nav.setWsPick,
-    openForm: form.openForm,
   })
   const actsNav = navActs({
     r,

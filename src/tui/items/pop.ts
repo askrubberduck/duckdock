@@ -65,9 +65,9 @@ export type FormPop = {
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), board (B: the project's posts; q the post typed), host (H: the machine and its hostd, logins,
-// installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), newWs (n: a new
-// workspace, as the app's dialog: a new branch, a branch, a PR or a ticket; chat: the workspace of a new chat, made
-// when the chat starts), newChat (n in a git project of the chats layout: where the chat runs), facSettings (the host popup's factory settings),
+// installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), newWs (n's source
+// list: a branch, a PR or a ticket; each pick opens the new-chat form there, the workspace made as the chat starts),
+// newChat (n in a git project: where the chat runs), facSettings (the host popup's factory settings),
 // modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
@@ -139,7 +139,6 @@ export type Pop = { up?: Pop } & (
       only?: string // all projects' view of one project (its FeedScope key)
       to?: string // all projects': the project a post goes to (ctrl+p cycles); none: the open one
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
-      chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces
       // add's tab (shift+tab cycles; none: folder): folder's q is the path; clone's the source typed; new's the name.
       // root: the folder clone and new make theirs in (folder's dir when it left); owner: the gh owner listed or
       // created under (none: gh's login); github: new makes the GitHub repo too.
