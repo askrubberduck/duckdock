@@ -14,10 +14,9 @@ import { rowId, type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
-import { newWsSrcs } from './items/new-ws.ts'
-import { type Pop, type Item } from './items/pop.ts'
+import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
-import { run, parentOf, connectedHosts, findProject, scrolls } from './nav.ts'
+import { run, parentOf, connectedHosts, scrolls } from './nav.ts'
 
 type PopKeysModel = Pick<
   Nav,
@@ -149,10 +148,10 @@ export function popKeys(m: PopKeysModel) {
       else if (pop.kind === 'add' && id === 'ctrl+o') nextOwner(pop)
       else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
       else if (pop.kind === 'newWs' && (id === 'tab' || id === 'shift+tab')) {
-        // the next source (a folder project has only the new one), the query cleared
-        const srcs = newWsSrcs(findProject(pop.host!, pop.project!)),
-          i = srcs.indexOf(pop.src ?? 'new') + (id === 'tab' ? 1 : -1)
-        setPop({ ...pop, src: srcs[(i + srcs.length) % srcs.length], q: '', idx: 0, sel: undefined })
+        // the next source, the query cleared
+        const n = NEW_WS_SRC.length,
+          i = NEW_WS_SRC.indexOf(pop.src ?? 'branch') + (id === 'tab' ? 1 : -1)
+        setPop({ ...pop, src: NEW_WS_SRC[(i + n) % n], q: '', idx: 0, sel: undefined })
       } else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
       else if (pop.kind === 'subs' && id === 'tab' && it?.add) (setPop(parentOf(pop) ?? null), it.add()) // as enter: closed first
       else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()

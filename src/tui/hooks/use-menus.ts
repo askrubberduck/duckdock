@@ -172,8 +172,7 @@ export function useMenus(d: {
       {
         host,
         p,
-        src: m.src ?? 'new',
-        q: m.q,
+        src: m.src ?? 'branch',
         branches: nws.branchesOf(host, p.id),
         tickets:
           m.src === 'ticket'
