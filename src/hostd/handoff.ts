@@ -1,16 +1,9 @@
 // A moved, rewound or forked chat's first send: the context its agent gets before the human's text, a condensed
 // transcript of the chat. Pure, shared with the clients.
-import type { AgentEvent, AgentKind, DiffStat, NativeAt, UserOrigin } from '../protocol.ts'
+import { liveEvents, type AgentEvent, type DiffStat, type NativeAt, type UserOrigin } from '../protocol.ts'
 
 // No fence marker left in a text that goes inside a duckdock-message fence (spaced spellings too).
 export const unfence = (s: string) => s.replace(/<(\s*\/?\s*duckdock-message)/gi, '‹$1')
-
-// A fork's title once its agent changes (session.configure agent): the source's with the new agent appended, replacing
-// the one an earlier change appended ("fix the build · codex", then "fix the build · claude"), so the chats' tabs differ.
-export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom?: string }, agent: AgentKind) {
-  const tag = ` · ${src.agent}`
-  return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`
-}
 
 // A chat set back while files stayed: the transcript's preamble, and a native fork's note (FORKED_EARLIER).
 const NOT_REVERTED = 'files were NOT reverted: the working tree may include changes made after that point.'
@@ -150,15 +143,6 @@ function line(e: AgentEvent, agent?: string): string | null {
   }
 }
 
-// The events not rewound away: each rewound event drops those after its `to` and before itself, so rewinds compose
-// (one rewinding past an earlier one drops it too).
-export function liveEvents<T extends AgentEvent & { seq?: number }>(events: T[]): T[] {
-  const cuts = events.flatMap((e) => (e.type === 'rewound' ? [[e.to, e.seq ?? 0] as const] : []))
-  return cuts.length
-    ? events.filter((e) => !cuts.some(([to, at]) => e.seq !== undefined && e.seq > to && e.seq < at))
-    : events
-}
-
 // Where a fork's agent can go on in its source's own session (AdapterFactory.fork): the fork's events up to its cut
 // end at a turn's end the adapter marked, and nothing after that end would show in the transcript. Else undefined:
 // rounding the cut down to that end would drop what follows it, so the fork takes the transcript. A copy from another
@@ -176,17 +160,6 @@ export function nativeCut(events: (AgentEvent & { seq?: number })[]): NativeAt |
 // A native fork's cut is earlier than its source's latest turn (last: the seq of its last turn_start or turn_end;
 // undefined: the source is gone, so the cut is not provably its last): the agent's session is older than the files.
 export const forkedEarlier = (at: number, last: number | undefined) => last === undefined || last > at
-
-// The event types that decide waiting(): the only ones it reads.
-export const WAITING_TYPES = ['message', 'message_resolved', 'rewound'] as const
-
-// A chat's messages waiting for its user (Session.pending): no message_resolved of their id, and not rewound away.
-// The events need only be its message, message_resolved and rewound ones. A relaying user event settles none: deliver
-// resolves the message in the tick its agent gets it.
-export function waiting<T extends AgentEvent & { seq?: number }>(events: T[]) {
-  const done = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-  return liveEvents(events).filter((e): e is Extract<T, { type: 'message' }> => e.type === 'message' && !done.has(e.id))
-}
 
 // A turn: the user message that opened it and everything up to the next one.
 function turns(events: AgentEvent[], agent?: string): string[] {

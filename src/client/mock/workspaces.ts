@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../ducks.ts'
-import { liveEvents } from '../../hostd/handoff.ts'
 import {
   AGENTS,
   agentOn,
@@ -25,6 +24,7 @@ import {
   FORGES,
   rerunPicks,
   secretNames,
+  liveEvents,
 } from '../../protocol.ts'
 import type {
   AgentKind,

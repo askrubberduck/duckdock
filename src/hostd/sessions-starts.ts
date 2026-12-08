@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
+import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   HostError,
@@ -16,7 +17,7 @@ import {
   type WorkspaceId,
   titleOf,
 } from '../protocol.ts'
-import { defaultNamed, newSessionId } from './db.ts'
+import { newSessionId } from './db.ts'
 import type { checkFiles } from './files.ts'
 import type { checkImages } from './images.ts'
 import type { createAsks } from './sessions-asks.ts'

@@ -20,9 +20,8 @@ import {
   type HostRow,
   type Merged,
 } from '../client/usage.ts'
-import { periodOf } from '../hostd/usage.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { UsageState } from '../protocol.ts'
+import { periodOf, type UsageState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'

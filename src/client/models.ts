@@ -1,6 +1,5 @@
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
-import { liveEvents } from '../hostd/handoff.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, t, tn } from '../i18n/index.ts'
 import {
@@ -16,6 +15,7 @@ import {
   type Session,
   type SessionEvent,
   type UsageWindow,
+  liveEvents,
 } from '../protocol.ts'
 import { AGENT_NAME, TYPESAFE_NAME, usd } from './look.ts'
 import { type Call } from './move.ts'

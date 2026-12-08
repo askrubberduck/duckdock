@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { flights } from '../cache.ts'
-import { DUCK_NAMES } from '../ducks.ts'
+import { DUCK_NAMES, defaultNamed } from '../ducks.ts'
 import {
   cleanName,
   HostError,
@@ -19,7 +19,7 @@ import {
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
 import { copyIgnored } from './copy-ignored.ts'
-import { defaultNamed, newWorkspaceId, type ProjectRow } from './db.ts'
+import { newWorkspaceId, type ProjectRow } from './db.ts'
 import { resolveTarget } from './gh.ts'
 import {
   checkBranch,

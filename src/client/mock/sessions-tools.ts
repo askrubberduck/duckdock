@@ -1,9 +1,7 @@
 // What a chat does besides its turns: shell, compact, tasks, interrupt, and the reads of its events.
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { snippetOf } from '../../hostd/chat-search.ts'
-import { liveEvents } from '../../hostd/handoff.ts'
-import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
+import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { MessageHit } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'

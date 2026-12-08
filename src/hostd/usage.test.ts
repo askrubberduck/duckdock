@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 
 import { totals } from '../client/usage.ts'
-import { periodOf, recordUsage, settlePending, spentOf, usageReport, usageTables } from './usage.ts'
+import { periodOf } from '../protocol.ts'
+import { recordUsage, settlePending, spentOf, usageReport, usageTables } from './usage.ts'
 
 const db = () => {
   const d = new Database(':memory:')

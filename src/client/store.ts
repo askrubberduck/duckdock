@@ -1,4 +1,3 @@
-import { liveEvents } from '../hostd/handoff.ts'
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -23,6 +22,7 @@ import {
   type WorkspaceMode,
   type WorkspaceId,
   type ProjectId,
+  liveEvents,
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type Ticket, type TicketList } from '../tickets-shared.ts'

@@ -4,9 +4,8 @@ import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { DUCKS, EPITHETS } from '../ducks.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf } from '../protocol.ts'
+import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TYPES, waiting } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -39,7 +38,6 @@ import type {
   WorkspaceMode,
 } from '../protocol.ts'
 import { chatSearchTables, searchChats } from './chat-search.ts'
-import { WAITING_TYPES, waiting } from './handoff.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -373,7 +371,7 @@ export function openDb(home: string) {
     const e: AgentEvent = JSON.parse(r.payload)
     return { ...e, session: r.session_id, seq: r.seq, ts: r.ts }
   }
-  // The events that decide handoff.ts waiting() of the chats in ids (an SQL set), by chat, in seq order: one query for a
+  // The events that decide waiting() (protocol/session.ts) of the chats in ids (an SQL set), by chat, in seq order: one query for a
   // whole list. INDEXED BY: without ANALYZE stats the planner walks the chat's (session_id, seq) range.
   const waitsOf = (ids: string, ...bind: Bind) =>
     Map.groupBy(
@@ -1001,9 +999,6 @@ export const newSessionId = () => asSessionId(hex(2)) // short: sessions-starts.
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>
-const DUCKY = new RegExp(`^((${EPITHETS.join('|')})-)?(${DUCKS.join('|')})(-\\d+)?$`) // a bare duck, or with an epithet
-// Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
-export const defaultNamed = (w: Pick<Workspace, 'id' | 'name'>) => w.name === w.id || DUCKY.test(w.name)
 const toProject = (r: ProjectDbRow): ProjectRow => ({
   id: r.id,
   path: r.path,

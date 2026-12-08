@@ -16,9 +16,8 @@ import {
   msg,
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
-import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
-import { canSubchat, midTurn, settled, type BgTask, type QueueAction } from '../protocol.ts'
+import { canSubchat, midTurn, settled, type BgTask, type QueueAction, liveEvents } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
