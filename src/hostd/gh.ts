@@ -16,7 +16,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { checkBranch, GIT_SHA, git, hasRef, netEnv, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, gitLimits, hasRef, netEnv, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -478,7 +478,7 @@ export async function resolveTarget(
 ): Promise<Target> {
   // With the host's credentials, never a prompt, capped: a create waits on it.
   const fetch = (src: string, dst: string) =>
-    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...netEnv(env()), LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
+    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...netEnv(env()), LC_ALL: 'C' }, gitLimits.callMs) // remoteBase reads git's English
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr

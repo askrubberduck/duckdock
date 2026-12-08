@@ -27,7 +27,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
 import { cell, checkCriteria, criteriaOf, data } from './factory-line.ts'
-import { tryGit } from './git.ts'
+import { gitLimits, tryGit } from './git.ts'
 import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
@@ -137,7 +137,7 @@ export function createReview(
       r = running(v)
     if (v && r?.reviewer === reviewer) ((r.error = error), save(v))
   }
-  const git = (dir: string, args: string[]) => tryGit(dir, args, {}, 30_000)
+  const git = (dir: string, args: string[]) => tryGit(dir, args, {}, gitLimits.shortMs)
   // The task the chat's work answers: the turn's prompt, else its first one.
   const taskOf = (session: SessionId, turn?: number) => {
     const evs = db.events(session, 0) as SessionEvent[]

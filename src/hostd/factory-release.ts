@@ -50,7 +50,7 @@ import {
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { GIT_SHA, git, tryGit, worktreeDetach } from './git.ts'
+import { GIT_SHA, git, gitLimits, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 import { namedRun, runNamed } from './scripts.ts'
@@ -60,14 +60,14 @@ const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
 const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release's tag
 // git in dir where the exit code and stderr matter; tryGit where only stdout does.
 const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
-  runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
+  runFile(['git', ...args], { cwd: dir, env, timeoutMs: gitLimits.callMs })
 // sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.
 async function detached<T>(dir: string, sha: string, env: Record<string, string>, f: (wt: string) => Promise<T>) {
   const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
   try {
     return (await worktreeDetach(dir, wt, sha, env)) ? await f(wt) : null
   } finally {
-    await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
+    await tryGit(dir, ['worktree', 'remove', '--force', wt], env, gitLimits.callMs)
   }
 }
 // The PR's own change at sha, against its merge base with base, as git patch-id has it; null: unread or empty. Two
@@ -77,7 +77,12 @@ async function patchOf(dir: string, base: string, sha: string, env: Record<strin
   if (!GIT_SHA.test(mb)) return null
   const d = await gitRun(dir, ['diff', mb, sha], env)
   if (d.code !== 0 || !d.stdout) return null
-  const p = await runFile(['git', 'patch-id', '--stable'], { cwd: dir, env, stdin: d.stdout, timeoutMs: 60_000 })
+  const p = await runFile(['git', 'patch-id', '--stable'], {
+    cwd: dir,
+    env,
+    stdin: d.stdout,
+    timeoutMs: gitLimits.callMs,
+  })
   return (p.code === 0 && p.stdout.split(' ')[0]) || null
 }
 
@@ -243,7 +248,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   const tagsOf = (dir: string, tags: Tags, env: Record<string, string>) =>
     tags.get(dir)
     ?? tags
-      .set(dir, tryGit(dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/tags'], env, 30_000))
+      .set(dir, tryGit(dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/tags'], env, gitLimits.shortMs))
       .get(dir)!
   // run and SHA -> a hash of the tags its last git tag --contains saw (keptSince's 30 days and a day)
   const tagsLooked = ttlCache<string>(31 * 86_400_000, Infinity, performance.now, true)
@@ -254,7 +259,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       key = `${runKey(r)}\n${r.reason}`,
       now = list === null ? null : String(Bun.hash(list))
     if (now !== null && tagsLooked.get(key) === now) return
-    const out = await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000)
+    const out = await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, gitLimits.shortMs)
     if (out !== null && now !== null) tagsLooked.set(key, now)
     const tag = out
       ?.split('\n')
@@ -467,7 +472,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     ?? heads
       .set(
         dir,
-        tryGit(dir, ['ls-remote', '--symref', o, 'HEAD'], env, 60_000).then(
+        tryGit(dir, ['ls-remote', '--symref', o, 'HEAD'], env, gitLimits.callMs).then(
           (o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o ?? '')?.[1] ?? 'HEAD',
         ),
       )
@@ -582,7 +587,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           why.set(k, `${b.state}, ${o} not fetched`)
           continue
         }
-        const here = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], env, 60_000)
+        const here = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], env, gitLimits.callMs)
         const base =
           here && (await gitRun(dir, ['rev-parse', '-q', '--verify', `refs/remotes/${o}/${here}`], env)).code === 0
             ? here
@@ -804,7 +809,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (moved()) return // git's origin unapproved: no cut
     const h = settings.hostEnv(),
       env = gitEnv(h)
-    const read = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
+    const read = (args: string[]) => tryGit(dir, args, env, gitLimits.callMs) // null: failed, nothing decided
     const o = settings.remote(project)
     if ((await fetchOf(dir, o, fetched, env)).code !== 0) return
     const base = await headOf(dir, o, heads, env),
@@ -876,7 +881,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       se = settings.scriptEnv(project, true)
     const sh = (command: string, wt: string, ms: number) =>
       runFile([shell, '-lc', command], { cwd: wt, env: se.env, timeoutMs: ms })
-    const clean = async (wt: string) => (await tryGit(wt, ['status', '--porcelain'], env, 60_000)) === '' // unread: not clean
+    const clean = async (wt: string) => (await tryGit(wt, ['status', '--porcelain'], env, gitLimits.callMs)) === '' // unread: not clean
     const how = (o: { code: number | null }, ms: number) =>
       o.code === null ? `timed out after ${ms / 1000} s` : `exit ${o.code}`
     let next = releaseNext(rel, sw, cand)
@@ -902,7 +907,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const ms = limits.factoryReleaseMs
     const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
     if (cx.down) return
-    await tryGit(dir, ['fetch', '--quiet', '--tags', o], env, 60_000)
+    await tryGit(dir, ['fetch', '--quiet', '--tags', o], env, gitLimits.callMs)
     const made =
       out?.code === 0
         ? (await read(['tag', '--contains', cand, '--sort=version:refname']))

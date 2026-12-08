@@ -25,7 +25,7 @@ import type { Params, Result, WorkspaceId } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
 import { restoreRef } from './checkpoints.ts'
 import type { openDb } from './db.ts'
-import { git, netEnv, tryGit } from './git.ts'
+import { git, gitLimits, netEnv, tryGit } from './git.ts'
 import { userHome } from './proc.ts'
 import type { TranscriptRoots } from './usage-scan.ts'
 
@@ -211,9 +211,9 @@ export async function restoreTrees(
         // Into a dir of its own, then renamed: a clone a stop cut leaves no checkout the next run would only fetch.
         const part = aside(p.path) // a new name: git clone refuses a dir that is not empty
         mkdirSync(dirname(p.path), { recursive: true })
-        await git(dirname(p.path), ['clone', '-q', '-o', o, '--', origin, part], net, 600_000)
+        await git(dirname(p.path), ['clone', '-q', '-o', o, '--', origin, part], net, gitLimits.longMs)
         renameSync(part, p.path)
-      } else if (p.git && (await tryGit(p.path, ['fetch', '-q', o], net, 600_000)) === null) {
+      } else if (p.git && (await tryGit(p.path, ['fetch', '-q', o], net, gitLimits.longMs)) === null) {
         log(`restore: ${p.path}: git fetch ${o} failed`)
         left++
       }
@@ -230,7 +230,7 @@ export async function restoreTrees(
         p.path,
         ['fetch', '-q', o, '+refs/duckdock-checkpoints/auto-*:refs/duckdock-restore/auto-*'],
         net,
-        600_000,
+        gitLimits.longMs,
       )) === null
     ) {
       log(`restore: ${p.path}: git fetch of its checkpoints failed; its trees wait for the next start`)

@@ -5,7 +5,7 @@ import { flights, ttlCache } from '../cache.ts'
 import { githubForge as hub } from '../forge-github.ts'
 import { cleanName, dirName, ghShorthand, HostError, type Params, type ProjectId, type Result } from '../protocol.ts'
 import { newProjectId, type ProjectRow } from './db.ts'
-import { git, netEnv, originKey, toplevel, tryGit } from './git.ts'
+import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from './git.ts'
 import { runFile, userHome } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -151,7 +151,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
             env: netEnv(h.env),
-            timeoutMs: 10 * 60_000,
+            timeoutMs: gitLimits.longMs,
           })
           if (r.code !== 0) {
             const why = r.stderr.trim()
@@ -209,7 +209,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       }
       mkdirOne(dir, join(p.parent, p.name))
       try {
-        await git(dir, ['init', '-q', '-b', 'main'], h.env, 60_000)
+        await git(dir, ['init', '-q', '-b', 'main'], h.env, gitLimits.callMs)
         const who = await Promise.all(
           ['user.name', 'user.email'].map((k) => tryGit(dir, ['config', '--get', k], h.env)),
         )
@@ -219,7 +219,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
           dir,
           ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'chore: init'],
           h.env,
-          60_000,
+          gitLimits.callMs,
         )
       } catch (e) {
         rmSync(dir, { recursive: true, force: true })
@@ -276,7 +276,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
             runFile(['git', 'fetch', '-q', '--prune', o], {
               cwd: proj.path,
               env: netEnv(settings.hostEnv().env),
-              timeoutMs: 60_000,
+              timeoutMs: gitLimits.callMs,
             }),
           )
           .catch((e: Error) => ({ code: 1, stderr: e.message }))
