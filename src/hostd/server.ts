@@ -579,6 +579,21 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime()
+  // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the RPC begun last, to find what blocks
+  // (a *Sync call). ponytail: the last RPC only; a timer's work (prune, a factory tick) shows as whatever came before.
+  let lastMethod = ''
+  let tickAt = performance.now()
+  life.every(
+    100,
+    () => {
+      const now = performance.now(),
+        late = now - tickAt - 100
+      tickAt = now
+      if (late > 250)
+        console.warn(`duckdock hostd: event loop blocked ${Math.round(late)} ms, last RPC ${lastMethod || 'none'}`)
+    },
+    { unref: true },
+  )
   const hub = createHub(
     home,
     (s) => console.error(`duckdock hostd: hub: ${s}`),
@@ -850,7 +865,10 @@ export async function startServer(
         id: req.id,
         error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
       })
-    if (req.method !== 'pong') s.data.agent = isAgentMethod(req.method) && (s.data.agent ?? true)
+    if (req.method !== 'pong') {
+      lastMethod = req.method
+      s.data.agent = isAgentMethod(req.method) && (s.data.agent ?? true)
+    }
     // pong: anyone's, an agent's MCP server too; it does nothing.
     if (req.method !== 'pong' && !isAgentMethod(req.method) && (s.data.ours ??= ours(s.fd))) {
       return send(s, {
