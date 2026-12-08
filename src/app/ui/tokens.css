@@ -24,6 +24,7 @@
   --accent-text: var(--accent); /* the accent as text: names, links */
   --accent-fg: #ffffff;
   --ok: #1a7f45;
+  --run: #5fd38d; /* the tabs' running sweep: the dark --ok in both themes, so it stands out on white too */
   --warn: #9a6400;
   --err: #c4314b;
   --agent-claude: #d97757;
