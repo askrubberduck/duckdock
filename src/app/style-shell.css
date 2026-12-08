@@ -348,8 +348,6 @@ input.rename {
   flex: 1;
   min-width: 6ch;
   max-width: 32ch;
-  height: var(--h-xs);
-  padding: 0 var(--sp-1);
   font: inherit;
 }
 .sid {
@@ -1009,6 +1007,11 @@ button.board-ic .icon {
 .chat-tab > button {
   gap: var(--sp-2);
   overflow: hidden;
+}
+/* a chat tab's rename (bar.tsx): a tab's size, not the sidebar row's growing field */
+.tabs > input.rename {
+  flex: none;
+  width: 24ch;
 }
 .chat-tab.check {
   color: var(--fg-muted);
