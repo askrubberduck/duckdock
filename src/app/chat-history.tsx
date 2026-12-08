@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The history: the workspace's agent conversations no live chat holds (a removed or archived chat's too), asked on
 // open, one call per agent, each list shown as it comes (codex's takes seconds); one picked comes back as a chat
-// (session.import into this workspace; an archived one is restored). The tab row's icon; label: the sidebar's row under
+// (session.import into this workspace; an archived one is restored). The main bar's icon; label: the sidebar's row under
 // a chats-layout project's chats (its folder workspace).
 import { useRef, useState } from 'react'
 
@@ -59,7 +59,7 @@ export function ChatHistory({
       : [{ label: t('history.none'), disabled: true }]
   return (
     <MenuButton
-      className={label ? 'proj-hist' : 'new-chat history'}
+      className={label ? 'proj-hist' : 'x'}
       label={label ? undefined : t('history.title')}
       right={!!label}
       onOpen={load}

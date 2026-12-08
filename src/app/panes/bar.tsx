@@ -48,7 +48,7 @@ export type BarModel = {
   lastFile?: number // the file tab shown last in this workspace: the Files tab's pick
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
-  chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
+  chatHere?: boolean // a group's row (layout/main-area.tsx): its chats and new chat only in the chat's group
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
   terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; run?: boolean; close?: () => void }[]
   add?: ReactNode // after its tabs, out of their scroll: a dock group's new terminal (layout/main-area.tsx)
@@ -81,8 +81,8 @@ export type BarActions = {
 
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
 export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a)) => {
-  const { phone, nav, rightOpen, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
-  const { toggleSide, pickChat, projectSettings, menuOn, wsMenu } = a
+  const { phone, nav, rightOpen, wsKey, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
+  const { toggleSide, call, pickChat, projectSettings, menuOn, wsMenu } = a
   return (
     <>
       <div
@@ -165,6 +165,16 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
           )}
         {row}
         <div className="acts">
+          {/* the chats layout's: under its project's chats in the sidebar */}
+          {wsRow && !chatsView && (
+            <ChatHistory
+              key={wsKey}
+              call={call}
+              host={wsRow.host.name}
+              ws={wsRow.ws.id}
+              done={(s) => pickChat(wsRow.host.name, s)}
+            />
+          )}
           {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
           <IconButton
             icon="panelRight"
@@ -186,7 +196,6 @@ export const tabRow = (
   {
     view,
     renaming,
-    wsKey,
     wsRow,
     chats,
     dragChat,
@@ -437,16 +446,6 @@ export const tabRow = (
         >
           <Icon name="plus" />
         </button>
-      )}
-      {/* the chats layout's: under its project's chats in the sidebar */}
-      {wsRow && !chatsView && chatHere && (
-        <ChatHistory
-          key={wsKey}
-          call={call}
-          host={wsRow.host.name}
-          ws={wsRow.ws.id}
-          done={(s) => pickChat(wsRow.host.name, s)}
-        />
       )}
     </div>
   )
