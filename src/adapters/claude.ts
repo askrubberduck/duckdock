@@ -24,10 +24,9 @@ import {
   type SessionMessage,
   type SlashCommand as SdkCommand,
 } from '@anthropic-ai/claude-agent-sdk'
-import type { AskUserQuestionInput } from '@anthropic-ai/claude-agent-sdk/sdk-tools'
 
 import { capDiff, content } from '../diff.ts'
-import { claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
+import { claudeAskInput, claudeLine, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { agentHome, which } from '../hostd/proc.ts'
 import {
   MCP_READ_TOOLS,
@@ -949,7 +948,8 @@ export function claudeOptions(
       const id = toolUseID ?? crypto.randomUUID()
       // The CLI adds "Other" itself, so any typed answer goes; a multi-select's answers are comma-separated.
       if (tool === 'AskUserQuestion') {
-        const qs = (toolInput as unknown as AskUserQuestionInput).questions
+        // A malformed input throws; before, only a missing questions or options did.
+        const qs = claudeAskInput.parse(toolInput).questions
         const a = await ask(
           id,
           qs.map((q) => ({

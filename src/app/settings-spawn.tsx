@@ -58,7 +58,7 @@ export function SpawnSec({
             inherited={spawnWord(k, under)}
             label={t(`spawn.${k}`)}
             words={inherit ? { own: t('settings.ownProject'), inherit } : undefined}
-            onOwn={() => void put(k, (under[k] ?? (k === 'agents' ? [] : k === 'maxUsd' ? 10 : undefined)) as never)}
+            onOwn={() => void put(k, under[k] ?? (k === 'agents' ? [] : k === 'maxUsd' ? 10 : undefined))}
             onInherit={() => void put(k, null)}
           >
             {control}

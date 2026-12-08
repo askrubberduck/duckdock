@@ -573,6 +573,17 @@ export const subagentInput = z.looseObject(
 )
 // A claude settings file's env (user, project, local, managed): where the human may set the default subagent model.
 export const claudeSettingsEnv = obj({ env: z.record(z.string(), z.unknown()).nullish() })
+// claude's AskUserQuestion input as canUseTool gets it: what the question the human answers reads.
+export const claudeAskInput = obj({
+  questions: list(
+    obj({
+      question: s,
+      header: s.optional(),
+      options: list(obj({ label: s, description: s.optional() })),
+      multiSelect: b.optional(),
+    }),
+  ),
+})
 // codex's PreToolUse hook's stdin (`duckdock hook`, mcp.ts hook).
 export const codexHookInput = obj({ tool_name: s, tool_use_id: s.nullish(), tool_input: subagentInput.nullish() })
 
