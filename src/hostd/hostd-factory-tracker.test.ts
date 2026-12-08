@@ -305,9 +305,10 @@ test('Jira: one status comment, made once then edited, through review rounds, me
   expect(made()[0]!.url).toBe('https://acme.atlassian.net/rest/api/3/issue/API-9/comment')
   expect(textOf(edits().at(-1)!)).toContain('PR: https://github.com/o/r/pull/7')
   const sha = (await git(src, ['rev-parse', 'HEAD'])).trim() // on origin's main: what the held poll reads
-  await git(src, ['tag', 'v1.2.3', sha])
   prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
   await reach('API-9', 'merged')
+  await polls(2) // held polls find no tag yet: the tag below must still be looked for
+  await git(src, ['tag', 'v1.2.3', sha])
   await until(() => calls.some((x) => x.method === 'PUT' && x.url.endsWith('/issue/API-9')), 10_000, 'the fixVersion')
   await until(() => edits().some((x) => textOf(x).includes('Release: v1.2.3')), 10_000, 'the status with its release')
   const last = textOf(edits().at(-1)!)

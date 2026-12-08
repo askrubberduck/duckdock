@@ -238,10 +238,25 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     statuses.set(k, p)
     void p.then(() => statuses.get(k) === p && statuses.delete(k))
   }
+  // A project's tags and their targets, read once a poll (by dir) after its fetch: a SHA's tags change only with them.
+  type Tags = Map<string, Promise<string | null>>
+  const tagsOf = (dir: string, tags: Tags, env: Record<string, string>) =>
+    tags.get(dir)
+    ?? tags
+      .set(dir, tryGit(dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/tags'], env, 30_000))
+      .get(dir)!
+  // run and SHA -> a hash of the tags its last git tag --contains saw (keptSince's 30 days and a day)
+  const tagsLooked = ttlCache<string>(31 * 86_400_000, Infinity, performance.now, true)
   // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
-  const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>) => {
+  const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>, tags: Tags) => {
     if (r.release || !GIT_SHA.test(r.reason ?? '')) return
-    const tag = (await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000))
+    const list = await tagsOf(dir, tags, env),
+      key = `${runKey(r)}\n${r.reason}`,
+      now = list === null ? null : String(Bun.hash(list))
+    if (now !== null && tagsLooked.get(key) === now) return
+    const out = await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000)
+    if (out !== null && now !== null) tagsLooked.set(key, now)
+    const tag = out
       ?.split('\n')
       .map((x) => x.trim())
       .find(isVersion)
@@ -459,7 +474,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .get(dir)!
   // A branch's reverts, read once a poll for all its held runs (by dir and branch): heldOf matches each run's SHA.
   type Reverts = Map<string, ReturnType<typeof gitRun>>
-  async function held(r: ItemRow | RunRow, heads: Map<string, Promise<string>>, fetched: Fetched, logs: Reverts) {
+  async function held(
+    r: ItemRow | RunRow,
+    heads: Map<string, Promise<string>>,
+    fetched: Fetched,
+    logs: Reverts,
+    tags: Tags,
+  ) {
     const dir = db.project(r.project)?.path
     if (!dir || settings.isMoved(r.project)) return // git's origin off the approved one: undecided till confirmed
     let reverts: string | null = null
@@ -480,7 +501,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const rm = settings.remote(r.project)
       const f = await fetchOf(dir, rm, fetched, env)
       if (f.code !== 0) return failed('git fetch', f)
-      if ('release' in r) await releaseOf(r, dir, env) // the item's row, not factory_runs'
+      if ('release' in r) await releaseOf(r, dir, env, tags) // the item's row, not factory_runs'
       // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
       const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, rm, heads, env))
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
@@ -985,12 +1006,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           if (SYNCED.includes(r.state)) once(`sync\n${runKey(r)}`, () => mods().sync(r))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>(), // a project's origin, once a poll
-      logs: Reverts = new Map()
+      logs: Reverts = new Map(),
+      tags: Tags = new Map() // a project's tags, once a poll
     for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
       once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
     // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
     store.reholdAll(heldDaysOf)
-    for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs))
+    for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs, tags))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
     for (const r of store.keptSince(Date.now() - 30 * 86_400_000)) {
@@ -999,7 +1021,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       once(`release\n${runKey(r)}`, () => {
         const env = gitEnv()
         return fetchOf(dir, settings.remote(r.project), fetched, env).then((f) =>
-          f.code === 0 ? releaseOf(r, dir, env) : undefined,
+          f.code === 0 ? releaseOf(r, dir, env, tags) : undefined,
         )
       })
     }
