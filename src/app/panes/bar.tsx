@@ -50,7 +50,7 @@ export type BarModel = {
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats, new chat and history only in the chat's group
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
   terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; run?: boolean; close?: () => void }[]
-  add?: ReactNode // after its tabs: a dock group's new terminal (layout/main-area.tsx)
+  add?: ReactNode // after its tabs, out of their scroll: a dock group's new terminal (layout/main-area.tsx)
   order?: string[] // the group's panes: its tabs but the chats, All changes and Files, in this order
   over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
 }
@@ -319,7 +319,7 @@ export const tabRow = (
                 )
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' off'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
+              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
               title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               draggable
               // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
@@ -415,8 +415,8 @@ export const tabRow = (
           // the group's order, which a drag sets (stable: none keeps the tabs' own)
           .sort(([a], [b]) => (order ? order.indexOf(a) - order.indexOf(b) : 0))
           .map(([, el]) => el)}
-        {add}
       </Tabs>
+      {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
       {!chatsView && chatHere && (
         <button

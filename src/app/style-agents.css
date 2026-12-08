@@ -2,9 +2,6 @@
 .tab.off {
   opacity: 0.55;
 }
-.tab.preview > button {
-  font-style: italic;
-}
 .agent-host-list {
   --agent-login-width: 76px;
   container-type: inline-size;

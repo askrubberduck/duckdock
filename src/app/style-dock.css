@@ -120,6 +120,10 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+/* a preview tab: the next file without a tab takes it (acts/tabs.ts openFile) */
+.tab.preview > button {
+  font-style: italic;
+}
 .file-row .seg button {
   display: grid;
   place-items: center;
