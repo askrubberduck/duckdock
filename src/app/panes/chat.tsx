@@ -443,7 +443,7 @@ export const chatBody = (
                                 changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
                                 link={chatLink}
                                 from={cur.session.handoffFrom}
-                                turnStat={cur.session.turnStat}
+                                turnStat={session.turnStat}
                                 pendingSend={pendingSend}
                                 asides={asides}
                                 fork={forkAt(cur)}
