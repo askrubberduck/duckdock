@@ -5,6 +5,7 @@ import { SearchAddon } from '@xterm/addon-search'
 import { type ITerminalInitOnlyOptions, type ITerminalOptions, Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 
+import { reattach } from '../client/reattach.ts'
 import { notify } from '../client/store.ts'
 import type { Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -19,8 +20,6 @@ import { prefs } from './prefs.ts'
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
 const CEILING = 16 << 20
-const RETRY_MAX_MS = 15_000
-const RETRY_MS = 1000 // a reattaching terminal's try while serve's socket is down
 
 // xterm wants color values: the tokens are plain hex per scheme, so read the current ones. An opaque selection
 // color is made translucent by xterm itself.
@@ -356,29 +355,21 @@ export function Term({
       quiet: ReturnType<typeof setTimeout> | undefined
     const wait = () => (clearTimeout(quiet), (quiet = setTimeout(() => ((armed = false), settle.current?.()), 1000)))
     const dec = new TextDecoder()
+    const re = reattach(() => term.write(`\r\n\x1b[2m[${t('tab.reconnecting')}]\x1b[0m\r\n`))
     const know = () => {
       if (back && !known) ((known = true), fitNow()) // resized while it opened
     }
     const onData = (b: Uint8Array) => {
       know()
       if (armed) wait()
-      ;((opened = true), (waiting = false), (tries = 0))
+      re.data()
       text.current?.(dec.decode(b, { stream: true }))
       pending += b.length
       if (pending > CEILING && !warned)
         ((warned = true), console.warn(`terminal ${argv.join(' ')}: ${pending} bytes pending`))
       term.write(b, () => (pending -= b.length))
     }
-    // A duckdock terminal cut off from serve or its host attaches again: tmux kept it. One that never opened does not.
-    let waiting = false,
-      opened = false,
-      tries = 0
-    const again = () => {
-      if (disposed || !back || !opened) return false
-      if (!waiting) ((waiting = true), term.write(`\r\n\x1b[2m[${t('tab.reconnecting')}]\x1b[0m\r\n`))
-      setTimeout(() => open(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
-      return true
-    }
+    const again = () => !disposed && !!back && re.again(() => open(back))
     const onPtyExit = (code: number, reason?: 'overflow' | 'offline', why?: string) => {
       pty.current = null
       if (keys) keys.current = null
@@ -433,7 +424,7 @@ export function Term({
       clearTimeout(quiet)
       ro.disconnect()
       subs.forEach((s) => s.dispose())
-      if (waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
+      if (re.waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
       pty.current?.close()
       if (keys) keys.current = null
       unmount()

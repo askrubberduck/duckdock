@@ -4,6 +4,7 @@ import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from 
 import { useEffect, useRef, useState } from 'react'
 
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
+import { reattach } from '../../client/reattach.ts'
 import { pickTerm, useTerms } from '../../client/scope.ts'
 import { msg, notify } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
@@ -19,8 +20,6 @@ const CHROME = 4 // its bar, two rules and the hint
 // the app here is another window; another TUI here is told apart by its size alone
 const ME = `${hostname().replace(/\..*/, '')} (TUI)`
 const SLOW_MS = 300 // a host that has not answered yet: said, with the way out
-const RETRY_MS = 1000,
-  RETRY_MAX_MS = 15_000
 type Place = { host: string; ws: WorkspaceId; dir: string }
 // fresh: started if it is not there
 type Shell = Place & { n: number; fresh: boolean; native?: undefined }
@@ -133,15 +132,12 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
   useEffect(() => {
     if (!at) return
     let gone = false,
-      opened = false,
-      tries = 0,
-      waiting = false,
-      told = false,
-      timer: ReturnType<typeof setTimeout> | undefined
+      told = false
     const fresh = at.native ? at.native.argv : tmuxNew(termName(at.ws, at.n), at.dir),
       back = tmuxAttach(fresh)!
     const say = (s: string, color = 2) =>
       vt.current?.write(`\r\n\x1b[${color}m${s.replaceAll('\n', '\r\n')}\x1b[0m\r\n`)
+    const re = reattach(() => say(`[${t('tab.reconnecting')}]`))
     is(null)
     ready.current = false
     setOver(false)
@@ -165,7 +161,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
           env: {},
           data: (b) => {
             if (gone) return
-            ;((opened = true), (waiting = false), (tries = 0))
+            re.data()
             vt.current?.write(b)
             if (ready.current) return
             ready.current = true
@@ -177,9 +173,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
             term.current = null
             if (gone) return
             if (code === 0) return (ends(0), go(null))
-            if (code !== -1 || !opened) return failed(code, why)
-            if (!waiting) ((waiting = true), say(`[${t('tab.reconnecting')}]`))
-            timer = setTimeout(() => start(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
+            if (code !== -1 || !re.again(() => start(back))) return failed(code, why)
           },
           // what is drawn for tmux's size waits till the emulator has it
           room: () => {
@@ -195,7 +189,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     return () => {
       gone = true
       if (!told) at.native?.ended(-1)
-      clearTimeout(timer)
+      re.stop()
       term.current?.close()
       term.current = null
       ready.current = false
