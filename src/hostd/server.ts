@@ -5,7 +5,7 @@ import type { Socket } from 'bun'
 
 import { adapterOf, loginOf, modules } from '../adapters/index.ts'
 import { AGENT_TRAITS } from '../agents.ts'
-import { flights, ttlCache } from '../cache.ts'
+import { ttlCache } from '../cache.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
@@ -80,7 +80,7 @@ import { type Broadcast, createSettings } from './settings.ts'
 import { sampleHist } from './system.ts'
 import type { termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
-import { toolUpdates } from './updates.ts'
+import { createUpdates } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
@@ -114,7 +114,6 @@ const NO_SOCK = null as never
 export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
 
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
-const UPDATES_TTL_MS = 3600_000
 // An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
 // no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).
 export const prunable = (
@@ -696,24 +695,7 @@ export async function startServer(
     { unref: true },
   )
 
-  // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
-  type Updates = Result<'tool.updates'>
-  let updCache: Updates | undefined
-  const updRun = flights<Updates>()
-  function updates(p: Params<'tool.updates'>): Updates | Promise<Updates> {
-    // A check under way wins over the cache: a caller joins it, refresh or not.
-    if (!updRun.has('updates') && updCache && !p.refresh && Date.now() - updCache.fetchedAt < UPDATES_TTL_MS)
-      return updCache
-    return updRun.run('updates', () =>
-      findTools(settings.get({}).host)
-        .then((tools) => toolUpdates(tools))
-        .then((r) => {
-          const x = { ...r, fetchedAt: Date.now() }
-          updCache = r.error ? undefined : x // a failure is asked again next time, and drops an older cache
-          return x
-        }),
-    )
-  }
+  const updates = createUpdates(() => findTools(settings.get({}).host))
 
   // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
   // Only when they did: the servers, what they miss, the env they resolve over, or a secret one of them names (a
