@@ -1,11 +1,10 @@
-// App's tabs in the main area: open and close, the agent's native TUI, an event's pager, a view's page and a
-// workspace's file. A host's tool flows (tools.ts) open theirs through openTab.
+// App's tabs in the main area: open and close, an event's pager, a view's page and a workspace's file. A host's tool
+// flows (tools.ts) open theirs through openTab.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
-import { key, notify, type Key, run } from '../../client/store.ts'
+import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
@@ -96,28 +95,6 @@ export function tabActs(deps: TabDeps) {
       return next ? `t${next.id}` : 'chat'
     })
   }
-  // The agent's native TUI (client/native.ts); closing the tab leaves it running.
-  async function native(r = deps.cur) {
-    if (!r) return
-    const {
-      host: { name: host },
-      session: s,
-      key: k,
-    } = r
-    const id = openTab({
-      k,
-      host,
-      title: ['tab.native', { id: s.id }],
-      argv: await nativeArgv(deps.call, host, s),
-      onExit: (exited) =>
-        run(
-          nativeEnded(deps.call, host, s.id, exited).then((gone) => {
-            patchTab(id, { note: [gone ? 'tab.nativeExited' : 'tab.nativeDetached'] })
-            if (!gone) notify(t('toast.nativeDetached', { id: s.id }))
-          }),
-        ),
-    })
-  }
   // An event's part not shown (session.dump), in the host's pager in a terminal tab; closed when the pager quits.
   async function openEvent(seq: number, r = deps.cur) {
     if (!r) return
@@ -172,7 +149,6 @@ export function tabActs(deps: TabDeps) {
     pinTab,
     openPr,
     openChanges,
-    native,
     openEvent,
     patchTab,
   }

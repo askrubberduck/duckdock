@@ -278,6 +278,17 @@ export function chatActs(deps: ChatDeps) {
       deps.setRemoteBusy((s) => (s.delete(r.key), new Set(s))),
     )
   }
+  // The agent's own TUI in the chat's place (panes/native-pane.tsx) while hostd keeps the chat released; back takes the
+  // chat back, and hostd ends that TUI.
+  const native = (r = deps.cur) =>
+    void (
+      r
+      && run(
+        deps.call(r.host.name, r.session.status === 'released' ? 'session.reclaim' : 'session.release', {
+          session: r.session.id,
+        }),
+      )
+    )
   const keepWarm = (r: Row) =>
     void run(deps.call(r.host.name, 'session.configure', { session: r.session.id, keepWarm: !r.session.keepWarm }))
   // r up to seq copied to another host's project; progress as a move's, in toasts: the copy as it lands.
@@ -623,6 +634,7 @@ export function chatActs(deps: ChatDeps) {
     archiveDone,
     restoreChat,
     remote,
+    native,
     keepWarm,
     forkAt,
     histKey,

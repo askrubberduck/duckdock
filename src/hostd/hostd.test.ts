@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import type { Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
+import { nativeName } from '../tmux.ts'
 import { openDb } from './db.ts'
 import { checkpoint, git } from './git.ts'
 import { chat, cleanup, client, commit, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
@@ -472,7 +473,11 @@ test('release, reclaim, remove; the released TUI gets the chat MCP server, its t
   expect(duckdock.env.DUCKDOCK_MCP_TOKEN_FILE).toBe(tokenFile)
   expect(r.cmd.join(' ')).not.toContain(token) // the human's terminal shows argv
   await expect(c.call('session.send', { session: s.id, text: 'no' })).rejects.toThrow(/released/)
+  // its own TUI runs: the reclaim ends it, or both would write to one agent session
+  expect(Bun.spawnSync(['tmux', '-L', 'duckdock', 'new', '-d', '-s', nativeName(s.id), 'sleep', '60']).exitCode).toBe(0)
+  expect((await c.call('host.terms', {})).sessions).toContain(s.id)
   await c.call('session.reclaim', { session: s.id })
+  expect((await c.call('host.terms', {})).sessions).not.toContain(s.id)
   expect((await c.call<Session[]>('session.list'))[0]!.agentSessionId).toBe(r.agentSessionId)
   const refs = () =>
     git(src, ['for-each-ref', '--format=%(refname)', 'refs/duckdock-checkpoints/', `refs/heads/duckdock/`])

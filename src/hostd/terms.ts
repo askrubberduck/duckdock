@@ -7,6 +7,7 @@ import {
   HostError,
   type Params,
   type Result,
+  type SessionId,
   outlives,
   statusOf,
   type WorkspaceId,
@@ -140,6 +141,11 @@ export async function termKill(p: Params<'term.kill'>) {
   const r = await run(tmuxKill(termName(p.workspace, p.n)))
   if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
   return {}
+}
+// A chat's own TUI: none running is no error.
+export async function killNative(id: SessionId) {
+  const r = await run(tmuxKill(nativeName(id)))
+  if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
 }
 
 // The first terminal's start makes tmux's server, with its environment for all later ones: the login's, not hostd's own.

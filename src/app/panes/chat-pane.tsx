@@ -254,6 +254,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       planAct: acts.planAct,
       handPlan: acts.handPlan,
       forkAt: acts.forkAt,
+      native: acts.native,
       openEvent: (seq) => a.openEvent(seq, cur),
       quote: {
         add: s.quotes.add,

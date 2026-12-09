@@ -1,0 +1,78 @@
+/** @jsxImportSource react */
+// A released chat's body: its agent's own TUI (client/native.ts) in the chat's place. Back to chat takes the chat back,
+// and hostd ends that TUI; the agent's own exit does the same. A dropped connection leaves it running: Reconnect
+// attaches again.
+import { useEffect, useRef, useState } from 'react'
+
+import { AGENT_NAME } from '../../client/look.ts'
+import { nativeArgv, nativeEnded } from '../../client/native.ts'
+import { run } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { Row, WsClient } from '../app-types.ts'
+import { kbd } from '../keys.ts'
+import { Term } from '../term.tsx'
+
+export function NativePane({
+  row,
+  client,
+  active,
+  back,
+}: {
+  row: Row
+  client: WsClient
+  active: boolean
+  back: () => void
+}) {
+  const host = row.host.name,
+    s = row.session,
+    agent = AGENT_NAME[s.agent]
+  const [argv, setArgv] = useState<string[] | null>(null)
+  const [dropped, setDropped] = useState(false)
+  const [attach, setAttach] = useState(0) // each Reconnect: a new attach
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    void run(nativeArgv(client.call, host, s).then((a) => live.current && setArgv(a)))
+    return () => void (live.current = false)
+  }, [host, s.id])
+  // Unmounted, the chat is back already: a late reclaim here would end the next native view.
+  const ended = (code: number) =>
+    live.current
+    && void run(
+      nativeEnded(client.call, host, s.id, code, () => live.current).then(
+        (gone) => !gone && live.current && setDropped(true),
+      ),
+    )
+  return (
+    <>
+      <div className="banner flat">
+        <span className="grow">{t(dropped ? 'native.dropped' : 'native.on', { agent })}</span>
+        {dropped && (
+          <button
+            className="sm"
+            onClick={() => (setDropped(false), setAttach((n) => n + 1))}
+          >
+            {t('menu.reconnect')}
+          </button>
+        )}
+        <button
+          className="sm"
+          title={`${t('cmd.backToChat')} ${kbd('o')}`}
+          onClick={back}
+        >
+          {t('cmd.backToChat')}
+        </button>
+      </div>
+      {argv && !dropped && (
+        <Term
+          key={attach}
+          client={client}
+          host={host}
+          argv={argv}
+          active={active}
+          onExit={ended}
+        />
+      )}
+    </>
+  )
+}
