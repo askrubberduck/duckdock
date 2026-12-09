@@ -15,11 +15,16 @@ import type {
   WorkspacePort,
   WorkspaceTerm,
 } from './host.ts'
+import type { Session } from './session.ts'
 import type { SettingsView, Trust } from './settings.ts'
 import type { AgentOption, ModelInfo, UsageReport } from './usage.ts'
+import type { Project, Workspace } from './workspace.ts'
 
 export interface HostMethods {
   'host.info': HostInfo
+  // A client's connect in one round trip: host.info and the project, workspace and chat lists. chatsOnly (a hub's
+  // link): no projects and workspaces, both empty.
+  'host.bootstrap': HostInfo & { projects: Project[]; workspaces: Workspace[]; sessions: Session[] }
   // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
   // host.info's busy is non-zero unless force. With hold, the next start alone starts no chat by itself (no resend of a
   // delivery the stop cut, no board wake) and halts every factory line of the host (factory.halt, by the human).

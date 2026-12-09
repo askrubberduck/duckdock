@@ -44,6 +44,7 @@ type HostDeps = Pick<
   db: Db
   settings: Settings
   sessions: Sessions
+  workspaceList: () => Handlers['workspace.list']
   scripts: Scripts
   hub: ReturnType<typeof createHub>
   member: ReturnType<typeof createHubMember<Sock>>
@@ -107,21 +108,29 @@ export function hostHandlers(d: HostDeps) {
     agentLogin,
     agentProviders,
     signins,
+    workspaceList,
   } = d
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   const observeLogin = watchLoginLoss()
   let loginCheck = 0
+  const info = async () => {
+    const members = hub.members()
+    const joined = db.settings('host').hub
+    return {
+      ...(await hostInfo(busy())),
+      ...(members.length && { hub: members, hubSince: hub.since() }),
+      ...(joined && { member: joined }),
+      ...(restored && { restored }),
+      ...(db.settings('trees').on && { trees: true as const }),
+    }
+  }
   return {
-    'host.info': async () => {
-      const members = hub.members()
-      const joined = db.settings('host').hub
-      return {
-        ...(await hostInfo(busy())),
-        ...(members.length && { hub: members, hubSince: hub.since() }),
-        ...(joined && { member: joined }),
-        ...(restored && { restored }),
-        ...(db.settings('trees').on && { trees: true as const }),
-      }
+    'host.info': info,
+    // The awaits first, then the lists read in one tick: a notification written after the reply is newer. The
+    // workspaces' git read is async, as in workspace.list: one changed meanwhile can come in before the reply.
+    'host.bootstrap': async (p, s) => {
+      const [i, workspaces] = await Promise.all([info(), p.chatsOnly ? [] : workspaceList()({}, s)])
+      return { ...i, workspaces, projects: p.chatsOnly ? [] : sessions.projectList(), sessions: sessions.list() }
     },
     'host.shutdown': (p) => {
       const b = busy()

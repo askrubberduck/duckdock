@@ -31,8 +31,9 @@ function fakeHostd(home: string, hub: string[]) {
             ? answers[m.method]
             : m.method.endsWith('.list')
               ? []
-              : m.method === 'host.info'
+              : m.method === 'host.info' || m.method === 'host.bootstrap'
                 ? {
+                    ...(m.method === 'host.bootstrap' && { projects: [], workspaces: [], sessions: [] }),
                     version: VERSION,
                     pid: 1,
                     busy: { sessions: 0, scripts: 0 },
@@ -108,7 +109,7 @@ test('serve sends no copied dock.json, nor the Labs with it, not on a change of 
     writeFileSync(join(x.cfg, 'dock.json'), '{"branchPrefix":"copy/"}')
     writeFileSync(join(x.cfg, 'dock.json.copy'), '')
     const run = inBunAsync(backend(4000), x.env)
-    await until(() => x.local.count('session.list') && x.box.count('session.list'), 10_000)
+    await until(() => x.local.count('host.bootstrap') && x.box.count('host.bootstrap'), 10_000)
     writeFileSync(join(x.cfg, 'dock.json'), '{"branchPrefix":"copy2/"}')
     await run
     for (const h of [x.local, x.box]) expect([h.count('settings.dock'), h.count('settings.labs')]).toEqual([0, 0])
