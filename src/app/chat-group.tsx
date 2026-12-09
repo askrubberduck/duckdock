@@ -28,7 +28,7 @@ export function GroupRow({
         title={foldCaption(g.steps)}
       >
         <Chev />
-        <span>{h.count}</span>
+        <span className="trunc">{h.count}</span>
         <span className="kinds">
           {h.kinds.map((k) => (
             <Icon

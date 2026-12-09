@@ -646,6 +646,7 @@ button.run-line,
   justify-content: center;
 }
 .steps-fold > .group-head > .kinds {
+  flex: none;
   display: inline-flex;
   gap: var(--sp-1);
 }
