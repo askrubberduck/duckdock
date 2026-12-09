@@ -143,11 +143,16 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
   const isRun = (name: string) => name !== 'setup' && name !== 'teardown'
   const runs = (ws: WorkspaceId) => [...procs.values()].filter((p) => p.ws === ws && isRun(p.name)).length
-  // Workspace.scriptStatus: what its run scripts said of themselves (OSC 7501), by "ws/name".
-  const statuses = new Map<string, ProgramStatus>()
+  // Workspace.scriptStatus: what its run scripts said of themselves (OSC 7501), by workspace, then name. A workspace
+  // with none has no entry.
+  const statuses = new Map<WorkspaceId, Map<string, ProgramStatus>>()
+  const unsay = (ws: WorkspaceId, name: string) => {
+    const m = statuses.get(ws)
+    if (m?.delete(name) && !m.size) statuses.delete(ws)
+  }
   const statusOf = (ws: WorkspaceId) => {
-    const of = [...statuses].filter(([k]) => k.startsWith(`${ws}/`))
-    return of.length ? Object.fromEntries(of.map(([k, v]) => [k.slice(ws.length + 1), v])) : undefined
+    const m = statuses.get(ws)
+    return m && Object.fromEntries(m)
   }
   const withRuns = (w: Workspace): Workspace => {
     const n = runs(w.id),
@@ -248,12 +253,12 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const pid = child.pid
     const release = pid ? track(pid) : () => {}
     const rests: (() => void)[] = [] // each stream's unterminated last line, once it ends
-    statuses.delete(k) // a run's status is its own
+    unsay(w.id, name) // a run's status is its own
     // A run script's OSC 7501 reports: out of its log, into Workspace.scriptStatus (setup and teardown's are dropped).
     const said = (st: ProgramStatus | null) => {
-      if (!isRun(name) || JSON.stringify(st ?? undefined) === JSON.stringify(statuses.get(k))) return
-      if (st) statuses.set(k, st)
-      else statuses.delete(k)
+      if (!isRun(name) || JSON.stringify(st ?? undefined) === JSON.stringify(statuses.get(w.id)?.get(name))) return
+      if (!st) unsay(w.id, name)
+      else statuses.set(w.id, (statuses.get(w.id) ?? new Map<string, ProgramStatus>()).set(name, st))
       runsChanged(w.id)
     }
     for (const stream of [child.stdout!, child.stderr!]) {
@@ -288,8 +293,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       time.endedAt = Date.now()
       if (procs.get(k) === p) {
         procs.delete(k)
-        const st = statuses.get(k)
-        if (st && !outlives(st)) statuses.delete(k)
+        const st = statuses.get(w.id)?.get(name)
+        if (st && !outlives(st)) unsay(w.id, name)
       }
       release()
       sendNotes()
@@ -394,6 +399,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     // The workspace row is gone (its port with it).
     forget(ws: WorkspaceId) {
       for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k)
+      statuses.delete(ws)
       closing.delete(ws)
     },
 
