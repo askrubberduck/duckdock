@@ -96,9 +96,9 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       await stopAdapter(must(p.session).id, 'released')
       setStatus(p.session, 'released')
       const s = must(p.session),
-        at = nativeAt(s),
-        mcp = await nativeMcp(s)
-      return { ...at, ...(at.agentSessionId && { cmd: nativeCmd(s.agent, at.agentSessionId, at.exe, mcp) }) }
+        at = nativeAt(s)
+      if (!at.agentSessionId) return at // the client takes it back
+      return { ...at, cmd: nativeCmd(s.agent, at.agentSessionId, at.exe, await nativeMcp(s)) }
     },
     // Its agent's own TUI, for term.attach to start: a released chat's alone.
     native(id: SessionId) {

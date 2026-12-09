@@ -924,7 +924,8 @@ export const importer: AgentImport = {
 export const module: AgentModule = {
   start: opencode,
   nativeMcp: (mcp, servers) => {
-    const c = opencodeEnv(undefined, mcp, servers)?.OPENCODE_CONFIG_CONTENT
+    // a base of its own: hostd's env (provider keys in it) never goes into the TUI's argv
+    const c = opencodeEnv({ OPENCODE_CONFIG_CONTENT: '{}' }, mcp, servers)?.OPENCODE_CONFIG_CONTENT
     return c ? { env: { OPENCODE_CONFIG_CONTENT: c } } : {}
   },
   fork,

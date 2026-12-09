@@ -291,32 +291,33 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
 
   // A released chat's own TUI gets the MCP servers its chat had (duckdock's, the relayed ones), as its agent's module
   // adds them for one run. Its token, a fresh one that the chat's next start voids, goes in a file: the TUI's argv and
-  // env show in the human's terminal. None: a module with no such way, no MCP, or settings that fail.
+  // env show in the human's terminal. None: a module with no such way, no MCP, or a failure (settings, the file): the TUI
+  // starts without them, never not at all.
   const natives = new Map<SessionId, NativeMcp>()
   async function nativeMcp(s: Session) {
     natives.delete(s.id)
     rmSync(mcpFile(s.id), { force: true })
-    const add = (await modules[s.agent]()).nativeMcp
-    if (!add) return undefined
-    let trusted: boolean
     try {
-      trusted = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).trusted
+      const add = (await modules[s.agent]()).nativeMcp
+      if (!add) return undefined
+      const { trusted } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
+      const { server, servers } = mcpFor(s, trusted, !mods().feedOff(s))
+      if (!server) return undefined
+      mkdirSync(hooks, { recursive: true, mode: 0o700 })
+      const token = { token: server.env.DUCKDOCK_MCP_TOKEN, home: cx.home }
+      writeFileSync(mcpFile(s.id), JSON.stringify(token), { mode: 0o600 })
+      const filed = ({ env: { DUCKDOCK_MCP_TOKEN: _, ...env }, ...x }: NonNullable<AdapterStart['mcp']>) => ({
+        ...x,
+        env: { ...env, DUCKDOCK_MCP_TOKEN_FILE: mcpFile(s.id) },
+      })
+      const named = servers && Object.fromEntries(Object.entries(servers).map(([n, v]) => [n, filed(v)]))
+      const x = add(filed(server), named)
+      natives.set(s.id, x)
+      return x
     } catch {
+      mcp?.drop(s.id)
       return undefined
     }
-    const { server, servers } = mcpFor(s, trusted, !mods().feedOff(s))
-    if (!server) return undefined
-    mkdirSync(hooks, { recursive: true, mode: 0o700 })
-    writeFileSync(mcpFile(s.id), JSON.stringify({ token: server.env.DUCKDOCK_MCP_TOKEN, home: cx.home }), {
-      mode: 0o600,
-    })
-    const filed = ({ env: { DUCKDOCK_MCP_TOKEN: _, ...env }, ...x }: NonNullable<AdapterStart['mcp']>) => ({
-      ...x,
-      env: { ...env, DUCKDOCK_MCP_TOKEN_FILE: mcpFile(s.id) },
-    })
-    const x = add(filed(server), servers && Object.fromEntries(Object.entries(servers).map(([n, v]) => [n, filed(v)])))
-    natives.set(s.id, x)
-    return x
   }
 
   // A chat's BROWSER: one executable (a consumer may run BROWSER as one program: the node open package, an older
