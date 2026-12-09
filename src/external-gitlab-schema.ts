@@ -1,0 +1,68 @@
+import { z } from 'zod'
+
+import { list, n, obj } from './external-schema.ts'
+import { bool as b, str as s } from './settings-schema.ts'
+
+// GitLab's REST v4 answers, read through `glab api` (forge-gitlab.ts). Only the fields the port reads.
+const user = obj({ username: s.nullish() }).nullish()
+const mr = obj({
+  iid: n,
+  title: s.nullish(),
+  description: s.nullish(),
+  web_url: s.nullish(),
+  author: user,
+  created_at: s.nullish(),
+  updated_at: s.nullish(),
+  merged_at: s.nullish(),
+  state: s, // opened, merged, closed, locked
+  draft: b.nullish(),
+  source_branch: s,
+  target_branch: s,
+  source_project_id: n.nullish(),
+  target_project_id: n.nullish(),
+  sha: s.nullish(),
+  merge_commit_sha: s.nullish(),
+  squash_commit_sha: s.nullish(),
+  has_conflicts: b.nullish(),
+  detailed_merge_status: s.nullish(),
+  labels: list(s).nullish(),
+  head_pipeline: obj({ id: n, project_id: n.nullish() }).nullish(),
+})
+export type GitlabMr = z.infer<typeof mr>
+const job = obj({
+  id: n,
+  name: s.nullish(),
+  status: s.nullish(),
+  allow_failure: b.nullish(),
+  started_at: s.nullish(),
+  finished_at: s.nullish(),
+  web_url: s.nullish(),
+})
+export type GitlabJob = z.infer<typeof job>
+const note = obj({
+  id: n,
+  body: s.nullish(),
+  author: user,
+  created_at: s.nullish(),
+  system: b.nullish(),
+  resolvable: b.nullish(),
+  resolved: b.nullish(),
+  position: obj({
+    new_path: s.nullish(),
+    old_path: s.nullish(),
+    new_line: n.nullish(),
+    old_line: n.nullish(),
+  }).nullish(),
+})
+export const gitlab = {
+  mr,
+  mrs: list(mr),
+  jobs: list(job),
+  discussions: list(obj({ id: s, individual_note: b.nullish(), notes: list(note) })),
+  reviewers: list(obj({ user, state: s.nullish() })),
+  commits: list(
+    obj({ id: s, title: s.nullish(), author_name: s.nullish(), committed_date: s.nullish(), created_at: s.nullish() }),
+  ),
+  diffs: list(obj({ new_path: s, diff: s.nullish() })),
+  user: obj({ username: s }),
+}

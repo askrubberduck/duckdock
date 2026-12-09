@@ -1,11 +1,12 @@
 // A code forge behind one port: hostd's PR, review, factory and repo calls go through it. An implementation is
 // src/forge-<kind>.ts; forgeOf picks it by the repository's host. No UI imports: hostd uses it.
 import { githubForge } from './forge-github.ts'
+import { gitlabForge } from './forge-gitlab.ts'
 import {
+  FORGE_KINDS,
   FORGES,
   type FactoryReview,
   type ForgeCap,
-  type ForgeInfo,
   type ForgeKind,
   HostError,
   forgeKind,
@@ -128,8 +129,11 @@ const unsupported = (kind: ForgeKind): ForgePort => {
     createRepo: no,
   }
 }
-// hostd's ports. The mock stands in a GitLab port with fewer caps (client/mock/seed.ts), for the UIs' hidden acts.
-const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge }
+// hostd's ports: one for each forge FORGES gives caps.
+const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge, gitlab: gitlabForge }
+// FORGES' caps and the ports agree: forgeInfo calls a forge with caps supported.
+for (const k of FORGE_KINDS)
+  if (!FORGES[k].caps.length !== !PORTS[k]) throw new Error(`forges.ts: ${k}'s caps and port disagree`)
 
 // The port of a repository (its key, host/owner/repo; null: a local origin), by forgeKind; forges: the host's [forges]
 // setting.
@@ -137,6 +141,3 @@ export function forgeOf(repo: string | null, forges: HostSettings['forges']): Fo
   const kind = forgeKind(repo ?? '', forges)
   return PORTS[kind] ?? unsupported(kind)
 }
-
-// What a project's view says of its forge (Project.forge).
-export const forgeInfo = (f: ForgePort): ForgeInfo => ({ kind: f.kind, caps: [...f.caps], supported: !!PORTS[f.kind] })

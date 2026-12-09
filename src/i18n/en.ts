@@ -3942,6 +3942,7 @@ export const en = {
   'factory.why.M9': 'M9: the merge state is {state}',
   'factory.why.mergeQueue': 'after {key} in the merge queue',
   'factory.why.conflict': 'the PR conflicts with {base}: the builder merges it',
+  'factory.why.behind': 'the PR is behind {base}, and its forge cannot update it: the builder merges it',
   'factory.why.updating': 'updating the PR from {base}',
   'factory.why.carried': 'updated from the base, same patch: the review holds at {sha}',
   'factory.why.ghWait': 'PR: {text}',

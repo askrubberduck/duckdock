@@ -51,13 +51,13 @@ export const checksSum = (cs: PrCheck[]): PullRequest['checks'] =>
         ? 'pending'
         : 'pass'
 
-// The checks a pr.rerun reruns (hostd's and the mock's): a job url, that job; a run url, that run's failed jobs; no
-// url, every failed Actions check.
+// The checks a pr.rerun reruns (hostd's and the mock's): a job url, that job; a GitHub Actions run url, that run's
+// failed jobs; no url, every failed check that reruns (actions).
 export function rerunPicks(checks: PrCheck[], url?: string): PrCheck[] {
   if (!url) return checks.filter((c) => c.state === 'fail' && c.actions)
   const a = actionsRun(url)
   return !a
-    ? []
+    ? checks.filter((c) => c.url === url) // another forge's check: that one
     : checks.filter((c) => {
         const b = c.url ? actionsRun(c.url) : null
         return !!b && b.repo === a.repo && b.run === a.run && (a.job ? b.job === a.job : c.state === 'fail')

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
-import { type ForgeCx, forgeInfo, type ForgeLanded, type ForgePr } from '../forges.ts'
+import type { ForgeCx, ForgeLanded, ForgePr } from '../forges.ts'
 import {
   because,
   HostError,
@@ -21,6 +21,7 @@ import {
   SYNCED,
   prNumber,
   FORGES,
+  forgeInfo,
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
 import { COMMENT_MAX, FP } from './factory-gate.ts'
@@ -349,7 +350,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     // no PR to open there: parked before the push, not pushed again each tick
     const { f } = settings.forge(r.project)
-    if (!forgeInfo(f).supported)
+    if (!forgeInfo(f.kind).supported)
       return park(r, because('other', { text: `${FORGES[f.kind].name} is not supported yet` }))
     const h = settings.hostEnv()
     // git rewrites an explicit URL by the config's url.<base>.(push)insteadOf too: a rule mapping the approved URL to

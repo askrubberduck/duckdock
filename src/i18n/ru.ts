@@ -3960,6 +3960,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.M9': 'M9: состояние мёржа: {state}',
   'factory.why.mergeQueue': 'после {key} в очереди мёржа',
   'factory.why.conflict': 'PR конфликтует с {base}: строитель вливает базу',
+  'factory.why.behind': 'PR отстаёт от {base}, а площадка не умеет его обновить: строитель вливает базу',
   'factory.why.updating': 'PR обновляется из {base}',
   'factory.why.carried': 'обновлён из базы, патч тот же: ревью в силе на {sha}',
   'factory.why.ghWait': 'PR: {text}',
