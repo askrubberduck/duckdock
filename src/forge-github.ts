@@ -33,7 +33,7 @@ const gql = (cx: ForgeCx, query: string, variables: Record<string, string>) =>
 const POLL = 'state,mergeCommit,mergedAt,baseRefName,headRefName,headRefOid'
 const FIELDS: Record<PrNeed, string> = {
   state: 'state,headRefName',
-  merged: 'state,headRefOid,mergeCommit,baseRefName',
+  merged: 'state,headRefOid,mergeCommit,baseRefName,headRefName',
   target: 'headRefName,baseRefName,isCrossRepository,state',
   poll: POLL,
   merge: `${POLL},isDraft,mergeable,statusCheckRollup`,
