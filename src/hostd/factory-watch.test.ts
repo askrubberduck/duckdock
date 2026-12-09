@@ -310,7 +310,11 @@ describe('the watchdog', () => {
       expect([
         (await item('ENG-1')).ask,
         (await list()).log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason),
-      ]).toEqual([null, ['question asked', 'question dropped (waiting-human)']])
+      ]).toEqual([
+        null,
+        // a removed chat's agent stops first (DD-247); a stopped item moves first
+        ['question asked', `question dropped (${out === 'remove' ? 'agent stopped' : 'waiting-human'})`],
+      ])
       await cleanup()
     }
   }, 40_000)
