@@ -57,7 +57,7 @@ import {
   type FactoryConfig,
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
-import { alreadyOf, askingOf, droppedOf, rolesIn, said, whyOf, type By, type ItemRow } from './factory-store.ts'
+import { alreadyOf, askingOf, askOf, droppedOf, rolesIn, said, whyOf, type By, type ItemRow } from './factory-store.ts'
 import { createViews } from './factory-views.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { git, gitLimits, tryGit } from './git.ts'
@@ -789,7 +789,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const pending = sessions.asks(s.id),
       first = pending.find(([, qs]) => qs)
     const w = bySession(s.id),
-      was = w?.ask ? (JSON.parse(w.ask) as NonNullable<FactoryItem['ask']>).id : undefined
+      was = askOf(w?.ask)?.id
     if (w && was !== first?.[0]) {
       // gone with no answer event (its agent stopped): the wait's end, for metrics
       if (was && acts.get(s.id)?.asked.delete(was)) log(w, w.state, w.state, 'question dropped (agent stopped)')
