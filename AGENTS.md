@@ -11,8 +11,8 @@ Run the tests of the zone that you edited, not the full set:
 | `src/app/**`, `src/i18n/**` (design, styles, copy)                  | `bun run test:ui` and `bun run typecheck` |
 | `src/tui/**`                                                        | `bun run test:tui`                        |
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
-| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | `bun run test:core`                       |
-| More than one zone                                                  | `bun run test`                            |
+| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
+| More than one zone                                                  | the run of each zone above, never `bun run test` |
 | `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness, `package.json`   | `bun run test:all`                        |
 
 - `bun run test` runs all tests but the TUI's tmux tests (`tuiHarness`). `bun run test:slow` runs those.
@@ -23,7 +23,8 @@ Run the tests of the zone that you edited, not the full set:
 - CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. hostd and TUI tests run only locally.
 - `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
   machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
-- **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock.
+- **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock. A bare
+  `bun test` of a few named files is light: the core zone's row above uses it.
 - Before you finish, run `bun run check` (oxfmt, type-aware oxlint, tsc). `bun run fix` formats and applies safe
   fixes.
 - `bun run dist` builds all targets. It needs the OpenTUI native package of each platform:
