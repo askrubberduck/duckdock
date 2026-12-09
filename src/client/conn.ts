@@ -210,7 +210,7 @@ export function createClient(
     let waiting = false // timer is armed: no connect under way
     let skip = false // a bad line closed this connection: ignore the rest of its data
     let info: HostInfo | null = null
-    let treesNoted = false // a trees notification came during this connect: it wins over host.info's
+    let treesNoted = false // a trees notification came after host.info or host.bootstrap was read: it wins
     let memberNoted = false // so a member one
     let replaced = false // replaced since the last connect at VERSION: don't again (stale dist on a remote)
     let deployed = false // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
@@ -593,14 +593,21 @@ export function createClient(
         }, ALIVE.deadMs)
         treesNoted = false
         memberNoted = false
-        info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         // A hub's link (via) reads only the chats: its archive watches their turns (archive-run.ts).
-        await Promise.all([
-          !via && rpc('project.list', {}, (r) => set({ projects: r })),
-          !via && rpc('workspace.list', {}, (r) => set({ workspaces: r })),
-          rpc('session.list', {}, (r) => set({ sessions: r })),
-        ])
+        info = await rpc('host.bootstrap', via ? { chatsOnly: true } : {}, (r) => {
+          treesNoted = memberNoted = false // a trees or member notification before the reply is older
+          set({ sessions: r.sessions, projects: r.projects, workspaces: r.workspaces })
+        }).catch((e: unknown) => (isKind(e, 'unknown_method') ? null : Promise.reject(e)))
+        if (!info) {
+          // before 0.10.0: a 0.9.x hostd has no host.bootstrap
+          info = await rpc('host.info', {})
+          await Promise.all([
+            !via && rpc('project.list', {}, (r) => set({ projects: r })),
+            !via && rpc('workspace.list', {}, (r) => set({ workspaces: r })),
+            rpc('session.list', {}, (r) => set({ sessions: r })),
+          ])
+        }
         const v = verdict(info!.version)
         if (v === 'ok') replaced = deployed = false
         undeadline()

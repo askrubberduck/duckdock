@@ -746,6 +746,7 @@ export async function startServer(
   const handlers: Handlers = {
     ...hostHandlers({
       home,
+      workspaceList: () => handlers['workspace.list'],
       db,
       settings,
       sessions,

@@ -91,7 +91,8 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
   appendFileSync(${JSON.stringify(calls)}, m.method + " " + JSON.stringify(m.params ?? {}) + "\\n");
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, member: { name: "hub-1", epoch: 1 } } });
+  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
+  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, member: { name: "hub-1", epoch: 1 } } });
   else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
   else out({ id: m.id, result: {} });
 }
@@ -155,24 +156,23 @@ test('a shell banner on every connect: the host row says so, one notice across r
   })
 })
 
-test('connect: a notification read after a list reply is newer, and the list does not overwrite it', async () => {
-  // A stand-in hostd that announces a project right after answering project.list, before the other lists.
+test('connect (DD-249): a notification read after the host.bootstrap reply is newer, and the reply does not overwrite it', async () => {
+  // A stand-in hostd that announces a chat right after its host.bootstrap reply, before the connect ends.
   const script = join(home, 'fake-hostd.ts')
   writeFileSync(
     script,
     `import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
-  else if (m.method === "project.list") (out({ id: m.id, result: [] }), out({ method: "project", params: { id: "p1", name: "fresh" } }));
-  else out({ id: m.id, result: [] });
+  if (m.method === "host.bootstrap") (out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, projects: [], workspaces: [], sessions: [] } }), out({ method: "session", params: { id: "s1", title: "fresh" } }));
+  else out({ id: m.id, result: {} });
 }
 `,
   )
   await withSsh('list-ssh', `exec bun ${script}`, async () => {
     const c = createClient(['lists'])
-    await until(() => c.hosts()[0]!.connected)
-    expect(c.hosts()[0]!.projects.map((p) => p.name)).toEqual(['fresh'])
+    await until(() => c.hosts()[0]!.connected && c.hosts()[0]!.sessions.length > 0)
+    expect(c.hosts()[0]!.sessions.map((s) => s.title)).toEqual(['fresh'])
     await c.removeHost('lists')
   })
 })
@@ -188,7 +188,8 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 appendFileSync(${JSON.stringify(count)}, 'x');
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
+  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
+  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
   else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
 }
 `,
@@ -440,13 +441,13 @@ test('a hostd that fails to start: the host row says why, one notice per reason;
 })
 
 test('a hostd that answers, then dies before the connect is up, is a failure with its stderr; local too', async () => {
-  // Stops reading before it answers, and dies a moment later: the client's next requests always meet a closed pipe first.
+  // A 0.9.x hostd: refuses host.bootstrap, stops reading, and dies a moment later: the client's next requests always meet a closed pipe first.
   await withSsh(
     'dies-ssh',
     `read line
 id=$(echo "$line" | sed 's/.*"id":\\([0-9]*\\).*/\\1/')
 exec 0<&-
-echo '{"id":'$id',"result":{"version":"x","pid":1,"tools":{}}}'
+echo '{"id":'$id',"error":{"code":-32601,"message":"unknown method","kind":"unknown_method"}}'
 sleep 0.3
 echo "fatal: died loading projects" >&2
 exit 1`,
@@ -503,7 +504,8 @@ test('a slow but steady reply longer than connLimits.initMs still connects: the 
     `import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
+  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
+  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
   else if (m.method === "workspace.list") {
     process.stdout.write(\`{"id":\${m.id},"result":[\`);
     for (let i = 0; i < 10; i++) (await Bun.sleep(100), process.stdout.write(" ")); // 1 s, never 300 ms quiet

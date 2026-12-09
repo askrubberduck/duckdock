@@ -244,6 +244,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
   const api = {
+    'host.bootstrap': (host, p) => ({
+      ...cx.call(host, 'host.info', {}),
+      projects: p.chatsOnly ? [] : cx.call(host, 'project.list', {}),
+      workspaces: p.chatsOnly ? [] : cx.call(host, 'workspace.list', {}),
+      sessions: cx.call(host, 'session.list', {}),
+    }),
     'host.info': (host) => ({
       version: 'mock',
       home: HOME(host),
