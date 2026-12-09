@@ -1,6 +1,7 @@
 // SourceCraft (Yandex) over its REST API, with a personal access token in the host env (SOURCECRAFT_TOKEN, a secret
 // reference as any): its src CLI is not needed. SOURCECRAFT_API names another API base (default api.sourcecraft.tech).
 import { sourcecraft as SC, type ScComment, type ScPull } from './external-sourcecraft-schema.ts'
+import { envOf, rest } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { runFile } from './hostd/proc.ts'
 import {
@@ -15,8 +16,7 @@ import {
 } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
-const LIMIT_MS = 30_000,
-  MERGE_WAIT_MS = 30_000
+const MERGE_WAIT_MS = 30_000
 const DONE = new Set(['success', 'failed', 'cancel'])
 const NAME = FORGES.sourcecraft.name
 
@@ -27,33 +27,24 @@ function where(cx: ForgeCx) {
   const at = `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`
   return { org, repo, at, pulls: `${at}/pulls` }
 }
-// A variable as a CLI port's process gets it: the host env layer over hostd's own.
-const envOf = (cx: ForgeCx, k: string) => cx.env[k] ?? process.env[k]
-// One REST call: JSON in and out, the token as a bearer. A refusal says SourceCraft's own message; the token never.
-async function api(cx: ForgeCx, method: string, path: string, body?: object): Promise<unknown> {
+const api = async (cx: ForgeCx, method: string, path: string, body?: object) => {
   const token = envOf(cx, 'SOURCECRAFT_TOKEN')
   if (!token)
     throw new HostError('forge', `${NAME}: set SOURCECRAFT_TOKEN in this host's env (a personal access token)`)
   const base = (envOf(cx, 'SOURCECRAFT_API') || 'https://api.sourcecraft.tech').replace(/\/+$/, '')
-  // The token out of any text that may echo it: a plain env variable is no secret the redactor knows.
-  const hide = (s: string) => s.split(token).join('***')
-  const fail = (what: string) => new Error(hide(`${NAME} ${method} ${path.split('?')[0]}: ${what}`))
-  const r = await fetch(`${base}${path}`, {
+  return rest(
+    {
+      name: NAME,
+      base,
+      auth: `Bearer ${token}`,
+      token,
+      refused: `${NAME} refused the token in SOURCECRAFT_TOKEN`,
+      said: (j) => SC.error.safeParse(j).data?.message,
+    },
     method,
-    headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'content-type': 'application/json' },
-    ...(body && { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(LIMIT_MS),
-  }).catch((e: Error) => Promise.reject(fail(e.message)))
-  if (r.status === 401) throw new HostError('forge', `${NAME} refused the token in SOURCECRAFT_TOKEN`)
-  const text = await r.text()
-  let json: unknown = null
-  try {
-    json = text.trim() ? JSON.parse(text) : null
-  } catch {
-    throw fail(`HTTP ${r.status}, not JSON`)
-  }
-  if (r.ok) return json
-  throw fail(SC.error.safeParse(json).data?.message || `HTTP ${r.status}`)
+    path,
+    body,
+  )
 }
 // Every page of a paged list (page_token), as one list. Past PAGES pages, refused: a merge gate must not read a part.
 const PAGES = 50

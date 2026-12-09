@@ -1,0 +1,167 @@
+import { afterAll, afterEach, expect, test } from 'bun:test'
+
+import { FORGES, type PrDetail, type Project, type Result } from '../protocol.ts'
+import { setEnv } from '../test-hostd.ts'
+import { git } from './git.ts'
+import { cleanup, client, mainRepo, realTemp, start } from './hostd-harness.ts'
+
+afterEach(cleanup)
+
+// Azure DevOps' REST API (7.1): answers by "<METHOD> <path>" (refused: { refused: <status>, message }); each request
+// kept, its auth header too.
+const calls: { m: string; path: string; body?: unknown; auth: string | null }[] = []
+let answers: Record<string, unknown> = {}
+const api = Bun.serve({
+  port: 0,
+  async fetch(req) {
+    const u = new URL(req.url),
+      path = u.pathname + u.search.replace(/[?&]api-version=7\.1$/, ''),
+      text = await req.text()
+    calls.push({ m: req.method, path, ...(text && { body: JSON.parse(text) }), auth: req.headers.get('authorization') })
+    const a = answers[`${req.method} ${path}`] ?? answers[`${req.method} ${u.pathname}`]
+    if (a === undefined) return Response.json({ message: `no ${path}` }, { status: 404 })
+    const no = a as { refused?: number; message?: string }
+    return no.refused ? Response.json({ message: no.message }, { status: no.refused }) : Response.json(a)
+  },
+})
+const keys = ['AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_API'],
+  was = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+afterAll(() => (api.stop(true), keys.forEach((k) => setEnv(k, was[k]))))
+
+const R = '/org/my%20proj/_apis/git/repositories/repo'
+const P = `${R}/pullrequests`
+const pull = (id: number, o: object = {}) => ({
+  pullRequestId: id,
+  title: `PR ${id}`,
+  createdBy: { uniqueName: 'ann@x.io' },
+  status: 'active',
+  sourceRefName: `refs/heads/feat-${id}`,
+  targetRefName: 'refs/heads/main',
+  creationDate: '2026-12-08T00:00:00Z',
+  lastMergeSourceCommit: { commitId: 'a'.repeat(40) },
+  lastMergeCommit: { commitId: 'c'.repeat(40) }, // the trial merge while open
+  repository: { project: { id: 'pid' } },
+  ...o,
+})
+const WEB = 'https://dev.azure.com/org/my%20proj/_git/repo/pullrequest'
+
+test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT, a thread resolved, a merge at its head', async () => {
+  answers = {
+    [`GET ${P}?searchCriteria.status=active&$top=100&$skip=0`]: {
+      value: [
+        pull(7, { isDraft: true, reviewers: [{ uniqueName: 'bob@x.io', vote: -10 }], mergeStatus: 'conflicts' }),
+        pull(8, { forkSource: { repository: {} }, reviewers: [{ uniqueName: 'bob@x.io', vote: 10 }] }),
+      ],
+    },
+    [`GET ${P}?searchCriteria.status=completed&$top=20`]: {
+      value: [
+        pull(5, {
+          status: 'completed',
+          closedDate: '2026-12-09T00:00:00Z',
+          lastMergeCommit: { commitId: 'b'.repeat(40) },
+        }),
+      ],
+    },
+    [`GET ${P}/7`]: pull(7, { description: 'body', reviewers: [{ uniqueName: 'bob@x.io', vote: -10 }] }),
+    [`GET ${P}/7/threads`]: {
+      value: [
+        { id: 1, status: 'active', comments: [{ id: 1, content: 'looks fine', author: { uniqueName: 'bob@x.io' } }] },
+        {
+          id: 2,
+          status: 'active',
+          threadContext: { filePath: '/a.ts', rightFileStart: { line: 3 } },
+          comments: [
+            { id: 1, content: 'rename it', author: { uniqueName: 'bob@x.io' } },
+            { id: 2, content: 'done', author: { uniqueName: 'ann@x.io' } },
+          ],
+        },
+        { id: 3, comments: [{ id: 1, content: 'Ann voted', commentType: 'system' }] },
+      ],
+    },
+    [`GET ${P}/7/iterations`]: { value: [{ id: 1 }, { id: 2 }] },
+    [`GET ${P}/7/iterations/2/changes`]: { changeEntries: [{ item: { path: '/a.ts' } }] },
+    [`GET ${P}/7/commits`]: {
+      value: [
+        { commitId: 'a'.repeat(40), comment: 'second\n\nbody', author: { name: 'Ann', date: '2026-12-08T02:00:00Z' } },
+        { commitId: 'd'.repeat(40), comment: 'first', author: { name: 'Ann', date: '2026-12-08T01:00:00Z' } },
+      ],
+    },
+    [`GET ${P}/7/statuses`]: {
+      value: [
+        { state: 'pending', context: { genre: 'ci', name: 'lint' }, creationDate: '2026-12-08T01:00:00Z' },
+        { state: 'failed', context: { genre: 'ci', name: 'lint' }, creationDate: '2026-12-08T02:00:00Z' },
+      ],
+    },
+    'GET /org/my%20proj/_apis/policy/evaluations': {
+      value: [
+        {
+          status: 'running',
+          configuration: { type: { displayName: 'Build' }, settings: { displayName: 'test' } },
+          context: { buildId: 42 },
+        },
+      ],
+    },
+    'GET /org/_apis/connectionData': { authenticatedUser: { properties: { Account: { $value: 'me@x.io' } } } },
+    [`PATCH ${P}/7/threads/2`]: { id: 2 },
+    [`PATCH ${P}/7`]: pull(7, { status: 'completed' }),
+    [`POST ${P}/7/threads`]: { refused: 403, message: 'the PAT secret-pat may not post' }, // it echoes the token
+  }
+  process.env.AZURE_DEVOPS_EXT_PAT = 'secret-pat'
+  process.env.AZURE_DEVOPS_API = api.url.origin
+  const src = await mainRepo()
+  await git(src, ['remote', 'add', 'origin', 'https://org@dev.azure.com/org/my%20proj/_git/repo'])
+  const { call } = await client((await start(await realTemp())).path)
+  const p = await call<Project>('project.add', { path: src })
+  expect(p.forge).toEqual({ kind: 'azure', caps: [...FORGES.azure.caps], supported: true })
+
+  const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
+  expect(l.error).toBeUndefined()
+  expect(l.prs.map((x) => [x.number, x.state, x.draft, x.crossRepo, x.review, x.mergeable, x.url])).toEqual([
+    [7, 'open', true, false, 'changes', 'conflict', `${WEB}/7`],
+    [8, 'open', false, true, 'approved', 'unknown', `${WEB}/8`],
+    [5, 'merged', false, false, null, 'unknown', `${WEB}/5`],
+  ])
+  const basic = `Basic ${Buffer.from(':secret-pat').toString('base64')}`
+  expect(calls.every((c) => c.auth === basic)).toBe(true)
+
+  const v = await call<PrDetail>('pr.view', { project: p.id, number: 7 })
+  expect(v.error).toBeUndefined()
+  expect([v.body, v.viewer, v.reviewers, v.notes.map((x) => x.id)]).toEqual([
+    'body',
+    'me@x.io',
+    [{ login: 'bob@x.io', state: 'changes' }],
+    ['7:1:1'],
+  ])
+  expect(v.threads.map((x) => [x.id, x.path, x.line, x.resolved, x.comments.map((c) => c.id)])).toEqual([
+    ['7:2', 'a.ts', 3, false, ['7:2:1', '7:2:2']],
+  ])
+  expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
+    ['ci/lint', 'fail', undefined], // its latest status
+    ['test', 'pending', 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'],
+  ])
+  expect([v.commits.map((c) => c.headline), v.files.map((f) => f.path)]).toEqual([['first', 'second'], ['a.ts']])
+
+  calls.length = 0
+  await call('pr.resolve', { project: p.id, number: 7, thread: '7:2', resolved: true })
+  expect(calls.map((c) => [c.m, c.body])).toEqual([['PATCH', { status: 'fixed' }]])
+  // the head read now pins the merge
+  await call('pr.merge', { project: p.id, number: 7 })
+  expect(calls.at(-1)).toMatchObject({
+    m: 'PATCH',
+    path: `${P}/7`,
+    body: {
+      status: 'completed',
+      lastMergeSourceCommit: { commitId: 'a'.repeat(40) },
+      completionOptions: { mergeStrategy: 'squash' },
+    },
+  })
+  expect(calls.at(-1)?.body).not.toHaveProperty('completionOptions.bypassPolicy')
+  // a refusal that echoes the token says it masked
+  await expect(call('pr.comment', { project: p.id, number: 7, body: 'hi' })).rejects.toThrow(
+    `Azure DevOps POST ${P}/7/threads: the PAT *** may not post`,
+  )
+  // no cap: refused before any request
+  const n = calls.length
+  await expect(call('pr.rerun', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
+  expect(calls.length).toBe(n)
+})
