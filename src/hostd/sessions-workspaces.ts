@@ -149,10 +149,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   // The live worktree workspace at dir (as `git worktree list` prints it).
   // resolveTarget with the host env for gh; its errors (gh's stderr among them) redacted like pr.list's.
-  const target = (project: ProjectId, repo: string, t: Parameters<typeof resolveTarget>[2]) => {
-    const h = settings.hostEnv()
+  const target = (project: ProjectId, repo: string, t: Parameters<typeof resolveTarget>[3]) => {
+    const h = settings.hostEnv(),
+      { f, repo: key } = settings.forge(project)
     return resolveTarget(
-      settings.forge(project).f,
+      f,
+      key,
       repo,
       t,
       () => ({ ...h.env, ...settings.ghEnv(project) }),

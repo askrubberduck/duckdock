@@ -20,8 +20,8 @@ import {
 import { actionsRun, FORGE_CAPS } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
-// gh's --repo: the approved repository, whatever gh's default.
-const on = (cx: ForgeCx) => (cx.repo ? ['--repo', cx.repo] : [])
+// gh's --repo: the approved repository, whatever gh's default, for a pinned call.
+const on = (cx: ForgeCx) => (cx.pin && cx.repo ? ['--repo', cx.repo] : [])
 const run = (cx: ForgeCx, args: string[], stdin?: string) => gh(cx.cwd, args, cx.env, undefined, stdin)
 // A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
 const gql = (cx: ForgeCx, query: string, variables: Record<string, string>) =>

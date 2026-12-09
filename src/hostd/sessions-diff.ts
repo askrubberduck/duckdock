@@ -357,8 +357,10 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     }
     if (p.pr !== undefined) {
       const h = settings.hostEnv()
+      const { f, repo } = settings.forge(w.projectId)
       const m = await mergedPr(
-        settings.forge(w.projectId).f,
+        f,
+        repo,
         w.repoPath,
         p.pr,
         { ...h.env, ...settings.ghEnv(w.projectId) },

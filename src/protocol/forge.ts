@@ -43,24 +43,22 @@ export interface ForgeInfo {
   supported: boolean
 }
 
-// name: shown as is ("Open on {name}"); term: what the forge calls a PR; pr: a PR URL's path, its number in group 1
+// name: shown as is ("Open on {name}"); pr: a PR URL's path, its number in group 1
 // (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from its URL (none known: the PR).
-type Forge = { name: string; term: 'PR' | 'MR'; pr: RegExp; page: (url: string, commit?: string) => string }
+type Forge = { name: string; pr: RegExp; page: (url: string, commit?: string) => string }
 export const FORGES: Record<ForgeKind, Forge> = {
   github: {
     name: 'GitHub',
-    term: 'PR',
     pr: /\/pull\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/commits/${c}` : `${url}/files`),
   },
   gitlab: {
     name: 'GitLab',
-    term: 'MR',
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
-  azure: { name: 'Azure DevOps', term: 'PR', pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
-  sourcecraft: { name: 'SourceCraft', term: 'PR', pr: /\/pulls\/(\d+)(?:\/|$)/, page: (url) => url },
+  azure: { name: 'Azure DevOps', pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
+  sourcecraft: { name: 'SourceCraft', pr: /\/pulls\/(\d+)(?:\/|$)/, page: (url) => url },
 }
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
