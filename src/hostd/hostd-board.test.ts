@@ -269,7 +269,9 @@ test('a channel: called in by name, members alone read and wake, a tag outside r
 
 test('refused: a post over MAX_MESSAGE, a parent of another project', async () => {
   const { a, x, post } = await rig()
-  await expect(post(a.token, 'x'.repeat(MAX_MESSAGE + 1))).rejects.toThrow('post too long')
+  await expect(post(a.token, 'x'.repeat(MAX_MESSAGE + 1))).rejects.toThrow(
+    `text must be 1 to ${MAX_MESSAGE} characters`,
+  )
   const other = await post(x.token, 'mine')
   await expect(post(a.token, 'reply', other.id)).rejects.toThrow(`no post ${other.id} in this project`)
 })
