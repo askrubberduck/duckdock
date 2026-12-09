@@ -20,7 +20,7 @@ export function agentOf(p: string) {
   return p.startsWith('agent:') && i > 0 ? { parent: p.slice(6, i), call: p.slice(i + 1) } : undefined
 }
 export const isTabPane = (p: string) => /^t\d+$/.test(p)
-export const isTermPane = (p: string) => p.startsWith('term:')
+const isTermPane = (p: string) => p.startsWith('term:')
 export const panelPane = (kind: string) => `panel:${kind}`
 export const panelKind = (p: string) => (p.startsWith('panel:') ? p.slice(6) : undefined)
 export const DOCK_KINDS = ['run', 'ports'] as const // the dock's tabs but its terminals, in their order
