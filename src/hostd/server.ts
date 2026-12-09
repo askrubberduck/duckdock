@@ -45,7 +45,7 @@ import { authProbe } from './auth-probe.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
-import { ensureHome, openDb } from './db.ts'
+import { ensureHome, openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { createHostOps } from './host-ops.ts'
@@ -334,10 +334,7 @@ export async function startServer(
     settings.redact,
   )
   // A chat that gets the relay's servers and tools: no reviewer's, role's or read-only (they only read)
-  const relayAllowed = (id: SessionId) => {
-    const o = db.sessionOpts(id)
-    return !o.role && !o.reviewOf && !o.readOnly
-  }
+  const relayAllowed = (id: SessionId) => !readsOnly(db.sessionOpts(id))
   const chatOrigin = (id: SessionId) => {
     const s = db.get(id),
       p = s && db.project(s.workspace.projectId)

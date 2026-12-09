@@ -950,6 +950,8 @@ type SessionOpts = {
   history?: boolean // session.start's (Child)
   as?: string
 }
+// A chat that only reads: a factory role's, a reviewer's, a read-only subchat.
+export const readsOnly = (o: SessionOpts) => !!(o.role || o.reviewOf || o.readOnly)
 // The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a

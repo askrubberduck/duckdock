@@ -26,6 +26,7 @@ import {
 import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
+import { readsOnly } from './db.ts'
 import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
@@ -194,7 +195,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
+        ...(readsOnly(o) && { disallowedTools: ROLE_DENIED_TOOLS }),
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
