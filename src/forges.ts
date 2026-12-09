@@ -7,6 +7,7 @@ import {
   FORGES,
   type FactoryReview,
   type ForgeCap,
+  type ForgeAuth,
   type ForgeKind,
   HostError,
   forgeKind,
@@ -88,6 +89,8 @@ export interface ForgePort {
   openReview(cx: ForgeCx, n: number): Promise<{ unresolved: number; changes: string[] }>
   // The git refspec that fetches PR n's head.
   refspec(n: number): string
+  // Its CLI's login on this host (FORGES' cli), path: where the CLI is (null: not installed). A port with no CLI has none.
+  auth?(path: string | null, env: Record<string, string>): Promise<ForgeAuth>
   owners(env: Record<string, string>): Promise<string[]>
   repos(env: Record<string, string>, owner: string): Promise<Result<'gh.repos'>['repos']>
   missing(env: Record<string, string>, repo: string): Promise<boolean>
@@ -132,6 +135,8 @@ const unsupported = (kind: ForgeKind): ForgePort => {
 }
 // hostd's ports: one for each forge FORGES gives caps.
 const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge, gitlab: gitlabForge }
+// Every port hostd has, for what a host reports (host-status.ts forges).
+export const FORGE_PORTS = Object.values(PORTS)
 // FORGES' caps and the ports agree: forgeInfo calls a forge with caps supported.
 for (const k of FORGE_KINDS)
   if (!FORGES[k].caps.length !== !PORTS[k]) throw new Error(`forges.ts: ${k}'s caps and port disagree`)

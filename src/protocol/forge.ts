@@ -1,9 +1,33 @@
 // Code forges: which one a repository is on, what its port can do, where its PR URLs put the number. Free of zod and
 // node imports: the app bundles it. hostd's ports are src/forges.ts's.
+import type { AgentAuth } from './host.ts'
 import type { Method } from './rpc.ts'
 
 export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft'] as const
 export type ForgeKind = (typeof FORGE_KINDS)[number]
+
+// The source-control tools a host has, apart from its other tools: git itself and the forges' CLIs.
+export const FORGE_CLIS = ['gh', 'glab'] as const
+export type ForgeCli = (typeof FORGE_CLIS)[number]
+// Each forge CLI: the forge whose port runs it, and its login and logout on a host (null: none from duckdock).
+export const FORGE_CLI: Record<ForgeCli, { forge: ForgeKind; login: string[]; logout: string[] | null }> = {
+  gh: {
+    forge: 'github',
+    login: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
+    logout: ['auth', 'logout', '--hostname', 'github.com'],
+  },
+  // glab asks for the host in the terminal (gitlab.com or the human's own); its logout needs that host named
+  glab: { forge: 'gitlab', login: ['auth', 'login'], logout: null },
+}
+export const SCM_TOOLS = ['git', ...FORGE_CLIS] as const
+export type ScmTool = (typeof SCM_TOOLS)[number]
+export const isForgeCli = (t: string): t is ForgeCli => (FORGE_CLIS as readonly string[]).includes(t)
+
+// A forge's login on a host (HostStatus.forges): its CLI's, by the forge hosts it signed in to (gh: github.com;
+// glab: gitlab.com and the human's own GitLabs).
+export interface ForgeAuth extends AgentAuth {
+  logins: { host: string; account: string; source?: string }[]
+}
 
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
 // resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head;
@@ -46,7 +70,12 @@ export interface ForgeInfo {
 // name: shown as is ("Open on {name}"); caps: its port's (none: no port yet, hostd and the mock alike); pr: a PR URL's
 // path, its number in group 1
 // (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from its URL (none known: the PR).
-type Forge = { name: string; caps: readonly ForgeCap[]; pr: RegExp; page: (url: string, commit?: string) => string }
+type Forge = {
+  name: string
+  caps: readonly ForgeCap[]
+  pr: RegExp
+  page: (url: string, commit?: string) => string
+}
 export const FORGES: Record<ForgeKind, Forge> = {
   github: {
     name: 'GitHub',

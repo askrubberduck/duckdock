@@ -9,6 +9,7 @@ import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { claudePlugins } from '../external-plugin-schema.ts'
+import { FORGE_PORTS } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
   AGENTS,
@@ -26,6 +27,11 @@ import {
   type Tool,
   type ToolStatus,
   usesSecret,
+  type ForgeAuth,
+  type ForgeKind,
+  FORGE_CLI,
+  FORGE_CLIS,
+  SCM_TOOLS,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { claudeAuthCheck } from './accounts.ts'
@@ -158,45 +164,14 @@ async function grokAuth(path: string | null, keySet: boolean, home: Record<strin
     : { auth: 'unknown', detail: out.split('\n').findLast(Boolean) ?? 'grok models failed' }
 }
 
-// github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
-// state, account and where the token lives.
-async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
-  if (!path) return { auth: 'unknown', detail: 'gh not found' }
-  // It asks GitHub: bounded on its own, so a slow API doesn't hold host.status.
-  const r = await run(
-    [
-      path,
-      'auth',
-      'status',
-      '--active',
-      '--hostname',
-      'github.com',
-      '--json',
-      'hosts',
-      '--jq',
-      '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv',
-    ],
-    env,
-    5000,
-  )
-  if (r && r.code === null) return { auth: 'unknown', detail: 'gh auth status timed out' }
-  if (r?.code !== 0) return { auth: 'unknown', detail: 'gh auth status failed (needs a gh with --json)' } // most likely an old gh
-  const [state, login = '', source = ''] = r.out.includes('\t') ? r.out.split('\n')[0]!.split('\t') : []
-  if (state === 'success')
-    return {
-      auth: 'ok',
-      detail: login,
-      info: [
-        ['account', login],
-        ['credentials', source],
-      ],
-    }
-  return {
-    auth: 'missing',
-    detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
-  }
+// HostStatus.gh as a client before 0.10.0 reads it: gh's answer without its logins.
+const ghOf = (a: ForgeAuth | undefined): AgentAuth => {
+  if (!a) return { auth: 'unknown', detail: 'gh not found' }
+  const { logins: _, ...gh } = a
+  return gh
 }
-const ghLast = ttlCache<Promise<AgentAuth>>(60_000, 1)
+// One answer per forge per 60 s: the login poll and every settings load would each wait on the forge otherwise.
+const forgeLast = ttlCache<Promise<ForgeAuth>>(60_000, Infinity)
 
 // opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
 // version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a
@@ -233,7 +208,7 @@ function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>):
 // A status command, or the tests' one answer (auth-probe.ts).
 const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolve(authProbe.fixed) : f())
 
-const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
+const TOOLS: Tool[] = [...SCM_TOOLS, 'tmux', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
 
 // The dirs the agent's chats get (its home-dir override: remote.ts homeOverride), as an env: a status command reads
 // the login and config they use. A dir that equals hostd's own stays out: the command inherits hostd's env as it is.
@@ -375,21 +350,42 @@ export async function hostStatus(
   shared: Record<string, string>,
   refresh = false,
 ): Promise<HostStatus & { loginReads: Partial<Record<AgentKind, { scope: string; sample: number }>> }> {
-  let ghEnv: Record<string, string> = {}
+  let forgeEnv: Record<string, string> = {}
   try {
-    ghEnv = env() // GH_TOKEN may be a secret, as for pr.list
+    forgeEnv = env() // GH_TOKEN or GITLAB_TOKEN may be a secret, as for pr.list
   } catch {}
   const tools = await findTools(s, refresh)
-  // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
-  let ghP = refresh ? undefined : ghLast.get('gh')
-  if (!ghP) ghLast.set('gh', (ghP = asked(() => ghAuth(tools.gh?.path ?? null, ghEnv))))
+  // Each forge CLI whose port hostd has: its login, its version among the facts.
+  const forgesP = Promise.all(
+    FORGE_CLIS.flatMap((bin) => {
+      const f = FORGE_PORTS.find((x) => x.kind === FORGE_CLI[bin].forge)
+      if (!f?.auth) return []
+      let p = refresh ? undefined : forgeLast.get(f.kind)
+      if (!p)
+        forgeLast.set(
+          f.kind,
+          (p = asked(() => f.auth!(tools[bin]?.path ?? null, forgeEnv)).then((a) => ({ logins: [], ...a }))),
+        )
+      const v = tools[bin]?.version
+      return [
+        p.then((a): [ForgeKind, ForgeAuth] => [
+          f.kind,
+          { ...a, info: [...(v ? [['version', v] as [string, string]] : []), ...(a.info ?? [])] },
+        ]),
+      ]
+    }),
+  ).then((x) => {
+    const out: Partial<Record<ForgeKind, ForgeAuth>> = {}
+    for (const [k, a] of x) out[k] = a
+    return out
+  })
   const policyP = Promise.all(
     AGENTS.map((a) => policyOf(a, tools[a]?.path, () => ({ ...homeEnv(s, a), ...agentEnv(a) }), refresh)),
   )
   const reads = await Promise.all(
     AGENTS.map((a) => AUTHS[a]({ tool: tools[a], home: homeEnv(s, a), env: () => agentEnv(a), shared }, s, refresh)),
   )
-  const gh = await ghP
+  const forges = await forgesP
   // The other agents' checks can outlast a refresh of a kept reading.
   const current = reads.map((r) => {
     const { read } = r,
@@ -420,10 +416,8 @@ export async function hostStatus(
     loginReads: Object.fromEntries(AGENTS.flatMap((a, i) => (current[i]!.read ? [[a, current[i]!.read]] : []))),
     tools,
     agents,
-    gh: {
-      ...gh,
-      info: [...(tools.gh?.version ? [['version', tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])],
-    },
+    forges,
+    gh: ghOf(forges.github),
   }
 }
 
