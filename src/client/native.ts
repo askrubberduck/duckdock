@@ -110,10 +110,12 @@ export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) =>
 
 // The argv of the chat's agent's TUI, in a terminal of its own. One that runs is attached to, never released again: a
 // release mints its MCP token anew (hostd's nativeMcp), and the running TUI holds the old one. `true`: it ended meanwhile,
-// and the terminal ends at once.
-export async function nativeArgv(call: Client['call'], host: string, s: Session) {
+// and the terminal ends at once. still: false once the human left meanwhile; null then, and no release takes the chat
+// from them again.
+export async function nativeArgv(call: Client['call'], host: string, s: Session, still = () => true) {
   if (s.status === 'released' && (await call(host, 'host.terms', {})).sessions.includes(s.id))
     return tmuxNew(nativeName(s.id), s.workspace.dir, ['true'])
+  if (!still()) return null
   const rel = await call(host, 'session.release', { session: s.id })
   if (rel.agentSessionId)
     return tmuxNew(nativeName(s.id), rel.dir, rel.cmd ?? nativeCmd(s.agent, rel.agentSessionId, rel.exe))

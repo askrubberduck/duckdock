@@ -99,7 +99,8 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     await soon((dropped) =>
       inLine(async () => {
         if (dropped()) return
-        const argv = await nativeArgv(call, host, s)
+        const argv = await nativeArgv(call, host, s, () => !dropped())
+        if (!argv) return
         if (dropped()) return end(-1)
         go({ host, native: { id: s.id, argv, ended: (code) => void run(inLine(() => end(code))) } })
       }),
