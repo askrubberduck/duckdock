@@ -54,7 +54,7 @@ export const chatMenu = (
   {
     label: t('cmd.interrupt'),
     kbd: kbd('.'),
-    disabled: !canInterrupt(r.key, r.session.status),
+    disabled: !canInterrupt(r.key, r.session),
     act: () => interrupt(r),
   },
   {

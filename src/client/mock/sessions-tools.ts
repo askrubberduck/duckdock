@@ -2,7 +2,7 @@
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
-import type { MessageHit } from '../../protocol.ts'
+import type { BgTask, MessageHit, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
@@ -17,6 +17,11 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
   const { dismissProposal } = s
   const { push, play } = later
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
+  // Stops these tasks of a chat (session.stopTask, session.interrupt) and counts its background work again.
+  const stop = (s: Session, xs: BgTask[]) => {
+    for (const x of xs) Object.assign(x, { status: 'stopped', endedAt: Date.now() })
+    s.bg = runningBg(s.tasks) || undefined
+  }
   const api = {
     // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
     'session.shell': (host, p) => {
@@ -112,8 +117,7 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
       const { s } = find(host, p.session),
         x = s.tasks?.find((x) => x.id === p.task)
       if (x?.status !== 'running') throw new Error(`no running task ${p.task} in session ${p.session}`)
-      Object.assign(x, { status: 'stopped', endedAt: Date.now() })
-      s.bg = runningBg(s.tasks) || undefined
+      stop(s, [x])
       emit(row(host, s))
       return {}
     },
@@ -131,6 +135,11 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
       shells.delete(s.id)
       pauseQueue(host, s) // first: the idle it brings drains nothing
       dismissProposal(host, s)
+      const running = s.tasks?.filter((x) => x.status === 'running') ?? []
+      if (running.length || s.bg) {
+        stop(s, running)
+        emit(row(host, s))
+      }
       if (s.status === 'working') {
         timers.get(p.session)?.forEach(clearTimeout)
         push(host, p.session, { type: 'error', message: 'interrupted by user' })

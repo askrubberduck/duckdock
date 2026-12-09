@@ -187,7 +187,7 @@ export function useKeys(m: KeysModel) {
             id,
             ch: c,
             text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics),
-            working: !!cur && canInterrupt(cur.key, cur.session.status),
+            working: !!cur && canInterrupt(cur.key, cur.session),
             now: Date.now(),
             also: alsoOf(focus),
           })

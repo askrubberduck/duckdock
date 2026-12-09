@@ -39,7 +39,7 @@ type CommandItemsModel = {
   cur: Row | undefined
   composing: boolean
   lastEnd: Ev<'turn_end'> | undefined
-  stoppable: boolean // the open chat's interrupt: a turn or a shell under way (canInterrupt)
+  stoppable: boolean // the open chat's interrupt: a turn, a shell or background work under way (canInterrupt)
   agent: AgentKind
   newPlan: boolean
   handoff: Handoff | undefined // the form's plan: its chat starts out of plan mode

@@ -622,9 +622,10 @@ export function flushSeen() {
   seenStore?.save(Object.fromEntries(state.seen))
 }
 
-// What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
-export function canInterrupt(k: Key, status: SessionStatus) {
-  if (midTurn(status)) return true
+// What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, the agent's background work
+// (Session.bg), or a shell the chat runs (session.shell).
+export function canInterrupt(k: Key, s: Pick<Session, 'status' | 'bg'>) {
+  if (midTurn(s.status) || s.bg) return true
   const evs = state.events.get(k) ?? [],
     ended = new Set(evs.flatMap((e) => (e.type === 'shell_end' ? [e.id] : [])))
   return evs.some((e) => e.type === 'shell' && !ended.has(e.id))

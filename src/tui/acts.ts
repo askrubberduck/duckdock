@@ -167,7 +167,7 @@ export function acts(m: ActsModel) {
       : b.id === 'changesTab' || b.id === 'scriptsTab'
         ? !!w && (b.id === 'scriptsTab' || at.p.git)
         : b.id === 'interrupt'
-          ? !!cur && canInterrupt(cur.key, cur.session.status)
+          ? !!cur && canInterrupt(cur.key, cur.session)
           : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'forkHost' || b.id === 'rewind'
             ? !!cur && !midTurn(cur.session.status)
             : b.id === 'sub'

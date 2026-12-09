@@ -385,7 +385,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         </>
       }
       stop={
-        canInterrupt(cur.key, cur.session.status)
+        canInterrupt(cur.key, cur.session)
         && !text.trim()
         && !att.atts.length && (
           <button
