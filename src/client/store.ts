@@ -400,7 +400,13 @@ export function marksOf(host: string, ss: Session[], pins: readonly string[] = [
   const tab = (s: Session) => tabbed(s, false, pins.includes(key(host, s.id)))
   const ms = ss.map((s) => (tab(s) ? chatMark(host, s) : sessionMark(s, false)))
   const unread = ss.filter((s) => tab(s) && unreadOf(key(host, s.id), s)).length
-  return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
+  const asking = ss[ms.indexOf('input')]
+  return {
+    mark: MARKS.find((m) => ms.includes(m)),
+    unread,
+    waiting: ms.filter((m) => m === 'input').length,
+    ask: asking && askOf(asking), // the first waiting chat's
+  }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
 const unreadOf = (k: Key, s?: Session) => !!s?.pending || (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
@@ -411,6 +417,16 @@ export const asksHuman = (s: Session) => s.asking?.to === 'human' && !s.asking.p
 // Waiting for the human (chatMark's input): an approval or question of its own, or its factory item's need of the human
 // (Session.owes, a question to the human among them).
 export const waits = (s: Session) => s.status === 'needs-approval' || !!s.owes
+// What a waiting chat waits for (its input mark's glyph, look.ts ASK_GLYPH): its newest ask, a question or an approval,
+// which is a plan when it is the plan's (Session.planSeq); with neither, its factory item's question or need.
+export type Ask = 'approval' | 'question' | 'plan'
+export function askOf(s: Session): Ask {
+  const a = s.approval,
+    q = s.question
+  if (q && (!a || q.seq > a.seq)) return 'question'
+  if (a) return a.seq === s.planSeq ? 'plan' : 'approval'
+  return asksHuman(s) ? 'question' : 'approval'
+}
 // Messages from other chats the agent took (message_resolved delivered): its relay, the user event, shows each from
 // then on, alone (its message row and resolution go); one not taken yet shows as its pending row only.
 export const deliveredOf = (es: readonly SessionEvent[]) =>
@@ -520,6 +536,7 @@ export interface Hit {
   session?: Session
   key: Key
   mark?: Mark
+  ask?: Ask // what a waiting one asks
   unread: number
   at: number
 }
@@ -555,6 +572,7 @@ export function find(q: string, hosts = state.hosts, pins: readonly string[] = [
           session: s,
           key: key(h.name, s.id),
           mark: chatMark(h.name, s),
+          ask: askOf(s),
           unread: 0,
           at: lastActive(h.name, s),
           r: rank([s.title, s.id, ...where]),

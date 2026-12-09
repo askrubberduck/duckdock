@@ -39,7 +39,7 @@ import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
-import { ago, timer, tokens, type Mark } from './store.ts'
+import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
 import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
 import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
@@ -59,10 +59,12 @@ export const AGENT_NAME: Record<AgentKind, string> = {
 // TypeSafe's name: the factory's decide and watch model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 
-// A chat's mark (store.ts MARKS): its text glyph (the TUI's, and the app's bare "!"; working and bg move in both, in
-// their own colours: the TUI spins, the app ripples) and role.
+// A chat's mark (store.ts MARKS): its text glyph (the TUI's; working and bg move in both, in their own colours: the TUI
+// spins, the app glints) and role.
+// What a waiting chat asks (store.ts askOf), in its input mark's place: an approval "!", a question "?", a plan "≡".
+export const ASK_GLYPH: Record<Ask, string> = { approval: '!', question: '?', plan: '≡' }
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
-  input: { glyph: '!', role: 'accent' },
+  input: { glyph: ASK_GLYPH.approval, role: 'accent' },
   working: { glyph: '◐', role: 'dim' },
   error: { glyph: '✕', role: 'err' },
   unread: { glyph: '●', role: 'accent' },

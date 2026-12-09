@@ -32,7 +32,12 @@ const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void,
   group,
   label: hitPath(x.x),
   hint: `${x.x.host.name} · ${AGENT_NAME[x.x.session.agent]} · ${ago(now - x.m.ts)}${x.archived ? ` · ${t('side.archivedTag')}` : ''}`,
-  glyph: <MarkGlyph m={x.x.mark} />,
+  glyph: (
+    <MarkGlyph
+      m={x.x.mark}
+      ask={x.x.ask}
+    />
+  ),
   keywords: q, // matched by the host, not by the list's filter
   sub: (
     <>
