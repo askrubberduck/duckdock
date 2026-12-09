@@ -32,7 +32,7 @@ export function NativePane({
   const live = useRef(true)
   useEffect(() => {
     live.current = true
-    void run(nativeArgv(client.call, host, s).then((a) => live.current && setArgv(a)))
+    void run(nativeArgv(client.call, host, s, () => live.current).then((a) => live.current && setArgv(a)))
     return () => void (live.current = false)
   }, [host, s.id])
   // Unmounted, the chat is back already: a late reclaim here would end the next native view.

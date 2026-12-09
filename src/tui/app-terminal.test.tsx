@@ -141,3 +141,38 @@ test('/native dropped while its host is slow, then /native: the second waits for
   await h.until("the agent's terminal", (s) => /\[mock local\] dd-.*-native/.test(s))
   expect(did).toEqual(['release', 'reclaim', 'release'])
 })
+
+// A late list answer released the chat again after the human had left (review of #1352, R3-1).
+test('/native left while the host lists its terminals: no release takes the chat again', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const mock = createMockClient()
+  const slow = Promise.withResolvers<void>(),
+    listed = Promise.withResolvers<void>()
+  const did: string[] = []
+  const client: Client = {
+    ...mock,
+    async call(host, k, p) {
+      if (k === 'session.release' || k === 'session.reclaim') did.push(k.slice(8))
+      if (k === 'host.terms' && did.length) (listed.resolve(), await slow.promise)
+      return mock.call(host, k, p)
+    },
+  }
+  const h = await appHarness({ width: 100, height: 30, client })
+  await h.until('the chat', (s) => s.includes('message (enter to send)'))
+  const store = await import('../client/store.ts')
+  const s = (await mock.call('local', 'session.list', {}))[0]!
+  await client.call('local', 'session.release', { session: s.id }) // released, its terminal gone
+  await h.until('released', () => store.rows().some((r) => r.session.id === s.id && r.session.status === 'released'))
+  await h.type('/native')
+  await h.until('/native', (x) => /\/native\s+\S/.test(x))
+  await h.keys('Enter')
+  await listed.promise
+  await h.keys('C-]')
+  slow.resolve()
+  // the next /native waits in line behind the first
+  await h.type('/native')
+  await h.until('/native', (x) => /\/native\s+\S/.test(x))
+  await h.keys('Enter')
+  await h.until("the agent's terminal", (x) => /\[mock local\] dd-.*-native/.test(x))
+  expect(did).toEqual(['release', 'reclaim', 'release']) // left: taken back, and no second release
+})

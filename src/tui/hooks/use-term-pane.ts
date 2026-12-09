@@ -99,8 +99,8 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     await soon((dropped) =>
       inLine(async () => {
         if (dropped()) return
-        const argv = await nativeArgv(call, host, s)
-        if (dropped()) return end(-1)
+        const argv = await nativeArgv(call, host, s, () => !dropped())
+        if (!argv || dropped()) return end(-1) // left: none that runs elsewhere takes the chat back
         go({ host, native: { id: s.id, argv, ended: (code) => void run(inLine(() => end(code))) } })
       }),
     )
