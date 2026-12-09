@@ -24,7 +24,8 @@ const NAME = FORGES.sourcecraft.name
 function where(cx: ForgeCx) {
   const [, org, repo] = (cx.repo ?? '').split('/')
   if (!org || !repo) throw new Error(`${NAME}: the project has no ${NAME} repository`)
-  return { org, repo, pulls: `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/pulls` }
+  const at = `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`
+  return { org, repo, at, pulls: `${at}/pulls` }
 }
 // A variable as a CLI port's process gets it: the host env layer over hostd's own.
 const envOf = (cx: ForgeCx, k: string) => cx.env[k] ?? process.env[k]
@@ -83,6 +84,12 @@ const comments = (cx: ForgeCx, n: number) =>
     const r = parse(SC.comments, x, `${NAME} comments`)
     return { items: (r.pull_request_comments ?? []).filter((c) => !c.is_deleted), next: r.next_page_token }
   })
+const pullsPage = (x: unknown) => {
+  const r = parse(SC.pulls, x, `${NAME} pulls`)
+  return { items: r.pull_requests ?? [], next: r.next_page_token }
+}
+// A filter's branch name: its quote and backslash dropped, as SourceCraft's filter has no escape.
+const branchIs = (head: string) => `source_branch="${head.replace(/["\\]/g, '')}"`
 const reviewersOf = (cx: ForgeCx, n: number) =>
   every(cx, `${where(cx).pulls}/${n}/reviewers`, (x) => {
     const r = parse(SC.reviewers, x, `${NAME} reviewers`)
@@ -111,12 +118,8 @@ const mergedAt = (p: ScPull) => (p.status === 'merged' ? (p.updated_at ?? null) 
 // A PR's page: the repository's web URL, then /pulls/<n>. shortcut: one read of the repository per call; keep it if a
 // list's calls grow.
 const webOf = async (cx: ForgeCx) => {
-  const { org, repo } = where(cx)
-  const r = parse(
-    SC.repo,
-    await api(cx, 'GET', `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`),
-    `${NAME} repo`,
-  )
+  const { org, repo, at } = where(cx)
+  const r = parse(SC.repo, await api(cx, 'GET', at), `${NAME} repo`)
   return { web: r.web_url ?? `https://sourcecraft.dev/${org}/${repo}`, base: r.default_branch ?? 'main' }
 }
 const toPr = (p: ScPull, web: string): PullRequest => ({
@@ -158,6 +161,7 @@ const checksOf = async (cx: ForgeCx, n: number) => {
     conflicts: c.conflicts?.status ?? null, // success: none; failure: some; in_progress: not known yet
   }
 }
+const CONFLICTS: Record<string, 'conflicting' | 'mergeable'> = { failure: 'conflicting', success: 'mergeable' }
 const VERDICT: Record<string, PrReviewer['state']> = {
   approve: 'approved',
   trust: 'approved',
@@ -172,15 +176,11 @@ export const sourcecraftForge: ForgePort = {
   caps: FORGES.sourcecraft.caps,
   async list(cx) {
     const { pulls } = where(cx)
-    const read = (x: unknown) => parse(SC.pulls, x, `${NAME} pulls`).pull_requests ?? []
     const [{ web }, open, merged] = await Promise.all([
       webOf(cx),
-      every(cx, `${pulls}?filter=${encodeURIComponent('status=open or status=draft or status=merging')}`, (x) => ({
-        items: read(x),
-        next: parse(SC.pulls, x, `${NAME} pulls`).next_page_token,
-      })),
+      every(cx, `${pulls}?filter=${encodeURIComponent('status=open or status=draft or status=merging')}`, pullsPage),
       api(cx, 'GET', `${pulls}?filter=${encodeURIComponent('status=merged')}&sort_by=-updated_at&page_size=20`).then(
-        read,
+        (x) => pullsPage(x).items,
       ),
     ])
     return [...open, ...merged].map((p) => toPr(p, web))
@@ -253,23 +253,14 @@ export const sourcecraftForge: ForgePort = {
       mergeSha: p.merge_info?.merge_commit_hash ?? null,
       mergedAt: mergedAt(p),
       draft: p.status === 'draft',
-      mergeable: !ch
-        ? null
-        : ch.conflicts === 'failure'
-          ? 'conflicting'
-          : ch.conflicts === 'success'
-            ? 'mergeable'
-            : 'unknown',
+      mergeable: ch && (CONFLICTS[ch.conflicts ?? ''] ?? 'unknown'),
       crossRepo: fork(p),
       checks: ch?.checks ?? [],
     }
   },
   async landed(cx, head) {
-    const filter = encodeURIComponent(`status=merged and source_branch="${head.replace(/["\\]/g, '')}"`)
-    const ps = await every(cx, `${where(cx).pulls}?filter=${filter}`, (x) => {
-      const r = parse(SC.pulls, x, `${NAME} pulls`)
-      return { items: r.pull_requests ?? [], next: r.next_page_token }
-    })
+    const filter = encodeURIComponent(`status=merged and ${branchIs(head)}`)
+    const ps = await every(cx, `${where(cx).pulls}?filter=${filter}`, pullsPage)
     return ps.map((p) => ({
       number: Number(p.slug),
       mergeSha: p.merge_info?.merge_commit_hash ?? null,
@@ -299,11 +290,8 @@ export const sourcecraftForge: ForgePort = {
       .then((x) => parse(SC.pull, x, `${NAME} pull`))
       .catch(async (e: Error) => {
         if (!/already exists/i.test(e.message)) throw e
-        const filter = encodeURIComponent(
-          `(status=open or status=draft) and source_branch="${head.replace(/["\\]/g, '')}"`,
-        )
-        const own = parse(SC.pulls, await api(cx, 'GET', `${pulls}?filter=${filter}`), `${NAME} pulls`)
-          .pull_requests?.[0]
+        const filter = encodeURIComponent(`(status=open or status=draft) and ${branchIs(head)}`)
+        const own = pullsPage(await api(cx, 'GET', `${pulls}?filter=${filter}`)).items[0]
         if (!own) throw e
         return own
       })
@@ -322,9 +310,7 @@ export const sourcecraftForge: ForgePort = {
     await api(cx, 'POST', `${where(cx).pulls}/${n}/discard`)
   },
   updateBranch: cannot('merge the base into a branch'),
-  // SourceCraft merges asynchronously (an operation); the factory's poll reads the merge. No sha to pin: the factory's
-  // own head check (M2) stands, its window open till SourceCraft starts. admin: force, past the merge checks.
-  // No sha to pin in SourceCraft's merge: the head is read again just before it, and a moved one refused (a window
+  // admin: force, past the merge checks. No sha to pin in SourceCraft's merge: the head is read again just before it, and a moved one refused (a window
   // stays till SourceCraft starts). The merge runs as an operation: followed to its end for MERGE_WAIT_MS, then the
   // poll reads it.
   async merge(cx, pr, o) {
