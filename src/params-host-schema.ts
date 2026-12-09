@@ -5,6 +5,8 @@ import { INSTALLABLE } from './install-cmd.ts'
 import {
   P,
   chars,
+  forgeOwner,
+  ownerOnForge,
   ghOwner,
   int,
   listedAgent,
@@ -18,7 +20,7 @@ import {
   sha256Hex,
   workspace,
 } from './params-base-schema.ts'
-import { ARCHIVE_CLEAN_MAX, type Method, TABLE_KEY } from './protocol.ts'
+import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, type Method, TABLE_KEY } from './protocol.ts'
 import {
   archivePath,
   bool,
@@ -39,7 +41,14 @@ export const HOST_PARAMS = {
   'host.shutdown': P({ force: bool.optional(), hold: bool.optional() }),
   'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
   'fs.mkdir': P({ path: str }),
+  // gh.repos: forge.repos on GitHub, for a client before 0.10.0
   'gh.repos': P({ owner: ghOwner.optional() }),
+  'forge.repos': P({ forge: oneOf(FORGE_KINDS), owner: forgeOwner.optional() }).refine(
+    (p) => ownerOnForge(p.forge, p.owner),
+    {
+      error: 'owner must be a GitHub owner',
+    },
+  ),
   'host.status': P(refresh),
   'tool.updates': P(refresh),
   'host.system': P({}),

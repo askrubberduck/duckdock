@@ -86,7 +86,10 @@ test('a new folder is made inside the current one, then entered', async () => {
 
 test('a repo picked from the gh list clones into root/name', async () => {
   const v = await mount('clone', {
-    'gh.repos': () => ({ owners: ['me'], repos: [{ name: 'me/site', private: true, updatedAt: '', description: '' }] }),
+    'forge.repos': () => ({
+      owners: ['me'],
+      repos: [{ name: 'me/site', source: 'me/site', private: true, updatedAt: '', description: '' }],
+    }),
     'project.match': () => [],
     'project.clone': (p) => ({ ...duck, path: p.path }),
   })
@@ -102,7 +105,7 @@ test('a repo picked from the gh list clones into root/name', async () => {
 
 test('owner/repo of a project added here opens it and clones nothing', async () => {
   const v = await mount('clone', {
-    'gh.repos': () => ({ owners: ['me'], repos: [] }),
+    'forge.repos': () => ({ owners: ['me'], repos: [] }),
     'project.match': () => [duck],
     'project.clone': () => duck,
   })
@@ -117,7 +120,7 @@ test('owner/repo of a project added here opens it and clones nothing', async () 
 test('gh missing or logged out: its text in a banner, and a URL still clones', async () => {
   const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
   const v = await mount('clone', {
-    'gh.repos': () => Promise.reject(new HostError('gh', NO_GH)),
+    'forge.repos': () => Promise.reject(new HostError('gh', NO_GH)),
     'project.match': () => [],
     'project.clone': (p) => ({ ...duck, path: p.path }),
   })
@@ -134,7 +137,7 @@ test('gh missing or logged out: its text in a banner, and a URL still clones', a
 test('Clone waits for the match: an added repo typed and clicked at once opens, never clones', async () => {
   let answer = (_: Project[]) => {}
   const v = await mount('clone', {
-    'gh.repos': () => ({ owners: ['me'], repos: [] }),
+    'forge.repos': () => ({ owners: ['me'], repos: [] }),
     'project.match': () => new Promise<Project[]>((r) => (answer = r)),
     'project.clone': () => duck,
   })
@@ -160,7 +163,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
   const v = await mount(
     'clone',
     {
-      'gh.repos': () => ({ owners: [], repos: [] }),
+      'forge.repos': () => ({ owners: [], repos: [] }),
       'project.match': () => [],
       'project.clone': (p) =>
         p.path === '~/code/b' ? Promise.reject(new Error('~/code/b exists already')) : { ...duck, path: p.path },
@@ -193,8 +196,8 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
 
 test('New: project.create with the owner, then its first workspace opens', async () => {
   const v = await mount('new', {
-    'gh.repos': () => ({ owners: ['me', 'org'], repos: [] }),
-    'project.create': (p) => ({ project: { ...duck, name: p.name }, github: { url: 'https://github.com/org/play' } }),
+    'forge.repos': () => ({ owners: ['me', 'org'], repos: [] }),
+    'project.create': (p) => ({ project: { ...duck, name: p.name }, repo: { url: 'https://github.com/org/play' } }),
     'workspace.create': () => ({ id: 'w1' }),
   })
   const name = () => v.find((e) => e.type === 'input' && e.props['aria-invalid'] !== undefined)!
@@ -204,7 +207,10 @@ test('New: project.create with the owner, then its first workspace opens', async
   await v.fire(() => v.find((e) => e.props.label === t('add.owner'))!.props.onChange('org'))
   await v.fire(() => v.primary().props.onClick())
   expect(v.calls.filter(([m]) => m === 'project.create' || m === 'workspace.create')).toEqual([
-    ['project.create', { name: 'play', parent: '~/code/', github: { owner: 'org' } }],
+    [
+      'project.create',
+      { name: 'play', parent: '~/code/', forge: { kind: 'github', owner: 'org' }, github: { owner: 'org' } },
+    ],
     ['workspace.create', { project: duck.id, mode: 'worktree' }],
   ])
   expect(v.wss).toEqual(['w1'])
@@ -214,8 +220,8 @@ test('New: project.create with the owner, then its first workspace opens', async
 test('New: a GitHub failure is a toast, and the workspace still opens', async () => {
   state.notices = []
   const v = await mount('new', {
-    'gh.repos': () => ({ owners: ['me'], repos: [] }),
-    'project.create': () => ({ project: duck, github: { error: 'HTTP 403' } }),
+    'forge.repos': () => ({ owners: ['me'], repos: [] }),
+    'project.create': () => ({ project: duck, repo: { error: 'HTTP 403' } }),
     'workspace.create': () => ({ id: 'w1' }),
   })
   const name = () => v.find((e) => e.type === 'input' && e.props['aria-invalid'] !== undefined)!
@@ -224,8 +230,8 @@ test('New: a GitHub failure is a toast, and the workspace still opens', async ()
     v.find((e) => e.type === 'input' && e.props.type === 'checkbox')!.props.onChange({ target: { checked: true } }),
   )
   await v.fire(() => v.primary().props.onClick())
-  expect(v.calls.find(([m]) => m === 'project.create')?.[1].github).toEqual({ owner: 'me' })
-  expect(state.notices.map((n) => n.text)).toEqual([t('add.repoFailed', { error: 'HTTP 403' })])
+  expect(v.calls.find(([m]) => m === 'project.create')?.[1].forge).toEqual({ kind: 'github', owner: 'me' })
+  expect(state.notices.map((n) => n.text)).toEqual([t('add.repoFailed', { error: 'HTTP 403', forge: 'GitHub' })])
   expect(v.wss).toEqual(['w1'])
   v.done()
 })

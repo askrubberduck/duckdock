@@ -20,6 +20,12 @@ import type { SettingsView, Trust } from './settings.ts'
 import type { AgentOption, ModelInfo, UsageReport } from './usage.ts'
 import type { Project, Workspace } from './workspace.ts'
 
+// forge.repos' answer.
+export interface ForgeRepos {
+  owners: string[]
+  // name: owner/repo; source: what project.clone takes for it (GitHub's owner/repo, another forge's clone URL)
+  repos: { name: string; source: string; private: boolean; updatedAt: string; description: string }[]
+}
 export interface HostMethods {
   'host.info': HostInfo
   // A client's connect in one round trip: host.info and the project, workspace and chat lists. chatsOnly (a hub's
@@ -36,12 +42,11 @@ export interface HostMethods {
   'fs.list': { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }
   // Makes one folder (its parent must exist, its name passes dirName, it must not exist); answers its realpath.
   'fs.mkdir': { path: string }
-  // The host gh's owners (its login, then its orgs where gh may read them) and owner's repos (default: the login),
-  // at most 200, by gh's order. name: owner/repo. Kept 60 s per owner. No gh or no login: kind gh.
-  'gh.repos': {
-    owners: string[]
-    repos: { name: string; private: boolean; updatedAt: string; description: string }[]
-  }
+  // A forge's owners as the host's CLI is logged in (the login, then its orgs or groups it may read) and owner's
+  // repositories (default: the login), at most 200, by the forge's order. name: owner/repo. Kept 60 s per forge and
+  // owner. A forge without the repos cap: kind forge. No gh or no login: kind gh (glab: kind forge).
+  'forge.repos': ForgeRepos
+  'gh.repos': ForgeRepos // forge.repos on GitHub, for a client before 0.10.0
   // Login state is checked with the agent CLIs; credential files are never read.
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.

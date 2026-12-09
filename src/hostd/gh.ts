@@ -126,7 +126,7 @@ export async function repoOwners(env: Record<string, string>) {
   return [me, ...orgs.filter((o) => o !== me)]
 }
 
-export async function repoList(env: Record<string, string>, owner: string): Promise<Result<'gh.repos'>['repos']> {
+export async function repoList(env: Record<string, string>, owner: string): Promise<Result<'forge.repos'>['repos']> {
   const out = await gh(
     homedir(),
     ['repo', 'list', owner, '--limit', '200', '--json', 'nameWithOwner,isPrivate,updatedAt,description'],
@@ -134,6 +134,7 @@ export async function repoList(env: Record<string, string>, owner: string): Prom
   )
   return parse(GH.repos, JSON.parse(out), 'gh repo list').map((r) => ({
     name: r.nameWithOwner,
+    source: r.nameWithOwner,
     private: r.isPrivate,
     updatedAt: r.updatedAt ?? '',
     description: r.description ?? '',

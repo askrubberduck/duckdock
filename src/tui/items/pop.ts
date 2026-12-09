@@ -6,6 +6,7 @@ import type {
   AgentConfig,
   AgentKind,
   FactoryItem,
+  ForgeKind,
   GateConfig,
   PostId,
   ProjectId,
@@ -147,6 +148,7 @@ export type Pop = { up?: Pop } & (
       mode?: AddMode
       root?: string
       owner?: string
+      forge?: ForgeKind // the repos' forge (REPO_FORGES); none: the first
       github?: true
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
