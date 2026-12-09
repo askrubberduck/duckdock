@@ -5,11 +5,22 @@
 // its first workspace, and opens it. The tab is remembered.
 import { useEffect, useRef, useState } from 'react'
 
+import { forgeRepos, repoMade, repoOn } from '../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir, type Group } from '../client/sidebar.ts'
 import { msg, notify, notifyError, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { dirName, ghShorthand, isKind, type Project, type Result, type Workspace } from '../protocol.ts'
+import {
+  dirName,
+  type ForgeKind,
+  FORGES,
+  ghShorthand,
+  isKind,
+  type Project,
+  REPO_FORGES,
+  type Result,
+  type Workspace,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick, useFolders } from './folders.tsx'
 import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from './items/add-project.ts'
@@ -29,20 +40,21 @@ const join = (root: string, name: string) => `${root.replace(/\/+$/, '')}/${name
 // A project of the batch clone from another host: waits, runs, then ok or err (err: its error's text).
 type Job = { id: string; name: string; g: Group; path: string; st: 'wait' | 'run' | 'ok' | 'err'; err?: string }
 
-// The host gh's owners and owner's repos (gh.repos); owners stay from the host's last answer while another owner loads.
-function useGhRepos(call: WsClient['call'], host: string | null, owner: string | undefined) {
-  const key = `${host}\0${owner ?? ''}`
-  const [r, setR] = useState<{ host: string; key: string; v?: Result<'gh.repos'>; e?: unknown } | null>(null)
+// A forge's owners and owner's repos on the host (forge.repos); owners stay from the host's last answer while another
+// owner loads.
+function useForgeRepos(call: WsClient['call'], host: string | null, forge: ForgeKind, owner: string | undefined) {
+  const key = `${host}\0${forge}\0${owner ?? ''}`
+  const [r, setR] = useState<{ host: string; key: string; v?: Result<'forge.repos'>; e?: unknown } | null>(null)
   useEffect(() => {
     if (!host) return
     let live = true
-    call(host, 'gh.repos', owner ? { owner } : {}).then(
+    forgeRepos(call, host, forge, owner).then(
       (v) => live && setR({ host, key, v }),
       (e) => live && setR({ host, key, e }),
     )
     return () => void (live = false)
   }, [key])
-  const cur = r?.host === host ? r : null
+  const cur = r?.host === host && r.key.startsWith(`${host}\0${forge}\0`) ? r : null
   return { owners: cur?.v?.owners ?? [], repos: r?.key === key ? r.v?.repos : undefined, err: cur?.e }
 }
 
@@ -95,14 +107,15 @@ export function AddProject({
   const [browse, setBrowse] = useState(false)
   const [src, setSrc] = useState('')
   const [named, setNamed] = useState<string | null>(null) // the project folder as typed; null: repoDir of the source
-  const [ownerBy, setOwner] = useState<Record<string, string>>({})
+  const [ownerBy, setOwner] = useState<Record<string, string>>({}) // by host and forge
+  const [forgeBy, setForge] = useState<Record<string, ForgeKind>>({}) // the repos' forge, by host
   const [err, setErr] = useState<unknown>(null)
   const [fromBy, setFrom] = useState<Record<string, string>>({}) // the Clone tab's other host, by the dialog's host
   const [picked, setPicked] = useState<string[]>([]) // its projects checked, by group key
   const [fq, setFq] = useState('') // their filter
   const [batch, setBatch] = useState<{ from: string; root: string; jobs: Job[] } | null>(null)
   const [newName, setNewName] = useState('')
-  const [github, setGithub] = useState(false)
+  const [withRepo, setWithRepo] = useState(false)
   const [newOwner, setNewOwner] = useState<string | null>(null)
   const alive = useRef(true)
   const cloning = useRef(false)
@@ -115,7 +128,10 @@ export function AddProject({
   const source = src.trim()
   const short = ghShorthand(source)
   const url = isUrl(source)
-  const gh = useGhRepos(call, mode === 'folder' ? null : host, ownerBy[host])
+  const forge = forgeBy[host] ?? REPO_FORGES[0] ?? 'github',
+    forgeName = FORGES[forge].name,
+    ownerKey = `${host}\0${forge}`
+  const gh = useForgeRepos(call, mode === 'folder' ? null : host, forge, ownerBy[ownerKey])
   const from = state.hosts.find((x) => x.connected && x.name === fromBy[host])?.name // gone when that host drops
   const hits = useMatch(call, mode === 'clone' && (short || url) ? (short ?? source) : null)
   const here = hits?.find((x) => x.host === host)
@@ -185,16 +201,18 @@ export function AddProject({
       for (const j of jobs) if (j.err) notify(t('add.failed', { name: j.name, error: j.err }), 'error')
     close()
   }
-  // project.create, then its first workspace, which opens. A GitHub failure leaves the project local: a toast says so.
+  // project.create, then its first workspace, which opens. A forge's failure leaves the project local: a toast says so.
   // Closed meanwhile, or moved to another host or tab, the dialog opens nothing: a toast tells the result.
   const create = (owner: string | undefined) => {
     setBusy(true)
     setErr(null)
     const name = newName.trim()
     const stale = () => !alive.current || at.current.host !== host || at.current.mode !== 'new'
-    call(host, 'project.create', { name, parent: root, ...(owner && { github: { owner } }) }).then(
-      async ({ project: p, github: g }) => {
-        if (g && 'error' in g) notify(t('add.repoFailed', { error: g.error }), 'error')
+    call(host, 'project.create', { name, parent: root, ...(owner && repoOn(forge, owner)) }).then(
+      async (r) => {
+        const p = r.project,
+          g = repoMade(r)
+        if (g && 'error' in g) notify(t('add.repoFailed', { error: g.error, forge: forgeName }), 'error')
         const w = await call(host, 'workspace.create', { project: p.id, mode: 'worktree' }).catch(
           (e) => (notifyError(e), null),
         )
@@ -350,7 +368,7 @@ export function AddProject({
 
   const cloneTab = () => {
     const repos = sourceRows({ host, source, url, repos: gh.repos ?? [], all: groups(state.hosts), now: Date.now() })
-    const ghErr = gh.err && isKind(gh.err, 'gh')
+    const ghErr = gh.err && (isKind(gh.err, 'gh') || isKind(gh.err, 'forge'))
     const cmd = there
       ? `git clone ${there.p.approvedOrigin}`
       : short
@@ -360,14 +378,26 @@ export function AddProject({
     const ready = !!source && dirName(name) && !busy && hits !== null
     const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
     const others = state.hosts.filter((x) => x.connected && x.name !== host)
-    const chips = (gh.owners.length > 0 || others.length > 0) && (
+    const chips = (gh.owners.length > 0 || others.length > 0 || REPO_FORGES.length > 1) && (
       <div className="chips small">
+        {REPO_FORGES.length > 1
+          && REPO_FORGES.map((k) => (
+            <button
+              key={k}
+              className={`chip${!from && k === forge ? ' on' : ''}`}
+              onMouseDown={keepFocus}
+              onClick={() => (setForge({ ...forgeBy, [host]: k }), setFrom({ ...fromBy, [host]: '' }))}
+            >
+              {FORGES[k].name}
+            </button>
+          ))}
+        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="dim small">·</span>}
         {gh.owners.map((o) => (
           <button
             key={o}
-            className={`chip${!from && o === (ownerBy[host] ?? gh.owners[0]) ? ' on' : ''}`}
+            className={`chip${!from && o === (ownerBy[ownerKey] ?? gh.owners[0]) ? ' on' : ''}`}
             onMouseDown={keepFocus}
-            onClick={() => (setOwner({ ...ownerBy, [host]: o }), setFrom({ ...fromBy, [host]: '' }))}
+            onClick={() => (setOwner({ ...ownerBy, [ownerKey]: o }), setFrom({ ...fromBy, [host]: '' }))}
           >
             {o}
           </button>
@@ -584,7 +614,7 @@ export function AddProject({
   const newTab = () => {
     const name = newName.trim()
     const ghErr = gh.err !== undefined
-    const on = github && !ghErr
+    const on = withRepo && !ghErr
     const owner = on ? (newOwner && gh.owners.includes(newOwner) ? newOwner : gh.owners[0]) : undefined
     const path = join(root, name)
     const ready = dirName(name) && !busy && (!on || !!owner) // the box on: its owner first
@@ -611,10 +641,18 @@ export function AddProject({
               type="checkbox"
               checked={on}
               disabled={ghErr || busy}
-              onChange={(e) => setGithub(e.target.checked)}
+              onChange={(e) => setWithRepo(e.target.checked)}
             />
-            {t('add.github')}
+            {t('add.github', { forge: forgeName })}
           </label>
+          {REPO_FORGES.length > 1 && (
+            <Seg
+              value={forge}
+              onChange={(k) => setForge({ ...forgeBy, [host]: k })}
+              label={t('add.forge')}
+              options={REPO_FORGES.map((k) => ({ value: k, label: FORGES[k].name }))}
+            />
+          )}
           {owner && (
             <Seg
               value={owner}
@@ -626,7 +664,7 @@ export function AddProject({
           {on && !owner && <span className="dim small">{t('common.loading')}</span>}
         </div>
         {ghErr && (
-          <div className={`banner ${isKind(gh.err, 'gh') ? 'warn' : 'err'}`}>
+          <div className={`banner ${isKind(gh.err, 'gh') || isKind(gh.err, 'forge') ? 'warn' : 'err'}`}>
             {t('add.ghLater', { error: msg(gh.err), host })}
           </div>
         )}

@@ -18,8 +18,8 @@ test('sourceRows: a URL is one row; a gh repo added somewhere is badged here or 
   const on = (name: string) => ({ h: { name } as HostState, p: {} as Project })
   const all: Group[] = [{ key: 'o:github.com/me/duck', name: 'duck', on: [on('mac'), on('local')] }]
   const repos = [
-    { name: 'me/duck', private: true, updatedAt: '', description: 'the duck' },
-    { name: 'me/site', private: false, updatedAt: '', description: '' },
+    { name: 'me/duck', source: 'me/duck', private: true, updatedAt: '', description: 'the duck' },
+    { name: 'me/site', source: 'me/site', private: false, updatedAt: '', description: '' },
   ]
   const m = { host: 'local', source: '', url: false, repos, all, now: 0 }
   expect(sourceRows(m).map((x) => [x.id, x.badge, x.hint, x.sub])).toEqual([

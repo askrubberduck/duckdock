@@ -65,4 +65,15 @@ export const gitlab = {
   ),
   diffs: list(obj({ new_path: s, diff: s.nullish() })),
   user: obj({ username: s }),
+  groups: list(obj({ full_path: s })),
+  namespace: obj({ id: n }),
+  project: obj({ web_url: s, http_url_to_repo: s }),
+  projects: list(
+    obj({
+      path_with_namespace: s,
+      visibility: s.nullish(),
+      last_activity_at: s.nullish(),
+      description: s.nullish(),
+    }),
+  ),
 }

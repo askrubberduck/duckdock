@@ -2,8 +2,19 @@ import { type Dirent, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path'
 
 import { flights, ttlCache } from '../cache.ts'
-import { githubForge as hub } from '../forge-github.ts'
-import { cleanName, dirName, ghShorthand, HostError, type Params, type ProjectId, type Result } from '../protocol.ts'
+import { portOf } from '../forges.ts'
+import {
+  cleanName,
+  dirName,
+  knownForge,
+  type ForgeKind,
+  FORGES,
+  ghShorthand,
+  HostError,
+  type Params,
+  type ProjectId,
+  type Result,
+} from '../protocol.ts'
 import { newProjectId, type ProjectRow } from './db.ts'
 import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from './git.ts'
 import { runFile, userHome } from './proc.ts'
@@ -122,8 +133,15 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       throw e
     }
   }
-  // gh.repos by owner ('': the login's), 60 s; a create clears its owner's.
-  const ghLists = ttlCache<Promise<Result<'gh.repos'>>>(60_000, 50)
+  // forge.repos by forge and owner ('': the login's), 60 s; a create clears its owner's.
+  const repoLists = ttlCache<Promise<Result<'forge.repos'>>>(60_000, 50)
+  // A forge whose port lists, clones and makes repositories (cap repos); another is refused, kind forge.
+  const reposOn = (kind: ForgeKind) => {
+    const f = portOf(kind)
+    if (!f.caps.includes('repos')) throw new HostError('forge', `${FORGES[kind].name} has no repositories here yet`)
+    return f
+  }
+  const github = portOf('github') // a GitHub owner/repo shorthand's (project.clone)
 
   const api = {
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),
@@ -137,8 +155,9 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       return out
     },
     // With the host env (its credentials); errors redacted like target()'s. The folder is made first (its leading
-    // ones too, kept: another call may share them), so a failed clone removes only that folder. A github.com URL git
-    // cannot clone (a host with no ssh key or known_hosts entry for GitHub) goes through gh's login next.
+    // ones too, kept: another call may share them), so a failed clone removes only that folder. A URL of a known forge
+    // with the repos cap that git cannot clone (a host with no ssh key or known_hosts entry) goes through its CLI's
+    // login next.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
       const abs = absPath(p.path)
@@ -147,7 +166,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       mkdirSync(dirname(abs), { recursive: true })
       mkdirOne(abs, p.path)
       try {
-        if (ghShorthand(p.url)) await hub.clone(h.env, p.url, abs)
+        if (ghShorthand(p.url)) await github.clone(h.env, p.url, abs)
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
             env: netEnv(h.env),
@@ -159,12 +178,16 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
               : r.code === null
                 ? 'git clone: no answer within 10 min'
                 : `git clone: exit ${r.code}`
-            const gh = /^github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(originKey(p.url) ?? '')?.[1]
-            if (!gh) throw new Error(why)
+            // only a known forge's host (never another host's URL to gh, never a host that reads as a flag)
+            const k = originKey(p.url),
+              kind = k && /^[\w][\w.-]*\/[\w.-]+\/[\w./-]+$/.test(k) ? knownForge(k.split('/')[0]!) : null,
+              f = kind ? portOf(kind) : null
+            if (!k || !f?.caps.includes('repos')) throw new Error(why)
             rmSync(abs, { recursive: true, force: true })
             mkdirOne(abs, p.path)
-            await hub.clone(h.env, gh, abs).catch((e: Error) => {
-              throw new Error(`${why.trimEnd()}\n${e.message}`)
+            await f.clone(h.env, k, abs).catch((e: Error) => {
+              const text = `${why.trimEnd()}\n${e.message}`
+              throw e instanceof HostError ? new HostError(e.kind, text) : new Error(text)
             })
           }
         }
@@ -180,32 +203,35 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       mkdirOne(abs, p.path)
       return { path: realpathSync(abs) }
     },
-    // gh's errors keep their kind, redacted like target()'s.
-    ghRepos(p: Params<'gh.repos'>) {
-      const h = settings.hostEnv()
-      return ghLists
-        .once(p.owner ?? '', false, async (): Promise<Result<'gh.repos'>> => {
-          const owners = await hub.owners(h.env)
-          return { owners, repos: await hub.repos(h.env, p.owner ?? owners[0]!) }
+    // The forge CLI's errors keep their kind, redacted like target()'s.
+    forgeRepos(p: Params<'forge.repos'>) {
+      const h = settings.hostEnv(),
+        f = reposOn(p.forge)
+      return repoLists
+        .once(`${p.forge}\0${p.owner ?? ''}`, false, async (): Promise<Result<'forge.repos'>> => {
+          const owners = await f.owners(h.env)
+          return { owners, repos: await f.repos(h.env, p.owner ?? owners[0]!) }
         })
         .catch((e: unknown) => {
           throw hidden(h.secrets, e)
         })
     },
-    // In order: nothing is written till the name and GitHub's name are checked; the git identity is read in the new
-    // repo (global, system and includeIf config, never a parent repo's) and its lack is a failed git step, which
-    // removes the folder; a failed GitHub step keeps the project.
+    // In order: nothing is written till the name and the forge's name are checked; the git identity is read in the
+    // new repo (global, system and includeIf config, never a parent repo's) and its lack is a failed git step, which
+    // removes the folder; a failed forge step keeps the project.
     async projectCreate(p: Params<'project.create'>): Promise<Result<'project.create'>> {
       const parent = realPath(p.parent)
       const dir = join(parent, p.name)
       if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
       const h = settings.hostEnv()
-      const repo = p.github && `${p.github.owner}/${p.name}`
-      if (repo) {
-        const missing = await hub.missing(h.env, repo).catch((e: unknown) => {
+      const to = p.forge ?? (p.github && { kind: 'github' as const, owner: p.github.owner }),
+        f = to && reposOn(to.kind),
+        repo = to && `${to.owner}/${p.name}`
+      if (f && repo) {
+        const missing = await f.missing(h.env, repo).catch((e: unknown) => {
           throw hidden(h.secrets, e)
         })
-        if (!missing) throw new Error(`${repo} exists on GitHub already`)
+        if (!missing) throw new Error(`${repo} exists on ${FORGES[f.kind].name} already`)
       }
       mkdirOne(dir, join(p.parent, p.name))
       try {
@@ -226,15 +252,15 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
         throw hidden(h.secrets, e)
       }
       let project = await addProject(dir)
-      if (!repo) return { project }
-      const github = await hub.createRepo(h.env, repo, dir).then(
+      if (!f || !repo || !to) return { project }
+      const made = await f.createRepo(h.env, repo, dir).then(
         (url) => ({ url }),
         (e: unknown) => ({ error: hidden(h.secrets, e).message }),
       )
-      ghLists.clear((k) => k === '' || k === p.github!.owner)
+      repoLists.clear((k) => k === `${to.kind}\0` || k === `${to.kind}\0${to.owner}`)
       const row = db.project(project.id) // its origin now set
       if (row) broadcast('project', (project = settings.view(row)))
-      return { project, github }
+      return { project, repo: made, ...(p.github && { github: made }) }
     },
     projectList: () => db.projects().map(settings.view),
     projectRename(p: Params<'project.rename'>) {

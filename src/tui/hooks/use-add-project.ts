@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
 
+import { forgeRepos, repoMade, repoOn } from '../../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
 import { msg, notify, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { dirName, ghShorthand, isKind, type Project, type Result } from '../../protocol.ts'
+import { dirName, FORGES, ghShorthand, isKind, type Project, REPO_FORGES, type Result } from '../../protocol.ts'
 import { ADD_MODES, type Pop } from '../items/pop.ts'
 import { oneLine, pathParts } from '../keys.ts'
 import { connectedHosts, run, wsId } from '../nav.ts'
@@ -18,6 +19,8 @@ export const inDir = (dir: string, name: string) => `${dir.replace(/\/*$/, '/')}
 // The menu's folder clone and new make theirs in, with its trailing /.
 export const rootOf = (m: Menu) => inDir(m.root ?? '~/', '')
 // Add project: the folder tab's directory listing, the gh repos the clone and new tabs show, and what each tab makes.
+// The add menu's forge for repos: its own, else the first that has them.
+export const forgeOf = (m: Menu) => m.forge ?? REPO_FORGES[0] ?? 'github'
 export function useAddProject(m: AddProjectModel) {
   const { call, focusOn, pop, popRef, setPop, setWsPick } = m
   const add = pop?.k === 'menu' && pop.kind === 'add' ? pop : null
@@ -34,23 +37,33 @@ export function useAddProject(m: AddProjectModel) {
     )
     return () => void (live = false)
   }, [dirsKey])
-  // The clone and new tabs: the host gh's owners and the owner's repos; gh: its kind gh (no gh or no login).
-  const reposKey = add && modeOf(add) !== 'folder' ? `${add.host}\0${add.owner ?? ''}` : ''
-  const [repos, setRepos] = useState<{ for: string; r?: Result<'gh.repos'>; err?: string; gh?: true } | null>(null)
+  // The clone and new tabs: a forge's owners and the owner's repos on the host; gh: the forge's CLI is missing or
+  // logged out (kind gh or forge).
+  const keyOf = (m: Menu) => `${m.host}\0${forgeOf(m)}\0${m.owner ?? ''}`
+  const reposKey = add && modeOf(add) !== 'folder' ? keyOf(add) : ''
+  const [repos, setRepos] = useState<{ for: string; r?: Result<'forge.repos'>; err?: string; gh?: true } | null>(null)
   useEffect(() => {
-    if (!reposKey) return
-    const [host, owner] = reposKey.split('\0') as [string, string]
+    if (!reposKey || !add) return
+    const host = add.host!,
+      forge = forgeOf(add),
+      owner = add.owner
     let live = true
-    call(host, 'gh.repos', owner ? { owner } : {}).then(
+    forgeRepos(call, host, forge, owner).then(
       (r) => live && setRepos({ for: reposKey, r }),
-      (e) => live && setRepos({ for: reposKey, err: msg(e), ...(isKind(e, 'gh') && { gh: true as const }) }),
+      (e) =>
+        live
+        && setRepos({
+          for: reposKey,
+          err: msg(e),
+          ...((isKind(e, 'gh') || isKind(e, 'forge')) && { gh: true as const }),
+        }),
     )
     return () => void (live = false)
   }, [reposKey])
   // The loaded listing of the menu's directory, if any.
   const listed = (m: Menu) =>
     modeOf(m) === 'folder' && dirs?.for === `${m.host}\0${pathParts(m.q).dir}` ? dirs.r : undefined
-  const reposOf = (m: Menu) => (repos?.for === `${m.host}\0${m.owner ?? ''}` ? repos : null)
+  const reposOf = (m: Menu) => (repos?.for === keyOf(m) ? repos : null)
   const openProject = (host: string, p: Project) => (setWsPick(`p:${host}/${p.id}`), focusOn('ws'))
   function addProject(m: Menu) {
     const { dir, tail } = pathParts(m.q)
@@ -66,12 +79,13 @@ export function useAddProject(m: AddProjectModel) {
     const root = from === 'folder' ? pathParts(m.q).dir || '~/' : rootOf(m)
     setPop({ ...m, mode, root, q: mode === 'folder' ? root : '', idx: 0, sel: undefined })
   }
-  // ctrl+o: the gh owner after the listed one.
+  // ctrl+o: the owner after the listed one; after the last, the next forge with repos (REPO_FORGES), its login.
   function nextOwner(m: Menu) {
-    const owners = reposOf(m)?.r?.owners ?? []
-    if (owners.length < 2) return
-    const i = owners.indexOf(m.owner ?? owners[0]!)
-    setPop({ ...m, owner: owners[(i + 1) % owners.length], idx: 0, sel: undefined })
+    const owners = reposOf(m)?.r?.owners ?? [],
+      i = owners.indexOf(m.owner ?? owners[0]!)
+    if (i + 1 < owners.length) return setPop({ ...m, owner: owners[i + 1], idx: 0, sel: undefined })
+    const f = REPO_FORGES[(REPO_FORGES.indexOf(forgeOf(m)) + 1) % REPO_FORGES.length]!
+    if (f !== forgeOf(m) || owners.length > 1) setPop({ ...m, forge: f, owner: undefined, idx: 0, sel: undefined })
   }
   // The folder tab's "+ new folder": its name, then fs.mkdir in the listed directory, which then lists it.
   function newFolder(m: Menu) {
@@ -124,8 +138,8 @@ export function useAddProject(m: AddProjectModel) {
       save: async (v) => setPop({ ...m, root: inDir(v.trim(), ''), idx: 0, sel: undefined }),
     })
   }
-  // The new tab's create: the project (and its GitHub repo), its first workspace, opened. A failed GitHub step keeps
-  // the project: its notice says why.
+  // The new tab's create: the project (and its repo on the forge), its first workspace, opened. A failed forge step
+  // keeps the project: its notice says why.
   function create(m: Menu, owner?: string) {
     const host = m.host!,
       name = m.q.trim()
@@ -135,9 +149,11 @@ export function useAddProject(m: AddProjectModel) {
         const r = await call(host, 'project.create', {
           name,
           parent: rootOf(m),
-          ...(owner && { github: { owner } }),
+          ...(owner && repoOn(forgeOf(m), owner)),
         })
-        if (r.github && 'error' in r.github) notify(t('tui.add.githubFailed', { error: r.github.error }), 'error')
+        const made = repoMade(r)
+        if (made && 'error' in made)
+          notify(t('tui.add.githubFailed', { error: made.error, forge: FORGES[forgeOf(m)].name }), 'error')
         const w = await call(host, 'workspace.create', { project: r.project.id, mode: 'folder' })
         setWsPick(wsId(host, w.id))
         focusOn('ws')

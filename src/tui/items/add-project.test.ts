@@ -12,8 +12,8 @@ const menu = (o: Partial<Menu>): Menu => ({ k: 'menu', kind: 'add', q: '', idx: 
 const REPOS = {
   owners: ['me', 'acme'],
   repos: [
-    { name: 'me/demo', private: false, updatedAt: '', description: '' },
-    { name: 'me/web', private: true, updatedAt: '', description: '' },
+    { name: 'me/demo', source: 'me/demo', private: false, updatedAt: '', description: '' },
+    { name: 'me/web', source: 'me/web', private: true, updatedAt: '', description: '' },
   ],
 }
 const loaded = { for: '', r: REPOS }
@@ -21,7 +21,13 @@ const demos = {
   for: '',
   r: {
     owners: ['me'],
-    repos: ['me/demo2', 'me/demo'].map((name) => ({ name, private: false, updatedAt: '', description: '' })),
+    repos: ['me/demo2', 'me/demo'].map((name) => ({
+      name,
+      source: name,
+      private: false,
+      updatedAt: '',
+      description: '',
+    })),
   },
 }
 const noGh = { for: '', err: 'gh is not logged in', gh: true as const }
@@ -34,7 +40,7 @@ test('clone: the owner repos filtered by the source, here and private marked, th
     { pick: (_m, s) => void picked.push(s) },
   )
   expect(rows.map((x) => [x.left, x.right])).toEqual([
-    [`${t('tui.add.owner')} [me]  acme`, ''],
+    [`GitHub  ${t('tui.add.owner')} [me]  acme`, ''],
     ['me/demo', t('tui.add.here')],
     ['me/web', t('tui.add.private')],
     [t('tui.add.cloneSrc', { src: 'me/' }), ''],
@@ -81,7 +87,7 @@ test('new: create runs only on a folder name, with the owner when github is on; 
 
 test('clone: the repo named exactly comes first, enter picks it', () => {
   const rows = cloneItems({ m: menu({ mode: 'clone', q: 'me/demo' }), repos: demos, projects: [] }, { pick() {} })
-  expect(rows.map((x) => x.left)).toEqual([`${t('tui.add.owner')} [me]`, 'me/demo', 'me/demo2'])
+  expect(rows.map((x) => x.left)).toEqual([`GitHub  ${t('tui.add.owner')} [me]`, 'me/demo', 'me/demo2'])
 })
 
 test('new: github on with gh.repos not in yet waits; a root of ~ joins with a /', () => {

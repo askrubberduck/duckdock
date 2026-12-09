@@ -19,8 +19,8 @@ export const folderRows = ({ valid, tail, dirs }: { valid: boolean; tail: string
 type SourceModel = {
   host: string // the dialog's host
   source: string // the source field, trimmed
-  url: boolean // source is a URL: one row clones it, the gh list hides
-  repos: Result<'gh.repos'>['repos']
+  url: boolean // source is a URL: one row clones it, the forge's list hides
+  repos: Result<'forge.repos'>['repos']
   all: Group[] // every project group (groups(state.hosts)): a repo added somewhere is badged here or on its host
   now: number
 }
@@ -28,10 +28,10 @@ export const sourceRows = ({ host, source, url, repos, all, now }: SourceModel):
   if (url) return [{ id: source, label: t('add.cloneUrl'), glyph: '↓', keywords: source, sub: source }]
   const byKey = new Map(all.map((g) => [g.key, g]))
   return repos.map((r) => {
-    const g = byKey.get(`o:${originKey(ghShorthand(r.name) ?? r.name)}`), // the sidebar's groups: by originKey
+    const g = byKey.get(`o:${originKey(ghShorthand(r.source) ?? r.source)}`), // the sidebar's groups: by originKey
       on = g?.on.find((x) => x.h.name === host) ?? g?.on[0]
     return {
-      id: r.name,
+      id: r.source,
       label: r.name,
       sub: [r.description, r.updatedAt && ago(now - Date.parse(r.updatedAt))].filter(Boolean).join(' · '),
       hint: r.private ? t('add.private') : undefined,

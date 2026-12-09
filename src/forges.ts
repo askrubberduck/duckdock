@@ -92,7 +92,7 @@ export interface ForgePort {
   // Its CLI's login on this host (FORGES' cli), path: where the CLI is (null: not installed). A port with no CLI has none.
   auth?(path: string | null, env: Record<string, string>): Promise<ForgeAuth>
   owners(env: Record<string, string>): Promise<string[]>
-  repos(env: Record<string, string>, owner: string): Promise<Result<'gh.repos'>['repos']>
+  repos(env: Record<string, string>, owner: string): Promise<Result<'forge.repos'>['repos']>
   missing(env: Record<string, string>, repo: string): Promise<boolean>
   clone(env: Record<string, string>, repo: string, dir: string): Promise<unknown>
   createRepo(env: Record<string, string>, repo: string, dir: string): Promise<string>
@@ -137,6 +137,8 @@ const unsupported = (kind: ForgeKind): ForgePort => {
 const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge, gitlab: gitlabForge }
 // Every port hostd has, for what a host reports (host-status.ts forges).
 export const FORGE_PORTS = Object.values(PORTS)
+// A forge's port by its kind (none yet: the refusing one).
+export const portOf = (kind: ForgeKind): ForgePort => PORTS[kind] ?? unsupported(kind)
 // FORGES' caps and the ports agree: forgeInfo calls a forge with caps supported.
 for (const k of FORGE_KINDS)
   if (!FORGES[k].caps.length !== !PORTS[k]) throw new Error(`forges.ts: ${k}'s caps and port disagree`)
@@ -145,5 +147,5 @@ for (const k of FORGE_KINDS)
 // setting.
 export function forgeOf(repo: string | null, forges: HostSettings['forges']): ForgePort {
   const kind = forgeKind(repo ?? '', forges)
-  return PORTS[kind] ?? unsupported(kind)
+  return portOf(kind)
 }

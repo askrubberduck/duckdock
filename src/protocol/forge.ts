@@ -31,7 +31,8 @@ export interface ForgeAuth extends AgentAuth {
 
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
 // resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head;
-// adminMerge: merge past the branch rules; draft: draft PRs; mergeSha: merge only at a given head.
+// adminMerge: merge past the branch rules; draft: draft PRs; mergeSha: merge only at a given head; repos: list the
+// login's owners and repositories, clone one, make a private one (forge.repos, project.create's forge).
 export const FORGE_CAPS = [
   'threads',
   'resolve',
@@ -41,6 +42,7 @@ export const FORGE_CAPS = [
   'adminMerge',
   'draft',
   'mergeSha',
+  'repos',
 ] as const
 export type ForgeCap = (typeof FORGE_CAPS)[number]
 
@@ -85,7 +87,7 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   gitlab: {
     name: 'GitLab',
-    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'mergeSha'],
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'mergeSha', 'repos'],
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
@@ -99,6 +101,9 @@ export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
   caps: [...FORGES[kind].caps],
   supported: FORGES[kind].caps.length > 0,
 })
+
+// The forges whose port lists, clones and makes repositories (Add project's choices).
+export const REPO_FORGES = FORGE_KINDS.filter((k) => FORGES[k].caps.includes('repos'))
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
 export function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {

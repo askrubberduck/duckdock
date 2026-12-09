@@ -1,7 +1,10 @@
+import { homedir } from 'node:os'
+
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
 import { gitlab as GL, type GitlabJob, type GitlabMr } from './external-gitlab-schema.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
+import { netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
 import {
   FORGES,
@@ -14,7 +17,12 @@ import {
 } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
-const LIMIT_MS = 30_000
+const LIMIT_MS = 30_000,
+  LONG_MS = 10 * 60_000 // a clone or a first push
+// The owners, the repositories and a new project are gitlab.com's. shortcut: one host; take it from the login's hosts
+// (ForgeAuth.logins) once a human asks for a self-hosted GitLab here.
+const HOME_HOST = 'gitlab.com'
+const home = (env: Record<string, string>): ForgeCx => ({ cwd: homedir(), env, repo: null, onOrigin: true })
 
 // GitLab's own reason for a refusal: glab prints its answer's message on stdout, and only the HTTP status on stderr.
 function said(stdout: string) {
@@ -26,13 +34,8 @@ function said(stdout: string) {
   }
 }
 // stdout, else an error saying what to do on this host (kind forge: no glab, no login).
-async function glab(cx: ForgeCx, args: string[], stdin?: string) {
-  const { code, stdout, stderr } = await runFile(['glab', ...args], {
-    cwd: cx.cwd,
-    env: cx.env,
-    timeoutMs: LIMIT_MS,
-    stdin,
-  })
+async function glab(cx: ForgeCx, args: string[], stdin?: string, timeoutMs = LIMIT_MS) {
+  const { code, stdout, stderr } = await runFile(['glab', ...args], { cwd: cx.cwd, env: cx.env, timeoutMs, stdin })
   if (code === 0) return stdout
   if (code === 127) throw new HostError('forge', 'glab not found on this host; install GitLab CLI')
   if (/\b401\b|glab auth login|not logged in/i.test(stderr))
@@ -41,7 +44,7 @@ async function glab(cx: ForgeCx, args: string[], stdin?: string) {
     new Error(
       said(stdout)
         || stderr.split('\n').find((l) => l.trim())
-        || (code === null ? `glab: no answer within ${LIMIT_MS / 1000} s` : `glab ${args[0]}: exit ${code}`),
+        || (code === null ? `glab: no answer within ${timeoutMs / 1000} s` : `glab ${args[0]}: exit ${code}`),
     ),
     { stderr },
   )
@@ -77,7 +80,7 @@ const trace = (cx: ForgeCx, url: string) => {
   const j = jobOf(url)
   return glab(cx, ['api', '--hostname', where(cx).host, `${j.project}/jobs/${j.id}/trace`])
 }
-// shortcut: one page of 100; page when a project lists more.
+// shortcut: one page of 100 (a project's MRs, a login's groups and projects); page when one lists more.
 const MANY = 'per_page=100'
 
 // A PR as the factory stores it (its URL) or as a client names it (its number): the MR's iid.
@@ -420,9 +423,86 @@ export const gitlabForge: ForgePort = {
       }
     return { auth: 'missing', detail: 'not logged in; run `glab auth login` on this host', logins: [] }
   },
-  owners: cannot('list owners'),
-  repos: cannot('list repositories'),
-  missing: cannot('check a repository'),
-  clone: cannot('clone'),
-  createRepo: cannot('create a repository'),
+  // The login, then the groups it may create projects in (Developer and up).
+  async owners(env) {
+    const cx = home(env),
+      at = ['api', '--hostname', HOME_HOST]
+    const [me, groups] = await Promise.all([
+      glab(cx, [...at, 'user']).then((x) => parse(GL.user, JSON.parse(x), 'glab api').username),
+      glab(cx, [...at, `groups?min_access_level=30&${MANY}`]).then((x) =>
+        parse(GL.groups, JSON.parse(x), 'glab api').map((g) => g.full_path),
+      ),
+    ])
+    return [me, ...groups.filter((g) => g !== me)]
+  },
+  async repos(env, owner) {
+    const cx = home(env),
+      me = parse(GL.user, JSON.parse(await glab(cx, ['api', '--hostname', HOME_HOST, 'user'])), 'glab api').username
+    const path =
+      owner === me
+        ? `users/${encodeURIComponent(me)}/projects?order_by=last_activity_at&${MANY}`
+        : `groups/${encodeURIComponent(owner)}/projects?include_subgroups=true&order_by=last_activity_at&${MANY}`
+    return parse(GL.projects, JSON.parse(await glab(cx, ['api', '--hostname', HOME_HOST, path])), 'glab api').map(
+      (r) => ({
+        name: r.path_with_namespace,
+        source: `https://${HOME_HOST}/${r.path_with_namespace}.git`,
+        private: r.visibility !== 'public',
+        updatedAt: r.last_activity_at ?? '',
+        description: r.description ?? '',
+      }),
+    )
+  },
+  // GitLab's 404 for a project it does not show this login: missing, or private to another.
+  missing: (env, repo) =>
+    glab(home(env), ['api', '--hostname', HOME_HOST, `projects/${encodeURIComponent(repo)}`]).then(
+      () => false,
+      (e: Error & { stderr?: string }) => {
+        if (/\b404\b/.test(e.stderr ?? e.message)) return true
+        throw e
+      },
+    ),
+  // repo: group/…/name on gitlab.com, or host/group/…/name (a clone's fallback names the host).
+  clone: (env, repo, dir) =>
+    glab(
+      home(netEnv(env)),
+      ['repo', 'clone', /^[^/]+\.[^/]+\//.test(repo) ? `https://${repo}` : repo, dir],
+      undefined,
+      LONG_MS,
+    ),
+  // A private project from dir: glab makes it and its origin, then the first push.
+  // The project made over the API in its owner's namespace, then dir's origin set to it and pushed with glab's login as
+  // git's credential (glab auth git-credential). glab's own repo create is not used: its local setup varies by version.
+  async createRepo(env, repo, dir) {
+    const cx = home(netEnv(env)),
+      at = ['api', '--hostname', HOME_HOST],
+      slash = repo.lastIndexOf('/'),
+      owner = repo.slice(0, slash),
+      name = repo.slice(slash + 1)
+    const ns = parse(
+      GL.namespace,
+      JSON.parse(await glab(cx, [...at, `namespaces/${encodeURIComponent(owner)}`])),
+      'glab api',
+    )
+    const made = parse(
+      GL.project,
+      JSON.parse(
+        await glab(
+          cx,
+          [...at, '-X', 'POST', 'projects', '-H', 'Content-Type: application/json', '--input', '-'],
+          JSON.stringify({ name, path: name, namespace_id: ns.id, visibility: 'private' }),
+        ),
+      ),
+      'glab api',
+    )
+    const git = (what: string, args: string[]) =>
+      runFile(['git', ...args], { cwd: dir, env: netEnv(env), timeoutMs: LONG_MS }).then((r) => {
+        if (r.code !== 0) throw new Error(`git ${what}: ${r.stderr.trim() || `exit ${r.code}`}`)
+      })
+    await git('remote', ['remote', 'add', 'origin', made.http_url_to_repo])
+    await git('push', [
+      ...['-c', 'credential.helper=', '-c', 'credential.helper=!glab auth git-credential'],
+      ...['push', '-q', '-u', 'origin', 'HEAD'],
+    ])
+    return made.web_url
+  },
 }

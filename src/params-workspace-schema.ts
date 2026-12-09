@@ -8,6 +8,8 @@ import {
   chars,
   diffAt,
   filled,
+  forgeOwner,
+  ownerOnForge,
   ghOwner,
   gitObject,
   id,
@@ -28,7 +30,7 @@ import {
   workspace,
   ws,
 } from './params-base-schema.ts'
-import { MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
+import { FORGE_KINDS, MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
 import { bool, httpsUrl, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
@@ -48,7 +50,12 @@ export const WORKSPACE_PARAMS = {
   'project.create': P({
     name: rule<string>('a folder name', (v) => isStr(v) && dirName(v)),
     parent: str,
+    // github: forge on GitHub, for a client before 0.10.0
     github: z.object({ owner: ghOwner }, { error: 'an object' }).optional(),
+    forge: z
+      .object({ kind: oneOf(FORGE_KINDS), owner: forgeOwner }, { error: 'an object' })
+      .refine((f) => ownerOnForge(f.kind, f.owner), { error: 'forge.owner must be a GitHub owner' })
+      .optional(),
   }),
   'project.remove': P({ ...id, force: bool.optional() }),
   'project.branches': P({ ...project, fetch: bool.optional() }),

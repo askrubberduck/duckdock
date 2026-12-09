@@ -30,6 +30,7 @@ import {
 } from '../../protocol.ts'
 import type {
   AgentKind,
+  ForgeKind,
   ProgramStatus,
   Method,
   ProjectId,
@@ -87,7 +88,25 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     const f = proj(host, project).forge
     if (f && !forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
   }
-  const ghRepos = [...GH_REPOS] // this mock's GitHub: project.create adds to it
+  // this mock's forges with the repos cap, by their hosts; project.create adds to them
+  const forgeRepos: Partial<Record<ForgeKind, { host: string; repos: typeof GH_REPOS }>> = {
+    github: { host: 'github.com', repos: [...GH_REPOS] },
+    gitlab: {
+      host: 'gitlab.com',
+      repos: [{ name: 'me/legacy', private: true, updatedAt: '2026-11-30T10:00:00Z', description: 'The old exporter' }],
+    },
+  }
+  // as hostd: a forge without the repos cap is refused; off local, its CLI is not logged in
+  const reposOf = (host: string, kind: ForgeKind) => {
+    const r = forgeRepos[kind]
+    if (!r || !FORGES[kind].caps.includes('repos'))
+      throw new HostError('forge', `${FORGES[kind].name} has no repositories here yet`)
+    if (host !== 'local')
+      throw kind === 'github'
+        ? new HostError('gh', NO_GH)
+        : new HostError('forge', 'glab is not logged in; run `glab auth login` on this host')
+    return r
+  }
   // Each host's own folders: fs.mkdir and project.create add to them.
   const trees = new Map<string, Record<string, string[]>>()
   const treeOf = (host: string) => trees.get(host) ?? trees.set(host, structuredClone(TREE)).get(host)!
@@ -273,11 +292,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       t[path] = []
       return { path }
     },
-    'gh.repos': (host, p) => {
-      if (host !== 'local') throw new HostError('gh', NO_GH)
-      const owner = p.owner ?? 'me'
-      return { owners: ['me', 'acme'], repos: ghRepos.filter((r) => r.name.startsWith(`${owner}/`)) }
+    'forge.repos': (host, p) => {
+      const owner = p.owner ?? 'me',
+        on = reposOf(host, p.forge)
+      return {
+        owners: ['me', 'acme'],
+        // as the ports: GitHub's by its owner/repo, another forge's by its clone URL
+        repos: on.repos
+          .filter((r) => r.name.startsWith(`${owner}/`))
+          .map((r) => ({ ...r, source: p.forge === 'github' ? r.name : `https://${on.host}/${r.name}.git` })),
+      }
     },
+    'gh.repos': (host, p) => cx.call(host, 'forge.repos', { forge: 'github', ...p }),
     'project.create': (host, p) => {
       if (!dirName(p.name)) throw new Error('name must be a folder name')
       const t = treeOf(host)
@@ -285,17 +311,21 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         path = `${parent}/${p.name}`
       if (!t[parent]) throw new Error(`no such directory: ${p.parent}`)
       if (entry(t, path)) throw new Error(`${p.parent}/${p.name} exists already`)
-      const repo = p.github && `${p.github.owner}/${p.name}`
-      if (repo && host !== 'local') throw new HostError('gh', NO_GH)
-      if (repo && ghRepos.some((r) => r.name === repo)) throw new Error(`${repo} exists on GitHub already`)
+      const to = p.forge ?? (p.github && { kind: 'github' as const, owner: p.github.owner }),
+        on = to && reposOf(host, to.kind),
+        repo = to && `${to.owner}/${p.name}`
+      if (on && repo && on.repos.some((r) => r.name === repo))
+        throw new Error(`${repo} exists on ${FORGES[to.kind].name} already`)
       t[parent].push(`${p.name}*`)
       t[path] = []
-      const url = repo ? `https://github.com/${repo}.git` : null
-      if (repo) ghRepos.unshift({ name: repo, private: true, updatedAt: new Date().toISOString(), description: '' })
+      const url = on && repo ? `https://${on.host}/${repo}.git` : null
+      if (on && repo)
+        on.repos.unshift({ name: repo, private: true, updatedAt: new Date().toISOString(), description: '' })
       const x = { ...project(rid(), path, true), origin: url, approvedOrigin: url }
       H(host).projects.push(x)
       projRow(host, x)
-      return { project: x, ...(repo && { github: { url: `https://github.com/${repo}` } }) }
+      const made = on && repo ? { url: `https://${on.host}/${repo}` } : undefined
+      return { project: x, ...(made && { repo: made }), ...(made && p.github && { github: made }) }
     },
     'fs.list': (host, p) => {
       const t = treeOf(host)
