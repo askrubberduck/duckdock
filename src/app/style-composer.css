@@ -365,7 +365,14 @@ html.phone .qm-hint:not(.important) {
 }
 .compose {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+}
+/* the New workspace screen: its places scroll, the composer stays at the bottom */
+.compose > .composer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
 }
