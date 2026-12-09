@@ -618,14 +618,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The env of what no project owns: the shared variables under the host's.
   const baseEnv = () => envOver({ shared: shared().env, host: host() })
-  // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
-  // upper winning whole; missing (mcpMissing) are not run.
+  // The MCP servers this host runs for its chats (mcp-run.ts), in mcpLayers' order; missing (mcpMissing) are not run.
   const mcp = () => {
-    const all = {
-        ...Object.fromEntries(Object.entries(kits.mcp()).map(([n, { kit: _, ...d }]) => [n, d])),
-        ...app().mcp,
-        ...host().mcp,
-      },
+    const all = Object.fromEntries(mcpLayers().map(({ name, d }) => [name, d])),
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), baseEnv()) }
   }
@@ -640,7 +635,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       h = host().mcp
     const layer = (n: string): McpLayer =>
       Object.hasOwn(h ?? {}, n) ? 'host' : Object.hasOwn(a ?? {}, n) ? 'group' : 'kit'
-    return Object.entries({ ...kitOnly(a, h), ...a, ...h }).map(([name, d]) => ({ name, d, layer: layer(name) }))
+    const kit = Object.entries(kitOnly(a, h)).map(([n, { kit: _, ...d }]) => [n, d] as const)
+    return Object.entries({ ...Object.fromEntries(kit), ...a, ...h }).map(([name, d]) => ({ name, d, layer: layer(name) }))
   }
   // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
   // path made relative, as a file name.
