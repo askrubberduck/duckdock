@@ -5,7 +5,6 @@
 }
 .row.work-row {
   margin-bottom: var(--sp-1);
-  padding-left: var(--sp-3); /* room for the selected one's beak */
 }
 .row.work-row .glyph {
   color: var(--fg-muted);

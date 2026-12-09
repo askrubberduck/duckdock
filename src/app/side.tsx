@@ -973,7 +973,7 @@ export function Sidebar({
               className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
             >
               <div
-                className={`proj-name${newOn ? ' sel' : ''}`}
+                className={`proj-name${newOn && !open ? ' sel' : ''}`} // open: its New workspace row shows the selection
                 title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
                 draggable={renaming !== pid}
                 onDragStart={(e) => (
