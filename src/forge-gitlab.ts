@@ -75,7 +75,6 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object, at?
   )
   return out.trim() ? JSON.parse(out) : null
 }
-// A job's log, as text.
 const trace = (cx: ForgeCx, url: string) => {
   const j = jobOf(url)
   return glab(cx, ['api', '--hostname', where(cx).host, `${j.project}/jobs/${j.id}/trace`])

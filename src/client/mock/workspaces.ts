@@ -73,7 +73,7 @@ const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 
 // Every demo copy's git remotes (project.branches, project.setRemote).
 export const MOCK_REMOTES = ['origin', 'upstream']
-// The demo login's GitHub (gh.repos); a host other than local has no gh login.
+// The demo login's GitHub repositories (forge.repos); a host other than local has no gh login.
 const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
 const GH_REPOS = [
   { name: 'me/demo', private: false, updatedAt: '2026-11-20T10:00:00Z', description: 'The demo project' },
