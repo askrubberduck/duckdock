@@ -108,8 +108,12 @@ export const loginName = (k: LoginKind) => (isForgeCli(k) ? FORGES[FORGE_CLI[k].
 export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) =>
   isForgeCli(k) ? (st?.forges?.[FORGE_CLI[k].forge] ?? (k === 'gh' ? st?.gh : undefined)) : st?.agents[k]
 
-// Releases the chat: the argv of its agent's TUI, in a terminal of its own.
+// The argv of the chat's agent's TUI, in a terminal of its own. One that runs is attached to, never released again: a
+// release mints its MCP token anew (hostd's nativeMcp), and the running TUI holds the old one. `true`: it ended meanwhile,
+// and the terminal ends at once.
 export async function nativeArgv(call: Client['call'], host: string, s: Session) {
+  if (s.status === 'released' && (await call(host, 'host.terms', {})).sessions.includes(s.id))
+    return tmuxNew(nativeName(s.id), s.workspace.dir, ['true'])
   const rel = await call(host, 'session.release', { session: s.id })
   if (rel.agentSessionId)
     return tmuxNew(nativeName(s.id), rel.dir, rel.cmd ?? nativeCmd(s.agent, rel.agentSessionId, rel.exe))
@@ -118,13 +122,14 @@ export async function nativeArgv(call: Client['call'], host: string, s: Session)
 }
 // Its window's exit. The chat is taken back once that terminal is gone (true); a detach leaves it released, and opening it
 // again reattaches. The host's list says, always: -1 is the connection's end, and any other code, the agent's own end, may
-// come a second late, the chat open in a new one by then. No list: the code says.
-export async function nativeEnded(call: Client['call'], host: string, s: SessionId, code: number) {
+// come a second late, the chat open in a new one by then. No list: the code says. still: false once its view is gone, and
+// a new view may run by then.
+export async function nativeEnded(call: Client['call'], host: string, s: SessionId, code: number, still = () => true) {
   const runs = await call(host, 'host.terms', {}).then(
     (r) => r.sessions.includes(s),
     () => code === -1,
   )
-  if (runs) return false
+  if (runs || !still()) return false
   await call(host, 'session.reclaim', { session: s })
   return true
 }

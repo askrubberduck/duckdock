@@ -38,7 +38,11 @@ export function NativePane({
   // Unmounted, the chat is back already: a late reclaim here would end the next native view.
   const ended = (code: number) =>
     live.current
-    && void run(nativeEnded(client.call, host, s.id, code).then((gone) => !gone && live.current && setDropped(true)))
+    && void run(
+      nativeEnded(client.call, host, s.id, code, () => live.current).then(
+        (gone) => !gone && live.current && setDropped(true),
+      ),
+    )
   return (
     <>
       <div className="banner flat">

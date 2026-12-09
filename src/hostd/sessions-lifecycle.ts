@@ -56,6 +56,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
     const exe = settings.exe(s.agent)
     return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
   }
+  const reclaiming = new Set<SessionId>() // native() starts no TUI while its chat is taken back
   const api = {
     // session.rewind, see protocol.ts.
     async rewind(p: Params<'session.rewind'>) {
@@ -105,7 +106,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
     native(id: SessionId) {
       const s = liveSession(id)
       mods().liveWs(s.workspace.id)
-      if (s.status !== 'released') throw new Error(`session ${id} is not released`)
+      if (s.status !== 'released' || reclaiming.has(id)) throw new Error(`session ${id} is not released`)
       const { agentSessionId, dir, exe } = nativeAt(s)
       if (!agentSessionId) throw new Error(`session ${id} has no agent session`)
       return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe, nativeOf(s.id)) }
@@ -113,9 +114,16 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
 
     async reclaim(p: Params<'session.reclaim'>) {
       const s = liveSession(p.session)
-      const stopped = stopAdapter(s.id, 'released')
-      setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
-      await killNative(s.id) // its own TUI must not write to the agent session that the chat resumes
+      reclaiming.add(s.id)
+      let stopped: Promise<unknown>
+      try {
+        // Released till its own TUI ends: no send starts the agent beside it on one agent session.
+        await killNative(s.id)
+        stopped = stopAdapter(s.id, 'released')
+        setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
+      } finally {
+        reclaiming.delete(s.id)
+      }
       await stopped
       await adapterFor(s)
       return {}

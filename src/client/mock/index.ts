@@ -266,7 +266,10 @@ export function createMockClient(
         if (!done) ((done = true), exit(code))
       }
       const own = session && cx.natives.find(mine)
-      if (own) own.end = () => end(0) // its session killed: the attached client ends
+      if (own) {
+        const before = own.end
+        own.end = () => (before?.(), end(0)) // its session killed: each attached client ends
+      }
       const say = (s: string) => data(new TextEncoder().encode(s))
       setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer
       return {
