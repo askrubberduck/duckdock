@@ -113,9 +113,9 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
 
     async reclaim(p: Params<'session.reclaim'>) {
       const s = liveSession(p.session)
-      await killNative(s.id) // its own TUI must not write to the agent session that the chat resumes
       const stopped = stopAdapter(s.id, 'released')
       setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
+      await killNative(s.id) // its own TUI must not write to the agent session that the chat resumes
       await stopped
       await adapterFor(s)
       return {}

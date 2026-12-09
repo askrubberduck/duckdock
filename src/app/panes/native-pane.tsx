@@ -2,7 +2,7 @@
 // A released chat's body: its agent's own TUI (client/native.ts) in the chat's place. Back to chat takes the chat back,
 // and hostd ends that TUI; the agent's own exit does the same. A dropped connection leaves it running: Reconnect
 // attaches again.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
@@ -29,13 +29,16 @@ export function NativePane({
   const [argv, setArgv] = useState<string[] | null>(null)
   const [dropped, setDropped] = useState(false)
   const [attach, setAttach] = useState(0) // each Reconnect: a new attach
+  const live = useRef(true)
   useEffect(() => {
-    let live = true
-    void run(nativeArgv(client.call, host, s).then((a) => live && setArgv(a)))
-    return () => void (live = false)
+    live.current = true
+    void run(nativeArgv(client.call, host, s).then((a) => live.current && setArgv(a)))
+    return () => void (live.current = false)
   }, [host, s.id])
+  // Unmounted, the chat is back already: a late reclaim here would end the next native view.
   const ended = (code: number) =>
-    void run(nativeEnded(client.call, host, s.id, code).then((gone) => !gone && setDropped(true)))
+    live.current
+    && void run(nativeEnded(client.call, host, s.id, code).then((gone) => !gone && live.current && setDropped(true)))
   return (
     <>
       <div className="banner flat">

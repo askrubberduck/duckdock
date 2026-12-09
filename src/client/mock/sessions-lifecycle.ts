@@ -326,7 +326,10 @@ export function createLifecycle(
     },
     'session.reclaim': (host, p) => {
       find(host, p.session)
-      cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !(y.host === host && y.session === p.session))) // as hostd: its own TUI ends
+      // as hostd: its own TUI ends
+      const mine = (y: (typeof cx.natives)[number]) => y.host === host && y.session === p.session
+      for (const y of cx.natives.filter(mine)) y.end?.()
+      cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !mine(y)))
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
     },

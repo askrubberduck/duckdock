@@ -37,7 +37,7 @@ export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M
 export type Deps = {
   hosts: HostState[]
   terms: (WorkspaceTerm & { host: string })[] // the terminals that run
-  natives: { host: string; session: SessionId }[] // the chats' ones
+  natives: { host: string; session: SessionId; end?: () => void }[] // the chats' ones; end: its open terminal's
   H(host: string): HostState
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
@@ -265,6 +265,8 @@ export function createMockClient(
       const end = (code: number) => {
         if (!done) ((done = true), exit(code))
       }
+      const own = session && cx.natives.find(mine)
+      if (own) own.end = () => end(0) // its session killed: the attached client ends
       const say = (s: string) => data(new TextEncoder().encode(s))
       setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer
       return {
