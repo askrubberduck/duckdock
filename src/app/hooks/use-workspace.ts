@@ -1,7 +1,5 @@
 // The workspace App shows: the picked one (or the selected chat's), its project, its chats in their tab order and the open
 // chat.
-import { useState } from 'react'
-
 import { checkOf, parentOf, withChecks, tabbed } from '../../client/children.ts'
 import { chatPane } from '../../client/layout.ts'
 import { key, rows, selectedRow, state } from '../../client/store.ts'
@@ -39,12 +37,12 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     const of = checkOf(s)
     return of ? chats.find((c) => c.session.id === of)?.session : undefined
   }
-  // A chat tab dragged onto another: dropped before it, or after it past its middle.
-  const [dragChat, setDragChat] = useState<{ k: string; to?: string; after?: boolean } | null>(null)
-  const dropChat = () => {
-    if (!dragChat?.to || !wsKey || dragChat.to === dragChat.k) return
-    const ks = chats.map((c) => c.key).filter((k) => k !== dragChat.k)
-    ks.splice(ks.indexOf(dragChat.to) + (dragChat.after ? 1 : 0), 0, dragChat.k)
+  // A chat tab dropped beside another (a tab row's drag, usePaneDrag dropTab): the shelf keeps the chats' order for a new
+  // tree and the other clients.
+  const orderChat = (k: string, to: string, after: boolean) => {
+    const ks = chats.map((c) => c.key).filter((x) => x !== k)
+    if (!wsKey || k === to || !ks.includes(to)) return
+    ks.splice(ks.indexOf(to) + (after ? 1 : 0), 0, k)
     shelfOp({ t: 'chat.order', ws: wsKey, keys: ks })
   }
   const cur = chats.find((r) => r.key === state.selected)
@@ -65,9 +63,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     chatTabs,
     tops,
     checked,
-    dragChat,
-    setDragChat,
-    dropChat,
+    orderChat,
     cur,
   }
 }

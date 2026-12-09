@@ -193,22 +193,7 @@ function App({ client }: { client: WsClient }) {
 
   const call: WsClient['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
-  const {
-    wsKey,
-    bare,
-    wsRow,
-    project,
-    pinnedChat,
-    pinChat,
-    chats,
-    chatTabs,
-    tops,
-    checked,
-    dragChat,
-    setDragChat,
-    dropChat,
-    cur,
-  } = workspace
+  const { wsKey, bare, wsRow, project, pinnedChat, pinChat, chats, chatTabs, tops, checked, orderChat, cur } = workspace
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
   const panes = usePanes({
@@ -755,7 +740,6 @@ function App({ client }: { client: WsClient }) {
     bare,
     project,
     chats: chatTabs,
-    dragChat,
     cur,
     composing,
     changes,
@@ -771,8 +755,6 @@ function App({ client }: { client: WsClient }) {
     toggleSide,
     pinnedChat,
     checked,
-    setDragChat,
-    dropChat,
     call,
     pickChat,
     closeTab,
@@ -913,6 +895,7 @@ function App({ client }: { client: WsClient }) {
   )
   const l = panes.final(dock, panelView)
   const mainAreaActs: MainAreaActions = {
+    orderChat,
     bar: barActs,
     tabs: changesAndTermsActs,
     panes,

@@ -318,7 +318,6 @@ async function render() {
           wsRow: { host: h0, ws: { ...ws0, name: 'dd-212-a-workspace-whose-name-runs-on-and-on-past-the-bar' } },
           project: h0.projects.find((p) => p.id === ws0.projectId),
           chats,
-          dragChat: null,
           cur: chats[0],
           composing: false,
           changes: { count: 3 } as never,

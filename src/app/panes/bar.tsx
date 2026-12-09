@@ -5,7 +5,7 @@ import type { Dispatch, DragEvent, ReactNode, SetStateAction } from 'react'
 
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
-import { chatPane } from '../../client/layout.ts'
+import { chatOf, chatPane } from '../../client/layout.ts'
 import { AGENT_NAME, tabRole } from '../../client/look.ts'
 import { ago, askOf, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -39,7 +39,6 @@ export type BarModel = {
   bare?: { h: { name: string }; p: Project } // a project without a workspace: its New workspace screen
   project: Project | undefined
   chats: Row[]
-  dragChat: { k: string; to?: string; after?: boolean } | null
   cur: Row | undefined
   composing: boolean
   changes: ReturnType<typeof useChanges>
@@ -52,7 +51,7 @@ export type BarModel = {
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
   terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; run?: boolean; close?: () => void }[]
   add?: ReactNode // after its tabs, out of their scroll: a dock group's new terminal (layout/main-area.tsx)
-  order?: string[] // the group's panes: its tabs but the chats, All changes and Files, in this order
+  order?: string[] // the group's panes in their tab order (pinned chats first)
   over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
 }
 export type BarActions = {
@@ -61,8 +60,6 @@ export type BarActions = {
   toggleSide: () => void
   pinnedChat: (k: string) => boolean
   checked: (s: Session) => Session | undefined
-  setDragChat: Dispatch<SetStateAction<{ k: string; to?: string; after?: boolean } | null>>
-  dropChat: () => void
   call: WsClient['call']
   pickChat: WorkspaceActs['pickChat']
   closeTab: TabActs['closeTab']
@@ -74,7 +71,6 @@ export type BarActions = {
   chatMenu: (r: Row) => MenuItems
   paneMenu?: (pane: string) => MenuItems // split and move (items/panes.ts), after a tab's own items
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
-  movePane?: (pane: string, to: string) => void // into the group of to (usePanes move)
   overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
   dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
 }
@@ -198,7 +194,6 @@ export const tabRow = (
     renaming,
     wsRow,
     chats,
-    dragChat,
     cur,
     composing,
     changes,
@@ -217,8 +212,6 @@ export const tabRow = (
     setRenaming,
     pinnedChat,
     checked,
-    setDragChat,
-    dropChat,
     call,
     pickChat,
     closeTab,
@@ -228,7 +221,6 @@ export const tabRow = (
     chatMenu,
     paneMenu,
     dragPane,
-    movePane,
     overTab,
     dropTab,
   }: BarActions,
@@ -244,7 +236,7 @@ export const tabRow = (
     overTab
     && dropTab && {
       onDragOver: (e: DragEvent) => (e.preventDefault(), overTab(pane, after(e))),
-      onDrop: (e: DragEvent) => (e.preventDefault(), dropTab(pane, after(e)), dragChat && setDragChat(null)),
+      onDrop: (e: DragEvent) => (e.preventDefault(), dropTab(pane, after(e))),
     }
   const mark = (pane: string) => (over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined)
   // run: its program runs (the tab's green sweep)
@@ -258,147 +250,139 @@ export const tabRow = (
     const split = paneMenu?.(chatPane(c.key)) ?? []
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)
   }
+  let last = -1 // the sort key of the tab before (the order below)
   const file = files.find((x) => x === activeTab) ?? files.find((x) => x.id === lastFile) ?? files.at(-1)
   return (
     <div className="tabrow">
       <Tabs>
-        {/* first, before the chats; an icon and the file count, named by its tooltip */}
-        {all && (
-          <Tab
-            on={all === activeTab}
-            onClick={() => setView(`t${all.id}`)}
-            close={() => closeTab(all.id)}
-            {...more(`t${all.id}`)}
-            aria-label={t('diff.allChanges')}
-            title={t('diff.allChanges')}
-          >
-            <Icon
-              name="diff"
-              size={14}
-            />
-            {changes.count !== null && <span className="count">{changes.count}</span>}
-          </Tab>
-        )}
-        {/* the workspace's files as one tab (file-tabs.html A): the last one shown; × closes them all; the files'
-              own tabs are the row under the bar (panes/chat.tsx fileStrip) */}
-        {file && (
-          <Tab
-            on={!!activeTab?.file}
-            onClick={() => setView(`t${file.id}`)}
-            {...more(`t${file.id}`)}
-            close={() => closeTab(...files.map((x) => x.id))}
-            aria-label={`${t('panel.tab.files')} ${files.length}`}
-            closeLabel={t('tab.closeFiles')}
-            title={t('panel.tab.files')}
-          >
-            <Icon
-              name="file"
-              size={14}
-            />
-            <span className="count">{files.length}</span>
-          </Tab>
-        )}
-        {(chatsView || !chatHere ? [] : chats).map((c) => {
-          const m = chatMark(c.host.name, c.session)
-          const tt = tabRole({
-            away: !c.host.connected,
-            released: c.session.status === 'released',
-            error: m === 'error',
-            unread: isUnread(c.key),
-          })
-          const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
-          const of = checkOf(c.session),
-            ofS = checked(c.session) // a checker: named less its chat's title, the tab before
-          if (renaming === `c${c.key}`)
-            return (
-              <Rename
-                key={c.key}
-                value={renameValue(c.session)}
-                label={t('rename.chat')}
-                done={() => setRenaming(null)}
-                save={(v) => renameChat(call, c.host.name, c.session, v)}
-              />
-            )
-          // view: the bar's ("chat" for the selected one's) or its group's shown pane
-          const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
-            pin = pinnedChat(c.key),
-            drag = dragTab(chatPane(c.key), dragPane)
-          return (
-            // a mark's glyph only when there is one (an idle tab keeps no slot); working and bg are the underline's sweep
-            // instead. close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its
-            // menu's (a right click): its pin takes the close's slot.
-            <Tab
-              key={c.key}
-              on={on}
-              close={c.host.connected && !pin ? () => remove(c) : undefined}
-              closeLabel={t('cmd.removeChat')}
-              extra={
-                pin && (
-                  <span className="pin">
-                    <Icon
-                      name="pin"
-                      size={12}
-                    />
-                  </span>
-                )
-              }
-              onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
-              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
-              draggable
-              // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
-              onDragStart={(e) => (
-                drag?.onDragStart(e),
-                (e.dataTransfer.effectAllowed = 'move'),
-                e.dataTransfer.setData('text/x-dd-chat', c.key),
-                setDragChat({ k: c.key })
-              )}
-              onDragOver={(e) => {
-                if (!dragChat) return dropOn(chatPane(c.key))?.onDragOver(e)
-                e.preventDefault()
-                const a = after(e)
-                if (dragChat.to !== c.key || dragChat.after !== a) setDragChat({ ...dragChat, to: c.key, after: a })
-              }}
-              onDrop={
-                (e) =>
-                  !dragChat
-                    ? dropOn(chatPane(c.key))?.onDrop(e)
-                    : (e.preventDefault(),
-                      dropChat(),
-                      dragChat && movePane?.(chatPane(dragChat.k), chatPane(c.key)),
-                      setDragChat(null)) // a tab moved to another group is a new element: its dragend never comes
-              }
-              onDragEnd={() => (drag?.onDragEnd(), setDragChat(null))}
-              onClick={() => pickChat(c.host.name, c.session)}
-              {...menuOn(() => chatItems(c))}
-              onKeyDown={(e) =>
-                c.host.connected
-                && !pin
-                && (e.key === 'Delete' || e.key === 'Backspace')
-                && (e.preventDefault(), remove(c))
-              }
-            >
-              {of && (
-                <Icon
-                  name="eye"
-                  size={12}
-                />
-              )}
-              {m && m !== 'working' && m !== 'bg' && (
-                <MarkGlyph
-                  m={m}
-                  ask={askOf(c.session)}
-                />
-              )}
-              <span className="tt trunc">
-                <LinkHost.Provider value={wsRow?.host.name}>
-                  <TicketText s={of ? checkTitle(c.session, ofS) : title} />
-                </LinkHost.Provider>
-              </span>
-            </Tab>
-          )
-        })}
         {[
+          // an icon and the file count, named by its tooltip
+          ...(all
+            ? [
+                [
+                  `t${all.id}`,
+                  <Tab
+                    key="all"
+                    on={all === activeTab}
+                    onClick={() => setView(`t${all.id}`)}
+                    close={() => closeTab(all.id)}
+                    {...more(`t${all.id}`)}
+                    aria-label={t('diff.allChanges')}
+                    title={t('diff.allChanges')}
+                  >
+                    <Icon
+                      name="diff"
+                      size={14}
+                    />
+                    {changes.count !== null && <span className="count">{changes.count}</span>}
+                  </Tab>,
+                ] as [string, ReactNode],
+              ]
+            : []),
+          // the workspace's files as one tab (file-tabs.html A): the last one shown; × closes them all; the files' own
+          // tabs are the row under the bar (panes/chat.tsx fileStrip)
+          ...(file
+            ? [
+                [
+                  `t${file.id}`,
+                  <Tab
+                    key="files"
+                    on={!!activeTab?.file}
+                    onClick={() => setView(`t${file.id}`)}
+                    {...more(`t${file.id}`)}
+                    close={() => closeTab(...files.map((x) => x.id))}
+                    aria-label={`${t('panel.tab.files')} ${files.length}`}
+                    closeLabel={t('tab.closeFiles')}
+                    title={t('panel.tab.files')}
+                  >
+                    <Icon
+                      name="file"
+                      size={14}
+                    />
+                    <span className="count">{files.length}</span>
+                  </Tab>,
+                ] as [string, ReactNode],
+              ]
+            : []),
+          ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
+            const m = chatMark(c.host.name, c.session)
+            const tt = tabRole({
+              away: !c.host.connected,
+              released: c.session.status === 'released',
+              error: m === 'error',
+              unread: isUnread(c.key),
+            })
+            const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
+            const of = checkOf(c.session),
+              ofS = checked(c.session) // a checker: named less its chat's title, the tab before
+            if (renaming === `c${c.key}`)
+              return [
+                chatPane(c.key),
+                <Rename
+                  key={c.key}
+                  value={renameValue(c.session)}
+                  label={t('rename.chat')}
+                  done={() => setRenaming(null)}
+                  save={(v) => renameChat(call, c.host.name, c.session, v)}
+                />,
+              ]
+            // view: the bar's ("chat" for the selected one's) or its group's shown pane
+            const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
+              pin = pinnedChat(c.key),
+              { className, ...drag } = more(chatPane(c.key))
+            return [
+              chatPane(c.key),
+              // a mark's glyph only when there is one (an idle tab keeps no slot); working and bg are the underline's sweep
+              // instead. close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its
+              // menu's (a right click): its pin takes the close's slot.
+              <Tab
+                key={c.key}
+                on={on}
+                close={c.host.connected && !pin ? () => remove(c) : undefined}
+                closeLabel={t('cmd.removeChat')}
+                extra={
+                  pin && (
+                    <span className="pin">
+                      <Icon
+                        name="pin"
+                        size={12}
+                      />
+                    </span>
+                  )
+                }
+                onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
+                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+                {...drag}
+                onClick={() => pickChat(c.host.name, c.session)}
+                {...menuOn(() => chatItems(c))}
+                onKeyDown={(e) =>
+                  c.host.connected
+                  && !pin
+                  && (e.key === 'Delete' || e.key === 'Backspace')
+                  && (e.preventDefault(), remove(c))
+                }
+              >
+                {of && (
+                  <Icon
+                    name="eye"
+                    size={12}
+                  />
+                )}
+                {m && m !== 'working' && m !== 'bg' && (
+                  <MarkGlyph
+                    m={m}
+                    ask={askOf(c.session)}
+                  />
+                )}
+                <span className="tt trunc">
+                  <LinkHost.Provider value={wsRow?.host.name}>
+                    <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                  </LinkHost.Provider>
+                </span>
+              </Tab>,
+            ]
+          }),
           ...wsTabs
             .filter((x) => !x.file && !x.changes)
             .map((x): [string, ReactNode] => [
@@ -441,9 +425,16 @@ export const tabRow = (
             </Tab>,
           ]),
         ]
-          // the group's order, which a drag sets (stable: none keeps the tabs' own)
-          .sort(([a], [b]) => (order ? order.indexOf(a) - order.indexOf(b) : 0))
-          .map(([, el]) => el)}
+          // one order, the group's, which a drag sets; pinned chats first. A tab with no pane of its own (a child beside
+          // its parent) keeps its place after the tab before it (a stable sort).
+          .map(([p, el]) => {
+            const i = order?.indexOf(p) ?? -1,
+              k = chatOf(p)
+            if (i >= 0) last = k !== undefined && pinnedChat(k) ? i - 1e6 : i
+            return { el, n: last }
+          })
+          .sort((a, b) => a.n - b.n)
+          .map((x) => x.el)}
       </Tabs>
       {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
