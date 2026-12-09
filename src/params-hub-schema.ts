@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { blockError } from './client/sshconfig.ts'
 import { P, chars, epoch, handle, hubKey, hubName, rid, ticketKey, token, trackerArgs } from './params-base-schema.ts'
 import { type Method, TRACKER_OPS, type TrackerOp } from './protocol.ts'
-import { bool, isStr, mcpName, oneOf, rule, str, syncedTrackers, typed } from './settings-schema.ts'
+import { bool, isStr, MCP_NAME, mcpName, oneOf, rule, str, syncedTrackers, typed } from './settings-schema.ts'
 
 // An agent's text the human reads on an approval card: no control character to hide or fake a line.
 const plain = typed(
@@ -59,7 +59,7 @@ export const HUB_PARAMS = {
     ...token,
     name: typed(
       (e) => z.string(e),
-      'letters, digits, _ and - (up to 40), not duckdock',
+      MCP_NAME,
       (v) => mcpName.safeParse(v).success,
     ).describe('The server name. Another name is another server: one per account.'),
     command: plain.describe('The command that starts the stdio server; not with remove').optional(),
