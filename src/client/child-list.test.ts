@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
-import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { childList, type ChildRow } from './child-list.ts'
+import type { AgentEvent, BgTask, Session, SessionEvent, SessionId } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
+import { archiveFinished, childList, type ChildRow } from './child-list.ts'
 import { childChip, childRow, subMarks } from './look.ts'
+import { createMockClient, mockLimits } from './mock.ts'
+import { hiddenOf, unhideSubs } from './scope.ts'
 import { subagentOf } from './subagents.ts'
+import type { Client } from './types.ts'
 
 setLang('en')
 const log = (es: AgentEvent[]) =>
@@ -119,9 +123,8 @@ test("a chat's children: each kind in its group, by state then newest first, cou
     '⚙ Ended',
     '⚙ Cut off',
   ])
-  // the Labs' subagents: a Workflow is one; the human hid the subagents: none
+  // the Labs' subagents: a Workflow is one
   expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(10)
-  expect(childList({ sessions }, chat, es, { agents: false }).groups.map((g) => g.kind)).toEqual(['subs', 'checks'])
   // none of them active: how many there are; no children: no groups
   setLang('ru')
   expect(childChip({ count: { asks: 0, failed: 0, running: 0, done: 5 } })).toBe('5 детей')
@@ -207,4 +210,40 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
   expect(route({ deny: 'no' })).toBe('0 tool uses')
   // the Labs' subagents off: no model, no route on the row
   expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses', '0 tool uses', '0 tool uses · 12k tokens'])
+})
+
+// Archive finished, both frontends, on the mock: the toast counts the chats archived and the subagents hidden; a second
+// press on the same chat while the first runs does nothing, another chat's runs at once.
+test('Archive finished counts chats and subagents, and runs once a chat at a time', async () => {
+  mockLimits.speed = 50
+  const c = createMockClient(),
+    list = () => c.call('local', 'session.list', {}),
+    events = (id: SessionId) =>
+      c.call('local', 'session.events', { session: id, since: 0, before: Number.MAX_SAFE_INTEGER })
+  // a3f9's turn runs a subagent; each chat gets a finished subchat
+  const done = await until(async () => {
+    const ss = await list()
+    return ['a3f9', 'b004'].every((id) => ss.some((x) => x.id === id && x.status === 'idle')) ? ss : undefined
+  })
+  const finished = async (id: string) => {
+    const chat = done.find((x) => x.id === id)!,
+      es = await events(chat.id)
+    await c.call('local', 'session.fork', { session: chat.id, seq: es.at(-1)!.seq, sub: true })
+    return childList({ sessions: await list() }, chat, es).done
+  }
+  const [a, b] = [await finished('a3f9'), await finished('b004')]
+  let open = () => {}
+  const held = new Promise<void>((r) => (open = r)),
+    sub = a.flatMap((r) => (r.kind === 'sub' ? [r.s.id] : []))[0]
+  const call = ((host, m, p) =>
+    'session' in p && p.session === sub ? held.then(() => c.call(host, m, p)) : c.call(host, m, p)) as Client['call']
+  const first = archiveFinished(call, 'local', 'local/a3f9', a)
+  expect(await archiveFinished(call, 'local', 'local/a3f9', a)).toEqual({ done: [], hid: [], n: 0 })
+  expect((await archiveFinished(call, 'local', 'local/b004', b)).n).toBe(b.length)
+  open()
+  expect(await first).toMatchObject({ hid: ['ag1'], n: 2 })
+  expect(hiddenOf('local/a3f9')).toEqual(['ag1'])
+  unhideSubs('local/a3f9', ['ag1'])
+  unhideSubs('local/b004', hiddenOf('local/b004'))
+  expect((await list()).filter((x) => x.parent && !x.archivedAt && ['a3f9', 'b004'].includes(x.parent))).toEqual([])
 })

@@ -4,14 +4,12 @@
 // human's. env leaves by name only; a command line, redacted and its secret args masked, only for a server of the
 // chat's repo.
 import {
-  envTaken,
   type HostSettings,
   maskArgs,
   type McpRelayAsk,
   type Params,
+  plainSecrets,
   type Result,
-  SECRET_ONLY,
-  secretArgs,
   secretName,
   secretRef,
   type SessionId,
@@ -72,12 +70,12 @@ export function createMcpAgent(o: {
         if (!p.command) throw new Error('command is required, unless remove')
         def = parse(mcpServer, { ...rest, repos: p.repos ?? ['*'] }, `mcp.${name}`)
         // a secret's value never goes in plain: the agent names it by reference
-        const plain = Object.entries(def.env ?? {}).filter(([k, x]) => envTaken(k, x) !== x && !SECRET_ONLY.test(x))
-        if (plain.length)
+        const plain = plainSecrets(def)
+        if (plain.env.length)
           throw new Error(
-            `env ${plain.map(([k]) => k).join(', ')}: a secret goes by reference (${plain.map(([k]) => `${k}=${secretRef(secretName(k))}`).join(', ')}), never its value`,
+            `env ${plain.env.join(', ')}: a secret goes by reference (${plain.env.map((k) => `${k}=${secretRef(secretName(k))}`).join(', ')}), never its value`,
           )
-        if (URL_CREDS.test(def.command) || secretArgs(def.args ?? []))
+        if (plain.line)
           throw new Error(
             `the command line holds a secret: put it in env by reference (NAME=${secretRef('NAME')}) and read it from there, never its value`,
           )

@@ -23,6 +23,15 @@ export type Handoff = {
 export type HandoffAt = 'chat' | 'workspace' | { host: string; project: ProjectId }
 // Where a fork goes: a hand-off's places, or a subchat of the chat.
 export type PlaceAt = HandoffAt | 'sub'
+// The places a fork or a plan goes, in their one order (both frontends). host: HandoffAt's other host. menu: the word
+// under an act button (Fork, Hand off); cmd: a command's own; key: the TUI chooser's letter.
+const PLACE = {
+  chat: { id: 'chat', icon: 'plus', menu: 'ap.toChat', cmd: 'fork.chat', key: 'c' },
+  workspace: { id: 'workspace', icon: 'gitBranch', menu: 'ap.toWorkspace', cmd: 'fork.workspace', key: 'w' },
+  host: { id: 'host', icon: 'server', menu: 'ap.toHost', cmd: 'fork.host', key: 'h' },
+} as const
+export const PLACES = [PLACE.chat, PLACE.workspace, PLACE.host] as const
+export const placeOf = (id: keyof typeof PLACE) => PLACE[id]
 
 export const handoffOf = (host: string, s: Session, plan: string, ask?: { id: string; seq: number }): Handoff => ({
   rid: crypto.randomUUID(),

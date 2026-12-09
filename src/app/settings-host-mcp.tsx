@@ -21,7 +21,7 @@ import { readGroups, readSettings } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { originKey, SECRET_LIKE, SECRET_ONLY, secretArgs, type HostSettings } from '../protocol.ts'
+import { originKey, plainSecrets, type HostSettings } from '../protocol.ts'
 import { Err, KV, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -107,9 +107,6 @@ function origins() {
     }
   return by
 }
-// A group's env values reach every host of its groups unmasked: a secret-looking name's literal is warned of.
-const literalSecrets = (env: Rows) =>
-  env.filter(([k, v]) => k.trim() && SECRET_LIKE.test(k) && v && !SECRET_ONLY.test(v.trim())).map(([k]) => k.trim())
 const atKey = (a: At) => (a.k === 'group' ? `g/${a.groups.join(',')}` : `h/${a.host}`)
 
 // copy: dock.json here is a moved panel's copy, its groups read-only (envCan).
@@ -153,6 +150,13 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
   )
   const s = useSave()
   const set = (p: Partial<Draft>) => setD((x) => x && { ...x, ...p })
+  // warned, not refused: the human may keep a literal (hostd refuses it from an agent); an empty value holds none
+  const plain =
+    d
+    && plainSecrets({
+      ...serverOf(d),
+      env: Object.fromEntries(d.env.filter(([k, v]) => k.trim() && v.trim()).map(([k, v]) => [k.trim(), v.trim()])),
+    })
   const hostMcp = (host: string) => views?.find(([h]) => h === host)?.[1].host.mcp ?? {}
   const defAt = (name: string, at: At) => (at.k === 'group' ? gs?.get(name)?.def : hostMcp(at.host)[name])
   const editable = (f: McpFrom): f is At => mcpEditable(f, canGroups && !!src)
@@ -360,7 +364,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               onChange={(e) => set({ args: e.target.value })}
             />
             <small className="dim">{t('mcp.argsHint')}</small>
-            {secretArgs(argsOf(d.args)) && <small className="err">{t('mcp.literalArg')}</small>}
+            {plain?.line && <small className="err">{t('mcp.plainLine')}</small>}
           </label>
           <div className="mcp-field">
             <span>{t('mcp.env')}</span>
@@ -371,15 +375,14 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               at={`${d.at.k === 'host' ? 'host.' : ''}mcp.${d.name.trim()}.env`}
             />
             <small className="dim">{t('mcp.envHintApp')}</small>
-            {d.at.k === 'group'
-              && literalSecrets(d.env).map((k) => (
-                <small
-                  key={k}
-                  className="err"
-                >
-                  {t('mcp.literalSecret', { name: k })}
-                </small>
-              ))}
+            {plain?.env.map((k) => (
+              <small
+                key={k}
+                className="err"
+              >
+                {t('mcp.plainEnv', { name: k })}
+              </small>
+            ))}
           </div>
           <label className="mcp-field">
             <span>{t('mcp.where')}</span>

@@ -40,7 +40,6 @@ import { run } from './nav.ts'
 import { type synced } from './synced.ts'
 import { type ViewsLab } from './views-lab.ts'
 
-let archiving = false // TUI Archive finished runs, one at a time
 type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
   & Pick<Chat, 'setOpen' | 'unsent'>
   & Pick<Changes, 'turnLive'>
@@ -179,17 +178,12 @@ export function chatActs(m: ChatActsModel) {
   const resubs = () => setPop((p) => (p?.k === 'menu' && p.kind === 'subs' ? { ...p, rows: subsRows() } : p))
   const openSubs = (): unknown =>
     subsOn(cur) && setPop({ k: 'menu', kind: 'subs', q: '', idx: 0, title: t('sub.list'), rows: subsRows() })
-  // Archive finished (A in /subs, client archiveFinished): no question, it takes only finished ones; one run at a time.
+  // Archive finished (A in /subs, client archiveFinished): no question, it takes only finished ones.
   const archiveDone = async (rows: ChildRow[]) => {
-    if (!cur || archiving) return
-    archiving = true
-    try {
-      const { done, error } = await archiveFinished(call, cur.host.name, cur.key, rows)
-      if (error) notify(`✕ ${msg(error)}`)
-      if (done.length) notify(tn('sub.archivedN', done.length))
-    } finally {
-      archiving = false
-    }
+    if (!cur) return
+    const { n, error } = await archiveFinished(call, cur.host.name, cur.key, rows)
+    if (error) notify(`✕ ${msg(error)}`)
+    if (n) notify(tn('sub.archivedN', n))
   }
   // A subchat of the whole chat that continues a subagent: its task and report quoted in its draft.
   const subFromAgent = (a: BgTask) => {
@@ -340,7 +334,7 @@ export function chatActs(m: ChatActsModel) {
     lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
     turnDiff: () => turnLive() && focusOn('changes'),
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
-    forkTab: () => turnsPick('tab'),
+    forkTab: () => turnsPick('chat'),
     forkWs: () => turnsPick('workspace'),
     forkHost: () => turnsPick('host'),
     rewind: () => turnsPick('reset'),

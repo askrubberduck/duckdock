@@ -18,15 +18,15 @@ test('enter on a project row folds it; again opens it', async () => {
   await h.until('demo open', (s) => /›\s*▾ demo/.test(s) && s.includes('Request logging'))
 })
 
-// n: the places, as the app's New workspace screen. A new branch is made as the chat starts; a branch's form sent
-// empty makes the workspace alone.
+// n: the places, as the app's New workspace screen, the cursor on a new branch (client defaultPlace). A new branch is
+// made as the chat starts; a branch's form sent empty makes the workspace alone.
 test('n: a new branch made with its chat, or a branch picked and sent empty: the workspace alone', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle()
   await h.keys('Tab', 'n')
   await h.until('the places', (s) => s.includes('New workspace in demo') && s.includes('Branch…'))
-  await h.keys('Down', 'Enter')
+  await h.keys('Enter') // the cursor on a new branch
   await h.until('the new-chat form', (s) => s.includes('› new chat') && s.includes('[New branch]'))
   expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
   await h.type('tidy')
@@ -38,7 +38,7 @@ test('n: a new branch made with its chat, or a branch picked and sent empty: the
     expect.objectContaining({ mode: 'worktree' }),
   ])
   await h.until('the chat open', (s) => s.includes('❯ tidy'))
-  await h.keys('Tab', 'n', 'Down', 'Down', 'Enter')
+  await h.keys('Tab', 'n', 'Down', 'Enter')
   await h.until('the branches, fetched', (s) => s.includes('[Branch]') && s.includes('feat/log-rotate'))
   await h.type('rotate')
   await h.keys('Enter')
@@ -58,7 +58,7 @@ test('n: a branch held by a workspace starts the chat there', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle()
-  await h.keys('Tab', 'n', 'Down', 'Down', 'Enter')
+  await h.keys('Tab', 'n', 'Down', 'Enter')
   await h.until('the held branch', (s) => /dd\/a3f9\s+in /.test(s))
   await h.type('a3f9')
   await h.keys('Enter')

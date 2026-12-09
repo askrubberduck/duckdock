@@ -12,6 +12,7 @@ import {
   hubLeaves,
   knownForge,
   needsHuman,
+  plainSecrets,
   prNumber,
   REFS_MAX,
   refsIn,
@@ -199,4 +200,32 @@ test("forges: a host's forge, a PR URL's number on each, and the acts a forge's 
     [true, true],
     [true, true],
   ])
+})
+
+// plainSecrets: the one rule that hostd's relay refuses an agent's server by and the app's MCP form warns the human by.
+test('plainSecrets finds a literal under a secret-looking name, a URL password and a secret on the command line', () => {
+  const cases: [Parameters<typeof plainSecrets>[0], ReturnType<typeof plainSecrets>][] = [
+    [
+      { command: 'npx srv', env: { GH_TOKEN: 'ghp_x', MODE: 'fast' } },
+      { env: ['GH_TOKEN'], line: false },
+    ],
+    [
+      { command: 'npx srv', env: { GH_TOKEN: '${secret:GH}', DB: 'postgres://h/db' } },
+      { env: [], line: false },
+    ],
+    [
+      { command: 'npx srv', env: { DB: 'postgres://u:pw@h/db' } },
+      { env: ['DB'], line: false },
+    ],
+    [
+      { command: 'npx srv', args: ['--api-key', 'sk-1'] },
+      { env: [], line: true },
+    ],
+    [
+      { command: 'npx srv', args: ['--port', '80'] },
+      { env: [], line: false },
+    ],
+    [{ command: 'https://u:pw@mcp.example/sse' }, { env: [], line: true }],
+  ]
+  for (const [d, want] of cases) expect([d, plainSecrets(d)]).toEqual([d, want])
 })

@@ -24,7 +24,6 @@ import {
   factoryKind,
   key,
   lastActive,
-  MARKS,
   marksOf,
   pendingApproval,
   pendingQuestion,
@@ -125,15 +124,14 @@ const UnreadBadge = ({ n }: { n: number }) => (
   </span>
 )
 // The most urgent mark of these chats (on one host or several), and how many are unread.
-const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
-  const ms = on.map(({ h, ss }) => marksOf(h.name, ss, shelf().chatPins))
-  const m = MARKS.find((x) => ms.some((y) => y.mark === x)),
-    unread = ms.reduce((n, y) => n + y.unread, 0)
+const Marks = ({ on }: { on: { host: string; sessions: Session[] }[] }) => {
+  const { mark: m, unread, ask } = marksOf(on, shelf().chatPins)
   return m ? (
     <>
       <MarkGlyph
         m={m}
         n={unread}
+        ask={ask}
       />
       {unread ? <UnreadBadge n={unread} /> : null}
     </>
@@ -442,7 +440,7 @@ export function Sidebar({
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id),
       ss = h.sessions.filter((s) => s.workspace.id === w.id)
-    const { mark: m, unread, ask } = marksOf(h.name, ss, shelf().chatPins)
+    const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }], shelf().chatPins)
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
       d = w.diff,
@@ -591,7 +589,7 @@ export function Sidebar({
   // project's folder, with its PR; hover covers that with the age and the actions.
   const chatLine = (r: ChatRow) => {
     const { h, w, s, key: k, folder } = r
-    const { mark: m, unread, ask } = marksOf(h.name, [s], shelf().chatPins)
+    const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: [s] }], shelf().chatPins)
     const pr = folder ? undefined : prFor(h.name, w),
       pin = pinnedChat(k),
       rk = `c${k}`,
@@ -1028,7 +1026,10 @@ export function Sidebar({
                 <span className="grow" />
                 {!open && (
                   <Marks
-                    on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))}
+                    on={g.on.map(({ h, p }) => ({
+                      host: h.name,
+                      sessions: h.sessions.filter((s) => s.workspace.projectId === p.id),
+                    }))}
                   />
                 )}
                 {!open && n > 0 && <span className="count">{n}</span>}

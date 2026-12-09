@@ -71,6 +71,8 @@ test("background tasks: running count, running listed first, output's last lines
   expect(lastLines('\x1b[31m1\x1b[0m\n2\n3\n\n', 2)).toBe('2\n3')
 })
 
+const marksOf1 = (host: string, sessions: Session[]) => marksOf([{ host, sessions }])
+
 test('chat marks: one rule for the frontends: input over working over error over bg over unread, waits, subagents, pending messages, chats without a tab', () => {
   {
     // chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting
@@ -80,11 +82,24 @@ test('chat marks: one rule for the frontends: input over working over error over
     expect(markOf('idle', true, true)).toBe('bg') // background tasks still run: in process, not just unread
     expect(markOf('working', true, true)).toBe('working')
     expect(markOf('idle', false)).toBeUndefined()
-    expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
+    expect(marksOf1('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
     const ss = (['idle', 'working', 'needs-approval', 'needs-approval'] as SessionStatus[]).map(
       (status, i) => ({ id: `m${i}`, status }) as Session,
     )
-    expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2, ask: 'approval' })
+    expect(marksOf1('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2, ask: 'approval' })
+    // a project on several hosts: one mark, and the glyph of its first waiting chat, wherever it runs
+    const asks = { ...ss[2]!, id: 'q', question: { seq: 1 } } as Session
+    expect(
+      marksOf([
+        { host: 'a', sessions: ss.slice(0, 2) },
+        { host: 'b', sessions: [asks, ss[3]!] },
+      ]),
+    ).toEqual({
+      mark: 'input',
+      unread: 0,
+      waiting: 2,
+      ask: 'question',
+    })
     // what a waiting chat asks: its newest ask; an approval that is its plan's; else its factory item's question
     const ev = (seq: number) => ({ seq }) as never
     expect(
@@ -116,7 +131,7 @@ test('chat marks: one rule for the frontends: input over working over error over
     ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
     expect(ss.map(waits)).toEqual([true, true, false, false, false, true])
     expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined, 'input'])
-    expect(marksOf('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
+    expect(marksOf1('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
     state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss.slice(0, 5) }]
     expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
     // the count of other waiting chats is the jump's rule: a chat that owes a reply counts
@@ -142,7 +157,7 @@ test('chat marks: one rule for the frontends: input over working over error over
     const s = { id: 'p0', status: 'idle', replySeq: 4, pending: 1, workspace: { id: 'w' } } as Session
     state.seen.set('ph/p0', 4)
     expect(chatMark('ph', s)).toBe('unread')
-    expect(marksOf('ph', [s]).unread).toBe(1)
+    expect(marksOf1('ph', [s]).unread).toBe(1)
     expect(chatMark('ph', { ...s, pending: undefined })).toBeUndefined()
     state.seen.delete('ph/p0')
   }
@@ -154,8 +169,8 @@ test('chat marks: one rule for the frontends: input over working over error over
       { id: 'c2', status: 'idle', replySeq: 3, itemReviewOf: 'c0' },
       { id: 'c3', status: 'idle', replySeq: 3, archivedAt: 1 },
     ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
-    expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
-    expect(marksOf('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
+    expect(marksOf1('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
+    expect(marksOf1('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
   }
 })
 

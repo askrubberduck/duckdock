@@ -31,7 +31,6 @@ export interface Prefs {
   addMode?: AddMode // Add project's tab last picked (add-project.tsx); absent: Folder
   sideWidth?: number // px, dragged; absent: the stylesheet's default
   subWidth?: number // px, the child slot's (panes/sub.tsx), dragged
-  subagents?: boolean // the ⑂ list's Subagents group (Settings › Appearance); absent: shown
   leftOpen: boolean // the sidebar (main.tsx, ⌘B)
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet

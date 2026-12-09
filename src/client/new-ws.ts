@@ -44,6 +44,8 @@ export const spots = (p: Pick<Project, 'git'>): Spot[] =>
 export type Placed = { spot: Spot; at: ChatPlace; name?: string }
 export const FOLDER: Placed = { spot: 'folder', at: { k: 'folder' } }
 export const NEW_BRANCH: Placed = { spot: 'new', at: { k: 'create', params: { mode: 'worktree' } } }
+// A new chat's place till the human picks one (both frontends): a new branch in git, else the folder.
+export const defaultPlace = (p: Pick<Project, 'git'>) => (p.git ? NEW_BRANCH : FOLDER)
 // A ticket's draft as the first message while the text is empty or still the last draft filled (last); once edited,
 // the human's text stays.
 export const nextDraft = (text: string, last: string, draft: string) => (!text.trim() || text === last ? draft : text)

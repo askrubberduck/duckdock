@@ -130,7 +130,7 @@ test('turn menu: the host submenu says why a host cannot take the copy', () => {
   const off = (hs: HostState[]) => forkMenu(1, fake(copyHosts(hs, 'a', ws), []))[2]!
   expect(off([host('a', [project('a1', { git: false })]), hosts[1]!])).toMatchObject({
     disabled: true,
-    hint: 'A folder without git: a tab or a workspace only',
+    hint: 'A folder without git: a new chat or a workspace only',
   })
   expect(off([host('a', [project('a1', { approvedOrigin: null })]), hosts[1]!]).hint).toBe(
     'The project has no origin to find it on another host',
