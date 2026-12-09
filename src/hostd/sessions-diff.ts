@@ -357,15 +357,8 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     }
     if (p.pr !== undefined) {
       const h = settings.hostEnv()
-      const { f, repo } = settings.forge(w.projectId)
-      const m = await mergedPr(
-        f,
-        repo,
-        w.repoPath,
-        p.pr,
-        { ...h.env, ...settings.ghEnv(w.projectId) },
-        settings.remote(w.projectId),
-      ).catch((e: Error) => {
+      const { f, cx } = settings.forge(w.projectId, w.repoPath, h.env)
+      const m = await mergedPr(f, cx, p.pr, settings.remote(w.projectId)).catch((e: Error) => {
         throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
       })
       const from = await tryGit(dir, ['merge-base', m.head, `${m.merge}^1`])

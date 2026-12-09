@@ -17,14 +17,15 @@ import {
 } from './protocol.ts'
 import type { HostSettings } from './settings-schema.ts'
 
-// One call's context. cwd: the checkout the call runs in; env: the caller's env layer (the host env, with the project's
-// GH_REPO where the call takes it); repo: the approved repository's key (host/owner/repo), null for a local origin.
-// pin: the call is on repo itself, whatever the forge CLI's default (the factory's); else the CLI picks as it always
-// did (gh's set-default, a fork's upstream).
+// One call's context (settings.forge builds it). cwd: the checkout the call runs in; env: the host env layer; repo: the
+// approved repository's key (host/owner/repo), null for a local origin. onOrigin: the project's remote is origin, so a
+// forge CLI may pick among the remotes as it always did (gh's set-default, a fork's upstream); else the port names repo
+// to it. pin: the call is on repo itself, whatever the CLI's default (the factory's).
 export interface ForgeCx {
   cwd: string
   env: Record<string, string>
   repo: string | null
+  onOrigin: boolean
   pin?: true
 }
 

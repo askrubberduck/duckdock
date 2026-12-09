@@ -417,13 +417,11 @@ export function createReview(
     const w = db.workspace(v.workspace)
     if (!w?.branch) return
     const h = settings.hostEnv()
-    const { f, repo } = settings.forge(w.projectId)
-    const ok = await f
-      .comment({ cwd: w.dir, env: { ...h.env, ...settings.ghEnv(w.projectId) }, repo }, w.branch, tableOf(r, r.agent))
-      .then(
-        () => true,
-        () => false,
-      )
+    const { f, cx } = settings.forge(w.projectId, w.dir, h.env)
+    const ok = await f.comment(cx, w.branch, tableOf(r, r.agent)).then(
+      () => true,
+      () => false,
+    )
     if (down) return
     const now = get(v.session),
       x = now?.rounds.find((y) => y.round === r.round)
