@@ -478,6 +478,10 @@ input.rename {
   bottom: 0;
   align-items: center;
 }
+/* a name shown as its branch is small mono: the mark takes its size, so both sit on one line */
+.row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
+  font: var(--text-2xs) / var(--font-extent) var(--font-mono);
+}
 .side .row.ws.sel:has(> .glyph:first-child)::before {
   content: none; /* the mark takes the beak's place; the fill shows the selection */
 }

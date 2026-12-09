@@ -68,7 +68,7 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   working: { glyph: '●', role: 'ok' },
   error: { glyph: '✕', role: 'err' },
   unread: { glyph: '●', role: 'accent' },
-  bg: { glyph: '●', role: 'dim' },
+  bg: { glyph: '○', role: 'dim' },
 }
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
 export const markGlyph = (m: Mark, ask: Ask = 'approval') => (m === 'input' ? ASK_GLYPH[ask] : MARK_LOOK[m].glyph)

@@ -68,7 +68,8 @@ export function paletteItems(
 ): Item[] {
   const found = find(q.toLowerCase())
   const hits = (q ? found : [...found.filter((x) => x.session), ...found.filter((x) => !x.session)]).map((x): Item => ({
-    left: `${x.mark ? markGlyph(x.mark, x.ask) : ' '} ${hitPath(x)}`,
+    left: hitPath(x),
+    glyph: x.mark ? [markGlyph(x.mark, x.ask), C[MARK_LOOK[x.mark].role]] : [' ', C.dim],
     right: x.session
       ? `${AGENT_NAME[x.session.agent]} ${ago(now - lastActive(x.host.name, x.session))}`
       : t('common.workspace'),
