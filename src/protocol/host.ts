@@ -3,6 +3,7 @@ import type { HostGpu } from '../external-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
 import type { AgentKind, Tool } from './base.ts'
+import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
@@ -77,7 +78,8 @@ export interface AgentUsage {
 export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>
   agents: Record<AgentKind, AgentAuth>
-  gh: AgentAuth // gh's github.com login (its own or GH_TOKEN)
+  forges?: Partial<Record<ForgeKind, ForgeAuth>> // each forge with a port and a CLI; absent from a hostd before 0.10.0
+  gh: AgentAuth // forges.github, for a client before 0.10.0
 }
 // Live host CPU, memory and GPU load alongside duckdock's own tree share.
 export interface HostLoad {

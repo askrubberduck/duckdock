@@ -17,6 +17,7 @@ import {
   rerunCheck,
   viewPr,
 } from './hostd/gh.ts'
+import { runFile } from './hostd/proc.ts'
 import { actionsRun, FORGES } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
@@ -162,6 +163,45 @@ export const githubForge: ForgePort = {
   reviews: (cx, n) => prReviews(cx.cwd, n, envOf(cx)),
   openReview: (cx, n) => prOpenReview(cx.cwd, n, envOf(cx)),
   refspec: (n) => `pull/${n}/head`,
+  // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
+  // state, account and where the token lives. It asks GitHub: bounded on its own, so a slow API holds no host.status.
+  async auth(path, env) {
+    if (!path) return { auth: 'unknown', detail: 'gh not found', logins: [] }
+    const r = await runFile(
+      [
+        path,
+        'auth',
+        'status',
+        '--active',
+        '--hostname',
+        'github.com',
+        '--json',
+        'hosts',
+        '--jq',
+        '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv',
+      ],
+      { env, timeoutMs: 5000 },
+    ).catch(() => null)
+    if (r && r.code === null) return { auth: 'unknown', detail: 'gh auth status timed out', logins: [] }
+    if (r?.code !== 0) return { auth: 'unknown', detail: 'gh auth status failed (needs a gh with --json)', logins: [] } // most likely an old gh
+    const out = r.stdout.trim()
+    const [state, login = '', source = ''] = out.includes('\t') ? out.split('\n')[0]!.split('\t') : []
+    if (state === 'success')
+      return {
+        auth: 'ok',
+        detail: login,
+        info: [
+          ['account', login],
+          ['credentials', source],
+        ],
+        logins: [{ host: 'github.com', account: login, source }],
+      }
+    return {
+      auth: 'missing',
+      detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
+      logins: [],
+    }
+  },
   owners: repoOwners,
   repos: repoList,
   missing: repoMissing,

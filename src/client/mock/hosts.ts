@@ -51,6 +51,12 @@ import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
 
+// as hostd: each forge port's login, and gh's copy for a client before 0.10.0
+const forgesOf = (forges: ForgeLogins) => ({
+  forges,
+  gh: forges.github ?? { auth: 'unknown' as const, detail: 'gh not found' },
+})
+type ForgeLogins = NonNullable<HostStatus['forges']>
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
   const { proj, emit } = cx
   const usage = new Map<string, AgentUsage>() // "host/agent", once a live update came
@@ -260,6 +266,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         git: '2',
         tmux: '3',
         gh: '2.102.0',
+        glab: host === 'local' ? '1.50.0' : null,
         codegraph: '0.9.9',
         graphify: null,
         floorplan: '0.6.3',
@@ -427,6 +434,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         },
         graphify: null,
         floorplan: { path: '/Users/me/.claude/plugins/cache/floorplan/floorplan/0.6.3', version: '0.6.3' },
+        glab:
+          host === 'local'
+            ? { path: '/opt/homebrew/bin/glab', version: 'glab 1.50.0', via: { by: 'brew', pkg: 'glab', cask: false } }
+            : null,
         gh:
           host === 'local'
             ? {
@@ -498,15 +509,27 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                   configFile: files.grok,
                 },
               },
-              gh: {
-                auth: 'ok',
-                detail: 'octocat',
-                info: [
-                  ['version', tools.gh!.version!],
-                  ['account', 'octocat'],
-                  ['credentials', 'keyring'],
-                ],
-              },
+              ...forgesOf({
+                github: {
+                  auth: 'ok',
+                  detail: 'octocat',
+                  info: [
+                    ['version', tools.gh!.version!],
+                    ['account', 'octocat'],
+                    ['credentials', 'keyring'],
+                  ],
+                  logins: [{ host: 'github.com', account: 'octocat', source: 'keyring' }],
+                },
+                gitlab: {
+                  auth: 'ok',
+                  detail: 'octocat@gitlab.com',
+                  info: [
+                    ['version', tools.glab!.version!],
+                    ['gitlab.com', 'octocat'],
+                  ],
+                  logins: [{ host: 'gitlab.com', account: 'octocat' }],
+                },
+              }),
             }
           : {
               tools,
@@ -522,7 +545,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 antigravity: { auth: 'unknown', detail: 'agy not found' },
                 grok: { auth: 'unknown', detail: 'grok not found' },
               },
-              gh: { auth: 'unknown', detail: 'gh not found' },
+              ...forgesOf({
+                github: { auth: 'unknown', detail: 'gh not found', logins: [] },
+                gitlab: { auth: 'unknown', detail: 'glab not found', logins: [] },
+              }),
             }
       for (const t of putOf(host)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus

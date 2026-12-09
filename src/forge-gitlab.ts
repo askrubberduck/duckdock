@@ -399,6 +399,27 @@ export const gitlabForge: ForgePort = {
     }
   },
   refspec: (n) => `merge-requests/${n}/head`,
+  // Each host glab is logged in to, with its account: glab prints "Logged in to <host> as <user>" on stderr, and a host
+  // whose token fails on its own lines, then exits non-zero.
+  async auth(path, env) {
+    if (!path) return { auth: 'unknown', detail: 'glab not found', logins: [] }
+    const r = await runFile([path, 'auth', 'status'], { env, timeoutMs: 5000 }).catch(() => null)
+    if (!r) return { auth: 'unknown', detail: 'glab auth status failed', logins: [] }
+    if (r.code === null) return { auth: 'unknown', detail: 'glab auth status timed out', logins: [] }
+    const logins = [...`${r.stdout}\n${r.stderr}`.matchAll(/Logged in to (\S+) as (\S+)/g)].map((m) => ({
+      host: m[1]!,
+      account: m[2]!,
+    }))
+    // one host's failed token does not hide the hosts that work
+    if (logins.length)
+      return {
+        auth: 'ok',
+        detail: logins.map((l) => `${l.account}@${l.host}`).join(', '),
+        info: logins.map((l): [string, string] => [l.host, l.account]),
+        logins,
+      }
+    return { auth: 'missing', detail: 'not logged in; run `glab auth login` on this host', logins: [] }
+  },
   owners: cannot('list owners'),
   repos: cannot('list repositories'),
   missing: cannot('check a repository'),

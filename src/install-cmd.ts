@@ -76,6 +76,9 @@ const GH = [
 export const BREW_PATH =
   'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac'
 // With Homebrew on the host, brew installs it; else the vendor's way. Casks are macOS-only.
+// glab without Homebrew: GitLab ships no install script, only packages per system.
+const GLAB_PAGE =
+  'echo "duckdock: install GitLab CLI (glab) from https://gitlab.com/gitlab-org/cli#installation, then check again"; exit 1'
 const viaBrew = (pkg: string, cask = false) =>
   [
     BREW_PATH,
@@ -117,6 +120,7 @@ export const INSTALLABLE = [
   'antigravity',
   'grok',
   'gh',
+  'glab',
   'git',
   'tmux',
   'codegraph',
@@ -148,13 +152,15 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
       ? agentInstall(t)
       : t === 'gh'
         ? ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
-        : t === 'codegraph'
-          ? ['sh', '-c', CODEGRAPH]
-          : t === 'graphify'
-            ? ['sh', '-c', GRAPHIFY]
-            : t === 'floorplan'
-              ? ['sh', '-c', FLOORPLAN]
-              : ['sh', '-c', PKG(hidden), 'sh', t],
+        : t === 'glab'
+          ? ['sh', '-c', `${viaBrew('glab')}; ${GLAB_PAGE}`]
+          : t === 'codegraph'
+            ? ['sh', '-c', CODEGRAPH]
+            : t === 'graphify'
+              ? ['sh', '-c', GRAPHIFY]
+              : t === 'floorplan'
+                ? ['sh', '-c', FLOORPLAN]
+                : ['sh', '-c', PKG(hidden), 'sh', t],
     hidden,
   )
 }

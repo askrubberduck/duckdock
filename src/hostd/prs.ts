@@ -35,7 +35,6 @@ export function createPrs(o: {
   type Prs = Result<'pr.list'>
   const prCache = ttlCache<Prs>(Infinity, 500) // by project
   const prRuns = flights<Prs>()
-  const ghOff = new Set<ProjectId>() // its last listing failed on gh itself (HostError gh): the PR poll stops there
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>()
   const gen = (id: ProjectId) => prGen.get(id) ?? 0
@@ -55,7 +54,6 @@ export function createPrs(o: {
       })()
         .then(
           (prs) => {
-            ghOff.delete(proj.id)
             // not awaited: a teardown may take a minute
             sessions
               .autoArchive(proj.id, prs)
@@ -63,8 +61,6 @@ export function createPrs(o: {
             return { prs, fetchedAt: Date.now() }
           },
           (e) => {
-            if (isKind(e, 'gh')) ghOff.add(proj.id)
-            else ghOff.delete(proj.id)
             return { prs: [], error: failure(e, secrets), fetchedAt: Date.now() }
           },
         )
@@ -184,15 +180,14 @@ export function createPrs(o: {
     return { tail: settings.redact(tail, h.secrets) }
   }
 
-  // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
-  // logged out ends the tick; an error is logged when it changes, not on every tick.
+  // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs, each project on its own
+  // forge; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
   async function poll() {
     try {
       const projects = db.projects()
       const ids = new Set(projects.map((p) => p.id))
       for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
-      for (const id of ghOff) if (!ids.has(id)) ghOff.delete(id)
       for (const proj of projects) {
         let on: boolean | undefined
         try {
@@ -210,7 +205,6 @@ export function createPrs(o: {
         const { error = '' } = await prList({ project: proj.id })
         if (error && pollErrs.get(proj.id) !== error) console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)
         pollErrs.set(proj.id, error)
-        if (ghOff.has(proj.id)) return
       }
     } catch (e) {
       console.warn('duckdock hostd: pr poll failed:', e instanceof Error ? e.message : e)
