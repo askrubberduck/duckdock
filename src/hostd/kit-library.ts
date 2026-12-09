@@ -528,14 +528,16 @@ export function createKitLibrary(o: {
       o.changed()
       return view(p.name, k, a)
     },
-    // from pack: a key in it refuses it; from import: it warns. as: under that name. dry: only what it would be.
+    // from pack: a key or a reserved MCP name in it refuses it; from import: it warns, and an old export's reserved
+    // names are dropped as on read. as: under that name. dry: only what it would be.
     put: (p: Params<'kit.put'>) => {
       notPending()
       let bytes: Uint8Array = p.dry ? readFileSync(o.path(p.token)) : o.take(p.token)
       let kit = readKit(bytes)
+      if (p.from !== 'import') kitOf(kit.files)
       const b4 = readAssign(),
         agents = held(b4, kit) || !!b4.held?.[p.as ?? kit.manifest.name]?.length // from an agent's version, or a kit with one not approved
-      if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as))
+      if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as), p.from === 'import')
       if (p.as && kit.manifest.name !== p.as) throw new Error(`kit.toml's name could not be changed to ${p.as}`)
       // as: beside the kit of the same name, never over another
       if (p.as && (kitAt(p.as) || readAssign().groups[p.as] !== undefined))

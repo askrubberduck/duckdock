@@ -113,8 +113,8 @@ test('a stored server named duckdock… is not run: no opencode chat gets it, an
   const chat = await c.call<Session>('session.create', { workspace: w.id, agent: 'opencode', prompt: 'hi' })
   await waitStatus(c, chat.id, 'idle')
   const s = starts.at(-1)!
-  const mcp = s.mcp ?? { command: 'duckdock', args: ['mcp'], env: {} }
-  expect(Object.keys(JSON.parse(opencodeEnv(undefined, mcp, s.servers)!.OPENCODE_CONFIG_CONTENT!).mcp)).toEqual([
+  expect(s.mcp).toBeDefined()
+  expect(Object.keys(JSON.parse(opencodeEnv(undefined, s.mcp!, s.servers)!.OPENCODE_CONFIG_CONTENT!).mcp)).toEqual([
     'echo',
     'duckdock',
   ])
