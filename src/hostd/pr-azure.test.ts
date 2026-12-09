@@ -9,15 +9,22 @@ afterEach(cleanup)
 
 // Azure DevOps' REST API (7.1): answers by "<METHOD> <path>" (refused: { refused: <status>, message }); each request
 // kept, its auth header too.
-const calls: { m: string; path: string; body?: unknown; auth: string | null }[] = []
+const calls: { m: string; path: string; v: string; body?: unknown; auth: string | null }[] = []
 let answers: Record<string, unknown> = {}
 const api = Bun.serve({
   port: 0,
   async fetch(req) {
     const u = new URL(req.url),
-      path = u.pathname + u.search.replace(/[?&]api-version=7\.1$/, ''),
+      v = u.searchParams.get('api-version') ?? '',
+      path = u.pathname + u.search.replace(/[?&]api-version=[^&]+$/, ''),
       text = await req.text()
-    calls.push({ m: req.method, path, ...(text && { body: JSON.parse(text) }), auth: req.headers.get('authorization') })
+    calls.push({
+      m: req.method,
+      path,
+      v,
+      ...(text && { body: JSON.parse(text) }),
+      auth: req.headers.get('authorization'),
+    })
     const a = answers[`${req.method} ${path}`] ?? answers[`${req.method} ${u.pathname}`]
     if (a === undefined) return Response.json({ message: `no ${path}` }, { status: 404 })
     const no = a as { refused?: number; message?: string }
@@ -79,7 +86,12 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
       ],
     },
     [`GET ${P}/7/iterations`]: { value: [{ id: 1 }, { id: 2 }] },
-    [`GET ${P}/7/iterations/2/changes`]: { changeEntries: [{ item: { path: '/a.ts' } }] },
+    // two pages
+    [`GET ${P}/7/iterations/2/changes?$top=2000&$skip=0`]: {
+      changeEntries: [{ item: { path: '/a.ts' } }],
+      nextSkip: 1,
+    },
+    [`GET ${P}/7/iterations/2/changes?$top=2000&$skip=1`]: { changeEntries: [{ item: { path: '/b.ts' } }] },
     [`GET ${P}/7/commits`]: {
       value: [
         { commitId: 'a'.repeat(40), comment: 'second\n\nbody', author: { name: 'Ann', date: '2026-12-08T02:00:00Z' } },
@@ -89,7 +101,19 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     [`GET ${P}/7/statuses`]: {
       value: [
         { state: 'pending', context: { genre: 'ci', name: 'lint' }, creationDate: '2026-12-08T01:00:00Z' },
-        { state: 'failed', context: { genre: 'ci', name: 'lint' }, creationDate: '2026-12-08T02:00:00Z' },
+        {
+          state: 'failed',
+          iterationId: 2,
+          context: { genre: 'ci', name: 'lint' },
+          creationDate: '2026-12-08T02:00:00Z',
+        },
+        // a later pass of the earlier iteration: its head is gone
+        {
+          state: 'succeeded',
+          iterationId: 1,
+          context: { genre: 'ci', name: 'lint' },
+          creationDate: '2026-12-08T03:00:00Z',
+        },
       ],
     },
     'GET /org/my%20proj/_apis/policy/evaluations': {
@@ -104,7 +128,10 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     'GET /org/_apis/connectionData': { authenticatedUser: { properties: { Account: { $value: 'me@x.io' } } } },
     [`PATCH ${P}/7/threads/2`]: { id: 2 },
     [`PATCH ${P}/7`]: pull(7, { status: 'completed' }),
-    [`POST ${P}/7/threads`]: { refused: 403, message: 'the PAT secret-pat may not post' }, // it echoes the token
+    [`POST ${P}/7/threads`]: {
+      refused: 403,
+      message: `the PAT secret-pat (${Buffer.from(':secret-pat').toString('base64')}) may not post`,
+    }, // it echoes it
   }
   process.env.AZURE_DEVOPS_EXT_PAT = 'secret-pat'
   process.env.AZURE_DEVOPS_API = api.url.origin
@@ -136,10 +163,14 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     ['7:2', 'a.ts', 3, false, ['7:2:1', '7:2:2']],
   ])
   expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
-    ['ci/lint', 'fail', undefined], // its latest status
+    ['ci/lint', 'fail', undefined], // its latest status of the latest iteration
     ['test', 'pending', 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'],
   ])
-  expect([v.commits.map((c) => c.headline), v.files.map((f) => f.path)]).toEqual([['first', 'second'], ['a.ts']])
+  expect(calls.filter((c) => c.path.includes('/policy/')).map((c) => c.v)).toEqual(['7.1-preview.1'])
+  expect([v.commits.map((c) => c.headline), v.files.map((f) => f.path)]).toEqual([
+    ['first', 'second'],
+    ['a.ts', 'b.ts'],
+  ])
 
   calls.length = 0
   await call('pr.resolve', { project: p.id, number: 7, thread: '7:2', resolved: true })
@@ -158,7 +189,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   expect(calls.at(-1)?.body).not.toHaveProperty('completionOptions.bypassPolicy')
   // a refusal that echoes the token says it masked
   await expect(call('pr.comment', { project: p.id, number: 7, body: 'hi' })).rejects.toThrow(
-    `Azure DevOps POST ${P}/7/threads: the PAT *** may not post`,
+    `Azure DevOps POST ${P}/7/threads: the PAT *** (***) may not post`,
   )
   // no cap: refused before any request
   const n = calls.length

@@ -17,7 +17,8 @@ export interface RestApi {
 const LIMIT_MS = 30_000
 
 export async function rest(a: RestApi, method: string, path: string, body?: object): Promise<unknown> {
-  const hide = (s: string) => s.split(a.token).join('***')
+  // the token and the header's credential (Basic: the token encoded) alike
+  const hide = (s: string) => [a.token, a.auth.split(' ').at(-1)!].reduce((t, x) => t.split(x).join('***'), s)
   const fail = (what: string) => new Error(hide(`${a.name} ${method} ${path.split('?')[0]}: ${what}`))
   const r = await fetch(`${a.base}${path}`, {
     method,

@@ -18,7 +18,6 @@ import { parse } from './settings-schema.ts'
 
 const NAME = FORGES.azure.name
 const MERGE_WAIT_MS = 30_000
-const V = 'api-version=7.1'
 // A merge past the branch policies: Azure asks for a reason, the human's word stands for it.
 const BYPASS = 'Merged from duckdock past the branch policies, at the human’s word'
 
@@ -43,7 +42,8 @@ function where(cx: ForgeCx) {
     repo: e(repo),
   }
 }
-async function api(cx: ForgeCx, method: string, path: string, body?: object) {
+// v: the API version; policy evaluations have only a preview one.
+async function api(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
   const token = envOf(cx, 'AZURE_DEVOPS_EXT_PAT')
   if (!token)
     throw new HostError('forge', `${NAME}: set AZURE_DEVOPS_EXT_PAT in this host's env (a personal access token)`)
@@ -57,7 +57,7 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
       said: (j) => AZ.error.safeParse(j).data?.message,
     },
     method,
-    `${path}${path.includes('?') ? '&' : '?'}${V}`,
+    `${path}${path.includes('?') ? '&' : '?'}api-version=${v}`,
     body,
   )
 }
@@ -132,7 +132,6 @@ const toPr = (cx: ForgeCx, p: AzPull): PullRequest => {
   }
 }
 
-// A PR's checks: its statuses (the latest of each), then its policies' evaluations (a build's links to its page).
 const STATUS: Record<string, PrCheck['state']> = {
   succeeded: 'pass',
   failed: 'fail',
@@ -145,22 +144,34 @@ const POLICY: Record<string, PrCheck['state']> = {
   broken: 'fail',
   notApplicable: 'skipped',
 }
-async function checksOf(cx: ForgeCx, p: AzPull): Promise<PrCheck[]> {
+// The PR's latest iteration (a push makes one); none: 0.
+const lastIteration = async (cx: ForgeCx, n: number) =>
+  parse(
+    AZ.iterations,
+    await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations`),
+    `${NAME} iterations`,
+  ).value.at(-1)?.id ?? 0
+// A PR's checks: its statuses (the latest of each; of an earlier iteration: none, its head is gone), then its policies'
+// evaluations (a build's links to its page). last: the PR's latest iteration.
+async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[]> {
   const w = where(cx),
     n = p.pullRequestId,
     project = p.repository?.project?.id
-  const [st, ev] = await Promise.all([
+  const [st, ev, it] = await Promise.all([
     api(cx, 'GET', `${w.at}/pullrequests/${n}/statuses`).then((x) => parse(AZ.statuses, x, `${NAME} statuses`).value),
     project
       ? api(
           cx,
           'GET',
           `${w.home}/_apis/policy/evaluations?artifactId=${encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${project}/${n}`)}`,
+          undefined,
+          '7.1-preview.1',
         ).then((x) => parse(AZ.evaluations, x, `${NAME} policies`).value)
       : [],
+    last ?? lastIteration(cx, n),
   ])
   const latest = new Map<string, (typeof st)[number]>()
-  for (const s of st) {
+  for (const s of st.filter((s) => s.iterationId == null || s.iterationId === it)) {
     const k = `${s.context?.genre ?? ''}/${s.context?.name ?? ''}`
     if ((latest.get(k)?.creationDate ?? '') <= (s.creationDate ?? '')) latest.set(k, s)
   }
@@ -181,6 +192,21 @@ async function checksOf(cx: ForgeCx, p: AzPull): Promise<PrCheck[]> {
         ...(e.context?.buildId && { url: `${w.web}/_build/results?buildId=${e.context.buildId}` }),
       })),
   ]
+}
+// Every page of an iteration's changes ($top, $skip; nextSkip while more).
+async function changesOf(cx: ForgeCx, n: number, it: number) {
+  const out: string[] = []
+  for (let skip = 0, page = 0; page < PAGES; page++) {
+    const r = parse(
+      AZ.changes,
+      await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations/${it}/changes?$top=2000&$skip=${skip}`),
+      `${NAME} changes`,
+    )
+    out.push(...(r.changeEntries ?? []).flatMap((c) => (c.item?.path ? [c.item.path.replace(/^\//, '')] : [])))
+    if (!r.nextSkip) return out
+    skip = r.nextSkip
+  }
+  throw new Error(`${NAME} changes: more than ${PAGES} pages`)
 }
 const author = (c: AzThread['comments'][number]) => c.author?.uniqueName ?? ''
 const comment = (c: AzThread['comments'][number], id: string) => ({
@@ -206,22 +232,14 @@ export const azureForge: ForgePort = {
   },
   async view(cx, n) {
     const w = where(cx)
-    const [p, ts, its, cm, me] = await Promise.all([
+    const [p, ts, last, cm, me] = await Promise.all([
       pullOf(cx, n),
       threadsOf(cx, n),
-      api(cx, 'GET', `${w.at}/pullrequests/${n}/iterations`).then((x) => parse(AZ.iterations, x, `${NAME} iterations`)),
+      lastIteration(cx, n),
       api(cx, 'GET', `${w.at}/pullrequests/${n}/commits`).then((x) => parse(AZ.commits, x, `${NAME} commits`)),
       api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`).then((x) => parse(AZ.me, x, `${NAME} user`)),
     ])
-    const last = its.value.at(-1)?.id
-    const [ch, files] = await Promise.all([
-      checksOf(cx, p),
-      last
-        ? api(cx, 'GET', `${w.at}/pullrequests/${n}/iterations/${last}/changes`).then(
-            (x) => parse(AZ.changes, x, `${NAME} changes`).changeEntries ?? [],
-          )
-        : [],
-    ])
+    const [ch, files] = await Promise.all([checksOf(cx, p, last), last ? changesOf(cx, n, last) : []])
     const notes: PrNote[] = ts
       .filter((t) => !t.threadContext?.filePath)
       .flatMap((t) =>
@@ -263,9 +281,7 @@ export const azureForge: ForgePort = {
         at: c.author?.date ?? '',
       })),
       // shortcut: Azure counts no lines in a PR's changes; count them from git if the view needs them
-      files: files.flatMap((f) =>
-        f.item?.path ? [{ path: f.item.path.replace(/^\//, ''), added: 0, removed: 0 }] : [],
-      ),
+      files: files.map((path) => ({ path, added: 0, removed: 0 })),
       viewer: u?.properties?.Account?.$value ?? u?.providerDisplayName ?? '',
     }
   },
@@ -327,11 +343,11 @@ export const azureForge: ForgePort = {
             'GET',
             pulls(
               cx,
-              `searchCriteria.status=active&searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${head}`)}`,
+              `searchCriteria.status=active&searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${head}`)}&searchCriteria.targetRefName=${encodeURIComponent(base)}`,
             ),
           ),
           `${NAME} pulls`,
-        ).value[0]
+        ).value.find((p) => p.targetRefName === base)
         if (!own) throw e
         return own
       })
@@ -413,7 +429,8 @@ export const azureForge: ForgePort = {
     const [p, ts] = await Promise.all([pullOf(cx, n), threadsOf(cx, n)])
     const head = p.lastMergeSourceCommit?.commitId
     return {
-      unresolved: ts.filter((t) => OPEN.has(t.status ?? '')).length,
+      // a thread on a line only: a general one shows as notes, with no resolve in duckdock
+      unresolved: ts.filter((t) => t.threadContext?.filePath && OPEN.has(t.status ?? '')).length,
       changes: head && (p.reviewers ?? []).some((r) => (r.vote ?? 0) < 0) ? [head] : [],
     }
   },

@@ -49,13 +49,17 @@ export const azure = {
   pulls: values(pull),
   threads: values(thread),
   iterations: values(obj({ id: n })),
-  changes: obj({ changeEntries: list(obj({ item: obj({ path: s.nullish() }).nullish() })).nullish() }),
+  changes: obj({
+    changeEntries: list(obj({ item: obj({ path: s.nullish() }).nullish() })).nullish(),
+    nextSkip: n.nullish(),
+  }),
   commits: values(
     obj({ commitId: s, comment: s.nullish(), author: obj({ name: s.nullish(), date: s.nullish() }).nullish() }),
   ),
   statuses: values(
     obj({
       state: s.nullish(), // succeeded, failed, error, pending, notSet, notApplicable
+      iterationId: n.nullish(), // none: the PR's own status, kept across pushes
       context: obj({ name: s.nullish(), genre: s.nullish() }).nullish(),
       targetUrl: s.nullish(),
       creationDate: s.nullish(),
