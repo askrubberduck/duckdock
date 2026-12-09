@@ -54,10 +54,10 @@ const PR_CAP: Partial<Record<Method, ForgeCap>> = {
   'pr.updateBranch': 'updateBranch',
   'pr.ready': 'draft',
 }
-// A project's forge can do method: no forge (a local origin) and a call with no cap can.
+// A project's forge can do method: no forge (a local origin) can, a forge with no port cannot, else its caps say.
 export const forgeCan = (forge: ForgeInfo | undefined, method: Method) => {
   const cap = PR_CAP[method]
-  return !forge || !cap || forge.caps.includes(cap)
+  return !forge || (forge.supported && (!cap || forge.caps.includes(cap)))
 }
 
 // A project's forge as hostd sends it (Project.forge). supported: hostd has its port; false: its PR calls fail with
