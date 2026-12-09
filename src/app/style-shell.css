@@ -472,7 +472,8 @@ input.rename {
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
   border-radius: var(--r-md);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
+  cursor: pointer;
 }
 .proj-name .name {
   flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
@@ -480,15 +481,18 @@ input.rename {
 .proj-name.sel {
   background: var(--selected);
 }
-/* a workspace's or chat's row: its name under the project's name; its mark hangs in the indent, left of the name, and
-   an idle row draws none (side.tsx) */
+/* a workspace's or chat's row: its name one step right of the project's name; its mark hangs in the indent, left of
+   the name, and an idle row draws none (side.tsx). A project's other lines (empty, history, drop zone) share it. */
+:root {
+  --ws-indent: var(--sp-8);
+}
 .row.ws {
   position: relative;
-  padding-left: var(--sp-6);
+  padding-left: var(--ws-indent);
 }
 .row.ws > .glyph:first-child {
   position: absolute;
-  left: calc(var(--sp-6) - var(--sp-2) - 1em);
+  left: calc(var(--ws-indent) - var(--sp-2) - 1em);
   top: 0;
   bottom: 0;
   align-items: center;
@@ -496,9 +500,6 @@ input.rename {
 /* a name shown as its branch is small mono: the mark takes its size, so both sit on one line */
 .row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
   font: var(--text-2xs) / var(--font-extent) var(--font-mono);
-}
-.side .row.ws.sel:has(> .glyph:first-child)::before {
-  content: none; /* the mark takes the beak's place; the fill shows the selection */
 }
 /* a running row: a glint passes along its name once a period, then rests */
 .row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
@@ -540,22 +541,6 @@ input.rename {
     background: none;
     -webkit-text-fill-color: currentColor;
   }
-}
-/* the selected row (a workspace, a project, Work, Usage, Factory): the duck's beak, an accent › at its left edge */
-.side :is(.row, .proj-name).sel {
-  position: relative;
-}
-.side :is(.row, .proj-name).sel::before {
-  content: "›";
-  position: absolute;
-  left: 1px;
-  top: 50%;
-  transform: translateY(-52%);
-  font: 700 var(--text-sm)/var(--font-extent) var(--font-mono);
-  color: var(--accent);
-}
-.proj-name {
-  cursor: pointer;
 }
 .proj-name > .chev {
   width: 12px;
@@ -867,7 +852,7 @@ button.board-ic .icon {
   min-height: var(--h-xs);
   display: flex;
   align-items: center;
-  padding-left: var(--sp-6);
+  padding-left: var(--ws-indent);
   color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
@@ -882,7 +867,7 @@ button.board-ic .icon {
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  padding: 0 var(--sp-2) 0 var(--sp-6);
+  padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -905,7 +890,7 @@ button.board-ic .icon {
   align-items: center;
   min-height: var(--h-md);
   margin: var(--sp-1) 0;
-  padding: 0 var(--sp-2) 0 var(--sp-6);
+  padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 1px dashed var(--border-strong);
   border-radius: var(--r-md);
   color: var(--fg-muted);
