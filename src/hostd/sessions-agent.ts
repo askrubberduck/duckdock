@@ -177,7 +177,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       // A command in the agent's shell that opens a browser (gh auth login --web, python -m webbrowser) runs
       // `duckdock open` instead: the link goes on the chat as a card (url.ask), never into a browser. A BROWSER of the
       // human's settings wins. None for a process chats share (sharedServer): its env is no one chat's.
-      const shared = !!settings.get({}).host.permissions?.codexServer
+      const shared = !!settings.host().permissions?.codexServer
       const script =
         server && !(shared && AGENT_TRAITS[s.agent].sharedServer) && browserCmd(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
       // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none

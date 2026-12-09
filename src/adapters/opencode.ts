@@ -69,14 +69,9 @@ export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule
   // question: the question tool's own form is the ask.
   return [
     r('*', readOnly ? 'deny' : 'ask'),
-    ...[
-      'read',
-      'glob',
-      'grep',
-      'skill',
-      'question',
-      ...MCP_UNASKED.map((t) => `duckdock_${t}`),
-    ].map((x) => r(x, 'allow')),
+    ...['read', 'glob', 'grep', 'skill', 'question', ...MCP_UNASKED.map((t) => `duckdock_${t}`)].map((x) =>
+      r(x, 'allow'),
+    ),
     r('subagent', 'deny'),
   ]
 }

@@ -7,6 +7,7 @@ import {
   envTaken,
   type HostSettings,
   maskArgs,
+  type McpRelayAsk,
   type Params,
   type Result,
   SECRET_ONLY,
@@ -31,21 +32,13 @@ export function createMcpAgent(o: {
   chat: (token: string) => SessionId // the token's chat; throws for none, or a line's
   allowed: (session: SessionId) => boolean // the relay's: no reviewer's, role's or read-only chat
   origin: (session: SessionId) => string | null | undefined // the chat's project's approved origin
-  ask: (session: SessionId, input: unknown) => Promise<string | undefined> // the human's answer (sessions hostAsk)
+  ask: (session: SessionId, input: McpRelayAsk) => Promise<string | undefined> // the human's answer (sessions hostAsk)
   setHost: (patch: unknown) => unknown // settings.setHost's handler
 }) {
   const chat = (token: string) => {
     const s = o.chat(token)
     if (!o.allowed(s)) throw new Error("a reviewer's or a role's chat has no MCP relay tools")
     return s
-  }
-  // Every layer's servers, the higher one's over the lower: each with the layer it comes from.
-  const servers = () => {
-    const v = o.settings.get({})
-    const layer = (n: string) =>
-      Object.hasOwn(v.host.mcp ?? {}, n) ? 'host' : Object.hasOwn(v.app?.mcp ?? {}, n) ? 'group' : 'kit'
-    const all: Record<string, Def> = { ...v.kitMcp, ...v.app?.mcp, ...v.host.mcp }
-    return Object.entries(all).map(([name, d]) => ({ name, d, layer: layer(name) as 'host' | 'group' | 'kit' }))
   }
   const line = (d: Def) => ({
     command: URL_CREDS.test(d.command) ? '***' : d.command,
@@ -57,7 +50,7 @@ export function createMcpAgent(o: {
         origin = o.origin(s),
         { missing } = o.settings.mcp()
       return o.settings.redact({
-        servers: servers().map(({ name, d, layer }) => ({
+        servers: o.settings.mcpLayers().map(({ name, d, layer }) => ({
           name,
           layer,
           ...(origin && lists(d.repos, origin) && { ...line(d), ...names(d.env) }),
@@ -88,10 +81,10 @@ export function createMcpAgent(o: {
           throw new Error(
             `the command line holds a secret: put it in env by reference (NAME=${secretRef('NAME')}) and read it from there, never its value`,
           )
-      } else if (!Object.hasOwn(o.settings.get({}).host.mcp ?? {}, name))
+      } else if (!Object.hasOwn(o.settings.host().mcp ?? {}, name))
         throw new Error(`no server ${name} in this host's own MCP servers`)
       // what the put replaces or shadows, in whichever layer it is: the human sees it beside the new one
-      const old = servers().find((x) => x.name === name)
+      const old = o.settings.mcpLayers().find((x) => x.name === name)
       const no = await o.ask(s, {
         name,
         ...(def ?? { remove: true }),
@@ -99,7 +92,7 @@ export function createMcpAgent(o: {
       })
       if (no) throw new Error(no)
       // a put replaces the server whole: the merge patch clears what it leaves out (hostd merges a layer's patch)
-      const was = o.settings.get({}).host.mcp?.[name]
+      const was = o.settings.host().mcp?.[name]
       o.setHost({
         mcp: {
           [name]: def && {
