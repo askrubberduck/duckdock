@@ -118,7 +118,9 @@ export interface SessionMethods {
   'session.stopTask': {}
   'session.mcpRestart': {}
   // Hand the agent session to a native TUI and back.
-  'session.release': { agentSessionId: string | null; dir: string; exe?: string } // exe: the agent's executable on the host (its settings path, else PATH)
+  // exe: the agent's executable on the host (its settings path, else PATH); cmd: its TUI's argv, with the chat's MCP
+  // servers (a hostd before 0.9.1 sends none: the client builds it)
+  'session.release': { agentSessionId: string | null; dir: string; exe?: string; cmd?: string[] }
   'session.reclaim': {}
   // Removes the chat only; its workspace stays.
   'session.remove': {}

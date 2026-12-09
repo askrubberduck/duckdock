@@ -103,7 +103,8 @@ export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k
 // Releases the chat: the argv of its agent's TUI, in a terminal of its own.
 export async function nativeArgv(call: Client['call'], host: string, s: Session) {
   const rel = await call(host, 'session.release', { session: s.id })
-  if (rel.agentSessionId) return tmuxNew(nativeName(s.id), rel.dir, nativeCmd(s.agent, rel.agentSessionId, rel.exe))
+  if (rel.agentSessionId)
+    return tmuxNew(nativeName(s.id), rel.dir, rel.cmd ?? nativeCmd(s.agent, rel.agentSessionId, rel.exe))
   await call(host, 'session.reclaim', { session: s.id })
   throw new Error(t('err.noAgentSession'))
 }

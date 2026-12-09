@@ -20,7 +20,10 @@ import type { createSessionTitles } from './sessions-titles.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // What a chat's lifecycle needs of createTurns' own closure: its live chats, the removals under way, and its calls.
-type Port = Pick<ReturnType<typeof createAgent>, 'adapterFor' | 'stopAdapter' | 'resetAgent' | 'nameAgent' | 'dropHook'>
+type Port = Pick<
+  ReturnType<typeof createAgent>,
+  'adapterFor' | 'stopAdapter' | 'resetAgent' | 'nameAgent' | 'dropHook' | 'nativeMcp' | 'nativeOf'
+>
   & Pick<ReturnType<typeof createHandles>, 'heldIn' | 'fromHub' | 'rehome'>
   & Pick<ReturnType<typeof createSessionTitles>, 'cancelTitle' | 'retitle'>
   & Pick<ReturnType<typeof createShells>, 'stopShells'> & {
@@ -43,10 +46,10 @@ type Port = Pick<ReturnType<typeof createAgent>, 'adapterFor' | 'stopAdapter' | 
 
 // A chat's lifecycle: rewound, renamed, released and reclaimed, archived and restored, removed.
 export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
-  const { db, settings, must, redact, broadcast } = cx
+  const { db, settings, must, redact, broadcast, mcp } = cx
   const { lives, removingSessions, live, append, liveSession, notReleased, notMidTurn, eventAt, syncTodos } = t
   const { setStatus, cutShort, dropFiles, msgQueue, limits, adapterFor, stopAdapter, resetAgent, nameAgent } = t
-  const { dropHook, stopShells, cancelTitle, retitle, heldIn, fromHub, rehome, changed } = t
+  const { dropHook, nativeMcp, nativeOf, stopShells, cancelTitle, retitle, heldIn, fromHub, rehome, changed } = t
   // What its agent's own TUI resumes, where and by what
   const nativeAt = (s: Session) => {
     const exe = settings.exe(s.agent)
@@ -92,7 +95,10 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
     async release(p: Params<'session.release'>) {
       await stopAdapter(must(p.session).id, 'released')
       setStatus(p.session, 'released')
-      return nativeAt(must(p.session))
+      const s = must(p.session),
+        at = nativeAt(s)
+      if (!at.agentSessionId) return at // the client takes it back
+      return { ...at, cmd: nativeCmd(s.agent, at.agentSessionId, at.exe, await nativeMcp(s)) }
     },
     // Its agent's own TUI, for term.attach to start: a released chat's alone.
     native(id: SessionId) {
@@ -101,7 +107,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       if (s.status !== 'released') throw new Error(`session ${id} is not released`)
       const { agentSessionId, dir, exe } = nativeAt(s)
       if (!agentSessionId) throw new Error(`session ${id} has no agent session`)
-      return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe) }
+      return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe, nativeOf(s.id)) }
     },
 
     async reclaim(p: Params<'session.reclaim'>) {
@@ -124,6 +130,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
+        mcp?.drop(s.id) // a released chat's TUI token (stopAdapter drops only a running agent's)
         db.remove(s.id)
         mods().childNews(s.id) // a wait for it ends
         if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
@@ -148,6 +155,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')
+      mcp?.drop(s.id) // a released chat's TUI token
       cutShort(must(s.id), 'stopped: chat archived')
       for (const c of db.subchats(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
       return changed(s.id)
