@@ -6,7 +6,7 @@ import { urgentChat, waitingOf } from '../../client/sidebar.ts'
 import { chatMark, MARKS, state, run } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { AGENTS, type HostStatus } from '../../protocol.ts'
+import { AGENTS, type HostStatus, isForgeCli } from '../../protocol.ts'
 import { sshReason } from '../add-host.tsx'
 import type { WsClient } from '../app-types.ts'
 import type { Overlay } from '../overlay.ts'
@@ -27,7 +27,10 @@ export type HostActions = {
 // A host's logins: each LOGINS kind, and on a remote host a device code; none its agent's config forbids (st:
 // the host's status, once known).
 export const loginsOf = (h: HostState, st?: HostStatus | null) => [
-  ...LOGINS.filter((a) => allows(loginAuth(st, a), 'login')).map((a) => ({ a, device: false })),
+  ...LOGINS.filter((a) => allows(loginAuth(st, a), 'login') && (!st || !isForgeCli(a) || !!st.tools[a])).map((a) => ({
+    a,
+    device: false,
+  })),
   ...AGENTS.filter((a) => deviceRow(h.name, a) && allows(st?.agents[a], 'login')).map((a) => ({ a, device: true })),
 ]
 // A host's own acts, its menu's and its card's (panes/host-card.tsx): restart asks first; browser: none on local or a

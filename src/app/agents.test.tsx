@@ -144,7 +144,8 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
   expect(offline).toContain('<div hidden=""><div>Agent settings')
 
   // gh's hosts are the same list: Sign in in the slot only when it needs one, no on/off in the body.
-  const ghOut = { ...base, gh: { auth: 'missing' as const, detail: 'Not logged in' } }
+  const out = { auth: 'missing' as const, detail: 'Not logged in' }
+  const ghOut = { ...base, forges: { ...base.forges, github: { ...out, logins: [] } }, gh: out }
   const gh = (open?: string) =>
     html(
       <HostsTable
@@ -162,7 +163,7 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
   expect(gh()).not.toContain('<table')
   expect(gh()).toContain(t('agents.loginOn', { host: 'box3' }))
   expect(gh()).not.toContain(t('agents.loginOn', { host: 'local' }))
-  expect(gh()).toContain('gh auth setup-git') // agents.ghNote
+  expect(gh()).toContain('gh auth setup-git') // agents.cliNote.gh
   expect(gh('local')).toContain(t('host.check'))
   expect(gh('local')).not.toContain(t('agents.disableOn', { host: 'local' }))
 })

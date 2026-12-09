@@ -2008,7 +2008,8 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.info.email': 'Почта',
   'agents.info.credentials': 'Учётные данные',
   'agents.info.account': 'Аккаунт',
-  'agents.ghNote':
+  'agents.cliNote.glab': 'Вход glab на этом хосте. Он спросит, в какой GitLab войти: gitlab.com или ваш собственный.',
+  'agents.cliNote.gh':
     'Вход gh на этом хосте. Ответьте Y на «Authenticate Git», чтобы git по HTTPS тоже им пользовался (позже: gh auth setup-git).',
   'agents.typesafe.model': 'модель',
   'agents.typesafe.modelsFailed': 'не удалось получить список моделей: {error}',

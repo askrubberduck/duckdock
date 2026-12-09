@@ -7,6 +7,7 @@ import { envList, type HostRow, hostRowId, hostRows } from '../client/env-list.t
 import { groupList, groupName, kitSource } from '../client/kit-look.ts'
 import { setHostGroup, useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
+import { loginAuth } from '../client/native.ts'
 import { lacking } from '../client/rules-edit.ts'
 import {
   readGroups,
@@ -22,7 +23,14 @@ import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { CHECKPOINT_EVERY, RETENTION_DAYS, type DockSettings, type ToolStatus } from '../protocol.ts'
+import {
+  CHECKPOINT_EVERY,
+  RETENTION_DAYS,
+  type DockSettings,
+  type ToolStatus,
+  isForgeCli,
+  SCM_TOOLS,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { checkState, checkLabel, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -248,7 +256,7 @@ function SystemSec({ h }: { h: HostState }) {
 }
 
 // The host tab's system tools: the agents have their own page, the kit's tools install through Prepare the server.
-const HOST_TOOLS = ['git', 'gh', 'tmux'] as const
+const HOST_TOOLS = [...SCM_TOOLS, 'tmux'] as const
 
 // A host's tabs: its overview (system, hostd, tools, danger), its ssh (ConnectionPage) and its environment (EnvTab).
 export type HostTab = 'overview' | 'ssh' | 'env'
@@ -411,44 +419,46 @@ export function OverviewTab({
             cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
             head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
           >
-            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
-              <ListRow
-                key={tool}
-                id={tool}
-                name={tool}
-                cells={[
-                  <span
-                    key="tool"
-                    className="mono"
-                    title={x?.path}
-                  >
-                    {tool}
-                  </span>,
-                  // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
-                  h.connected ? (
-                    <Version
-                      key="v"
-                      host={h.name}
-                      tool={tool}
-                      x={x}
-                      install={install}
-                    />
-                  ) : (
+            {HOST_TOOLS.filter((tool) => tool in st.tools) // a hostd before 0.10.0 lists no glab
+              .map((tool) => ({ tool, x: st.tools[tool] }))
+              .map(({ tool, x }) => (
+                <ListRow
+                  key={tool}
+                  id={tool}
+                  name={tool}
+                  cells={[
                     <span
-                      key="v"
+                      key="tool"
                       className="mono"
-                      title={x?.version ?? undefined}
+                      title={x?.path}
                     >
-                      {x?.version ?? '—'}
-                    </span>
-                  ),
-                  <ListStatus
-                    key="state"
-                    {...hostToolLook(h, x, tool === 'gh' ? st.gh : undefined)}
-                  />,
-                ]}
-              />
-            ))}
+                      {tool}
+                    </span>,
+                    // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
+                    h.connected ? (
+                      <Version
+                        key="v"
+                        host={h.name}
+                        tool={tool}
+                        x={x}
+                        install={install}
+                      />
+                    ) : (
+                      <span
+                        key="v"
+                        className="mono"
+                        title={x?.version ?? undefined}
+                      >
+                        {x?.version ?? '—'}
+                      </span>
+                    ),
+                    <ListStatus
+                      key="state"
+                      {...hostToolLook(h, x, isForgeCli(tool) ? { auth: loginAuth(st, tool), cli: tool } : undefined)}
+                    />,
+                  ]}
+                />
+              ))}
           </List>
         )}
       </Sec>

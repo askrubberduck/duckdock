@@ -7,7 +7,7 @@ import { loadTickets, state } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { originKey } from '../protocol.ts'
+import { FORGE_CLIS, originKey } from '../protocol.ts'
 import {
   AGENTS_MODES,
   TRACKER_NAME as name,
@@ -25,7 +25,9 @@ import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
-export function GhSignin({
+// Each forge CLI's sign-in on every host (FORGE_CLIS): one table a forge, its hosts those whose status lists the CLI
+// (a hostd before 0.10.0 knows no glab).
+export function ForgeSignin({
   client,
   login,
   logout,
@@ -33,17 +35,22 @@ export function GhSignin({
 }: { client: Client } & Pick<Parameters<typeof AgentsPage>[0], 'login' | 'logout' | 'install'>) {
   const { sts, ask } = useHostStatuses(client)
   return (
-    state.hosts.length > 0 && (
+    state.hosts.length > 0
+    && FORGE_CLIS.map((cli) => (
       <HostsTable
-        id="gh"
-        hosts={state.hosts}
+        key={cli}
+        id={cli}
+        hosts={state.hosts.filter((h) => {
+          const st = sts[h.name]?.st
+          return !st || cli in st.tools
+        })}
         sts={sts}
         recheck={(n) => void ask(n, true)}
-        login={(on, device) => login(on, 'gh', device)}
-        logout={(on) => logout(on, 'gh')}
+        login={(on, device) => login(on, cli, device)}
+        logout={(on) => logout(on, cli)}
         install={install}
       />
-    )
+    ))
   )
 }
 

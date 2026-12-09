@@ -29,6 +29,7 @@ import type {
   McpTrouble,
   DiffStat,
   ToolStatus,
+  ForgeCli,
 } from '../protocol.ts'
 import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
@@ -287,7 +288,7 @@ const keyOrLogin =
     if (login === key) return { method: t('agents.api'), who: login }
     return { method: login, who: info.get('email') ?? info.get('account') }
   }
-const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> = {
+const SIGN_IN: Record<AgentKind | ForgeCli, (info: Map<string, string>) => SignIn> = {
   claude(info) {
     const login = info.get('login'),
       provider = info.get('provider')?.toLowerCase()
@@ -318,6 +319,7 @@ const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> =
   antigravity: keyOrLogin('GEMINI_API_KEY'),
   grok: keyOrLogin('XAI_API_KEY'),
   gh: (info) => ({ who: info.get('email') ?? info.get('account') }),
+  glab: (info) => ({ who: info.get('account') }),
 }
 
 export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefined, now = Date.now()) {
@@ -363,14 +365,18 @@ export function agentHostLook(
     return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
   return { ...link, login: false }
 }
-// A host tool's row on the host page: as an agent's (offline, not installed, sign in required), else ready, or gh's
-// sign-in with its account.
-export function hostToolLook(h: HostState, x: ToolStatus | null | undefined, auth?: AgentAuth) {
-  const l = agentHostLook(h, auth, x ? 'ok' : 'absent', '')
+// A host tool's row on the host page: as an agent's (offline, not installed, sign in required), else ready, or a forge
+// CLI's sign-in (forge: its state and the CLI) with its account.
+export function hostToolLook(
+  h: HostState,
+  x: ToolStatus | null | undefined,
+  forge?: { auth: AgentAuth | undefined; cli: ForgeCli },
+) {
+  const l = agentHostLook(h, forge?.auth, x ? 'ok' : 'absent', '')
   if (!h.connected || !x || l.login) return l
-  if (!auth) return { ...l, word: t('settings.adv.toolReady') }
-  if (auth.auth !== 'ok') return { ...l, role: 'dim' as const, word: t('agents.status.unknown') }
-  const who = signInLook('gh', auth).who
+  if (!forge?.auth) return { ...l, word: t('settings.adv.toolReady') }
+  if (forge.auth.auth !== 'ok') return { ...l, role: 'dim' as const, word: t('agents.status.unknown') }
+  const who = signInLook(forge.cli, forge.auth).who
   return { ...l, word: [t('agents.status.ok'), who].filter(Boolean).join(' · ') }
 }
 // The link that gives a project layer's own value back: a copy (copy) of a repository (origin) falls to the
