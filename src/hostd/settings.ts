@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, keepWarmDefault } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { forgeOf } from '../forges.ts'
 import {
@@ -970,7 +970,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     defaultPermission: (a: AgentKind, projectId: string) =>
       modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,
     // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.
-    keepWarm: (a: AgentKind) => AGENT_TRAITS[a].keepWarm && host().agents?.[a]?.keepWarm === true,
+    keepWarm: (a: AgentKind) => keepWarmDefault(a, host()),
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.

@@ -83,6 +83,17 @@ export const handOffOk = (
   to?: { id: SessionId; handoffFrom?: SessionId; archivedAt?: number },
   host?: string,
 ) => decision === 'deny' && (!!host || (!!to && to.id !== src && to.handoffFrom === src && !to.archivedAt))
+// session.approve's stop and a plan comment's attachments (hostd and the mock): a stop denies a request that is no plan;
+// attachments go with a plan's deny that hands off nothing.
+export const approveCheck = (
+  p: Pick<ParamsOf['session.approve'], 'decision' | 'to' | 'stop' | 'images' | 'files'>,
+  plan: string | undefined,
+) => {
+  if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
+    throw new Error('stop goes with deny, on a request that is no plan')
+  if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || plan === undefined))
+    throw new Error('attachments go with a plan comment: deny, no hand-off')
+}
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
 // (its agent resumed, hostd/sessions-asks.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`

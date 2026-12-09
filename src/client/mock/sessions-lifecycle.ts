@@ -1,6 +1,6 @@
 // A chat's life: created, forked, rewound, imported, renamed, archived, released and removed.
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, keepWarmCheck, keepWarmDefault } from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
 import { asSessionId } from '../../ids.ts'
 import {
@@ -88,7 +88,7 @@ export function createLifecycle(
           : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
       if (src) s.handoffFrom = src.id
       // hostd's: the agent's setting, for a chat the human starts (a fork's, a review's or a copy's has none)
-      if (AGENT_TRAITS[p.agent].keepWarm && mods().hostOf(host)?.agents?.[p.agent]?.keepWarm) s.keepWarm = true
+      if (keepWarmDefault(p.agent, mods().hostOf(host))) s.keepWarm = true
       H(host).sessions.push(s)
       emit(row(host, s))
       boardChat(host, s, 'hatch')
@@ -218,8 +218,7 @@ export function createLifecycle(
         return s
       }
       if (p.keepWarm !== undefined) {
-        if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
-        if (p.keepWarm && !AGENT_TRAITS[s.agent].keepWarm) throw new HostError('refused', `${s.agent} cannot keep warm`)
+        keepWarmCheck(s.agent, p)
         if (p.keepWarm) s.keepWarm = true
         else delete s.keepWarm
         emit(row(host, s))

@@ -5,6 +5,7 @@ import {
   HostError,
   REVIEW_MS,
   REVIEW_STOP,
+  approveCheck,
   handOffOk,
   implementPlan,
   MCP_CALL_SEC,
@@ -314,10 +315,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
           || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined, p.host))
       )
         throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
-      if (p.stop && (p.decision !== 'deny' || p.to || planOf(ask.ev) !== undefined))
-        throw new Error('stop goes with deny, on a request that is no plan')
-      if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined))
-        throw new Error('attachments go with a plan comment: deny, no hand-off')
+      approveCheck(p, planOf(ask.ev))
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
       const mine = own.get(p.id)
       if (mine) {

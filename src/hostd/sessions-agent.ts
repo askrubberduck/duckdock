@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   ROLE_DENIED_TOOLS,
@@ -496,8 +496,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
     if (p.keepWarm !== undefined) {
       // Only the chat's flag: the idle sweep (sessions-turns.ts) reads it, its agent untouched
-      if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
-      if (p.keepWarm && !AGENT_TRAITS[s.agent].keepWarm) throw new HostError('refused', `${s.agent} cannot keep warm`)
+      keepWarmCheck(s.agent, p)
       const opts = db.sessionOpts(s.id)
       if (p.keepWarm) opts.keepWarm = true
       else delete opts.keepWarm
