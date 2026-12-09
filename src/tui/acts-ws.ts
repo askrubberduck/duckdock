@@ -1,6 +1,7 @@
 import { wsFeedOff } from '../client/board.ts'
 import { findBrowsers } from '../client/browser.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
+import { defaultPlace, spots } from '../client/new-ws.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -80,7 +81,7 @@ export function wsActs(m: WsActsModel) {
         k: 'menu',
         kind: 'newChat',
         q: '',
-        idx: 0,
+        idx: spots(at.p).indexOf(defaultPlace(at.p).spot),
         host,
         project,
         // as the footer's n names it: a new chat in the chats layout, else a new workspace

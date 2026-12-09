@@ -13,7 +13,6 @@ import type { BgTask, Session, SessionEvent } from '../protocol.ts'
 import type { Child } from './hooks/panes-area.ts'
 import { childMenu } from './items/children.tsx'
 import { lab } from './models.tsx'
-import { prefs } from './prefs.ts'
 import { MenuButton } from './ui/menu.tsx'
 
 // open: beside the chat; tab: in a tab of its own; archiveDone: Archive finished, step told how many chats are archived
@@ -43,7 +42,6 @@ export function ChildrenChip({
     hidden = useHidden(k),
     [archiving, setArchiving] = useState<{ n: number; all: number }>()
   const list = childList(host, chat, events, {
-    agents: prefs().subagents !== false,
     native: lab('subagents') ? { host: host.name } : undefined,
     hidden,
   })

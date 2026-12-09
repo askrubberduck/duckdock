@@ -1,6 +1,6 @@
-// A plan handed off (h): the place picked (c, w, h), then the new-chat form there with the plan; nothing starts. A
+// A plan handed off (h): the place picked (PLACES' keys), then the new-chat form there with the plan; nothing starts. A
 // waiting plan's prompt and /handoff's decided plans alike.
-import { type Handoff, type HandoffAt, handoffWs } from '../client/handoff.ts'
+import { type Handoff, type HandoffAt, handoffWs, PLACES } from '../client/handoff.ts'
 import { loadStatus } from '../client/scope.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -43,14 +43,17 @@ export function handoffPick(
     k: 'choose',
     at: Date.now(),
     text: t('tui.handoffAsk'),
-    hint: t('tui.handoffKeys'),
-    opts: {
-      c: () => handTo('chat'),
-      w: () => handTo('workspace'),
-      h: () => {
-        const x = hostPick(r.host.name, r.session, (host, project) => handTo({ host, project }), 'ap.hostTo')
-        return typeof x === 'string' ? notify(`✕ ${x}`) : setPop(x)
-      },
-    },
+    hint: t('tui.handoffKeys', { places: PLACES.map((p) => `${p.key} ${t(p.menu)}`).join('  ') }),
+    opts: Object.fromEntries(
+      PLACES.map((p) => [
+        p.key,
+        p.id === 'host'
+          ? () => {
+              const x = hostPick(r.host.name, r.session, (host, project) => handTo({ host, project }), 'ap.hostTo')
+              return typeof x === 'string' ? notify(`✕ ${x}`) : setPop(x)
+            }
+          : () => handTo(p.id),
+      ]),
+    ),
   })
 }

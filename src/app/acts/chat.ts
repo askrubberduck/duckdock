@@ -257,10 +257,10 @@ export function chatActs(deps: ChatDeps) {
   // Archive finished (the children list, client archiveFinished): one toast's Undo restores the chats and shows the
   // subagents again; a failed archive's error shows, the ones before it archived.
   const archiveDone = (h: HostState, k: Key, rows: ChildRow[], step: (n: number) => void) =>
-    archiveFinished(deps.call, h.name, k, rows, step).then(({ done, hid, error }) => {
+    archiveFinished(deps.call, h.name, k, rows, step).then(({ done, hid, n, error }) => {
       if (error) notifyError(error)
-      if (done.length || hid.length)
-        undoable(tn('sub.archivedN', done.length || hid.length), () => {
+      if (n)
+        undoable(tn('sub.archivedN', n), () => {
           unhideSubs(k, hid)
           void run(Promise.all(done.map((s) => deps.call(h.name, 'session.restore', { session: s.id }))))
         })

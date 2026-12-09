@@ -392,19 +392,23 @@ export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark
           : unread
             ? 'unread'
             : undefined
-// A workspace, project or host: its chats' most urgent mark, how many chats have an unread reply (a working or asking
-// one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not). A chat
-// without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot read it there. pins: the
-// pinned chats' keys (Shelf.chatPins; the TUI pins none), a pinned child has its tab.
-export function marksOf(host: string, ss: Session[], pins: readonly string[] = []) {
-  const tab = (s: Session) => tabbed(s, false, pins.includes(key(host, s.id)))
-  const ms = ss.map((s) => (tab(s) ? chatMark(host, s) : sessionMark(s, false)))
-  const unread = ss.filter((s) => tab(s) && unreadOf(key(host, s.id), s)).length
-  const asking = ss[ms.indexOf('input')]
+// A workspace, project or host, its chats on one host or several: their most urgent mark, how many chats have an
+// unread reply (a working or asking one too: its row goes bold), and how many ask the user (the app's Dock badge; an
+// unread reply does not). A chat without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot
+// read it there. pins: the pinned chats' keys (Shelf.chatPins; the TUI pins none), a pinned child has its tab.
+export function marksOf(on: readonly { host: string; sessions: readonly Session[] }[], pins: readonly string[] = []) {
+  const cs = on.flatMap(({ host, sessions }) =>
+    sessions.map((s) => {
+      const k = key(host, s.id),
+        tab = tabbed(s, false, pins.includes(k))
+      return { s, m: tab ? chatMark(host, s) : sessionMark(s, false), unread: tab && unreadOf(k, s) }
+    }),
+  )
+  const asking = cs.find((c) => c.m === 'input')?.s
   return {
-    mark: MARKS.find((m) => ms.includes(m)),
-    unread,
-    waiting: ms.filter((m) => m === 'input').length,
+    mark: MARKS.find((m) => cs.some((c) => c.m === m)),
+    unread: cs.filter((c) => c.unread).length,
+    waiting: cs.filter((c) => c.m === 'input').length,
     ask: asking && askOf(asking), // the first waiting chat's
   }
 }
@@ -561,7 +565,7 @@ export function find(q: string, hosts = state.hosts, pins: readonly string[] = [
           project,
           ws: w,
           key: key(h.name, w.id),
-          ...marksOf(h.name, ss, pins),
+          ...marksOf([{ host: h.name, sessions: ss }], pins),
           at: wsActive(h, w),
           r: rank(where),
         },

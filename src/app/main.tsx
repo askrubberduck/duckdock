@@ -160,7 +160,10 @@ function App({ client }: { client: WsClient }) {
     return () => removeEventListener('focus', back)
   }, [])
   // The Dock icon's badge: chats waiting for the human (input marks; an unread reply does not count; no-op in a browser).
-  const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions, shelf().chatPins).waiting, 0)
+  const attention = state.hosts.reduce(
+    (n, h) => n + marksOf([{ host: h.name, sessions: h.sessions }], shelf().chatPins).waiting,
+    0,
+  )
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
   useEffect(() => {

@@ -4,7 +4,16 @@
 // draft; with breakdown, a draft to break it into tickets.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import { FOLDER, NEW_BRANCH, nextDraft, SPOT_KEY, spots, type Placed, type Spot } from '../client/new-ws.ts'
+import {
+  defaultPlace,
+  FOLDER,
+  NEW_BRANCH,
+  nextDraft,
+  SPOT_KEY,
+  spots,
+  type Placed,
+  type Spot,
+} from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -55,7 +64,7 @@ export function NewPlace({
       (d) => n === seq.current && (setText((was) => nextDraft(was, last.current, d)), (last.current = d)),
     )
   }
-  useEffect(() => set(p.git ? NEW_BRANCH : FOLDER), []) // a new branch by default; outside git, the folder
+  useEffect(() => set(defaultPlace(p)), [])
   // another place: a ticket's draft still loading is dropped
   const pick = (spot: Spot) =>
     spot === 'folder'

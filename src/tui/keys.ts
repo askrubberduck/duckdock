@@ -1,4 +1,5 @@
 import { TICK_MS } from '../client/clock.ts'
+import { placeOf } from '../client/handoff.ts'
 import { AGENT_NAME, MARK_LOOK, usd } from '../client/look.ts'
 import { primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
@@ -126,9 +127,9 @@ export const KEYS: Binding[] = [
   { id: 'remote', ctx: ['chats'], keys: [], label: 'tui.k.remote', desc: 'tui.d.remote' },
   { id: 'keepWarm', ctx: ['chats'], keys: [], label: 'agents.keepWarm', desc: 'chat.keepWarmTip' }, // AGENT_TRAITS keepWarm only
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
-  { id: 'forkTab', ctx: ['chats'], keys: [], label: 'fork.tab', desc: 'tui.d.forkTab' },
-  { id: 'forkWs', ctx: ['chats'], keys: [], label: 'fork.workspace', desc: 'tui.d.forkWs' },
-  { id: 'forkHost', ctx: ['chats'], keys: [], label: 'fork.host', desc: 'tui.d.forkHost' },
+  { id: 'forkTab', ctx: ['chats'], keys: [], label: placeOf('chat').cmd, desc: 'tui.d.forkTab' },
+  { id: 'forkWs', ctx: ['chats'], keys: [], label: placeOf('workspace').cmd, desc: 'tui.d.forkWs' },
+  { id: 'forkHost', ctx: ['chats'], keys: [], label: placeOf('host').cmd, desc: 'tui.d.forkHost' },
   { id: 'rewind', ctx: ['chats'], keys: [], label: 'fork.resetBtn', desc: 'tui.d.rewind' },
   { id: 'handoffPlan', ctx: ['chats'], keys: [], label: 'ap.handoffPlan', desc: 'tui.d.handoffPlan' },
   // Subchats: one from a turn (the picker), the chat's list, and in a subchat its answer back, writes, its parent.

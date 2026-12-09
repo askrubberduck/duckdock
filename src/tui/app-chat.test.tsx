@@ -210,14 +210,14 @@ test('n, a new branch: the form sent empty makes the workspace alone; the messag
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('Tab') // the workspaces panel's keys
   await h.until("the workspaces panel's keys", (s) => s.includes('n new workspace') && s.includes('I import chat'))
-  await h.keys('n', 'Down', 'Enter')
+  await h.keys('n', 'Enter')
   await h.until('the new-chat form on a new branch', (s) => s.includes('› new chat') && s.includes('[New branch]'))
   await h.keys('Enter') // no message: the workspace alone
   await h.until(
     'the workspace without a chat',
     (s) => !s.includes('› new chat') && /›\s+· mallard\s+│/.test(s) && s.includes('0 chats'),
   )
-  await h.keys('n', 'Down', 'Enter')
+  await h.keys('n', 'Enter')
   await h.until("the second workspace's form", (s) => s.includes('› new chat') && s.includes('[New branch]'))
   await h.keys('/', 'r')
   await h.until(
@@ -302,7 +302,7 @@ test("the composer and the form's message grow with a wrapping line and shrink w
   )
   await h.keys('C-c') // clear: back to one row
   await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*⑂.*\n)?(.*↓ to view.*\n)?.*│ › \S/.test(s)) // under the children and running lines
-  await h.keys('Tab', 'n', 'Enter') // n's first place: the project's folder
+  await h.keys('Tab', 'n', 'Enter') // n's default place: a new branch
   await h.until('the new-chat form', (s) => s.includes('› new chat'))
   for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')
   await h.type('a')

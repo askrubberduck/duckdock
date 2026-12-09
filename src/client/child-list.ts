@@ -2,6 +2,7 @@
 // and asides (/btw), its agent's subagents (its Agent calls in the loaded events, its agent tasks; with the Labs'
 // subagents, a Workflow too) and its checkers, by group, each with its state. Commands and scripts are not children:
 // running.ts has them.
+import { flights } from '../cache.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { checkOf, subchatAsks } from './children.ts'
@@ -139,37 +140,42 @@ const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexO
 // factory's reviewer (its item's next round may use it).
 export const finished = (r: ChildRow) =>
   (r.state === 'done' || r.state === 'failed') && !(r.kind !== 'agent' && (r.s.child?.own || r.s.itemReviewOf))
+type Archived = { done: Session[]; hid: string[]; n: number; error?: unknown }
+const archiving = flights<Archived>() // by chat key: a repeat while one runs does nothing
 // Archive finished (both frontends): the chats of rows one by one (step: how many are archived), then, all archived,
-// the subagents hidden. done: the archived chats, for an Undo; hid: the hidden ids; error: the archive that failed,
-// the rest left as they are.
-export async function archiveFinished(
+// the subagents hidden. done: the archived chats, for an Undo; hid: the hidden ids; n: both, the toast's count; error:
+// the archive that failed, the rest left as they are.
+export function archiveFinished(
   call: Client['call'],
   host: string,
   k: string,
   rows: ChildRow[],
   step: (n: number) => void = () => {},
-) {
-  const done: Session[] = []
-  try {
-    for (const r of rows)
-      if (r.kind !== 'agent')
-        (await call(host, 'session.archive', { session: r.s.id }), done.push(r.s), step(done.length))
-  } catch (error) {
-    return { done, hid: [], error }
-  }
-  const hid = rows.flatMap((r) => (r.kind === 'agent' ? [r.id] : []))
-  hideSubs(k, hid)
-  return { done, hid }
+): Promise<Archived> {
+  if (archiving.has(k)) return Promise.resolve({ done: [], hid: [], n: 0 })
+  return archiving.run(k, async () => {
+    const done: Session[] = []
+    try {
+      for (const r of rows)
+        if (r.kind !== 'agent')
+          (await call(host, 'session.archive', { session: r.s.id }), done.push(r.s), step(done.length))
+    } catch (error) {
+      return { done, hid: [], n: done.length, error }
+    }
+    const hid = rows.flatMap((r) => (r.kind === 'agent' ? [r.id] : []))
+    hideSubs(k, hid)
+    return { done, hid, n: done.length + hid.length }
+  })
 }
 // The groups in their order (subchats, subagents, checkers), an empty one left out; each by state (asks, failed,
-// running, done), then newest first. agents false: the human hid the subagents (Settings › Appearance); hidden: the
-// ones the human hid one by one (hidden-domain.ts). count: the children by state, and waits: the subchat the chat
-// waits on, the chip's text (look.ts childChip); done: what Archive finished takes.
+// running, done), then newest first. hidden: the subagents the human hid one by one (hidden-domain.ts). count: the
+// children by state, and waits: the subchat the chat waits on, the chip's text (look.ts childChip); done: what Archive
+// finished takes.
 export function childList(
   h: { sessions: Session[] },
   chat: Session,
   es: SessionEvent[],
-  o: { agents?: boolean; native?: { host: string }; hidden?: readonly string[] } = {},
+  o: { native?: { host: string }; hidden?: readonly string[] } = {},
 ) {
   const live = h.sessions.filter((s) => !s.archivedAt),
     chatRow = (kind: 'sub' | 'check') => (s: Session) => ({ kind, s, state: sessionState(s), at: s.createdAt })
@@ -177,7 +183,7 @@ export function childList(
     { kind: 'subs' as const, rows: live.filter((s) => s.parent === chat.id).map(chatRow('sub')) },
     {
       kind: 'agents' as const,
-      rows: o.agents === false ? [] : agentsOf(chat, es, o.native).filter((r) => !o.hidden?.includes(r.id)),
+      rows: agentsOf(chat, es, o.native).filter((r) => !o.hidden?.includes(r.id)),
     },
     { kind: 'checks' as const, rows: live.filter((s) => checkOf(s) === chat.id).map(chatRow('check')) },
   ]

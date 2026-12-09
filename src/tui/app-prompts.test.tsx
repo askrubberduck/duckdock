@@ -173,7 +173,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.keys('Enter')
   await h.until('the plan picker', (s) => s.includes('Hand off the plan') && s.includes('◇ Plan · plan logging'))
   await h.keys('Enter')
-  await h.until('chat, workspace or host', (s) => s.includes('c chat  w workspace  h host'))
+  await h.until('chat, workspace or host', (s) => s.includes('c New chat  w New workspace'))
   h.later(400)
   await h.keys('c')
   await h.until('the form', (s) => s.includes('plan from chat') && s.includes('Comment on the plan'))
@@ -185,7 +185,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.until('the plan prompt again', (s) => s.includes('3 Hand off'))
   h.later(400)
   await h.keys('3')
-  await h.until('chat, workspace or host', (s) => s.includes('c chat  w workspace  h host'))
+  await h.until('chat, workspace or host', (s) => s.includes('c New chat  w New workspace'))
   h.later(400)
   await h.keys('c')
   const form = await h.until('the form', (s) => s.includes('plan from chat') && s.includes('Comment on the plan'))
@@ -195,7 +195,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.until('the plan still waits', (s) => s.includes('3 Hand off') && !s.includes('Comment on the plan'))
   h.later(400)
   await h.keys('3')
-  await h.until('the choice again', (s) => s.includes('c chat  w workspace  h host'))
+  await h.until('the choice again', (s) => s.includes('c New chat  w New workspace'))
   h.later(400)
   await h.keys('w')
   await h.until('the form in a new workspace', (s) => s.includes('Comment on the plan'))
@@ -469,10 +469,10 @@ test('/fork, /fork-ws, /reset are in the / menu; on a working chat /fork picks, 
   await h.type('/fork')
   await h.until(
     'the fork commands',
-    (s) => /\/fork\s+a new tab with the chat up to a turn or a plan/.test(s) && s.includes('/fork-ws'),
+    (s) => /\/fork\s+a new chat in this workspace: a copy up to a turn or a plan/.test(s) && s.includes('/fork-ws'),
   )
   await h.keys('Enter')
-  await h.until('the fork picker', (s) => s.includes('New tab from here'))
+  await h.until('the fork picker', (s) => s.includes('New chat from here'))
   await h.keys('Escape')
   await h.type('/reset')
   await h.keys('Enter')

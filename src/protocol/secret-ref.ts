@@ -35,3 +35,12 @@ export const maskArgs = (args: readonly string[]) =>
   args.map((a, i) =>
     secretArgs([a]) || (i > 0 && secretArgs([args[i - 1]!, a]) && !secretArgs([args[i - 1]!])) ? '***' : a,
   )
+// What an MCP server's definition holds in plain text (hostd refuses it from an agent, the app warns the human): env,
+// the names whose value is a secret literal (a secret-looking name, or a URL with a password); line, a secret in the
+// command or an argument.
+export const plainSecrets = (d: { command: string; args?: readonly string[]; env?: Record<string, string> }) => ({
+  env: Object.entries(d.env ?? {})
+    .filter(([k, v]) => envTaken(k, v) !== v && !SECRET_ONLY.test(v))
+    .map(([k]) => k),
+  line: URL_CREDS.test(d.command) || secretArgs(d.args ?? []),
+})

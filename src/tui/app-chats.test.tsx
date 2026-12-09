@@ -60,7 +60,7 @@ test('v turns demo to the chats layout; n there asks where: a workspace picked, 
   await h.until('sent there', () => created(h, 'session.create').length === 1)
   expect(created(h, 'session.create')[0]).toMatchObject({ workspace: 'a3f9' })
   await h.until('the chat open', (s) => s.includes('❯ hi'))
-  await h.keys('Tab', 'n', 'Down', 'Enter')
+  await h.keys('Tab', 'n', 'Enter')
   await h.until('the form', (s) => s.includes('› new chat') && s.includes('[New branch]'))
   expect(created(h, 'workspace.create')).toEqual([]) // made as the chat starts
   await h.type('go')

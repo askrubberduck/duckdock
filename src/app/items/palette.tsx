@@ -90,11 +90,7 @@ export function paletteItems(
       glyph: (
         <MarkGlyph
           {...marked(
-            marksOf(
-              h.name,
-              h.sessions.filter((s) => s.workspace.id === w.id),
-              shelf().chatPins,
-            ),
+            marksOf([{ host: h.name, sessions: h.sessions.filter((s) => s.workspace.id === w.id) }], shelf().chatPins),
           )}
         />
       ),

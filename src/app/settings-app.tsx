@@ -422,21 +422,6 @@ export function AppearancePage() {
             />
           </Row>
         )}
-        <Row
-          id="subagents"
-          title={t('settings.app.subagents')}
-          desc={t('settings.app.subagentsHint')}
-        >
-          <Seg
-            name="subagents"
-            value={p.subagents === false ? 'off' : 'on'}
-            onChange={(v) => setPrefs({ subagents: v === 'on' })}
-            options={[
-              { value: 'on', label: t('settings.app.subagentsShow') },
-              { value: 'off', label: t('settings.app.subagentsHide') },
-            ]}
-          />
-        </Row>
       </Sec>
       {!isRemote && (
         <Sec

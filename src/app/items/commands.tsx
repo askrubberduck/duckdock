@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { reviewedOf } from '../../client/children.ts'
-import type { Handoff } from '../../client/handoff.ts'
+import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import { wsLabel, run } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
@@ -388,7 +388,7 @@ export const commandItems = (
     },
     {
       id: 'fork',
-      label: t('fork.tab'),
+      label: t(forkPlace('chat').cmd),
       run: () => cur && lastEnd && forkAt(cur).to('chat', lastEnd.seq),
       off: !cur || composing || busy(cur) || !lastEnd,
       keywords: 'fork branch copy',

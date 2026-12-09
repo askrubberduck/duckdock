@@ -51,12 +51,13 @@ import { MarkText, C, type Row, bg, mark, prChip, Click, MARK } from './views.ts
 
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
 const marksTail = (h: HostState, ss: HostState['sessions'], sel = false) => {
-  const { mark: m, unread } = marksOf(h.name, ss)
+  const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }])
   return (
     <>
       {m && m !== 'unread' && (
         <MarkText
           m={m}
+          ask={ask}
           on={h.connected}
           pre=" "
         />
@@ -352,7 +353,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
     id: `w:${h.name}/${w.id}`,
     node: (sel, f) => {
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
-      const { mark: m, unread, ask } = marksOf(h.name, ss)
+      const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }])
       const pr = prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
       const label = wsLabel(w),
         at = wsActive(h, w)

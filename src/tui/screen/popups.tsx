@@ -3,6 +3,7 @@ import { type ReactNode } from 'react'
 
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
+import { placeOf } from '../../client/handoff.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { AGENT_NAME, clock } from '../../client/look.ts'
 import { GROUP } from '../../client/running.ts'
@@ -184,15 +185,11 @@ export function popupView(m: PopupViewModel) {
                                                     ? 'review.turn'
                                                     : p.how === 'reset'
                                                       ? 'fork.reset'
-                                                      : p.how === 'workspace'
-                                                        ? 'fork.workspace'
-                                                        : p.how === 'host'
-                                                          ? 'fork.host'
-                                                          : p.how === 'sub'
-                                                            ? 'sub.here'
-                                                            : p.how === 'handoff'
-                                                              ? 'ap.handoffPlan'
-                                                              : 'fork.tab',
+                                                      : p.how === 'sub'
+                                                        ? 'sub.here'
+                                                        : p.how === 'handoff'
+                                                          ? 'ap.handoffPlan'
+                                                          : placeOf(p.how ?? 'chat').cmd,
                                                 )
                                               : t('tui.k.log')
   }

@@ -81,7 +81,7 @@ export function turnItems(
     session = cur.session.id,
     rows: Item[] = []
   let ask = ''
-  const fork = how === 'tab' || how === 'workspace' || how === 'host' || how === 'sub',
+  const fork = how === 'chat' || how === 'workspace' || how === 'host' || how === 'sub',
     hand = how === 'handoff',
     plans = new Set<string>(), // a plan's ask and its call share an id: one row (a denied one has no call)
     live = liveEvents(evs ?? []),

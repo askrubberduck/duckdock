@@ -400,7 +400,8 @@ input.rename {
   color: var(--ok);
 }
 /* running, in a mark's slot: a dot that lights as the row's glint sets off, one period for both; background tasks after
-   the turn grey, to tell them from a turn. Reduced motion: a still dot. */
+   the turn grey, to tell them from a turn, and three times the period: the same pass, a longer rest (lit-bg, glint-bg).
+   Reduced motion: a still dot. */
 .dot.running,
 .row.ws {
   --run-c: var(--ok);
@@ -409,10 +410,24 @@ input.rename {
 .dot.running.bg,
 .row.ws.mk-bg {
   --run-c: var(--fg-muted);
+  --run-t: 8.4s;
 }
 .dot.running {
   --c: var(--run-c);
   animation: lit var(--run-t) ease-out infinite;
+}
+.dot.running.bg {
+  animation-name: lit-bg;
+}
+@keyframes lit-bg {
+  0%,
+  13.333%,
+  100% {
+    opacity: 0.45;
+  }
+  3.333% {
+    opacity: 1;
+  }
 }
 @keyframes lit {
   0%,
@@ -497,6 +512,19 @@ input.rename {
     background-position: 100% 0;
   }
   40%,
+  100% {
+    background-position: -20% 0;
+  }
+}
+/* background tasks: the same pass in their longer period */
+.row.ws.mk-bg:not(.off) > .name {
+  animation-name: glint-bg;
+}
+@keyframes glint-bg {
+  0% {
+    background-position: 100% 0;
+  }
+  13.333%,
   100% {
     background-position: -20% 0;
   }

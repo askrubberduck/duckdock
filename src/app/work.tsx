@@ -621,7 +621,7 @@ export function Work({
                               disabled={!s}
                               onClick={() => s && openChat(h.name, s)}
                             >
-                              <MarkGlyph {...marked(marksOf(h.name, sessions, shelf().chatPins))} />
+                              <MarkGlyph {...marked(marksOf([{ host: h.name, sessions }], shelf().chatPins))} />
                               <span className="nm trunc">{ws.branch ?? ws.name}</span>
                               <span className="dim">{h.name}</span>
                             </button>
