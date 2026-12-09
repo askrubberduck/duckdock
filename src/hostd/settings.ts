@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, keepWarmDefault } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { forgeOf } from '../forges.ts'
 import {
@@ -29,6 +29,7 @@ import {
   type AgentKind,
   type DockSettings,
   type HostSettings,
+  type McpLayer,
   type KitRef,
   type Notifications,
   type Params,
@@ -628,6 +629,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), baseEnv()) }
   }
+  // a kit's server the app's or the host's of its name does not stand in for
+  const kitOnly = (a: DockSettings['mcp'], h: HostSettings['mcp']) =>
+    Object.fromEntries(
+      Object.entries(kits.mcp()).filter(([n]) => !Object.hasOwn(a ?? {}, n) && !Object.hasOwn(h ?? {}, n)),
+    )
+  // Every layer's servers, the higher one's over the lower: each with the layer it comes from (the relay's list).
+  const mcpLayers = () => {
+    const a = app().mcp,
+      h = host().mcp
+    const layer = (n: string): McpLayer =>
+      Object.hasOwn(h ?? {}, n) ? 'host' : Object.hasOwn(a ?? {}, n) ? 'group' : 'kit'
+    return Object.entries({ ...kitOnly(a, h), ...a, ...h }).map(([name, d]) => ({ name, d, layer: layer(name) }))
+  }
   // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
   // path made relative, as a file name.
   const errorText = (projectId: ProjectId, e: unknown) => {
@@ -648,6 +662,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     subagentsOn: () => db.settings('labs').subagents === true, // the Labs' subagents (sessions-peers.ts subagentWhy)
     // The matrix in a project, null while off.
     tasksOf: (projectId: ProjectId) => (db.settings('labs').tasks === true ? taskRows(gatedOf(projectId).tasks) : null),
+    host, // the host layer alone: settings.get({}).host without the rest
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
@@ -699,10 +714,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           { missing } = mcp(),
           run = shared()
         const warning = [gone.get('host'), secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
-        // a kit's server the app's or the host's of its name does not stand in for
-        const fromKits = Object.fromEntries(
-          Object.entries(kits.mcp()).filter(([n]) => !Object.hasOwn(a.mcp ?? {}, n) && !Object.hasOwn(h.mcp ?? {}, n)),
-        )
+        const fromKits = kitOnly(a.mcp, h.mcp)
         return {
           app: a,
           host: h,
@@ -958,7 +970,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     defaultPermission: (a: AgentKind, projectId: string) =>
       modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,
     // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.
-    keepWarm: (a: AgentKind) => AGENT_TRAITS[a].keepWarm && host().agents?.[a]?.keepWarm === true,
+    keepWarm: (a: AgentKind) => keepWarmDefault(a, host()),
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.
@@ -996,6 +1008,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       }
     },
     mcp,
+    mcpLayers,
     baseEnv,
     // dock.env as it runs on this host, its secrets not resolved (hostd/remote.ts, host.status)
     sharedEnv: () => shared().env,

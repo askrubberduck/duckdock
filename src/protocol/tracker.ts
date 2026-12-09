@@ -1,4 +1,5 @@
 // Tickets trackers, the agents' duckdock MCP tools and what they ask of a tracker. Free of zod and node imports: the app bundles it.
+import type { HostSettings } from '../settings-schema.ts'
 import type { Created, TicketList, TicketView, Tracker } from '../tickets-shared.ts'
 import { planOf } from './session.ts'
 
@@ -69,6 +70,17 @@ export const MCP_READ_TOOLS = [
 // The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
 // a duckdock tool): the adapters let them through unasked, so the human is asked once.
 export const MCP_HOSTD_ASKS = ['mcp_relay_put'] as const
+// The settings layers an MCP server of a host's chats comes from: the host's own, its host group's, a kit's.
+export const MCP_LAYERS = ['host', 'group', 'kit'] as const
+export type McpLayer = (typeof MCP_LAYERS)[number]
+// An mcp_relay_put's ask, hostd's approval_request input (mcp-agent.ts): the server it puts, or remove; was: the one of
+// that name it replaces or shadows, its command line masked.
+export type McpRelayAsk = { name: string; was?: { layer: McpLayer; command: string; args?: string[] } } & (
+  | NonNullable<HostSettings['mcp']>[string]
+  | { remove: true }
+)
+// What the adapters let through unasked: the reads, and the writes hostd asks itself.
+export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
 // tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView

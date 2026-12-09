@@ -1,7 +1,7 @@
 // The human's answers to a chat's asks: an approval, a plan, a question (hostd's sessions-asks.ts).
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { CODEX_PLAN, implementPlan, MAX_QUEUED, handOffOk, HostError, planOf } from '../../protocol.ts'
+import { approveCheck, CODEX_PLAN, implementPlan, MAX_QUEUED, handOffOk, HostError, planOf } from '../../protocol.ts'
 import { commandOf } from '../../rules.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import type { Step } from './seed.ts'
@@ -30,14 +30,11 @@ export function createAsks(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Turn
         || log.get(p.session)?.some((e) => e.type === 'approval_resolved' && e.id === p.id)
       )
         throw new Error(`no pending approval ${p.id} in session ${p.session}`)
-      if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
-        throw new Error('stop goes with deny, on a request that is no plan')
+      approveCheck(p, plan)
       const atts =
         p.images?.length || p.files?.length
           ? { session: p.session, text: 'Attachments for my comment on the plan.', images: p.images, files: p.files }
           : undefined
-      if (atts && (p.decision !== 'deny' || p.to || plan === undefined))
-        throw new Error('attachments go with a plan comment: deny, no hand-off')
       // the mock steers them through its queue: a full one refuses before the plan is answered, not after
       if (atts && ask?.tool !== CODEX_PLAN && qOf(s.id).length >= MAX_QUEUED)
         throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)

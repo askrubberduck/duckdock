@@ -4,7 +4,7 @@
 // draft; with breakdown, a draft to break it into tickets.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import { FOLDER, NEW_BRANCH, nextDraft, SPOT_KEY, type Placed, type Spot } from '../client/new-ws.ts'
+import { FOLDER, NEW_BRANCH, nextDraft, SPOT_KEY, spots, type Placed, type Spot } from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -23,7 +23,7 @@ const ticketDraft = (client: WsClient, p: Project, x: Ticket, breakdown: boolean
         .then(decomposeDraft)
     : Promise.resolve(t('lane.startDraft', { key: x.key, title: x.title }))
 
-const SPOT_OF = Object.fromEntries(Object.entries(SPOT_KEY).map(([s, k]) => [k, s as Spot]))
+const SPOT_OF = Object.fromEntries(spots({ git: true }).map((s) => [SPOT_KEY[s], s])) // every spot, by its key
 
 export function NewPlace({
   client,

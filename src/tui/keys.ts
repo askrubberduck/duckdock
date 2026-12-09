@@ -612,7 +612,7 @@ export function statusSegs(
 // change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
 // Chats working lead the title, after the spinner's frame-th step. board: the posts tagging the human unseen on the
 // boards not open (Project.boardYou), before and now: more of them ring, as a new wait does.
-export const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 export const VER = `duckdock ${shortVer(VERSION)}`

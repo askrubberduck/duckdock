@@ -34,6 +34,7 @@ import {
   settled,
   HostError,
   hubPlaced,
+  secretRef,
   type Workspace,
   type ProjectId,
 } from '../protocol.ts'
@@ -45,7 +46,7 @@ import { authProbe } from './auth-probe.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
-import { ensureHome, openDb } from './db.ts'
+import { ensureHome, openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { createHostOps } from './host-ops.ts'
@@ -334,10 +335,7 @@ export async function startServer(
     settings.redact,
   )
   // A chat that gets the relay's servers and tools: no reviewer's, role's or read-only (they only read)
-  const relayAllowed = (id: SessionId) => {
-    const o = db.sessionOpts(id)
-    return !o.role && !o.reviewOf && !o.readOnly
-  }
+  const relayAllowed = (id: SessionId) => !readsOnly(db.sessionOpts(id))
   const chatOrigin = (id: SessionId) => {
     const s = db.get(id),
       p = s && db.project(s.workspace.projectId)
@@ -420,7 +418,7 @@ export async function startServer(
       env: (names) =>
         settings.mcpEnv(
           Object.fromEntries(
-            names.filter((n) => Object.hasOwn(settings.secretValues(), n)).map((n) => [n, `\${secret:${n}}`]),
+            names.filter((n) => Object.hasOwn(settings.secretValues(), n)).map((n) => [n, secretRef(n)]),
           ),
         ),
       lines: settings.secretLines,
@@ -727,7 +725,7 @@ export async function startServer(
   let mcpWas = mcpNow()
   const mcpChanged = <T>(r: T, ...secrets: string[]) => {
     const now = mcpNow()
-    if (now === mcpWas && !secrets.some((n) => now.includes(`\${secret:${n}}`))) return r
+    if (now === mcpWas && !secrets.some((n) => now.includes(secretRef(n)))) return r
     mcpWas = now
     relay.forget()
     runner.prune()

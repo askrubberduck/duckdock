@@ -961,6 +961,10 @@ export async function main() {
   process.stdin.on('end', () => void Promise.allSettled(inflight).then(() => process.exit(0))) // answers still due go out first
 }
 
+// hostd's own file (sessions-agent.ts): the chat's token and duckdock's home; ms, the hook's alone.
+const readAskFile = (file: string): { token: string; home: string; ms: number } =>
+  JSON.parse(readFileSync(file, 'utf8'))
+
 // `duckdock open --ask <file> <url>...`: a chat's BROWSER (hostd/sessions-agent.ts browserCmd; file: hostd's, 0600,
 // with the chat's token and duckdock's home). Each link goes on the chat as a card (url.ask) for the human to open;
 // nothing opens here. As BROWSER it exits 0 even when hostd refuses a link: a caller that tries the next browser on a
@@ -979,7 +983,7 @@ export async function open(argv: string[]) {
   }
   for (const url of urls)
     try {
-      const { token, home } = JSON.parse(readFileSync(file, 'utf8')) as { token: string; home: string } // hostd's own
+      const { token, home } = readAskFile(file)
       await hostd(join(home, 'hostd.sock'))('url.ask', { token, url, by: 'cli' })
       process.stderr.write(`duckdock: the link is in the chat for the human to open: ${url}\n`)
     } catch (e) {
@@ -1017,7 +1021,7 @@ export async function hook([file]: string[]) {
       ? { check: 'unknown' as const, type: role }
       : { check: 'chat' as const, ...(!fork && { open: true, ...(i?.task_name && { about: i.task_name }) }) }
   const said: Result<'session.subagent'> = await (async () => {
-    const { token, home, ms } = JSON.parse(readFileSync(file!, 'utf8')) as { token: string; home: string; ms: number } // hostd's own
+    const { token, home, ms } = readAskFile(file!)
     return Promise.race([
       hostd(join(home, 'hostd.sock'))('session.subagent', {
         token,

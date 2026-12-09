@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 
-import { addTokens, zeroTokens } from '../adapters/turn-usage.ts'
+import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { flights } from '../cache.ts'
@@ -58,6 +58,7 @@ import { createMessageQueue } from './sessions-queue.ts'
 import { createShells } from './sessions-shell.ts'
 import { createStarts } from './sessions-starts.ts'
 import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
+import { createKeepWarm } from './sessions-warm.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { recordUsage, settleAccount } from './usage.ts'
 
@@ -68,7 +69,6 @@ const BUSY_EDIT =
 // warmLeadMs: how long before its prompt cache lapses a keep-warm request goes (Session.keepWarm); the sweep runs
 // more often than that. Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 30_000, warmLeadMs: 60_000 }
-const WARM_PINGS = 12 // a chat's keep-warm requests at most, from its last turn
 
 const KEEP_TASKS = 20
 
@@ -774,35 +774,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     outEnd,
   })
 
-  // Keep warm (Session.keepWarm): while the chat waits for the human, a request shortly before its prompt cache lapses
-  // (Live.warm's ttl after its at) renews it, WARM_PINGS at most. No agent needs to run: the request
-  // is its own. A miss (it wrote more of the cache than it read: the cache had lapsed) or a failure stops them till
-  // the next turn.
-  function keepWarm(id: SessionId, l: Live, now: number, signal: AbortSignal) {
-    const w = l.warm
-    if (!w || w.busy || w.pings >= WARM_PINGS || now < w.at + w.ttl - idleLimits.warmLeadMs) return
-    if (l.ending || l.asks.size || l.shells?.size || bgCount(l)) return
-    const s = db.get(id)
-    if (!s?.keepWarm || !AGENT_TRAITS[s.agent].keepWarm || !settled(s.status)) return
-    if (s.archivedAt || s.workspace.archivedAt) return
-    w.busy = true
-    void (async () => {
-      const at = Date.now()
-      try {
-        const { session, usage } = await warmChat(s, signal)
-        const unknown: Account = { id: 'unknown', agent: s.agent, kind: 'other' }
-        record(s, session, 1, at, (await l.account?.catch(() => unknown)) ?? unknown, usage)
-        if (l.warm !== w) return // a turn since: its own
-        w.busy = undefined
-        const t = usage.reduce((a, u) => addTokens(a, u.tokens), zeroTokens())
-        if (t.cacheWrite > t.cacheRead) l.warm = undefined
-        else (w.pings++, (w.at = at))
-      } catch (e) {
-        if (l.warm === w) l.warm = undefined
-        console.warn(`duckdock hostd: keep warm of ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`)
-      }
-    })()
-  }
+  const keepWarm = createKeepWarm({ db, redact, warmChat, record, limits: idleLimits })
 
   // The idle stop, started by createSessions once the startup cleanup ran.
   const sweep = (life: Lifetime) => {

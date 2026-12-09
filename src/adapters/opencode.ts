@@ -16,8 +16,7 @@ import {
 import { exitOf, quiet, runFile } from '../hostd/proc.ts'
 import {
   isV1,
-  MCP_HOSTD_ASKS,
-  MCP_READ_TOOLS,
+  MCP_UNASKED,
   NEEDS_V2,
   type Adapter,
   type AdapterFactory,
@@ -70,14 +69,9 @@ export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule
   // question: the question tool's own form is the ask.
   return [
     r('*', readOnly ? 'deny' : 'ask'),
-    ...[
-      'read',
-      'glob',
-      'grep',
-      'skill',
-      'question',
-      ...[...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS].map((t) => `duckdock_${t}`),
-    ].map((x) => r(x, 'allow')),
+    ...['read', 'glob', 'grep', 'skill', 'question', ...MCP_UNASKED.map((t) => `duckdock_${t}`)].map((x) =>
+      r(x, 'allow'),
+    ),
     r('subagent', 'deny'),
   ]
 }

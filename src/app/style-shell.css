@@ -387,11 +387,11 @@ input.rename {
   font-weight: 600;
 }
 .row.ws.unread:not(.mk-input) :is(.name, .branch),
-.chat-tab.unread .tt {
+.chat-tab.tt-text .tt {
   color: var(--fg);
 }
-/* a chat tab's text colour: an error over unread; a waiting tab shows its mark only, so no title reads as focus */
-.chat-tab.mk-error .tt {
+/* a chat tab's title colour: its one tt- class (look.ts tabRole) */
+.chat-tab.tt-err .tt {
   color: var(--err);
 }
 .glyph .spin {
@@ -1107,7 +1107,7 @@ button.board-ic .icon {
 }
 /* released, or its host away: faint, whatever its mark, and no sweep */
 .chat-tab:is(.away, .st-released),
-.chat-tab:is(.away, .st-released) .tt {
+.chat-tab.tt-dim .tt {
   color: var(--fg-faint);
 }
 .chat-tab:is(.away, .st-released)::after {
@@ -1136,7 +1136,7 @@ button.board-ic .icon {
   left: auto;
   right: 0;
 }
-/* the title ellipsizes at its end (button centering clipped its start); close has its own slot after it (ui.css) */
+/* the title ellipsizes at its end (button centering clipped its start); close has its own slot after it (ui-tabs.css) */
 .chat-tab .tt {
   max-width: 28ch;
   text-align: start;

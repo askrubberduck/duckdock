@@ -301,7 +301,6 @@ export const en = {
   'bar.disconnected': 'serve disconnected — reconnecting…',
   'bar.offline': 'serve is disconnected',
   'bar.portTip': "DUCKDOCK_PORT={port} (…+9 reserved for this workspace's scripts)",
-  'bar.runTip': 'Run {name}: {command}',
   'bar.editorTip': 'Editor',
   'bar.width.narrow': 'narrow',
   'bar.width.medium': 'medium',
@@ -3048,8 +3047,6 @@ export const en = {
     'j/k ↑↓ move  shift+↑↓ reorder the queue  enter card  → ticket  tab view  A halt or resume the line  R resume providers  m numbers  ? legend  esc back',
   'tui.newWsPickKeys': 'type to filter  ↑↓ move  enter create (or open its workspace)  tab source  esc back',
   'tui.newWsTicketKeys': 'type to filter  ↑↓ move  enter start  → read  tab source  esc back',
-  'tui.nw.auto': 'New branch, a name made up',
-  'tui.nw.named': 'New branch {name}',
   'tui.subsKeys':
     '↑↓ move  enter open  a archive or hide  A archive finished  x stop  tab continue a subagent in a subchat  esc back',
   'tui.ticketKeys': 'type to filter  ↑↓ move  enter start  → read  tab break down into tickets  esc back',

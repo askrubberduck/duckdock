@@ -2,7 +2,8 @@
 // that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as src/protocol/: the app
 // bundles it.
 import type { MsgKey } from './i18n/index.ts'
-import type { AgentKind, Session } from './protocol.ts'
+import type { AgentKind, HostSettings, Session } from './protocol.ts'
+import { HostError } from './protocol/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
 // askrubberduck's own marketplace (src/marketplaces.ts orders it first).
@@ -363,6 +364,15 @@ export const AGENT_TRAITS = {
     keepWarm: false,
   },
 } satisfies Record<AgentKind, AgentTraits>
+
+// A new chat keeps warm by its agent's setting on its host (HostSettings.agents), an agent that can only; off by default.
+export const keepWarmDefault = (a: AgentKind, host: HostSettings | undefined) =>
+  AGENT_TRAITS[a].keepWarm && host?.agents?.[a]?.keepWarm === true
+// session.configure's keepWarm (hostd and the mock): it changes alone, and only on an agent that can keep warm.
+export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
+  if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
+  if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
+}
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.
 export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS, t)

@@ -6,6 +6,7 @@ import {
   canAutoAnswerApproval,
   CODEX_PLAN,
   createdKeys,
+  MCP_LAYERS,
   proposedKey,
   type ApprovalDecision,
   type Disputed,
@@ -13,6 +14,7 @@ import {
   type FactoryWrite,
   type FileDiff,
   type Hunk,
+  type McpLayer,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -637,12 +639,15 @@ const quote = (w: string) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w))
 const cmdLine = (o: Record<string, unknown>) =>
   [typeof o.command === 'string' ? o.command : '', ...list(o.args)].map(quote).join(' ')
 // was: the server of that name the put replaces or shadows, in its layer (hostd's ask input)
-const LAYER = { host: 'ap.mcpLayerHost', group: 'ap.mcpLayerGroup', kit: 'ap.mcpLayerKit' } as const
+const LAYER = {
+  host: 'ap.mcpLayerHost',
+  group: 'ap.mcpLayerGroup',
+  kit: 'ap.mcpLayerKit',
+} as const satisfies Record<McpLayer, string>
 const wasOf = (o: Record<string, unknown>) => {
-  const w = o.was && typeof o.was === 'object' ? (o.was as Record<string, unknown>) : undefined
-  return w && typeof w.layer === 'string' && Object.hasOwn(LAYER, w.layer)
-    ? { ...w, layer: w.layer as keyof typeof LAYER }
-    : undefined
+  const w = o.was && typeof o.was === 'object' ? (o.was as Record<string, unknown>) : undefined,
+    layer = MCP_LAYERS.find((l) => l === w?.layer)
+  return w && layer ? { ...w, layer } : undefined
 }
 const relayLines = (o: Record<string, unknown>) => {
   const was = wasOf(o),

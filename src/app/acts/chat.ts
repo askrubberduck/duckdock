@@ -7,14 +7,7 @@ import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
-import {
-  type Handoff,
-  handoffOf,
-  handoffProject,
-  planName,
-  startHandoff,
-  type HandoffAt,
-} from '../../client/handoff.ts'
+import { type Handoff, handoffOf, handoffWs, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { withReply } from '../../client/quotes.ts'
@@ -204,13 +197,13 @@ export function chatActs(deps: ChatDeps) {
   // A plan's Hand off: the new-chat form at that place with the plan (h) in it; nothing starts till the form is sent.
   // moved: once the form is there (its key).
   const handTo = async (r: Row, h: Handoff, at: HandoffAt, moved?: (k: Key) => void) => {
-    const to = handoffProject(r.host.name, r.session, at),
-      host = to?.host ?? r.host.name
-    const ws = to ? (await deps.createWs(host, { id: to.project }, { mode: 'worktree' })).id : r.session.workspace.id
-    const k: Key = `new:${key(host, ws)}`
+    const { host, w, made } = await handoffWs(r.host.name, r.session, at, (host, p) =>
+      deps.createWs(host, { id: p.project }, { mode: p.mode }),
+    )
+    const k: Key = `new:${key(host, w.id)}`
     deps.form.setHandoff(k, h)
     moved?.(k)
-    if (!to) deps.pickWs(host, ws)
+    if (!made) deps.pickWs(host, w.id)
     deps.setCompose(true) // pickWs shows the workspace's chat
   }
   // A waiting plan's: the plan waits till the form is sent. The comment typed here (its chips as text, its files) goes

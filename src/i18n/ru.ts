@@ -304,7 +304,6 @@ export const ru: Record<keyof typeof en, string> = {
   'bar.disconnected': 'serve отключён — переподключение…',
   'bar.offline': 'serve отключён',
   'bar.portTip': 'DUCKDOCK_PORT={port} (…+9 зарезервированы для скриптов этого воркспейса)',
-  'bar.runTip': 'Запустить {name}: {command}',
   'bar.editorTip': 'Редактор',
   'bar.width.narrow': 'узкая',
   'bar.width.medium': 'средняя',
@@ -3060,8 +3059,6 @@ export const ru: Record<keyof typeof en, string> = {
     'j/k ↑↓ выбор  shift+↑↓ порядок очереди  enter карточка  → тикет  tab вид  A остановить или запустить линию  R вернуть провайдеров  m цифры  ? легенда  esc назад',
   'tui.newWsPickKeys': 'ввод — фильтр  ↑↓ выбор  enter создать (или открыть его воркспейс)  tab источник  esc назад',
   'tui.newWsTicketKeys': 'ввод — фильтр  ↑↓ выбор  enter начать  → читать  tab источник  esc назад',
-  'tui.nw.auto': 'Новая ветка, имя придумаем',
-  'tui.nw.named': 'Новая ветка {name}',
   'tui.subsKeys':
     '↑↓ выбор  enter открыть  a архивировать или скрыть  A архивировать завершённые  x остановить  tab продолжить субагента в подчате  esc назад',
   'tui.ticketKeys': 'ввод — фильтр  ↑↓ выбор  enter начать  → читать  tab разобрать на задачи  esc назад',

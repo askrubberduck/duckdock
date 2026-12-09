@@ -5,6 +5,7 @@ import type { AgentKind, WorkspaceMode } from './base.ts'
 import type { ViewState } from './board.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
+import { SECRET_REF } from './secret-ref.ts'
 import type { PermissionMode, SessionEvent } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
@@ -148,9 +149,6 @@ export interface MovedChat {
   movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
-// Each ${secret:NAME} in an env value; an empty NAME is one no host has.
-export const SECRET_REF = /\$\{secret:([^}]*)\}/g
-export const usesSecret = (v: string) => v.includes('${secret:')
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
 export const secretNames = (s: Pick<HostSettings & ProjectSettings, 'env' | 'agents'>): string[] =>
   [

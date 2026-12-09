@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   ROLE_DENIED_TOOLS,
@@ -26,6 +26,7 @@ import {
 import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
+import { readsOnly } from './db.ts'
 import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
@@ -177,7 +178,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       // A command in the agent's shell that opens a browser (gh auth login --web, python -m webbrowser) runs
       // `duckdock open` instead: the link goes on the chat as a card (url.ask), never into a browser. A BROWSER of the
       // human's settings wins. None for a process chats share (sharedServer): its env is no one chat's.
-      const shared = !!settings.get({}).host.permissions?.codexServer
+      const shared = !!settings.host().permissions?.codexServer
       const script =
         server && !(shared && AGENT_TRAITS[s.agent].sharedServer) && browserCmd(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
       // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none
@@ -194,7 +195,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
+        ...(readsOnly(o) && { disallowedTools: ROLE_DENIED_TOOLS }),
         ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
@@ -257,9 +258,9 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // that the human alone reads, never in argv. One path per chat, so a restart's command stays the same for codex's trust;
   // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
   const hooks = join(cx.home, 'hooks'),
-    hookFile = (id: string) => join(hooks, `${id}.json`)
-  const browserFile = (id: string) => join(hooks, `${id}.browser`),
-    askFile = (id: string) => join(hooks, `${id}.open.json`)
+    hookFile = (id: SessionId) => join(hooks, `${id}.json`)
+  const browserFile = (id: SessionId) => join(hooks, `${id}.browser`),
+    askFile = (id: SessionId) => join(hooks, `${id}.open.json`)
   const dropHook = (id: SessionId) => {
     for (const f of [hookFile(id), browserFile(id), askFile(id)]) rmSync(f, { force: true })
   }
@@ -496,8 +497,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
     if (p.keepWarm !== undefined) {
       // Only the chat's flag: the idle sweep (sessions-turns.ts) reads it, its agent untouched
-      if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
-      if (p.keepWarm && !AGENT_TRAITS[s.agent].keepWarm) throw new HostError('refused', `${s.agent} cannot keep warm`)
+      keepWarmCheck(s.agent, p)
       const opts = db.sessionOpts(s.id)
       if (p.keepWarm) opts.keepWarm = true
       else delete opts.keepWarm

@@ -1,7 +1,17 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { checkOf, checkTitle } from '../client/children.ts'
-import { AGENT_NAME, FILE_ROLE, hostLook, RELEASED_GLYPH, prWords, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import {
+  AGENT_NAME,
+  FILE_ROLE,
+  hostLook,
+  RELEASED_GLYPH,
+  prWords,
+  syncState,
+  tabRole,
+  TRUST_LOOK,
+  usd,
+} from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, prsError, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
@@ -552,7 +562,11 @@ export function Tabs({
               />
               <text
                 fg={
-                  fg ?? (!on || ss[i]!.status === 'released' ? C.dim : ms[i] === 'error' ? C.err : u ? C.text : C.dim)
+                  fg
+                  ?? C[
+                    tabRole({ away: !on, released: ss[i]!.status === 'released', error: ms[i] === 'error', unread: u })
+                      ?? 'dim'
+                  ]
                 }
                 flexShrink={0}
                 wrapMode="none"

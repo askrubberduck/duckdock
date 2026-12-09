@@ -1,7 +1,7 @@
 // JSON-RPC methods of the hub domain: name -> result (rpc.ts Methods).
 import type { FoundMcp } from './adapter.ts'
 import type { HubClaim } from './factory.ts'
-import type { TrackerReply } from './tracker.ts'
+import type { McpLayer, TrackerReply } from './tracker.ts'
 
 export interface HubMethods {
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
@@ -49,7 +49,7 @@ export interface HubMethods {
   'mcp.agent_list': {
     servers: {
       name: string
-      layer: 'host' | 'group' | 'kit'
+      layer: McpLayer
       command?: string // with args and env: only for a server of the chat's repo; redacted, secret args masked
       args?: string[]
       env?: string[]
