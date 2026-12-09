@@ -10,6 +10,7 @@ import {
   ago,
   byActivity,
   changed,
+  askOf,
   chatMark,
   factoryKind,
   fuzzy,
@@ -274,6 +275,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
         >
           <MarkText
             m={chatMark(h.name, s)}
+            ask={askOf(s)}
             on={on}
             none={s.status === 'released' ? RELEASED_GLYPH : ' '}
             pre={`${mark(sel)} `}
@@ -340,7 +342,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
     id: `w:${h.name}/${w.id}`,
     node: (sel, f) => {
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
-      const { mark: m, unread } = marksOf(h.name, ss)
+      const { mark: m, unread, ask } = marksOf(h.name, ss)
       const pr = prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
       const label = wsLabel(w),
         at = wsActive(h, w)
@@ -354,6 +356,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
         >
           <MarkText
             m={m}
+            ask={ask}
             on={on}
             none={ss.length ? ' ' : '·'}
             pre={`${mark(sel)} `}
@@ -540,6 +543,7 @@ export function Tabs({
               </text>
               <MarkText
                 m={ms[i]}
+                ask={askOf(ss[i]!)}
                 on={on}
                 fg={fg}
                 none={ss[i]!.status === 'released' ? RELEASED_GLYPH : ' '}
@@ -922,7 +926,7 @@ export function WsInfo({
       {ss.map((s) => {
         const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd,
           m = chatMark(h.name, s),
-          [g, fg] = s.status === 'released' ? [RELEASED_GLYPH, C.dim] : m ? MARK(m) : ['○', C.dim]
+          [g, fg] = s.status === 'released' ? [RELEASED_GLYPH, C.dim] : m ? MARK(m, askOf(s)) : ['○', C.dim]
         return (
           <text
             key={s.id}

@@ -242,12 +242,12 @@ test("a line builder's question to the human: its card in the chat, the waiting 
       && s.includes('echo: line ask'),
   )
   expect(s).not.toContain('factory_ask (MCP)')
-  expect(s).toMatch(/ ! add request logging │/) // its tab: the waiting mark
+  expect(s).toMatch(/ \? add request logging │/) // its tab: the waiting mark, a question
   await h.type('Keep them.')
   await h.keys('Enter')
   const done = await h.until('the answer on the card', (s) => s.includes('? asked you') && s.includes('⎿  Keep them.'))
   expect(done).not.toContain('❯ duckdock factory')
-  expect(done).not.toMatch(/ ! add request logging │/)
+  expect(done).not.toMatch(/ \? add request logging │/)
 })
 
 test('a refused second ask: a failed row; the open question keeps the prompt (? mark) and gets the answer', async () => {

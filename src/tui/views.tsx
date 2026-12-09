@@ -2,11 +2,10 @@ import { type MouseEvent } from '@opentui/core'
 import { type BoxProps } from '@opentui/react'
 import { useState, type ReactNode } from 'react'
 
-import { useElapsed, useTick, type ElapsedTime } from '../client/clock.ts'
-import { MARK_LOOK, prRole } from '../client/look.ts'
-import type { Mark } from '../client/store.ts'
+import { useElapsed, type ElapsedTime } from '../client/clock.ts'
+import { MARK_LOOK, markGlyph, prRole } from '../client/look.ts'
+import type { Ask, Mark } from '../client/store.ts'
 import { type PullRequest } from '../protocol.ts'
-import { spinFrame } from './keys.ts'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
@@ -96,11 +95,12 @@ export function Elapsed({ from, to, pad = 0, whole }: ElapsedTime & { pad?: numb
   return useElapsed(from, to, whole).padStart(pad)
 }
 
-// A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working and bg
-// spin while drawn, each in its role's colour, so an idle chat's background task does not read as a turn. input is a badge " ! ", taking a space on each side from pre and post where they have one.
-export const MARK = (m: Mark): [string, string] => [MARK_LOOK[m].glyph, C[MARK_LOOK[m].role]]
+// A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'; an input mark
+// bold, saying what it asks (ask: store.ts askOf).
+export const MARK = (m: Mark, ask?: Ask): [string, string] => [markGlyph(m, ask), C[MARK_LOOK[m].role]]
 export function MarkText({
   m,
+  ask,
   on,
   none = ' ',
   pre = '',
@@ -108,42 +108,21 @@ export function MarkText({
   fg: over,
 }: {
   m?: Mark
+  ask?: Ask
   on: boolean
   none?: string
   pre?: string
   post?: string
   fg?: string
 }) {
-  const spin = m === 'working' || m === 'bg'
-  useTick(spin)
-  const [g, fg] = m ? MARK(m) : [none, C.dim]
-  if (m === 'input' && on && !over) {
-    const l = pre.endsWith(' ') ? 1 : 0,
-      r = post.startsWith(' ') ? 1 : 0
-    return (
-      <text
-        fg={C.dim}
-        flexShrink={0}
-      >
-        {pre.slice(0, pre.length - l)}
-        <span
-          fg={C.bg}
-          bg={fg}
-        >
-          {' '}
-          {g}{' '}
-        </span>
-        {post.slice(r)}
-      </text>
-    )
-  }
+  const [g, fg] = m ? MARK(m, ask) : [none, C.dim]
   return (
     <text
       fg={over ?? (on ? fg : C.dim)}
       flexShrink={0}
     >
       {pre}
-      {spin ? spinFrame() : g}
+      {m === 'input' ? <b>{g}</b> : g}
       {post}
     </text>
   )
