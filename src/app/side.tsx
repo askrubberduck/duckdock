@@ -4,7 +4,7 @@
 import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME, hostLook, MARK_LOOK } from '../client/look.ts'
+import { AGENT_NAME, ASK_GLYPH, hostLook } from '../client/look.ts'
 import {
   type ArchivedRow,
   membersOn,
@@ -33,6 +33,7 @@ import {
   ticketOf,
   wsActive,
   wsLabel,
+  type Ask,
   type Mark,
   run,
   tilde,
@@ -66,17 +67,19 @@ export const hostSt = (h: HostState) => {
 }
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
 // unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws nothing (the sidebar's rows,
-// whose mark hangs in their indent).
+// whose mark hangs in their indent). ask: what an input mark waits for (store.ts askOf); absent: an approval.
 export function MarkGlyph({
   m,
   n = 0,
   released,
   ring = true,
+  ask = 'approval',
 }: {
   m?: Mark
   n?: number
   released?: boolean
   ring?: boolean
+  ask?: Ask
 }) {
   if (!m && !released && !ring) return null
   if (!m)
@@ -94,9 +97,9 @@ export function MarkGlyph({
       aria-label={tip}
     >
       {m === 'working' || m === 'bg' ? (
-        <span className={`ripple${m === 'bg' ? ' bg' : ''}`} />
+        <span className={`dot running${m === 'bg' ? ' bg' : ''}`} />
       ) : m === 'input' ? (
-        <b className="bang">{MARK_LOOK.input.glyph}</b>
+        <b className="ask">{ASK_GLYPH[ask]}</b>
       ) : m === 'error' ? (
         <span className="err">
           <Icon
@@ -110,6 +113,8 @@ export function MarkGlyph({
     </span>
   )
 }
+// An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
+export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
 const UnreadBadge = ({ n }: { n: number }) => (
   <span
     className="badge"
@@ -437,7 +442,7 @@ export function Sidebar({
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id),
       ss = h.sessions.filter((s) => s.workspace.id === w.id)
-    const { mark: m, unread } = marksOf(h.name, ss, shelf().chatPins)
+    const { mark: m, unread, ask } = marksOf(h.name, ss, shelf().chatPins)
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
       d = w.diff,
@@ -473,6 +478,7 @@ export function Sidebar({
           n={unread}
           released={allReleased}
           ring={false}
+          ask={ask}
         />
         {renaming === rk ? (
           <Rename
@@ -585,7 +591,7 @@ export function Sidebar({
   // project's folder, with its PR; hover covers that with the age and the actions.
   const chatLine = (r: ChatRow) => {
     const { h, w, s, key: k, folder } = r
-    const { mark: m, unread } = marksOf(h.name, [s], shelf().chatPins)
+    const { mark: m, unread, ask } = marksOf(h.name, [s], shelf().chatPins)
     const pr = folder ? undefined : prFor(h.name, w),
       pin = pinnedChat(k),
       rk = `c${k}`,
@@ -605,6 +611,7 @@ export function Sidebar({
           m={m}
           released={released}
           ring={false}
+          ask={ask}
         />
         {renaming === rk ? (
           <Rename

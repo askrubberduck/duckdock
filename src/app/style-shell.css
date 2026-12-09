@@ -364,9 +364,9 @@ input.rename {
 .mk-input .name {
   color: var(--accent-text);
 }
-/* needs you, in a mark's slot: a bare "!" */
-.glyph .bang {
-  font: 800 var(--text-sm)/1 var(--font-mono);
+/* needs you, in a mark's slot: what it asks (look.ts ASK_GLYPH), bare, in the name's font, so both share a baseline */
+.glyph .ask {
+  font-weight: 800;
   color: var(--accent);
 }
 /* needs you, in the transcript: an orange disc with "!" */
@@ -381,13 +381,16 @@ input.rename {
   color: var(--accent-fg);
   font: 800 8px/1 var(--font-sans);
 }
-/* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark */
+/* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
 .row.ws.unread :is(.name, .branch),
 .chat-tab.unread .tt {
   font-weight: 600;
+}
+.row.ws.unread:not(.mk-input) :is(.name, .branch),
+.chat-tab.unread .tt {
   color: var(--fg);
 }
-/* a chat tab's text colour: an error over unread; a question shows its "!" only, so no title reads as focus */
+/* a chat tab's text colour: an error over unread; a waiting tab shows its mark only, so no title reads as focus */
 .chat-tab.mk-error .tt {
   color: var(--err);
 }
@@ -396,49 +399,29 @@ input.rename {
   height: 8px;
   color: var(--ok);
 }
-/* running, in a mark's slot: the duck's dot and a ring spreading from it (the TUI's ripple); background tasks after
-   the turn grey, to tell them from a turn. Reduced motion: a still ring. */
-/* one wave: the mark's ring and the row's light share its period and easing */
-.ripple,
+/* running, in a mark's slot: a dot that lights as the row's glint sets off, one period for both; background tasks after
+   the turn grey, to tell them from a turn. Reduced motion: a still dot. */
+.dot.running,
 .row.ws {
-  --wave-c: var(--ok);
-  --wave-t: 2.4s;
-  --wave-ease: cubic-bezier(0.2, 0, 0.4, 1);
+  --run-c: var(--ok);
+  --run-t: 2.8s;
 }
-.ripple {
-  position: relative;
-  width: 12px;
-  height: 12px;
-  color: var(--wave-c);
-}
-.ripple.bg,
+.dot.running.bg,
 .row.ws.mk-bg {
-  --wave-c: var(--fg-muted);
+  --run-c: var(--fg-muted);
 }
-.ripple::before,
-.ripple::after {
-  content: "";
-  position: absolute;
-  border-radius: var(--r-full);
+.dot.running {
+  --c: var(--run-c);
+  animation: lit var(--run-t) ease-out infinite;
 }
-.ripple::before {
-  inset: 4px;
-  background: currentColor;
-}
-.ripple::after {
-  inset: 0;
-  box-shadow: inset 0 0 0 1.25px currentColor;
-  opacity: 0.5;
-  animation: ripple var(--wave-t) var(--wave-ease) infinite;
-}
-@keyframes ripple {
-  from {
-    transform: scale(0.3);
-    opacity: 1;
+@keyframes lit {
+  0%,
+  40%,
+  100% {
+    opacity: 0.45;
   }
-  to {
-    transform: scale(1);
-    opacity: 0;
+  10% {
+    opacity: 1;
   }
 }
 .proj-name .badge {
@@ -483,66 +466,34 @@ input.rename {
   background: var(--selected);
 }
 /* a workspace's or chat's row: its name under the project's name; its mark hangs in the indent, left of the name, and
-   an idle row draws none (side.tsx). --o: the mark's centre, where a running row's wave starts. */
+   an idle row draws none (side.tsx) */
 .row.ws {
-  --o: calc(var(--sp-6) - var(--sp-2) - 0.5em);
   position: relative;
   padding-left: var(--sp-6);
 }
 .row.ws > .glyph:first-child {
   position: absolute;
-  left: calc(var(--o) - 0.5em);
-  top: 50%;
-  transform: translateY(-50%);
+  left: calc(var(--sp-6) - var(--sp-2) - 1em);
+  top: 0;
+  bottom: 0;
+  align-items: center;
 }
 .side .row.ws.sel:has(> .glyph:first-child)::before {
   content: none; /* the mark takes the beak's place; the fill shows the selection */
 }
-/* a running row: a ring of light spreads from its mark across the row, and its name lights where the ring passes */
-@property --wave {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-.row.ws:is(.mk-working, .mk-bg):not(.off) {
-  isolation: isolate;
-}
-.row.ws:is(.mk-working, .mk-bg):not(.off)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at var(--o) 50%,
-    transparent calc(var(--wave) - 12px),
-    color-mix(in srgb, var(--wave-c) 30%, transparent) calc(var(--wave) - 3px),
-    transparent var(--wave)
-  );
-  animation: wave var(--wave-t) var(--wave-ease) infinite;
-}
+/* a running row: a glint passes along its name once a period, then rests */
 .row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
-  background: linear-gradient(90deg, currentColor 0 42%, var(--wave-c) 50%, currentColor 58% 100%) 95% 0 / 300% 100%;
+  background: linear-gradient(90deg, currentColor 0 42%, var(--run-c) 50%, currentColor 58% 100%) 100% 0 / 300% 100%;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: glint var(--wave-t) var(--wave-ease) infinite;
-}
-@keyframes wave {
-  from {
-    --wave: 4px;
-    opacity: 0.9;
-  }
-  70% {
-    opacity: 0.35;
-  }
-  to {
-    --wave: 240px;
-    opacity: 0;
-  }
+  animation: glint var(--run-t) cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 @keyframes glint {
-  to {
+  0% {
+    background-position: 100% 0;
+  }
+  40%,
+  100% {
     background-position: -20% 0;
   }
 }
@@ -551,11 +502,8 @@ input.rename {
 .row.ws.side-chat.sub:is(.mk-working, .mk-bg):not(.off) > .name::before {
   -webkit-text-fill-color: currentColor;
 }
-/* reduced motion: no wave; forced colours drop the gradient, so the name keeps its own fill */
+/* reduced motion: no glint; forced colours drop the gradient, so the name keeps its own fill */
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .row.ws:is(.mk-working, .mk-bg):not(.off)::after {
-    content: none;
-  }
   .row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
     background: none;
     -webkit-text-fill-color: currentColor;

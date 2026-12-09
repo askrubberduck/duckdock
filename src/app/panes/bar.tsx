@@ -7,7 +7,7 @@ import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatPane } from '../../client/layout.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { ago, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
+import { ago, askOf, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
@@ -378,7 +378,12 @@ export const tabRow = (
                   size={12}
                 />
               )}
-              {m && m !== 'working' && m !== 'bg' && <MarkGlyph m={m} />}
+              {m && m !== 'working' && m !== 'bg' && (
+                <MarkGlyph
+                  m={m}
+                  ask={askOf(c.session)}
+                />
+              )}
               <span className="tt trunc">
                 <LinkHost.Provider value={wsRow?.host.name}>
                   <TicketText s={of ? checkTitle(c.session, ofS) : title} />

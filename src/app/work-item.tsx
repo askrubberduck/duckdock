@@ -26,7 +26,7 @@ import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/l
 import { forgeName } from '../client/prs.ts'
 import { peekLists } from '../client/scope.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
-import { chatMark, state, notifyError } from '../client/store.ts'
+import { askOf, chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
@@ -162,6 +162,7 @@ export function Item({
         <MarkGlyph
           m={chatMark(w.host.name, s)}
           released={s.status === 'released'}
+          ask={askOf(s)}
         />
         <span className="name trunc">{s.title || s.id}</span>
         <span className="dim small">

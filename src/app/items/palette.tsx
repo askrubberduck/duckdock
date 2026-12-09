@@ -13,7 +13,7 @@ import { kbd } from '../keys.ts'
 import { prefs } from '../prefs.ts'
 import type { SettingsTab } from '../settings.tsx'
 import { shelf } from '../shared.ts'
-import { MarkGlyph } from '../side.tsx'
+import { marked, MarkGlyph } from '../side.tsx'
 import { isRemote } from '../tauri.ts'
 import type { PickItem } from '../ui/menu.tsx'
 import { loginsOf } from './host.tsx'
@@ -89,13 +89,13 @@ export function paletteItems(
       run: () => pickWs(h.name, w.id),
       glyph: (
         <MarkGlyph
-          m={
+          {...marked(
             marksOf(
               h.name,
               h.sessions.filter((s) => s.workspace.id === w.id),
               shelf().chatPins,
-            ).mark
-          }
+            ),
+          )}
         />
       ),
     })
@@ -129,6 +129,7 @@ export function paletteItems(
                 <MarkGlyph
                   m={x.mark}
                   released={x.session.status === 'released'}
+                  ask={x.ask}
                 />
               ),
               cls: `st-${x.session.status}`,
@@ -152,6 +153,7 @@ export function paletteItems(
           <MarkGlyph
             m={x.mark}
             n={x.unread}
+            ask={x.ask}
           />
         ),
         keywords: `${x.host.name} ${x.ws.name}`,

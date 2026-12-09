@@ -36,6 +36,7 @@ import {
   isUnread,
   lastLines,
   loadOlder,
+  askOf,
   markOf,
   marksOf,
   pinned,
@@ -79,11 +80,26 @@ test('chat marks: one rule for the frontends: input over working over error over
     expect(markOf('idle', true, true)).toBe('bg') // background tasks still run: in process, not just unread
     expect(markOf('working', true, true)).toBe('working')
     expect(markOf('idle', false)).toBeUndefined()
-    expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+    expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
     const ss = (['idle', 'working', 'needs-approval', 'needs-approval'] as SessionStatus[]).map(
       (status, i) => ({ id: `m${i}`, status }) as Session,
     )
-    expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2 })
+    expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2, ask: 'approval' })
+    // what a waiting chat asks: its newest ask; an approval that is its plan's; else its factory item's question
+    const ev = (seq: number) => ({ seq }) as never
+    expect(
+      (
+        [
+          {},
+          { approval: ev(2) },
+          { approval: ev(2), planSeq: 2 },
+          { approval: ev(3), planSeq: 2 },
+          { approval: ev(2), question: ev(3) },
+          { approval: ev(4), question: ev(3) },
+          { asking: { to: 'human' } },
+        ] as Partial<Session>[]
+      ).map((x) => askOf({ status: 'needs-approval', ...x } as Session)),
+    ).toEqual(['approval', 'approval', 'plan', 'approval', 'question', 'approval', 'question'])
   }
   {
     // waits: an approval or the item owing the human; chatMark and waitingAfter follow it; bg from Session.bg
@@ -138,7 +154,7 @@ test('chat marks: one rule for the frontends: input over working over error over
       { id: 'c2', status: 'idle', replySeq: 3, itemReviewOf: 'c0' },
       { id: 'c3', status: 'idle', replySeq: 3, archivedAt: 1 },
     ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
-    expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+    expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0, ask: undefined })
     expect(marksOf('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
   }
 })
