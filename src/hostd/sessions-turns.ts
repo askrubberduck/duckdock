@@ -161,6 +161,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     textsEnd,
     bgCall,
     callsEnd,
+    stopTasks,
   } = createOutput(cx, mods, lives, liveSession)
 
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
@@ -1154,6 +1155,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // background sub-agent's) waits on
       if (l) l.interrupted = new Set([...l.asks.keys(), ...(l.reviewing?.keys() ?? [])])
       await (await l?.adapter)?.interrupt()
+      await stopTasks(p.session)
       return {}
     },
 

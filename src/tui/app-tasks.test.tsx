@@ -73,13 +73,13 @@ beforeAll(async () => {
 
 const mount = () => appHarness({ client })
 
-// The turn ended with the dev server running: the tab shows the bg mark, a dot in its colour (not a bare idle tab), the status line counts it. The hint no longer offers esc interrupt: the chat is idle.
+// The turn ended with the dev server running: the tab shows the bg mark, a dot in its colour (not a bare idle tab), the status line counts it. The hint still offers esc interrupt: it stops the background work (the human, 2026-12-09).
 test("a claude background task marks its chat's tab once the turn ended", async () => {
   const h = await mount()
   const tab = / 1 ● start the dev server/
   await h.until(
     "the background task's mark on the tab",
-    (x) => x.includes('turn 1 done') && !x.includes('esc interrupt') && x.includes('● 1 bg') && tab.test(x),
+    (x) => x.includes('turn 1 done') && x.includes('esc interrupt') && x.includes('● 1 bg') && tab.test(x),
     12_000,
   )
 }, 20_000)

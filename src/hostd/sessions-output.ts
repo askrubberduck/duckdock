@@ -225,5 +225,13 @@ export function createOutput(
       return {}
     },
   }
-  return { api, liveOut, outEnd, liveText, textsEnd, bgCall, callsEnd }
+  // Stops each running background task of a chat (interrupt): one failed stop leaves the others to stop.
+  async function stopTasks(id: SessionId) {
+    const l = lives.get(id),
+      running = [...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
+    if (!running.length) return
+    const a = await l!.adapter
+    if (a?.stopTask) await Promise.allSettled(running.map((x) => a.stopTask!(x.task.id)))
+  }
+  return { api, liveOut, outEnd, liveText, textsEnd, bgCall, callsEnd, stopTasks }
 }

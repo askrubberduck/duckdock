@@ -678,7 +678,7 @@ test('blobs a dead move left behind expire after an hour, on the next create', a
   expect(existsSync(b.path(tokens[2]!))).toBe(true)
 })
 
-test('a running background task or shell run makes a workspace busy; force stops them', async () => {
+test('a running background task or shell run makes a workspace busy; interrupt and force stop them', async () => {
   const c = await client((await start(await temp())).path)
   const s = await chat(c, await repo(), 'worktree')
   const w = s.workspace
@@ -693,7 +693,9 @@ test('a running background task or shell run makes a workspace busy; force stops
   await expect(c.call('workspace.git', { id: w.id, op: 'abort', force: true })).rejects.toThrow(
     'no merge or rebase under way',
   )
-  await c.call('session.stopTask', { session: s.id, task: 'bg1' })
+  // interrupt ends the chat's background tasks too (the human, 2026-12-09)
+  await c.call('session.interrupt', { session: s.id })
+  await until(async () => (await c.call<Session[]>('session.list'))[0]!.tasks?.[0]?.status === 'stopped')
   await c.call('session.shell', { session: s.id, command: 'sleep 30' })
   await expect(c.call('workspace.archive', { id: w.id })).rejects.toThrow(
     'workspace busy: 1 shell run(s) going; pass force',

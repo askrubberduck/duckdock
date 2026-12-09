@@ -388,7 +388,7 @@ export function chatActs(m: ChatActsModel) {
       })
     },
     interrupt: () =>
-      cur && canInterrupt(cur.key, cur.session.status)
+      cur && canInterrupt(cur.key, cur.session)
         ? void run(call(cur.host.name, 'session.interrupt', { session: cur.session.id }))
         : false,
     native: () => void run(pane.native()),

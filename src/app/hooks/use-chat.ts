@@ -111,7 +111,7 @@ export function useChat({
   const held = useSelect(ck, () => (cur && !pending ? heldOf(evs()) : undefined))
   const lastEnd = useSelect(ck, () => evs().findLast((e) => e.type === 'turn_end'))
   const failedMsg = useSelect(ck, () => (cur?.session.status === 'error' ? retryOf(evs()) : undefined))
-  const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session.status))
+  const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session))
   const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
