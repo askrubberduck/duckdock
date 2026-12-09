@@ -65,14 +65,9 @@ export function useLoadout(m: LoadoutModel) {
   // first message, else in a new chat with the whole conversation (handOff), opened.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
     if (back) {
-      // another agent: its options start at the defaults
-      const kept =
-        s.agent === back.values.agent
-          ? back.values
-          : Object.fromEntries(Object.entries(back.values).filter(([k]) => !k.startsWith('opt:')))
       const f = {
         ...back,
-        values: { ...kept, agent: s.agent, model: s.model, effort: s.effort ?? '', fast: s.fast ? '1' : '' },
+        values: { ...back.values, agent: s.agent, model: s.model, effort: s.effort ?? '', fast: s.fast ? '1' : '' },
       }
       const m = popRef.current
       return setPop(keep && m?.k === 'menu' ? { ...m, back: f } : f)
@@ -84,13 +79,7 @@ export function useLoadout(m: LoadoutModel) {
     if (p) return void run(call(host, 'session.configure', p))
     void run(handOff(call, host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(host, n.id))))
   }
-  // The menu over the form stays open on the form with the option set.
-  function setOptionInForm(back: FormPop, id: string, v: string) {
-    const m = popRef.current
-    const f = { ...back, values: { ...back.values, [`opt:${id}`]: v } }
-    setPop(m?.k === 'menu' ? { ...m, back: f } : f)
-  }
 
-  return { slots, statusFields, setStatusFields, artsLab, modelTarget, slotLabel, setModel, setOptionInForm }
+  return { slots, statusFields, setStatusFields, artsLab, modelTarget, slotLabel, setModel }
 }
 export type Loadout = ReturnType<typeof useLoadout>

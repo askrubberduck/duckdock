@@ -2131,8 +2131,6 @@ export const en = {
   'loadout.notSaved': 'Loadout not saved: {err}',
   'loadout.emptyMenu': 'No models in the loadout yet; search, or add some',
   'models.fast': 'Fast',
-  'models.option.agent': 'Agent',
-  'models.option.outputStyle': 'Output style',
   'side.resize': 'Resize sidebar',
   'panel.resize': 'Resize panel',
   'panel.folded': 'Side column folded',

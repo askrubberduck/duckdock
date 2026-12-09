@@ -17,7 +17,6 @@ export const chatParams = (
   host: string,
   p: Project,
   m: Slot,
-  options: Record<string, string>,
   prompt: string,
 ): Omit<Params<'session.create'>, 'workspace' | 'rid'> => {
   const fast = fastOf(host, m, p.id)
@@ -26,7 +25,6 @@ export const chatParams = (
     ...(m.model && { model: m.model }),
     ...(m.effort && { effort: m.effort }),
     ...(fast && { fast: true }),
-    ...(Object.keys(options).length && { options }),
     ...(prompt.trim() && { prompt }),
   }
 }
@@ -51,7 +49,6 @@ export function KitChat({
   const [text, setText] = useState('')
   const [pick, setPick] = useState<ProjectId | null>(null)
   const [sel, setSel] = useState<Slot | null>(null)
-  const [opts, setOpts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const cur = selectedRow()
   const live = kitProjects(src, cur?.host.name === src ? cur.session.workspace.projectId : undefined)
@@ -63,7 +60,7 @@ export function KitChat({
   const go = () => {
     if (!ready) return
     setBusy(true)
-    startKitChat(call, src, p.id, chatParams(src, p, m, opts, ''), text).then(
+    startKitChat(call, src, p.id, chatParams(src, p, m, ''), text).then(
       (s) => (close(), done(s)),
       (e) => (notifyError(e), setBusy(false)),
     )
@@ -118,13 +115,8 @@ export function KitChat({
               host={src}
               project={p.id}
               value={m}
-              set={(x) => (setSel(x), setOpts({}))}
+              set={setSel}
               editLoadout={toModels}
-              options={opts}
-              setOption={(id, v) => {
-                const { [id]: _, ...rest } = opts
-                setOpts(v === null ? rest : { ...rest, [id]: v })
-              }}
               openAgent={toAgent}
             />
           </div>

@@ -4,16 +4,7 @@ import { unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
 import type { HostStatus, ModelInfo } from '../protocol.ts'
-import {
-  loadout,
-  mergeModels,
-  nextEffort,
-  optionItems,
-  setLoadout,
-  switchBy,
-  syncLoadout,
-  type Slot,
-} from './models.tsx'
+import { loadout, mergeModels, nextEffort, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -90,29 +81,6 @@ test("syncLoadout: serve's file is the loadout; edits go to serve", () => {
   expect(loadout()).toEqual([{ agent: 'codex', model: 'gpt' }])
   setLoadout([{ agent: 'claude', model: 'fable' }])
   expect(saved.at(-1)).toEqual([{ agent: 'claude', model: 'fable' }])
-})
-
-test('optionItems: the default first (named where the agent says), then the values; a pick sets the id, the default null', () => {
-  const got: (string | null)[] = []
-  const o = {
-    id: 'outputStyle',
-    name: 'Output style',
-    values: [
-      { id: 'default', name: 'default' },
-      { id: 'Learning', name: 'Learning', description: 'Teaches' },
-    ],
-    default: 'default',
-  }
-  const items = optionItems(o, 'Learning', (v) => void got.push(v))
-  expect(items.map((x) => [x!.label, !!x!.checked, x!.title])).toEqual([
-    ['default (default)', false, undefined],
-    ['default', false, undefined],
-    ['Learning', true, 'Teaches'],
-  ])
-  items[0]!.act!()
-  items[2]!.act!()
-  expect(got).toEqual([null, 'Learning'])
-  expect(optionItems({ ...o, default: undefined }, '', () => {})[0]).toMatchObject({ label: 'default', checked: true })
 })
 
 test("mergeModels: one row a model with its hosts; a later host's models join their provider's group", () => {

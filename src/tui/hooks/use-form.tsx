@@ -246,16 +246,11 @@ export function useForm(m: FormModel) {
     const perm = PERMISSIONS.find((x) => t(`perm.${x}`) === v('permission')),
       permission = perm ? { permission: perm } : {}
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
-    // the agent options picked in the models menu, kept as opt:<id> values
-    const options = Object.fromEntries(
-      Object.entries(values).flatMap(([k, x]) => (k.startsWith('opt:') && x ? [[k.slice(4), x]] : [])),
-    )
     const opts = {
       ...(v('prompt') && { prompt: values.prompt! }),
       ...(v('model') && { model: v('model') }),
       ...(v('effort') && { effort: v('effort') }),
       ...(v('fast') && { fast: true }),
-      ...(Object.keys(options).length && { options }),
       ...(AGENT_TRAITS[agent].plan
         && v('plan') !== t('common.default')
         && v('plan') && { plan: v('plan') === t('tui.on') }),

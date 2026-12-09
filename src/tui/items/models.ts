@@ -1,9 +1,9 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { type Slot, same, nextEffort } from '../../client/models.ts'
-import { agentsOff, modelsOf, optionsOf } from '../../client/scope.ts'
+import { agentsOff, modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
-import { t, optionName } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { AGENTS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
 import { C } from '../views.tsx'
@@ -20,8 +20,7 @@ export function modelItems(
     modelTarget,
     slotLabel,
     setModel,
-    setOptionInForm,
-  }: { call: Client['call']; run: Run } & Pick<Loadout, 'modelTarget' | 'slotLabel' | 'setModel' | 'setOptionInForm'>,
+  }: { call: Client['call']; run: Run } & Pick<Loadout, 'modelTarget' | 'slotLabel' | 'setModel'>,
 ): Item[] {
   const tg = modelTarget(back)
   if (!tg) return []
@@ -70,26 +69,6 @@ export function modelItems(
             run: () => run(call(host, 'session.configure', { session: cur.session.id, plan: !cur.session.plan })),
           },
         ]
-      : []),
-    // the agent's own options, cycled like effort; "" is its default. The form's go to its opt:<id> values.
-    ...(back || cur
-      ? optionsOf(call, host, slot.agent, project).map((o): Item => {
-          const v = (back ? back.values[`opt:${o.id}`] : cur!.session.options?.[o.id]) ?? ''
-          const next = nextEffort(
-            o.values.map((x) => x.id),
-            v,
-          )
-          return {
-            id: `opt:${o.id}`,
-            left: `${optionName(o)}: ${o.values.find((x) => x.id === v)?.name ?? (v || (o.default ? t('models.defaultIs', { name: o.default }) : t('common.default')))}`,
-            right: '↻',
-            keep: true,
-            run: () =>
-              back
-                ? setOptionInForm(back, o.id, next)
-                : run(call(host, 'session.configure', { session: cur!.session.id, options: { [o.id]: next || null } })),
-          }
-        })
       : []),
     ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : !off.includes(s.agent))).map((s) => row(s, true)),
     // a running chat's own agent stays though off: its chat goes on

@@ -25,8 +25,6 @@ export const t = (k: MsgKey, vars?: Vars, l = lang) => fill(DICTS[l][k] ?? k, va
 // A factory kind's name: a built-in one's in the language, an owner's ([factory.kinds]) as named.
 export const kindName = (k: string) => (DICTS[lang] as Record<string, string>)[`factory.kind.${k}`] ?? k
 // An agent option's name: a known id's in the language, else as the agent names it.
-export const optionName = (o: { id: string; name: string }) =>
-  (DICTS[lang] as Record<string, string>)[`models.option.${o.id}`] ?? o.name
 
 // Count-dependent text; {n} is the count. l: a language other than the UI's (serve --remote's push, per device).
 export function tn(k: MsgKey, n: number, vars?: Vars, l = lang) {

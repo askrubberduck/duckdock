@@ -15,7 +15,7 @@ test('the folder: its workspace found or made, then the chat with the model and 
     m === 'workspace.list' ? [] : m === 'workspace.create' ? { id: 'f' } : { id: 's' }
   )) as unknown as Parameters<typeof startChat>[0]
   const m = { agent: 'claude' as const, model: 'opus' }
-  await startChat(call, 'local', p.id, { k: 'folder' }, chatParams('local', p, m, {}, 'hi'))
+  await startChat(call, 'local', p.id, { k: 'folder' }, chatParams('local', p, m, 'hi'))
   expect(did).toEqual([
     ['workspace.list', { project: p.id }],
     ['workspace.create', { project: p.id, mode: 'folder' }],

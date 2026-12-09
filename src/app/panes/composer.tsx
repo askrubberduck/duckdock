@@ -59,8 +59,6 @@ export type ComposerPaneModel = {
   att: ReturnType<typeof useAttachments>
   bang: boolean
   pickSel: Slot
-  optsKey: string
-  pickOpts: Record<string, string>
   agent: AgentKind
   defPerm: PermissionMode | null
   reviewer: boolean | null
@@ -92,7 +90,6 @@ export type ComposerPaneActions = {
   setSel: Dispatch<SetStateAction<Slot | null>>
   setNoted: Dispatch<SetStateAction<Key | null>>
   call: WsClient['call']
-  setNewOpts: Dispatch<SetStateAction<{ key: string; v: Record<string, string> } | null>>
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   setHandoff: (k: string | undefined, h: null) => void
   chatSel: ChatActs['chatSel']
@@ -146,8 +143,8 @@ export const agentMissing = (
 // The composer: a new chat's or the chat's, under the chat or All changes.
 export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { client, overlay, phone, perm, wsRow, cur, composing } = m,
-    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer, at } = m
-  const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, setHandoff, settings } = a
+    { pickSel, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer, at } = m
+  const { setOverlay, setPerm, setPlan, setSel, call, setHandoff, settings } = a
   const planMode = AGENT_TRAITS[agent].plan && !handoff
   return composing && at ? (
     <Composer
@@ -202,11 +199,6 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
             value={pickSel}
             set={setSel}
             editLoadout={() => settings('models')}
-            options={pickOpts}
-            setOption={(id, v) => {
-              const { [id]: _, ...rest } = pickOpts
-              setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } })
-            }}
             openAgent={(a) => settings('agents', { host: at.host.name, agent: a })}
           />
           <ContextChip
@@ -234,20 +226,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
   const { client, overlay, phone, noted, project, text, pending, pendingSend, att, bang, composer } = m
-  const {
-    setOverlay,
-    setNoted,
-    call,
-    chatPlan,
-    chatSel,
-    switchModel,
-    busy,
-    interrupt,
-    histKey,
-    queueAct,
-    settings,
-    mcpLogin,
-  } = a
+  const { setOverlay, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, queueAct, settings, mcpLogin } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
@@ -357,14 +336,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             editLoadout={() => settings('models')}
             openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
             note={noted === cur.key ? t('models.nextTurn') : undefined}
-            options={cur.session.options}
-            setOption={(id, v) =>
-              run(
-                call(cur.host.name, 'session.configure', { session: cur.session.id, options: { [id]: v } }).then(() =>
-                  setNoted(cur.key),
-                ),
-              )
-            }
           />
           <ContextChip
             client={client}

@@ -288,7 +288,6 @@ export function useMenus(d: {
                         modelTarget: loadout.modelTarget,
                         slotLabel: loadout.slotLabel,
                         setModel: loadout.setModel,
-                        setOptionInForm: loadout.setOptionInForm,
                       },
                     )
                   : m.kind === 'checks'

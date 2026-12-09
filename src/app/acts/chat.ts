@@ -69,7 +69,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'att'
     | 'quotes'
     | 'bang'
-    | 'pickOpts'
     | 'missing'
     | 'offline'
     | 'hostDown'
@@ -503,7 +502,6 @@ export function chatActs(deps: ChatDeps) {
         ...(m.model && { model: m.model }),
         ...(m.effort && { effort: m.effort }),
         ...(fast && { fast: true }),
-        ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
         prompt,
       }
       optimistic(undefined, host, prompt.trim() || !h ? prompt : planName(h), async (up) => {

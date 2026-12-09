@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
@@ -120,10 +120,6 @@ export function useChat({
   const why = useAvailability(call, host?.name, !!host?.connected, project?.id)
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: 'claude', model: '' }
-  // the new chat's agent options, kept while its host, project and agent stay the picked ones (a project's agents differ)
-  const optsKey = `${host?.name}\0${project?.id}\0${pickSel.agent}`
-  const [newOpts, setNewOpts] = useState<{ key: string; v: Record<string, string> } | null>(null)
-  const pickOpts = newOpts?.key === optsKey ? newOpts.v : {}
   // The composer's command menu: the chat's commands, or in the new-chat composer the picked agent's.
   const slash = useSlash(
     call,
@@ -201,9 +197,6 @@ export function useChat({
     wsRef,
     why,
     pickSel,
-    optsKey,
-    setNewOpts,
-    pickOpts,
     slash,
     agent,
     defPerm,
