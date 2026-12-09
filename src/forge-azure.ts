@@ -22,12 +22,12 @@ const MERGE_WAIT_MS = 30_000
 const BYPASS = 'Merged from duckdock past the branch policies, at the human’s word'
 
 // The repository's organization, project and name, from its key: dev.azure.com/org/project/_git/repo,
-// ssh.dev.azure.com/v3/org/project/repo or org.visualstudio.com/[collection/]project/_git/repo.
+// ssh.dev.azure.com/v3/org/project/repo (vs-ssh.visualstudio.com/v3/… too) or org.visualstudio.com/[collection/]project/_git/repo.
 function where(cx: ForgeCx) {
   const p = (cx.repo ?? '').split('/').map(decodeURIComponent),
     g = p.indexOf('_git')
   const [org, project, repo] =
-    p[0] === 'ssh.dev.azure.com'
+    p[1] === 'v3' // ssh.dev.azure.com, or the older vs-ssh.visualstudio.com
       ? [p[2], p[3], p[4]]
       : g > 1
         ? [p[0] === 'dev.azure.com' ? p[1] : p[0]?.split('.')[0], p[g - 1], p[g + 1]]
@@ -42,7 +42,7 @@ function where(cx: ForgeCx) {
     repo: e(repo),
   }
 }
-// v: the API version; policy evaluations have only a preview one.
+// v: the API version; policy evaluations and connectionData have only a preview one.
 async function api(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
   const token = envOf(cx, 'AZURE_DEVOPS_EXT_PAT')
   if (!token)
@@ -170,18 +170,25 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
       : [],
     last ?? lastIteration(cx, n),
   ])
-  const latest = new Map<string, (typeof st)[number]>()
-  for (const s of st.filter((s) => s.iterationId == null || s.iterationId === it)) {
-    const k = `${s.context?.genre ?? ''}/${s.context?.name ?? ''}`
-    if ((latest.get(k)?.creationDate ?? '') <= (s.creationDate ?? '')) latest.set(k, s)
+  // each context's latest status; one of an earlier iteration only: pending, as its new result is still to come
+  const latest = new Map<string, PrCheck & { at: string }>()
+  for (const s of st) {
+    const name = [s.context?.genre, s.context?.name].filter(Boolean).join('/'),
+      was = latest.get(name),
+      at = s.creationDate ?? ''
+    if (s.iterationId != null && s.iterationId !== it) {
+      if (!was) latest.set(name, { name, state: 'pending', at: '' })
+    } else if (!was || was.at <= at)
+      latest.set(name, {
+        name,
+        state: STATUS[s.state ?? ''] ?? 'pending',
+        at,
+        ...(at && { startedAt: at }),
+        ...(s.targetUrl && { url: s.targetUrl }),
+      })
   }
   return [
-    ...[...latest.values()].map((s): PrCheck => ({
-      name: [s.context?.genre, s.context?.name].filter(Boolean).join('/'),
-      state: STATUS[s.state ?? ''] ?? 'pending',
-      ...(s.creationDate && { startedAt: s.creationDate }),
-      ...(s.targetUrl && { url: s.targetUrl }),
-    })),
+    ...[...latest.values()].map(({ at: _, ...c }) => c),
     ...ev
       .filter((e) => e.configuration?.isEnabled !== false)
       .map((e): PrCheck => ({
@@ -237,7 +244,9 @@ export const azureForge: ForgePort = {
       threadsOf(cx, n),
       lastIteration(cx, n),
       api(cx, 'GET', `${w.at}/pullrequests/${n}/commits`).then((x) => parse(AZ.commits, x, `${NAME} commits`)),
-      api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`).then((x) => parse(AZ.me, x, `${NAME} user`)),
+      api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`, undefined, '7.1-preview.1').then((x) =>
+        parse(AZ.me, x, `${NAME} user`),
+      ),
     ])
     const [ch, files] = await Promise.all([checksOf(cx, p, last), last ? changesOf(cx, n, last) : []])
     const notes: PrNote[] = ts

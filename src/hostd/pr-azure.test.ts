@@ -107,6 +107,13 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
           context: { genre: 'ci', name: 'lint' },
           creationDate: '2026-12-08T02:00:00Z',
         },
+        // build ran on iteration 1 only: its result for iteration 2 is still to come
+        {
+          state: 'succeeded',
+          iterationId: 1,
+          context: { genre: 'ci', name: 'build' },
+          creationDate: '2026-12-08T01:00:00Z',
+        },
         // a later pass of the earlier iteration: its head is gone
         {
           state: 'succeeded',
@@ -164,9 +171,13 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   ])
   expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
     ['ci/lint', 'fail', undefined], // its latest status of the latest iteration
+    ['ci/build', 'pending', undefined],
     ['test', 'pending', 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'],
   ])
-  expect(calls.filter((c) => c.path.includes('/policy/')).map((c) => c.v)).toEqual(['7.1-preview.1'])
+  expect(calls.filter((c) => /policy|connectionData/.test(c.path)).map((c) => c.v)).toEqual([
+    '7.1-preview.1',
+    '7.1-preview.1',
+  ])
   expect([v.commits.map((c) => c.headline), v.files.map((f) => f.path)]).toEqual([
     ['first', 'second'],
     ['a.ts', 'b.ts'],
