@@ -1,0 +1,75 @@
+/* Tabs (ui.tsx): underlined, the current one in full, on the bar's border */
+.tabs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent, black var(--sp-2), black calc(100% - var(--sp-2)), transparent);
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  color: var(--fg-muted);
+}
+.tabs :is(button.tab, .tab > button[role="tab"]) {
+  min-height: var(--h-tab);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: var(--text-sm);
+  line-height: var(--font-extent);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.tab > button[role="tab"] {
+  color: inherit;
+}
+.tab:hover,
+.tab.on {
+  color: var(--fg);
+}
+.tab.on {
+  box-shadow: inset 0 -2px var(--fg);
+}
+/* hover fills the whole tab, its close too (tab-states.html); the tab's own button takes no second fill */
+.tabs .tab:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.tabs .tab > button[role="tab"]:hover {
+  background-image: none;
+}
+/* keyboard focus: a soft accent fill, not a ring, so the underline stays readable */
+.tabs :is(button.tab, .tab > button[role="tab"]):focus-visible {
+  outline: none;
+}
+.tabs :is(button.tab:focus-visible, .tab:has(> button[role="tab"]:focus-visible)) {
+  background-color: var(--accent-soft);
+}
+/* close (and a pinned tab's pin): a slot of its own after the title, kept on every tab so none changes width; close
+   shows on the shown tab, on hover and on keyboard focus */
+.tab > button[role="tab"]:not(:last-child) {
+  padding-right: var(--sp-1);
+}
+.tab > :is(.rm, .pin):last-child {
+  margin-right: var(--sp-1);
+}
+.tabs .tab:not(.on, :hover, :focus-within) > .rm {
+  visibility: hidden;
+}
+.tab > button.rm:hover:not(:disabled) {
+  color: var(--fg);
+  background-image: linear-gradient(var(--selected), var(--selected));
+}
+.tab > .pin {
+  display: grid;
+  place-items: center;
+  min-width: var(--h-xs);
+  color: var(--fg-faint);
+}

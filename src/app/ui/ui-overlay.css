@@ -1,0 +1,337 @@
+/* Dialog (ui.tsx) */
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+.modal {
+  width: min(480px, 92vw);
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--surface-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  outline: none;
+}
+.modal h3 {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.modal p {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-top: var(--sp-2);
+}
+.modal .actions {
+  justify-content: flex-end;
+}
+
+/* top right, under the bar: at the bottom they covered the dock's terminal input (errors stay until dismissed); a zoom
+   above 100 % makes the bar taller than the title bar */
+.toasts {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--sp-4);
+  top: calc(max(var(--titlebar-h), var(--h-bar) + var(--sp-2)) + var(--sp-1));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  max-width: 420px;
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  background: var(--surface-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.toast > .icon {
+  margin-top: var(--sp-1);
+  flex: none;
+  color: var(--fg-muted);
+}
+.toast.ok > .icon {
+  color: var(--ok);
+}
+.toast.error {
+  color: var(--err);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--err) 45%, transparent),
+    var(--shadow-pop);
+}
+.toast.error > .icon {
+  color: var(--err);
+}
+.toast .badge {
+  margin-left: var(--sp-1);
+}
+.toast .rm,
+.uptoast .rm {
+  flex: none;
+  margin: calc(-1 * var(--sp-1)) 0;
+}
+/* the newer duckdock's offer (footer.tsx updateToast): bottom right, above the status bar; the other toasts stay top */
+.uptoast {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--sp-4);
+  bottom: calc(var(--h-md) + var(--sp-2));
+  width: 340px;
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  background: var(--surface-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3);
+}
+.uptoast > .icon {
+  margin-top: var(--sp-1);
+  flex: none;
+  color: var(--accent);
+}
+.uptoast .body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.uptoast .title {
+  font-weight: 600;
+}
+.uptoast :is(.sub, .chats) {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.uptoast .chats {
+  display: flex;
+  flex-direction: column;
+}
+.uptoast .chats > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uptoast .acts {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+/* popovers, menus, chips, segments, pick lists (menu.tsx); a Popover is measured offscreen, then placed */
+.pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  left: -9999px;
+  top: 0;
+  max-height: calc(var(--frame-h) - 8px);
+  overflow-y: auto;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+}
+.menu {
+  min-width: 180px;
+  max-width: 360px;
+  padding: var(--sp-1);
+}
+.mi {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: default;
+  white-space: nowrap;
+}
+.mi.on {
+  background: var(--selected);
+}
+.mi.danger {
+  color: var(--err);
+}
+.mi.off {
+  opacity: 0.45;
+}
+.mi-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mi-check {
+  width: 16px;
+  display: inline-flex;
+  color: var(--fg);
+}
+/* a second line under the label (the host switcher's state words); such a row's label is a host, in mono */
+.mi-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  color: var(--fg-muted);
+}
+.mi-label:has(.mi-note) {
+  padding-block: var(--sp-1);
+  font-family: var(--font-mono);
+}
+.mi-aside {
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  color: var(--fg-muted);
+}
+/* a row's own actions (the children list's): shown on the highlighted row */
+@media (hover: hover) {
+  .mi:not(:hover, .on) .mi-acts {
+    visibility: hidden;
+  }
+}
+.mi-acts {
+  display: inline-flex;
+}
+.mi kbd {
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+.mi-sep {
+  height: 1px;
+  background: var(--border);
+  margin: var(--sp-1) var(--sp-1);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  align-items: center;
+}
+button.chip {
+  border-radius: var(--r-full);
+  border-color: var(--border);
+  font-weight: 400;
+  color: var(--fg-muted);
+  background-color: transparent;
+}
+button.chip:hover:not(:disabled) {
+  color: var(--fg);
+}
+button.chip.warn,
+button.chip.warn:hover:not(:disabled) {
+  color: var(--warn);
+}
+button.chip.on,
+button.chip[aria-expanded="true"] {
+  background-color: var(--selected);
+  border-color: transparent;
+  color: var(--fg);
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.seg button {
+  border-color: transparent;
+  background-color: transparent;
+  border-radius: var(--r-sm);
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+.seg button:hover:not(:disabled) {
+  color: var(--fg);
+}
+.seg button.on {
+  background-color: var(--surface-2);
+  color: var(--fg);
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+}
+.seg button.off {
+  opacity: 0.45;
+}
+.split {
+  display: inline-flex;
+}
+.split > button:first-child {
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+.split > button:last-child {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  margin-left: -1px;
+  padding: 0 var(--sp-1);
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+}
+.pick > input {
+  width: 100%;
+  font-size: var(--text-sm);
+  min-height: var(--h-lg);
+}
+.pick-list {
+  overflow: auto;
+  max-height: 50vh;
+}
+.pick-list .row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pick-list .row.sel {
+  background: var(--selected);
+}
+.pick-list .row b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.pick-list .row kbd {
+  margin-left: auto;
+}
+.pick-group {
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  color: var(--fg-muted);
+  text-transform: lowercase;
+}
+.pick-group-note {
+  padding: 0 var(--sp-2) var(--sp-1);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  color: var(--fg-muted);
+}

@@ -1,5 +1,8 @@
 @import "./ui/tokens.css";
 @import "./ui/ui.css";
+@import "./ui/ui-overlay.css";
+@import "./ui/ui-tabs.css";
+@import "./ui/ui-content.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./style-shell.css";
 @import "./style-chat.css";
@@ -17,5 +20,8 @@
 @import "./style-phone.css";
 @import "./style-settings-mcp.css";
 @import "./style-factory-line.css";
+@import "./style-factory-board.css";
+@import "./style-factory-metrics.css";
+@import "./style-quote.css";
 @import "./style-kits.css";
 @import "./style-rest.css";
