@@ -31,7 +31,7 @@ export type ChildRow =
       at: number
       endedAt?: number
     }
-export type ChildGroup = { kind: 'subs' | 'agents' | 'checks'; rows: ChildRow[] }
+type ChildGroup = { kind: 'subs' | 'agents' | 'checks'; rows: ChildRow[] }
 
 // A chat child's state: it asks (an approval, a first task held for Deliver), failed, works, or is done.
 const sessionState = (s: Session): ChildState =>
@@ -65,8 +65,11 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
     } else if (e.type === 'progress') {
       if (e.text) steps.set(e.parent, e)
       if (e.tokens) toks.set(e.parent, e.tokens)
-    } else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
-      kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
+    } else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name)) {
+      const xs = kids.get(e.parent)
+      if (xs) xs.push(e)
+      else kids.set(e.parent, [e])
+    }
   }
   const turn = midTurn(s.status) ? (es.findLast((e) => e.type === 'turn_start')?.seq ?? 0) : Infinity
   const out: (ChildRow & { kind: 'agent' })[] = [],
