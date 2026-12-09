@@ -15,7 +15,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
-import { forgeInfo, forgeOf } from '../forges.ts'
+import { forgeOf } from '../forges.ts'
 import {
   agentOn,
   spawnBounds,
@@ -43,6 +43,7 @@ import {
   RETENTION_DAYS,
   STYLE_DEFAULT,
   usesSecret,
+  forgeInfo,
 } from '../protocol.ts'
 import {
   BRANCH_PREFIX,
@@ -491,7 +492,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       origin,
       approvedOrigin: f.approved,
       ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
-      ...(forgeRepo && { forge: forgeInfo(forgeOf(forgeRepo, s.layers.host.forges)) }),
+      ...(forgeRepo && { forge: forgeInfo(forgeOf(forgeRepo, s.layers.host.forges).kind) }),
       layout,
       ...(eff.subchats && { subchats: true as const }),
       ...(eff.feed === false && { feed: false as const }),

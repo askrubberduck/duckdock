@@ -2,7 +2,7 @@
 // pr.checkLog, through the project's forge (forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
 // the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../cache.ts'
-import { type ForgeCx, forgeInfo } from '../forges.ts'
+import type { ForgeCx } from '../forges.ts'
 import {
   forgeCan,
   FORGES,
@@ -14,6 +14,7 @@ import {
   type ProjectId,
   rerunPicks,
   type Result,
+  forgeInfo,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { limits } from './limits.ts'
@@ -134,7 +135,7 @@ export function createPrs(o: {
   }
   // A call its forge's port has no cap for (forgeCan): refused, kind forge.
   const can = (id: ProjectId, m: Method) => {
-    const f = forgeInfo(settings.forge(id).f)
+    const f = forgeInfo(settings.forge(id).f.kind)
     if (!forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
   }
   // A failure redacted; the forge's own refusal keeps its kind (it names no secret).

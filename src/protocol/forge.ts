@@ -1,5 +1,5 @@
-// Code forges: which one a repository is on, what its PRs are called, where their URLs put the number. Free of zod and
-// node imports: the app bundles it. hostd's port (src/forges.ts) gives each forge's caps.
+// Code forges: which one a repository is on, what its port can do, where its PR URLs put the number. Free of zod and
+// node imports: the app bundles it. hostd's ports are src/forges.ts's.
 import type { Method } from './rpc.ts'
 
 export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft'] as const
@@ -43,23 +43,33 @@ export interface ForgeInfo {
   supported: boolean
 }
 
-// name: shown as is ("Open on {name}"); pr: a PR URL's path, its number in group 1
+// name: shown as is ("Open on {name}"); caps: its port's (none: no port yet, hostd and the mock alike); pr: a PR URL's
+// path, its number in group 1
 // (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from its URL (none known: the PR).
-type Forge = { name: string; pr: RegExp; page: (url: string, commit?: string) => string }
+type Forge = { name: string; caps: readonly ForgeCap[]; pr: RegExp; page: (url: string, commit?: string) => string }
 export const FORGES: Record<ForgeKind, Forge> = {
   github: {
     name: 'GitHub',
+    caps: FORGE_CAPS,
     pr: /\/pull\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/commits/${c}` : `${url}/files`),
   },
   gitlab: {
     name: 'GitLab',
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'mergeSha'],
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
-  azure: { name: 'Azure DevOps', pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
-  sourcecraft: { name: 'SourceCraft', pr: /\/pulls\/(\d+)(?:\/|$)/, page: (url) => url },
+  azure: { name: 'Azure DevOps', caps: [], pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
+  sourcecraft: { name: 'SourceCraft', caps: [], pr: /\/pulls\/(\d+)(?:\/|$)/, page: (url) => url },
 }
+
+// A project's forge as hostd and the mock send it: supported while its port has caps (FORGES).
+export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
+  kind,
+  caps: [...FORGES[kind].caps],
+  supported: FORGES[kind].caps.length > 0,
+})
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
 export function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {

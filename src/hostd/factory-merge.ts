@@ -95,6 +95,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       mine = !head || head === r.key
     if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base)
     if (mine && !wait && (await behind(dir, settings.remote(r.project), base, r.sha!, fetched))) {
+      // a forge that cannot update it (GitLab's rebase would rewrite it): its builder merges the base in
+      if (!f.caps.includes('updateBranch')) return conflict(r, base, true)
       wait = await f.updateBranch(cx, r.reason!).then(
         () => because('updating', { base }),
         (e) => because('ghFailed', { text: err(e) }),
@@ -150,8 +152,9 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   }
   // Its PR conflicts with the base: back to its builder, who merges the base in (forward only: the PR's branch is
   // pushed without force), then the line checks and reviews it again. No builder chat: the human's.
-  async function conflict(r: ItemRow, base: string) {
-    const why = because('conflict', { base }),
+  // behind: not a conflict; the base moved on, and the forge cannot update the PR.
+  async function conflict(r: ItemRow, base: string, behind = false) {
+    const why = because(behind ? 'behind' : 'conflict', { base }),
       s = mods().chat(r)
     if (!s) return park(r, why)
     move(r, 'working', why, { merge_wait: null, merge_why: null })
@@ -159,7 +162,9 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     await mods().send(
       r,
       s.id,
-      `duckdock factory: your PR conflicts with ${o}/${base}. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
+      behind
+        ? `duckdock factory: your PR is behind ${o}/${base}, and its forge cannot update it. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve any conflicts, run the checks, commit, leave the tree clean, then stop.`
+        : `duckdock factory: your PR conflicts with ${o}/${base}. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
       'rework',
     )
   }

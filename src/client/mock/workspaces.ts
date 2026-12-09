@@ -802,12 +802,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         fetchedAt: Date.now(),
       }
     },
-    // as hostd: the checks rerunPicks takes; a url must be an Actions check's
+    // as hostd: the checks rerunPicks takes; a url must be a check of the PR's
     'pr.rerun': (host, p) => {
       can(host, p.project, 'pr.rerun')
       const v = cx.call(host, 'pr.view', { project: p.project, number: p.number })
       if (v.error) throw new Error(v.error)
-      if (p.url && !actionsRun(p.url)) throw new Error('not a GitHub Actions check')
+      if (p.url && !actionsRun(p.url) && !rerunPicks(v.checks, p.url).length) throw new Error('not a check of this PR')
       for (const c of rerunPicks(v.checks, p.url)) reran.add(`${host}#${p.project}#${p.number}#${c.url}`)
       return {}
     },

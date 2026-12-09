@@ -1,6 +1,6 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { FORGE_CAPS, type ForgeInfo, forgeKind, layoutOf, repoKey, VERSION, periodOf } from '../../protocol.ts'
+import { type ForgeInfo, forgeInfo, forgeKind, layoutOf, repoKey, VERSION, periodOf } from '../../protocol.ts'
 import type {
   AgentProvider,
   Account,
@@ -306,15 +306,11 @@ export const DEMO_PRS: PullRequest[] = [
 ]
 
 export const rid = () => Math.random().toString(16).slice(2, 6)
-// The mock's forges, picked as hostd picks them (forgeKind): GitHub's port with every cap; a stand-in for the GitLab
-// adapter to come, with fewer caps, for the UIs' hidden acts; any other forge has no port, as in hostd.
+// The mock's forges, picked and described as hostd's (forgeKind, forgeInfo).
 export const forgeOfOrigin = (origin: string | null): ForgeInfo | undefined => {
   const k = repoKey(origin)
   if (!k) return undefined
-  const kind = forgeKind(k)
-  if (kind === 'github') return { kind, caps: [...FORGE_CAPS], supported: true }
-  if (kind === 'gitlab') return { kind, caps: ['threads', 'draft'], supported: true }
-  return { kind, caps: [], supported: false }
+  return forgeInfo(forgeKind(k))
 }
 // Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub, legacy's on
 // GitLab.
