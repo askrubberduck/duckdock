@@ -2,15 +2,13 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { createMockClient, mockLimits } from '../../client/mock.ts'
-import { modelsOf } from '../../client/scope.ts'
-import { connect, key, sessionOf, state } from '../../client/store.ts'
+import { connect, key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type DockSettings, secretRef } from '../../protocol.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { hostItems, updateItems } from './host.ts'
-import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
 import { paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
@@ -130,41 +128,6 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
   const xs = rows({ host: 'local', tools: [], st: warned })
   expect(xs[xs.findIndex((x) => x.left === 'log out GitHub') + 1]!.left).toBe(`  ${bad}`)
   expect(xs.filter((x) => x.left === `  ${bad}`)).toHaveLength(1)
-})
-
-test("the model menu cycles the chat's agent options in place: values, then back to the default", async () => {
-  const d = demo()
-  const { session } = d.cur
-  const rows = () =>
-    modelItems(
-      { cur: { ...d.cur, session: sessionOf(d.cur.key)! }, slots: [] }, // the row as the TUI renders it now
-      {
-        call: d.call,
-        run: d.run,
-        modelTarget: () => ({
-          host: 'local',
-          project: session.workspace.projectId,
-          slot: { agent: session.agent, model: session.model ?? '' },
-        }),
-        slotLabel: () => '',
-        setModel: none,
-        setOptionInForm: none,
-      },
-    )
-  modelsOf(d.call, 'local', session.agent, session.workspace.projectId)
-  await Bun.sleep(60) // the listing loaded (agent.models)
-  expect(rows().map((r) => r.left)).toEqual(
-    expect.arrayContaining(['Agent: default', 'Output style: default (default)']),
-  )
-  for (const [next, shows] of [
-    ['code-reviewer', 'Agent: code-reviewer'],
-    ['Explore', 'Agent: Explore'],
-    [null, 'Agent: default'],
-  ] as const) {
-    await by(rows(), 'Agent: ').run!()
-    expect(d.calls.at(-1)).toEqual(['local', 'session.configure', { session: session.id, options: { agent: next } }])
-    expect(by(rows(), 'Agent: ').left).toBe(shows)
-  }
 })
 
 // "clean build dir" is a workspace and its chat, which waits for an approval: the chat, the one that needs you, first.

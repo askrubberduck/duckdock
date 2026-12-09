@@ -339,10 +339,6 @@ export const modelsOf = (call: Client['call'], host: string, agent: AgentKind, p
   loadModels(call, host, agent, project, at),
   peekModels(host, agent, project)?.models ?? []
 )
-export const optionsOf = (call: Client['call'], host: string, agent: AgentKind, project?: ProjectId) => (
-  loadModels(call, host, agent, project),
-  peekModels(host, agent, project)?.options ?? []
-)
 // The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
 export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
   const r = await client

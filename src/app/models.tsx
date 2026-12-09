@@ -24,16 +24,8 @@ import type { BrowserProfile, Lab, Links, OpenLinks, PrefLang } from '../client/
 import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, HostState, SelfUpdate } from '../client/types.ts'
-import { locale, optionName, t } from '../i18n/index.ts'
-import {
-  AGENTS,
-  type AgentKind,
-  type AgentOption,
-  type GateConfig,
-  type ModelInfo,
-  type Result,
-  type ProjectId,
-} from '../protocol.ts'
+import { locale, t } from '../i18n/index.ts'
+import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type Result, type ProjectId } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
@@ -185,18 +177,6 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
     ...levels.map((e) => ({ label: e, checked: e === effort, act: () => set(e) })),
   ]
 }
-// An agent option's submenu: its default, then its values (description as the tooltip).
-export function optionItems(o: AgentOption, v: string, set: (v: string | null) => void): MenuItems {
-  return [
-    {
-      label: o.default ? t('models.defaultIs', { name: o.default }) : t('common.default'),
-      checked: !v,
-      act: () => set(null),
-    },
-    ...o.values.map((x) => ({ label: x.name, title: x.description, checked: x.id === v, act: () => set(x.id) })),
-  ]
-}
-
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
 // the current selection's).
@@ -299,7 +279,7 @@ function ModelPicker({
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
 // effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent; other
 // agents' rows show disabled, with locked as the reason, or with handoff under "Other agents", picked as any (set opens
-// a new chat on them). options/setOption: a chat's agent options (absent: none shown).
+// a new chat on them).
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
@@ -318,8 +298,6 @@ export function ModelMenu({
   agents,
   head,
   label: own,
-  options,
-  setOption,
 }: {
   call: Call
   host: string
@@ -335,8 +313,6 @@ export function ModelMenu({
   agents?: readonly AgentKind[]
   head?: HeadItem[]
   label?: string
-  options?: Record<string, string>
-  setOption?: (id: string, v: string | null) => void
 }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const [all, setAll] = useState(false)
@@ -396,8 +372,6 @@ export function ModelMenu({
             why,
             installed,
             m,
-            options,
-            setOption,
           }}
           more={() => (setAt(null), setAll(true))}
         />
@@ -436,8 +410,6 @@ function MenuPanel({
   installed,
   m,
   more,
-  options,
-  setOption,
 }: {
   anchor: DOMRect
   close: () => void
@@ -457,14 +429,11 @@ function MenuPanel({
   installed: AgentKind[]
   m: ModelInfo | undefined
   more: () => void
-  options?: Record<string, string>
-  setOption?: (id: string, v: string | null) => void
 }) {
   const [q, setQ] = useState('')
-  const [sub, setSub] = useState<{ at: DOMRect; items: () => MenuItems } | null>(null) // the open submenu: effort, or an option's
+  const [sub, setSub] = useState<{ at: DOMRect; items: () => MenuItems } | null>(null) // the open submenu: effort
   const open = (items: () => MenuItems) => (e: { currentTarget: HTMLElement }) =>
     setSub({ at: e.currentTarget.getBoundingClientRect(), items })
-  const agentOpts = setOption ? (peekModels(host, value.agent, project)?.options ?? []) : []
   // hostd answers from its 60 s cache; nothing polls (the hosts domain keeps it)
   const up = useUp(host)
   useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent, up])
@@ -579,24 +548,6 @@ function MenuPanel({
           <Icon name="chevronRight" />
         </button>
       )}
-      {agentOpts.map((o) => {
-        const v = options?.[o.id] ?? ''
-        const items = () => optionItems(o, v, (x) => setOption!(o.id, x))
-        return (
-          <button
-            key={o.id}
-            type="button"
-            className="mi ghost"
-            aria-haspopup="menu"
-            onClick={open(items)}
-            onKeyDown={(e) => e.key === 'ArrowRight' && open(items)(e)}
-          >
-            <span className="mi-label">{optionName(o)}</span>
-            <span className="dim">{o.values.find((x) => x.id === v)?.name ?? (v || t('common.default'))}</span>
-            <Icon name="chevronRight" />
-          </button>
-        )
-      })}
       {!bare && m?.fast && (
         <label className="mi">
           <span className="mi-label">{t('models.fast')}</span>

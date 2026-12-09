@@ -22,7 +22,6 @@ test('the models menu reads agents off from settings, not host.status', async ()
         modelTarget: () => ({ host: 'off-host', slot: { agent: 'claude', model: '' } }),
         slotLabel: () => 'M',
         setModel: () => {},
-        setOptionInForm: () => {},
       },
     )
   const agents = () => items().map((i) => i.left.split(' · ')[0]!.trim())
