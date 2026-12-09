@@ -1,9 +1,8 @@
 /** @jsxImportSource react */
-// The New workspace screen's places (new-place.tsx): the project's spots (new-ws.ts spots), then its live workspaces.
+// The New workspace screen's places (new-place.tsx): the project's spots (new-ws.ts spots).
 import { SPOT_KEY, SPOT_LABEL, spots, type Placed, type Spot } from '../../client/new-ws.ts'
-import { wsLabel } from '../../client/store.ts'
-import { t, tn } from '../../i18n/index.ts'
-import type { Project, Workspace } from '../../protocol.ts'
+import { t } from '../../i18n/index.ts'
+import type { Project } from '../../protocol.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 
 export type PlaceRow = {
@@ -16,8 +15,7 @@ export type PlaceRow = {
   sel?: boolean
   act: () => void
 }
-type PlacesModel = { p: Project; dir: string; wss: Workspace[]; value: Placed; chats: (w: Workspace) => number }
-type PlacesActions = { pick: (s: Spot) => void; open: (w: Workspace) => void }
+type PlacesModel = { p: Project; dir: string; value: Placed }
 
 const GLYPH: Record<Spot, IconName> = {
   folder: 'folder',
@@ -27,8 +25,8 @@ const GLYPH: Record<Spot, IconName> = {
   ticket: 'listChecks',
 }
 
-export const placeRows = ({ p, dir, wss, value, chats }: PlacesModel, { pick, open }: PlacesActions) => ({
-  spots: spots(p).map((s): PlaceRow => ({
+export const placeRows = ({ p, dir, value }: PlacesModel, { pick }: { pick: (s: Spot) => void }) =>
+  spots(p).map((s): PlaceRow => ({
     id: s,
     glyph: <Icon name={GLYPH[s]} />,
     label: s === 'folder' ? dir : t(SPOT_LABEL[s]),
@@ -37,15 +35,4 @@ export const placeRows = ({ p, dir, wss, value, chats }: PlacesModel, { pick, op
     key: SPOT_KEY[s],
     sel: value.spot === s,
     act: () => pick(s),
-  })),
-  wss: wss
-    .filter((w) => w.mode !== 'folder')
-    .map((w): PlaceRow => ({
-      id: w.id,
-      glyph: <Icon name="gitBranch" />,
-      label: wsLabel(w),
-      mono: true,
-      hint: [w.branch, tn('newChat.chats', chats(w))].filter(Boolean).join(' · '),
-      act: () => open(w),
-    })),
-})
+  }))

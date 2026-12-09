@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
-// The New workspace screen's place, under the duck and above the composer: the project's folder, a new branch, a branch,
-// PR or ticket from its list (in the rows' place; Esc goes back), or a live workspace, which opens. A ticket fills the
+// The New workspace screen's place, under the duck and above the composer: a new branch (the default), the project's
+// folder, or a branch, PR or ticket from its list (in the rows' place; Esc goes back). A ticket fills the
 // draft; with breakdown, a draft to break it into tickets.
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import { FOLDER, NEW_BRANCH, liveWss, nextDraft, SPOT_KEY, type Placed, type Spot } from '../client/new-ws.ts'
+import { FOLDER, NEW_BRANCH, nextDraft, SPOT_KEY, type Placed, type Spot } from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -55,7 +55,7 @@ export function NewPlace({
       (d) => n === seq.current && (setText((was) => nextDraft(was, last.current, d)), (last.current = d)),
     )
   }
-  const chats = (w: Workspace) => host.sessions.filter((x) => x.workspace.id === w.id).length
+  useEffect(() => set(p.git ? NEW_BRANCH : FOLDER), []) // a new branch by default; outside git, the folder
   // another place: a ticket's draft still loading is dropped
   const pick = (spot: Spot) =>
     spot === 'folder'
@@ -63,7 +63,7 @@ export function NewPlace({
       : spot === 'new'
         ? (seq.current++, set(NEW_BRANCH))
         : s.setSrc(spot)
-  const rows = placeRows({ p, dir: tilde(host.name, p.path), wss: liveWss(host.name, p), value, chats }, { pick, open })
+  const rows = placeRows({ p, dir: tilde(host.name, p.path), value }, { pick })
   const picked = (x: SourcePick) => {
     s.setSrc('new')
     if (x.w) return open(x.w)
@@ -75,11 +75,11 @@ export function NewPlace({
   }
   const keys = (e: KeyboardEvent) => {
     const spot = SPOT_OF[e.key]
-    if (e.metaKey || e.ctrlKey || e.altKey || !spot || !rows.spots.some((r) => r.id === spot)) return
+    if (e.metaKey || e.ctrlKey || e.altKey || !spot || !rows.some((r) => r.id === spot)) return
     e.preventDefault()
     pick(spot)
   }
-  // ↑↓ walk both lists' rows, ⏎ takes the focused one
+  // ↑↓ walk the rows, ⏎ takes the focused one
   const walk = (e: KeyboardEvent<HTMLDivElement>) => {
     if (s.src !== 'new' || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return
     const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=option]')],
@@ -131,7 +131,7 @@ export function NewPlace({
             aria-label={t('newWs.place')}
             onKeyDown={keys}
           >
-            {list(rows.spots)}
+            {list(rows)}
           </div>
           {value.spot === 'ticket' && ticket && (
             <label className="check small">
@@ -142,18 +142,6 @@ export function NewPlace({
               />{' '}
               {t('modal.breakdown')}
             </label>
-          )}
-          {rows.wss.length > 0 && (
-            <>
-              <div className="pick-group">{t('newWs.workspaces')}</div>
-              <div
-                className="pick-list"
-                role="listbox"
-                aria-label={t('newWs.workspaces')}
-              >
-                {list(rows.wss)}
-              </div>
-            </>
           )}
         </>
       )}
