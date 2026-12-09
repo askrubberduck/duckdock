@@ -67,7 +67,7 @@ test('project.clone: a github.com URL git cannot clone goes through gh; both fai
   await c.call('settings.setHost', { patch: { env: { GIT_SSH_COMMAND: 'false' } } }) // no ssh to GitHub
   const p = await c.call<Project>('project.clone', { url: 'git@github.com:me/app.git', path: join(dir, 'app') })
   expect(p).toMatchObject({ git: true })
-  expect(ghCalls()).toEqual([`repo clone me/app ${join(dir, 'app')}`])
+  expect(ghCalls()).toEqual([`repo clone github.com/me/app ${join(dir, 'app')}`])
   ghFile('clone-fail', 'fatal: gh refused')
   const e = await fails(c.call('project.clone', { url: 'git@github.com:me/gone.git', path: join(dir, 'gone') }))
   expect(e.message).toMatch(/Could not read from remote repository[\s\S]*gh refused/)
@@ -130,7 +130,7 @@ test("gh.repos: the login and its orgs, the owner's repos; without gh kind gh, n
   )
   expect(await c.call('gh.repos')).toEqual({
     owners: ['me', 'acme'],
-    repos: [{ name: 'me/app', private: true, updatedAt: '2026-11-01T00:00:00Z', description: '' }],
+    repos: [{ name: 'me/app', source: 'me/app', private: true, updatedAt: '2026-11-01T00:00:00Z', description: '' }],
   })
   expect(ghCalls()).toContain('repo list me --limit 200 --json nameWithOwner,isPrivate,updatedAt,description')
   await c.call('settings.setHost', { patch: { env: { GH_TOKEN: '${secret:GH}', PATH: '/usr/bin:/bin' } } })
