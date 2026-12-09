@@ -97,7 +97,7 @@ export function MarkGlyph({
       aria-label={tip}
     >
       {m === 'working' || m === 'bg' ? (
-        <span className={`dot running${m === 'bg' ? ' bg' : ''}`} />
+        <span className={`dot running${m === 'bg' ? ' bg hollow' : ''}`} />
       ) : m === 'input' ? (
         <b className="ask">{ASK_GLYPH[ask]}</b>
       ) : m === 'error' ? (
