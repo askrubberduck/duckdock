@@ -56,6 +56,7 @@ export type MainAreaModel = {
   panel: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
 }
 export type MainAreaActions = {
+  orderChat: (k: string, to: string, after: boolean) => void // the shelf's chat order (useWorkspace)
   bar: BarActions
   tabs: ChangesAndTermsActions
   panes: Panes
@@ -127,10 +128,14 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     ...a.bar,
     paneMenu: menu,
     dragPane: a.panes.drag,
-    // a chat tab dropped on another group's: its pane goes there; in its own, only their order changes
-    movePane: (p, to) => groupOf(m.l.tree, p) !== groupOf(m.l.tree, to) && a.panes.move(p, to),
     overTab: a.panes.overTab,
-    dropTab: a.panes.dropTab,
+    // a chat beside a chat: the shelf's chat order too
+    dropTab: (to, after) => {
+      const k = m.dragged && chatOf(m.dragged),
+        at = chatOf(to)
+      if (k && at) a.orderChat(k, at, after)
+      a.panes.dropTab(to, after)
+    },
   }
   // a group's dock terminals, panel and dock tabs and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
