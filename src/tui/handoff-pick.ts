@@ -1,6 +1,6 @@
 // A plan handed off (h): the place picked (c, w, h), then the new-chat form there with the plan; nothing starts. A
 // waiting plan's prompt and /handoff's decided plans alike.
-import { type Handoff, handoffProject, type HandoffAt } from '../client/handoff.ts'
+import { type Handoff, type HandoffAt, handoffWs } from '../client/handoff.ts'
 import { loadStatus } from '../client/scope.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -27,14 +27,10 @@ export function handoffPick(
     busy.done = true
     const open = popRef.current
     try {
-      const { host, project } = handoffProject(r.host.name, r.session, at) ?? {
-        host: r.host.name,
-        project: r.session.workspace.projectId,
-      }
       // awaited always: the form must not nest under the choice (Esc there closes it)
-      const w = await (at === 'chat'
-        ? r.session.workspace
-        : call(host, 'workspace.create', { project, mode: 'worktree' }))
+      const { host, project, w } = await handoffWs(r.host.name, r.session, at, (host, p) =>
+        call(host, 'workspace.create', p),
+      )
       await loadStatus(call, host).catch(() => {}) // for the form's agent (openForm)
       if (popRef.current !== open) return
       setPop(null)

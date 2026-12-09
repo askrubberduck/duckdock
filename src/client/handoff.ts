@@ -40,6 +40,20 @@ export const planName = (h: Pick<Handoff, 'title'>) => `${t('ap.planFrom')} «${
 export const handoffProject = (host: string, s: Session, at: HandoffAt) =>
   at === 'chat' ? undefined : at === 'workspace' ? { host, project: s.workspace.projectId } : at
 
+// The workspace the hand-off's form opens in: the chat's own, else a new worktree one there (make: the frontend's
+// workspace.create). made: a new one.
+export const handoffWs = async <W>(
+  host: string,
+  s: Session,
+  at: HandoffAt,
+  make: (host: string, p: { project: ProjectId; mode: 'worktree' }) => Promise<W>,
+) => {
+  const to = handoffProject(host, s, at)
+  return to
+    ? { ...to, w: await make(to.host, { project: to.project, mode: 'worktree' }), made: true }
+    : { host, project: s.workspace.projectId, w: s.workspace, made: false }
+}
+
 // The new chat on host, then the source's plan denied to it (hostd stops that turn and names the chat on the plan). An
 // error before the chat is there rejects: the form stays. warn: the chat is there, the plan not answered to it.
 // edited: the chat started as first sent, so what the form says now (typed, compared by identity) did not go.
