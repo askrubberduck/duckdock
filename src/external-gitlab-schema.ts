@@ -67,6 +67,7 @@ export const gitlab = {
   user: obj({ username: s }),
   groups: list(obj({ full_path: s })),
   namespace: obj({ id: n }),
+  projectInfo: obj({ default_branch: s }),
   project: obj({ web_url: s, http_url_to_repo: s }),
   projects: list(
     obj({

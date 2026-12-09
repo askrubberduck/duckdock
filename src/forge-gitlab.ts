@@ -75,13 +75,25 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object, at?
   )
   return out.trim() ? JSON.parse(out) : null
 }
-// A job's log, as text.
 const trace = (cx: ForgeCx, url: string) => {
   const j = jobOf(url)
   return glab(cx, ['api', '--hostname', where(cx).host, `${j.project}/jobs/${j.id}/trace`])
 }
 // shortcut: one page of 100 (a project's MRs, a login's groups and projects); page when one lists more.
 const MANY = 'per_page=100'
+// Every page of a list a merge gate reads (an MR's discussions, its pipeline's jobs): one page short would let a merge
+// pass an open thread or a failed job. Past PAGES pages, refused.
+const PAGES = 50
+async function every(cx: ForgeCx, path: string, at?: string): Promise<unknown[]> {
+  const out: unknown[] = []
+  for (let page = 1; page <= PAGES; page++) {
+    const x = await api(cx, 'GET', `${path}${path.includes('?') ? '&' : '?'}${MANY}&page=${page}`, undefined, at)
+    if (!Array.isArray(x)) throw new Error(`glab api ${path}: not a list`)
+    out.push(...x)
+    if (x.length < 100) return out
+  }
+  throw new Error(`glab api ${path}: more than ${PAGES * 100} items`)
+}
 
 // A PR as the factory stores it (its URL) or as a client names it (its number): the MR's iid.
 const iid = (pr: string) => {
@@ -98,7 +110,8 @@ const unref = (r: string) => {
   return { n: Number(m[1]), id: m[2]! }
 }
 
-const STATE: Record<string, ForgePr['state']> = { opened: 'open', merged: 'merged', closed: 'closed', locked: 'closed' }
+// locked: GitLab's state while it merges; not closed, the next read says merged
+const STATE: Record<string, ForgePr['state']> = { opened: 'open', merged: 'merged', closed: 'closed', locked: 'open' }
 const PENDING = new Set(['checking', 'unchecked', 'preparing'])
 // The commit a merged MR left on its base: the merge or squash commit; a fast-forward lands the head itself.
 const landedSha = (m: GitlabMr) =>
@@ -133,7 +146,7 @@ const jobs = async (cx: ForgeCx, m: GitlabMr) => {
   const p = m.head_pipeline
   if (!p) return []
   const at = p.project_id == null ? undefined : `projects/${p.project_id}`
-  return parse(GL.jobs, await api(cx, 'GET', `/pipelines/${p.id}/jobs?${MANY}`, undefined, at), 'glab api').map(checkOf)
+  return parse(GL.jobs, await every(cx, `/pipelines/${p.id}/jobs`, at), 'glab api').map(checkOf)
 }
 // A job by its page, https://<host>/<project path>/-/jobs/<id>: its project and id.
 const jobOf = (url: string) => {
@@ -207,7 +220,7 @@ export const gitlabForge: ForgePort = {
   async view(cx, n) {
     const [m, ds, rs, cs, fs, me] = await Promise.all([
       mrOf(cx, n),
-      api(cx, 'GET', `/merge_requests/${n}/discussions?${MANY}`).then((x) => parse(GL.discussions, x, 'glab api')),
+      every(cx, `/merge_requests/${n}/discussions`).then((x) => parse(GL.discussions, x, 'glab api')),
       api(cx, 'GET', `/merge_requests/${n}/reviewers`).then((x) => parse(GL.reviewers, x, 'glab api')),
       api(cx, 'GET', `/merge_requests/${n}/commits?${MANY}`).then((x) => parse(GL.commits, x, 'glab api')),
       api(cx, 'GET', `/merge_requests/${n}/diffs?${MANY}`).then((x) => parse(GL.diffs, x, 'glab api')),
@@ -315,30 +328,28 @@ export const gitlabForge: ForgePort = {
       done([c])
     }
   },
-  // glab fills the title and body from the commits. An open MR of head in this project already: adopted.
+  // A draft MR of head, already pushed, into the project's default branch, titled by head's last commit: over REST, as
+  // glab mr create --fill pushes again past the factory's pinned push. An open MR of head in this project: adopted.
   async create(cx, head) {
-    const { host } = where(cx)
-    const out = await glab(cx, [
-      'mr',
-      'create',
-      '--draft',
-      '--fill',
-      '--yes',
-      '--source-branch',
-      head,
-      '-R',
-      `https://${host}/${(cx.repo ?? '').slice(host.length + 1)}`,
-    ]).catch(async (e: Error & { stderr?: string }) => {
-      if (!/already exists/i.test(e.stderr ?? e.message)) throw e
+    const base = parse(GL.projectInfo, await api(cx, 'GET', ''), 'glab api').default_branch
+    const subject = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
+      (r) => (r.code === 0 && r.stdout.trim()) || head,
+    )
+    const made = await api(cx, 'POST', '/merge_requests', {
+      source_branch: head,
+      target_branch: base,
+      title: `Draft: ${subject}`,
+    }).catch(async (e: Error) => {
+      if (!/already exists/i.test(e.message)) throw e
       const own = parse(
         GL.mrs,
         await api(cx, 'GET', `/merge_requests?state=opened&source_branch=${encodeURIComponent(head)}`),
         'glab api',
       ).find((m) => !fork(m))
-      if (!own?.web_url) throw e
-      return own.web_url
+      if (!own) throw e
+      return own
     })
-    return out.match(/https?:\/\/\S+\/-\/merge_requests\/\d+/g)?.at(-1)
+    return parse(GL.mr, made, 'glab api').web_url ?? undefined
   },
   // A title edit keeps a draft a draft: GitLab reads the draft from the title's prefix.
   async edit(cx, n, e) {
@@ -393,7 +404,7 @@ export const gitlabForge: ForgePort = {
   async openReview(cx, n) {
     const [m, ds, rs] = await Promise.all([
       mrOf(cx, n),
-      api(cx, 'GET', `/merge_requests/${n}/discussions?${MANY}`).then((x) => parse(GL.discussions, x, 'glab api')),
+      every(cx, `/merge_requests/${n}/discussions`).then((x) => parse(GL.discussions, x, 'glab api')),
       api(cx, 'GET', `/merge_requests/${n}/reviewers`).then((x) => parse(GL.reviewers, x, 'glab api')),
     ])
     return {
@@ -406,7 +417,7 @@ export const gitlabForge: ForgePort = {
   // whose token fails on its own lines, then exits non-zero.
   async auth(path, env) {
     if (!path) return { auth: 'unknown', detail: 'glab not found', logins: [] }
-    const r = await runFile([path, 'auth', 'status'], { env, timeoutMs: 5000 }).catch(() => null)
+    const r = await runFile([path, 'auth', 'status', '--all'], { env, timeoutMs: 5000 }).catch(() => null)
     if (!r) return { auth: 'unknown', detail: 'glab auth status failed', logins: [] }
     if (r.code === null) return { auth: 'unknown', detail: 'glab auth status timed out', logins: [] }
     const logins = [...`${r.stdout}\n${r.stderr}`.matchAll(/Logged in to (\S+) as (\S+)/g)].map((m) => ({

@@ -54,6 +54,7 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
     [`GET ${P}/merge_requests?state=opened&per_page=100`]: [
       mr(7, { draft: true, detailed_merge_status: 'need_rebase' }),
       mr(8, { has_conflicts: true, source_project_id: 2 }),
+      mr(9, { state: 'locked' }), // GitLab's state while it merges: still open, never closed
     ],
     [`GET ${P}/merge_requests?state=merged&order_by=updated_at&per_page=20`]: [
       mr(5, { state: 'merged', merged_at: '2026-12-01T00:00:00Z' }),
@@ -63,7 +64,7 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
       labels: ['bug'],
       head_pipeline: { id: 90, project_id: 99 },
     }),
-    [`GET ${P}/merge_requests/7/discussions?per_page=100`]: [
+    [`GET ${P}/merge_requests/7/discussions?per_page=100&page=1`]: [
       { id: 'd1', individual_note: true, notes: [{ id: 1, body: 'looks fine', author: { username: 'bob' } }] },
       { id: 'd3', notes: [{ id: 3, body: 'and the docs?', resolvable: true, resolved: true }] }, // a general thread
       {
@@ -80,7 +81,7 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
     ],
     [`GET ${P}/merge_requests/7/diffs?per_page=100`]: [{ new_path: 'a.ts', diff: '@@\n+x\n+y\n-z\n' }],
     // the source project's pipeline (a fork's)
-    'GET projects/99/pipelines/90/jobs?per_page=100': [
+    'GET projects/99/pipelines/90/jobs?per_page=100&page=1': [
       { id: 501, name: 'test', status: 'failed', web_url: 'https://gitlab.com/grp/sub/r/-/jobs/501' },
       { id: 502, name: 'lint', status: 'failed', allow_failure: true },
     ],
@@ -99,6 +100,7 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
   expect(l.prs.map((x) => [x.number, x.state, x.draft, x.mergeable, !!x.behind, x.crossRepo, x.forge])).toEqual([
     [7, 'open', true, 'blocked', true, false, 'gitlab'],
     [8, 'open', false, 'conflict', false, true, 'gitlab'],
+    [9, 'open', false, 'clean', false, false, 'gitlab'],
     [5, 'merged', false, 'clean', false, false, 'gitlab'],
   ])
 

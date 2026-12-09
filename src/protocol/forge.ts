@@ -6,7 +6,6 @@ import type { Method } from './rpc.ts'
 export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft'] as const
 export type ForgeKind = (typeof FORGE_KINDS)[number]
 
-// The source-control tools a host has, apart from its other tools: git itself and the forges' CLIs.
 export const FORGE_CLIS = ['gh', 'glab'] as const
 export type ForgeCli = (typeof FORGE_CLIS)[number]
 // Each forge CLI: the forge whose port runs it, and its login and logout on a host (null: none from duckdock).
@@ -55,10 +54,10 @@ const PR_CAP: Partial<Record<Method, ForgeCap>> = {
   'pr.updateBranch': 'updateBranch',
   'pr.ready': 'draft',
 }
-// A project's forge can do method: no forge (a local origin) and a call with no cap can.
+// A project's forge can do method: no forge (a local origin) can, a forge with no port cannot, else its caps say.
 export const forgeCan = (forge: ForgeInfo | undefined, method: Method) => {
   const cap = PR_CAP[method]
-  return !forge || !cap || forge.caps.includes(cap)
+  return !forge || (forge.supported && (!cap || forge.caps.includes(cap)))
 }
 
 // A project's forge as hostd sends it (Project.forge). supported: hostd has its port; false: its PR calls fail with
@@ -70,8 +69,8 @@ export interface ForgeInfo {
 }
 
 // name: shown as is ("Open on {name}"); caps: its port's (none: no port yet, hostd and the mock alike); pr: a PR URL's
-// path, its number in group 1
-// (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from its URL (none known: the PR).
+// path, its number in group 1 (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from
+// its URL (none known: the PR).
 type Forge = {
   name: string
   caps: readonly ForgeCap[]

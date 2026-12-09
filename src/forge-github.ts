@@ -23,9 +23,9 @@ import { parse } from './settings-schema.ts'
 
 // gh's --repo: the approved repository, whatever gh's default, for a pinned call.
 const on = (cx: ForgeCx) => (cx.pin && cx.repo ? ['--repo', cx.repo] : [])
-// gh's GH_REPO off origin: every gh command, and gh api's {owner}/{repo}, on the approved repository, not gh's own pick
-// among the remotes.
-const envOf = (cx: ForgeCx) => (cx.repo && !cx.onOrigin ? { ...cx.env, GH_REPO: cx.repo } : cx.env)
+// gh's GH_REPO off origin, or on a pinned call: every gh command, and gh api's {owner}/{repo}, on the approved
+// repository, not gh's own pick among the remotes.
+const envOf = (cx: ForgeCx) => (cx.repo && (!cx.onOrigin || cx.pin) ? { ...cx.env, GH_REPO: cx.repo } : cx.env)
 const run = (cx: ForgeCx, args: string[], stdin?: string) => gh(cx.cwd, args, envOf(cx), undefined, stdin)
 // A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
 const gql = (cx: ForgeCx, query: string, variables: Record<string, string>) =>

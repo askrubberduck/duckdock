@@ -187,18 +187,19 @@ test("forges: a host's forge, a PR URL's number on each, and the acts a forge's 
   ]
   expect(urls.map(([u]) => prNumber(u))).toEqual(urls.map(([, n]) => n))
   const lab = { kind: 'gitlab' as const, caps: ['threads' as const, 'draft' as const], supported: true }
+  const none = { kind: 'azure' as const, caps: [], supported: false } // no port: nothing goes
   expect(
     (['pr.reply', 'pr.resolve', 'pr.rerun', 'pr.checkLog', 'pr.updateBranch', 'pr.ready', 'pr.merge'] as const).map(
-      (m) => [forgeCan(lab, m), forgeCan(undefined, m)],
+      (m) => [forgeCan(lab, m), forgeCan(undefined, m), forgeCan(none, m)],
     ),
   ).toEqual([
-    [true, true],
-    [false, true],
-    [false, true],
-    [false, true],
-    [false, true],
-    [true, true],
-    [true, true],
+    [true, true, false],
+    [false, true, false],
+    [false, true, false],
+    [false, true, false],
+    [false, true, false],
+    [true, true, false],
+    [true, true, false],
   ])
 })
 

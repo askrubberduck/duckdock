@@ -137,7 +137,7 @@ export const gh = {
       isCrossRepository: b.nullish(),
     }),
   ),
-  // gh repo list --json nameWithOwner,isPrivate,updatedAt,description; gh api user; gh api user/orgs (gh.repos).
+  // gh repo list --json nameWithOwner,isPrivate,updatedAt,description; gh api user; gh api user/orgs (forge.repos on GitHub).
   repos: list(obj({ nameWithOwner: s, isPrivate: b, updatedAt: s.nullish(), description: s.nullish() })),
   user: obj({ login: s }),
   orgs: list(obj({ login: s })),

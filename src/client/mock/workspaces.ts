@@ -73,7 +73,7 @@ const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 
 // Every demo copy's git remotes (project.branches, project.setRemote).
 export const MOCK_REMOTES = ['origin', 'upstream']
-// The demo login's GitHub (gh.repos); a host other than local has no gh login.
+// The demo login's GitHub repositories (forge.repos); a host other than local has no gh login.
 const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
 const GH_REPOS = [
   { name: 'me/demo', private: false, updatedAt: '2026-11-20T10:00:00Z', description: 'The demo project' },
@@ -850,6 +850,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.merge': (host, p) => {
+      can(host, p.project, 'pr.merge')
       proj(host, p.project)
       const x = DEMO_PRS.find((x) => x.number === p.number)
       if (x?.state !== 'open' || x.draft) throw new Error(`PR #${p.number} is not open and ready`)
@@ -858,6 +859,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     // as hostd: GitHub refuses an unknown PR or id; noteEdit and noteDelete only the viewer's own comments
     'pr.edit': (host, p) => {
+      can(host, p.project, 'pr.edit')
       proj(host, p.project)
       if (p.title === undefined && p.body === undefined) throw new Error('title or body must be given')
       const { x, d } = prOf(p.number)
@@ -866,6 +868,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.comment': (host, p) => {
+      can(host, p.project, 'pr.comment')
       proj(host, p.project)
       const { d } = prOf(p.number)
       d.notes.unshift({
@@ -878,11 +881,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.noteEdit': (host, p) => {
+      can(host, p.project, 'pr.noteEdit')
       proj(host, p.project)
       prOf(p.number).d.notes[myNote(p.number, p.id)]!.body = p.body
       return {}
     },
     'pr.noteDelete': (host, p) => {
+      can(host, p.project, 'pr.noteDelete')
       proj(host, p.project)
       prOf(p.number).d.notes.splice(myNote(p.number, p.id), 1)
       return {}
@@ -911,6 +916,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return {}
     },
     'pr.close': (host, p) => {
+      can(host, p.project, 'pr.close')
       proj(host, p.project)
       const { x } = prOf(p.number)
       if (x.state === 'open') x.state = 'closed' // gh only warns on a closed one
