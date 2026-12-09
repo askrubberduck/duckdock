@@ -667,7 +667,7 @@ test('tool arguments parse with the zod schema before hostd; rid is required of 
     n = mine()
   const err = (name: string, args: object) => s.call(name, args)
   expect(await err('ticket_comment', { key: 'ENG-1' })).toEqual({
-    content: [{ type: 'text', text: 'text must be a string' }],
+    content: [{ type: 'text', text: 'text must be 1 to 30000 characters' }],
     isError: true,
   })
   const items = [{ ref: 'a', title: 'A', body: '' }]
