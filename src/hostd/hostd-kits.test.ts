@@ -1099,7 +1099,7 @@ test("a broken vault.json fails the vault, never reads as empty; a second name f
   expect(files.some((f) => f.path.includes('secrets.json') || f.path.includes('vault'))).toBe(false)
 })
 
-test('a pack with a key is refused, an import of it warns; a dry put writes nothing; an export with a key is refused', async () => {
+test('a pack with a key is refused, an import of it warns; a dry put writes nothing; an export with a key is refused; a reserved MCP name too', async () => {
   const { c } = await rig()
   const KEY = { ...SKILL, 'agents/a.md': `ghp_${'x'.repeat(36)}` }
   await expect(lib(c, kit(KEY))).rejects.toThrow('looks like a key')
@@ -1115,6 +1115,13 @@ test('a pack with a key is refused, an import of it warns; a dry put writes noth
     dry: true,
   })
   expect(again.replaces?.name).toBe('other')
+  // a reserved MCP name (duckdock…): a pack refuses it, an import of an old export drops that server
+  const RESERVED = kit(SKILL, 'name = "res"\n[mcp.duckdock-x]\ncommand = "x"\nrepos = []\n')
+  await expect(lib(c, RESERVED)).rejects.toThrow('duckdock')
+  const res = await c.call<any>('kit.put', { token: await put(c, encodeKit(RESERVED)), from: 'import' })
+  expect(res.name).toBe('res')
+  const as = await c.call<any>('kit.put', { token: await put(c, encodeKit(RESERVED)), from: 'import', as: 'res-2' })
+  expect(as.name).toBe('res-2')
 })
 
 test("a capture takes a host's agent's files as a kit; placed back there it has no conflict", async () => {
