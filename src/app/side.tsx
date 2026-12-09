@@ -940,9 +940,13 @@ export function Sidebar({
           const live = projWss(g),
             chats = chatsOf(g) ? projChats(g) : null,
             n = (chats ?? live).length,
+            newOn = g.on.some(({ h, p }) => key(h.name, p.id) === projSel), // its New workspace screen is open
             drafting =
-              !!draft
-              && g.on.some(({ h, p }) => h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft)),
+              newOn
+              || (!!draft
+                && g.on.some(({ h, p }) =>
+                  h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft),
+                )),
             pid = `p${g.key}`
           const { h: h0, p: p0 } = g.on[0]!
           // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
@@ -971,7 +975,7 @@ export function Sidebar({
               className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
             >
               <div
-                className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? ' sel' : ''}`}
+                className={`proj-name${newOn ? ' sel' : ''}`}
                 title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
                 draggable={renaming !== pid}
                 onDragStart={(e) => (
@@ -1100,8 +1104,15 @@ export function Sidebar({
                       />
                     )}
                   </>
-                ) : live.length ? (
-                  live.map(wsLine)
+                ) : live.length || newOn ? (
+                  <>
+                    {newOn && (
+                      <div className="row ws sel">
+                        <span className="name trunc">{t('newWs.crumb')}</span>
+                      </div>
+                    )}
+                    {live.map(wsLine)}
+                  </>
                 ) : (
                   // the project's page: its empty state offers a new workspace
                   <button
