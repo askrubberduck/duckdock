@@ -1,5 +1,8 @@
 // An env value that names host secret NAME: hostd puts the secret's value in its place.
 export const secretRef = (name: string) => `\${secret:${name}}`
+// Each ${secret:NAME} in an env value; an empty NAME is one no host has.
+export const SECRET_REF = /\$\{secret:([^}]*)\}/g
+export const usesSecret = (v: string) => v.includes('${secret:')
 // A value that is one ${secret:NAME} and nothing else (a kit's MCP env, a relay server's under a secret-looking name).
 export const SECRET_ONLY = /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/
 // An env name that looks secret: its value is taken as a ${secret:NAME}, never as a literal. ponytail: a name

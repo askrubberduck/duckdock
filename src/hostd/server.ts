@@ -34,6 +34,7 @@ import {
   settled,
   HostError,
   hubPlaced,
+  secretRef,
   type Workspace,
   type ProjectId,
 } from '../protocol.ts'
@@ -417,7 +418,7 @@ export async function startServer(
       env: (names) =>
         settings.mcpEnv(
           Object.fromEntries(
-            names.filter((n) => Object.hasOwn(settings.secretValues(), n)).map((n) => [n, `\${secret:${n}}`]),
+            names.filter((n) => Object.hasOwn(settings.secretValues(), n)).map((n) => [n, secretRef(n)]),
           ),
         ),
       lines: settings.secretLines,
@@ -724,7 +725,7 @@ export async function startServer(
   let mcpWas = mcpNow()
   const mcpChanged = <T>(r: T, ...secrets: string[]) => {
     const now = mcpNow()
-    if (now === mcpWas && !secrets.some((n) => now.includes(`\${secret:${n}}`))) return r
+    if (now === mcpWas && !secrets.some((n) => now.includes(secretRef(n)))) return r
     mcpWas = now
     relay.forget()
     runner.prune()
