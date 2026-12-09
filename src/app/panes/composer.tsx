@@ -306,7 +306,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               ))}
             </div>
           )}
-          <div className="run-row">
+          <div className="composer-row">
             {a.children && (
               <ChildrenChip
                 key={cur.key}

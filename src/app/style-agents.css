@@ -446,7 +446,7 @@ html.phone .ctx-cell:nth-child(odd)::before {
 }
 /* the running strip above the composer and its tasks popover (running.tsx RunningStrip) */
 /* the children chip and the running line, one row over the composer */
-.run-row {
+.composer-row {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -455,11 +455,11 @@ html.phone .ctx-cell:nth-child(odd)::before {
   max-width: var(--composer-max);
   margin: 0 auto;
 }
-.run-row > .chip {
+.composer-row > .chip {
   flex: none;
   margin-bottom: var(--sp-1);
 }
-.run-row > .run-strip {
+.composer-row > .run-strip {
   flex: 1;
   min-width: 0;
 }
