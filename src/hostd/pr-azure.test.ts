@@ -92,7 +92,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
       nextSkip: 1,
     },
     [`GET ${P}/7/iterations/2/changes?$top=2000&$skip=1`]: { changeEntries: [{ item: { path: '/b.ts' } }] },
-    [`GET ${P}/7/commits`]: {
+    [`GET ${P}/7/commits?$top=1000`]: {
       value: [
         { commitId: 'a'.repeat(40), comment: 'second\n\nbody', author: { name: 'Ann', date: '2026-12-08T02:00:00Z' } },
         { commitId: 'd'.repeat(40), comment: 'first', author: { name: 'Ann', date: '2026-12-08T01:00:00Z' } },
@@ -101,6 +101,8 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     [`GET ${P}/7/statuses`]: {
       value: [
         { state: 'pending', context: { genre: 'ci', name: 'lint' }, creationDate: '2026-12-08T01:00:00Z' },
+        // another context of the same shown name: not the lint one
+        { state: 'succeeded', context: { name: 'ci/lint' }, creationDate: '2026-12-08T04:00:00Z' },
         {
           state: 'failed',
           iterationId: 2,
@@ -171,6 +173,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   ])
   expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
     ['ci/lint', 'fail', undefined], // its latest status of the latest iteration
+    ['ci/lint', 'pass', undefined],
     ['ci/build', 'pending', undefined],
     ['test', 'pending', 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'],
   ])

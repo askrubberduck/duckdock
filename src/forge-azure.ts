@@ -174,12 +174,13 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
   const latest = new Map<string, PrCheck & { at: string }>()
   for (const s of st) {
     const name = [s.context?.genre, s.context?.name].filter(Boolean).join('/'),
-      was = latest.get(name),
+      key = JSON.stringify([s.context?.genre ?? '', s.context?.name ?? '']), // a context is the pair, not its name
+      was = latest.get(key),
       at = s.creationDate ?? ''
     if (s.iterationId != null && s.iterationId !== it) {
-      if (!was) latest.set(name, { name, state: 'pending', at: '' })
+      if (!was) latest.set(key, { name, state: 'pending', at: '' })
     } else if (!was || was.at <= at)
-      latest.set(name, {
+      latest.set(key, {
         name,
         state: STATUS[s.state ?? ''] ?? 'pending',
         at,
@@ -243,7 +244,10 @@ export const azureForge: ForgePort = {
       pullOf(cx, n),
       threadsOf(cx, n),
       lastIteration(cx, n),
-      api(cx, 'GET', `${w.at}/pullrequests/${n}/commits`).then((x) => parse(AZ.commits, x, `${NAME} commits`)),
+      // shortcut: one page (its continuation token is a header rest() drops); page it if a PR shows past 1000
+      api(cx, 'GET', `${w.at}/pullrequests/${n}/commits?$top=1000`).then((x) =>
+        parse(AZ.commits, x, `${NAME} commits`),
+      ),
       api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`, undefined, '7.1-preview.1').then((x) =>
         parse(AZ.me, x, `${NAME} user`),
       ),
