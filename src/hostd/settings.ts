@@ -51,6 +51,7 @@ import {
   BRANCH_PREFIX_RULE,
   hostSettings,
   isObj,
+  mcpName,
   parse,
   projectSettings,
   syncedTrackers,
@@ -618,21 +619,22 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The env of what no project owns: the shared variables under the host's.
   const baseEnv = () => envOver({ shared: shared().env, host: host() })
-  // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
-  // upper winning whole; missing (mcpMissing) are not run.
+  // The MCP servers this host runs for its chats (mcp-run.ts), in mcpLayers' order; missing (mcpMissing) are not run.
   const mcp = () => {
-    const all = {
-        ...Object.fromEntries(Object.entries(kits.mcp()).map(([n, { kit: _, ...d }]) => [n, d])),
-        ...app().mcp,
-        ...host().mcp,
-      },
+    const all = Object.fromEntries(mcpLayers().map(({ name, d }) => [name, d])),
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), baseEnv()) }
   }
+  // A server named duckdock… saved before 0.10.0 (an installed kit's, dock.json's, a stored layer's) is not run: opencode
+  // would match it against the allow rules of duckdock's own tools. settings.get's warning names it.
+  const named = (n: string) => mcpName.safeParse(n).success
+  const reserved = () => [
+    ...new Set([kits.mcp(), app().mcp, host().mcp].flatMap((l) => Object.keys(l ?? {}).filter((n) => !named(n)))),
+  ]
   // a kit's server the app's or the host's of its name does not stand in for
   const kitOnly = (a: DockSettings['mcp'], h: HostSettings['mcp']) =>
     Object.fromEntries(
-      Object.entries(kits.mcp()).filter(([n]) => !Object.hasOwn(a ?? {}, n) && !Object.hasOwn(h ?? {}, n)),
+      Object.entries(kits.mcp()).filter(([n]) => named(n) && !Object.hasOwn(a ?? {}, n) && !Object.hasOwn(h ?? {}, n)),
     )
   // Every layer's servers, the higher one's over the lower: each with the layer it comes from (the relay's list).
   const mcpLayers = () => {
@@ -640,7 +642,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       h = host().mcp
     const layer = (n: string): McpLayer =>
       Object.hasOwn(h ?? {}, n) ? 'host' : Object.hasOwn(a ?? {}, n) ? 'group' : 'kit'
-    return Object.entries({ ...kitOnly(a, h), ...a, ...h }).map(([name, d]) => ({ name, d, layer: layer(name) }))
+    const kit = Object.entries(kitOnly(a, h)).map(([n, { kit: _, ...d }]) => [n, d] as const)
+    return Object.entries({ ...Object.fromEntries(kit), ...a, ...h })
+      .filter(([name]) => named(name))
+      .map(([name, d]) => ({ name, d, layer: layer(name) }))
   }
   // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
   // path made relative, as a file name.
@@ -713,7 +718,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         const [a, h] = [app(), host()],
           { missing } = mcp(),
           run = shared()
-        const warning = [gone.get('host'), secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
+        const warning = [
+          gone.get('host'),
+          secrets.error(),
+          ...trackerGaps(),
+          ...reserved().map((n) => `MCP server ${n} not run: names starting with duckdock are reserved`),
+        ]
+          .filter(Boolean)
+          .join('; ')
         const fromKits = kitOnly(a.mcp, h.mcp)
         return {
           app: a,

@@ -125,11 +125,8 @@ export function opencodeEnv(
     command: [x.command, ...x.args],
     environment: x.env,
   })
-  // opencode names a tool <server>_<tool>: a relayed server named duckdock… would match the allow rules of duckdock's own
-  // tools (opencodeRules), so it is not relayed to opencode.
-  const ours = Object.fromEntries(
-    Object.entries(servers).flatMap(([n, x]) => (/^duckdock/i.test(n) ? [] : [[n, local(x)]])),
-  )
+  // a relayed server's name never starts with duckdock (mcpName): no allow rule of duckdock's own tools matches it
+  const ours = Object.fromEntries(Object.entries(servers).map(([n, x]) => [n, local(x)]))
   return {
     ...env,
     OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) } }),

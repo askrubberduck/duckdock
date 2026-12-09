@@ -435,7 +435,7 @@ test("a codex chat's first auto title renames a fresh duck worktree's placeholde
           (e) =>
             e.type === 'assistant_text'
             && e.text.includes(
-              `[duckdock: the workspace branch was renamed from duckdock/${w.name} to duckdock/fix-safari-login-loop]`,
+              `[duckdock: workspace branch renamed from duckdock/${w.name} to duckdock/fix-safari-login-loop]`,
             ),
         ),
       5000,

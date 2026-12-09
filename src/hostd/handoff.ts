@@ -1,6 +1,6 @@
 // A moved, rewound or forked chat's first send: the context its agent gets before the human's text, a condensed
 // transcript of the chat. Pure, shared with the clients.
-import { liveEvents, type AgentEvent, type DiffStat, type NativeAt, type UserOrigin } from '../protocol.ts'
+import { branchLine, liveEvents, type AgentEvent, type DiffStat, type NativeAt, type UserOrigin } from '../protocol.ts'
 
 // No fence marker left in a text that goes inside a duckdock-message fence (spaced spellings too).
 export const unfence = (s: string) => s.replace(/<(\s*\/?\s*duckdock-message)/gi, '‹$1')
@@ -99,9 +99,7 @@ function line(e: AgentEvent, agent?: string): string | null {
     case 'handoff':
       return `[continued in chat ${e.to} with ${e.agent}]`
     case 'branch_switch':
-      return e.rename
-        ? `[workspace branch renamed from ${e.from} to ${e.to}]`
-        : `[workspace switched from branch ${e.from ?? '(detached HEAD)'} to ${e.to}]`
+      return branchLine(e)
     case 'moved':
       return `[workspace moved here from host ${e.fromHost}]`
     case 'artifact':

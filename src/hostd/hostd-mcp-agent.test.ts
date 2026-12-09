@@ -1,8 +1,11 @@
 // An agent's relay tools (mcp.ts mcp_relay_put): hostd asks the human itself, in a bypass chat too, then writes the
-// host's own layer; a plain secret and a reviewer's chat are refused unasked.
+// host's own layer; a plain secret and a reviewer's chat are refused unasked. A stored duckdock… server is not run.
 import { afterEach, expect, test } from 'bun:test'
 
+import { fake } from '../adapters/fake.ts'
+import { opencodeEnv } from '../adapters/opencode.ts'
 import type { AdapterStart, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { agent, cleanup, client, fakeGh, moveRig, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -97,4 +100,25 @@ test("mcp.agent_put: the human's deny changes nothing and its message reaches th
     decision: 'deny',
   })
   expect((await c.call<Result<'settings.get'>>('settings.get', {})).host.mcp?.echo).toBeUndefined()
+}, 30_000)
+
+test('a stored server named duckdock… is not run: no opencode chat gets it, and settings.get says why', async () => {
+  const home = await temp(),
+    starts: AdapterStart[] = []
+  const srv = { command: 'echo', repos: ['*'] }
+  openDb(home).setSettings('dock', { mcp: { 'duckdock-x': srv, echo: srv } }) // saved by 0.9.0
+  const c = await client((await start(home, async (o) => (starts.push(o), fake(o)))).path)
+  const p = await c.call('project.add', { path: (await moveRig()).src })
+  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  const chat = await c.call<Session>('session.create', { workspace: w.id, agent: 'opencode', prompt: 'hi' })
+  await waitStatus(c, chat.id, 'idle')
+  const s = starts.at(-1)!
+  const mcp = s.mcp ?? { command: 'duckdock', args: ['mcp'], env: {} }
+  expect(Object.keys(JSON.parse(opencodeEnv(undefined, mcp, s.servers)!.OPENCODE_CONFIG_CONTENT!).mcp)).toEqual([
+    'echo',
+    'duckdock',
+  ])
+  expect((await c.call<Result<'settings.get'>>('settings.get', {})).warning).toContain(
+    'MCP server duckdock-x not run: names starting with duckdock are reserved',
+  )
 }, 30_000)

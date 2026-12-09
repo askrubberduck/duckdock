@@ -475,11 +475,10 @@ export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
 export type FactorySettings = z.infer<typeof factorySettings>
 export type FactoryRole = z.infer<typeof factoryRole>
 
-// A project MCP server's name: an agent's server key (codex's a dotted config key); duckdock's own is taken.
-export const mcpName = rule<string>(
-  'letters, digits, _ and - (up to 40), not duckdock',
-  (v) => isStr(v) && /^(?!duckdock$)[A-Za-z0-9][\w-]{0,39}$/.test(v),
-)
+// A project MCP server's name: an agent's server key (codex's a dotted config key). The duckdock prefix is duckdock's
+// own: opencode names a tool <server>_<tool>, and a duckdock… server would match the allow rules of duckdock's tools.
+export const MCP_NAME = 'letters, digits, _ and - (up to 40), not starting with duckdock'
+export const mcpName = rule<string>(MCP_NAME, (v) => isStr(v) && /^(?!duckdock)[A-Za-z0-9][\w-]{0,39}$/i.test(v))
 const strs = z.array(str, { error: 'a list of strings' })
 // A stdio MCP server this host runs for the chats of repos (git origins): its own, and as a hub its members' (hub.ts,
 // mcp-relay.ts). env as an agent's, ${secret:…} included.

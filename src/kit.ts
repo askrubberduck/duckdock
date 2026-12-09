@@ -9,7 +9,7 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { kitManifest, type KitManifest } from './kit-schema.ts'
 import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts'
-import { parse } from './settings-schema.ts'
+import { isObj, mcpName, parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
 type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
@@ -157,7 +157,7 @@ const canonical = (v: unknown): string =>
           .join(',')}}`
       : JSON.stringify(v)
 
-function manifestOf(files: KitFiles): KitManifest {
+function manifestOf(files: KitFiles, read = false): KitManifest {
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
   let raw: unknown
@@ -166,16 +166,19 @@ function manifestOf(files: KitFiles): KitManifest {
   } catch (e) {
     throw new Error(`kit.toml: ${(e as Error).message}`)
   }
+  // A kit saved before 0.10.0 with an MCP server named duckdock…: read without it, not refused whole.
+  if (read && isObj(raw) && isObj(raw.mcp))
+    for (const n of Object.keys(raw.mcp)) if (!mcpName.safeParse(n).success) delete raw.mcp[n]
   return parse(kitManifest, raw, 'kit.toml')
 }
 
-// files as a kit: kit.toml parsed, each skill with its SKILL.md.
-export function kitOf(files: KitFiles): Kit {
+// files as a kit: kit.toml parsed, each skill with its SKILL.md. read: a stored kit's (readKit).
+export function kitOf(files: KitFiles, read = false): Kit {
   for (const p of files.keys()) {
     const err = kitPathError(p) // every builder of a kit, not only a tar's reader
     if (err) throw new Error(err)
   }
-  const manifest = manifestOf(files)
+  const manifest = manifestOf(files, read)
   if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
     throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
   const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
@@ -198,7 +201,7 @@ export function readKit(bytes: Uint8Array): Kit {
   } catch {
     throw new Error(`not a .ddkit (zstd), or over ${KIT_LIMITS.bytes >> 20} MB`)
   }
-  return kitOf(unpackTar(tar))
+  return kitOf(unpackTar(tar), true)
 }
 
 // A folder's kit files (kit pack, kit.agent_save): what has a place in a kit, nothing else; a link is refused. check: the
