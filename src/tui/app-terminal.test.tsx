@@ -169,10 +169,10 @@ test('/native left while the host lists its terminals: no release takes the chat
   await listed.promise
   await h.keys('C-]')
   slow.resolve()
-  // the next /native waits in line behind the first: its one release is the only other
+  // the next /native waits in line behind the first
   await h.type('/native')
   await h.until('/native', (x) => /\/native\s+\S/.test(x))
   await h.keys('Enter')
   await h.until("the agent's terminal", (x) => /\[mock local\] dd-.*-native/.test(x))
-  expect(did).toEqual(['release', 'release'])
+  expect(did).toEqual(['release', 'reclaim', 'release']) // left: taken back, and no second release
 })
