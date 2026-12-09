@@ -40,7 +40,7 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     pickChat: (host) => void did.push(['pickChat', host]),
     busy: () => false,
     continueWith: (x) => void did.push(['continueWith', x]),
-    native: async (x) => void did.push(['native', x]),
+    native: (x) => void did.push(['native', x]),
     remove: (x) => void did.push(['remove', x]),
     interrupt: async (x) => void did.push(['interrupt', x]),
     remote: (x) => void did.push(['remote', x]),

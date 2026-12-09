@@ -87,8 +87,10 @@ test.skipIf(!Bun.which('tmux'))("another client's terminal: the first screen is 
   }
 })
 
-test('/native: ^] leaves the agent running and the chat released, /native is back in it, its exit takes the chat back', async () => {
-  const h = await appHarness({ width: 100, height: 30 })
+test('/native: ^] takes the chat back and ends the agent, /native opens it again, its exit takes the chat back', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const client = createMockClient()
+  const h = await appHarness({ width: 100, height: 30, client })
   const chat = (s: string) => s.includes('message (enter to send)')
   await h.until('the chat', chat)
   const native = async () => {
@@ -98,14 +100,16 @@ test('/native: ^] leaves the agent running and the chat released, /native is bac
     await h.until("the agent's terminal", (s) => /\[mock local\] dd-.*-native/.test(s) && s.includes('ctrl+]'))
   }
   const reclaims = () => h.calls.filter(([, k]) => k === 'session.reclaim').length
+  const natives = async () => (await client.call('local', 'host.terms', {})).sessions.length
   await native()
   await h.keys('C-]')
-  await h.until('the way back', (s) => chat(s) && s.includes('/native to reattach'))
-  expect(reclaims()).toBe(0)
+  await h.until('the chat taken back', (s) => chat(s) && reclaims() >= 1)
+  expect(await natives()).toBe(0)
   await native()
   await h.type('exit')
   await h.keys('Enter')
-  await h.until('the chat taken back', (s) => chat(s) && reclaims() === 1)
+  await h.until('the chat taken back again', (s) => chat(s) && reclaims() >= 2)
+  expect(await natives()).toBe(0)
 })
 
 // The first one's end took the chat back under the second (review, 2026-12-03).

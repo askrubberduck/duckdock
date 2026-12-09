@@ -18,6 +18,7 @@ import type { createMessageQueue } from './sessions-queue.ts'
 import type { createShells } from './sessions-shell.ts'
 import type { createSessionTitles } from './sessions-titles.ts'
 import type { Ctx, Deps } from './sessions.ts'
+import { killNative } from './terms.ts'
 
 // What a chat's lifecycle needs of createTurns' own closure: its live chats, the removals under way, and its calls.
 type Port = Pick<
@@ -112,6 +113,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
 
     async reclaim(p: Params<'session.reclaim'>) {
       const s = liveSession(p.session)
+      await killNative(s.id) // its own TUI must not write to the agent session that the chat resumes
       const stopped = stopAdapter(s.id, 'released')
       setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
       await stopped

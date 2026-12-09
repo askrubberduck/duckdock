@@ -361,27 +361,16 @@ function App({ client }: { client: WsClient }) {
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed })
-  const {
-    openTab,
-    restoreTab,
-    closeTab,
-    openView,
-    openFile,
-    pinTab,
-    openPr,
-    openChanges,
-    native,
-    openEvent,
-    patchTab,
-  } = tabActs({
-    ...workspace,
-    nextTab,
-    setView,
-    setTabs,
-    client,
-    call,
-    tabsRef,
-  })
+  const { openTab, restoreTab, closeTab, openView, openFile, pinTab, openPr, openChanges, openEvent, patchTab } =
+    tabActs({
+      ...workspace,
+      nextTab,
+      setView,
+      setTabs,
+      client,
+      call,
+      tabsRef,
+    })
   const { login, logout, mcpLogin, install, opSteps, kitTerm, selfUpdate, checkUpdate } = toolActs({
     client,
     call,
@@ -476,6 +465,7 @@ function App({ client }: { client: WsClient }) {
     archiveChat,
     restoreChat,
     remote,
+    native,
     keepWarm,
     forkAt,
     subAt,

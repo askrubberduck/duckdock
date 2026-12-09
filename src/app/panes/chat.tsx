@@ -52,6 +52,7 @@ import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, Tab, Tabs } from '../ui/ui.tsx'
+import { NativePane } from './native-pane.tsx'
 import { mainPane, type PanelTab } from './registry.tsx'
 function UsageLimitStrip({
   row,
@@ -129,6 +130,7 @@ export type ChatBannersActions = {
   chatLink: ChatActs['chatLink']
 }
 export type ChatBodyModel = {
+  client: WsClient
   overlay: Overlay | null
   bare: { h: HostState; p: Project } | undefined
   wsRow: WsRow | undefined
@@ -163,6 +165,7 @@ export type ChatBodyActions = {
   handPlan: ChatActs['handPlan']
   openEvent: TabActs['openEvent']
   forkAt: ChatActs['forkAt']
+  native: ChatActs['native']
   settings: OpenSettings
   addProject: AddProject
   addHost: () => void
@@ -342,6 +345,7 @@ export const chatBody = (
     pendingSend,
     beside,
     asides,
+    client,
   }: ChatBodyModel,
   {
     call,
@@ -355,6 +359,7 @@ export const chatBody = (
     handPlan,
     openEvent,
     forkAt,
+    native,
     settings,
     addProject,
     addHost,
@@ -393,6 +398,15 @@ export const chatBody = (
         {!pendingSend && place}
         {composerEl}
       </div>
+    ) : cur?.session.status === 'released' && !isRemote ? (
+      <Boundary key={cur.key}>
+        <NativePane
+          row={cur}
+          client={client}
+          active={!overlay}
+          back={() => native(cur)}
+        />
+      </Boundary>
     ) : cur ? (
       <Boundary key={cur.key}>
         <HostDown.Provider value={hostDown}>

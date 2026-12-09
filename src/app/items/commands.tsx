@@ -6,14 +6,13 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
-import { wsLabel, run } from '../../client/store.ts'
+import { wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
-import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
@@ -64,7 +63,7 @@ type CommandItemsActions = {
   busy: ChatActs['busy']
   continueWith: ChatActs['continueWith']
   cycleEffort: ChatActs['cycleEffort']
-  native: TabActs['native']
+  native: ChatActs['native']
   remove: ChatActs['remove']
   interrupt: ChatActs['interrupt']
   remote: ChatActs['remote']
@@ -202,7 +201,13 @@ export const commandItems = (
       run: () => wsRow && openEditor(wsRow.host.name, wsRow.ws.dir),
       off: !wsRow,
     },
-    { id: 'native', key: 'o', label: t('cmd.native'), run: () => run(native()), off: !cur },
+    {
+      id: 'native',
+      key: 'o',
+      label: t(cur?.session.status === 'released' ? 'cmd.backToChat' : 'cmd.native'),
+      run: () => native(),
+      off: !cur,
+    },
     {
       id: 'shell',
       key: 't',

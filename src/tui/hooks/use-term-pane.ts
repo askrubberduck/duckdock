@@ -35,7 +35,8 @@ export const paneId = (at: PaneAt) => `${at.host}/${at.native?.id ?? `${at.ws}/$
 type Size = { cols: number; rows: number }
 
 // The terminal pane: one of the open chat's workspace's terminals, or its agent's own TUI, over the whole screen, drawn
-// by OpenTUI's own emulator. Every key is the terminal's but LEAVE; left, it runs on. LEAVE in the chat: the next one.
+// by OpenTUI's own emulator. Every key is the terminal's but LEAVE; left, a terminal runs on, and the agent's TUI ends
+// (its chat taken back). LEAVE in the chat: the next one.
 export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav['cur']; cols: number; lines: number }) {
   const { call, client, cur } = m
   const size: Size = { cols: m.cols, rows: Math.max(1, m.lines - CHROME) }
@@ -212,8 +213,15 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     // true: taken; undefined: no pane.
     key(name: string, k: KeyEvent) {
       if (!atRef.current && !opening.current) return undefined
-      if (name === LEAVE || (name === 'ctrl+c' && !atRef.current))
-        return ((opening.current = null), (early.current = []), go(null), true)
+      if (name === LEAVE || (name === 'ctrl+c' && !atRef.current)) {
+        const was = atRef.current,
+          nat = was?.native
+        opening.current = null
+        early.current = []
+        go(null)
+        if (was && nat) void run(inLine(() => call(was.host, 'session.reclaim', { session: nat.id })))
+        return true
+      }
       return hold({ k })
     },
     paste: (e: PasteEvent) => (atRef.current || opening.current ? hold({ paste: e }) : undefined),

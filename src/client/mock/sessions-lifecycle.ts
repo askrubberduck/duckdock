@@ -326,6 +326,7 @@ export function createLifecycle(
     },
     'session.reclaim': (host, p) => {
       find(host, p.session)
+      cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !(y.host === host && y.session === p.session))) // as hostd: its own TUI ends
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
     },

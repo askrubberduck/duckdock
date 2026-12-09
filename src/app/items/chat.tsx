@@ -3,10 +3,9 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { canInterrupt, run } from '../../client/store.ts'
+import { canInterrupt } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ChatActs } from '../acts/chat.ts'
-import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import { kbd } from '../keys.ts'
@@ -22,7 +21,7 @@ export type ChatMenuActions = {
   pickChat: WorkspaceActs['pickChat']
   busy: ChatActs['busy']
   continueWith: ChatActs['continueWith']
-  native: TabActs['native']
+  native: ChatActs['native']
   remove: ChatActs['remove']
   interrupt: ChatActs['interrupt']
   remote: ChatActs['remote']
@@ -77,7 +76,13 @@ export const chatMenu = (
   // the agent's CLI: a terminal, none on a paired device
   ...(isRemote
     ? []
-    : [{ label: t('cmd.native'), kbd: kbd('o'), act: () => (pickChat(r.host.name, r.session), run(native(r))) }]),
+    : [
+        {
+          label: t(r.session.status === 'released' ? 'cmd.backToChat' : 'cmd.native'),
+          kbd: kbd('o'),
+          act: () => (pickChat(r.host.name, r.session), native(r)),
+        },
+      ]),
   {
     label: t(remoteBusy.has(r.key) ? 'remote.switching' : 'remote.title'),
     checked: !!r.session.remote,
