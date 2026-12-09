@@ -70,6 +70,8 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   unread: { glyph: '●', role: 'accent' },
   bg: { glyph: '○', role: 'dim' },
 }
+// A finished background task's step (steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
+export const BG_DONE_GLYPH = '◑'
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
 export const markGlyph = (m: Mark, ask: Ask = 'approval') => (m === 'input' ? ASK_GLYPH[ask] : MARK_LOOK[m].glyph)
 
