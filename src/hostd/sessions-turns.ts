@@ -38,6 +38,7 @@ import {
   titleOf,
   snippetOf,
   liveEvents,
+  branchLine,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
@@ -932,10 +933,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // rename, the branch's new name. Read after the awaits: a rename may land during them.
       const note = () => {
         const sw = db.lastEvent(s.id, 'branch_switch')
-        if (!sw || sw.seq <= lastTurn) return ''
-        return sw.rename
-          ? `[duckdock: the workspace branch was renamed from ${sw.from} to ${sw.to}]`
-          : `[duckdock: the workspace was switched from branch ${sw.from ?? '(detached HEAD)'} to ${sw.to}; files changed]`
+        return !sw || sw.seq <= lastTurn ? '' : branchLine(sw, 'duckdock: ')
       }
       // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
       const fresh = (['moved', 'rewound', 'forked'] as const)

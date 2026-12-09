@@ -550,9 +550,7 @@ test('opencode: context is held back from a command turn for the next plain send
   }
   expect((await echoes()).slice(1)).toEqual([
     'echo: /review x',
-    expect.stringMatching(
-      /^echo: \[duckdock: the workspace was switched from branch \S+ to other; files changed\]\n\ntwo$/,
-    ),
+    expect.stringMatching(/^echo: \[duckdock: workspace switched from branch \S+ to other; files changed\]\n\ntwo$/),
   ])
   c.close()
 })

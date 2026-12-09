@@ -861,3 +861,9 @@ export function snippetOf(text: string, q: string) {
     cut = text.slice(from, to)
   return `${from ? '…' : ''}${words ? cut.replace(words, (m) => `${HIT_ON}${m}${HIT_OFF}`) : cut}${to < text.length ? '…' : ''}`
 }
+// A branch_switch as the agent reads it: handoff's transcript as is, the live note (sessions-turns.ts) with by
+// "duckdock: ". A switch changed the files under the agent; a rename did not.
+export const branchLine = (e: Extract<AgentEvent, { type: 'branch_switch' }>, by = '') =>
+  e.rename
+    ? `[${by}workspace branch renamed from ${e.from} to ${e.to}]`
+    : `[${by}workspace switched from branch ${e.from ?? '(detached HEAD)'} to ${e.to}; files changed]`

@@ -375,7 +375,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   )
   expect(told.map((e) => (e as { text: string }).text)).toEqual([
     'two',
-    'echo: [duckdock: the workspace was switched from branch dd-a to feat-b; files changed]\n\ntwo',
+    'echo: [duckdock: workspace switched from branch dd-a to feat-b; files changed]\n\ntwo',
   ])
   await git(w.dir, ['checkout', '-q', '--', '.'])
   await call('session.send', { session: s.id, text: 'three' })
@@ -438,7 +438,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === 'idle', 5000, 'note')
   expect(await echoes()).toEqual([
     'echo: /review x',
-    'echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]\n\nnext',
+    'echo: [duckdock: workspace switched from branch feat-b to dd-a; files changed]\n\nnext',
   ])
 
   // Neither the branch a workspace left nor the one it took is deleted with it.
