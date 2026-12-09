@@ -76,7 +76,13 @@ export const HUB_PARAMS = {
       .optional(),
     remove: bool.describe('Remove the server of this name from this host').optional(),
   }),
-  'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
+  'mcp.relay': P({
+    token: str,
+    server: mcpName,
+    method: oneOf(['tools/list', 'tools/call']),
+    // its mcp.ask notification must fit hostd's output cap (limits.outBytes), else the call is lost unsent
+    params: rule<unknown>('JSON of up to 4 MB', (v) => (JSON.stringify(v) ?? '').length <= 4 << 20),
+  }),
   // kind unknown: the call was sent to the server and not answered (mcp-run.ts)
   'mcp.answer': P({
     id: str,

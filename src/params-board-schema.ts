@@ -8,7 +8,6 @@ import {
   channelName,
   chars,
   epoch,
-  filled,
   hubName,
   posInt,
   project,
@@ -20,7 +19,7 @@ import {
   token,
   ws,
 } from './params-base-schema.ts'
-import type { Method } from './protocol.ts'
+import { MAX_MESSAGE, type Method } from './protocol.ts'
 import { bool, str, typed } from './settings-schema.ts'
 
 export const BOARD_PARAMS = {
@@ -35,14 +34,20 @@ export const BOARD_PARAMS = {
   'board.post': P({
     ...rid,
     ...token,
-    text: filled,
+    text: chars(1, MAX_MESSAGE),
     parent: str.optional(),
     options: askOptions
       .describe('Choices for the reply, if it is one of a few; a pick replies with its label')
       .optional(),
     channel: chars(1, 40).describe('A channel of yours, by name: the post reaches its members alone').optional(),
   }),
-  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional(), channel: channelId.optional() }),
+  'board.say': P({
+    ...rid,
+    ...project,
+    text: chars(1, MAX_MESSAGE),
+    parent: str.optional(),
+    channel: channelId.optional(),
+  }),
   'channel.create': P({
     ...rid,
     ...token,

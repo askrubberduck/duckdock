@@ -280,11 +280,15 @@ const tickets = { error: '1 to 30 tickets' }
 // passes an agent's on). version: release's (Jira's fixVersion, made if missing; Linear: a label of that name).
 // title, body: edit's new title and whole new description, either or both. was: the ticket as its question showed it
 // (hostd's, never an agent's): the edit refuses, writing nothing, if the tracker's title or description differ now.
+// The op's own bounds (OP_ARGS), here too: hostd refuses an oversized write before relaying it to a client.
+const text = chars(1, 30_000),
+  title = chars(1, 255),
+  body = chars(0, 30_000, 'up to 30000 characters')
 export const trackerArgs = z.object(
   {
     key: str.describe("Ticket key like ENG-123; default: the ticket this workspace's branch names").optional(),
-    query: str.optional(),
-    text: str.optional(),
+    query: chars(0, 1000, 'up to 1000 characters').optional(),
+    text: text.optional(),
     state: z.enum(['started', 'done'], { error: 'started or done' }).optional(),
     origin: str.optional(),
     items: z.array(draft, tickets).min(1, tickets).max(30, tickets).optional(),
@@ -294,8 +298,8 @@ export const trackerArgs = z.object(
     unlink: keys('up to 30 ticket keys').describe('Keys to unlink from it').optional(),
     comment: str.optional(),
     version: str.optional(),
-    title: str.optional(),
-    body: str.describe('The whole new description, markdown').optional(),
+    title: title.optional(),
+    body: body.describe('The whole new description, markdown').optional(),
     was: z.object({ title: str, body: str }, { error: 'a table' }).optional(),
   },
   { error: 'a table' },
@@ -305,9 +309,6 @@ export type TrackerArgs = z.infer<typeof trackerArgs>
 // Each tracker op's own args (tickets.ts runOp, ticketAct, drafts), parsed where the op runs. Semantic checks (refs
 // unique, a parent earlier, a key not its own relation) stay in drafts and runOp.
 const T = { error: 'a table' }
-const text = chars(1, 30_000),
-  title = chars(1, 255),
-  body = chars(0, 30_000, 'up to 30000 characters')
 // draft, refined: TicketDraft is its shape.
 const checkedDraft = draft.superRefine((x, ctx) => {
   const bad = (k: string, message: string) => ctx.addIssue({ code: 'custom', path: [k], message })

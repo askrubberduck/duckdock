@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const token = 'bogus'
 const bad: Partial<Record<Method, [object, string]>> = {
-  'board.post': [{ token, text: ' ' }, 'text must be a non-empty string'],
+  'board.post': [{ token, text: ' ' }, 'text must be 1 to 16384 characters'],
   'board.read': [{ token, since: -1 }, 'since must be a non-negative integer'],
   'channel.create': [{ token, name: 'a b', purpose: '', members: [] }, 'name must be letters, digits and -'],
   'channel.invite': [{ token, channel: 'hub', who: '' }, 'who must be 1 to 60 characters'],
@@ -71,6 +71,20 @@ test('every agent method refuses malformed params by path, before its handler', 
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)
   }
+})
+
+// An oversized field would reach a notification over hostd's output cap and be dropped unsent: a tools/call then
+// ended unknown after its timeout and sank its client in the queue. The schema refuses it at once, by its path.
+test('input that would overflow a notification is refused before its handler', async () => {
+  const c = await client((await start(await temp())).path)
+  const big = 'x'.repeat(5 << 20)
+  await expect(
+    c.call('mcp.relay', { token, server: 's', method: 'tools/call', params: { arguments: { big } } }),
+  ).rejects.toThrow(/^params must be JSON of up to 4 MB$/)
+  await expect(c.call('board.post', { token, text: big })).rejects.toThrow(/^text must be 1 to 16384 characters$/)
+  await expect(c.call('tracker.call', { token, op: 'comment', args: { text: big } })).rejects.toThrow(
+    /^args\.text must be 1 to 30000 characters$/,
+  )
 })
 
 test("params: an object, extra keys passing; a human method's field by its path", async () => {

@@ -569,7 +569,7 @@ describe("a line chat's tracker writes", () => {
     })
     expect(fp.prompt).toStartWith('Tracker: comment ENG-1 (+2)\n\n1. comment ENG-1\n   Waiting on M2.\n2. edit ENG-2\n')
     await expect(write('comment', { key: 'ENG-1', text: ' ' })).rejects.toThrow(
-      'ticket_comment: text must be 1 to 30000 characters',
+      'args.text must be 1 to 30000 characters',
     )
     await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'dropped' })
     await reach('ENG-1', 'dropped')

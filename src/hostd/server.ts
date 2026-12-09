@@ -167,6 +167,9 @@ export async function startServer(
     if (s.data.outBytes > limits.outBytes) drop(s)
   }
   // A notification to many: encoded once, the same bytes to each (flush only takes views of them).
+  // ponytail: a notification over limits.outBytes is only logged here and in send; params schemas bound every known
+  // source (board text, tracker args, mcp.relay params). A "dropped a" line in hostd.log means a new one: then add a
+  // `dropped {method, ids}` notification so the client reads the lost state again.
   const notify = (to: (s: Sock) => boolean, msg: { method: string; params: unknown }) => {
     let line: Uint8Array | undefined
     for (const s of conns) {
