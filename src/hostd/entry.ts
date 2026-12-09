@@ -13,6 +13,12 @@ switch (cmd) {
   case 'mcp': // started by hostd (trackers.ts)
     await (await import('../mcp.ts')).main()
     break
+  case 'hook': // an agent's hook for its own subagent start, set by hostd (sessions-agent.ts)
+    await (await import('../mcp.ts')).hook(rest)
+    break
+  case 'open': // a chat's BROWSER, set by hostd (sessions-agent.ts)
+    await (await import('../mcp.ts')).open(rest)
+    break
   case 'serve':
     if (rest[0] !== '--remote') usage()
     await (await import('../serve/remote.ts')).main()
@@ -24,6 +30,8 @@ switch (cmd) {
     usage()
 }
 function usage(): never {
-  console.error('usage: duckdock [hostd [--bridge] | mcp | serve --remote | remote | --version] (host build)')
+  console.error(
+    'usage: duckdock [hostd [--bridge] | mcp | hook | open | serve --remote | remote | --version] (host build)',
+  )
   process.exit(2)
 }
