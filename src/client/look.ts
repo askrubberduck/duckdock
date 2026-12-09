@@ -70,6 +70,10 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   unread: { glyph: '●', role: 'accent' },
   bg: { glyph: '○', role: 'dim' },
 }
+// A chat tab's title colour, the app's and the TUI's: released or its host away dim, else an error, else unread bright;
+// none: the tab's own (a waiting tab shows its mark only, so no title reads as focus).
+export const tabRole = (t: { away: boolean; released: boolean; error: boolean; unread: boolean }) =>
+  t.away || t.released ? 'dim' : t.error ? 'err' : t.unread ? 'text' : undefined
 // A finished background task's step (steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
 export const BG_DONE_GLYPH = '◑'
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).

@@ -6,7 +6,7 @@ import type { Dispatch, DragEvent, ReactNode, SetStateAction } from 'react'
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatPane } from '../../client/layout.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { AGENT_NAME, tabRole } from '../../client/look.ts'
 import { ago, askOf, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session } from '../../protocol.ts'
@@ -300,6 +300,12 @@ export const tabRow = (
         )}
         {(chatsView || !chatHere ? [] : chats).map((c) => {
           const m = chatMark(c.host.name, c.session)
+          const tt = tabRole({
+            away: !c.host.connected,
+            released: c.session.status === 'released',
+            error: m === 'error',
+            unread: isUnread(c.key),
+          })
           const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
           const of = checkOf(c.session),
             ofS = checked(c.session) // a checker: named less its chat's title, the tab before
@@ -337,7 +343,7 @@ export const tabRow = (
                 )
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
+              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : mark(chatPane(c.key)) ? ` ${mark(chatPane(c.key))}` : ''}`}
               title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               draggable
               // a drag along the row orders the chats (their one order: the shelf's), onto a group moves its pane there
