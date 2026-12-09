@@ -865,7 +865,10 @@ function hostd(path: string) {
 }
 
 export async function main() {
-  const token = process.env.DUCKDOCK_MCP_TOKEN ?? ''
+  // DUCKDOCK_MCP_TOKEN_FILE: a released chat's TUI (hostd sessions-agent nativeMcp), whose config the human's
+  // terminal shows: the token stays in a file only the human reads
+  const file = process.env.DUCKDOCK_MCP_TOKEN_FILE
+  const token = process.env.DUCKDOCK_MCP_TOKEN ?? (file ? readAskFile(file).token : '')
   const write = process.env.DUCKDOCK_MCP_WRITE === '1',
     tickets = process.env.DUCKDOCK_MCP_TICKETS === '1',
     reviewer = process.env.DUCKDOCK_MCP_REVIEWER === '1',

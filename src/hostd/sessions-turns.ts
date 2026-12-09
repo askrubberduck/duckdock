@@ -726,6 +726,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     secretsNow,
     trustMoved,
     dropHook,
+    nativeMcp,
+    nativeOf,
     RESTARTS,
   } = createAgent(cx, mods, {
     lives,
@@ -865,6 +867,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     resetAgent,
     nameAgent,
     dropHook,
+    nativeMcp,
+    nativeOf,
     stopShells,
     cancelTitle,
     retitle,

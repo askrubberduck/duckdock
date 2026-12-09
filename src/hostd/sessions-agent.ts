@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { modules } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
 import { sha256 } from '../kit.ts'
@@ -14,6 +15,8 @@ import {
   planOn,
   type Adapter,
   type AdapterEvent,
+  type AdapterStart,
+  type NativeMcp,
   type AgentKind,
   type Params,
   type ProjectId,
@@ -260,9 +263,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const hooks = join(cx.home, 'hooks'),
     hookFile = (id: SessionId) => join(hooks, `${id}.json`)
   const browserFile = (id: SessionId) => join(hooks, `${id}.browser`),
-    askFile = (id: SessionId) => join(hooks, `${id}.open.json`)
+    askFile = (id: SessionId) => join(hooks, `${id}.open.json`),
+    mcpFile = (id: SessionId) => join(hooks, `${id}.mcp.json`)
   const dropHook = (id: SessionId) => {
-    for (const f of [hookFile(id), browserFile(id), askFile(id)]) rmSync(f, { force: true })
+    natives.delete(id)
+    for (const f of [hookFile(id), browserFile(id), askFile(id), mcpFile(id)]) rmSync(f, { force: true })
   }
   {
     // hostd's start: the files of chats gone meanwhile
@@ -282,6 +287,36 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     mkdirSync(hooks, { recursive: true, mode: 0o700 })
     writeFileSync(file, JSON.stringify({ token, home: cx.home, ms }), { mode: 0o600 })
     return [...self(), 'hook', file].map(quoted).join(' ')
+  }
+
+  // A released chat's own TUI gets the MCP servers its chat had (duckdock's, the relayed ones), as its agent's module
+  // adds them for one run. Its token, a fresh one that the chat's next start voids, goes in a file: the TUI's argv and
+  // env show in the human's terminal. None: a module with no such way, no MCP, or settings that fail.
+  const natives = new Map<SessionId, NativeMcp>()
+  async function nativeMcp(s: Session) {
+    natives.delete(s.id)
+    rmSync(mcpFile(s.id), { force: true })
+    const add = (await modules[s.agent]()).nativeMcp
+    if (!add) return undefined
+    let trusted: boolean
+    try {
+      trusted = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).trusted
+    } catch {
+      return undefined
+    }
+    const { server, servers } = mcpFor(s, trusted, !mods().feedOff(s))
+    if (!server) return undefined
+    mkdirSync(hooks, { recursive: true, mode: 0o700 })
+    writeFileSync(mcpFile(s.id), JSON.stringify({ token: server.env.DUCKDOCK_MCP_TOKEN, home: cx.home }), {
+      mode: 0o600,
+    })
+    const filed = ({ env: { DUCKDOCK_MCP_TOKEN: _, ...env }, ...x }: NonNullable<AdapterStart['mcp']>) => ({
+      ...x,
+      env: { ...env, DUCKDOCK_MCP_TOKEN_FILE: mcpFile(s.id) },
+    })
+    const x = add(filed(server), servers && Object.fromEntries(Object.entries(servers).map(([n, v]) => [n, filed(v)])))
+    natives.set(s.id, x)
+    return x
   }
 
   // A chat's BROWSER: one executable (a consumer may run BROWSER as one program: the node open package, an older
@@ -647,6 +682,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     secretsNow,
     trustMoved,
     dropHook,
+    nativeMcp,
+    nativeOf: (id: SessionId) => natives.get(id),
     RESTARTS,
   }
 }

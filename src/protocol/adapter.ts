@@ -291,4 +291,8 @@ export interface AgentModule {
   // its own MCP servers in its user config and the projects' (projects: the trusted ones' paths, whose files it may
   // read); none: it keeps none to take
   mcpServers?: (o: { env: Record<string, string | undefined>; projects: string[] }) => Promise<AgentMcp[]>
+  // Its TUI's args and env that add these MCP servers to its own for one run (nativeCmd); none: it reads them from its
+  // config files alone
+  nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
 }
+export type NativeMcp = { args?: string[]; env?: Record<string, string> }

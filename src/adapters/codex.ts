@@ -1029,10 +1029,24 @@ const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
   return stdioOf(f, (await readConfig(f, Bun.TOML.parse, codexConfigMcp))?.mcp_servers)
 }
 
+// A value as TOML inline: JSON's strings, numbers and booleans read as TOML's.
+const toml = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(toml).join(', ')}]`
+    : v && typeof v === 'object'
+      ? `{ ${Object.entries(v)
+          .map(([k, x]) => `${JSON.stringify(k)} = ${toml(x)}`)
+          .join(', ')} }`
+      : JSON.stringify(v)
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: codex,
   mcpServers,
+  // the chat's config keys, each a -c
+  nativeMcp: (mcp, servers) => ({
+    args: Object.entries(codexConfig({ mcp, servers }) ?? {}).flatMap(([k, v]) => ['-c', `${k}=${toml(v)}`]),
+  }),
   fork,
   listModels,
   listCommands,

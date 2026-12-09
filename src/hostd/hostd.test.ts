@@ -457,18 +457,20 @@ test("background tasks: an agent's output reads as its chat", async () => {
   c.close()
 })
 
-test('release, reclaim, remove', async () => {
+test('release, reclaim, remove; the released TUI gets the chat MCP server, its token in a file', async () => {
   const src = await repo()
-  const server = await start(await temp())
+  const home = await temp()
+  const server = await start(home)
   const c = await client(server.path)
   const s = await chat(c, src, 'worktree', { prompt: 'x' })
   await waitStatus(c, s.id, 'idle')
   const r = await c.call('session.release', { session: s.id })
-  expect(r).toEqual({
-    agentSessionId: expect.stringMatching(/^fake-/),
-    dir: s.workspace.dir,
-    exe: Bun.which('claude') ?? undefined,
-  })
+  expect([r.agentSessionId?.startsWith('fake-'), r.dir]).toEqual([true, s.workspace.dir])
+  const tokenFile = join(home, 'hooks', `${s.id}.mcp.json`)
+  const { token } = JSON.parse(readFileSync(tokenFile, 'utf8'))
+  const duckdock = JSON.parse(r.cmd[r.cmd.indexOf('--mcp-config') + 1]).mcpServers.duckdock
+  expect(duckdock.env.DUCKDOCK_MCP_TOKEN_FILE).toBe(tokenFile)
+  expect(r.cmd.join(' ')).not.toContain(token) // the human's terminal shows argv
   await expect(c.call('session.send', { session: s.id, text: 'no' })).rejects.toThrow(/released/)
   await c.call('session.reclaim', { session: s.id })
   expect((await c.call<Session[]>('session.list'))[0]!.agentSessionId).toBe(r.agentSessionId)
@@ -478,6 +480,7 @@ test('release, reclaim, remove', async () => {
   expect(await refs()).toContain(`refs/duckdock-checkpoints/${s.id}-1-end`)
   await c.call('session.remove', { session: s.id })
   expect(await c.call('session.list')).toEqual([])
+  expect(existsSync(tokenFile)).toBe(false)
   // The chat is gone, the workspace stays.
   expect(existsSync(s.workspace.dir)).toBe(true)
   expect(await refs()).toBe(`refs/heads/duckdock/${s.workspace.name}\n`)

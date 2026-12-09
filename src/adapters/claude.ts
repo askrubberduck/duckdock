@@ -1030,6 +1030,10 @@ const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
 export const module: AgentModule = {
   start: claude,
   mcpServers,
+  // --mcp-config adds them to the human's own servers
+  nativeMcp: (mcp, servers) => ({
+    args: ['--mcp-config', JSON.stringify({ mcpServers: { ...servers, duckdock: mcp } })],
+  }),
   fork,
   warm,
   listModels,

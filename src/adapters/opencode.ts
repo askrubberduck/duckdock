@@ -923,6 +923,10 @@ export const importer: AgentImport = {
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: opencode,
+  nativeMcp: (mcp, servers) => {
+    const c = opencodeEnv(undefined, mcp, servers)?.OPENCODE_CONFIG_CONTENT
+    return c ? { env: { OPENCODE_CONFIG_CONTENT: c } } : {}
+  },
   fork,
   listModels,
   listCommands,
