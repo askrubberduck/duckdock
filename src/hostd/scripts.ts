@@ -399,6 +399,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     // The workspace row is gone (its port with it).
     forget(ws: WorkspaceId) {
       for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k)
+      statuses.delete(ws)
       closing.delete(ws)
     },
 
