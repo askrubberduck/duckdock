@@ -114,10 +114,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   } = cx
   // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
   // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
-  // The project's forge and a call's context on it in dir: the host env with the project's GH_REPO.
+  // The project's forge and a call's context on it in dir: the host env with the project's GH_REPO, pinned to it.
   const forge = (project: ProjectId, dir: string, env: Record<string, string>) => {
     const { f, repo } = settings.forge(project)
-    return { f, cx: { cwd: dir, env: { ...env, ...settings.ghEnv(project) }, repo } satisfies ForgeCx }
+    return { f, cx: { cwd: dir, env: { ...env, ...settings.ghEnv(project) }, repo, pin: true } satisfies ForgeCx }
   }
   const fresh = ttlCache<true>(REVIEWS_MS, 500),
     kept = new Map<string, { url: string; v: FactoryReview[] }>()
@@ -381,7 +381,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const out: string | undefined =
       had
       ?? (await f
-        .create({ cwd: w.dir, env: h.env, repo }, w.branch)
+        .create({ cwd: w.dir, env: h.env, repo, pin: true }, w.branch)
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     const url = out?.trim().split('\n').findLast(Boolean)
     move(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {

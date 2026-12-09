@@ -403,12 +403,19 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
 // A merged PR's head and merge commit, both fetched here when missing; refused unless merged. The forge's answer is
 // kept: a merged PR never changes.
 const merged = new Map<string, { head: string; merge: string; base: string }>()
-// o: the project's remote; env carries its GH_REPO (settings.ghEnv).
-export async function mergedPr(f: ForgePort, repo: string, n: number, env: Record<string, string>, o: string) {
+// repoKey: the project's repository (ForgeCx.repo); o: its remote; env carries its GH_REPO (settings.ghEnv).
+export async function mergedPr(
+  f: ForgePort,
+  repoKey: string | null,
+  repo: string,
+  n: number,
+  env: Record<string, string>,
+  o: string,
+) {
   const key = `${repo}#${o}#${n}`
   let m = merged.get(key)
   if (!m) {
-    const v = await f.pr({ cwd: repo, env }, String(n), 'merged')
+    const v = await f.pr({ cwd: repo, env, repo: repoKey }, String(n), 'merged')
     if (v.state !== 'merged') throw new Error(`PR #${n} is ${v.state}, not merged`)
     const sha = (x: unknown) => (typeof x === 'string' && GIT_SHA.test(x) ? x : null)
     const head = sha(v.headSha),
@@ -467,10 +474,11 @@ async function remoteBase(
   return undefined
 }
 
-// env: for gh (with the project's GH_REPO), asked only for a PR; o: the project's remote. cut: a new branch starts at
-// o's base (remoteBase), base: the project's choice.
+// key: the project's repository (ForgeCx.repo); env: for gh (with the project's GH_REPO), asked only for a PR; o: the
+// project's remote. cut: a new branch starts at o's base (remoteBase), base: the project's choice.
 export async function resolveTarget(
   f: ForgePort,
+  key: string | null,
   repo: string,
   t: { branch?: string; pr?: number; cut?: boolean; base?: string },
   env: () => Record<string, string>,
@@ -482,7 +490,7 @@ export async function resolveTarget(
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr
-    const v = await f.pr({ cwd: repo, env: env() }, String(n), 'target')
+    const v = await f.pr({ cwd: repo, env: env(), repo: key }, String(n), 'target')
     if (v.state !== 'open') throw new Error(`PR #${n} is ${v.state}`)
     const head = await checkBranch(repo, v.head)
     const base = await checkBranch(repo, v.base)

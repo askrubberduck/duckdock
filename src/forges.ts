@@ -18,10 +18,13 @@ import type { HostSettings } from './settings-schema.ts'
 
 // One call's context. cwd: the checkout the call runs in; env: the caller's env layer (the host env, with the project's
 // GH_REPO where the call takes it); repo: the approved repository's key (host/owner/repo), null for a local origin.
+// pin: the call is on repo itself, whatever the forge CLI's default (the factory's); else the CLI picks as it always
+// did (gh's set-default, a fork's upstream).
 export interface ForgeCx {
   cwd: string
   env: Record<string, string>
-  repo?: string | null
+  repo: string | null
+  pin?: true
 }
 
 export type PrNeed = 'state' | 'merged' | 'target' | 'poll' | 'merge'

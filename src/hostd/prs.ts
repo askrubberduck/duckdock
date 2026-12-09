@@ -28,10 +28,10 @@ export function createPrs(o: {
 }) {
   const { db, settings, sessions, failure } = o
   // The project's forge, and a call's context on it: the host env with the project's GH_REPO.
-  const on = (proj: { id: ProjectId; path: string }, env: Record<string, string>) => ({
-    f: settings.forge(proj.id).f,
-    cx: { cwd: proj.path, env: { ...env, ...settings.ghEnv(proj.id) } } satisfies ForgeCx,
-  })
+  const on = (proj: { id: ProjectId; path: string }, env: Record<string, string>) => {
+    const { f, repo } = settings.forge(proj.id)
+    return { f, cx: { cwd: proj.path, env: { ...env, ...settings.ghEnv(proj.id) }, repo } satisfies ForgeCx }
+  }
   // pr.list: per project. One listing per project at a time.
   type Prs = Result<'pr.list'>
   const prCache = ttlCache<Prs>(Infinity, 500) // by project
@@ -179,10 +179,10 @@ export function createPrs(o: {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
-    const { f } = settings.forge(proj.id)
+    const { f, repo } = settings.forge(proj.id)
     can(proj.id, 'pr.checkLog')
     const tail = await f
-      .checkLog({ cwd: proj.path, env: h.env }, p.url, p.all)
+      .checkLog({ cwd: proj.path, env: h.env, repo }, p.url, p.all)
       .catch((e) => Promise.reject(hidden(e, h.secrets)))
     return { tail: settings.redact(tail, h.secrets) }
   }
