@@ -394,6 +394,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // reason: said in the chat when background work ends with the agent.
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
+    const asked = !!l?.asks.size
     if (l) t.dropAsks(id, l) // dead ones too, no adapter holding them
     // its reviews went with it: a later adapter's ask under the same id is its own (a queued ask's record stays with
     // its run, so a close the agent made of it is logged when it comes up)
@@ -410,7 +411,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
     for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
     if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
-    if ((n || had) && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg and .mcp gone
+    if ((n || had || asked) && db.has(id)) broadcast('session', must(id)) // its tasks stopped, its asks, .bg and .mcp gone
     if (n) mods().bgEnded(id)
     await (await p.catch(() => null))?.stop()
   }

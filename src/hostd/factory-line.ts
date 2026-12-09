@@ -788,13 +788,17 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const pending = sessions.asks(s.id),
       first = pending.find(([, qs]) => qs)
-    const w = bySession(s.id)
-    if (w && (w.ask ? (JSON.parse(w.ask) as NonNullable<FactoryItem['ask']>).id : undefined) !== first?.[0])
+    const w = bySession(s.id),
+      was = w?.ask ? (JSON.parse(w.ask) as NonNullable<FactoryItem['ask']>).id : undefined
+    if (w && was !== first?.[0]) {
+      // gone with no answer event (its agent stopped): the wait's end, for metrics
+      if (was && acts.get(s.id)?.asked.delete(was)) log(w, w.state, w.state, 'question dropped (agent stopped)')
       set(w, {
         ask: first
           ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() })
           : null,
       })
+    }
     if (s.status !== 'error' && s.status !== 'needs-approval') return
     if (w && (s.status === 'error' ? !outage(w, s.id, 0) : pending.some(([, qs]) => !qs)))
       park(w, because('chat', { status: s.status }))

@@ -90,6 +90,18 @@ test('approving one of several pending approvals leaves the chat waiting for the
   ])
 })
 
+test('DD-247: an agent that exits on an open ask leaves no ask on the chat', async () => {
+  const m = manual()
+  const c = await client((await start(await temp(), m.factory)).path)
+  const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: 'hi' })
+  m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: {} })
+  await waitStatus(c, s.id, 'needs-approval')
+  m.emit({ type: 'exit', message: 'gone' })
+  await until(() => last()?.status === 'error' && !last().approval, 3000, 'a Session without the ask')
+})
+
 test('a failed turn end is logged, not kept: the next send still goes', async () => {
   const m = manual()
   const c = await client((await start(await temp(), m.factory)).path)
