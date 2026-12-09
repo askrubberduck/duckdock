@@ -22,7 +22,10 @@ import { parse } from './settings-schema.ts'
 
 // gh's --repo: the approved repository, whatever gh's default, for a pinned call.
 const on = (cx: ForgeCx) => (cx.pin && cx.repo ? ['--repo', cx.repo] : [])
-const run = (cx: ForgeCx, args: string[], stdin?: string) => gh(cx.cwd, args, cx.env, undefined, stdin)
+// gh's GH_REPO off origin: every gh command, and gh api's {owner}/{repo}, on the approved repository, not gh's own pick
+// among the remotes.
+const envOf = (cx: ForgeCx) => (cx.repo && !cx.onOrigin ? { ...cx.env, GH_REPO: cx.repo } : cx.env)
+const run = (cx: ForgeCx, args: string[], stdin?: string) => gh(cx.cwd, args, envOf(cx), undefined, stdin)
 // A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
 const gql = (cx: ForgeCx, query: string, variables: Record<string, string>) =>
   run(cx, ['api', 'graphql', '--input', '-'], JSON.stringify({ query, variables })).then(() => {})
@@ -45,8 +48,8 @@ const str = (x: unknown) => (typeof x === 'string' ? x : null)
 export const githubForge: ForgePort = {
   kind: 'github',
   caps: FORGES.github.caps,
-  list: (cx) => listPrs(cx.cwd, cx.env),
-  view: (cx, n) => viewPr(cx.cwd, n, cx.env),
+  list: (cx) => listPrs(cx.cwd, envOf(cx)),
+  view: (cx, n) => viewPr(cx.cwd, n, envOf(cx)),
   async pr(cx, pr, need) {
     const v = parse(GH.merged, JSON.parse(await run(cx, ['pr', 'view', pr, '--json', FIELDS[need]])), 'gh pr view')
     return {
@@ -82,9 +85,9 @@ export const githubForge: ForgePort = {
       crossRepo: !!p.isCrossRepository,
     }))
   },
-  checks: (cx, n) => prChecks(cx.cwd, n, cx.env),
-  checkLog: (cx, url, all) => checkLog(cx.cwd, url, cx.env, all),
-  rerun: (cx, url) => rerunCheck(cx.cwd, url, cx.env),
+  checks: (cx, n) => prChecks(cx.cwd, n, envOf(cx)),
+  checkLog: (cx, url, all) => checkLog(cx.cwd, url, envOf(cx), all),
+  rerun: (cx, url) => rerunCheck(cx.cwd, url, envOf(cx)),
   // An Actions run's failed jobs, once a run.
   async rerunFailed(cx, picked, done) {
     const jobs = picked.flatMap((c) => {
@@ -156,8 +159,8 @@ export const githubForge: ForgePort = {
       `mutation($thread:ID!){${resolved ? 'resolveReviewThread' : 'unresolveReviewThread'}(input:{threadId:$thread}){thread{id}}}`,
       { thread },
     ),
-  reviews: (cx, n) => prReviews(cx.cwd, n, cx.env),
-  openReview: (cx, n) => prOpenReview(cx.cwd, n, cx.env),
+  reviews: (cx, n) => prReviews(cx.cwd, n, envOf(cx)),
+  openReview: (cx, n) => prOpenReview(cx.cwd, n, envOf(cx)),
   refspec: (n) => `pull/${n}/head`,
   owners: repoOwners,
   repos: repoList,

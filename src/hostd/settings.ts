@@ -15,7 +15,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 import { AGENT_TRAITS, keepWarmDefault } from '../agents.ts'
 import { envOver } from '../env-over.ts'
-import { forgeOf } from '../forges.ts'
+import { type ForgeCx, forgeOf } from '../forges.ts'
 import {
   agentOn,
   spawnBounds,
@@ -885,19 +885,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const approved = approvedRow(projectId)
       return urls.find((u) => u && !originMoved(approved, cleanOrigin(u))) ?? null
     },
-    // The project's forge (forges.ts), and repo: the approved repository (a network origin's host/owner/repo), whatever
-    // the forge CLI's default; null for a local origin.
-    forge: (projectId: ProjectId) => {
+    // The project's forge (forges.ts) and a call's context on it (ForgeCx) in cwd, with env (the host env layer): the
+    // approved repository (a network origin's host/owner/repo); pin: the call is on it whatever the forge CLI's default.
+    forge: (projectId: ProjectId, cwd = '', env: Record<string, string> = {}, pin = false) => {
       const repo = repoKey(approvedRow(projectId))
-      return { f: forgeOf(repo, host().forges), repo }
-    },
-    // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
-    // {owner}/{repo}, on the approved repository, not gh's own pick among the remotes. On origin, none: gh picks as it
-    // always did (its set-default, a fork's upstream). None for a local origin either.
-    ghEnv: (projectId: ProjectId): Record<string, string> => {
-      if (remoteOf(projectId) === DEFAULT_REMOTE) return {}
-      const k = repoKey(approvedRow(projectId))
-      return k ? { GH_REPO: k } : {}
+      const cx: ForgeCx = {
+        cwd,
+        env,
+        repo,
+        onOrigin: remoteOf(projectId) === DEFAULT_REMOTE,
+        ...(pin && { pin: true }),
+      }
+      return { f: forgeOf(repo, host().forges), cx }
     },
     // project.remove's: the copy's cached origin goes with it.
     forget: (id: ProjectId) => void (origins.delete(id), snaps.delete(id)),

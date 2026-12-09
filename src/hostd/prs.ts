@@ -2,7 +2,6 @@
 // pr.checkLog, through the project's forge (forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
 // the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../cache.ts'
-import type { ForgeCx } from '../forges.ts'
 import {
   forgeCan,
   FORGES,
@@ -28,10 +27,9 @@ export function createPrs(o: {
   failure: (e: unknown, secrets: Record<string, string>) => string // an error's text, redacted and capped
 }) {
   const { db, settings, sessions, failure } = o
-  // The project's forge, and a call's context on it: the host env with the project's GH_REPO.
+  // The project's forge, and a call's context on it in its checkout (settings.forge).
   const on = (proj: { id: ProjectId; path: string }, env: Record<string, string>) => {
-    const { f, repo } = settings.forge(proj.id)
-    return { f, cx: { cwd: proj.path, env: { ...env, ...settings.ghEnv(proj.id) }, repo } satisfies ForgeCx }
+    return settings.forge(proj.id, proj.path, env)
   }
   // pr.list: per project. One listing per project at a time.
   type Prs = Result<'pr.list'>
@@ -180,11 +178,9 @@ export function createPrs(o: {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
-    const { f, repo } = settings.forge(proj.id)
+    const { f, cx } = settings.forge(proj.id, proj.path, h.env)
     can(proj.id, 'pr.checkLog')
-    const tail = await f
-      .checkLog({ cwd: proj.path, env: h.env, repo }, p.url, p.all)
-      .catch((e) => Promise.reject(hidden(e, h.secrets)))
+    const tail = await f.checkLog(cx, p.url, p.all).catch((e) => Promise.reject(hidden(e, h.secrets)))
     return { tail: settings.redact(tail, h.secrets) }
   }
 
