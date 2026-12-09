@@ -12,14 +12,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { kitSource } from '../client/kit-look.ts'
 import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
-import type { LoginKind } from '../client/native.ts'
+import { loginName, type LoginKind } from '../client/native.ts'
 import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, notify, state, notifyError } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
+import { AGENTS, type AgentKind, FORGE_CLIS, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
@@ -36,7 +36,7 @@ import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { GhSignin, Trackers, type TicketsApi } from './settings-integrations.tsx'
+import { ForgeSignin, Trackers, type TicketsApi } from './settings-integrations.tsx'
 import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
@@ -295,15 +295,17 @@ export function Settings({
     ...shown(PAGES)
       .filter((k) => !PER_HOST.includes(k) || k === 'env')
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
-    // Git's gh sign-in: one table for every host, so one entry, not one in each host's Git
-    ...shown(['git']).map((k) => ({
-      page: { k } as Page,
-      host,
-      sec: 'gh',
-      path: `${pageTitle(k)} › GitHub`,
-      terms: `github gh login ${t('agents.signin')}`,
-      only: true,
-    })),
+    // Git's forge CLIs' sign-in: one table each for every host, so one entry each, not one in each host's Git
+    ...shown(['git']).flatMap((k) =>
+      FORGE_CLIS.map((cli) => ({
+        page: { k } as Page,
+        host,
+        sec: cli,
+        path: `${pageTitle(k)} › ${loginName(cli)}`,
+        terms: `${loginName(cli).toLowerCase()} ${cli} login ${t('agents.signin')}`,
+        only: true,
+      })),
+    ),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,
@@ -905,9 +907,9 @@ export function Settings({
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
                   {page.k === 'permissions' && <PermFlow />}
-                  {/* gh's sign-in on every host: one table above the app layer and the hosts' rows */}
+                  {/* the forge CLIs' sign-in on every host: tables above the app layer and the hosts' rows */}
                   {page.k === 'git' && (
-                    <GhSignin
+                    <ForgeSignin
                       client={client}
                       login={(on, a, device, target) => guard(() => login(on, a, device, target))}
                       logout={(on, a, target) => guard(() => logout(on, a, target))}

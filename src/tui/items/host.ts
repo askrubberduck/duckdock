@@ -17,7 +17,7 @@ import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
-import { AGENTS, RETENTION_DAYS, VERSION, secretRef, type HostSettings } from '../../protocol.ts'
+import { AGENTS, RETENTION_DAYS, VERSION, secretRef, type HostSettings, isForgeCli } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
@@ -245,7 +245,7 @@ function authItems(
       ]
     const a = loginAuth(st, kind)
     // what the agent's config allows here (AgentAuth.policy), after its rows; a sign-in it forbids has none
-    const note = kind !== 'gh' && policyNote(kind, a)
+    const note = !isForgeCli(kind) && policyNote(kind, a)
     const why = note ? [{ left: `  ${note}`, right: '', fg: C.dim, keep: true }] : []
     if (a?.auth === 'ok' && canLogout(kind)) {
       const info = new Map(a.info)
@@ -269,7 +269,7 @@ function authItems(
         right: '',
         run: () => run(login(host, kind)),
       },
-      ...(kind !== 'gh' && deviceRow(host, kind)
+      ...(!isForgeCli(kind) && deviceRow(host, kind)
         ? [
             {
               id: `device/${kind}`,

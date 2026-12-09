@@ -525,7 +525,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                   detail: 'octocat@gitlab.com',
                   info: [
                     ['version', tools.glab!.version!],
-                    ['gitlab.com', 'octocat'],
+                    ['account', 'octocat@gitlab.com'],
                   ],
                   logins: [{ host: 'gitlab.com', account: 'octocat' }],
                 },

@@ -11,7 +11,7 @@ import { useSlowTick } from '../client/clock.ts'
 import { saveKey } from '../client/env-list.ts'
 import { toInstall } from '../client/installs.ts'
 import { AGENT_NAME, TYPESAFE_NAME, agentHostLook, hostLook, signInLook } from '../client/look.ts'
-import { canLogout, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
+import { canLogout, loginAuth, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
 import { loadModels, usePageRead } from '../client/scope.ts'
 import { ago, state } from '../client/store.ts'
@@ -33,6 +33,7 @@ import {
   planOn,
   type ToolStatus,
   STYLE_DEFAULT,
+  isForgeCli,
 } from '../protocol.ts'
 import { KeyField, providerRefs, Providers } from './agent-providers.tsx'
 import { TypeSafeHosts } from './agents-typesafe.tsx'
@@ -504,7 +505,6 @@ type AgentHostProps = HostRowProps & {
   detail?: ReactNode
   setOn?: (on: boolean) => Promise<unknown> // an agent's: gh has none
 }
-const authOf = (id: LoginKind, st: HostStatus | null | undefined) => (id === 'gh' ? st?.gh : st?.agents[id])
 
 function HostLogin({
   id,
@@ -528,7 +528,7 @@ function HostLogin({
     </button>
   )
   const more = [
-    id !== 'gh' && deviceRow(h.name, id)
+    !isForgeCli(id) && deviceRow(h.name, id)
       ? {
           label: t('menu.loginDevice', { agent: loginName(id) }),
           hint: loginCmd(id, tool?.path, true).join(' '),
@@ -581,7 +581,7 @@ function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 
 
 function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: AgentHostProps) {
   const save = useSave()
-  const auth = authOf(id, known?.st)
+  const auth = loginAuth(known?.st, id)
   const on = !auth?.off
   const tool = known?.st?.tools[id]
   // "checked N ago" moves on by itself
@@ -640,7 +640,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
 
 function AgentHostRow(props: AgentHostProps) {
   const { id, h, known, login } = props
-  const auth = authOf(id, known?.st)
+  const auth = loginAuth(known?.st, id)
   const tool = known?.st?.tools[id]
   const found = known?.st && !tool ? 'absent' : toInstall(id, tool) ? 'old' : 'ok'
   const { login: needsLogin, ...look } = agentHostLook(h, auth, found, known?.err ?? '')
@@ -727,8 +727,8 @@ export function HostsTable({
   })
   return (
     <Sec
-      id={id === 'gh' ? 'github' : 'hosts'}
-      title={id === 'gh' ? 'GitHub CLI (gh)' : t('agents.hosts')}
+      id={isForgeCli(id) ? id : 'hosts'}
+      title={isForgeCli(id) ? `${loginName(id)} CLI (${id})` : t('agents.hosts')}
     >
       <List
         className="agent-host-list"
@@ -749,7 +749,7 @@ export function HostsTable({
           />
         ))}
       </List>
-      {id === 'gh' && <small className="dim">{t('agents.ghNote')}</small>}
+      {isForgeCli(id) && <small className="dim">{t(`agents.cliNote.${id}`)}</small>}
     </Sec>
   )
 }

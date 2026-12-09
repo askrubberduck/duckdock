@@ -20,7 +20,7 @@ import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { GhSignin, Trackers } from './settings-integrations.tsx'
+import { ForgeSignin, Trackers } from './settings-integrations.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { ProjectPage, type Sub } from './settings-project.tsx'
@@ -1307,7 +1307,7 @@ test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at 
     const rows = g.find((e) => e.type === HostRows)
     expect(rows).toHaveLength(1)
     const inRows = state.hosts.flatMap((o) => all(rows[0]!.props.render(o)))
-    expect([...g.find((e) => e.type === GhSignin), ...inRows.filter((e) => e.type === GhSignin)]).toHaveLength(1)
+    expect([...g.find((e) => e.type === ForgeSignin), ...inRows.filter((e) => e.type === ForgeSignin)]).toHaveLength(1)
     g.done()
     // a search for it: one entry, not one per host's Git; it opens Git at the table
     expect(state.hosts.length).toBeGreaterThan(1)

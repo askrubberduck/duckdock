@@ -415,7 +415,7 @@ export const gitlabForge: ForgePort = {
       return {
         auth: 'ok',
         detail: logins.map((l) => `${l.account}@${l.host}`).join(', '),
-        info: logins.map((l): [string, string] => [l.host, l.account]),
+        info: [['account', logins.map((l) => `${l.account}@${l.host}`).join(', ')]],
         logins,
       }
     return { auth: 'missing', detail: 'not logged in; run `glab auth login` on this host', logins: [] }

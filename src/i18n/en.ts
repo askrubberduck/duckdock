@@ -1998,7 +1998,8 @@ export const en = {
   'agents.info.email': 'Email',
   'agents.info.credentials': 'Credentials',
   'agents.info.account': 'Account',
-  'agents.ghNote':
+  'agents.cliNote.glab': "glab's login on this host. It asks which GitLab to sign in to: gitlab.com or your own.",
+  'agents.cliNote.gh':
     'gh\'s login on this host. Answer Y to "Authenticate Git" so git over HTTPS uses it too (later: gh auth setup-git).',
   'agents.typesafe.model': 'model',
   'agents.typesafe.modelsFailed': 'could not list the models: {error}',

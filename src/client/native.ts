@@ -5,6 +5,11 @@ import { nativeCmd, withDir } from '../native-cmd.ts'
 import {
   AGENTS,
   type AgentKind,
+  FORGE_CLI,
+  FORGE_CLIS,
+  FORGES,
+  type ForgeCli,
+  isForgeCli,
   type HostSettings,
   type HostStatus,
   type Session,
@@ -18,8 +23,8 @@ import type { Client } from './types.ts'
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
 // A remote login's browser runs here but goes through the host (hostlogin.ts); device: a device code instead
 // (remote hosts offer it), its page opens wherever the user likes.
-// gh asks itself whether git should use the login (its credential helper); the user's answer stands.
-const LOGIN_ARGS: Record<LoginKind, string[]> = {
+// A forge's CLI takes its own (FORGE_CLI); gh asks itself whether git should use the login, and the answer stands.
+const LOGIN_ARGS: Record<AgentKind, string[]> = {
   // opencode: --standalone, or it starts its background server and leaves it running on the host.
   // antigravity: no login command; agy's own TUI signs in on its first start.
   claude: ['auth', 'login'],
@@ -27,18 +32,17 @@ const LOGIN_ARGS: Record<LoginKind, string[]> = {
   opencode: ['auth', 'login', '--standalone'],
   antigravity: [],
   grok: ['login'],
-  gh: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
 }
 // target: one of the agent's providers (opencode's integration id), its own sign-in.
 export const loginCmd = (
   a: LoginKind,
-  exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe,
+  exe: string = isForgeCli(a) ? a : AGENT_TRAITS[a].exe,
   device = false,
   target?: string,
 ) => [
   exe,
-  ...LOGIN_ARGS[a],
-  ...(device && a !== 'gh' && AGENT_TRAITS[a].deviceLogin ? ['--device-auth'] : []),
+  ...(isForgeCli(a) ? FORGE_CLI[a].login : LOGIN_ARGS[a]),
+  ...(device && !isForgeCli(a) && AGENT_TRAITS[a].deviceLogin ? ['--device-auth'] : []),
   ...(target ? [target] : []),
 ]
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
@@ -50,26 +54,27 @@ export function loginArgv(
   device = false,
   target?: string,
 ): string[] {
-  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
+  return [...(isForgeCli(a) ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
 }
-// Its CLI's logout, in the same home dir. opencode and gh pick the account in the terminal; antigravity has none.
-const LOGOUT_ARGS: Record<LoginKind, string[] | null> = {
+// Its CLI's logout, in the same home dir. opencode picks the account in the terminal; antigravity has none. A forge's
+// CLI takes its own (FORGE_CLI).
+const LOGOUT_ARGS: Record<AgentKind, string[] | null> = {
   claude: ['auth', 'logout'],
   codex: ['logout'],
   opencode: ['auth', 'logout', '--standalone'],
   antigravity: null,
   grok: ['logout'],
-  gh: ['auth', 'logout', '--hostname', 'github.com'],
 }
-export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, target?: string) => [
+const logoutArgs = (a: LoginKind) => (isForgeCli(a) ? FORGE_CLI[a].logout : LOGOUT_ARGS[a])
+export const logoutCmd = (a: LoginKind, exe: string = isForgeCli(a) ? a : AGENT_TRAITS[a].exe, target?: string) => [
   exe,
-  ...LOGOUT_ARGS[a]!,
+  ...(logoutArgs(a) ?? []),
   ...(target ? [target] : []),
 ]
 export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, target?: string): string[] {
-  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...logoutCmd(a, exe, target)]
+  return [...(isForgeCli(a) ? [] : homeEnv(a, s)), ...logoutCmd(a, exe, target)]
 }
-export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
+export const canLogout = (a: LoginKind) => !!logoutArgs(a)
 // An MCP server's sign-in (Session.mcp's auth) by the agent's CLI (AgentTraits.mcpLogin), in the chat's home dir and
 // workspace (a project's own servers are its config's).
 export function mcpLoginArgv(
@@ -94,11 +99,14 @@ function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
   return kv.length ? ['env', ...kv] : []
 }
 
-// What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).
-export type LoginKind = AgentKind | 'gh'
-export const LOGINS: LoginKind[] = [...AGENTS, 'gh']
-export const loginName = (k: LoginKind) => (k === 'gh' ? 'GitHub' : AGENT_NAME[k])
-export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k === 'gh' ? st?.gh : st?.agents[k])
+// What can be logged in on a host: the agents and the forges' CLIs (a forge's PRs, gh's git over HTTPS; their own
+// login, no agent's home dir), by the forge's name.
+export type LoginKind = AgentKind | ForgeCli
+export const LOGINS: LoginKind[] = [...AGENTS, ...FORGE_CLIS]
+export const loginName = (k: LoginKind) => (isForgeCli(k) ? FORGES[FORGE_CLI[k].forge].name : AGENT_NAME[k])
+// A login's state: a forge CLI's by its forge (a hostd before 0.10.0 reports gh's alone, as gh).
+export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) =>
+  isForgeCli(k) ? (st?.forges?.[FORGE_CLI[k].forge] ?? (k === 'gh' ? st?.gh : undefined)) : st?.agents[k]
 
 // Releases the chat: the argv of its agent's TUI, in a terminal of its own.
 export async function nativeArgv(call: Client['call'], host: string, s: Session) {
