@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The open chat's children chip, over its composer beside what runs: what waits for the human, failed or works (none
 // of them: how many children), and their list on a click (items/children.tsx). No children: no chip.
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import { childList, type ChildRow } from '../client/child-list.ts'
 import { childChip } from '../client/look.ts'
@@ -42,14 +42,11 @@ export function ChildrenChip({
   const k = key(host.name, chat.id),
     hidden = useHidden(k),
     [archiving, setArchiving] = useState<{ n: number; all: number }>()
-  const agents = prefs().subagents !== false,
-    native = lab('subagents'),
-    { sessions } = host
-  // the composer renders on each key: the list waits for its inputs to change
-  const list = useMemo(
-    () => childList({ sessions }, chat, events, { agents, native: native ? { host: host.name } : undefined, hidden }),
-    [sessions, chat, events, agents, native, host.name, hidden],
-  )
+  const list = childList(host, chat, events, {
+    agents: prefs().subagents !== false,
+    native: lab('subagents') ? { host: host.name } : undefined,
+    hidden,
+  })
   if (!list.groups.length && !archiving) return null
   // a subagent row without its call is off: it has no pane
   const of = (r: ChildRow): Child =>
