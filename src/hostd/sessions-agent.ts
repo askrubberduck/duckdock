@@ -258,9 +258,9 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // that the human alone reads, never in argv. One path per chat, so a restart's command stays the same for codex's trust;
   // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
   const hooks = join(cx.home, 'hooks'),
-    hookFile = (id: string) => join(hooks, `${id}.json`)
-  const browserFile = (id: string) => join(hooks, `${id}.browser`),
-    askFile = (id: string) => join(hooks, `${id}.open.json`)
+    hookFile = (id: SessionId) => join(hooks, `${id}.json`)
+  const browserFile = (id: SessionId) => join(hooks, `${id}.browser`),
+    askFile = (id: SessionId) => join(hooks, `${id}.open.json`)
   const dropHook = (id: SessionId) => {
     for (const f of [hookFile(id), browserFile(id), askFile(id)]) rmSync(f, { force: true })
   }
