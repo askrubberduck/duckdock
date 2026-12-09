@@ -7,6 +7,10 @@
   scrollbar-width: none;
   mask-image: linear-gradient(to right, transparent, black var(--sp-2), black calc(100% - var(--sp-2)), transparent);
 }
+/* a drop line at the row's start or end sits in the fade */
+.tabs:has(.drop-l, .drop-r) {
+  mask-image: none;
+}
 .tabs::-webkit-scrollbar {
   display: none;
 }
