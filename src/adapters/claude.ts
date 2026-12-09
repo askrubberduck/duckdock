@@ -24,8 +24,7 @@ import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external
 import { claudeAskInput, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { agentHome, claudeJson, which } from '../hostd/proc.ts'
 import {
-  MCP_HOSTD_ASKS,
-  MCP_READ_TOOLS,
+  MCP_UNASKED,
   MCP_CALL_SEC,
   type AdapterEvent,
   type AgentOption,
@@ -508,8 +507,7 @@ export function claudeOptions(
       if (
         opts.mcp
         && [
-          ...MCP_READ_TOOLS,
-          ...MCP_HOSTD_ASKS,
+          ...MCP_UNASKED,
           'factory_answer',
           'factory_accept_verdict',
           'factory_decide',

@@ -69,6 +69,8 @@ export const MCP_READ_TOOLS = [
 // The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
 // a duckdock tool): the adapters let them through unasked, so the human is asked once.
 export const MCP_HOSTD_ASKS = ['mcp_relay_put'] as const
+// What the adapters let through unasked: the reads, and the writes hostd asks itself.
+export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
 // tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView
