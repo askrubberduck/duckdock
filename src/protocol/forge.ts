@@ -91,7 +91,12 @@ export const FORGES: Record<ForgeKind, Forge> = {
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
   azure: { name: 'Azure DevOps', caps: [], pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
-  sourcecraft: { name: 'SourceCraft', caps: [], pr: /\/pulls\/(\d+)(?:\/|$)/, page: (url) => url },
+  sourcecraft: {
+    name: 'SourceCraft',
+    caps: ['threads', 'resolve', 'draft', 'adminMerge'],
+    pr: /\/pulls\/(\d+)(?:\/|$)/,
+    page: (url) => url,
+  },
 }
 
 // A project's forge as hostd and the mock send it: supported while its port has caps (FORGES).

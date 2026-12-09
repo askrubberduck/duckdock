@@ -403,7 +403,7 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
 
 // A merged PR's head and merge commit, both fetched here when missing; refused unless merged. The forge's answer is
 // kept: a merged PR never changes.
-const merged = new Map<string, { head: string; merge: string; base: string }>()
+const merged = new Map<string, { head: string; merge: string; base: string; branch: string | null }>()
 // cx: the project's forge context in its checkout (settings.forge); o: its remote.
 export async function mergedPr(f: ForgePort, cx: ForgeCx, n: number, o: string) {
   const repo = cx.cwd,
@@ -417,7 +417,7 @@ export async function mergedPr(f: ForgePort, cx: ForgeCx, n: number, o: string) 
     const head = sha(v.headSha),
       merge = sha(v.mergeSha)
     if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`)
-    merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.base) }))
+    merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.base), branch: v.head }))
   }
   const net = netEnv(env)
   const has = async (c: string) =>
@@ -425,7 +425,11 @@ export async function mergedPr(f: ForgePort, cx: ForgeCx, n: number, o: string) 
       () => true,
       () => false,
     )
-  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, f.refspec(n)], net)
+  // its ref (a branch since deleted, a forge with none): then the head itself, by sha
+  if (!(await has(m.head)))
+    await git(repo, ['fetch', '-q', o, f.refspec(n, m.branch)], net).catch(() =>
+      git(repo, ['fetch', '-q', o, m.head], net),
+    )
   if (!(await has(m.merge))) {
     // The base branch may be gone from o (or moved off the merge); then the merge commit itself, by sha.
     await git(repo, ['fetch', '-q', o, `+refs/heads/${m.base}:refs/remotes/${o}/${m.base}`], net).catch(() => {})
@@ -494,7 +498,7 @@ export async function resolveTarget(
     if (v.crossRepo) {
       r = { branch: `pr/${n}`, prBase: base }
       if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
-        await git(repo, ['fetch', '-q', o, `${f.refspec(n)}:refs/heads/pr/${n}`], netEnv(env()))
+        await git(repo, ['fetch', '-q', o, `${f.refspec(n, head)}:refs/heads/pr/${n}`], netEnv(env()))
     } else {
       r = { branch: head, prBase: base }
       if (!(await hasRef(repo, `refs/heads/${head}`))) {

@@ -1,6 +1,7 @@
 // A code forge behind one port; an implementation is src/forge-<kind>.ts. No UI imports: hostd uses it.
 import { githubForge } from './forge-github.ts'
 import { gitlabForge } from './forge-gitlab.ts'
+import { sourcecraftForge } from './forge-sourcecraft.ts'
 import {
   FORGE_KINDS,
   FORGES,
@@ -86,8 +87,8 @@ export interface ForgePort {
   resolve(cx: ForgeCx, thread: string, resolved: boolean): Promise<void>
   reviews(cx: ForgeCx, n: number): Promise<Omit<FactoryReview, 'changed'>[]>
   openReview(cx: ForgeCx, n: number): Promise<{ unresolved: number; changes: string[] }>
-  // The git refspec that fetches PR n's head.
-  refspec(n: number): string
+  // The git refspec that fetches PR n's head; branch: its head branch, for a forge with no ref of its PRs.
+  refspec(n: number, branch: string | null): string
   // Its CLI's login on this host (FORGE_CLI), path: where the CLI is (null: not installed). A port with no CLI has none.
   auth?(path: string | null, env: Record<string, string>): Promise<ForgeAuth>
   owners(env: Record<string, string>): Promise<string[]>
@@ -132,7 +133,11 @@ const unsupported = (kind: ForgeKind): ForgePort => {
     createRepo: no,
   }
 }
-const PORTS: Partial<Record<ForgeKind, ForgePort>> = { github: githubForge, gitlab: gitlabForge }
+const PORTS: Partial<Record<ForgeKind, ForgePort>> = {
+  github: githubForge,
+  gitlab: gitlabForge,
+  sourcecraft: sourcecraftForge,
+}
 export const FORGE_PORTS = Object.values(PORTS)
 // A forge's port by its kind (none yet: the refusing one).
 export const portOf = (kind: ForgeKind): ForgePort => PORTS[kind] ?? unsupported(kind)
