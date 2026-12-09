@@ -59,17 +59,19 @@ export const AGENT_NAME: Record<AgentKind, string> = {
 // TypeSafe's name: the factory's decide and watch model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 
-// A chat's mark (store.ts MARKS): its text glyph (the TUI's; working and bg move in both, in their own colours: the TUI
-// spins, the app glints) and role.
+// A chat's mark (store.ts MARKS): its text glyph (the TUI's) and role. working and bg are a dot in their own colours,
+// so an idle chat's background task does not read as a turn (the app's dot lights and its row glints).
 // What a waiting chat asks (store.ts askOf), in its input mark's place: an approval "!", a question "?", a plan "≡".
 export const ASK_GLYPH: Record<Ask, string> = { approval: '!', question: '?', plan: '≡' }
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   input: { glyph: ASK_GLYPH.approval, role: 'accent' },
-  working: { glyph: '◐', role: 'dim' },
+  working: { glyph: '●', role: 'ok' },
   error: { glyph: '✕', role: 'err' },
   unread: { glyph: '●', role: 'accent' },
-  bg: { glyph: '◑', role: 'ok' },
+  bg: { glyph: '●', role: 'dim' },
 }
+// A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
+export const markGlyph = (m: Mark, ask: Ask = 'approval') => (m === 'input' ? ASK_GLYPH[ask] : MARK_LOOK[m].glyph)
 
 // A step row's mark, the app's and the TUI's: running, asking for its approval, failed (failed: the app counts a
 // refusal too), cut (no result and no longer running: an interrupt), else done. glyph: a duckdock act's own mark, in

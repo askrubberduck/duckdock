@@ -540,7 +540,7 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
   expect([bold('readw'), bold('newsw')]).toEqual([0, 1])
 })
 
-test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
+test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! in the accent; no trust dot", async () => {
   const p: Project = {
     id: asProjectId('p'),
     path: '/x/p',
@@ -609,8 +609,13 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
       .map((x) => x.text)
       .join('')
   const warnBg = bgOf(C.warn)
-  expect(f[0]).toBe(`same ${short} !`) // the badge takes the space before it
-  expect(bgOf(C.accent)(0)).toBe(' ! ') // needs-approval: accent (look.ts MARK_LOOK)
+  const accentFg = spans[0]!
+    .filter((x) => rgbToHex(x.fg) === C.accent)
+    .map((x) => x.text)
+    .join('')
+    .trim()
+  expect(f[0]).toBe(`same ${short} !`)
+  expect(accentFg).toBe('!') // needs-approval: a bare accent mark (look.ts MARK_LOOK)
   expect(f[1]).toBe('  ▾ proj !') // open; no trust mark (green)
   expect(warnBg(3)).toBe(' hostd 0.0.1 outdated R ')
   expect(warnBg(4)).toBe(` hostd ${short}* newer `) // disconnected: no R

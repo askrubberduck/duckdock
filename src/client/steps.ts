@@ -11,7 +11,6 @@ import {
   type StepKind,
   type TodoItem,
 } from '../protocol.ts'
-import { MARK_LOOK } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
 import {
   changeOf,
@@ -255,11 +254,11 @@ export const agentWho = (input: unknown) => {
 }
 // An agent's row and a background task's end: a word of their own, not the tool's raw name ("Agent", "Task").
 export const doneTitle = (name: string) => t(isAgentTool(name) ? 'step.agent' : 'step.bg')
-// A background command's end (a late result, every agent's) as a step: the chat's background mark, its command once; a
+// A background command's end (a late result, every agent's) as a step: ◑, its command once; a
 // fold counts no step for it (its call counts). A failure keeps its line; a success's output shows only opened.
 export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>): Step => ({
   kind: 'shell',
-  glyph: MARK_LOOK.bg.glyph,
+  glyph: '◑', // a finished task: not the chat's running dot (look.ts MARK_LOOK.bg)
   title: doneTitle(call.name),
   preview: oneLine(
     str((call.input as { description?: unknown } | null)?.description) ?? toolArg(call.name, call.input),

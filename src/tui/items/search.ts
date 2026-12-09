@@ -1,4 +1,4 @@
-import { AGENT_NAME, MARK_LOOK } from '../../client/look.ts'
+import { AGENT_NAME, MARK_LOOK, markGlyph } from '../../client/look.ts'
 import {
   authorOf,
   listNotes,
@@ -16,10 +16,10 @@ import { type Cell, type Item, note } from './pop.ts'
 // A message hit, one line cut on the right: its chat, the author and the snippet (plain text, the matches lit), then
 // agent and age. sticky: the host matched it, the menu's filter does not.
 function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
-  const mk = x.x.mark && MARK_LOOK[x.x.mark]
+  const m = x.x.mark
   const right = `${AGENT_NAME[x.x.session.agent]} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
   const cells: Cell[] = [
-    [`${mk ? mk.glyph : ' '} `, mk ? C[mk.role] : C.dim],
+    [`${m ? markGlyph(m, x.x.ask) : ' '} `, m ? C[MARK_LOOK[m].role] : C.dim],
     [hitPath(x.x), C.text],
     [` · ${authorOf(x)}: `, C.dim],
     ...snippetParts(x.m.snippet).map((p): Cell => [p.text, p.hit ? C.accentText : C.text]),

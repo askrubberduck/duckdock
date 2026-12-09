@@ -498,7 +498,7 @@ test('diff and scripts load when their tab shows', async () => {
 test('/statusline: host on and moved first leads the line, prefs keep it, r restores it', async () => {
   const h = await fresh()
   const line = (s: string) => s.split('\n').findLast((l) => l.includes('┘')) ?? ''
-  const today = (s: string) => line(s).includes('─ Claude Code · ◑ 2 bg · ctx') // the default: model first, no host
+  const today = (s: string) => line(s).includes('─ Claude Code · ● 2 bg · ctx') // the default: model first, no host
   expect(today(await h.frame())).toBe(true)
   await h.keys('C-k')
   await h.type('/statusline')
@@ -520,7 +520,7 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
     'cost',
     'age',
   ])
-  await h.until('the line led by the host', (s) => line(s).includes('─ local · Claude Code · ◑ 2 bg'))
+  await h.until('the line led by the host', (s) => line(s).includes('─ local · Claude Code · ● 2 bg'))
   await h.keys('r')
   await h.until('the default again', today)
 })
