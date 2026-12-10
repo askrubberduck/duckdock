@@ -82,6 +82,9 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
     [`GET ${P}/7/comments?page=2`]: {
       values: [
         { id: 3, content: { raw: 'done' }, user: { nickname: 'ann' }, parent: { id: 2 } },
+        // a deleted root: its live reply still shows, in its thread
+        { id: 6, deleted: true, user: { nickname: 'bob' }, inline: { path: 'b.ts', to: 1 } },
+        { id: 7, content: { raw: 'still here' }, user: { nickname: 'ann' }, parent: { id: 6 } },
         // a reply to a general comment: a note too
         {
           id: 5,
@@ -93,7 +96,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
         { id: 4, content: { raw: 'draft' }, user: { nickname: 'ann' }, pending: true }, // not posted
       ],
     },
-    [`GET ${P}/7/diffstat?pagelen=500`]: {
+    [`GET ${P}/7/diffstat?pagelen=100`]: {
       values: [{ new: { path: 'a.ts' }, old: { path: 'a.ts' }, lines_added: 2, lines_removed: 1 }],
     },
     [`GET ${P}/7/commits?pagelen=100`]: {
@@ -141,6 +144,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
   ])
   expect(v.threads.map((x) => [x.id, x.path, x.line, x.resolved, x.comments.map((c) => c.id)])).toEqual([
     ['7:2', 'a.ts', 3, false, ['7:2', '7:3']],
+    ['7:6', 'b.ts', 1, false, ['7:7']],
   ])
   expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
     ['Pipeline #4', 'fail', 'https://bitbucket.org/ws/repo/pipelines/results/4'],
