@@ -572,7 +572,7 @@ export function Report({
                               y={at}
                               width={bw * 0.7}
                               height={Math.max(0, h - 2)}
-                              rx={2}
+                              rx={0}
                               className={lit !== null && p.s !== lit ? 'faded' : undefined}
                               style={{ fill: `var(--series-${p.s || 'other'})` }}
                             />

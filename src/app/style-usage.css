@@ -99,8 +99,8 @@
   min-width: 0;
   padding: var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
+  border-radius: var(--r-0);
+  background: var(--bg);
 }
 .plan-card .warn {
   color: var(--warn);
