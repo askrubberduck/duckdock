@@ -1145,20 +1145,26 @@ button.link.omitted {
   border-radius: var(--r-full);
   box-shadow: var(--shadow-pop);
 }
-/* the empty chat, a new one's or one without events yet: the duck */
+/* Empty chat / New workspace: clean left-aligned 780px column without giant centered logo. */
 .empty-chat {
-  margin: auto;
-  display: grid;
-  justify-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-8) 0;
-  text-align: center;
+  width: 100%;
+  max-width: var(--composer-max);
+  margin: var(--sp-6) auto var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4) 0;
+  text-align: left;
   color: var(--fg-muted);
+}
+.empty-chat > .logo {
+  display: none;
 }
 .chat-col > .empty-chat,
 .chat-col > .chat-loading {
-  margin: 18vh auto 0;
-  padding: 0;
+  margin: 12vh auto 0;
+  padding: 0 var(--sp-4);
 }
 /* an existing chat whose events have not come yet */
 .chat-loading .spin {
@@ -1170,25 +1176,28 @@ button.link.omitted {
 }
 .empty-chat h2 {
   margin: 0;
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   color: var(--fg);
 }
-/* the New workspace screen's place (new-place.tsx), between the duck and the composer */
+/* the New workspace screen's place (new-place.tsx), aligned to the 780px composer column */
 .new-place {
   width: 100%;
-  max-width: 520px;
-  margin: 0 auto var(--sp-4);
+  max-width: var(--composer-max);
+  margin: 0 auto var(--sp-3);
+  padding: 0 var(--sp-4);
   display: flex;
   flex-direction: column;
 }
 .new-place .pick-list {
   max-height: none;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .new-place .row .mark {
-  color: var(--accent);
+  color: var(--fg);
   font-weight: 600;
 }
 .new-place .check {

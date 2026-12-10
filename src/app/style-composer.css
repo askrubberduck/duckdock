@@ -1,4 +1,4 @@
-/* the composer (composer.tsx) and what sits above it: the queue, the @ and # popup, its modes, a drop */
+/* Command Dock composer (composer.tsx) and what sits above it: queue, @/# popup, modes, drop */
 .composer {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
 }
@@ -7,13 +7,80 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  padding: var(--sp-2);
-  transition: border-color var(--dur) var(--ease);
+  gap: var(--sp-2);
+  border: none;
+  border-top: 2px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-0);
+  background: var(--surface-1);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  transition:
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
   position: relative;
+}
+.dock-ctx-line {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  height: 2px;
+  background: var(--fg);
+  pointer-events: none;
+  transition: width var(--dur) var(--ease);
+}
+.dock-ctx-line.warn {
+  background: var(--warn);
+}
+.dock-ctx-line.err {
+  background: var(--err);
+}
+.dock-ctx-tick {
+  position: absolute;
+  top: -3px;
+  width: 1.5px;
+  height: 4px;
+  background: var(--fg-muted);
+  pointer-events: none;
+}
+.composer .box.plan .dock-ctx-line,
+.composer .box.shell .dock-ctx-line,
+.composer .box.plan .dock-ctx-tick,
+.composer .box.shell .dock-ctx-tick {
+  display: none;
+}
+.dock-main {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: start;
+}
+.prompt-glyph {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font: 600 13px/1 var(--font-mono);
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  flex: none;
+}
+.prompt-glyph:hover:not(:disabled) {
+  border-color: var(--fg);
+  background: var(--surface-2);
+}
+.composer .box.plan .prompt-glyph {
+  color: var(--mode-plan);
+  border-color: var(--mode-plan);
+  background: transparent;
+}
+.composer .box.shell .prompt-glyph {
+  color: var(--mode-shell);
+  border-color: var(--mode-shell);
+  background: transparent;
 }
 .composer > .agent-missing {
   max-width: var(--composer-max);
@@ -227,19 +294,18 @@ html.phone .qm-hint:not(.important) {
 }
 .composer .box:focus-within,
 .composer .box.sending {
-  border-color: var(--ring);
+  background: var(--bg);
+  border-top-color: var(--fg);
 }
 .composer .box.sent {
-  animation: composer-send 240ms var(--ease);
+  animation: composer-send 200ms var(--ease);
 }
 @keyframes composer-send {
   0% {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+    border-top-color: var(--fg);
   }
   100% {
-    border-color: var(--border);
-    box-shadow: 0 0 0 0 transparent;
+    border-top-color: var(--border-strong);
   }
 }
 .composer button.primary.sending .spin {
@@ -251,21 +317,22 @@ html.phone .qm-hint:not(.important) {
   opacity: 0.92;
   cursor: progress;
 }
-/* the composer's mode: plan (blue: purple is a merged PR) and ! shell (pink, the TUI's shell colour) tint the frame, the focus ring and the fill; shell text is mono */
+/* Command Dock modes: Plan (blue --mode-plan) and ! Shell (rose --mode-shell + mono) */
 .composer .box.plan {
-  --mode: var(--tag-1);
+  --mode: var(--mode-plan);
 }
 .composer .box.shell {
-  --mode: var(--tag-5);
+  --mode: var(--mode-shell);
 }
 .composer .box.plan,
 .composer .box.shell {
-  border-color: color-mix(in srgb, var(--mode) 45%, var(--border));
-  background: color-mix(in srgb, var(--mode) 6%, var(--surface-2));
+  border-top-color: var(--mode);
+  background: color-mix(in srgb, var(--mode) 5%, var(--surface-1));
 }
 .composer .box.plan:focus-within,
 .composer .box.shell:focus-within {
-  border-color: var(--mode);
+  border-top-color: var(--mode);
+  background: color-mix(in srgb, var(--mode) 4%, var(--bg));
 }
 .composer .box.shell .chip-text {
   font-family: var(--font-mono);
@@ -335,18 +402,18 @@ html.phone .qm-hint:not(.important) {
 }
 /* Files dragged over the window: the composer takes them. */
 .composer .box.drop {
-  border-color: var(--accent);
+  border-top-color: var(--fg);
 }
 .drop-zone {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--accent);
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
-  color: var(--accent-text);
-  font-weight: 500;
+  border: 1px solid var(--fg);
+  border-radius: var(--r-0);
+  background: color-mix(in srgb, var(--selected) 85%, var(--bg));
+  color: var(--fg);
+  font-weight: 600;
   pointer-events: none;
 }
 .box-row {

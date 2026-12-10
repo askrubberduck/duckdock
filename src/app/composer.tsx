@@ -36,6 +36,9 @@ export function Composer({
   plan,
   mode,
   bare,
+  ctxPct,
+  ctxLevel,
+  ctxAt,
 }: {
   warn?: React.ReactNode
   strip?: React.ReactNode
@@ -61,7 +64,11 @@ export function Composer({
   plan?: PlanToggle // the agent has a plan mode
   mode?: 'plan' | 'shell' // tints the frame
   bare?: boolean // it may go with no text (a plan handed off)
+  ctxPct?: number // 0..100 fill for the 2px top context hairline
+  ctxLevel?: '' | 'warn' | 'err'
+  ctxAt?: number // auto-compact threshold tick (0..100)
 }) {
+  const glyph = mode === 'plan' ? 'P' : mode === 'shell' ? '!' : '›'
   return (
     <div className="composer">
       {warn}
@@ -69,39 +76,66 @@ export function Composer({
       <div
         className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}${sending ? ' sending' : ''}${sentPulse ? ' sent' : ''}`}
       >
+        {ctxPct !== undefined && (
+          <>
+            <div
+              className={`dock-ctx-line${ctxLevel ? ` ${ctxLevel}` : ''}`}
+              style={{ width: `${ctxPct}%` }}
+            />
+            {ctxAt !== undefined && (
+              <div
+                className="dock-ctx-tick"
+                style={{ left: `${ctxAt}%` }}
+              />
+            )}
+          </>
+        )}
         {slash.popup}
-        <ChipText
-          input={input}
-          value={text}
-          onChange={setText}
-          tags={[...att.tags, ...quotes.tags]}
-          marks={mode === 'shell' ? undefined : slash.marks} // a paired device's "!" line is a message: marked
-          chip={(s) => {
-            const a = att.byTag(s),
-              c = quotes.byTag(s)
-            if (c) return <ChipView chip={c} />
-            return (
-              a && (
-                <AttChip
-                  name={a.name}
-                  mime={a.mime}
-                  bytes={a.bytes}
-                  url={a.url}
-                  data={a.data}
-                />
+        <div className="dock-main">
+          <button
+            type="button"
+            className="prompt-glyph"
+            tabIndex={-1}
+            disabled={!plan || mode === 'shell'}
+            title={plan ? t(plan.on ? 'chat.planOff' : 'chat.planMode') : undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => plan && mode !== 'shell' && plan.set(!plan.on)}
+          >
+            {glyph}
+          </button>
+          <ChipText
+            input={input}
+            value={text}
+            onChange={setText}
+            tags={[...att.tags, ...quotes.tags]}
+            marks={mode === 'shell' ? undefined : slash.marks} // a paired device's "!" line is a message: marked
+            chip={(s) => {
+              const a = att.byTag(s),
+                c = quotes.byTag(s)
+              if (c) return <ChipView chip={c} />
+              return (
+                a && (
+                  <AttChip
+                    name={a.name}
+                    mime={a.mime}
+                    bytes={a.bytes}
+                    url={a.url}
+                    data={a.data}
+                  />
+                )
               )
-            )
-          }}
-          rows={rows}
-          placeholder={placeholder}
-          onCopy={att.onCopy}
-          onPaste={(e) => att.onPaste(e, mode === 'shell' ? undefined : quotes.paste)} // a shell command takes text
-          onSelect={slash.onSelect}
-          onKeyDown={(e) => {
-            if (slash.onKey(e) || onKey?.(e)) return
-            if (e.key === 'Enter' && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send())
-          }}
-        />
+            }}
+            rows={rows}
+            placeholder={placeholder}
+            onCopy={att.onCopy}
+            onPaste={(e) => att.onPaste(e, mode === 'shell' ? undefined : quotes.paste)} // a shell command takes text
+            onSelect={slash.onSelect}
+            onKeyDown={(e) => {
+              if (slash.onKey(e) || onKey?.(e)) return
+              if (e.key === 'Enter' && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send())
+            }}
+          />
+        </div>
         {note}
         <div className="box-row chips">
           <AddMenu

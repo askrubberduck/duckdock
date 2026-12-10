@@ -8,7 +8,7 @@ import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
-import { canInterrupt, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
+import { canInterrupt, CTX_AT, ctxLevel, ctxPct, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -231,9 +231,13 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status)
+  const pct = cur.session.context ? ctxPct(cur.session.context) : undefined
   return (
     <Composer
       {...composer}
+      ctxPct={pct}
+      ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
+      ctxAt={CTX_AT[0]}
       sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
       rows={phone ? 1 : 3}
       placeholder={
