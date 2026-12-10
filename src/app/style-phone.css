@@ -237,10 +237,10 @@ html.phone .composer .chip-text {
 .side-toggle.alert::after {
   content: "";
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--accent);
   pointer-events: none;
@@ -402,9 +402,23 @@ html.tablet .main > .bar > .tabrow {
   margin: 0;
   padding: 0;
 }
-html:is(.phone, .tablet) .main > .bar > .crumb {
+html:is(.phone, .tablet) .main > .bar > :is(.crumb, .crumb-wrap) {
   display: none;
 } /* its name is in the ⋯ beside it */
+html.phone .tabrow .tab {
+  max-width: 180px;
+}
+html.phone .tabrow .tab > .tt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.phone .ws-summary {
+  width: calc(100vw - var(--sp-4));
+}
+html.phone .settings-nav-top {
+  padding: var(--sp-2) max(var(--sp-2), var(--safe-r)) var(--sp-2) max(var(--sp-2), var(--safe-l));
+}
 html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
   order: 1;
   flex: none;
