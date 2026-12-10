@@ -591,7 +591,6 @@ button.board-ic .icon {
   padding: 0 var(--sp-2);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
-  text-transform: lowercase;
 }
 .needs-head .dim {
   font-variant-numeric: tabular-nums;
@@ -784,7 +783,6 @@ button.board-ic .icon {
   padding: 0 var(--sp-1) 0 var(--sp-2);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
-  text-transform: lowercase;
 }
 .sec-h .reveal {
   margin-left: auto;
@@ -1033,12 +1031,11 @@ button.board-ic .icon {
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--accent-soft);
+  background: var(--selected);
   outline: 1px solid var(--accent);
   outline-offset: -1px;
   pointer-events: none;
   font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--accent-text);
 }
 .pane-zone.at-left {

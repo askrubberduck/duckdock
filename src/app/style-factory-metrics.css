@@ -46,7 +46,7 @@
   flex: none;
   width: 4px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--pc);
 }
 .ff-met .mh .pc {
@@ -82,7 +82,6 @@
 .ff-met .ms h5 {
   margin: 0 0 var(--sp-2);
   font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  letter-spacing: 0.06em;
   color: var(--fg-muted);
 }
 .ff-met .ms.set {
@@ -156,7 +155,7 @@
   align-self: center;
   width: 44px;
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--surface-3);
   overflow: hidden;
 }

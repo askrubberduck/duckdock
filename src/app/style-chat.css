@@ -819,7 +819,7 @@ button.run-line,
   padding: 0 var(--sp-2);
   border-radius: var(--r-full);
   color: var(--accent-text);
-  background: var(--accent-soft);
+  background: var(--selected);
   white-space: nowrap;
 }
 .q-text {
@@ -1019,7 +1019,6 @@ button.run-line,
 .sign-in-code {
   font-size: var(--text-2xl);
   font-weight: 600;
-  letter-spacing: 4px;
   text-align: center;
   padding: var(--sp-3);
   border: 1px dashed var(--border-strong);
@@ -1199,7 +1198,6 @@ button.link.omitted {
   font-size: var(--text-md);
   line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: 0;
   color: var(--fg);
 }
 /* the New workspace screen's place (new-place.tsx), aligned to the 780px composer column */

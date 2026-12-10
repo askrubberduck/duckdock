@@ -222,7 +222,7 @@
 /* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
 .pair-card.on {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--selected);
 }
 .pair {
   display: grid;
@@ -253,7 +253,6 @@
 .pair-code {
   font-size: var(--text-2xl);
   font-weight: 600;
-  letter-spacing: 0.12em;
   margin-bottom: var(--sp-1);
 }
 .pair-card .row-actions input {
@@ -339,7 +338,7 @@
 }
 .pair-cells b.cur {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: 1px solid var(--fg);
 }
 .pair-cells i {
   width: var(--sp-2);
@@ -427,7 +426,7 @@ html.phone.kb .pair-hero .logo {
   font-size: var(--text-sm);
   font-family: var(--font-mono);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-0);
   padding: 0 var(--sp-2);
   background: none;
   cursor: pointer;

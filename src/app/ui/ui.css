@@ -808,7 +808,6 @@ button.x.trust:hover:not(:disabled) {
 .table th {
   text-align: left;
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--fg-muted);
   background: var(--surface-1);
 }
@@ -841,7 +840,6 @@ button.x.trust:hover:not(:disabled) {
 .ls-head {
   min-height: var(--h-sm);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--fg-muted);
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);

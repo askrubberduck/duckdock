@@ -46,8 +46,6 @@
 } /* cost leads */
 .report-tiles .tile-k {
   font-size: var(--text-2xs);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--fg-muted);
 }
 .report-filters select {
@@ -230,7 +228,6 @@
   min-height: 0;
   font: inherit;
   color: inherit;
-  text-transform: inherit;
 }
 .report-table td:first-child {
   display: flex;

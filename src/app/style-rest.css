@@ -88,8 +88,6 @@
   padding: 0 var(--sp-2);
   font-size: var(--text-2xs);
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   text-align: left;
   color: var(--fg-muted);
 }
@@ -194,7 +192,7 @@
 .perm-chip {
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   padding: 1px var(--sp-2);
-  border-radius: 4px;
+  border-radius: var(--r-0);
   border: 1px solid currentColor;
   white-space: nowrap;
   justify-self: start;
@@ -240,7 +238,7 @@
 .perm-word {
   font: var(--text-sm)/var(--lh-sm) var(--font-mono);
   padding: 1px var(--sp-2);
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--surface-3);
   margin-left: var(--sp-1);
 }

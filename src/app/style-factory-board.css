@@ -115,7 +115,7 @@
 .ff-card .k i {
   width: 4px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--pc);
 }
 .ff-card .an {
@@ -217,7 +217,7 @@
   gap: var(--sp-2);
 }
 .ff-drawer .ans.you {
-  background: var(--accent-soft);
+  background: var(--selected);
 }
 .ff-drawer .ans p {
   margin: 0;

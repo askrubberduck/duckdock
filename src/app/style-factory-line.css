@@ -24,7 +24,6 @@
   padding: 0 var(--sp-1);
   border-radius: var(--r-sm);
   font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
   white-space: nowrap;
 }
 .an.ph {
@@ -81,11 +80,10 @@
   min-width: 64px;
   height: 24px;
   padding: 0 var(--sp-2);
-  border-radius: 4px;
+  border-radius: var(--r-0);
   border: 1px solid var(--border);
   background: none;
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
   color: var(--fg-muted);
 }
 .ac.lit {
@@ -147,7 +145,7 @@ button.ac {
 .ff-broken .pc {
   width: 4px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--pc);
 }
 /* a project whose settings do not read: its row under the bar (factory.tsx broken) */
@@ -246,7 +244,7 @@ button.ac {
   max-width: 560px;
   min-width: 300px;
   border-radius: var(--r-lg);
-  background: var(--accent-soft);
+  background: var(--selected);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   animation: ffIn 420ms var(--ease) backwards;
 }
@@ -304,7 +302,7 @@ button.ac {
 .ff .pill .mk {
   width: 4px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--pc, var(--border-strong));
 }
 .ff-tok.need .pill,
@@ -384,7 +382,6 @@ button.ac {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
   color: var(--fg);
 }
 .ff-stn:not(.on) .nm {
@@ -441,7 +438,7 @@ button.ac {
   position: relative;
   width: 24px;
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-0);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -474,7 +471,7 @@ button.ac {
   padding: var(--sp-2);
   border: 1.5px solid var(--border-strong);
   border-top: 4px solid var(--pc, var(--border-strong));
-  border-radius: 4px 4px var(--r-md) var(--r-md);
+  border-radius: var(--r-0);
   background: var(--surface-1);
   color: var(--fg);
   text-align: left;

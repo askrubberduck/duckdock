@@ -79,7 +79,6 @@
   --series-8: #e34948;
   --series-other: #a3a3a8;
 
-  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
   --warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
   --err-soft: color-mix(in srgb, var(--err) 12%, transparent);

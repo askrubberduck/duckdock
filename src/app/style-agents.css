@@ -245,7 +245,6 @@ button.auth-card b {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  letter-spacing: 0;
   white-space: nowrap;
 }
 .level:is(.warn, .err) .lcd {
@@ -257,7 +256,6 @@ button.auth-card b {
 }
 .lcd-u {
   font: 400 0.72em var(--font-sans);
-  letter-spacing: 0;
   margin-left: 0.15em;
   color: var(--fg-muted);
 }
@@ -278,7 +276,7 @@ button.auth-card b {
 .segs i {
   flex: none;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--r-0);
   background: var(--fg);
   opacity: 0.14;
 }
@@ -642,12 +640,10 @@ details.card.adv[open] > summary {
 }
 .slot-effort {
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--fg-muted);
 }
 .slot-empty {
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--fg-muted);
   text-align: center;
 }
@@ -686,7 +682,6 @@ details.card.adv[open] > summary {
 .model-col-group {
   padding-top: var(--sp-1);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
   color: var(--fg-muted);
 }
 .models-head {

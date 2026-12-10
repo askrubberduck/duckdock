@@ -192,7 +192,6 @@ button.alias[aria-selected="true"] {
 .hf .lbl {
   font: 400 var(--text-2xs)/var(--lh-2xs) var(--font-sans);
   color: var(--fg-muted);
-  letter-spacing: 0;
 }
 .hf label.chk {
   display: flex;
@@ -426,7 +425,7 @@ button.alias[aria-selected="true"] {
 }
 .editor:focus-within {
   border-color: var(--ring);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: 1px solid var(--fg);
 }
 .editor .gutter {
   padding: var(--sp-2) var(--sp-2) var(--sp-2) 0;
@@ -488,7 +487,7 @@ button.alias[aria-selected="true"] {
   overflow-y: hidden;
 }
 .editor textarea.raw::selection {
-  background: var(--accent-soft);
+  background: var(--selected);
   color: transparent;
 }
 .ed-err {

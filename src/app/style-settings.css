@@ -74,7 +74,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
-  text-transform: lowercase;
 }
 .settings-main {
   flex: 1;
@@ -93,7 +92,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   font-size: var(--text-md);
   line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: 0;
 }
 .settings-body {
   flex: 1;
@@ -362,7 +360,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
 }
 .unit-in:focus-within {
   border-color: var(--ring);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: 1px solid var(--fg);
 }
 .unit-in input {
   width: 56px;
