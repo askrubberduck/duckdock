@@ -171,6 +171,7 @@ test("forges: a host's forge, a PR URL's number on each, and the acts a forge's 
     ['ssh.dev.azure.com', 'azure'],
     ['acme.visualstudio.com', 'azure'],
     ['sourcecraft.dev', 'sourcecraft'],
+    ['bitbucket.org', 'bitbucket'],
     ['git.example.com', null], // the [forges] setting's, else GitHub's
   ]
   expect(hosts.map(([h]) => knownForge(h))).toEqual(hosts.map(([, k]) => k))
@@ -179,6 +180,7 @@ test("forges: a host's forge, a PR URL's number on each, and the acts a forge's 
     ['https://gitlab.com/me/demo/-/merge_requests/7', 7],
     ['https://dev.azure.com/org/proj/_git/demo/pullrequest/12', 12],
     ['https://sourcecraft.dev/me/demo/pulls/3', 3],
+    ['https://bitbucket.org/me/demo/pull-requests/5', 5],
     ['https://github.com/me/demo/pull/48/files', 48], // a tab of the PR
     ['https://github.com/me/demo/pull/48#pullrequestreview-1', 48],
     ['https://gitlab.com/me/demo/-/merge_requests/7?tab=diffs', 7],

@@ -1,0 +1,161 @@
+import { afterAll, afterEach, expect, test } from 'bun:test'
+
+import { FORGES, type PrDetail, type Project, type Result } from '../protocol.ts'
+import { setEnv } from '../test-hostd.ts'
+import { git } from './git.ts'
+import { cleanup, client, mainRepo, realTemp, start } from './hostd-harness.ts'
+
+afterEach(cleanup)
+
+// Bitbucket Cloud's REST API 2.0, as its OpenAPI has it: answers by "<METHOD> <path>" (refused: { refused: <status>,
+// message }); each request kept, its auth header too.
+const calls: { m: string; path: string; body?: unknown; auth: string | null }[] = []
+let answers: Record<string, unknown> = {}
+const api = Bun.serve({
+  port: 0,
+  async fetch(req) {
+    const u = new URL(req.url),
+      path = u.pathname + u.search,
+      text = await req.text()
+    calls.push({ m: req.method, path, ...(text && { body: JSON.parse(text) }), auth: req.headers.get('authorization') })
+    const a = answers[`${req.method} ${path}`] ?? answers[`${req.method} ${u.pathname}`]
+    if (a === undefined) return Response.json({ type: 'error', error: { message: `no ${path}` } }, { status: 404 })
+    const no = a as { refused?: number; message?: string }
+    return no.refused
+      ? Response.json({ type: 'error', error: { message: no.message } }, { status: no.refused })
+      : Response.json(a)
+  },
+})
+const keys = ['BITBUCKET_TOKEN', 'BITBUCKET_EMAIL', 'BITBUCKET_API'],
+  was = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+afterAll(() => (api.stop(true), keys.forEach((k) => setEnv(k, was[k]))))
+
+const R = '/repositories/ws/repo'
+const P = `${R}/pullrequests`
+const end = (branch: string, hash: string, repo = 'ws/repo') => ({
+  branch: { name: branch },
+  commit: { hash },
+  repository: { full_name: repo },
+})
+const pull = (id: number, o: object = {}) => ({
+  id,
+  title: `PR ${id}`,
+  state: 'OPEN',
+  author: { nickname: 'ann' },
+  source: end(`feat-${id}`, 'a'.repeat(12)), // a PR's hashes are short
+  destination: end('main', 'e'.repeat(12)),
+  updated_on: '2026-12-09T00:00:00Z',
+  ...o,
+})
+const WEB = 'https://bitbucket.org/ws/repo/pull-requests'
+
+test('a Bitbucket project: its PRs listed and viewed over REST with the token, a thread resolved, a merge at its head; no rerun', async () => {
+  const next = (q: string) => `${api.url.origin}${P}/7/comments?${q}`
+  answers = {
+    [`GET ${P}?state=OPEN&pagelen=50`]: {
+      values: [
+        pull(7, {
+          draft: true,
+          participants: [{ user: { nickname: 'bob' }, role: 'REVIEWER', state: 'changes_requested' }],
+        }),
+        pull(8, { source: end('feat-8', 'b'.repeat(12), 'fork/repo') }), // from a fork
+      ],
+    },
+    [`GET ${P}?state=MERGED&sort=-updated_on&pagelen=20`]: {
+      values: [pull(5, { state: 'MERGED', closed_on: '2026-12-09T01:00:00Z', merge_commit: { hash: 'c'.repeat(12) } })],
+    },
+    [`GET ${P}/7`]: pull(7, {
+      summary: { raw: 'body' },
+      participants: [
+        { user: { nickname: 'bob' }, role: 'REVIEWER', state: 'changes_requested' },
+        { user: { nickname: 'cy' }, role: 'REVIEWER', state: null },
+        { user: { nickname: 'dee' }, role: 'PARTICIPANT', state: null },
+      ],
+    }),
+    [`GET ${R}/commit/${'a'.repeat(12)}`]: { hash: 'a'.repeat(40) },
+    // two pages: the next one by its absolute URL
+    [`GET ${P}/7/comments?pagelen=100`]: {
+      values: [
+        { id: 1, content: { raw: 'looks fine' }, user: { nickname: 'bob' } },
+        { id: 2, content: { raw: 'rename it' }, user: { nickname: 'bob' }, inline: { path: 'a.ts', to: 3 } },
+      ],
+      next: next('page=2'),
+    },
+    [`GET ${P}/7/comments?page=2`]: {
+      values: [
+        { id: 3, content: { raw: 'done' }, user: { nickname: 'ann' }, parent: { id: 2 } },
+        { id: 4, content: { raw: 'draft' }, user: { nickname: 'ann' }, pending: true }, // not posted
+      ],
+    },
+    [`GET ${P}/7/diffstat?pagelen=500`]: {
+      values: [{ new: { path: 'a.ts' }, old: { path: 'a.ts' }, lines_added: 2, lines_removed: 1 }],
+    },
+    [`GET ${P}/7/commits?pagelen=100`]: {
+      values: [{ hash: 'a'.repeat(40), message: 'one\n\nbody', author: { raw: 'Ann <a@x>' } }],
+    },
+    [`GET ${R}/commit/${'a'.repeat(40)}/statuses?pagelen=100`]: {
+      values: [
+        { key: 'p1', name: 'Pipeline #4', state: 'FAILED', url: 'https://bitbucket.org/ws/repo/pipelines/results/4' },
+        { key: 'ci', state: 'INPROGRESS' },
+      ],
+    },
+    'GET /user': { nickname: 'me' },
+    [`POST ${P}/7/comments/2/resolve`]: { type: 'comment_resolution' },
+    [`POST ${P}/7/merge`]: pull(7, { state: 'MERGED' }),
+    [`POST ${P}/7/comments`]: { refused: 403, message: 'token secret-tok may not post' }, // it echoes the token
+  }
+  process.env.BITBUCKET_TOKEN = 'secret-tok'
+  process.env.BITBUCKET_API = api.url.origin
+  setEnv('BITBUCKET_EMAIL', undefined)
+  const src = await mainRepo()
+  await git(src, ['remote', 'add', 'origin', 'git@bitbucket.org:ws/repo.git'])
+  const { call } = await client((await start(await realTemp())).path)
+  const p = await call<Project>('project.add', { path: src })
+  expect(p.forge).toEqual({ kind: 'bitbucket', caps: [...FORGES.bitbucket.caps], supported: true })
+
+  const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
+  expect(l.error).toBeUndefined()
+  expect(l.prs.map((x) => [x.number, x.state, x.draft, x.crossRepo, x.review, x.url])).toEqual([
+    [7, 'open', true, false, 'changes', `${WEB}/7`],
+    [8, 'open', false, true, null, `${WEB}/8`],
+    [5, 'merged', false, false, null, `${WEB}/5`],
+  ])
+  expect(calls.every((c) => c.auth === 'Bearer secret-tok')).toBe(true) // an access token alone
+
+  const v = await call<PrDetail>('pr.view', { project: p.id, number: 7 })
+  expect(v.error).toBeUndefined()
+  expect([v.body, v.viewer, v.reviewers, v.notes.map((x) => x.id)]).toEqual([
+    'body',
+    'me',
+    [
+      { login: 'bob', state: 'changes' },
+      { login: 'cy', state: 'requested' },
+    ],
+    ['7:1'],
+  ])
+  expect(v.threads.map((x) => [x.id, x.path, x.line, x.resolved, x.comments.map((c) => c.id)])).toEqual([
+    ['7:2', 'a.ts', 3, false, ['7:2', '7:3']],
+  ])
+  expect(v.checks.map((c) => [c.name, c.state, c.url])).toEqual([
+    ['Pipeline #4', 'fail', 'https://bitbucket.org/ws/repo/pipelines/results/4'],
+    ['ci', 'pending', undefined],
+  ])
+  expect([v.files, v.commits.map((c) => c.headline)]).toEqual([[{ path: 'a.ts', added: 2, removed: 1 }], ['one']])
+
+  calls.length = 0
+  await call('pr.resolve', { project: p.id, number: 7, thread: '7:2', resolved: true })
+  expect(calls.map((c) => [c.m, c.path])).toEqual([['POST', `${P}/7/comments/2/resolve`]])
+  await call('pr.merge', { project: p.id, number: 7 })
+  expect(calls.at(-1)).toMatchObject({ m: 'POST', path: `${P}/7/merge`, body: { merge_strategy: 'squash' } })
+
+  // an API token goes with its account's email, as Basic
+  process.env.BITBUCKET_EMAIL = 'me@x.io'
+  await expect(call('pr.comment', { project: p.id, number: 7, body: 'hi' })).rejects.toThrow(
+    `Bitbucket POST ${P}/7/comments: token *** may not post`, // the token masked
+  )
+  expect(calls.at(-1)?.auth).toBe(`Basic ${Buffer.from('me@x.io:secret-tok').toString('base64')}`)
+  // no cap: refused before any request
+  const n = calls.length
+  await expect(call('pr.rerun', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
+  expect(calls.length).toBe(n)
+})
