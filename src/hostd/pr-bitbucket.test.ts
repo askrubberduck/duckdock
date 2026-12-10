@@ -47,21 +47,19 @@ const pull = (id: number, o: object = {}) => ({
   updated_on: '2026-12-09T00:00:00Z',
   ...o,
 })
+const MANY = encodeURIComponent('+values.closed_on')
 const WEB = 'https://bitbucket.org/ws/repo/pull-requests'
 
 test('a Bitbucket project: its PRs listed and viewed over REST with the token, a thread resolved, a merge at its head; no rerun', async () => {
   const next = (q: string) => `${api.url.origin}${P}/7/comments?${q}`
   answers = {
-    [`GET ${P}?state=OPEN&pagelen=50`]: {
+    [`GET ${P}?state=OPEN&pagelen=50&fields=${MANY}`]: {
       values: [
-        pull(7, {
-          draft: true,
-          participants: [{ user: { nickname: 'bob' }, role: 'REVIEWER', state: 'changes_requested' }],
-        }),
+        pull(7, { draft: true }), // a list has no participants
         pull(8, { source: end('feat-8', 'b'.repeat(12), 'fork/repo') }), // from a fork
       ],
     },
-    [`GET ${P}?state=MERGED&sort=-updated_on&pagelen=20`]: {
+    [`GET ${P}?state=MERGED&sort=-updated_on&pagelen=20&fields=${MANY}`]: {
       values: [pull(5, { state: 'MERGED', closed_on: '2026-12-09T01:00:00Z', merge_commit: { hash: 'c'.repeat(12) } })],
     },
     [`GET ${P}/7`]: pull(7, {
@@ -76,7 +74,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
     // two pages: the next one by its absolute URL
     [`GET ${P}/7/comments?pagelen=100`]: {
       values: [
-        { id: 1, content: { raw: 'looks fine' }, user: { nickname: 'bob' } },
+        { id: 1, content: { raw: 'looks fine' }, user: { nickname: 'bob' }, created_on: '2026-12-09T01:00:00Z' },
         { id: 2, content: { raw: 'rename it' }, user: { nickname: 'bob' }, inline: { path: 'a.ts', to: 3 } },
       ],
       next: next('page=2'),
@@ -84,6 +82,14 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
     [`GET ${P}/7/comments?page=2`]: {
       values: [
         { id: 3, content: { raw: 'done' }, user: { nickname: 'ann' }, parent: { id: 2 } },
+        // a reply to a general comment: a note too
+        {
+          id: 5,
+          content: { raw: 'agreed' },
+          user: { nickname: 'ann' },
+          parent: { id: 1 },
+          created_on: '2026-12-09T02:00:00Z',
+        },
         { id: 4, content: { raw: 'draft' }, user: { nickname: 'ann' }, pending: true }, // not posted
       ],
     },
@@ -99,7 +105,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
         { key: 'ci', state: 'INPROGRESS' },
       ],
     },
-    'GET /user': { nickname: 'me' },
+    'GET /user': { refused: 403, message: 'no account scope' }, // an access token: no viewer, the view stands
     [`POST ${P}/7/comments/2/resolve`]: { type: 'comment_resolution' },
     [`POST ${P}/7/merge`]: pull(7, { state: 'MERGED' }),
     [`POST ${P}/7/comments`]: { refused: 403, message: 'token secret-tok may not post' }, // it echoes the token
@@ -115,10 +121,10 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
 
   const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
   expect(l.error).toBeUndefined()
-  expect(l.prs.map((x) => [x.number, x.state, x.draft, x.crossRepo, x.review, x.url])).toEqual([
-    [7, 'open', true, false, 'changes', `${WEB}/7`],
-    [8, 'open', false, true, null, `${WEB}/8`],
-    [5, 'merged', false, false, null, `${WEB}/5`],
+  expect(l.prs.map((x) => [x.number, x.state, x.draft, x.crossRepo, x.review, x.url, x.mergedAt])).toEqual([
+    [7, 'open', true, false, null, `${WEB}/7`, undefined],
+    [8, 'open', false, true, null, `${WEB}/8`, undefined],
+    [5, 'merged', false, false, null, `${WEB}/5`, '2026-12-09T01:00:00Z'],
   ])
   expect(calls.every((c) => c.auth === 'Bearer secret-tok')).toBe(true) // an access token alone
 
@@ -126,12 +132,12 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
   expect(v.error).toBeUndefined()
   expect([v.body, v.viewer, v.reviewers, v.notes.map((x) => x.id)]).toEqual([
     'body',
-    'me',
+    '',
     [
       { login: 'bob', state: 'changes' },
       { login: 'cy', state: 'requested' },
     ],
-    ['7:1'],
+    ['7:5', '7:1'],
   ])
   expect(v.threads.map((x) => [x.id, x.path, x.line, x.resolved, x.comments.map((c) => c.id)])).toEqual([
     ['7:2', 'a.ts', 3, false, ['7:2', '7:3']],

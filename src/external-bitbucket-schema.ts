@@ -78,6 +78,14 @@ export const bitbucket = {
       author: obj({ raw: s.nullish(), user: account }).nullish(),
     }),
   ),
+  mergeability: page(
+    obj({
+      type: s.nullish(), // git_mergeability_check, standard_merge_check, merge_queue_check…
+      status: s.nullish(), // PASSED, FAILED, PENDING, SKIPPED, UNKNOWN
+      blocking: b.nullish(),
+      reason: s.nullish(), // a git check's: clean, conflicts, merge_impossible
+    }),
+  ),
   commit: obj({ hash: s }),
   user: obj({ nickname: s.nullish(), display_name: s.nullish() }),
   error: obj({ error: obj({ message: s.nullish() }).nullish() }),

@@ -60,11 +60,14 @@ async function every<T>(cx: ForgeCx, path: string, read: (x: unknown) => { value
     const { values, next } = read(await api(cx, 'GET', path))
     out.push(...values)
     if (!next) return out
-    if (!next.startsWith(base)) throw new Error(`${NAME}: a next page off ${base}: ${next}`)
+    if (!next.startsWith(base)) throw new Error(`${NAME}: a next page off the API base`) // its URL may carry a secret
     path = next.slice(base.length - 1)
   }
-  throw new Error(`${NAME} ${path.split('?')[0]}: more than ${PAGES} pages`)
+  throw new Error(`${NAME}: more than ${PAGES} pages`)
 }
+// closed_on, a merge's time, comes only when asked for (updated_on moves with any comment)
+const ONE = encodeURIComponent('+closed_on'),
+  MANY = encodeURIComponent('+values.closed_on')
 const pullsPage = (x: unknown) => parse(BB.pulls, x, `${NAME} pulls`)
 // A filter's branch name: its quote and backslash dropped, as the filter's string takes no escape here.
 const fromBranch = (head: string) => encodeURIComponent(`source.branch.name="${head.replace(/["\\]/g, '')}"`)
@@ -75,7 +78,7 @@ const num = (pr: string) => {
   return n
 }
 const pullOf = async (cx: ForgeCx, n: number) =>
-  parse(BB.pull, await api(cx, 'GET', `${where(cx).pulls}/${n}`), `${NAME} pull`)
+  parse(BB.pull, await api(cx, 'GET', `${where(cx).pulls}/${n}?fields=${ONE}`), `${NAME} pull`)
 // A PR names its commits by a short hash: the full one, from the repository.
 const full = async (cx: ForgeCx, h: string | null | undefined) =>
   !h
@@ -96,32 +99,29 @@ const ids = (r: string) => {
 
 const STATE: Record<string, ForgePr['state']> = { OPEN: 'open', MERGED: 'merged' }
 const stateOf = (p: BbPull) => STATE[p.state] ?? 'closed'
-const mergedAt = (p: BbPull) => (p.state === 'MERGED' ? (p.closed_on ?? p.updated_on ?? null) : null)
+const mergedAt = (p: BbPull) => (p.state === 'MERGED' ? (p.closed_on ?? null) : null)
 const crossRepo = (p: BbPull) => {
   const a = p.source?.repository?.full_name,
     b = p.destination?.repository?.full_name
   return !!a && !!b && a.toLowerCase() !== b.toLowerCase()
 }
 const VERDICT: Record<string, PrReviewer['state']> = { approved: 'approved', changes_requested: 'changes' }
-const toPr = (cx: ForgeCx, p: BbPull): PullRequest => {
-  const states = (p.participants ?? []).map((x) => x.state)
-  return {
-    number: p.id,
-    title: p.title ?? '',
-    url: `${where(cx).web}/pull-requests/${p.id}`,
-    author: p.author?.nickname ?? p.author?.display_name ?? '',
-    head: p.source?.branch?.name ?? '',
-    base: p.destination?.branch?.name ?? '',
-    state: stateOf(p),
-    draft: !!p.draft,
-    crossRepo: crossRepo(p),
-    review: states.includes('changes_requested') ? 'changes' : states.includes('approved') ? 'approved' : null,
-    checks: null, // a PR's checks show on its view (its head's statuses)
-    mergeable: 'unknown', // Bitbucket says no more than its conflicts in the diff
-    updatedAt: p.updated_on ?? '',
-    ...(mergedAt(p) && { mergedAt: mergedAt(p)! }),
-  }
-}
+const toPr = (cx: ForgeCx, p: BbPull): PullRequest => ({
+  number: p.id,
+  title: p.title ?? '',
+  url: `${where(cx).web}/pull-requests/${p.id}`,
+  author: p.author?.nickname ?? p.author?.display_name ?? '',
+  head: p.source?.branch?.name ?? '',
+  base: p.destination?.branch?.name ?? '',
+  state: stateOf(p),
+  draft: !!p.draft,
+  crossRepo: crossRepo(p),
+  review: null, // a list has no participants: a PR's view shows its reviews
+  checks: null, // a PR's checks show on its view (its head's statuses)
+  mergeable: 'unknown', // Bitbucket says no more than its conflicts in the diff
+  updatedAt: p.updated_on ?? '',
+  ...(mergedAt(p) && { mergedAt: mergedAt(p)! }),
+})
 
 // A PR's checks: its head commit's statuses (Pipelines and any other build), one for each key.
 const CHECK: Record<string, PrCheck['state']> = { SUCCESSFUL: 'pass', FAILED: 'fail', STOPPED: 'fail' }
@@ -139,6 +139,14 @@ const checksOf = async (cx: ForgeCx, head: string | null) =>
         ...(s.state !== 'INPROGRESS' && s.updated_on && { completedAt: s.updated_on }),
         ...(s.url && { url: s.url }),
       }))
+// A PR's merge as Bitbucket would check it now: conflicting by its git check; mergeable when no check blocks.
+async function mergeableOf(cx: ForgeCx, n: number): Promise<ForgePr['mergeable']> {
+  const cs = await every(cx, `${where(cx).pulls}/${n}/mergeability/checks`, (x) =>
+    parse(BB.mergeability, x, `${NAME} mergeability`),
+  )
+  if (cs.some((c) => c.type === 'git_mergeability_check' && c.reason === 'conflicts')) return 'conflicting'
+  return cs.some((c) => c.blocking || c.status === 'PENDING' || c.status === 'UNKNOWN') ? 'unknown' : 'mergeable'
+}
 const author = (c: BbComment) => c.user?.nickname ?? c.user?.display_name ?? ''
 const said = (c: BbComment, id: string) => ({
   id,
@@ -154,8 +162,10 @@ export const bitbucketForge: ForgePort = {
   async list(cx) {
     const { pulls } = where(cx)
     const [open, merged] = await Promise.all([
-      every(cx, `${pulls}?state=OPEN&pagelen=50`, pullsPage),
-      api(cx, 'GET', `${pulls}?state=MERGED&sort=-updated_on&pagelen=20`).then((x) => pullsPage(x).values),
+      every(cx, `${pulls}?state=OPEN&pagelen=50&fields=${MANY}`, pullsPage),
+      api(cx, 'GET', `${pulls}?state=MERGED&sort=-updated_on&pagelen=20&fields=${MANY}`).then(
+        (x) => pullsPage(x).values,
+      ),
     ])
     return [...open, ...merged].map((p) => toPr(cx, p))
   },
@@ -167,7 +177,11 @@ export const bitbucketForge: ForgePort = {
       every(cx, `${w.pulls}/${n}/diffstat?pagelen=500`, (x) => parse(BB.diffstat, x, `${NAME} diffstat`)),
       every(cx, `${w.pulls}/${n}/commits?pagelen=100`, (x) => parse(BB.commits, x, `${NAME} commits`)),
       full(cx, p.source?.commit?.hash).then((h) => checksOf(cx, h)),
-      api(cx, 'GET', '/user').then((x) => parse(BB.user, x, `${NAME} user`)),
+      // an access token, or an API token with no account scope, may not read its user: no viewer then
+      api(cx, 'GET', '/user').then(
+        (x) => parse(BB.user, x, `${NAME} user`),
+        () => null,
+      ),
     ])
     const replies = Map.groupBy(
       cs.filter((c) => c.parent),
@@ -176,6 +190,7 @@ export const bitbucketForge: ForgePort = {
     const roots = cs.filter((c) => !c.parent)
     const notes: PrNote[] = roots
       .filter((c) => !c.inline?.path)
+      .flatMap((c) => [c, ...(replies.get(c.id) ?? [])])
       .map((c) => ({ kind: 'comment', ...said(c, `${n}:${c.id}`) }))
     const threads: PrThread[] = roots
       .filter((c) => c.inline?.path)
@@ -215,7 +230,7 @@ export const bitbucketForge: ForgePort = {
         const path = f.new?.path ?? f.old?.path
         return path ? [{ path, added: f.lines_added ?? 0, removed: f.lines_removed ?? 0 }] : []
       }),
-      viewer: me.nickname ?? me.display_name ?? '',
+      viewer: me?.nickname ?? me?.display_name ?? '',
     }
   },
   async pr(cx, pr, need) {
@@ -232,13 +247,17 @@ export const bitbucketForge: ForgePort = {
       mergeSha,
       mergedAt: mergedAt(p),
       draft: !!p.draft,
-      mergeable: need === 'merge' ? 'unknown' : null,
+      mergeable: need === 'merge' ? await mergeableOf(cx, p.id) : null,
       crossRepo: crossRepo(p),
       checks: need === 'merge' ? await checksOf(cx, headSha) : [],
     }
   },
   async landed(cx, head) {
-    const ps = await every(cx, `${where(cx).pulls}?state=MERGED&q=${fromBranch(head)}&pagelen=50`, pullsPage)
+    const ps = await every(
+      cx,
+      `${where(cx).pulls}?state=MERGED&q=${fromBranch(head)}&pagelen=50&fields=${MANY}`,
+      pullsPage,
+    )
     return Promise.all(
       ps.map(async (p) => ({
         number: p.id,
