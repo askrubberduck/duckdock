@@ -452,7 +452,7 @@ export function LocalForm({
                       {t('common.default')}
                     </label>
                     <IconButton
-                      icon="x"
+                      icon="trash"
                       className="rm"
                       label={t('common.remove')}
                       onClick={() => setRun(run.filter((_, n) => n !== i))}

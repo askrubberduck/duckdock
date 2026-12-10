@@ -498,7 +498,7 @@ export function FactoryPage({
             onClick={() => setPool(moved(xs, i, 1))}
           />
           <IconButton
-            icon="x"
+            icon="trash"
             label={t('factorySettings.pool.remove')}
             onClick={() => setPool(xs.filter((_, j) => j !== i))}
           />
@@ -685,7 +685,7 @@ export function FactoryPage({
         {layer === 'repo' && notApplied(own, r.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
         {own && (
           <IconButton
-            icon="x"
+            icon="trash"
             label={t('factorySettings.role.remove')}
             onClick={() => void write(layer, rolePatch(r.name, null))}
           />
@@ -851,7 +851,7 @@ export function FactoryPage({
                         onClick={() => setRules(moved(rules, i, 1))}
                       />
                       <IconButton
-                        icon="x"
+                        icon="trash"
                         label={t('factorySettings.auto.remove')}
                         onClick={() => setRules(rules.filter((_, j) => j !== i))}
                       />

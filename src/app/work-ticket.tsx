@@ -321,7 +321,7 @@ export function TicketEdit({
               onChange={(e) => setCrits((cs) => cs.map((x, i) => (i === j ? e.target.value : x)))}
             />
             <IconButton
-              icon="x"
+              icon="trash"
               label={t('ticket.remove')}
               onClick={() => setCrits((cs) => cs.filter((_, i) => i !== j))}
             />

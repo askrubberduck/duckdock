@@ -131,7 +131,7 @@ export function SpawnSec({
                   ),
               )}
               <IconButton
-                icon="x"
+                icon="trash"
                 label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
                 onClick={() =>
                   void put(

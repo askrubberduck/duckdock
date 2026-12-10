@@ -252,7 +252,7 @@ export function KV({
             onChange={(e) => edit(i, 1, e.target.value)}
           />
           <IconButton
-            icon="x"
+            icon="trash"
             className="rm"
             label={t('common.remove')}
             onClick={() => set(rows.filter((_, n) => n !== i))}
