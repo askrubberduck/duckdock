@@ -50,7 +50,7 @@ import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg, Toggles } from './ui/menu.tsx'
-import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
+import { ConfirmDialog, Empty, Switch, Tab, Tabs } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call' | 'on'>
 
@@ -117,35 +117,66 @@ export function EnvAll({
     views,
   })
   const reload = () => (void vault.load(), loadViews())
+  const [sub, setSub] = useState<'vars' | 'files' | 'hosts'>('vars')
+  const fileCount = (vault.v?.entries ?? []).filter((e) => e.kind === 'file').length
   return (
     <>
-      <Shared
-        client={client}
-        rows={rows}
-        groups={vault.groups}
-        src={vault.src}
-        err={vault.err}
-        copy={copy}
-        reload={reload}
-      />
-      <HostRows
-        hosts={state.hosts}
-        summary={(h) =>
-          [vault.groups && group[h.name] && groupName(vault.groups, group[h.name]), hostSum(rows, h.name)]
-            .filter(Boolean)
-            .join(' · ') || null
-        }
-        link={(h) => (
-          <button
-            type="button"
-            className="link"
-            onClick={() => toHost(h.name)}
+      <Tabs>
+        <Tab
+          on={sub === 'vars'}
+          onClick={() => setSub('vars')}
+        >
+          {t('env.shared')}
+          {rows.length > 0 && <span className="count">{rows.length}</span>}
+        </Tab>
+        {files && (
+          <Tab
+            on={sub === 'files'}
+            onClick={() => setSub('files')}
           >
-            {t('env.hostLink', { host: h.name })}
-          </button>
+            {t('vault.files')}
+            {fileCount > 0 && <span className="count">{fileCount}</span>}
+          </Tab>
         )}
-      />
-      {files && (
+        <Tab
+          on={sub === 'hosts'}
+          onClick={() => setSub('hosts')}
+        >
+          {t('settings.group.hosts')}
+          {state.hosts.length > 0 && <span className="count">{state.hosts.length}</span>}
+        </Tab>
+      </Tabs>
+      {sub === 'vars' && (
+        <Shared
+          client={client}
+          rows={rows}
+          groups={vault.groups}
+          src={vault.src}
+          err={vault.err}
+          copy={copy}
+          reload={reload}
+        />
+      )}
+      {sub === 'hosts' && (
+        <HostRows
+          hosts={state.hosts}
+          summary={(h) =>
+            [vault.groups && group[h.name] && groupName(vault.groups, group[h.name]), hostSum(rows, h.name)]
+              .filter(Boolean)
+              .join(' · ') || null
+          }
+          link={(h) => (
+            <button
+              type="button"
+              className="link"
+              onClick={() => toHost(h.name)}
+            >
+              {t('env.hostLink', { host: h.name })}
+            </button>
+          )}
+        />
+      )}
+      {sub === 'files' && files && (
         <fieldset
           className="host-page"
           disabled={copy}
@@ -600,9 +631,7 @@ export function VaultPage({
                 cells={[
                   <span key="name">
                     <span className="mono">{e.name}</span>{' '}
-                    <span className="badge">
-                      {t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}
-                    </span>
+                    <span className="dim small mono">{(e.mode ?? 0o600).toString(8).padStart(4, '0')}</span>
                   </span>,
                   <ListStatus
                     key="st"
