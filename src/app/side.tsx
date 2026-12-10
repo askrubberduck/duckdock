@@ -5,6 +5,8 @@ import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME, ASK_GLYPH, hostLook } from '../client/look.ts'
+import { primaryWindows, windowLabel } from '../client/models.ts'
+import { useDomainValue } from '../client/scope.ts'
 import {
   type ArchivedRow,
   membersOn,
@@ -1135,6 +1137,81 @@ export function Sidebar({
           a={a}
         />
       </div>
+      <SideDock
+        curHost={curHost}
+        addProject={addProject}
+        openUsage={report.open}
+        openSettings={settings}
+      />
     </aside>
+  )
+}
+
+// Paseo-inspired bottom rail: compact live limit meters for the current host + quick utilities.
+function SideDock({
+  curHost,
+  addProject,
+  openUsage,
+  openSettings,
+}: {
+  curHost: string
+  addProject: () => void
+  openUsage: () => void
+  openSettings: () => void
+}) {
+  const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
+  const meters = usage
+    ? Object.entries(usage).flatMap(([agent, u]) =>
+        u
+          ? primaryWindows(u.windows)
+              .slice(0, 1)
+              .map((w) => ({ agent, w }))
+          : [],
+      )
+    : []
+  return (
+    <div className="side-dock">
+      {meters.length > 0 && (
+        <button
+          type="button"
+          className="ghost side-dock-meters"
+          title={t('usage.title')}
+          onClick={openUsage}
+        >
+          {meters.map(({ agent, w }) => (
+            <span
+              key={`${agent}-${w.label}`}
+              className="side-dock-meter"
+            >
+              <span className="dim">{AGENT_NAME[agent as keyof typeof AGENT_NAME] ?? agent}</span>
+              <span className="side-dock-bar">
+                <span style={{ width: `${Math.min(100, Math.max(0, w.usedPercent ?? 0))}%` }} />
+              </span>
+              <span className="mono">
+                {Math.round(w.usedPercent ?? 0)}% <span className="dim">{windowLabel(w.label)}</span>
+              </span>
+            </span>
+          ))}
+        </button>
+      )}
+      <div className="side-dock-acts">
+        <IconButton
+          icon="plus"
+          label={`${t('side.addProjectTip')} (${kbd('O')})`}
+          onClick={addProject}
+        />
+        <IconButton
+          icon="chart"
+          label={t('usage.title')}
+          onClick={openUsage}
+        />
+        <span className="grow" />
+        <IconButton
+          icon="settings"
+          label={`${t('cmd.settings')} (${kbd(',')})`}
+          onClick={openSettings}
+        />
+      </div>
+    </div>
   )
 }

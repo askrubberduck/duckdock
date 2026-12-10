@@ -274,7 +274,7 @@ export function ContextChip({
               <span>{t('ctx.limitsShort')}</span>
               {u?.account?.kind === 'apiKey'
                 ? u.spent && <span className="dim">{t('ctx.perToken')}</span>
-                : u?.account?.plan && <span className="badge">{u.account.plan}</span>}
+                : u?.account?.plan && <span className="dim small">{u.account.plan}</span>}
             </div>
             {!u ? (
               <div className="dim small">{t('common.loading')}</div>
@@ -302,6 +302,7 @@ export function ContextChip({
                     <span>{windowLabel(w.label)}</span>
                     <WindowGauge w={w} />
                     <Lcd pct={w.usedPercent} />
+                    {w.resetsAt && <span className="ctx-lim-reset dim small mono">{resetText(w.resetsAt)}</span>}
                   </div>
                 ))}
                 {!goodUsage(u) && <div className="dim small">{usageNote(u)}</div>}

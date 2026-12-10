@@ -336,6 +336,11 @@ button.ctx-ring:hover .ctx-track {
   padding: var(--sp-1);
   overflow: hidden;
   font-size: var(--text-sm);
+  border-radius: var(--r-float);
+}
+.ctx-lim-reset {
+  margin-left: var(--sp-1);
+  white-space: nowrap;
 }
 html.phone .ctx-strip {
   display: grid;

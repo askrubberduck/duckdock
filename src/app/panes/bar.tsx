@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 // The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
-import type { Dispatch, DragEvent, ReactNode, SetStateAction } from 'react'
+import { useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
 
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
 import { AGENT_NAME, tabRole } from '../../client/look.ts'
-import { ago, askOf, chatMark, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
+import { ago, askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
@@ -25,9 +25,10 @@ import { LinkHost, TicketText } from '../markdown.tsx'
 import { PrBadge } from '../pr-parts.tsx'
 import { TrustIcon } from '../settings-project.tsx'
 import { MarkGlyph, Rename } from '../side.tsx'
+import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
-import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
+import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
+import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
 export type BarModel = {
   view: string
   renaming: string | null
@@ -98,39 +99,17 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
           && !(activeTab && !activeTab.k && !activeTab.ws) && ( // a host's tab (login, install) is no workspace's
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
             <>
-              <span
-                className="crumb"
-                title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
-                {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
-              >
-                {project && (
-                  <TrustIcon
-                    p={project}
-                    open={() => projectSettings(wsRow.host.name, project)}
-                  />
-                )}
-                <span className="tt trunc">
-                  {chatsView
-                    ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
-                    : wsLabel(wsRow.ws) === project?.name
-                      ? project.name
-                      : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
-                </span>
-                {wsRow.ws.review
-                  && (() => {
-                    const v = wsRow.ws.review,
-                      s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
-                    return (
-                      <button
-                        className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
-                        title={t('review.tip')}
-                        onClick={() => s && pickChat(s.host.name, s.session)}
-                      >
-                        {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✕', n: v.round })}
-                      </button>
-                    )
-                  })()}
-              </span>
+              <WsSummaryCrumb
+                wsRow={wsRow}
+                project={project}
+                chatsView={chatsView}
+                composing={composing}
+                cur={cur}
+                projectSettings={projectSettings}
+                pickChat={pickChat}
+                menuOn={menuOn}
+                wsMenu={wsMenu}
+              />
               <MenuButton
                 className="x ws-menu"
                 label={t('bar.wsActions')}
@@ -450,5 +429,132 @@ export const tabRow = (
         </button>
       )}
     </div>
+  )
+}
+
+function WsSummaryCrumb({
+  wsRow,
+  project,
+  chatsView,
+  composing,
+  cur,
+  projectSettings,
+  pickChat,
+  menuOn,
+  wsMenu,
+}: {
+  wsRow: WsRow
+  project: Project | undefined
+  chatsView: boolean
+  composing: boolean
+  cur: Row | undefined
+  projectSettings: BarActions['projectSettings']
+  pickChat: BarActions['pickChat']
+  menuOn: BarActions['menuOn']
+  wsMenu: BarActions['wsMenu']
+}) {
+  const [open, setOpen] = useState(false)
+  const label = chatsView
+    ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
+    : wsLabel(wsRow.ws) === project?.name
+      ? project.name
+      : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`
+  return (
+    <span className="crumb-wrap">
+      <span
+        className="crumb clickable"
+        title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
+        onClick={() => setOpen((o) => !o)}
+        {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
+      >
+        {project && (
+          <TrustIcon
+            p={project}
+            open={() => projectSettings(wsRow.host.name, project)}
+          />
+        )}
+        <span className="tt trunc">{label}</span>
+        {wsRow.ws.review
+          && (() => {
+            const v = wsRow.ws.review,
+              s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
+            return (
+              <button
+                className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
+                title={t('review.tip')}
+                onClick={(e) => (e.stopPropagation(), s && pickChat(s.host.name, s.session))}
+              >
+                {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✕', n: v.round })}
+              </button>
+            )
+          })()}
+      </span>
+      {open && (
+        <Popover
+          anchor={(el) => el.parentElement!.getBoundingClientRect()}
+          className="ws-summary"
+          close={() => setOpen(false)}
+          role="dialog"
+          aria-label={wsLabel(wsRow.ws)}
+        >
+          <div className="ws-sum-head">
+            <b>{wsLabel(wsRow.ws)}</b>
+            <MenuButton
+              className="x"
+              label={t('bar.wsActions')}
+              items={() => wsMenu(wsRow.host, wsRow.ws)}
+            >
+              <Icon name="more" />
+            </MenuButton>
+          </div>
+          <div className="ws-sum-grid">
+            {project && (
+              <>
+                <span className="ws-sum-k">{t('work.project')}</span>
+                <span className="ws-sum-v">
+                  <ProjectIcon name={project.name} />
+                  <button
+                    type="button"
+                    className="link trunc"
+                    onClick={() => (setOpen(false), projectSettings(wsRow.host.name, project))}
+                  >
+                    {project.name}
+                  </button>
+                </span>
+              </>
+            )}
+            <span className="ws-sum-k">{t('host.f.host')}</span>
+            <span className="ws-sum-v mono">{wsRow.host.name}</span>
+            {wsRow.ws.createdAt !== undefined && (
+              <>
+                <span className="ws-sum-k">{t('ticket.created')}</span>
+                <span className="ws-sum-v dim">{ago(Date.now() - wsRow.ws.createdAt)}</span>
+              </>
+            )}
+            {wsRow.ws.branch && (
+              <>
+                <span className="ws-sum-k">{t('modal.src.branch')}</span>
+                <span className="ws-sum-v mono trunc">
+                  <span className="trunc">{wsRow.ws.branch}</span>
+                  <IconButton
+                    icon="copy"
+                    label={t('menu.copyBranch')}
+                    onClick={() => void copy(wsRow.ws.branch!)}
+                  />
+                </span>
+              </>
+            )}
+          </div>
+          <div className="ws-sum-path">
+            <span className="grow trunc">{tilde(wsRow.host.name, wsRow.ws.dir)}</span>
+            <IconButton
+              icon="copy"
+              label={t('menu.copyPath')}
+              onClick={() => void copy(wsRow.ws.dir)}
+            />
+          </div>
+        </Popover>
+      )}
+    </span>
   )
 }
