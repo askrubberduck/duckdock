@@ -153,6 +153,8 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - Use `gh stack` (`gh extension install github/gh-stack`). Each layer is one branch `duckdock/<name>`.
 - Start with `gh stack init --base main duckdock/<a>`. Add each next layer with `gh stack add duckdock/<b>`.
 - `gh stack submit` opens the PRs with the right bases. Each PR body follows "Commits and PRs".
+- Read a stack with `gh stack view --short` or `--json`. A plain `gh stack view` is interactive: it waits for keys
+  and holds your turn open until the human stops it.
 - Each layer is one step: its own review and its zones' tests, as in "Refactors and merges".
 - After you change a lower layer, run `gh stack rebase`, then `gh stack push`. Never rebase a layer by hand.
 - Merge the whole stack at one time, never layer by layer: `gh stack merge --squash --yes <top PR>`. Each layer
