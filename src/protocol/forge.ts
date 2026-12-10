@@ -90,7 +90,12 @@ export const FORGES: Record<ForgeKind, Forge> = {
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
-  azure: { name: 'Azure DevOps', caps: [], pr: /\/pullrequest\/(\d+)(?:\/|$)/, page: (url) => url },
+  azure: {
+    name: 'Azure DevOps',
+    caps: ['threads', 'resolve', 'draft', 'mergeSha', 'adminMerge'],
+    pr: /\/pullrequest\/(\d+)(?:\/|$)/,
+    page: (url) => url,
+  },
   sourcecraft: {
     name: 'SourceCraft',
     caps: ['threads', 'resolve', 'draft', 'adminMerge'],

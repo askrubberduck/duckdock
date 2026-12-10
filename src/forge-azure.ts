@@ -1,0 +1,460 @@
+// Azure DevOps Services over its REST API (7.1), with a personal access token in the host env (AZURE_DEVOPS_EXT_PAT,
+// az's own variable). AZURE_DEVOPS_API names another API base (default https://dev.azure.com).
+import { azure as AZ, type AzPull, type AzThread } from './external-azure-schema.ts'
+import { envOf, rest } from './forge-rest.ts'
+import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
+import { runFile } from './hostd/proc.ts'
+import {
+  FORGES,
+  HostError,
+  type PrCheck,
+  type PrNote,
+  type PrReviewer,
+  type PrThread,
+  prNumber,
+  type PullRequest,
+} from './protocol.ts'
+import { parse } from './settings-schema.ts'
+
+const NAME = FORGES.azure.name
+const MERGE_WAIT_MS = 30_000
+// A merge past the branch policies: Azure asks for a reason, the human's word stands for it.
+const BYPASS = 'Merged from duckdock past the branch policies, at the human’s word'
+
+// The repository's organization, project and name, from its key: dev.azure.com/org/project/_git/repo,
+// ssh.dev.azure.com/v3/org/project/repo (vs-ssh.visualstudio.com/v3/… too) or org.visualstudio.com/[collection/]project/_git/repo.
+function where(cx: ForgeCx) {
+  const p = (cx.repo ?? '').split('/').map(decodeURIComponent),
+    g = p.indexOf('_git')
+  const [org, project, repo] =
+    p[1] === 'v3' // ssh.dev.azure.com, or the older vs-ssh.visualstudio.com
+      ? [p[2], p[3], p[4]]
+      : g > 1
+        ? [p[0] === 'dev.azure.com' ? p[1] : p[0]?.split('.')[0], p[g - 1], p[g + 1]]
+        : []
+  if (!org || !project || !repo) throw new Error(`${NAME}: the project has no ${NAME} repository`)
+  const e = encodeURIComponent,
+    home = `/${e(org)}/${e(project)}`
+  return {
+    home,
+    at: `${home}/_apis/git/repositories/${e(repo)}`,
+    web: `https://dev.azure.com/${e(org)}/${e(project)}`,
+    repo: e(repo),
+  }
+}
+// v: the API version; policy evaluations and connectionData have only a preview one.
+async function api(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
+  const token = envOf(cx, 'AZURE_DEVOPS_EXT_PAT')
+  if (!token)
+    throw new HostError('forge', `${NAME}: set AZURE_DEVOPS_EXT_PAT in this host's env (a personal access token)`)
+  return rest(
+    {
+      name: NAME,
+      base: (envOf(cx, 'AZURE_DEVOPS_API') || 'https://dev.azure.com').replace(/\/+$/, ''),
+      auth: `Basic ${Buffer.from(`:${token}`).toString('base64')}`,
+      token,
+      refused: `${NAME} refused the token in AZURE_DEVOPS_EXT_PAT`,
+      said: (j) => AZ.error.safeParse(j).data?.message,
+    },
+    method,
+    `${path}${path.includes('?') ? '&' : '?'}api-version=${v}`,
+    body,
+  )
+}
+const pulls = (cx: ForgeCx, q: string) => `${where(cx).at}/pullrequests?${q}`
+// Every page of a PR search ($top, $skip). Past PAGES pages, refused: a merge gate must not read a part.
+const PAGES = 50
+async function every(cx: ForgeCx, q: string) {
+  const out: AzPull[] = []
+  for (let page = 0; page < PAGES; page++) {
+    const { value } = parse(
+      AZ.pulls,
+      await api(cx, 'GET', pulls(cx, `${q}&$top=100&$skip=${page * 100}`)),
+      `${NAME} pulls`,
+    )
+    out.push(...value)
+    if (value.length < 100) return out
+  }
+  throw new Error(`${NAME} pulls: more than ${PAGES} pages`)
+}
+
+const num = (pr: string) => {
+  const n = prNumber(pr) ?? Number(pr)
+  if (!Number.isInteger(n) || n <= 0) throw new Error(`not a ${NAME} pull request: ${pr}`)
+  return n
+}
+const pullOf = async (cx: ForgeCx, n: number) =>
+  parse(AZ.pull, await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}`), `${NAME} pull`)
+const threadsOf = async (cx: ForgeCx, n: number) =>
+  parse(AZ.threads, await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/threads`), `${NAME} threads`).value.filter(
+    (t) => !t.isDeleted && t.comments[0]?.commentType !== 'system',
+  )
+// A thread's id as the clients hold it: its PR's number, then its own; a comment's adds its id in the thread.
+const ids = (r: string, parts: 2 | 3) => {
+  const m = r.split(':').map(Number)
+  if (m.length !== parts || !m.every((x) => Number.isInteger(x) && x > 0)) throw new Error(`not a ${NAME} id: ${r}`)
+  return m as [number, number, number]
+}
+
+const branch = (ref: string) => ref.replace(/^refs\/heads\//, '')
+const STATE: Record<string, ForgePr['state']> = { active: 'open', completed: 'merged' }
+const stateOf = (p: AzPull) => STATE[p.status] ?? 'closed'
+const mergedAt = (p: AzPull) => (p.status === 'completed' ? (p.closedDate ?? null) : null)
+// lastMergeCommit is Azure's trial merge while a PR is open: the merge only once completed.
+const mergeSha = (p: AzPull) => (p.status === 'completed' ? (p.lastMergeCommit?.commitId ?? null) : null)
+const MERGEABLE: Record<string, PullRequest['mergeable']> = {
+  succeeded: 'clean',
+  conflicts: 'conflict',
+  rejectedByPolicy: 'blocked',
+}
+const CONFLICTS: Record<string, 'conflicting' | 'mergeable'> = { conflicts: 'conflicting', succeeded: 'mergeable' }
+// A vote: 10 approved, 5 approved with suggestions, 0 none, -5 waiting for the author, -10 rejected.
+const verdict = (vote: number | null | undefined): PrReviewer['state'] =>
+  !vote ? 'requested' : vote > 0 ? 'approved' : 'changes'
+const toPr = (cx: ForgeCx, p: AzPull): PullRequest => {
+  const votes = (p.reviewers ?? []).map((r) => r.vote ?? 0)
+  return {
+    number: p.pullRequestId,
+    title: p.title ?? '',
+    url: `${where(cx).web}/_git/${where(cx).repo}/pullrequest/${p.pullRequestId}`,
+    author: p.createdBy?.uniqueName ?? '',
+    head: branch(p.sourceRefName),
+    base: branch(p.targetRefName),
+    state: stateOf(p),
+    draft: !!p.isDraft,
+    crossRepo: !!p.forkSource,
+    review: votes.some((v) => v < 0) ? 'changes' : votes.some((v) => v > 0) ? 'approved' : null,
+    checks: null, // a PR's checks show on its view (statuses and policies, two calls each)
+    mergeable: MERGEABLE[p.mergeStatus ?? ''] ?? 'unknown',
+    // Azure keeps no update time: the close, else the creation, stands for it
+    updatedAt: p.closedDate ?? p.creationDate ?? '',
+    ...(mergedAt(p) && { mergedAt: mergedAt(p)! }),
+  }
+}
+
+const STATUS: Record<string, PrCheck['state']> = {
+  succeeded: 'pass',
+  failed: 'fail',
+  error: 'fail',
+  notApplicable: 'skipped',
+}
+const POLICY: Record<string, PrCheck['state']> = {
+  approved: 'pass',
+  rejected: 'fail',
+  broken: 'fail',
+  notApplicable: 'skipped',
+}
+// The PR's latest iteration (a push makes one); none: 0.
+const lastIteration = async (cx: ForgeCx, n: number) =>
+  parse(
+    AZ.iterations,
+    await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations`),
+    `${NAME} iterations`,
+  ).value.at(-1)?.id ?? 0
+// A PR's checks: its statuses (the latest of each; of an earlier iteration: none, its head is gone), then its policies'
+// evaluations (a build's links to its page). last: the PR's latest iteration.
+async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[]> {
+  const w = where(cx),
+    n = p.pullRequestId,
+    project = p.repository?.project?.id
+  const [st, ev, it] = await Promise.all([
+    api(cx, 'GET', `${w.at}/pullrequests/${n}/statuses`).then((x) => parse(AZ.statuses, x, `${NAME} statuses`).value),
+    project
+      ? api(
+          cx,
+          'GET',
+          `${w.home}/_apis/policy/evaluations?artifactId=${encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${project}/${n}`)}`,
+          undefined,
+          '7.1-preview.1',
+        ).then((x) => parse(AZ.evaluations, x, `${NAME} policies`).value)
+      : [],
+    last ?? lastIteration(cx, n),
+  ])
+  // each context's latest status; one of an earlier iteration only: pending, as its new result is still to come
+  const latest = new Map<string, PrCheck & { at: string }>()
+  for (const s of st) {
+    const name = [s.context?.genre, s.context?.name].filter(Boolean).join('/'),
+      key = JSON.stringify([s.context?.genre ?? '', s.context?.name ?? '']), // a context is the pair, not its name
+      was = latest.get(key),
+      at = s.creationDate ?? ''
+    if (s.iterationId != null && s.iterationId !== it) {
+      if (!was) latest.set(key, { name, state: 'pending', at: '' })
+    } else if (!was || was.at <= at)
+      latest.set(key, {
+        name,
+        state: STATUS[s.state ?? ''] ?? 'pending',
+        at,
+        ...(at && { startedAt: at }),
+        ...(s.targetUrl && { url: s.targetUrl }),
+      })
+  }
+  return [
+    ...[...latest.values()].map(({ at: _, ...c }) => c),
+    ...ev
+      .filter((e) => e.configuration?.isEnabled !== false)
+      .map((e): PrCheck => ({
+        name: e.configuration?.settings?.displayName ?? e.configuration?.type?.displayName ?? '',
+        state: POLICY[e.status ?? ''] ?? 'pending',
+        ...(e.startedDate && { startedAt: e.startedDate }),
+        ...(e.completedDate && { completedAt: e.completedDate }),
+        ...(e.context?.buildId && { url: `${w.web}/_build/results?buildId=${e.context.buildId}` }),
+      })),
+  ]
+}
+// Every page of an iteration's changes ($top, $skip; nextSkip while more).
+async function changesOf(cx: ForgeCx, n: number, it: number) {
+  const out: string[] = []
+  for (let skip = 0, page = 0; page < PAGES; page++) {
+    const r = parse(
+      AZ.changes,
+      await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations/${it}/changes?$top=2000&$skip=${skip}`),
+      `${NAME} changes`,
+    )
+    out.push(...(r.changeEntries ?? []).flatMap((c) => (c.item?.path ? [c.item.path.replace(/^\//, '')] : [])))
+    if (!r.nextSkip) return out
+    skip = r.nextSkip
+  }
+  throw new Error(`${NAME} changes: more than ${PAGES} pages`)
+}
+const author = (c: AzThread['comments'][number]) => c.author?.uniqueName ?? ''
+const comment = (c: AzThread['comments'][number], id: string) => ({
+  id,
+  author: author(c),
+  at: c.publishedDate ?? '',
+  body: c.content ?? '',
+})
+const OPEN = new Set(['active', 'pending'])
+const cannot = (what: string) => () => Promise.reject(new HostError('forge', `${NAME} cannot ${what} yet`))
+
+export const azureForge: ForgePort = {
+  kind: 'azure',
+  caps: FORGES.azure.caps,
+  async list(cx) {
+    const [open, merged] = await Promise.all([
+      every(cx, 'searchCriteria.status=active'),
+      api(cx, 'GET', pulls(cx, 'searchCriteria.status=completed&$top=20')).then(
+        (x) => parse(AZ.pulls, x, `${NAME} pulls`).value,
+      ),
+    ])
+    return [...open, ...merged].map((p) => toPr(cx, p))
+  },
+  async view(cx, n) {
+    const w = where(cx)
+    const [p, ts, last, cm, me] = await Promise.all([
+      pullOf(cx, n),
+      threadsOf(cx, n),
+      lastIteration(cx, n),
+      // shortcut: one page (its continuation token is a header rest() drops); page it if a PR shows past 1000
+      api(cx, 'GET', `${w.at}/pullrequests/${n}/commits?$top=1000`).then((x) =>
+        parse(AZ.commits, x, `${NAME} commits`),
+      ),
+      api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`, undefined, '7.1-preview.1').then((x) =>
+        parse(AZ.me, x, `${NAME} user`),
+      ),
+    ])
+    const [ch, files] = await Promise.all([checksOf(cx, p, last), last ? changesOf(cx, n, last) : []])
+    const notes: PrNote[] = ts
+      .filter((t) => !t.threadContext?.filePath)
+      .flatMap((t) =>
+        t.comments
+          .filter((c) => !c.isDeleted)
+          .map((c) => ({ kind: 'comment' as const, ...comment(c, `${n}:${t.id}:${c.id}`) })),
+      )
+    const threads: PrThread[] = ts
+      .filter((t) => t.threadContext?.filePath)
+      .map((t) => {
+        const line = t.threadContext?.rightFileStart?.line ?? t.threadContext?.leftFileStart?.line
+        return {
+          id: `${n}:${t.id}`,
+          path: t.threadContext!.filePath!.replace(/^\//, ''),
+          ...(typeof line === 'number' && { line }),
+          hunk: '', // shortcut: Azure gives no hunk; cut it from the iteration's diff if the view needs it
+          resolved: !OPEN.has(t.status ?? ''),
+          outdated: false,
+          comments: t.comments.filter((c) => !c.isDeleted).map((c) => comment(c, `${n}:${t.id}:${c.id}`)),
+        }
+      })
+    const u = me.authenticatedUser
+    return {
+      title: p.title ?? '',
+      author: p.createdBy?.uniqueName ?? '',
+      createdAt: p.creationDate ?? '',
+      body: p.description ?? '',
+      labels: [],
+      reviewers: (p.reviewers ?? []).flatMap((r) =>
+        r.uniqueName ? [{ login: r.uniqueName, state: verdict(r.vote) }] : [],
+      ),
+      checks: ch,
+      notes: notes.sort((a, b) => b.at.localeCompare(a.at)),
+      threads,
+      commits: cm.value.toReversed().map((c) => ({
+        sha: c.commitId,
+        headline: (c.comment ?? '').split('\n')[0]!,
+        author: c.author?.name ?? '',
+        at: c.author?.date ?? '',
+      })),
+      // shortcut: Azure counts no lines in a PR's changes; count them from git if the view needs them
+      files: files.map((path) => ({ path, added: 0, removed: 0 })),
+      viewer: u?.properties?.Account?.$value ?? u?.providerDisplayName ?? '',
+    }
+  },
+  async pr(cx, pr, need) {
+    const p = await pullOf(cx, num(pr)),
+      ch = need === 'merge' ? await checksOf(cx, p) : []
+    return {
+      state: stateOf(p),
+      head: branch(p.sourceRefName),
+      headSha: p.lastMergeSourceCommit?.commitId ?? null,
+      base: branch(p.targetRefName),
+      mergeSha: mergeSha(p),
+      mergedAt: mergedAt(p),
+      draft: !!p.isDraft,
+      mergeable: need === 'merge' ? (CONFLICTS[p.mergeStatus ?? ''] ?? 'unknown') : null,
+      crossRepo: !!p.forkSource,
+      checks: ch,
+    }
+  },
+  async landed(cx, head) {
+    const ps = await every(
+      cx,
+      `searchCriteria.status=completed&searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${head}`)}`,
+    )
+    return ps.map((p) => ({
+      number: p.pullRequestId,
+      mergeSha: mergeSha(p),
+      mergedAt: mergedAt(p),
+      base: branch(p.targetRefName),
+      crossRepo: !!p.forkSource,
+    }))
+  },
+  checks: async (cx, n) => checksOf(cx, await pullOf(cx, n)),
+  checkLog: cannot("read a check's log"),
+  rerun: cannot('run a check again'),
+  rerunFailed: cannot('run a check again'),
+  // A draft PR of head, already pushed, into the default branch, titled by head's last commit. An open one of head:
+  // adopted.
+  async create(cx, head) {
+    const w = where(cx)
+    const base = parse(AZ.repo, await api(cx, 'GET', w.at), `${NAME} repo`).defaultBranch ?? 'refs/heads/main'
+    const title = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
+      (r) => (r.code === 0 && r.stdout.trim()) || head,
+    )
+    const made = await api(cx, 'POST', `${w.at}/pullrequests`, {
+      sourceRefName: `refs/heads/${head}`,
+      targetRefName: base,
+      title,
+      isDraft: true,
+    })
+      .then((x) => parse(AZ.pull, x, `${NAME} pull`))
+      .catch(async (e: Error) => {
+        // TF401179: an active PR of this source and target exists
+        if (!/TF401179/.test(e.message)) throw e
+        const own = parse(
+          AZ.pulls,
+          await api(
+            cx,
+            'GET',
+            pulls(
+              cx,
+              `searchCriteria.status=active&searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${head}`)}&searchCriteria.targetRefName=${encodeURIComponent(base)}`,
+            ),
+          ),
+          `${NAME} pulls`,
+        ).value.find((p) => p.targetRefName === base)
+        if (!own) throw e
+        return own
+      })
+    return toPr(cx, made).url
+  },
+  edit: (cx, n, e) =>
+    api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}`, {
+      ...(e.title !== undefined && { title: e.title }),
+      ...(e.body !== undefined && { description: e.body }),
+    }).then(() => {}),
+  ready: (cx, pr) => api(cx, 'PATCH', `${where(cx).at}/pullrequests/${num(pr)}`, { isDraft: false }).then(() => {}),
+  async close(cx, pr, body) {
+    const n = num(pr)
+    if (body !== undefined) await azureForge.comment(cx, pr, body)
+    await api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}`, { status: 'abandoned' })
+  },
+  updateBranch: cannot('merge the base into a branch'),
+  // Completes the PR at the head it names (sha, else the head read now): Azure refuses a head that moved. admin:
+  // past the branch policies, with a reason. The merge runs on: followed for MERGE_WAIT_MS, then the poll reads it.
+  async merge(cx, pr, o) {
+    const n = num(pr),
+      at = `${where(cx).at}/pullrequests/${n}`
+    const sha = o.sha ?? (await pullOf(cx, n)).lastMergeSourceCommit?.commitId
+    if (!sha) throw new Error(`${NAME}: PR ${n} has no head commit; not merged`)
+    let p = parse(
+      AZ.pull,
+      await api(cx, 'PATCH', at, {
+        status: 'completed',
+        lastMergeSourceCommit: { commitId: sha },
+        completionOptions: {
+          mergeStrategy: o.squash ? 'squash' : 'noFastForward',
+          ...(o.admin && { bypassPolicy: true, bypassReason: BYPASS }),
+        },
+      }),
+      `${NAME} merge`,
+    )
+    for (const end = Date.now() + MERGE_WAIT_MS; p.status === 'active' && Date.now() < end;) {
+      if (p.mergeStatus === 'conflicts' || p.mergeStatus === 'failure' || p.mergeStatus === 'rejectedByPolicy')
+        throw new Error(`${NAME}: the merge of PR ${n} failed: ${p.mergeStatus}`)
+      await Bun.sleep(1000)
+      p = await pullOf(cx, n)
+    }
+    if (p.status === 'abandoned') throw new Error(`${NAME}: PR ${n} was abandoned; not merged`)
+  },
+  // A comment of the PR is a thread of its own with no file; no status, so it asks no resolution.
+  comment: (cx, pr, body) =>
+    api(cx, 'POST', `${where(cx).at}/pullrequests/${num(pr)}/threads`, {
+      comments: [{ parentCommentId: 0, content: body, commentType: 'text' }],
+    }).then(() => {}),
+  noteEdit(cx, id, body) {
+    const [n, t, c] = ids(id, 3)
+    return api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}/threads/${t}/comments/${c}`, { content: body }).then(
+      () => {},
+    )
+  },
+  noteDelete(cx, id) {
+    const [n, t, c] = ids(id, 3)
+    return api(cx, 'DELETE', `${where(cx).at}/pullrequests/${n}/threads/${t}/comments/${c}`).then(() => {})
+  },
+  // A reply goes under the thread's first comment, id 1 in each thread.
+  reply(cx, thread, body) {
+    const [n, t] = ids(thread, 2)
+    return api(cx, 'POST', `${where(cx).at}/pullrequests/${n}/threads/${t}/comments`, {
+      parentCommentId: 1,
+      content: body,
+      commentType: 'text',
+    }).then(() => {})
+  },
+  resolve(cx, thread, resolved) {
+    const [n, t] = ids(thread, 2)
+    return api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}/threads/${t}`, {
+      status: resolved ? 'fixed' : 'active',
+    }).then(() => {})
+  },
+  // Azure keeps no review rounds with their commit: the line's own rounds stand alone.
+  reviews: () => Promise.resolve([]),
+  // A rejection or a wait for the author has no commit on Azure: it stands on the head while it holds.
+  async openReview(cx, n) {
+    const [p, ts] = await Promise.all([pullOf(cx, n), threadsOf(cx, n)])
+    const head = p.lastMergeSourceCommit?.commitId
+    return {
+      // a thread on a line only: a general one shows as notes, with no resolve in duckdock
+      unresolved: ts.filter((t) => t.threadContext?.filePath && OPEN.has(t.status ?? '')).length,
+      changes: head && (p.reviewers ?? []).some((r) => (r.vote ?? 0) < 0) ? [head] : [],
+    }
+  },
+  // Azure keeps only a PR's trial merge in git (refs/pull/<n>/merge): the head branch itself.
+  refspec: (n, branch) => {
+    if (!branch) throw new Error(`${NAME}: PR ${n} names no head branch`)
+    return `refs/heads/${branch}`
+  },
+  owners: cannot('list owners'),
+  repos: cannot('list repositories'),
+  missing: cannot('check a repository'),
+  clone: cannot('clone'),
+  createRepo: cannot('create a repository'),
+}

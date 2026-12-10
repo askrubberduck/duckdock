@@ -497,8 +497,22 @@ export async function resolveTarget(
     await fetch(`refs/heads/${base}`, `refs/remotes/${o}/${base}`)
     if (v.crossRepo) {
       r = { branch: `pr/${n}`, prBase: base }
-      if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
-        await git(repo, ['fetch', '-q', o, `${f.refspec(n, head)}:refs/heads/pr/${n}`], netEnv(env()))
+      const ref = `refs/heads/pr/${n}`,
+        sha = v.headSha
+      if (!(await hasRef(repo, ref))) {
+        await git(repo, ['fetch', '-q', o, `${f.refspec(n, head)}:${ref}`], netEnv(env())).catch((e: unknown) => {
+          if (!sha) throw e
+        })
+        // A forge with no PR refs fetches a fork's head by its branch name, which on o may be another branch: the head
+        // by its sha then, else none.
+        if (sha && (await tryGit(repo, ['rev-parse', '-q', '--verify', ref])) !== sha)
+          await git(repo, ['fetch', '-q', o, sha], netEnv(env()))
+            .then(() => git(repo, ['update-ref', ref, sha]))
+            .catch(async (e: Error) => {
+              await tryGit(repo, ['update-ref', '-d', ref])
+              throw new Error(`PR #${n}'s head ${sha.slice(0, 12)} is not on ${o}: ${e.message}`)
+            })
+      }
     } else {
       r = { branch: head, prBase: base }
       if (!(await hasRef(repo, `refs/heads/${head}`))) {
