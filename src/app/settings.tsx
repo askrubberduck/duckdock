@@ -97,7 +97,7 @@ const copyName = (g: Group, o: Group['on'][number]) =>
   g.on.filter((x) => x.h === o.h).length > 1 ? `${o.h.name} · ${o.p.path}` : o.h.name
 const ICON = {
   general: 'settings',
-  appearance: 'sparkles',
+  appearance: 'eye',
   notifications: 'bell',
   models: 'listChecks',
   trackers: 'puzzle',

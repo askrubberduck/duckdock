@@ -123,7 +123,7 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   search: 'search',
   web: 'globe',
   skill: 'zap',
-  agent: 'sparkles',
+  agent: 'gitFork',
   mcp: 'plug',
   todo: 'listChecks',
   tool: 'wrench',
