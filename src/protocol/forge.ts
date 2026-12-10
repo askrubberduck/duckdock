@@ -3,7 +3,7 @@
 import type { AgentAuth } from './host.ts'
 import type { Method } from './rpc.ts'
 
-export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft'] as const
+export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft', 'bitbucket'] as const
 export type ForgeKind = (typeof FORGE_KINDS)[number]
 
 export const FORGE_CLIS = ['gh', 'glab'] as const
@@ -102,6 +102,12 @@ export const FORGES: Record<ForgeKind, Forge> = {
     pr: /\/pulls\/(\d+)(?:\/|$)/,
     page: (url) => url,
   },
+  bitbucket: {
+    name: 'Bitbucket',
+    caps: ['threads', 'resolve', 'draft'],
+    pr: /\/pull-requests\/(\d+)(?:\/|$)/,
+    page: (url, c) => (c ? `${url}/commits/${c}` : `${url}/diff`),
+  },
 }
 
 // A project's forge as hostd and the mock send it: supported while its port has caps (FORGES).
@@ -138,5 +144,6 @@ export function knownForge(host: string): ForgeKind | null {
   if (h === 'gitlab.com') return 'gitlab'
   if (h === 'dev.azure.com' || h === 'ssh.dev.azure.com' || h.endsWith('.visualstudio.com')) return 'azure'
   if (h === 'sourcecraft.dev' || h.endsWith('.sourcecraft.dev')) return 'sourcecraft'
+  if (h === 'bitbucket.org') return 'bitbucket'
   return null
 }

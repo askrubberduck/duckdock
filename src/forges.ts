@@ -1,5 +1,6 @@
 // A code forge behind one port; an implementation is src/forge-<kind>.ts. No UI imports: hostd uses it.
 import { azureForge } from './forge-azure.ts'
+import { bitbucketForge } from './forge-bitbucket.ts'
 import { githubForge } from './forge-github.ts'
 import { gitlabForge } from './forge-gitlab.ts'
 import { sourcecraftForge } from './forge-sourcecraft.ts'
@@ -137,6 +138,7 @@ const unsupported = (kind: ForgeKind): ForgePort => {
 const PORTS: Partial<Record<ForgeKind, ForgePort>> = {
   github: githubForge,
   azure: azureForge,
+  bitbucket: bitbucketForge,
   gitlab: gitlabForge,
   sourcecraft: sourcecraftForge,
 }
