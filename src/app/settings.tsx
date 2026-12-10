@@ -25,7 +25,7 @@ import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { sysOpen } from './menus/overlays.tsx'
-import { lab, Loadout, offHosts } from './models.tsx'
+import { lab, Loadout, loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
@@ -170,6 +170,7 @@ export function Settings({
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
+  const [modelsTab, setModelsTab] = useState<'working' | 'tasks'>('working')
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -804,22 +805,47 @@ export function Settings({
                   .map((h) => h.name)}
               />
             )}
-            {page.k === 'models' && state.hosts.length > 0 && (
-              <Loadout
-                call={(...x) => client.call(...x)}
-                hosts={state.hosts}
-                setup={(a, host) => go({ k: 'agents' }, host, a, host)}
-              />
-            )}
-            {page.k === 'models' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
-              <TasksSec
-                call={(...x) => client.call(...x)}
-                host={host}
-                own={layer.tasks}
-                under={tasksUnder([])}
-                write={saveDock}
-                off={locked}
-              />
+            {page.k === 'models' && (
+              <>
+                {h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
+                  <Tabs>
+                    <Tab
+                      on={modelsTab === 'working'}
+                      onClick={() => setModelsTab('working')}
+                    >
+                      {t('settings.page.models')}
+                      {loadout().length > 0 && <span className="count">{loadout().length}</span>}
+                    </Tab>
+                    <Tab
+                      on={modelsTab === 'tasks'}
+                      onClick={() => setModelsTab('tasks')}
+                    >
+                      {t('task.title')}
+                      {Object.keys(tasksUnder([layer.tasks])).length > 0 && (
+                        <span className="count">{Object.keys(tasksUnder([layer.tasks])).length}</span>
+                      )}
+                    </Tab>
+                  </Tabs>
+                )}
+                {(modelsTab === 'working' || !(h && layer && !isRemote && (lab('tasks') || lab('factory'))))
+                  && state.hosts.length > 0 && (
+                    <Loadout
+                      call={(...x) => client.call(...x)}
+                      hosts={state.hosts}
+                      setup={(a, host) => go({ k: 'agents' }, host, a, host)}
+                    />
+                  )}
+                {modelsTab === 'tasks' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
+                  <TasksSec
+                    call={(...x) => client.call(...x)}
+                    host={host}
+                    own={layer.tasks}
+                    under={tasksUnder([])}
+                    write={saveDock}
+                    off={locked}
+                  />
+                )}
+              </>
             )}
             {hostPage
               && (gone ? (

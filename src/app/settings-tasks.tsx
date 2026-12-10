@@ -8,7 +8,8 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
 import { loadout, ModelMenu } from './models.tsx'
-import { AutoField, Err, Mark, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Mark, Row, Sec, useSave } from './settings-kit.tsx'
+import { List, ListRow } from './ui/list.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 export function TasksSec({
@@ -30,6 +31,7 @@ export function TasksSec({
 }) {
   const s = useSave()
   const [name, setName] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
   const put = (k: string, row: Parameters<typeof taskPatch>[1]) => s.go(() => write(taskPatch(k, row)))
   const rows = tasksUnder([under, own])
   const first = loadout()[0] ?? { agent: 'claude' as const, model: '' }
@@ -46,8 +48,9 @@ export function TasksSec({
   )
   const add = () => {
     const k = name.trim()
-    if (k && !Object.hasOwn(rows, k)) void put(k, { when: '' }).then((ok) => ok && setName(''))
+    if (k && !Object.hasOwn(rows, k)) void put(k, { when: '' }).then((ok) => ok && (setName(''), setOpen(k)))
   }
+  const entries = Object.entries(rows)
   return (
     <Sec
       id="tasks"
@@ -55,7 +58,7 @@ export function TasksSec({
       note={t('task.note')}
       head={
         <>
-          <span className="lab-tag">{t('settings.experimental')}</span>
+          <span className="dim small">{t('settings.experimental')}</span>
           <span className="grow" />
           <Mark s={s} />
         </>
@@ -66,95 +69,131 @@ export function TasksSec({
         className="spawn-ctl"
         disabled={off || s.busy}
       >
-        <table className="fac-table tasks">
-          <thead>
-            <tr>
-              <th>{t('task.add')}</th>
-              <th>{t('task.when')}</th>
-              <th title={t('task.typesHint')}>{t('task.types')}</th>
-              <th>{t('task.models')}</th>
-              <th>{t('task.other')}</th>
-              <th>{t('task.write')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(rows).map(([k, r]) => {
+        {entries.length > 0 && (
+          <List
+            label={t('task.title')}
+            cols="minmax(130px, 1fr) minmax(160px, 1.5fr) minmax(90px, 0.8fr)"
+            head={[t('task.add'), t('task.models'), t('task.write')]}
+            open={open ?? undefined}
+            setOpen={(x) => setOpen(x ?? null)}
+          >
+            {entries.map(([k, r]) => {
               const models = r.models ?? [],
                 label = taskName(k)
               return (
-                <tr key={k}>
-                  <td>{label}</td>
-                  <td>
-                    <AutoField
-                      label=""
-                      aria-label={`${label}: ${t('task.when')}`}
-                      name={`task-when-${k}`}
-                      value={r.when ?? ''}
-                      save={(x) => put(k, { when: x || null })}
-                    />
-                  </td>
-                  <td>
-                    <AutoField
-                      label=""
-                      aria-label={`${label}: ${t('task.types')}`}
-                      title={t('task.typesHint')}
-                      name={`task-types-${k}`}
-                      value={typesText(r)}
-                      save={(x) => ((p) => (p ? put(k, p) : Promise.resolve(true)))(typesPut(x, under[k], own[k]))}
-                    />
-                  </td>
-                  <td>
-                    <span className="spawn-agents">
-                      {!models.length && <span className="dim">{t('spawn.agentsAll')}</span>}
-                      {models.map((c, i) => (
-                        <span
-                          key={`${i}:${configText(c)}`}
-                          className="row"
-                        >
-                          {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
-                          <IconButton
-                            icon="x"
-                            label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
-                            onClick={() => void put(k, { models: models.filter((_, j) => j !== i) })}
-                          />
-                        </span>
-                      ))}
-                      {menu(
-                        configOf(first),
-                        (x) => void put(k, { models: [...models, x] }),
-                        label,
-                        `+ ${t('spawn.addModel')}`,
-                      )}
-                    </span>
-                  </td>
-                  {(['other', 'write'] as const).map((f) => (
-                    <td key={f}>
-                      <Switch
-                        name={`task-${f}-${k}`}
-                        aria-label={`${label}: ${t(`task.${f}`)}`}
-                        checked={!!r[f]}
-                        onChange={(e) => void put(k, { [f]: e.target.checked })}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    {Object.hasOwn(own, k) && (
-                      <button
-                        type="button"
-                        className="link"
-                        aria-label={`${label}: ${t(Object.hasOwn(under, k) ? 'task.reset' : 'task.delete')}`}
-                        onClick={() => void put(k, null)}
+                <ListRow
+                  key={k}
+                  id={k}
+                  name={label}
+                  cells={[
+                    <span
+                      key="name"
+                      className="trunc"
+                    >
+                      {label}
+                    </span>,
+                    <span
+                      key="models"
+                      className="dim trunc"
+                    >
+                      {models.length ? models.map(configName).join(', ') : t('spawn.agentsAll')}
+                    </span>,
+                    <span
+                      key="flags"
+                      className="dim small"
+                    >
+                      {[r.write && t('task.write'), r.other && t('task.other')].filter(Boolean).join(' · ') || '—'}
+                    </span>,
+                  ]}
+                  body={
+                    <>
+                      <Row
+                        id={`task-when-${k}`}
+                        title={t('task.when')}
                       >
-                        {Object.hasOwn(under, k) ? t('task.reset') : t('task.delete')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
+                        <AutoField
+                          label=""
+                          aria-label={`${label}: ${t('task.when')}`}
+                          name={`task-when-${k}`}
+                          value={r.when ?? ''}
+                          save={(x) => put(k, { when: x || null })}
+                        />
+                      </Row>
+                      <Row
+                        id={`task-types-${k}`}
+                        title={t('task.types')}
+                        desc={t('task.typesHint')}
+                      >
+                        <AutoField
+                          label=""
+                          aria-label={`${label}: ${t('task.types')}`}
+                          title={t('task.typesHint')}
+                          name={`task-types-${k}`}
+                          value={typesText(r)}
+                          save={(x) => ((p) => (p ? put(k, p) : Promise.resolve(true)))(typesPut(x, under[k], own[k]))}
+                        />
+                      </Row>
+                      <Row
+                        id={`task-models-${k}`}
+                        title={t('task.models')}
+                      >
+                        <span className="spawn-agents">
+                          {!models.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+                          {models.map((c, i) => (
+                            <span
+                              key={`${i}:${configText(c)}`}
+                              className="row"
+                            >
+                              {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
+                              <IconButton
+                                icon="trash"
+                                label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
+                                onClick={() => void put(k, { models: models.filter((_, j) => j !== i) })}
+                              />
+                            </span>
+                          ))}
+                          {menu(
+                            configOf(first),
+                            (x) => void put(k, { models: [...models, x] }),
+                            label,
+                            `+ ${t('spawn.addModel')}`,
+                          )}
+                        </span>
+                      </Row>
+                      {(['other', 'write'] as const).map((f) => (
+                        <Row
+                          key={f}
+                          id={`task-${f}-${k}`}
+                          title={t(`task.${f}`)}
+                        >
+                          <Switch
+                            name={`task-${f}-${k}`}
+                            aria-label={`${label}: ${t(`task.${f}`)}`}
+                            checked={!!r[f]}
+                            onChange={(e) => void put(k, { [f]: e.target.checked })}
+                          />
+                        </Row>
+                      ))}
+                      {Object.hasOwn(own, k) && (
+                        <div className="ls-acts">
+                          <span className="grow" />
+                          <button
+                            type="button"
+                            className="link"
+                            aria-label={`${label}: ${t(Object.hasOwn(under, k) ? 'task.reset' : 'task.delete')}`}
+                            onClick={() => void put(k, null)}
+                          >
+                            {Object.hasOwn(under, k) ? t('task.reset') : t('task.delete')}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  }
+                />
               )
             })}
-          </tbody>
-        </table>
+          </List>
+        )}
         <div className="row">
           <input
             className="input mono"
