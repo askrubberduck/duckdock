@@ -724,3 +724,78 @@ html.tablet:not(.slim) .settings-nav {
 html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
 }
+
+/* Phone bottom sheets: chat switcher and context/pacing (panes/bar.tsx, usage.tsx) */
+.phone-chats-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--sp-1);
+  flex-shrink: 0;
+}
+.phone-sheet-bg {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay);
+  display: flex;
+  align-items: flex-end;
+}
+.phone-sheet {
+  width: 100%;
+  max-height: 70dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-top: 1px solid var(--border-strong);
+  border-radius: var(--r-float) var(--r-float) 0 0;
+  box-shadow: var(--shadow-dialog);
+  padding-bottom: max(var(--sp-3), var(--inset-b));
+}
+.phone-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.phone-sheet-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.phone-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.phone-sheet-row.on {
+  background: var(--selected);
+  font-weight: var(--fw-bold);
+}
+.phone-sheet-foot {
+  padding: var(--sp-2) var(--sp-3) 0;
+  display: flex;
+}
+.phone-sheet-foot > button {
+  flex: 1;
+}
+html.phone .ctx-strip {
+  grid-template-columns: 1fr;
+  gap: 0;
+  padding: 0;
+}
+html.phone .ctx-cell + .ctx-cell::before {
+  left: var(--sp-3);
+  right: var(--sp-3);
+  top: 0;
+  bottom: auto;
+  width: auto;
+  height: 1px;
+}

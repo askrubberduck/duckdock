@@ -28,7 +28,7 @@ import { MarkGlyph, Rename } from '../side.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
-import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
+import { IconButton, InBody, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
 export type BarModel = {
   view: string
   renaming: string | null
@@ -171,6 +171,7 @@ export const tabRow = (
   {
     view,
     renaming,
+    phone,
     wsRow,
     chats,
     cur,
@@ -417,6 +418,16 @@ export const tabRow = (
       </Tabs>
       {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
+      {!chatsView && chatHere && phone && wsRow && chats.length > 0 && (
+        <PhoneChatSheet
+          wsLabelText={wsLabel(wsRow.ws)}
+          chats={chats}
+          cur={cur}
+          composing={composing}
+          pickChat={pickChat}
+          newChat={newChat}
+        />
+      )}
       {!chatsView && chatHere && (
         <button
           className={`new-chat${composing ? ' on' : ''}`}
@@ -556,5 +567,96 @@ function WsSummaryCrumb({
         </Popover>
       )}
     </span>
+  )
+}
+
+function PhoneChatSheet({
+  wsLabelText,
+  chats,
+  cur,
+  composing,
+  pickChat,
+  newChat,
+}: {
+  wsLabelText: string
+  chats: Row[]
+  cur: Row | undefined
+  composing: boolean
+  pickChat: BarActions['pickChat']
+  newChat: BarActions['newChat']
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="ghost phone-chats-btn"
+        aria-expanded={open}
+        aria-label={wsLabelText}
+        onClick={() => setOpen(true)}
+      >
+        <span className="count">{chats.length}</span>
+        <Icon
+          name="chevronDown"
+          size={12}
+        />
+      </button>
+      {open && (
+        <InBody>
+          <div
+            className="phone-sheet-bg"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              className="phone-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label={wsLabelText}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="phone-sheet-head">
+                <b className="trunc grow">{wsLabelText}</b>
+                <IconButton
+                  icon="x"
+                  label={t('settings.close')}
+                  onClick={() => setOpen(false)}
+                />
+              </div>
+              <div className="phone-sheet-list">
+                {chats.map((c) => {
+                  const active = !composing && c === cur
+                  const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      className={`ghost phone-sheet-row${active ? ' on' : ''}`}
+                      onClick={() => (pickChat(c.host.name, c.session), setOpen(false))}
+                    >
+                      <MarkGlyph m={chatMark(c.host.name, c.session)} />
+                      <span className="trunc grow">{title}</span>
+                      {active && <span className="dot ok" />}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="phone-sheet-foot">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => (newChat(), setOpen(false))}
+                >
+                  <Icon
+                    name="plus"
+                    size={14}
+                  />{' '}
+                  {t('cmd.newChat')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </InBody>
+      )}
+    </>
   )
 }
