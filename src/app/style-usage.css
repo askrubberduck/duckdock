@@ -83,8 +83,8 @@
   gap: var(--sp-2);
   cursor: pointer;
   list-style: none;
-  font-weight: 500;
-  color: var(--accent-text);
+  font-weight: 600;
+  color: var(--mode-plan);
 }
 .plan-block details > summary::-webkit-details-marker {
   display: none;

@@ -633,13 +633,17 @@ export function Select<V extends string>({
   options,
   onChange,
   label,
+  id,
+  name,
   disabled,
   className = '',
 }: {
   value: V
-  options: Choice<V>[]
+  options: (Choice<V> & { aside?: string })[]
   onChange: (v: V) => void
   label?: string
+  id?: string
+  name?: string
   disabled?: boolean
   className?: string
 }) {
@@ -650,6 +654,8 @@ export function Select<V extends string>({
     <>
       <button
         ref={btn}
+        id={id}
+        name={name}
         type="button"
         className={`dd-sel ${className}`.trim()}
         aria-haspopup="menu"
@@ -674,6 +680,7 @@ export function Select<V extends string>({
           close={() => setAnchor(null)}
           items={options.map((o) => ({
             label: o.label,
+            aside: o.aside,
             checked: o.value === value,
             disabled: o.disabled,
             title: o.title,

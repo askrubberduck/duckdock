@@ -21,6 +21,7 @@ import { Lessons } from './factory-lessons.tsx'
 import { Stages } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 import { Link } from './markdown.tsx'
+import { Select } from './ui/menu.tsx'
 
 // The station a ticket's chip stands at on the Floor; the header's cells (* lit).
 const stationOf = (el: unknown, k: string) =>
@@ -179,7 +180,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   state.hosts = state.hosts.map((h) => (h.name === 'local' ? { ...h, connected: false } : h))
   await act(async () => m.v.redraw())
   await m.settle()
-  expect(all(form()).find((e) => e.type === 'select')!.props.value).toBe('local/p1')
+  expect(all(form()).find((e) => e.type === Select)!.props.value).toBe('local/p1')
   expect([on?.state, on?.prompt.includes('deep link')]).toEqual(['queued', true])
   m.done()
 })

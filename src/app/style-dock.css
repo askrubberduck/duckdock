@@ -64,7 +64,7 @@
     inset: 0 0 var(--h-md) 0;
     width: auto !important;
     max-width: none;
-    z-index: 5;
+    z-index: var(--z-handle);
     border-left: 0;
   }
   .subpane > .resizer {
@@ -442,7 +442,7 @@
   min-height: 0;
   width: 100%;
   border: 0;
-  background: #fff; /* a page's own default, as a browser shows it */
+  background: var(--frame-bg); /* a page's own default, as a browser shows it */
 }
 .viewer-img {
   flex: 1;
@@ -650,7 +650,7 @@
   position: absolute;
   right: var(--sp-3);
   top: 48px;
-  z-index: 5;
+  z-index: var(--z-handle);
   display: flex;
   align-items: center;
   gap: var(--sp-2);

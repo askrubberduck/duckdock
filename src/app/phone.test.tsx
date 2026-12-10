@@ -26,6 +26,7 @@ import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
+import { Select } from './ui/menu.tsx'
 import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
@@ -86,11 +87,11 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   const w = await host(() =>
     TicketActs({ client, k: 'ENG-142', at: 'In Progress', done: () => reads++, open: (k) => void (opened = k) }),
   )
-  const select = () => w.find((e) => e.type === 'select' && e.props['aria-label'] === t('ticket.moveTo'))[0]!
-  const opts = w.find((e) => e.type === 'option').map((e) => text(e.props.children))
+  const select = () => w.find((e) => e.type === Select && e.props.label === t('ticket.moveTo'))[0]!
+  const opts = select().props.options.map((o: { label: string }) => o.label)
   expect(opts).toEqual(['In Progress', 'Todo', 'Done']) // the current one first, not offered again
-  const done = w.find((e) => e.type === 'option' && text(e.props.children) === 'Done')[0]!
-  await act(async () => select().props.onChange({ target: { value: done.props.value } }))
+  const done = select().props.options.find((o: { label: string }) => o.label === 'Done')!
+  await act(async () => select().props.onChange(done.value))
   await w.settle()
   const area = () => w.find((e) => e.type === 'textarea' && e.props['aria-label'] === t('ticket.comment'))[0]!
   const button = (label: string) => w.find((e) => e.type === 'button' && text(e.props.children) === label)[0]!
@@ -112,7 +113,7 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   await act(async () => button(t('ticket.create')).props.onClick())
   await w.settle()
   expect(calls).toEqual([
-    ['move', 'ENG-142', done.props.value, undefined],
+    ['move', 'ENG-142', done.value, undefined],
     ['comment', 'ENG-142', 'looks good', undefined],
     ['create', { title: 'Follow-up', body: 'the rest', parent: 'ENG-142' }, undefined],
   ])

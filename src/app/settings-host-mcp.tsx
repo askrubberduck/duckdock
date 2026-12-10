@@ -25,6 +25,7 @@ import { originKey, plainSecrets, type HostSettings } from '../protocol.ts'
 import { Err, KV, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
+import { Select } from './ui/menu.tsx'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type At = Exclude<McpFrom, { k: 'kit' }>
@@ -316,20 +317,18 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           {adding && (
             <label className="mcp-field">
               <span>{t('mcp.fromAgent')}</span>
-              <select
+              <Select
+                label={t('mcp.fromAgent')}
                 value=""
-                onChange={(e) => pickFound(Number(e.target.value))}
-              >
-                <option value="">—</option>
-                {(found ?? []).map((f, i) => (
-                  <option
-                    key={i}
-                    value={i}
-                  >
-                    {[f.name, f.agents.join(', '), f.hosts.join(', '), f.from].join(' · ')}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => v && pickFound(Number(v))}
+                options={[
+                  { value: '', label: '—' },
+                  ...(found ?? []).map((f, i) => ({
+                    value: String(i),
+                    label: [f.name, f.agents.join(', '), f.hosts.join(', '), f.from].join(' · '),
+                  })),
+                ]}
+              />
               <small className="dim">{t('mcp.fromAgentHint')}</small>
             </label>
           )}
@@ -386,35 +385,24 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           </div>
           <label className="mcp-field">
             <span>{t('mcp.where')}</span>
-            <select
+            <Select
+              label={t('mcp.where')}
               value={atKey(d.at)}
               disabled={wheres.length < 2}
-              onChange={(e) => {
-                const at = wheres.find((a) => atKey(a) === e.target.value)!
+              onChange={(v) => {
+                const at = wheres.find((a) => atKey(a) === v)!
                 setD(d.was ? draftOf(d.was, at, defAt(d.was, at)) : { ...d, at })
               }}
-            >
-              {(['group', 'host'] as const).map((k) => {
-                const xs = wheres.filter((a) => a.k === k)
-                return (
-                  !!xs.length && (
-                    <optgroup
-                      key={k}
-                      label={t(k === 'group' ? 'settings.page.groups' : 'mcp.oneHost')}
-                    >
-                      {xs.map((a) => (
-                        <option
-                          key={atKey(a)}
-                          value={atKey(a)}
-                        >
-                          {whereName(a)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )
-                )
-              })}
-            </select>
+              options={(['group', 'host'] as const).flatMap((k) =>
+                wheres
+                  .filter((a) => a.k === k)
+                  .map((a) => ({
+                    value: atKey(a),
+                    label: whereName(a),
+                    aside: t(k === 'group' ? 'settings.page.groups' : 'mcp.oneHost'),
+                  })),
+              )}
+            />
             <small className="dim">{t('mcp.whereHint')}</small>
           </label>
           <div className="mcp-field">

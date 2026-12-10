@@ -14,6 +14,7 @@ import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import { Link } from './markdown.tsx'
+import { Select } from './ui/menu.tsx'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
 // tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
@@ -105,22 +106,18 @@ export function EnqueueForm({
     >
       <h4>{t('factory.enqueue')}</h4>
       <div className="work-filters">
-        <select
-          aria-label={t('work.project')}
+        <Select
+          label={t('work.project')}
           value={proj}
-          onChange={(e) => (setProj(e.target.value), changed())}
-        >
-          {!o && proj && <option value={proj}>{t('factory.gone', { project: proj })}</option>}
-          {opts.map((x) => (
-            <option
-              key={x.v}
-              value={x.v}
-            >
-              {x.p.name} · {x.h}
-              {bare(x) ? ` ${t('factory.notSetUpNote')}` : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => (setProj(v), changed())}
+          options={[
+            ...(!o && proj ? [{ value: proj, label: t('factory.gone', { project: proj }) }] : []),
+            ...opts.map((x) => ({
+              value: x.v,
+              label: `${x.p.name} · ${x.h}${bare(x) ? ` ${t('factory.notSetUpNote')}` : ''}`,
+            })),
+          ]}
+        />
         <input
           className="mono"
           aria-label={t('factory.key')}

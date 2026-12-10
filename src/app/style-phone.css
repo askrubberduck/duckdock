@@ -196,6 +196,10 @@ html:is(.phone, .tablet) .toasts {
   right: max(var(--sp-2), var(--safe-r));
   max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - max(var(--band, 0px), var(--inset-b)) - 2 * var(--sp-1));
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html.phone .dd-sel {
+  min-height: var(--h-tab);
 }
 html.phone .toasts {
   left: max(var(--sp-2), var(--safe-l));

@@ -57,6 +57,7 @@ import {
 } from '../protocol.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
 import { Err, Mark, Sec, useSave, useSecRef } from './settings-kit.tsx'
+import { Select } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'app' | 'host' | 'repo' | 'local'
@@ -213,17 +214,16 @@ export function FactoryPage({
     }
     if (k.kind === 'pick')
       return (
-        <select
-          aria-label={aria}
+        <Select
+          label={aria}
           className={`fac-in${own === undefined ? ' inh' : ''}`}
           value={shown(own)}
-          onChange={(e) => set(e.target.value || null)}
-        >
-          <option value="">{`${t('factorySettings.inherits')} · ${shown(inh)}`}</option>
-          {k.picks?.map((p) => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
+          onChange={(v) => set(v || null)}
+          options={[
+            { value: '', label: `${t('factorySettings.inherits')} · ${shown(inh)}` },
+            ...(k.picks?.map((p) => ({ value: p, label: p })) ?? []),
+          ]}
+        />
       )
     const commit = (text: string) => {
       const x = text.trim()
@@ -704,22 +704,16 @@ export function FactoryPage({
         <div className="row-actions fac-pick">
           {!app && <b>{t('factorySettings.project')}</b>}
           {!app && (
-            <select
+            <Select
               name="factory-project"
-              aria-label={t('factorySettings.project')}
+              label={t('factorySettings.project')}
               value={pid}
-              onChange={(e) => (setBad(''), setPid(projects.find((p) => p.id === e.target.value)?.id ?? ''))}
-            >
-              {projects.map((p) => (
-                <option
-                  key={p.id}
-                  value={p.id}
-                >
-                  {p.name}
-                </option>
-              ))}
-              <option value="">{t('factorySettings.hostOnly')}</option>
-            </select>
+              onChange={(v) => (setBad(''), setPid(projects.find((p) => p.id === v)?.id ?? ''))}
+              options={[
+                ...projects.map((p) => ({ value: p.id, label: p.name })),
+                { value: '', label: t('factorySettings.hostOnly') },
+              ]}
+            />
           )}
           <span className="grow" />
           <Mark s={s} />
@@ -830,19 +824,16 @@ export function FactoryPage({
                   >
                     <td className="mono">{i + 1}</td>
                     <td>
-                      <select
-                        aria-label={`${i + 1} · ${t('factorySettings.auto.from')}`}
+                      <Select
+                        label={`${i + 1} · ${t('factorySettings.auto.from')}`}
                         className="fac-in"
                         value={r.from}
-                        onChange={(e) => {
-                          const from = FACTORY_AUTO_FROM.find((f) => f === e.target.value)
+                        onChange={(v) => {
+                          const from = FACTORY_AUTO_FROM.find((f) => f === v)
                           if (from) setRules(rules.map((x, j) => (j === i ? { ...x, from } : x)))
                         }}
-                      >
-                        {FACTORY_AUTO_FROM.map((f) => (
-                          <option key={f}>{f}</option>
-                        ))}
-                      </select>
+                        options={FACTORY_AUTO_FROM.map((f) => ({ value: f, label: f }))}
+                      />
                     </td>
                     <td>{capCell(r, i, rules, 'maxUsd')}</td>
                     <td>{capCell(r, i, rules, 'maxTurns')}</td>

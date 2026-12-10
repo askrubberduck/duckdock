@@ -24,7 +24,7 @@ import { t, tn } from '../i18n/index.ts'
 import { periodOf, type UsageState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
-import { Popover, Seg } from './ui/menu.tsx'
+import { Popover, Seg, Select } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 type Metric = 'cost' | 'tokens' | 'messages'
@@ -290,16 +290,17 @@ export function Report({
       </div>
       <div className="report-body">
         <div className="report-filters">
-          <select
-            aria-label={t('report.range')}
+          <Select
+            label={t('report.range')}
             value={range}
-            onChange={(e) => setRange(e.target.value as typeof range)}
-          >
-            <option value="7">{t('report.days', { n: 7 })}</option>
-            <option value="30">{t('report.days', { n: 30 })}</option>
-            <option value="90">{t('report.days', { n: 90 })}</option>
-            <option value="custom">{t('report.custom')}</option>
-          </select>
+            onChange={setRange}
+            options={[
+              { value: '7' as const, label: t('report.days', { n: 7 }) },
+              { value: '30' as const, label: t('report.days', { n: 30 }) },
+              { value: '90' as const, label: t('report.days', { n: 90 }) },
+              { value: 'custom' as const, label: t('report.custom') },
+            ]}
+          />
           {range === 'custom' && (
             <>
               <input
@@ -328,70 +329,57 @@ export function Report({
             ]}
           />
           <span className="grow" />
-          <select
-            aria-label={t('report.project')}
+          <Select
+            label={t('report.project')}
             value={f.project}
-            onChange={(e) => setF({ ...f, project: e.target.value })}
-          >
-            <option value="">{t('report.allProjects')}</option>
-            {uniq(all.map((r) => r.project.name)).map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label={t('report.account')}
+            onChange={(project) => setF({ ...f, project })}
+            options={[
+              { value: '', label: t('report.allProjects') },
+              ...uniq(all.map((r) => r.project.name)).map((x) => ({ value: x, label: x })),
+            ]}
+          />
+          <Select
+            label={t('report.account')}
             value={f.account}
-            onChange={(e) => setF({ ...f, account: e.target.value })}
-          >
-            <option value="">{t('report.allAccounts')}</option>
-            {/* by agent: all its accounts (value: the agent alone), then each (value: accountKey) */}
-            {uniq((m?.accounts ?? []).map((a) => a.agent)).map((ag) => (
-              <optgroup
-                key={ag}
-                label={ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]}
-              >
-                <option value={ag}>
-                  {t('report.allOf', { agent: ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag] })}
-                </option>
-                {m!.accounts
-                  .filter((a) => a.agent === ag)
-                  .map((a) => (
-                    <option
-                      key={accountKey(a.agent, a.id)}
-                      value={accountKey(a.agent, a.id)}
-                    >
-                      {accountName(a, a.id)}
-                      {a.label ? ` · ${a.label}` : ''} · {t(`report.kind.${a.kind}`)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-          <select
-            aria-label={t('common.host')}
+            onChange={(account) => setF({ ...f, account })}
+            options={[
+              { value: '', label: t('report.allAccounts') },
+              ...uniq((m?.accounts ?? []).map((a) => a.agent)).flatMap((ag) => {
+                const agName = ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]
+                return [
+                  { value: ag, label: t('report.allOf', { agent: agName }), aside: agName },
+                  ...m!.accounts
+                    .filter((a) => a.agent === ag)
+                    .map((a) => ({
+                      value: accountKey(a.agent, a.id),
+                      label: `${accountName(a, a.id)}${a.label ? ` · ${a.label}` : ''} · ${t(`report.kind.${a.kind}`)}`,
+                      aside: agName,
+                    })),
+                ]
+              }),
+            ]}
+          />
+          <Select
+            label={t('common.host')}
             value={f.host}
-            onChange={(e) => setF({ ...f, host: e.target.value })}
-          >
-            <option value="">{t('report.allHosts')}</option>
-            {uniq(all.map((r) => r.host)).map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label={t('report.state')}
+            onChange={(host) => setF({ ...f, host })}
+            options={[
+              { value: '', label: t('report.allHosts') },
+              ...uniq(all.map((r) => r.host)).map((x) => ({ value: x, label: x })),
+            ]}
+          />
+          <Select
+            label={t('report.state')}
             value={f.state}
-            onChange={(e) => setF({ ...f, state: e.target.value })}
-          >
-            <option value="">{t('report.allStates')}</option>
-            {(['live', 'archived', 'removed', 'external'] as UsageState[]).map((s) => (
-              <option
-                key={s}
-                value={s}
-              >
-                {t(`report.state.${s}`)}
-              </option>
-            ))}
-          </select>
+            onChange={(state) => setF({ ...f, state })}
+            options={[
+              { value: '', label: t('report.allStates') },
+              ...(['live', 'archived', 'removed', 'external'] as UsageState[]).map((s) => ({
+                value: s,
+                label: t(`report.state.${s}`),
+              })),
+            ]}
+          />
           {stale && (
             <span
               className="dim small"

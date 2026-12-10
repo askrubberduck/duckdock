@@ -91,6 +91,9 @@
   --scroll-thumb-hover: color-mix(in srgb, var(--fg) 44%, transparent);
   --overlay: rgb(20 18 14 / 0.34);
   --scrim: rgb(0 0 0 / 0.7); /* the image lightbox, either scheme */
+  --frame-bg: #ffffff; /* embedded web preview default background */
+  --qr-bg: #ffffff; /* QR code requires high-contrast light ground in both themes */
+  --qr-fg: #111111;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;

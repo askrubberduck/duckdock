@@ -32,7 +32,7 @@ import { LocalForm } from './settings-project-form.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
 import { TasksSec } from './settings-tasks.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 
 const TRUST_ICON: Record<Exclude<Project['trustColor'], 'grey'>, IconName> = {
@@ -165,24 +165,16 @@ function RemoteRow({
       }
       className="text-row remote"
     >
-      <select
+      <Select
         className="mono"
-        aria-label={t('settings.project.remote')}
+        label={t('settings.project.remote')}
         value={cur}
         disabled={s.busy}
-        onChange={(e) =>
-          s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote: e.target.value }).then(reload))
+        onChange={(remote) =>
+          s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote }).then(reload))
         }
-      >
-        {names.map((n) => (
-          <option
-            key={n}
-            value={n}
-          >
-            {n}
-          </option>
-        ))}
-      </select>
+        options={names.map((n) => ({ value: n, label: n }))}
+      />
       <small className="dim">{t('settings.project.remoteHint')}</small>
       <Err e={s.err} />
     </Sec>

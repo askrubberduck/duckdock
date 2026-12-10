@@ -267,6 +267,8 @@
 .side-list {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   padding: 0 var(--sp-2);
 }
 /* the host switcher: status, alias, other hosts' waiting chats */
@@ -1013,11 +1015,18 @@ button.board-ic .icon {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
+}
+@container (max-width: 360px) {
+  .split-btn > button,
+  .split-btn > a {
+    padding: 0 var(--sp-1);
+  }
 }
 .pane-drop {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-screen);
 }
 .pane-zone {
   position: absolute;

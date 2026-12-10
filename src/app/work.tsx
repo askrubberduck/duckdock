@@ -40,7 +40,7 @@ import { shelf } from './shared.ts'
 import { marked, MarkGlyph } from './side.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { type Anchor, type MenuItems, MenuButton, Seg } from './ui/menu.tsx'
+import { type Anchor, type MenuItems, MenuButton, Seg, Select } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Stat } from './ui/ui.tsx'
 import { cardUsd, Item } from './work-item.tsx'
 export { Pips }
@@ -443,22 +443,16 @@ export function Work({
         />
       </div>
       <div className="work-filters">
-        <select
-          aria-label={t('work.project')}
+        <Select
+          label={t('work.project')}
           value={proj}
-          onChange={(e) => setProj(e.target.value)}
-        >
-          <option value="">{t('work.allProjects')}</option>
-          {projects.map((g) => (
-            <option
-              key={g.key}
-              value={g.key}
-            >
-              {g.name}
-            </option>
-          ))}
-          <option value="-">{t('work.noProject')}</option>
-        </select>
+          onChange={setProj}
+          options={[
+            { value: '', label: t('work.allProjects') },
+            ...projects.map((g) => ({ value: g.key, label: g.name })),
+            { value: '-', label: t('work.noProject') },
+          ]}
+        />
         {sel && m && !m.jql && (
           <Seg
             name="scope"

@@ -18,7 +18,7 @@
 .bh {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1) var(--sp-2);
@@ -26,7 +26,6 @@
   padding: var(--sp-3) var(--sp-1) var(--sp-2);
   background: var(--bg);
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
 }
 .bh span {
   color: var(--fg-muted);

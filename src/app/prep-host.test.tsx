@@ -232,7 +232,7 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
   await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
   // root: the user part opens on Create; pick a new key, drop the group part
-  await act(async () => find((e) => e.props.id === 'prep-wkey')!.props.onChange({ target: { value: 'new' } }))
+  await act(async () => find((e) => e.props.id === 'prep-wkey')!.props.onChange('new'))
   await act(async () =>
     find((e) => e.props['aria-label'] === t('prep.part.group'))!.props.onChange({ target: { checked: false } }),
   )

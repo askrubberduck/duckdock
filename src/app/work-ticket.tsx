@@ -10,6 +10,7 @@ import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { factRows } from './fact-list.tsx'
 import { useLoad } from './settings-kit.tsx'
+import { Select } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 // The ticket's own acts, the phone's too (serve --remote allows these): a move to one of its tracker's statuses, a
@@ -47,30 +48,22 @@ export function TicketActs({
       <h4>{t('ticket.acts')}</h4>
       <label className="r">
         <span className="lab">{t('ticket.moveTo')}</span>
-        <select
-          aria-label={t('ticket.moveTo')}
+        <Select
+          label={t('ticket.moveTo')}
           value=""
           disabled={busy || !sts?.length}
-          onChange={(e) =>
-            e.target.value
+          onChange={(v) =>
+            v
             && go(
-              client.tickets.move(k, e.target.value, origin),
+              client.tickets.move(k, v, origin),
               (r) => (notify(t('ticket.moved', { key: k, state: r.state }), 'ok'), done()),
             )
           }
-        >
-          <option value="">{at}</option>
-          {sts
-            ?.filter((s) => s.name !== at)
-            .map((s) => (
-              <option
-                key={s.id}
-                value={s.id}
-              >
-                {s.name}
-              </option>
-            ))}
-        </select>
+          options={[
+            { value: '', label: at },
+            ...(sts?.filter((s) => s.name !== at).map((s) => ({ value: s.id, label: s.name })) ?? []),
+          ]}
+        />
       </label>
       <textarea
         rows={3}
@@ -306,21 +299,12 @@ export function TicketEdit({
       </label>
       <label className="f">
         <span className="lab">{t('ticket.kind')}</span>
-        <select
-          aria-label={t('ticket.kind')}
+        <Select
+          label={t('ticket.kind')}
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
-        >
-          <option value="">{t('ticket.noKind')}</option>
-          {ks.map((k) => (
-            <option
-              key={k}
-              value={k}
-            >
-              {kindName(k)}
-            </option>
-          ))}
-        </select>
+          onChange={setKind}
+          options={[{ value: '', label: t('ticket.noKind') }, ...ks.map((k) => ({ value: k, label: kindName(k) }))]}
+        />
       </label>
       <div className="f">
         <span className="lab">{t('page.criteriaTitle')}</span>
@@ -362,24 +346,16 @@ export function TicketEdit({
       </label>
       <label className="f">
         <span className="lab">{t('ticket.status')}</span>
-        <select
-          aria-label={t('ticket.status')}
+        <Select
+          label={t('ticket.status')}
           value={status}
           disabled={!sts?.length}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="">{v.ticket.state}</option>
-          {sts
-            ?.filter((s) => s.name !== v.ticket.state)
-            .map((s) => (
-              <option
-                key={s.id}
-                value={s.id}
-              >
-                {s.name}
-              </option>
-            ))}
-        </select>
+          onChange={setStatus}
+          options={[
+            { value: '', label: v.ticket.state },
+            ...(sts?.filter((s) => s.name !== v.ticket.state).map((s) => ({ value: s.id, label: s.name })) ?? []),
+          ]}
+        />
       </label>
       <div className="f">
         <span className="lab">{t('page.links')}</span>
@@ -402,14 +378,15 @@ export function TicketEdit({
           ))}
         </div>
         <div className="r">
-          <select
-            aria-label={t('ticket.linkKind')}
+          <Select
+            label={t('ticket.linkKind')}
             value={add.rel}
-            onChange={(e) => setAdd({ ...add, rel: e.target.value as 'blockedBy' | 'related' })}
-          >
-            <option value="blockedBy">{t('ticket.blockedBy')}</option>
-            <option value="related">{t('ticket.related')}</option>
-          </select>
+            onChange={(rel) => setAdd({ ...add, rel })}
+            options={[
+              { value: 'blockedBy' as const, label: t('ticket.blockedBy') },
+              { value: 'related' as const, label: t('ticket.related') },
+            ]}
+          />
           <input
             className="mono"
             value={add.key}

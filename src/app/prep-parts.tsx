@@ -15,7 +15,7 @@ import type { WsClient } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { Group } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 
 export type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
@@ -339,25 +339,18 @@ const userScreen = (p: UserIn) => (
     {p.created && (
       <div className="hf">
         <label htmlFor="prep-wkey">{t('prep.user.key')}</label>
-        <select
+        <Select
           id="prep-wkey"
           className="mono"
+          label={t('prep.user.key')}
           value={p.wkey}
-          onChange={(e) => p.setWkey(e.target.value)}
-        >
-          <option value="same">{t('prep.user.keySame', { key: p.identity ?? '—' })}</option>
-          {(p.keyList ?? [])
-            .filter((k) => k.path !== p.identity)
-            .map((k) => (
-              <option
-                key={k.path}
-                value={k.path}
-              >
-                {k.path}
-              </option>
-            ))}
-          <option value="new">{t('prep.user.keyNew', { path: `~/.ssh/${p.keyFile}` })}</option>
-        </select>
+          onChange={p.setWkey}
+          options={[
+            { value: 'same', label: t('prep.user.keySame', { key: p.identity ?? '—' }) },
+            ...(p.keyList ?? []).filter((k) => k.path !== p.identity).map((k) => ({ value: k.path, label: k.path })),
+            { value: 'new', label: t('prep.user.keyNew', { path: `~/.ssh/${p.keyFile}` }) },
+          ]}
+        />
         <small className="dim">{t('prep.user.keyNote')}</small>
       </div>
     )}

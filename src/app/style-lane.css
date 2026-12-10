@@ -236,9 +236,9 @@
 .qr {
   width: 152px;
   height: 152px;
-  border-radius: var(--r-md);
-  background: #fff;
-  fill: #111;
+  border-radius: var(--r-0);
+  background: var(--qr-bg);
+  fill: var(--qr-fg);
 }
 .pair-text {
   display: grid;

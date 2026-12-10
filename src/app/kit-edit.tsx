@@ -20,7 +20,7 @@ import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Err, useSave } from './settings-kit.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call'>
@@ -230,20 +230,12 @@ export function FromKit({
         <>
           <div className="field">
             <label>{t('kits.pickKit')}</label>
-            <select
+            <Select
               value={name}
-              aria-label={t('kits.pickKit')}
-              onChange={(e) => setName(e.target.value)}
-            >
-              {kits.map((k) => (
-                <option
-                  key={k.name}
-                  value={k.name}
-                >
-                  {k.title ?? k.name}
-                </option>
-              ))}
-            </select>
+              label={t('kits.pickKit')}
+              onChange={setName}
+              options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
+            />
           </div>
           {show && (
             <PartPicker

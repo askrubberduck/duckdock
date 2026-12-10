@@ -9,6 +9,7 @@ import { mockTickets } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
 import type { TicketView } from '../tickets.ts'
 import { board, host, text } from './phone-harness.tsx'
+import { Select } from './ui/menu.tsx'
 import { TicketEdit } from './work-ticket.tsx'
 
 const BODY = 'Kind: code\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- a deep link lands back'
@@ -47,8 +48,15 @@ async function form(now: TicketView, v = read(), others: Record<string, TicketVi
     TicketEdit({ client, v, kinds: ['code', 'research'], onLine: '', close() {}, done: () => void done++ }),
   )
   const field = (label: string) =>
-    w.find((e) => ['input', 'textarea', 'select'].includes(e.type as string) && e.props['aria-label'] === label)[0]!
-  const set = (label: string, value: string) => act(async () => field(label).props.onChange({ target: { value } }))
+    w.find(
+      (e) =>
+        (['input', 'textarea'].includes(e.type as string) && e.props['aria-label'] === label)
+        || (e.type === Select && e.props.label === label),
+    )[0]!
+  const set = (label: string, value: string) => {
+    const f = field(label)
+    return act(async () => f.props.onChange(f.type === Select ? value : { target: { value } }))
+  }
   const button = (label: string) => w.find((e) => e.type === 'button' && text(e.props.children).startsWith(label))[0]!
   const fact = (id: string) => w.find((e) => e.props['data-fact'] === id)[0]!.props['data-ok']
   return { w, calls, field, set, button, fact, done: () => done }

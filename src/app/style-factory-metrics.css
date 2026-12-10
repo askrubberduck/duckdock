@@ -330,7 +330,7 @@
     overflow-x: auto;
     position: sticky;
     top: 0;
-    z-index: 4;
+    z-index: var(--z-sticky);
     padding: var(--sp-2) var(--sp-3) var(--sp-2);
     background: var(--bg);
     scrollbar-width: none;
@@ -340,7 +340,7 @@
     height: var(--h-tab);
     padding: 0 var(--sp-3);
     border: 0;
-    border-radius: var(--r-full);
+    border-radius: var(--r-0);
     background: var(--surface-3);
     color: var(--fg-muted);
     font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);

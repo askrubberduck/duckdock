@@ -48,7 +48,7 @@ const SELECTORS = [
   '.wi-grid > *',
   '.wi-tacts',
   '.wi-tacts textarea',
-  '.wi-tacts select',
+  '.wi-tacts .dd-sel',
   '.ff-stn',
   '.ff-stn .ff-col',
   '.ff-needs .need',
@@ -475,7 +475,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const [ta, box, sel] = [
     b('ticket', '.wi-tacts')[0]!,
     b('ticket', '.wi-tacts textarea')[0]!,
-    b('ticket', '.wi-tacts select')[0]!,
+    b('ticket', '.wi-tacts .dd-sel')[0]!,
   ]
   expect([box.w > 300, box.x + box.w <= 390, sel.x + sel.w <= 390, Math.abs(box.w - ta.w) < 1]).toEqual([
     true,

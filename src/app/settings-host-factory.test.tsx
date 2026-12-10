@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts'
 import { all, html, label, settle } from './factory-harness.tsx'
 import { ModelMenu } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
+import { Select } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 const view = {
@@ -84,7 +85,7 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   // no layer merges: the merge rows are text with the reason, no editor
   for (const k of ['merge.signoff@project', 'merge.admin@project']) {
     expect(html(row(k))).toContain(t('factorySettings.mergeOff'))
-    expect(all(row(k)).some((e) => e.type === Switch || e.type === 'select' || e.type === 'button')).toBe(false)
+    expect(all(row(k)).some((e) => e.type === Switch || e.type === Select || e.type === 'button')).toBe(false)
   }
 
   expect(await sent(() => btn(row('maxUsd'), t('factorySettings.reset')).props.onClick())).toEqual([

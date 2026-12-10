@@ -8,6 +8,7 @@ import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, settle } from './factory-harness.tsx'
+import { Select } from './ui/menu.tsx'
 
 // The readiness card (EnqueueForm, factory.ready): an epic's tickets, an unreadable ticket, a project switched mid-read.
 
@@ -152,8 +153,8 @@ test('the project switched while a card loads: the late card for the old one nev
   // the old answer lands before React renders the switch
   await act(async () =>
     all(form)
-      .find((e) => e.type === 'select')!
-      .props.onChange({ target: { value: 'server-1/p2' } }),
+      .find((e) => e.type === Select)!
+      .props.onChange('server-1/p2'),
   )
   release()
   await settle(s, 80)

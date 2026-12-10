@@ -1080,3 +1080,39 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::before,
 html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
   animation-play-state: paused !important;
 }
+
+/* Phase 2 — Modern CSS & Craft polish (WKWebView + Chromium, progressive fallbacks) */
+h1,
+h2,
+h3,
+.empty {
+  text-wrap: balance;
+}
+.sec small.dim,
+.empty p {
+  text-wrap: pretty;
+}
+.sec:has(> :focus-visible) {
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
+@supports (animation-timeline: scroll()) {
+  @keyframes dd-scroll-hairline {
+    from {
+      border-bottom-color: transparent;
+    }
+    to {
+      border-bottom-color: var(--border);
+    }
+  }
+  thead th {
+    animation: dd-scroll-hairline linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal,
+  .pop {
+    transition: none;
+  }
+}

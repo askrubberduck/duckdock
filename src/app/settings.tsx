@@ -48,7 +48,7 @@ import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { StatusDot } from './ui/list.tsx'
-import { Seg, type MenuItems } from './ui/menu.tsx'
+import { Seg, Select, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 // The nav's groups, in its order (the human, 2026-12-06); the repositories go after WORK, the host list before HOSTS.
@@ -419,21 +419,18 @@ export function Settings({
     ]
   // A per-host page's host, in its head: switching keeps the page.
   const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
-    <select
-      aria-label={t('common.host')}
+    <Select
+      label={t('common.host')}
       value={appLayer ? '' : host}
-      onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
-    >
-      {APP_LAYER.includes(page.k) && !isRemote && <option value="">{t('settings.allHosts')}</option>}
-      {state.hosts.map((x) => (
-        <option
-          key={x.name}
-          value={x.name}
-        >
-          {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => (v ? (setDock(false), go(page, v)) : setDock(true))}
+      options={[
+        ...(APP_LAYER.includes(page.k) && !isRemote ? [{ value: '', label: t('settings.allHosts') }] : []),
+        ...state.hosts.map((x) => ({
+          value: x.name,
+          label: x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`,
+        })),
+      ]}
+    />
   )
   const title =
     page.k === 'repo' ? (
@@ -637,21 +634,12 @@ export function Settings({
                 <span className="grow" />
                 {repo.on.length > 1 && <span className="dim small">{t('settings.repo.copy')}</span>}
                 {repo.on.length > 3 ? (
-                  <select
-                    aria-label={t('settings.repo.copy')}
+                  <Select
+                    label={t('settings.repo.copy')}
                     value={copyKey}
-                    onChange={(e) => toCopy(e.target.value)}
-                  >
-                    {!proj && <option value="" />}
-                    {copies.map((o) => (
-                      <option
-                        key={o.value}
-                        value={o.value}
-                      >
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={toCopy}
+                    options={[...(!proj ? [{ value: '', label: '' }] : []), ...copies]}
+                  />
                 ) : repo.on.length > 1 ? (
                   <Seg
                     name="copy"

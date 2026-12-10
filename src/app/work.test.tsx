@@ -14,6 +14,7 @@ import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { boardDialogEsc } from './overlay.ts'
+import { Select } from './ui/menu.tsx'
 import { Pips, Work } from './work.tsx'
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
@@ -95,8 +96,8 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(html).toContain('idle, no commits yet') // ENG-142's status in words
   // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
   const opts = all(el)
-    .filter((e) => e.type === 'option')
-    .map((e) => e.props.value)
+    .find((e) => e.type === Select)!
+    .props.options.map((o: { value: string }) => o.value)
   expect(opts).toContain('o:github.com/me/demo')
 
   await act(async () =>
@@ -161,15 +162,15 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   })
   expect(
     all(el)
-      .filter((e) => e.type === 'option')
-      .map((e) => e.props.value),
+      .find((e) => e.type === Select)!
+      .props.options.map((o: { value: string }) => o.value),
   ).toContain(`o:${k}`)
   expect(all(el).some((e) => e.props.name === 'scope')).toBe(false)
 
   await act(async () =>
     all(el)
-      .find((e) => e.type === 'select')!
-      .props.onChange({ target: { value: `o:${k}` } }),
+      .find((e) => e.type === Select)!
+      .props.onChange(`o:${k}`),
   )
   await frame()
   const seg = all(el).find((e) => e.props.name === 'scope')!

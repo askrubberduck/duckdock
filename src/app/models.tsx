@@ -31,7 +31,7 @@ import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, PickList, Popover, Seg, type MenuItems, type PickItem } from './ui/menu.tsx'
+import { Menu, PickList, Popover, Seg, Select, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
@@ -817,20 +817,12 @@ export function Loadout({
           <b>{t('loadout.models')}</b>
           {up.length > 1
             && (phone || up.length > SEG_HOSTS ? (
-              <select
-                aria-label={t('agents.col.host')}
+              <Select
+                label={t('agents.col.host')}
                 value={one}
-                onChange={(e) => setOnly(e.target.value)}
-              >
-                {hostOpts.map((o) => (
-                  <option
-                    key={o.value}
-                    value={o.value}
-                  >
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setOnly}
+                options={hostOpts}
+              />
             ) : (
               <Seg
                 name="models-host"

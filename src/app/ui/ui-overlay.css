@@ -13,6 +13,7 @@
   width: min(480px, 92vw);
   max-height: 70vh;
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-dialog);
@@ -21,13 +22,22 @@
   flex-direction: column;
   gap: var(--sp-2);
   outline: none;
+  transition:
+    opacity 100ms var(--ease),
+    transform 100ms var(--ease);
+}
+@starting-style {
+  .modal {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
 }
 .modal h3 {
   margin: 0 0 var(--sp-1);
   font-size: var(--text-md);
   line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .modal p {
   margin: 0;
@@ -150,10 +160,20 @@
   top: 0;
   max-height: calc(var(--frame-h) - 8px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   outline: none;
+  transition:
+    opacity 100ms var(--ease),
+    transform 100ms var(--ease);
+}
+@starting-style {
+  .pop {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
 }
 .menu {
   min-width: 180px;
