@@ -450,45 +450,6 @@
    flashes on a verdict, an acceptance, a question or a stop, a project's strip as its line stops. Reduced motion:
    none (ui.css) */
 
-@keyframes fac-st-in {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-}
-
-/* its scale changed: a beam crosses the station once, the glyphs that changed pop */
-
-@keyframes fac-beam {
-  from {
-    left: -24px;
-    opacity: 0;
-  }
-  15%,
-  85% {
-    opacity: 1;
-  }
-  to {
-    left: 100%;
-    opacity: 0;
-  }
-}
-
-@keyframes fac-pop {
-  from {
-    transform: scale(1.8); /* the design's pop */
-  }
-}
-/* a rework's arc: drawn from where it went back */
-
-@keyframes fac-loop-in {
-  from {
-    transform: scaleX(0);
-  }
-}
-/* the belt under a card's path while it is built, and the release candidate's (data-belt): its ticks moved by the
-   screen's frame loop (use-belt.ts --bx), easing to a stop when the line halts */
-
 /* a decision just came: its bars grow one after another (PBar's delay) */
 .fac-stages-in[data-fresh] .fac-pb i {
   animation: fac-grow 520ms var(--ease) backwards;
@@ -509,28 +470,6 @@
     transform: scale(1.8) rotate(-6deg);
   }
 }
-/* the andon's band over the list: it sweeps in as the line stops (in), holds while stopped (on: red top and bottom
-   edges), sweeps out on resume (out) */
-
-@keyframes fac-band-in {
-  from {
-    transform: translateX(-101%);
-    box-shadow: none;
-    border-right: 4px solid var(--err);
-  }
-}
-@keyframes fac-band-out {
-  from {
-    transform: none;
-  }
-}
-/* a provider's newest failed probe */
-
-/* a row gone from the line, sent off once more where it stood (use-flip.ts ghost) */
-
-/* waits for you: the accent ring */
-
-/* who works it (Path): ? you in the accent, the fallback a chip; a row with its entry or menu open ringed */
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
 .fac-insp {
   width: 420px;
@@ -634,17 +573,6 @@
     background var(--dur) var(--ease);
 }
 
-/* the bar's history (last 30 host.system reads) as a line; pulse: a check just started on the host */
-
-@keyframes fac-lb-pulse {
-  30% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg-muted) 40%, transparent);
-  }
-}
-/* a provider out: until when, its probes a dashed tick each, Resume */
-
-/* the sign: the line running and what starts next, or stopped (who, when) and what the halt holds */
-
 .fac-tag {
   margin: 0 var(--sp-3) var(--sp-1);
   padding: 0 var(--sp-3);
@@ -654,23 +582,6 @@
 .fac-tag b {
   color: var(--fg);
   font-weight: 500;
-}
-/* a project's release candidate (factory-release.tsx): its card at the top of held, its joined runs' cards under
-   it, a line from each one's last station into its stamp */
-
-@keyframes fac-draw {
-  from {
-    stroke-dashoffset: var(--len, 600);
-  }
-}
-
-/* just done: its line slides onto the shelf */
-
-@keyframes fac-sh-in {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
 }
 /* a joined run's card: under its release, a little in */
 
