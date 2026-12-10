@@ -69,7 +69,8 @@ async function every<T>(cx: ForgeCx, path: string, read: (x: unknown) => { value
 const ONE = encodeURIComponent('+closed_on'),
   MANY = encodeURIComponent('+values.closed_on')
 const pullsPage = (x: unknown) => parse(BB.pulls, x, `${NAME} pulls`)
-// A filter's branch name: its quote and backslash dropped, as the filter's string takes no escape here.
+// A filter's branch name: its quote and backslash dropped, as the filter's string takes no escape here. shortcut: a
+// branch with a quote finds none of its PRs; hostd names the factory's branches, so read every page if one appears.
 // A PR of head itself, as the filter may match more (its stripped quotes).
 const ofHead = (p: BbPull, head: string) => p.source?.branch?.name === head
 const fromBranch = (head: string) => encodeURIComponent(`source.branch.name="${head.replace(/["\\]/g, '')}"`)
@@ -127,12 +128,15 @@ const toPr = (cx: ForgeCx, p: BbPull): PullRequest => ({
 
 // A PR's checks: its head commit's statuses (Pipelines and any other build), one for each key.
 const CHECK: Record<string, PrCheck['state']> = { SUCCESSFUL: 'pass', FAILED: 'fail', STOPPED: 'fail' }
-const checksOf = async (cx: ForgeCx, head: string | null) =>
+const checksOf = async (cx: ForgeCx, p: BbPull, head: string | null) =>
   !head
     ? []
-    : (
-        await every(cx, `${where(cx).at}/commit/${head}/statuses?pagelen=100`, (x) =>
-          parse(BB.statuses, x, `${NAME} statuses`),
+    : // refname: the head branch's statuses and the unscoped ones, not another branch's on the same commit
+      (
+        await every(
+          cx,
+          `${where(cx).at}/commit/${head}/statuses?refname=${encodeURIComponent(p.source?.branch?.name ?? '')}&pagelen=100`,
+          (x) => parse(BB.statuses, x, `${NAME} statuses`),
         )
       ).map((s): PrCheck => ({
         name: s.name || s.key || '',
@@ -182,7 +186,7 @@ export const bitbucketForge: ForgePort = {
       comments(cx, n),
       every(cx, `${w.pulls}/${n}/diffstat?pagelen=100`, (x) => parse(BB.diffstat, x, `${NAME} diffstat`)),
       every(cx, `${w.pulls}/${n}/commits?pagelen=100`, (x) => parse(BB.commits, x, `${NAME} commits`)),
-      full(cx, p.source?.commit?.hash).then((h) => checksOf(cx, h)),
+      full(cx, p.source?.commit?.hash).then((h) => checksOf(cx, p, h)),
       // an access token, or an API token with no account scope, may not read its user: no viewer then
       api(cx, 'GET', '/user').then(
         (x) => parse(BB.user, x, `${NAME} user`),
@@ -257,7 +261,7 @@ export const bitbucketForge: ForgePort = {
       draft: !!p.draft,
       mergeable: need === 'merge' ? await mergeableOf(cx, p.id) : null,
       crossRepo: crossRepo(p),
-      checks: need === 'merge' ? await checksOf(cx, headSha) : [],
+      checks: need === 'merge' ? await checksOf(cx, p, headSha) : [],
     }
   },
   async landed(cx, head) {
@@ -278,7 +282,10 @@ export const bitbucketForge: ForgePort = {
         })),
     )
   },
-  checks: async (cx, n) => checksOf(cx, await full(cx, (await pullOf(cx, n)).source?.commit?.hash)),
+  checks: async (cx, n) => {
+    const p = await pullOf(cx, n)
+    return checksOf(cx, p, await full(cx, p.source?.commit?.hash))
+  },
   checkLog: cannot("read a check's log"),
   rerun: cannot('run a check again'),
   rerunFailed: cannot('run a check again'),

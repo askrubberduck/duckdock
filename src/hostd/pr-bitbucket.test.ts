@@ -102,7 +102,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
     [`GET ${P}/7/commits?pagelen=100`]: {
       values: [{ hash: 'a'.repeat(40), message: 'one\n\nbody', author: { raw: 'Ann <a@x>' } }],
     },
-    [`GET ${R}/commit/${'a'.repeat(40)}/statuses?pagelen=100`]: {
+    [`GET ${R}/commit/${'a'.repeat(40)}/statuses?refname=feat-7&pagelen=100`]: {
       values: [
         { key: 'p1', name: 'Pipeline #4', state: 'FAILED', url: 'https://bitbucket.org/ws/repo/pipelines/results/4' },
         { key: 'ci', state: 'INPROGRESS' },
