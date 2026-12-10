@@ -362,6 +362,15 @@ select {
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
 }
+select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: var(--chev-svg);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  box-shadow: var(--shadow-cap);
+  cursor: pointer;
+}
 textarea {
   padding: var(--sp-2) var(--sp-2);
 }

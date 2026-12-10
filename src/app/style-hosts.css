@@ -190,9 +190,9 @@ button.alias[aria-selected="true"] {
   color: var(--fg-muted);
 }
 .hf .lbl {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: 400 var(--text-2xs)/var(--lh-2xs) var(--font-sans);
   color: var(--fg-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 .hf label.chk {
   display: flex;

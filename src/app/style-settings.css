@@ -93,7 +93,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   font-size: var(--text-md);
   line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 .settings-body {
   flex: 1;
@@ -478,10 +478,11 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   flex-direction: column;
   gap: var(--sp-1);
   min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
+  padding: var(--sp-2) 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: var(--r-0);
+  background: transparent;
   overflow-wrap: anywhere;
 }
 /* host pages: a disconnected host's controls are disabled by the fieldset */
