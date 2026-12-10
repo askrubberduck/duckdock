@@ -537,3 +537,26 @@ fieldset.p-remote {
   border: 0;
   padding-bottom: 0;
 }
+
+/* Factory layer inheritance chain (settings-host-factory.tsx) */
+.fac-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.fac-chain-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.fac-chain-step.cur > .src {
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+}
+.fac-arrow {
+  color: var(--fg-faint);
+}
+.fac-chain-note {
+  margin-left: var(--sp-2);
+}

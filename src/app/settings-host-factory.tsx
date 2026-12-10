@@ -720,9 +720,17 @@ export function FactoryPage({
         </div>
       )}
       {!copy && (
-        <div className="fac-legend dim small">
-          {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f) => chip(f))}
-          {pid && <span>{t('factorySettings.legend')}</span>}
+        <div className="fac-legend fac-chain dim small">
+          {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f, i) => (
+            <span
+              key={f}
+              className={`fac-chain-step${f === edited ? ' cur' : ''}`}
+            >
+              {i > 0 && <span className="fac-arrow">→</span>}
+              {chip(f)}
+            </span>
+          ))}
+          {pid && <span className="fac-chain-note">{t('factorySettings.legend')}</span>}
         </div>
       )}
       {!h.connected && !copy && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
@@ -733,41 +741,28 @@ export function FactoryPage({
         e={h.connected ? err : ''}
         retry={reload}
       />
-      {v && copy && (
+      {v && (
         <section className="card">
-          <table className="fac-table grouped">
+          <table className={`fac-table grouped${pid ? '' : ' host-only'}`}>
             {head}
-            {FACTORY_GROUPS.map((g) => (
-              <tbody key={g}>
-                <GroupRow g={g} />
-                {FACTORY_KEYS.filter((k) => k.group === g).map(keyRow)}
-              </tbody>
-            ))}
+            {FACTORY_GROUPS.map((g) => {
+              const ks = FACTORY_KEYS.filter(
+                (k) =>
+                  k.group === g
+                  && (copy || pid || k.scope !== 'project')
+                  && (copy || !(app && (k.scope === 'host' || k.path === 'on'))),
+              )
+              if (!ks.length) return null
+              return (
+                <tbody key={g}>
+                  <GroupRow g={g} />
+                  {ks.map(keyRow)}
+                </tbody>
+              )
+            })}
           </table>
         </section>
       )}
-      {v
-        && !copy
-        && FACTORY_GROUPS.map((g) => (
-          <Sec
-            key={g}
-            id={`factory-${g}`}
-            title={t(`factorySettings.group.${g}`)}
-            note={t(`factorySettings.groupHint.${g}`)}
-          >
-            <table className={`fac-table${pid ? '' : ' host-only'}`}>
-              {head}
-              <tbody>
-                {FACTORY_KEYS.filter(
-                  (k) =>
-                    k.group === g
-                    && (pid || k.scope !== 'project')
-                    && !(app && (k.scope === 'host' || k.path === 'on')),
-                ).map(keyRow)}
-              </tbody>
-            </table>
-          </Sec>
-        ))}
       {v && (['code', 'review'] as const).map(poolSec)}
       {v && auto && rules && (
         <Sec
