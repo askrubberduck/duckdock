@@ -658,3 +658,36 @@ button.alias[aria-selected="true"] {
     display: none;
   }
 }
+
+/* 3-step Prep Host progress bar and collapsible terminal (prep-host.tsx) */
+.prep-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
+}
+.prep-st {
+  color: var(--fg-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.prep-st.on {
+  color: var(--fg);
+  font-weight: var(--fw-bold);
+}
+.prep-st.done {
+  color: var(--ok);
+}
+.prep-term-fold {
+  border: 1px solid var(--border);
+}
+.prep-term-fold > summary {
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}

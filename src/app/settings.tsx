@@ -462,140 +462,162 @@ export function Settings({
         className="settings-nav"
         data-tauri-drag-region
       >
-        <input
-          ref={search}
-          className="settings-search"
-          type="search"
-          placeholder={t('settings.search')}
-          value={q}
-          spellCheck={false}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
-        />
-        {ql ? (
-          <div className="found">
-            {found.map((x) => (
-              <button
-                key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
-                className="ghost nav-item"
-                onClick={() => pick(x)}
-              >
-                {x.path}
-              </button>
-            ))}
-            {!found.length && <Empty>{t('settings.searchEmpty')}</Empty>}
-          </div>
-        ) : (
-          <>
-            {group(t('settings.group.personal'), PERSONAL)}
-            {group(t('settings.group.agents'), AGENTS_PAGES)}
-            {group(t('settings.group.work'), WORK)}
-            {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
-            {repos.map((g) => {
-              const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
-                more = on.length > 2 ? on.slice(1) : []
-              return navBtn(
-                `r/${g.key}`,
-                page.k === 'repo' && page.key === g.key,
-                ...toRepo(g),
-                'folder',
-                <>
-                  <span className="mono">{repoName(g)}</span>
-                  <span className="grow" />
-                  {(more.length ? on.slice(0, 1) : on).map((x) => (
-                    <span
-                      key={x}
-                      className="badge"
-                    >
-                      {x}
-                    </span>
-                  ))}
-                  {!!more.length && (
-                    <span
-                      className="badge"
-                      title={more.join(', ')}
-                    >
-                      +{more.length}
-                    </span>
-                  )}
-                </>,
-              )
-            })}
-            <div className="nav-group">{t('settings.group.hosts')}</div>
-            {state.hosts.map((x) => {
-              const l = hostLook(x)
-              return navBtn(
-                `h/${x.name}`,
-                page.k === 'host' && host === x.name,
-                { k: 'host', tab: 'overview' },
-                x.name,
-                null,
-                <>
-                  <StatusDot
-                    role={l.role}
-                    hollow={!x.connected}
-                    pulse={l.pulse}
-                  />
-                  <span className="mono">{x.name}</span>
-                  {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
-                  <span className="grow" />
-                  <span className="dim">
-                    {x.name === cur ? t('settings.nav.current') : l.role === 'ok' ? '' : x.connected ? l.word : l.down}
-                  </span>
-                </>,
-                ' nav-host',
-              )
-            })}
-            {/* the Mac's hosts: none turned on or removed from a phone */}
-            {(isRemote ? [] : offHosts()).map((x) => (
-              <div
-                key={`off/${x}`}
-                className="nav-host host-off"
-              >
-                <span className="dot hollow" />
-                <span className="mono dim">{x}</span>
-                <span className="grow" />
-                <span className="dim">{t('settings.nav.off')}</span>
+        <div className="settings-nav-top">
+          <button
+            type="button"
+            className="ghost settings-back"
+            onClick={() => guard(close)}
+          >
+            <Icon
+              name="arrowLeft"
+              size={14}
+            />
+            <span className="grow">{t('settings.title')}</span>
+            <kbd>Esc</kbd>
+          </button>
+          <input
+            ref={search}
+            className="settings-search"
+            type="search"
+            placeholder={t('settings.search')}
+            value={q}
+            spellCheck={false}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
+          />
+        </div>
+        <div className="settings-nav-list">
+          {ql ? (
+            <div className="found">
+              {found.map((x) => (
                 <button
-                  className="sm"
-                  onClick={() => client.enableHost(x, true).catch(notifyError)}
+                  key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
+                  className="ghost nav-item"
+                  onClick={() => pick(x)}
                 >
-                  {t('settings.hosts.enable')}
+                  {x.path}
                 </button>
-                {x !== 'local' && (
+              ))}
+              {!found.length && <Empty>{t('settings.searchEmpty')}</Empty>}
+            </div>
+          ) : (
+            <>
+              {group(t('settings.group.personal'), PERSONAL)}
+              {group(t('settings.group.agents'), AGENTS_PAGES)}
+              {group(t('settings.group.work'), WORK)}
+              {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
+              {repos.map((g) => {
+                const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
+                  more = on.length > 2 ? on.slice(1) : []
+                return navBtn(
+                  `r/${g.key}`,
+                  page.k === 'repo' && page.key === g.key,
+                  ...toRepo(g),
+                  'folder',
+                  <>
+                    <span className="mono">{repoName(g)}</span>
+                    <span className="grow" />
+                    {(more.length ? on.slice(0, 1) : on).map((x) => (
+                      <span
+                        key={x}
+                        className="badge"
+                      >
+                        {x}
+                      </span>
+                    ))}
+                    {!!more.length && (
+                      <span
+                        className="badge"
+                        title={more.join(', ')}
+                      >
+                        +{more.length}
+                      </span>
+                    )}
+                  </>,
+                )
+              })}
+              <div className="nav-group">{t('settings.group.hosts')}</div>
+              {state.hosts.map((x) => {
+                const l = hostLook(x)
+                return navBtn(
+                  `h/${x.name}`,
+                  page.k === 'host' && host === x.name,
+                  { k: 'host', tab: 'overview' },
+                  x.name,
+                  null,
+                  <>
+                    <StatusDot
+                      role={l.role}
+                      hollow={!x.connected}
+                      pulse={l.pulse}
+                    />
+                    <span className="mono">{x.name}</span>
+                    {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
+                    <span className="grow" />
+                    <span className="dim">
+                      {x.name === cur
+                        ? t('settings.nav.current')
+                        : l.role === 'ok'
+                          ? ''
+                          : x.connected
+                            ? l.word
+                            : l.down}
+                    </span>
+                  </>,
+                  ' nav-host',
+                )
+              })}
+              {/* the Mac's hosts: none turned on or removed from a phone */}
+              {(isRemote ? [] : offHosts()).map((x) => (
+                <div
+                  key={`off/${x}`}
+                  className="nav-host host-off"
+                >
+                  <span className="dot hollow" />
+                  <span className="mono dim">{x}</span>
+                  <span className="grow" />
+                  <span className="dim">{t('settings.nav.off')}</span>
                   <button
-                    className="sm danger"
-                    onClick={() => setRmOff(x)}
+                    className="sm"
+                    onClick={() => client.enableHost(x, true).catch(notifyError)}
                   >
-                    {t('settings.hosts.remove')}
+                    {t('settings.hosts.enable')}
                   </button>
-                )}
-              </div>
-            ))}
-            {rmOff && (
-              <ConfirmDialog
-                text={t('confirm.removeHostOff', { name: rmOff })}
-                act={() => client.removeHost(rmOff).catch(notifyError)}
-                close={() => setRmOff(null)}
-              />
-            )}
-            {!isRemote && (
-              <button
-                className="ghost nav-item"
-                onClick={() => guard(addHost)}
-              >
-                <Icon
-                  name="plus"
-                  size={14}
+                  {x !== 'local' && (
+                    <button
+                      className="sm danger"
+                      onClick={() => setRmOff(x)}
+                    >
+                      {t('settings.hosts.remove')}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {rmOff && (
+                <ConfirmDialog
+                  text={t('confirm.removeHostOff', { name: rmOff })}
+                  act={() => client.removeHost(rmOff).catch(notifyError)}
+                  close={() => setRmOff(null)}
                 />
-                {t('cmd.addHost')}
-              </button>
-            )}
-            {items(HOSTS)}
-            {group(t('settings.group.hostGroups'), HOST_GROUPS)}
-            {group(t('settings.group.access'), ACCESS)}
-          </>
-        )}
+              )}
+              {!isRemote && (
+                <button
+                  className="ghost nav-item"
+                  onClick={() => guard(addHost)}
+                >
+                  <Icon
+                    name="plus"
+                    size={14}
+                  />
+                  {t('cmd.addHost')}
+                </button>
+              )}
+              {items(HOSTS)}
+              {group(t('settings.group.hostGroups'), HOST_GROUPS)}
+              {group(t('settings.group.access'), ACCESS)}
+            </>
+          )}
+        </div>
       </nav>
       <main className="settings-main">
         <div

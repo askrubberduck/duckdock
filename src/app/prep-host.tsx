@@ -577,6 +577,19 @@ export function PrepHost({
           </span>
         </div>
       </div>
+      <div className="prep-steps">
+        <span className={`prep-st${!rows ? ' on' : ' done'}`}>
+          <span className="mono">01</span> {t('prep.parts')}
+        </span>
+        <span className="dim">→</span>
+        <span className={`prep-st${rows ? ' done' : ''}`}>
+          <span className="mono">02</span> {t('prep.what')}
+        </span>
+        <span className="dim">→</span>
+        <span className={`prep-st${rows ? ' on' : ''}`}>
+          <span className="mono">03</span> {t('prep.runHead')}
+        </span>
+      </div>
       <div className="prep-grid">
         <nav
           className="settings-nav"
@@ -746,18 +759,24 @@ export function PrepHost({
               {kitErr && <div className="banner warn">{kitErr}</div>}
               {err && <div className="banner warn">{err}</div>}
               {term && (
-                <div className="dlg-term tall">
-                  <Term
-                    key={term.n}
-                    client={client}
-                    host="local"
-                    argv={term.argv}
-                    keys={keys}
-                    active
-                    onText={onText}
-                    onExit={(code) => exited.current(code)}
-                  />
-                </div>
+                <details
+                  className="prep-term-fold"
+                  open
+                >
+                  <summary className="dim small">{t('prep.runHead')}</summary>
+                  <div className="dlg-term tall">
+                    <Term
+                      key={term.n}
+                      client={client}
+                      host="local"
+                      argv={term.argv}
+                      keys={keys}
+                      active
+                      onText={onText}
+                      onExit={(code) => exited.current(code)}
+                    />
+                  </div>
+                </details>
               )}
             </>
           ) : p.cur ? (

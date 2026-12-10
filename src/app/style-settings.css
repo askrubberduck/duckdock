@@ -7,21 +7,54 @@
   background: var(--bg);
 }
 .settings-nav {
-  width: 240px;
+  width: 244px;
   flex-shrink: 0;
   border-right: 1px solid var(--border);
   background: var(--surface-1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.settings-nav-top {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.settings-back {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: var(--fw-bold);
+  color: var(--fg);
+}
+.settings-back kbd {
+  font: 400 var(--text-2xs)/1 var(--font-mono);
+  color: var(--fg-muted);
+}
+.settings-nav-list {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: var(--sp-3) var(--sp-2);
+  padding: var(--sp-2);
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
+html:is(.phone, .tablet.slim) .settings-nav-top,
+html:is(.phone, .tablet.slim) .settings-nav-list {
+  display: contents;
+  overflow: visible;
+}
+html:is(.phone, .tablet.slim) .settings-back {
+  display: none;
+}
 .settings-search {
   width: 100%;
-  margin-bottom: var(--sp-2);
 }
-[data-tauri] .settings-nav {
+[data-tauri] .settings-nav-top {
   padding-top: var(--titlebar-h);
 } /* under the window buttons (main.tsx data-tauri) */
 .settings-nav button:not(.x) {
@@ -72,7 +105,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   display: flex;
   align-items: center;
   margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-sans);
   color: var(--fg-muted);
 }
 .settings-main {
