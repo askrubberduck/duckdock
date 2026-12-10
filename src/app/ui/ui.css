@@ -70,26 +70,29 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 1px solid var(--fg);
   outline-offset: 1px;
 }
 :focus:not(:focus-visible) {
   outline: none;
 }
 ::selection {
-  background: var(--accent-soft);
+  background: var(--selected);
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg) 20%, transparent) transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--fg) 20%, transparent);
-  border-radius: var(--r-sm);
+  background: var(--scroll-thumb);
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -178,24 +181,27 @@ button {
   min-height: var(--h-md);
   padding: 0 var(--sp-3);
   font: inherit;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fg);
-  background: var(--surface-2);
+  background: var(--bg);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--r-0);
   cursor: pointer;
   transition:
     background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
     color var(--dur) var(--ease);
 }
 button:hover:not(:disabled) {
-  background-image: linear-gradient(var(--hover), var(--hover));
+  background-color: var(--surface-1);
+  border-color: var(--fg);
 }
 button:active:not(:disabled) {
-  background-image: linear-gradient(var(--selected), var(--selected));
+  background-color: var(--surface-2);
+  border-color: var(--fg);
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
 }
 button.sm,
@@ -214,26 +220,66 @@ button.sm.icon-only {
   padding: 0;
   justify-content: center;
 }
+/* Primary actions are neutral high-contrast Solid (--fg/--bg); orange (.accent) is reserved for approvals only. */
 button.primary {
-  background-color: var(--accent);
-  color: var(--accent-fg);
-  border-color: transparent;
+  background-color: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+  font-weight: 600;
 }
 button.primary:hover:not(:disabled) {
-  background-image: none;
-  filter: brightness(1.1);
+  background-color: var(--fg-hover);
+  border-color: var(--fg-hover);
+}
+button.primary:active:not(:disabled) {
+  background-color: var(--fg-active);
+  border-color: var(--fg-active);
+}
+button.accent {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+button.accent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+button.accent:active:not(:disabled) {
+  background-color: var(--accent-active);
+  border-color: var(--accent-active);
+}
+button.plan {
+  background-color: var(--mode-plan);
+  color: var(--bg);
+  border-color: var(--mode-plan);
+  font-weight: 600;
+}
+button.plan:hover:not(:disabled) {
+  opacity: 0.9;
 }
 button.danger {
   color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+  border-color: color-mix(in srgb, var(--err) 55%, transparent);
 }
 button.danger:hover:not(:disabled) {
-  background-image: linear-gradient(var(--err-soft), var(--err-soft));
+  background-color: var(--err-hover);
+  border-color: var(--err);
 }
 button.ghost,
 button.x,
 button.link {
   background-color: transparent;
+  border-color: transparent;
+}
+button.ghost:hover:not(:disabled),
+button.x:hover:not(:disabled) {
+  background-color: var(--hover);
+  border-color: transparent;
+}
+button.ghost:active:not(:disabled),
+button.x:active:not(:disabled) {
+  background-color: var(--active);
   border-color: transparent;
 }
 button.ghost {
@@ -307,9 +353,9 @@ select,
 textarea {
   font: inherit;
   color: var(--fg);
-  background: var(--surface-2);
+  background: var(--bg);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--r-0);
 }
 input:not([type="checkbox"]):not([type="radio"]),
 select {
@@ -326,8 +372,8 @@ textarea::placeholder {
 /* :where: no specificity, so a borderless field (the composer's) just sets its own */
 :where(input, select, textarea):focus {
   outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-color: var(--fg);
+  box-shadow: none;
 }
 input.bad,
 [aria-invalid="true"] {
@@ -335,45 +381,106 @@ input.bad,
 }
 input:disabled,
 textarea:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
+  background: var(--surface-1);
 }
-input[type="checkbox"],
+input[type="checkbox"]:not(.switch) {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+  background: var(--bg);
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+}
+input[type="checkbox"]:not(.switch):hover:not(:disabled) {
+  border-color: var(--fg);
+}
+input[type="checkbox"]:not(.switch):checked,
+input[type="checkbox"]:not(.switch):indeterminate {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+input[type="checkbox"]:not(.switch):checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 1.75px solid var(--bg);
+  border-bottom: 1.75px solid var(--bg);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+input[type="checkbox"]:not(.switch):indeterminate::after {
+  content: "";
+  width: 8px;
+  height: 1.75px;
+  background: var(--bg);
+}
 input[type="radio"] {
   accent-color: var(--fg);
 }
-/* Switch (ui.tsx): the one on/off control. Track is the badge height by the default control
-   height. The knob clears the 1px border and the 1px inset. It travels width minus height. */
+/* Tactile hardware Switch (ui.tsx): 36x20 recessed well, raised cap, orange live pip when ON. */
 input.switch {
   appearance: none;
   flex: none;
-  width: var(--h-md);
-  height: var(--h-2xs);
-  border-radius: var(--r-full);
-  background: var(--surface-3);
+  width: 36px;
+  height: 20px;
+  border-radius: var(--r-0);
+  background: var(--surface-2);
   border: 1px solid var(--border-strong);
   position: relative;
   cursor: pointer;
   margin: 0;
   padding: 0;
   min-height: 0;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+input.switch::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 7px;
+  width: 4px;
+  height: 4px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
 }
 input.switch::after {
   content: "";
   position: absolute;
-  top: 1px;
-  left: 1px;
-  width: calc(var(--h-2xs) - 4px);
-  height: calc(var(--h-2xs) - 4px);
-  border-radius: var(--r-full);
-  background: var(--fg-muted);
-  transition: transform var(--dur) var(--ease);
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-0);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-cap);
+  transition:
+    transform var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+input.switch:hover:not(:disabled) {
+  border-color: var(--fg);
 }
 input.switch:checked {
   background: var(--fg);
   border-color: var(--fg);
 }
+input.switch:checked::before {
+  opacity: 1;
+}
 input.switch:checked::after {
-  transform: translateX(calc(var(--h-md) - var(--h-2xs)));
+  transform: translateX(16px);
+  border-color: var(--fg);
   background: var(--bg);
 }
 /* Chev (icons.tsx): the disclosure mark */
@@ -412,9 +519,9 @@ code {
 }
 
 .card {
-  background: var(--surface-2);
+  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-0);
   padding: var(--sp-3) var(--sp-4);
   display: flex;
   flex-direction: column;
@@ -430,20 +537,23 @@ code {
   font-weight: 600;
 }
 .card.danger-zone {
-  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+  border: none;
+  border-top: 1px solid var(--border);
+  padding-inline: 0;
 }
 
-/* Banner: soft tint of --c; .warn .err (default: muted). */
+/* Banner: flat hairline strip without colored background wash. */
 .banner {
   --c: var(--fg-muted);
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--c) 12%, transparent);
-  color: var(--c);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-0);
+  background: transparent;
+  color: var(--fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -456,6 +566,7 @@ code {
 }
 .banner.err {
   --c: var(--err);
+  color: var(--err);
 }
 .banner > pre {
   margin: 0;
@@ -464,17 +575,17 @@ code {
   white-space: pre-wrap;
 }
 
-/* Badge: soft pill in --c; .solid for needs-you counts. Dot: 8px status mark. */
+/* Badge: square mono mark; .solid for needs-you counts, .gh-label for GitHub Primer. */
 .badge {
   --c: var(--fg-muted);
   display: inline-flex;
   align-items: center;
   flex: none;
   height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-full);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-sans);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
+  padding: 0 5px;
+  border-radius: var(--r-0);
+  font: 600 var(--text-2xs)/1 var(--font-mono);
+  background: transparent;
   color: var(--c);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -495,6 +606,102 @@ code {
 .badge.gh-label {
   background: var(--gh-fill);
   color: var(--gh-on-emphasis);
+}
+
+/* SplitAction (.split-btn): internal action | 1px divider | external action (arrowUpRight). */
+.split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--h-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  flex: none;
+}
+.split-btn > button,
+.split-btn > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 0;
+  padding: 0 7px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font: 600 var(--text-2xs)/1 var(--font-mono);
+  text-decoration: none;
+  cursor: pointer;
+}
+.split-btn > .ext {
+  padding: 0 5px;
+  border-left: 1px solid var(--border);
+  color: var(--fg-muted);
+}
+.split-btn > button:hover:not(:disabled),
+.split-btn > a:hover {
+  background-color: var(--hover);
+  color: var(--fg);
+}
+
+/* ProjectIcon (.proj-ic): 16x16 square mark from git/monogram. */
+.proj-ic {
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  font: 600 9.5px/1 var(--font-mono);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--fg);
+  overflow: hidden;
+}
+.proj-ic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Custom non-jumping Select trigger (.dd-sel): CSS Grid sizer locks width to longest option. */
+.dd-sel {
+  display: inline-grid;
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 28px 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+  background-color: var(--bg);
+  background-image: var(--chev-svg);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  box-shadow: var(--shadow-cap);
+  color: var(--fg);
+  font: 400 var(--text-sm)/1 var(--font-sans);
+  white-space: nowrap;
+  text-align: left;
+}
+.dd-sel:hover:not(:disabled) {
+  background-color: var(--bg);
+  border-color: var(--fg-muted);
+}
+.dd-sel[aria-expanded="true"],
+.dd-sel:focus-visible {
+  border-color: var(--fg);
+}
+.dd-sel-val {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dd-sel-sizer {
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
 }
 .dot {
   --c: var(--fg-faint);

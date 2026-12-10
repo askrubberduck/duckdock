@@ -535,3 +535,95 @@ export function Message({
 // render (tests).
 export const InBody = ({ children }: { children: ReactNode }) =>
   globalThis.document ? createPortal(children, document.body) : children
+
+// SplitAction: internal action (left) | 1px divider | external action (right, arrowUpRight).
+export function SplitAction({
+  children,
+  onClick,
+  title,
+  href,
+  onExternal,
+  extTitle,
+  className = '',
+}: {
+  children: ReactNode
+  onClick?: () => void
+  title?: string
+  href?: string
+  onExternal?: () => void
+  extTitle?: string
+  className?: string
+}) {
+  return (
+    <span className={`split-btn ${className}`.trim()}>
+      <button
+        type="button"
+        title={title}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+      {href ? (
+        <a
+          className="ext"
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={extTitle}
+          aria-label={extTitle}
+          onClick={onExternal}
+        >
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="ext"
+          title={extTitle}
+          aria-label={extTitle}
+          onClick={onExternal}
+        >
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
+        </button>
+      )}
+    </span>
+  )
+}
+
+// ProjectIcon: 16x16 square monogram (or git host avatar image if given), deterministic calm tint per project name.
+const TINTS = ['var(--accent)', 'var(--mode-plan)', 'var(--ok)', 'var(--warn)', 'var(--mode-shell)']
+export function ProjectIcon({ name, src }: { name: string; src?: string }) {
+  const ch = (name.trim()[0] ?? '?').toUpperCase()
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  const c = TINTS[h % TINTS.length]
+  return (
+    <span
+      className="proj-ic"
+      aria-hidden="true"
+      style={
+        src
+          ? undefined
+          : {
+              background: `color-mix(in srgb, ${c} 16%, var(--surface-2))`,
+              borderColor: `color-mix(in srgb, ${c} 42%, var(--border-strong))`,
+            }
+      }
+    >
+      {src ? (
+        <img
+          src={src}
+          alt=""
+        />
+      ) : (
+        ch
+      )}
+    </span>
+  )
+}
