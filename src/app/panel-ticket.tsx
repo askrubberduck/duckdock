@@ -4,8 +4,8 @@ import { locale, t } from '../i18n/index.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
-import { Icon } from './ui/icons.tsx'
-import { Empty } from './ui/ui.tsx'
+import { copy } from './tauri.ts'
+import { Empty, SplitAction } from './ui/ui.tsx'
 
 // Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
 // ticketOf): its key only.
@@ -53,20 +53,18 @@ export function TicketView({
         <b>{x.title}</b>
       </div>
       <div className="pr-line">
-        <TicketBadge x={x} />
+        <SplitAction
+          title={t('chat.copy')}
+          onClick={() => void copy(x.key)}
+          extTitle={t('ticket.open')}
+          onExternal={() => links.git(x.url, host)}
+        >
+          <span className={`dot ${TICKET_DOT[x.category]}`} />
+          {x.key}
+        </SplitAction>
         <span className="grow dim small">
           {x.state} · {x.assignee ?? t('ticket.unassigned')}
         </span>
-        <button
-          className="sm"
-          onClick={() => links.git(x.url, host)}
-        >
-          {t('ticket.open')}{' '}
-          <Icon
-            name="arrowUpRight"
-            size={12}
-          />
-        </button>
       </div>
       <TicketDetails
         v={v}

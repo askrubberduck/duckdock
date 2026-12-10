@@ -18,7 +18,7 @@ import { PrAction, prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, useP
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
+import { IconButton, SplitAction, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 type Sub = 'overview' | 'commits' | 'checks' | 'files'
 
@@ -215,9 +215,16 @@ function Head({
     <div className="pr-head">
       {title === null ? (
         <div className="pr-line">
-          <h3 className="grow">
-            {shown} <span className="dim">#{pr.number}</span>
-          </h3>
+          <h3 className="grow">{shown}</h3>
+          <SplitAction
+            className="pr-num"
+            title={t('pr.refresh')}
+            onClick={refresh}
+            extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
+            onExternal={() => links.git(pr.url, host)}
+          >
+            #{pr.number}
+          </SplitAction>
           <IconButton
             icon="pencil"
             label={t('pr.editTitle')}

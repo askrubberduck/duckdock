@@ -34,7 +34,7 @@ import { prefs } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Boundary, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs } from './ui/ui.tsx'
 
 type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
@@ -556,14 +556,20 @@ export function Scripts({
                 && ports
                   .filter((p) => p.script === s.name)
                   .map((p) => (
-                    <a
+                    <span
                       key={p.port}
-                      className="port-link"
-                      href={portUrl(p)}
-                      onClick={(e) => (e.preventDefault(), e.stopPropagation(), links.host(portUrl(p), host))}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      :{p.port}
-                    </a>
+                      <SplitAction
+                        className="port-link"
+                        title={t('ports.copy')}
+                        onClick={() => void copy(portUrl(p))}
+                        extTitle={t('ports.open')}
+                        onExternal={() => links.host(portUrl(p), host)}
+                      >
+                        :{p.port}
+                      </SplitAction>
+                    </span>
                   ))}
             </>
           }
@@ -597,23 +603,17 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
       {ports.map((p) => (
         <section key={p.port}>
           <div className="script-head port-head">
-            <span className="port">:{p.port}</span>
+            <SplitAction
+              className="port"
+              title={t('ports.copy')}
+              onClick={() => void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))}
+              extTitle={t('ports.open')}
+              onExternal={() => links.host(portUrl(p), host)}
+            >
+              :{p.port}
+            </SplitAction>
             <span className="dim trunc">
               {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
-            </span>
-            <span className="acts">
-              <button
-                className="ghost small"
-                onClick={() => void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))}
-              >
-                {t('ports.copy')}
-              </button>
-              <button
-                className="sm"
-                onClick={() => links.host(portUrl(p), host)}
-              >
-                {t('ports.open')}
-              </button>
             </span>
           </div>
         </section>

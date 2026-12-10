@@ -651,6 +651,11 @@ code {
   background-color: var(--hover);
   color: var(--fg);
 }
+.split-btn > button:focus-visible,
+.split-btn > a:focus-visible {
+  outline: 1px solid var(--fg);
+  outline-offset: -1px;
+}
 
 /* ProjectIcon (.proj-ic): 16x16 square mark from git/monogram. */
 .proj-ic {

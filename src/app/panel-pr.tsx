@@ -9,7 +9,7 @@ import { links } from './markdown.tsx'
 import { PrAction, prMain, prVerdict, Spin, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { SplitAction } from './ui/ui.tsx'
 
 // The stack's menu, the PR's number (opens its tab), GitHub, the verdict (its role tints the row) and the main action.
 // sum, failed: the checks' (viewSum). No PR: the branch, so the tabs under it never move.
@@ -67,18 +67,15 @@ export function PrHead({
           />
         </MenuButton>
       )}
-      <button
-        className="sm pr-num"
+      <SplitAction
+        className="pr-num"
         title={`${pr.title} · ${t('pr.openPr')}`}
         onClick={() => acts.openPr(pr.number)}
+        extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
+        onExternal={() => links.git(pr.url, host)}
       >
         #{pr.number}
-      </button>
-      <IconButton
-        icon="arrowUpRight"
-        label={t('pr.openOnGh', { forge: forgeName(pr) })}
-        onClick={() => links.git(pr.url, host)}
-      />
+      </SplitAction>
       <span
         className={`pr-ic ${role}`}
         title={words}
