@@ -57,7 +57,7 @@ import { SideArchive } from './side-archive.tsx'
 import { FactoryMark, factoryRow } from './side-factory.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
-import { IconButton, Resizer, Stat } from './ui/ui.tsx'
+import { IconButton, ProjectIcon, Resizer, Stat } from './ui/ui.tsx'
 
 // A host's dot class and status word: the host switcher and the status bar.
 export const hostSt = (h: HostState) => {
@@ -988,6 +988,7 @@ export function Sidebar({
                 aria-expanded={open}
               >
                 <Chev />
+                <ProjectIcon name={g.name} />
                 {renaming === pid ? (
                   <Rename
                     value={g.name}

@@ -501,22 +501,7 @@ input.rename {
 .row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
   font: var(--text-2xs) / var(--font-extent) var(--font-mono);
 }
-/* a running row: a glint passes along its name once a period, then rests */
-.row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
-  background: linear-gradient(90deg, currentColor 0 42%, var(--run-c) 50%, currentColor 58% 100%) 100% 0 / 300% 100%;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: glint var(--run-t) cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-@keyframes glint {
-  0% {
-    background-position: 100% 0;
-  }
-  40%,
-  100% {
-    background-position: -20% 0;
-  }
-}
+/* a running row keeps clean text without shimmer gradient */
 /* background tasks: the same pass in their longer period */
 .row.ws.mk-bg:not(.off) > .name {
   animation-name: glint-bg;

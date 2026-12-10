@@ -676,19 +676,32 @@ button.run-line,
 .fold-message > .icon {
   color: var(--fg-muted);
 }
-/* a decision still open: no fill, no frame, one accent rule on its left. .qa, .aside-fold and .plan-block share it. */
-.ask,
-.qa,
-.aside-fold,
-.plan-block {
-  border-left: 2px solid var(--accent);
-  padding-left: var(--sp-3);
-}
+/* Three distinct interactive cards: APPROVAL (orange), QUESTION (graphite), PLAN (blue).
+   Settled records (.qa, .aside-fold) drop to a calm neutral hairline. */
 .ask {
-  padding-block: var(--sp-1);
+  border: 1px solid var(--accent);
+  border-top: 2px solid var(--accent);
+  background: var(--bg);
+  padding: var(--sp-3);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+}
+.ask.q-card {
+  border-color: var(--fg);
+  border-top-color: var(--fg);
+}
+.ask.plan,
+.plan-block {
+  border: 1px solid var(--mode-plan);
+  border-top: 2px solid var(--mode-plan);
+  background: var(--bg);
+  padding: var(--sp-3);
+}
+.qa,
+.aside-fold {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-3);
 }
 .ask-q {
   color: var(--fg);
@@ -932,7 +945,9 @@ button.run-line,
 /* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
    chat and on the Factory's screens alike; closed or only telling, muted */
 .ask.done {
-  border-color: var(--border-strong);
+  border-color: var(--border);
+  border-top-width: 1px;
+  border-top-color: var(--border);
 }
 .ask.done .ask-q {
   color: var(--fg-muted);

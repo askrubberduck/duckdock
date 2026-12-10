@@ -119,7 +119,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
   return (
     <div className="actions">
       <button
-        className="primary sm"
+        className="primary accent sm"
         disabled={off}
         onClick={() => approve('allow', ask.id)}
       >
@@ -289,7 +289,7 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
   return (
     <div className="actions">
       <button
-        className="primary sm"
+        className="primary plan sm"
         disabled={off}
         onClick={() => act('approve')}
       >
@@ -365,7 +365,7 @@ export function ApprovalStrip({
     saveRule = useContext(SaveRule)
   return (
     <AskCard
-      className="strip"
+      className={isPlan ? 'strip plan' : 'strip'}
       head={approvalQuestion(ask)}
       aside={
         waiting && (
