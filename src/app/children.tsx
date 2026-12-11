@@ -57,7 +57,7 @@ export function ChildrenChip({
   }
   return (
     <MenuButton
-      className="chip"
+      className="btn ghost sm"
       label={t('sub.list')}
       items={() =>
         childMenu(

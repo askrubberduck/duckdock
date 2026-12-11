@@ -256,11 +256,14 @@
 details.tool {
   display: block;
 }
+/* a step as the design's tool line: a framed mono row, its verb muted and its target bold, its result right */
 .tool:not(details),
 .tool > summary {
-  height: var(--h-sm);
-  padding: 0 var(--sp-2);
-  margin: 0 calc(-1 * var(--sp-2));
+  min-height: 26px;
+  padding: 4px 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  font-size: var(--t-xs);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -269,11 +272,11 @@ details.tool {
 }
 .tool:not(details):hover,
 .tool > summary:hover {
-  background: var(--hover);
+  border-color: var(--border-strong);
 }
 .tool b {
-  color: var(--fg);
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
+  color: var(--fg-muted);
+  font-weight: 400;
   flex: 0 1 auto;
   max-width: 45%;
 } /* a step's title: cut before its target is */
@@ -286,6 +289,8 @@ details.tool {
 }
 .tool .sum {
   flex: 1;
+  color: var(--fg);
+  font-weight: 600;
 }
 .tool .hint {
   margin-left: auto;
@@ -397,6 +402,13 @@ details.tool > .group-body {
 }
 .tool.think > summary > .sum {
   font-family: var(--font-sans);
+  font-weight: 400;
+}
+/* thinking folds as the design's fold row: no frame */
+.tool.think > summary {
+  padding-inline: 0;
+  background: none;
+  border-color: transparent;
 }
 .tool.think .think-body {
   margin: var(--sp-1) 0 var(--sp-2) var(--indent);
@@ -405,7 +417,7 @@ details.tool > .group-body {
 }
 /* back-to-back steps sit closer than the turn's other rows */
 :is(.turn, .group-body) > .tool + .tool {
-  margin-top: calc(-1 * var(--sp-2));
+  margin-top: calc(-1 * var(--sp-1));
 }
 .tool .dot {
   margin: 0 var(--sp-1);
@@ -486,6 +498,9 @@ button.run-line,
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
   font-size: var(--t-sm);
+}
+.tray button.run-line {
+  font-size: var(--t-xs);
 }
 .todo-strip > button {
   display: flex;
@@ -572,10 +587,13 @@ button.run-line,
 /* a fold of back-to-back steps (chat-group.tsx GroupRow): a muted head */
 .steps-fold > .group-head {
   width: 100%;
+  font-size: var(--t-xs);
   color: var(--fg-muted);
+  background: none;
 } /* a button.ghost: its colour beats .group-head's */
 .steps-fold > .group-head:hover {
   color: var(--fg);
+  background: none;
 }
 .steps-fold > .group-head > .chev {
   width: 16px;
@@ -902,6 +920,7 @@ button.run-line,
   color: var(--warn);
 }
 .foot {
+  font-family: var(--font-mono);
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--sp-1);

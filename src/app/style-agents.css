@@ -259,20 +259,28 @@
 .gauge i.mark:not(.on) {
   opacity: 0.75;
 }
-/* the children chip and the running line, one row over the composer */
-.composer-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
+/* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame */
+.tray {
   max-width: var(--composer-max);
   margin: 0 auto;
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  background: var(--surface-1);
 }
-.composer-row > .chip {
+.tray:not(:has(.tray-head > *)) {
+  display: none;
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 2px var(--sp-3);
+  font-size: var(--t-xs);
+}
+.tray-head > .btn {
   flex: none;
-  margin-bottom: var(--sp-1);
 }
-.composer-row > .run-strip,
+.tray-head > .run-strip,
 .task-line > .task-row {
   flex: 1;
   min-width: 0;
@@ -281,8 +289,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: var(--composer-max);
-  margin: 0 auto var(--sp-1);
 }
 button.run-line {
   display: flex;
@@ -469,15 +475,34 @@ details.adv[open] > summary {
 }
 /* the model menu (models.tsx ModelMenu): the design's composer model picker */
 .prov-dot {
+  display: inline-block;
   width: 6px;
   height: 6px;
-  display: inline-block;
   flex: none;
+  background: var(--fg-faint);
 }
-.model-btn {
+.prov-dot.lg {
+  width: 8px;
+  height: 8px;
+}
+.prov-dot.claude {
+  background: var(--agent-claude);
+}
+.prov-dot.codex {
+  background: var(--agent-codex);
+}
+.prov-dot.antigravity {
+  background: var(--agent-antigravity);
+}
+.prov-dot.opencode {
+  background: var(--agent-opencode);
+}
+.prov-dot.grok {
+  background: var(--agent-grok);
+}
+.btn.model-chip {
   padding: 0 var(--sp-1);
   max-width: 40ch;
-  color: var(--fg-muted);
 }
 .model-name {
   color: var(--fg);
@@ -497,10 +522,6 @@ details.adv[open] > summary {
   background: var(--surface-1);
   box-shadow: inset 0 -1px 0 var(--border);
   padding: 0 5px;
-}
-.model-row .prov-dot {
-  width: 8px;
-  height: 8px;
 }
 .model-row {
   display: inline-flex;

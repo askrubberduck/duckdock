@@ -96,7 +96,7 @@ export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => 
 // Fork: the chat up to seq, to the place picked (forkMenu).
 export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
   <MenuButton
-    className="x copy reveal"
+    className="icon-btn copy reveal"
     label={t('fork.here')}
     items={() => forkMenu(seq, fork)}
   >
@@ -107,7 +107,7 @@ export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
 // Hand off: a decided plan, to the new-chat form at the place picked (placeMenu).
 export const HandBtn = ({ go, hosts }: { go: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }) => (
   <MenuButton
-    className="x copy reveal"
+    className="icon-btn copy reveal"
     label={t('ap.handoffPlan')}
     items={() => placeMenu(go, hosts)}
   >

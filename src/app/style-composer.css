@@ -270,13 +270,14 @@
   color: var(--mode-shell);
 }
 /* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
-.perm-btn {
+.btn.perm-chip,
+.perm-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 4px;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
 }
-.perm-btn.warn {
+.perm-chip.warn {
   color: var(--warn);
 }
 .send-btn {

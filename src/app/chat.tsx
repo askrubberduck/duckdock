@@ -205,6 +205,7 @@ function TurnFooter({
           </button>
         </>
       )}
+      <span className="grow" />
       {final?.k === 'text' && <CopyBtn text={final.e.text} />}
       {fork && (
         <ForkBtn
@@ -214,7 +215,7 @@ function TurnFooter({
       )}
       {fork && (
         <MenuButton
-          className="x copy reveal"
+          className="icon-btn copy reveal"
           label={t('menu.more')}
           items={() => turnMenu({ seq: end.seq, busy, end: { turn: end.turn, last: end.seq >= last } }, fork)}
         >

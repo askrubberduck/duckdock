@@ -173,11 +173,8 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
 const effortWord = (e: string) =>
   !e ? t('models.effortAuto') : e === 'medium' ? 'Med' : e.charAt(0).toUpperCase() + e.slice(1)
 // The agent's colour square before a model's name (the design's prov-dot).
-const ProvDot = ({ agent }: { agent: AgentKind }) => (
-  <span
-    className="prov-dot"
-    style={{ background: `var(--agent-${agent})` }}
-  />
+const ProvDot = ({ agent, lg }: { agent: AgentKind; lg?: boolean }) => (
+  <span className={`prov-dot ${agent}${lg ? ' lg' : ''}`} />
 )
 
 // The one model menu (the design's composer model picker): the working set (greyed where this host can't run a slot),
@@ -231,7 +228,7 @@ export function ModelMenu({
     <>
       <button
         type="button"
-        className="btn ghost sm model-btn"
+        className="btn ghost sm model-chip"
         title={note ?? t('models.model')}
         aria-haspopup="menu"
         aria-expanded={!!at}
@@ -393,7 +390,12 @@ function MenuPanel({
               onClick={() => pick(r)}
             >
               <span className="mi-label model-row">
-                {r.agent && <ProvDot agent={r.agent} />}
+                {r.agent && (
+                  <ProvDot
+                    agent={r.agent}
+                    lg
+                  />
+                )}
                 <span className="trunc">{r.label}</span>
               </span>
               {r.aside && <span className="meta trunc">{r.aside}</span>}

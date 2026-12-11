@@ -57,7 +57,7 @@ export function PermChip({
   const defLabel = def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default')
   return (
     <MenuButton
-      className={`btn ghost sm perm-btn${mode === 'bypass' || blind ? ' warn' : ''}`}
+      className={`btn ghost sm perm-chip${mode === 'bypass' || blind ? ' warn' : ''}`}
       title={
         mode === 'bypass'
           ? t('chat.bypassTip')
@@ -94,7 +94,7 @@ export function PermChip({
 // An open chat's permission: fixed when the chat starts, so a label with no menu.
 export const PermLabel = ({ mode }: { mode: PermissionMode }) => (
   <span
-    className={`perm-btn${mode === 'bypass' ? ' warn' : ''}`}
+    className={`perm-chip${mode === 'bypass' ? ' warn' : ''}`}
     title={t('common.permission')}
   >
     <Shield mode={mode} />

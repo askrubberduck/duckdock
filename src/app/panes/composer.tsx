@@ -285,22 +285,24 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               ))}
             </div>
           )}
-          <div className="composer-row">
-            {a.children && (
-              <ChildrenChip
-                key={cur.key}
-                host={cur.host}
-                chat={cur.session}
-                events={events}
-                acts={a.children}
+          <div className="tray">
+            <div className="tray-head">
+              {a.children && (
+                <ChildrenChip
+                  key={cur.key}
+                  host={cur.host}
+                  chat={cur.session}
+                  events={events}
+                  acts={a.children}
+                />
+              )}
+              <RunningStrip
+                client={client}
+                host={cur.host.name}
+                connected={cur.host.connected}
+                session={cur.session}
               />
-            )}
-            <RunningStrip
-              client={client}
-              host={cur.host.name}
-              connected={cur.host.connected}
-              session={cur.session}
-            />
+            </div>
           </div>
           <QueueStrip
             items={cur.session.queue ?? []}
