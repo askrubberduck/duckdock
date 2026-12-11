@@ -1,11 +1,19 @@
 /* The Work board and item page (work.tsx): in place of the main column and the right one, which stay mounted. */
-/* Work board column head and card */
+/* system.css's board column head and card foot (ui/ lacks them) */
 .col-h {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   padding-bottom: var(--sp-1);
   font-weight: 600;
+}
+.wcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+  min-width: 0;
 }
 .app.on-work > .main,
 .app.on-work > aside.right {
@@ -48,32 +56,19 @@
 .lane > li:last-child::before {
   display: none;
 }
-.work-bar {
-  justify-content: flex-start;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-4);
-}
-.work-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.work-head > h1 {
-  margin: 0;
-}
-.work-filters {
+/* work.html: the filter row, the board grid (its columns set in work.tsx: an empty one folds to a 36px strip), a column */
+.work .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--border);
+  flex: none;
 }
-.work-filters > .input {
+.work .filters > .input {
   width: 240px;
 }
-/* the board (work.html): the grid's columns set in work.tsx (an empty one folds to a 36px strip) */
 .work .board {
   flex: 1;
   min-height: 0;
@@ -91,9 +86,6 @@
   transition:
     opacity var(--dur) var(--ease),
     background var(--dur) var(--ease);
-}
-.work .col-h {
-  font-size: var(--t-sm);
 }
 .col-fold {
   margin-left: auto;
@@ -122,75 +114,40 @@
   color: var(--fg);
   font-weight: 600;
 }
-/* a card: its title covers it; the ⋯ and the branch above it stay pressable */
-.wcard-open {
+/* the card's title is its open button and covers it; the ⋯ and the foot's buttons stay pressable above it */
+.work .card > .wcard-title {
   display: block;
   min-height: 0;
-  padding: 0;
-  padding-right: var(--sp-6);
+  padding: 0 var(--sp-6) 0 0;
   text-align: left;
-  font-weight: 600;
-  line-height: 18px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.wcard-open::after {
+.work .card > .wcard-title::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-.wcard > .dots {
+.work .card > .dots {
   position: absolute;
   top: var(--sp-2);
   right: var(--sp-2);
   z-index: var(--z-raise);
 }
-.wcard:hover .reveal,
-.wcard:focus-within .reveal {
+.work .card:is(:hover, :focus-within) .reveal {
   visibility: visible;
 }
-/* one line of words that wraps inside the card, never past it */
-.wcard-status {
-  min-width: 0;
+.work .card > .xs {
   overflow-wrap: anywhere;
 }
-.wcard-status > :is(.dot, .spin) {
-  display: inline-block;
-  margin-right: var(--sp-1);
-  vertical-align: middle;
-}
-.wcard-status > .spin {
-  width: 8px;
-  height: 8px;
-}
-.wcard-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding-top: var(--sp-1);
-  min-width: 0;
-}
-.wcard-foot > .meta {
-  flex: 0 1 auto;
-  max-width: 50%;
-}
-.wcard-foot > :is(button, [aria-haspopup]),
-.wcard-left > button {
+.wcard-foot :is(button, [aria-haspopup]) {
   position: relative;
   z-index: var(--z-raise);
 }
-.ws-line {
-  display: block;
-  min-height: 0;
-  padding: 0;
-  text-align: left;
+.wcard-foot > .meta {
+  max-width: 50%;
 }
-.ws-line:hover {
-  color: var(--fg);
-  text-decoration: underline;
-}
-/* drag and drop: the columns a drop would act in (their drop zone), the rest dimmed; one whose action is under way */
+/* drag and drop: the columns a drop would act in, the rest dimmed; a card whose action is under way */
 .work .col.drop-ok {
   outline: 1px dashed var(--border-strong);
   outline-offset: -1px;
@@ -202,34 +159,12 @@
 .work .col.drop-no {
   opacity: 0.4;
 }
-.wcard.pending {
+.work .card.pending {
   cursor: progress;
   border-style: dashed;
 }
-.wcard.pending > :not(.wcard-status) {
+.work .card.pending > :not(.xs) {
   opacity: 0.6;
-}
-.pj {
-  display: inline-flex;
-  align-items: center;
-  height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  background: var(--surface-2);
-  color: var(--fg);
-  white-space: nowrap;
-}
-.pj.sugg {
-  background: transparent;
-  border: 1px dashed var(--border-strong);
-  color: var(--fg-muted);
-}
-.pj.ask {
-  background: var(--warn-soft);
-}
-.pj.none {
-  background: transparent;
-  border: 1px dashed var(--border);
-  color: var(--fg-muted);
 }
 .wi-scroll {
   flex: 1;

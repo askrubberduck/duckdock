@@ -352,25 +352,25 @@ export function Work({
       c.projects.map((g) => (
         <span
           key={g.key}
-          className="pj"
+          className="badge line"
         >
           {g.name}
         </span>
       ))
     ) : c.rule === 'suggested' ? (
       <>
-        <span className="pj sugg">{c.projects[0]!.name}</span>
+        <span className="badge line faint">{c.projects[0]!.name}</span>
         <span className="muted">{t('work.suggested')}</span>
       </>
     ) : c.rule === 'ambiguous' ? (
       <span
-        className="pj ask"
+        className="badge line warn"
         title={c.projects.map((g) => g.name).join(', ')}
       >
         {tn('work.ambiguous', c.projects.length)}
       </span>
     ) : (
-      <span className="pj none">{t('work.noProject')}</span>
+      <span className="badge">{t('work.noProject')}</span>
     )
   const projWords = (c: Card) =>
     c.rule === 'fixed'
@@ -433,24 +433,27 @@ export function Work({
       className="work"
       aria-label={t('work.title')}
     >
-      <div
-        className="bar work-bar"
+      <header
+        className="topbar"
         data-tauri-drag-region
       >
-        {nav}
-        <span className="work-head">
-          <h1 className="title">{t('work.title')}</h1>
-          <span className="xs muted">{t('work.allHosts')}</span>
-        </span>
-        <span className="grow" />
-        <span className="meta">{tn('work.items', shown.length)}</span>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
-      <div className="work-filters">
+        <div className="hrow gap-2">
+          {nav}
+          <div className="hrow gap-2 items-baseline">
+            <h1 className="title">{t('work.title')}</h1>
+            <span className="xs muted">{t('work.allHosts')}</span>
+          </div>
+        </div>
+        <div className="hrow gap-3">
+          <span className="meta">{tn('work.items', shown.length)}</span>
+          <IconButton
+            icon="x"
+            label={`${t('settings.close')} (esc)`}
+            onClick={close}
+          />
+        </div>
+      </header>
+      <div className="filters">
         <Select
           label={t('work.project')}
           value={proj}
@@ -591,7 +594,7 @@ export function Work({
                     return (
                       <article
                         key={c.key}
-                        className={`card wcard${ask ? ' need' : ''}${drag?.key === c.key ? ' is-source' : ''}${pend ? ' pending' : ''}`}
+                        className={`card${ask ? ' need' : ''}${drag?.key === c.key ? ' is-source' : ''}${pend ? ' pending' : ''}`}
                         data-key={c.key}
                         data-pending={pend ? true : undefined}
                         aria-busy={pend ? true : undefined}
@@ -608,22 +611,23 @@ export function Work({
                         onDragEnd={() => (setDrag(null), setOver(null))}
                       >
                         <button
-                          className="wcard-open"
+                          className="wcard-title"
                           onClick={() => setItem(c.key)}
                         >
                           {title(c)}
                         </button>
                         {menu.dots(() => cardMenu(c))}
-                        <div className={`xs wcard-status${pend ? ' muted' : tone}`}>
+                        <div className={`xs${pend ? ' muted' : tone}`}>
                           {pend ? (
                             <>
-                              <span className="spin" />
-                              {pend}
+                              <span className="spin" /> {pend}
                             </>
                           ) : (
                             <>
                               {c.column === 'progress' && ss.some((x) => x.status === 'working') && (
-                                <span className="dot ok" />
+                                <>
+                                  <span className="ok">●</span>{' '}
+                                </>
                               )}
                               {status.join(' · ')}
                               {pr?.state === 'open' && pr.checks && (
@@ -645,7 +649,7 @@ export function Work({
                           )}
                         </div>
                         <div className="wcard-foot">
-                          <span className="wcard-left hstack">
+                          <span className="hstack">
                             {pr && (
                               <PrBadge
                                 pr={pr}
@@ -655,7 +659,7 @@ export function Work({
                             {id
                               && (chat ? (
                                 <button
-                                  className="meta ws-line trunc"
+                                  className="link meta trunc"
                                   title={t('work.openChat')}
                                   onClick={() => openChat(ws.host.name, chat)}
                                 >
@@ -701,8 +705,8 @@ const COL_DOT: Record<Column, string> = {
   backlog: 'hollow',
   progress: 'ok',
   needs: 'accent',
-  review: 'gh-success',
-  merged: 'gh-done',
+  review: 'gh-open',
+  merged: 'gh-merged',
 }
 
 const PHONE_COLS: readonly Column[] = ['needs', 'progress', 'review', 'backlog', 'merged']

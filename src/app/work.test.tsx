@@ -102,7 +102,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
 
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-open' && e.props.children === 'Fix the login redirect loop')!
+      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Fix the login redirect loop')!
       .props.onClick(),
   )
   await frame()
@@ -121,7 +121,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   await frame()
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-open' && e.props.children === 'Harden the session cookie flags')!
+      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Harden the session cookie flags')!
       .props.onClick(),
   )
   await frame()
@@ -550,11 +550,11 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
     all(h.props.children)
       .map((e) => e.props.className)
       .filter(Boolean),
-  ).toEqual(['dot gh-success', 'meta'])
+  ).toEqual(['dot gh-open', 'meta'])
   // a workspace line opens its chat
   await act(async () =>
     all(cardOf('ENG-142').props.children)
-      .find((e) => e.props.className === 'meta ws-line trunc')!
+      .find((e) => e.props.className === 'link meta trunc')!
       .props.onClick(),
   )
   expect(chats.length).toBe(1)

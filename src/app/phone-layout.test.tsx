@@ -42,7 +42,7 @@ const SELECTORS = [
   '.side',
   '.main',
   '.col',
-  '.wcard',
+  '.work .card',
   '.work-chips',
   '.wi-grid',
   '.wi-grid > *',
@@ -447,7 +447,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     ['floor', '.stn'],
     ['floor', '.ff-needs .decision'],
     ['board', '.bcell'],
-    ['work', '.wcard'],
+    ['work', '.work .card'],
     ['ticket', '.wi-grid > *'],
     ['hostEnv', '.ls-row'],
   ] as const)
@@ -466,7 +466,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   expect(Math.max(...answers.map((x) => x.y))).toBe(allow.y) // the lowest of them
   // Work: one column of full-width cards under the chips
   expect(b('work', '.col').length).toBe(1)
-  for (const c of b('work', '.wcard')) expect(c.w).toBeGreaterThan(330)
+  for (const c of b('work', '.work .card')) expect(c.w).toBeGreaterThan(330)
   expect(b('work', '.work-chips')[0]!.w).toBe(390)
   // the ticket page: the rail over the task, one track, the long fixtures too
   for (const k of ['ticket', 'ticketLong']) expect(b(k, '.wi-grid')[0]!.cols.split(' ').length).toBe(1)
