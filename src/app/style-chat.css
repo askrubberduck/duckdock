@@ -616,37 +616,6 @@ summary.tool-line:hover {
 .turn > .banner.err {
   align-items: flex-start;
 }
-/* an agent's sign-in hostd runs (sign-in.tsx): its page, then a device code to type */
-.modal.sign-in {
-  width: 440px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.sign-in-url {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.sign-in-url > .link {
-  flex: 1;
-  text-align: left;
-}
-.sign-in-paste {
-  display: flex;
-  gap: var(--sp-2);
-}
-.sign-in-paste > input {
-  flex: 1;
-}
-.sign-in-code {
-  font-size: var(--t-lg);
-  font-weight: 600;
-  text-align: center;
-  padding: var(--sp-3);
-  border: 1px dashed var(--border-strong);
-  user-select: all;
-}
 /* a block the agent is still writing (chat-rows.tsx LiveRows) */
 .live-text > .prose {
   display: inline;
