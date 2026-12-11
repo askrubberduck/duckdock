@@ -95,7 +95,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
       rows: 1,
       placeholder: 'What to do?',
       mode: 'plan',
-      chips: createElement('span', { className: 'dim hint' }, 'a hint'),
+      chips: createElement('span', { className: 'muted' }, 'a hint'),
       model: undefined,
     }),
   )

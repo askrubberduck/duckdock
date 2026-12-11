@@ -355,8 +355,8 @@ export function Sec({
 // fold under it.
 const hintOf = (x: ReactNode) => {
   const i = typeof x === 'string' ? x.search(/[.!?] \S/) : -1
-  if (i < 0) return <span className="xs muted">{x}</span>
-  const text = x as string
+  if (typeof x !== 'string' || i < 0) return <span className="xs muted">{x}</span>
+  const text = x
   return (
     <>
       <span className="xs muted">{text.slice(0, i + 1)}</span>

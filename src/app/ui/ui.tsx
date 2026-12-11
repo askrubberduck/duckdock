@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Checkbox,
-// ScopeControl, Decision, OutputBlock, Empty, Stat, Boundary, Fold, TicketChip, Message, InBody, SplitAction, ProjectIcon.
+// ScopeControl, Decision, OutputBlock, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
 // Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
 // .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
 // .drag-handle, .drop-zone, .spin.

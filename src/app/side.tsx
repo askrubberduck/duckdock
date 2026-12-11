@@ -4,7 +4,7 @@
 import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME, ASK_GLYPH, hostLook } from '../client/look.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { primaryWindows, windowLabel } from '../client/models.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
@@ -48,6 +48,7 @@ import type { FactoryCounts, FactoryView } from './factory.tsx'
 import { useRow } from './hooks/use-slice.ts'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
+import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
 import { TicketBadge } from './panel-ticket.tsx'
 import { PrBadge } from './pr-parts.tsx'
@@ -62,59 +63,6 @@ import { Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, ProjectIcon, Resizer, Stat } from './ui/ui.tsx'
 
-// A host's dot class and status word: the host switcher and the status bar.
-export const hostSt = (h: HostState) => {
-  const l = hostLook(h)
-  return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
-}
-// A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
-// unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws nothing (the sidebar's rows,
-// whose mark hangs in their indent). ask: what an input mark waits for (store.ts askOf); absent: an approval.
-export function MarkGlyph({
-  m,
-  n = 0,
-  released,
-  ring = true,
-  ask = 'approval',
-}: {
-  m?: Mark
-  n?: number
-  released?: boolean
-  ring?: boolean
-  ask?: Ask
-}) {
-  if (!m && !released && !ring) return null
-  if (!m)
-    return (
-      <span className="glyph">
-        <span className={`dot ${released ? 'released' : 'hollow idle'}`} />
-      </span>
-    )
-  const tip = m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`)
-  return (
-    <span
-      className="glyph"
-      role="img"
-      title={tip}
-      aria-label={tip}
-    >
-      {m === 'working' || m === 'bg' ? (
-        <span className={`dot running${m === 'bg' ? ' bg hollow' : ''}`} />
-      ) : m === 'input' ? (
-        <b className="ask">{ASK_GLYPH[ask]}</b>
-      ) : m === 'error' ? (
-        <span className="err">
-          <Icon
-            name="x"
-            size={12}
-          />
-        </span>
-      ) : (
-        <span className="dot fg" />
-      )}
-    </span>
-  )
-}
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
 const UnreadBadge = ({ n }: { n: number }) => (

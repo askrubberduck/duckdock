@@ -7,8 +7,8 @@ import { AGENT_NAME } from '../client/look.ts'
 import { ago, chatMark, lastActive } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Row } from './app-types.ts'
+import { MarkGlyph } from './marks.tsx'
 import type { BarActions } from './panes/bar.tsx'
-import { MarkGlyph } from './side.tsx'
 import { Dialog, InBody, Tab } from './ui/ui.tsx'
 
 // The trigger is the head's Chat tab (phone.html "Chat 3 ▾"): shown, a tap opens the sheet; else it goes back (back).
