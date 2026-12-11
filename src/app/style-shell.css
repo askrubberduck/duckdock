@@ -279,7 +279,7 @@
 }
 .rail-lbl {
   padding: var(--sp-1) var(--sp-3);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 /* the sidebar's rows (main.html .srow): the rail's 12px inset */
@@ -856,7 +856,6 @@ button.board-ic .icon {
 }
 /* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
 .main > .bar.lone {
-  padding-bottom: var(--sp-2);
   min-height: var(--h-bar);
 }
 .pane-split {
@@ -945,7 +944,7 @@ button.board-ic .icon {
   border: 1px solid var(--fg);
   background: color-mix(in srgb, var(--selected) 72%, transparent);
   pointer-events: none;
-  font: 600 var(--text-2xs) / var(--lh-2xs) var(--font-sans);
+  font: 600 var(--t-xs) / var(--lh-xs) var(--font-sans);
   color: var(--fg);
 }
 .pane-zone.at-left {
@@ -1123,7 +1122,7 @@ button.board-ic .icon {
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .ws-pop-head {
   display: flex;
@@ -1132,7 +1131,7 @@ button.board-ic .icon {
   gap: var(--sp-2);
 }
 .ws-pop-head b {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   line-height: 1.35;
   text-wrap: balance;
 }
@@ -1167,7 +1166,7 @@ button.board-ic .icon {
   border: none;
   background: transparent;
   color: var(--fg);
-  font: 400 var(--text-2xs) / 1 var(--font-mono);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
   text-align: left;
   justify-content: flex-start;
   cursor: pointer;
@@ -1192,7 +1191,7 @@ button.board-ic .icon {
   border-bottom: 1px solid var(--border);
   background: transparent;
   color: var(--fg-muted);
-  font: var(--text-2xs) / var(--lh-2xs) var(--font-sans);
+  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
   cursor: pointer;
 }
 .limits-bar:hover {
@@ -1236,4 +1235,22 @@ button.board-ic .icon {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* a sticky head (system.css .sticky-head, .table.sticky th): its 1px hairline shows only after its list scrolls */
+@supports (animation-timeline: scroll()) {
+  @keyframes dd-scroll-hairline {
+    from {
+      border-bottom-color: transparent;
+    }
+    to {
+      border-bottom-color: var(--border);
+    }
+  }
+  .sticky-head,
+  .table.sticky th {
+    animation: dd-scroll-hairline linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 16px;
+  }
 }

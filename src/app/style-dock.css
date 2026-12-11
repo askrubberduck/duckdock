@@ -213,7 +213,7 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   flex: none;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 /* CodeView's scroll root (diff.tsx) */
@@ -298,7 +298,7 @@
   padding: var(--sp-3);
   border: 1px solid var(--border-strong);
   background: var(--bg);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
@@ -475,7 +475,7 @@
   min-height: 0;
   overflow: auto;
   background: var(--bg);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 /* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
 .scripts section {
@@ -545,7 +545,7 @@
   padding: var(--sp-2) var(--sp-3) var(--sp-1);
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
 .terms {
@@ -553,15 +553,13 @@
   min-height: 0;
   flex-direction: column;
 }
+/* a terminal's body (terminal.html .term-body): 16px round the text, on the page's ground */
 .term {
   flex: 1;
   min-height: 0;
-  padding: var(--sp-1);
+  padding: var(--sp-4);
   background: var(--bg);
 }
-.term .xterm {
-  padding-left: var(--sp-2);
-} /* on xterm's own element: FitAddon subtracts its padding */
 /* Its input, at the cursor: see-through, not opacity 0. WebKit tells macOS to show no input source hint (fn, Caps Lock) at
    an input of opacity 0. */
 .term .xterm .xterm-helper-textarea,
