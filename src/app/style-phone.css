@@ -359,17 +359,17 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(:is(.chat, .composer) *),
+  ):not(:is(.chat, .composer, .nav-it .lead) *),
 html:is(.phone, .tablet) :is(.menu, .pop) :is(button, [role="button"], [role="option"]),
 html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"]),
 html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
-:where(html.phone, html.tablet) :where(.chat, .composer) :where(button, a[href], [role="button"]) {
+:where(html.phone, html.tablet) :where(.chat, .composer, .nav-it .lead) :where(button, a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins */
-html:is(.phone, .tablet) :is(.chat, .composer) :is(button, a[href], [role="button"])::after,
+html:is(.phone, .tablet) :is(.chat, .composer, .nav-it .lead) :is(button, a[href], [role="button"])::after,
 html:is(.phone, .tablet) input.switch::before {
   content: "";
   position: absolute;
@@ -493,7 +493,7 @@ html.phone .settings label.mode,
 html.phone .work .needs {
   flex-wrap: wrap;
 }
-/* menus and popovers: touch rows, no shortcuts, inside the screen; a dialog a full-width sheet from the top */
+/* menus and popovers: touch rows, no shortcuts, inside the screen */
 html.phone .pop {
   max-width: calc(100vw - 16px);
 }
