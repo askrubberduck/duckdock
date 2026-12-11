@@ -640,12 +640,12 @@ test('the views: Floor and Board by their tabs and F; the board a column a phase
   await m.press('Board')
   expect(m.find((e) => e.props['data-board'])).toBeDefined()
   const heads = all(m.v.el)
-    .filter((e) => e.props.className === 'bh')
+    .filter((e) => e.props.className === 'col-h')
     .map((e) => e.props['data-col'])
   expect(heads).toEqual(['BACKLOG', 'GATE', 'QUEUE', 'WORK', 'REVIEW', 'MERGE', 'HELD', 'END'])
   const lanes = () =>
     all(m.v.el)
-      .filter((e) => e.props.className === 'lane-h')
+      .filter((e) => e.props['data-lane'])
       .map((e) => e.props['data-lane'])
   expect(lanes()).toEqual(['p1', 'p2'])
   const cell = (c: string) => m.find((e) => e.props['data-cell'] === `local/p1/${c}`)!

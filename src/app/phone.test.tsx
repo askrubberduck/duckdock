@@ -259,7 +259,7 @@ test('the factory at 390 px: its views as tabs, the YOU strip on top; the board 
   ;(width(390), asRemote(true))
   const m = await mount(client)
   const tabs = () =>
-    all(m.find((e) => e.props.className === 'tabs'))
+    all(m.find((e) => e.props.className === 'tabs bare'))
       .filter((e) => e.props.role === 'tab')
       .map((e) => [text(e.props.children), e.props['aria-selected']])
   expect(tabs()).toEqual([
@@ -271,7 +271,7 @@ test('the factory at 390 px: its views as tabs, the YOU strip on top; the board 
   await m.press(t('factory.tab.board'))
   expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('QUEUE') // the phone's column
   await act(async () =>
-    all(m.find((e) => e.props.className === 'ptabs'))
+    all(m.find((e) => e.props['data-cols']))
       .find((e) => e.type === 'button' && e.props.children[0] === 'WORK')!
       .props.onClick(),
   )

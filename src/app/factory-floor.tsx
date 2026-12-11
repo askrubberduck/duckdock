@@ -304,22 +304,24 @@ export function board({
   const one = rows.length === 1
   return (
     <div
-      className="ff-board fac-body"
+      className="vstack"
       data-board
     >
       <div
-        className="ptabs"
+        className="tabs"
         role="tablist"
+        data-cols
       >
         {cols.map((c) => (
           <button
             key={c}
             role="tab"
+            className={`tab mono${c === col ? ' on' : ''}`}
             aria-selected={c === col}
             onClick={() => setUi((u) => ({ ...u, col: c }))}
           >
             {c}
-            <span>{n(c)}</span>
+            <span className="meta">{n(c)}</span>
           </button>
         ))}
       </div>
@@ -330,11 +332,12 @@ export function board({
         {cols.map((c) => (
           <div
             key={c}
-            className="bh"
+            className="col-h"
             data-col={c}
           >
-            <b>{c}</b> <span>{n(c)}</span>
-            {COLUMNS[c].length > 1 && <small>{COLUMNS[c].join('·')}</small>}
+            {c}
+            <span className="meta">{n(c)}</span>
+            {COLUMNS[c].length > 1 && <span className="meta">{COLUMNS[c].join('·')}</span>}
           </div>
         ))}
         {rows.map(({ p, pc, you }) => {
@@ -345,21 +348,19 @@ export function board({
             !one && (
               <button
                 key={`h${pk}`}
-                className="lane-h"
+                className="fold-row strong"
                 aria-expanded={!off}
                 data-lane={p.id}
                 onClick={() => setUi((u) => ({ ...u, shut: off ? u.shut.filter((x) => x !== pk) : [...u.shut, pk] }))}
               >
-                <span>
-                  <i className="tw">▾</i>
-                  <i
-                    className="pc"
-                    style={pcOf(pc)}
-                  />
-                  {p.name}
-                  <small>{mine.length}</small>
-                  {you && <i className="nd" />}
-                </span>
+                <span className="faint">{off ? '▸' : '▾'}</span>
+                <i
+                  className="pc"
+                  style={pcOf(pc)}
+                />
+                <span className="ink">{p.name}</span>
+                <span className="meta">{mine.length}</span>
+                {you && <span className="dot accent" />}
               </button>
             ),
             ...(off
@@ -393,7 +394,7 @@ export function board({
                       {(wide.has(ck) ? back : back.slice(0, CELL_N)).map((b) => (
                         <button
                           key={b.x.key}
-                          className="card tight dashed ff-card"
+                          className="card tight dashed"
                           style={pcOf(b.pc)}
                           data-backlog={b.x.key}
                           draggable
@@ -406,14 +407,12 @@ export function board({
                           onDragEnd={() => setDrag('')}
                           onContextMenu={(e) => (e.preventDefault(), backMenu(b, { x: e.clientX, y: e.clientY }))}
                         >
-                          <span className="k">
-                            <i />
+                          <span className="hstack meta">
+                            <i className="pc" />
                             {b.x.key}
                           </span>
-                          <span className="t">{b.x.title}</span>
-                          <span className="ff-fl">
-                            <span className="dt">tracker</span>
-                          </span>
+                          <span className="wcard-title">{b.x.title}</span>
+                          <span className="meta">tracker</span>
                         </button>
                       ))}
                       {shown.map((x) =>
@@ -437,7 +436,7 @@ export function board({
                       )}
                       {more > 0 && (
                         <button
-                          className="link bmore"
+                          className="btn ghost sm"
                           onClick={() => widen(ck)}
                         >
                           +{more}
@@ -445,7 +444,7 @@ export function board({
                       )}
                       {back.length > CELL_N && !wide.has(ck) && (
                         <button
-                          className="link bmore"
+                          className="btn ghost sm"
                           onClick={() => widen(ck)}
                         >
                           +{back.length - CELL_N}
@@ -475,7 +474,7 @@ function card(
   return (
     <button
       key={x.k}
-      className={`card tight ff-card${tone(x.f)}`}
+      className={`card tight${tone(x.f)}`}
       style={pcOf(x.pc)}
       data-tok={x.k}
       data-key={x.i.key}
@@ -496,11 +495,11 @@ function card(
       onDragOver={drag && ((e) => drag.over && e.preventDefault())}
       onDrop={drag && ((e) => drag.over && (e.preventDefault(), e.stopPropagation(), drag.drop(half(e))))}
     >
-      <span className="k">
-        <i />
+      <span className="hstack meta">
+        <i className="pc" />
         {x.i.key}
       </span>
-      <span className="t">{titleOf(x.i)}</span>
+      <span className="wcard-title">{titleOf(x.i)}</span>
       {ann(x.f, true)}
     </button>
   )
