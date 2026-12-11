@@ -3565,7 +3565,6 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.insp.acceptor': 'принимает',
   'factory.insp.pool': 'пул {pool}',
   'factory.insp.whyExists': 'зачем: {why}',
-  'factory.insp.esc': 'esc',
   'factory.insp.acts': 'действия',
   'factory.rel.runs': 'прогоны',
   'factory.rel.facts': 'R1–R5',

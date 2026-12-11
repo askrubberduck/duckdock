@@ -3549,7 +3549,6 @@ export const en = {
   'factory.insp.acceptor': 'acceptor',
   'factory.insp.pool': 'pool {pool}',
   'factory.insp.whyExists': 'why it exists: {why}',
-  'factory.insp.esc': 'esc',
   'factory.insp.acts': 'acts',
   'factory.rel.runs': 'runs',
   'factory.rel.facts': 'R1–R5',

@@ -53,6 +53,7 @@ import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import {
   board as boardView,
   BOARD_UI,
+  condClass,
   floor,
   toastOf,
   useMoves,
@@ -1081,10 +1082,10 @@ const vocab = (close: () => void) => (
     close={close}
     role="dialog"
     aria-label={t('factory.legend.title')}
-    className="fac-key ff-vocab"
+    className="fac-key vstack"
   >
-    <h3>{t('factory.legend.title')}</h3>
-    <table>
+    <b>{t('factory.legend.title')}</b>
+    <table className="table">
       <tbody>
         {[...PHASES, ...CONDS].map((c) => (
           <tr
@@ -1092,9 +1093,9 @@ const vocab = (close: () => void) => (
             data-code={c}
           >
             <td>
-              <span className={`an ${(CONDS as readonly string[]).includes(c) ? c : 'ph'}`}>{c}</span>
+              <span className={(CONDS as readonly string[]).includes(c) ? condClass(c) : 'badge'}>{c}</span>
             </td>
-            <td>{t(`factory.vocab.${c}`)}</td>
+            <td className="muted">{t(`factory.vocab.${c}`)}</td>
           </tr>
         ))}
       </tbody>

@@ -367,72 +367,14 @@
   }
 }
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
+/* a release's inspector: a panel at the top right */
 .fac-insp {
   width: 420px;
   max-width: calc(100vw - 32px);
   max-height: calc(var(--frame-h) - 112px);
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-dialog);
 }
-.fac-insp-x {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  min-height: 0;
-  padding: 0 var(--sp-1);
-  font-size: var(--t-xs);
-  color: var(--fg-faint);
-}
-/* its facts: a label column, then the fact */
-.fac-insp-kv {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: var(--sp-1) var(--sp-2);
-  margin: var(--sp-2) 0;
-}
-.fac-insp-kv .accent {
-  color: var(--accent-text);
-}
-.fac-insp-kv .err,
 .fac-verdict[data-pass="false"] summary {
   color: var(--err);
-}
-.fac-insp-kv .warn {
-  color: var(--warn);
-}
-.fac-insp-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
-}
-.fac-insp h3,
-.fac-key h3 {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--t-md);
-}
-.fac-insp-sec {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-  border-top: 1px solid var(--border);
-}
-.fac-insp-r {
-  display: flex;
-  gap: var(--sp-2);
-}
-.fac-insp-r > b {
-  flex-shrink: 0;
-  width: 12px;
-  text-align: center;
-}
-.fac-insp-fs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
 }
 /* the legend (? in the bar, legend.ts): a row's marks in their roles' colours, then what they mean */
 

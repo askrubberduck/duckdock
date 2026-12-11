@@ -31,7 +31,7 @@ export function drawer(
 ) {
   return (
     <aside
-      className="ff-drawer"
+      className="inspector ff-drawer"
       role="dialog"
       aria-label={label}
       data-card={card}
@@ -43,7 +43,7 @@ export function drawer(
           label={t('factory.card.back')}
           onClick={close}
         />
-        <div className="dt">
+        <div className="grow">
           <div className="mono xs muted trunc">{head}</div>
           {title && <b>{title}</b>}
         </div>
@@ -54,7 +54,7 @@ export function drawer(
           onClick={close}
         />
       </div>
-      <div className="db">{children}</div>
+      <div className="insp-body">{children}</div>
     </aside>
   )
 }
@@ -130,11 +130,11 @@ export function ticketCard({
     `${i.key} · ${p.name} · ${kindName(i.kind)}`,
     i.key,
     <>
-      <div className="flh">{ann(f, true)}</div>
-      {form && <div className={`ans${f.cond === 'YOU' ? ' you' : ''}`}>{form}</div>}
+      <div>{ann(f, true)}</div>
+      {form && <div className={`decision${f.cond === 'YOU' ? '' : ' settled'}`}>{form}</div>}
       {acts.length > 0 && (
         <div
-          className="fac-insp-acts"
+          className="hrow flex-wrap gap-2"
           role="group"
           aria-label={t('factory.insp.acts')}
           data-acts
@@ -185,66 +185,69 @@ export function ticketCard({
       )}
       {shown === 'log' && (
         <>
-          <ol
-            className="story"
+          <div
+            role="list"
             aria-label={t('factory.card.history')}
           >
             {steps.map((s, n) => {
               const c = chatOf(s),
                 url = linkOf(s.reason ?? null),
-                verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null)
+                verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
+                now = s.mark === 'c' || s.mark === 'w'
               return (
-                <li
+                <div
                   key={n}
-                  className={[
-                    (s.mark === 'c' || s.mark === 'w') && 'now',
-                    s.back && 'back',
-                    s.mark === 'x' && 'badst',
-                    s.mark === 'f' && 'ahead',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+                  role="listitem"
+                  className="crit"
                   data-step={s.kind}
+                  data-mark={s.mark}
                 >
-                  <div className="sm">
-                    {s.ts ? <span>{fmtTime(s.ts)}</span> : null}
-                    <span className="who">{whoOf(s, i)}</span>
-                  </div>
-                  <div className="wt">
-                    {s.back && `${REWORK_GLYPH} `}
-                    {pathText(s)}
-                    {verdict && (
-                      <span className={`vd ${verdict === 'fail' || verdict === 'kill' ? 'fail' : 'pass'}`}>
-                        {verdict}
-                      </span>
+                  <span className={s.mark === 'x' ? 'err' : now ? 'ink' : s.mark === 'f' ? 'faint' : 'ok'}>
+                    {s.mark === 'x' ? '✕' : now ? '●' : s.mark === 'f' ? '○' : '✓'}
+                  </span>
+                  <div className="vstack gap-1 items-start grow">
+                    <span className="hstack flex-wrap">
+                      {s.back && `${REWORK_GLYPH} `}
+                      {pathText(s)}
+                      {verdict && (
+                        <span className={`badge ${verdict === 'fail' || verdict === 'kill' ? 'err' : 'ok'}`}>
+                          {verdict}
+                        </span>
+                      )}
+                    </span>
+                    <span className="meta">
+                      {s.ts ? `${fmtTime(s.ts)} · ` : ''}
+                      {whoOf(s, i)}
+                    </span>
+                    {s.reason && !url && <span className="muted">{s.reason}</span>}
+                    {url && (
+                      <button
+                        className="link muted"
+                        onClick={() => links.git(url, p.host)}
+                      >
+                        {url}
+                      </button>
+                    )}
+                    {c && (
+                      <button
+                        className="link muted"
+                        onClick={() => openChat(c)}
+                      >
+                        {t('factory.card.openChat')} ›
+                      </button>
                     )}
                   </div>
-                  {s.reason && !url && <div className="sub">{s.reason}</div>}
-                  {url && (
-                    <button
-                      className="link muted chatl"
-                      onClick={() => links.git(url, p.host)}
-                    >
-                      {url}
-                    </button>
-                  )}
-                  {c && (
-                    <button
-                      className="link muted chatl"
-                      onClick={() => openChat(c)}
-                    >
-                      {t('factory.card.openChat')} ›
-                    </button>
-                  )}
-                </li>
+                </div>
               )
             })}
-          </ol>
+          </div>
           <details
-            className="more"
+            className="vstack"
             onToggle={(e) => setMore(e.currentTarget.open)}
           >
-            <summary>{t('factory.card.details')}</summary>
+            <summary className="fold-row">
+              {t('factory.card.details')} {more ? '⌄' : '›'}
+            </summary>
             {more && (
               <>
                 <InspectBody
@@ -253,8 +256,8 @@ export function ticketCard({
                   i={i}
                   model={chat(i.session)?.model}
                 />
-                <div className="fac-quote">
-                  <span className="fac-lab">{t('factory.card.prompt')}</span>
+                <div className="output">
+                  <div className="output-head">{t('factory.card.prompt')}</div>
                   <pre>{i.prompt}</pre>
                 </div>
               </>

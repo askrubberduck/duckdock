@@ -272,7 +272,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       expect(html(need('ENG-161'))).toContain('defect: no commits on the branch')
       expect(html(need('ENG-161'))).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')
       expect(html(need('ENG-161'))).toContain('<b class="err">✕</b> the export runs under 1 s for 10k rows')
-      expect(card()).toContain('<ol class="story"')
+      expect(card()).toContain('role="list" aria-label="History"')
       expect(card()).toContain('cost $3.1 of $10 · turns 12 of 30')
       await act(async () =>
         all(m.drawer())
@@ -845,9 +845,9 @@ test("a card's limits, and Log and Diff with a workspace (M17)", async () => {
   const n = await mount({ tickets: mockTickets(), call: mock.call } as never)
   await n.open('ENG-161')
   expect(html(n.drawer())).toContain('role="tab"')
-  expect(html(n.drawer())).toContain('<ol class="story"')
+  expect(html(n.drawer())).toContain('role="list" aria-label="History"')
   await n.press('Diff', n.drawer())
-  expect(html(n.drawer())).not.toContain('<ol class="story"')
+  expect(html(n.drawer())).not.toContain('role="list" aria-label="History"')
   n.done()
 })
 

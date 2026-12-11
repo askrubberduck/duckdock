@@ -98,7 +98,7 @@ export async function mount(
     stateOf: (k: string) => find((e) => e.props['data-key'] === k && !!e.props['data-tok'])?.props['data-state'],
     // Its ticket card opened (a click on its chip, card or strip entry); the card open now, its markup.
     open,
-    drawer: () => find((e) => e.props.className === 'ff-drawer'),
+    drawer: () => find((e) => e.props.className === 'inspector ff-drawer'),
     // The YOU strip, opened: its entries' keys, or the one named's button pressed.
     you: async (k?: string) => {
       await expand()
@@ -150,7 +150,7 @@ export async function mount(
     },
     // A ticket card's acts (opened first): their labels, or the one named run.
     acts: async (k: string, pick?: string) => {
-      if (find((e) => e.props.className === 'ff-drawer')?.props['data-card'] !== k) await open(k)
+      if (find((e) => e.props.className === 'inspector ff-drawer')?.props['data-card'] !== k) await open(k)
       const acts = all(find((e) => e.props['data-acts'])).filter((e) => e.type === 'button')
       if (pick) (await act(async () => void acts.find((x) => label(x) === pick)!.props.onClick()), await settle())
       return acts.map(label)
