@@ -166,6 +166,8 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 
 ## Commits and PRs
 
+- The text of a subject, a body and a PR follows "Message text" in the commit-authoring skill. This section adds
+  duckdock's own rules.
 - A subject is an Angular conventional commit, as in the org's other repos: `type(scope): summary`. Write it
   lowercase and in the imperative, with no period at the end, in at most 72 characters.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
@@ -186,8 +188,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - A behaviour change outside these cases takes no `!`. Its body says `Behaviour change: <what>`, with the human's
   decision.
 - The PR title is the subject. The squash makes the PR body the commit body. The body tells what the diff cannot
-  show: the intent, the constraints, what stays as is and why. Then come `Tests: <command> <pass> pass, <fail> fail`,
-  the CI state as it is, and for UI work the design line. Do not tell the edits or list the files.
+  show: the intent, the constraints, what stays as is and why. If you tested the behaviour, give what you checked
+  and the result. For UI work, add the design line. Do not tell the edits or list the files. Do not write test
+  counts or the CI state.
 - The message ends with a `Quacked-At: <agents>` trailer that names each AI agent that contributed. Never use
   `Co-Authored-By` for an agent.
 - A branch is `duckdock/<name>`. A ticket's branch is `duckdock/dd-<n>`.
