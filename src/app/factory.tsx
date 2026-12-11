@@ -699,6 +699,7 @@ export function Factory({
             return (
               <button
                 key={pk}
+                className="ghost"
                 aria-pressed={proj === pk}
                 data-project={p?.id ?? ''}
                 onClick={() => setProj(pk)}
@@ -724,6 +725,7 @@ export function Factory({
             <button
               key={v}
               role="tab"
+              className={`tab${fv === v ? ' on' : ''}`}
               aria-selected={fv === v}
               onClick={() => go(v)}
             >

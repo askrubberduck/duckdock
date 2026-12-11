@@ -18,7 +18,7 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import { Empty, InBody } from './ui/ui.tsx'
+import { Empty, IconButton, InBody } from './ui/ui.tsx'
 
 // The drawer, in body (InBody).
 export function drawer(label: string, close: () => void, head: ReactNode, card: string, children: ReactNode) {
@@ -31,21 +31,19 @@ export function drawer(label: string, close: () => void, head: ReactNode, card: 
     >
       <div className="dh">
         <div className="row">
-          <button
+          <IconButton
+            icon="arrowLeft"
             className="back"
-            aria-label={t('factory.card.back')}
+            label={t('factory.card.back')}
             onClick={close}
-          >
-            ‹
-          </button>
+          />
           {head}
-          <button
-            className="x"
-            aria-label={t('settings.close')}
+          <IconButton
+            icon="x"
+            className="close"
+            label={t('settings.close')}
             onClick={close}
-          >
-            ×
-          </button>
+          />
         </div>
       </div>
       <div className="db">{children}</div>
@@ -165,6 +163,7 @@ export function ticketCard({
             <button
               key={v}
               role="tab"
+              className={`tab${shown === v ? ' on' : ''}`}
               aria-selected={shown === v}
               onClick={() => setTab(v)}
             >
@@ -219,7 +218,7 @@ export function ticketCard({
                   {s.reason && !url && <div className="sub">{s.reason}</div>}
                   {url && (
                     <button
-                      className="chatl"
+                      className="link dim chatl"
                       onClick={() => links.git(url, p.host)}
                     >
                       {url}
@@ -227,7 +226,7 @@ export function ticketCard({
                   )}
                   {c && (
                     <button
-                      className="chatl"
+                      className="link dim chatl"
                       onClick={() => openChat(c)}
                     >
                       {t('factory.card.openChat')} ›

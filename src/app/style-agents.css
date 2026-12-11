@@ -1,5 +1,6 @@
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
-.tab.off {
+.tab.off,
+.slot.off {
   opacity: 0.55;
 }
 .agent-host-list {
@@ -47,7 +48,6 @@
   margin-inline-end: var(--sp-1);
   padding: 0 var(--sp-1);
   border: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 .agent-host-controls {
   margin-top: 0;
@@ -104,7 +104,6 @@
 }
 .key-row > .mono {
   min-width: var(--label-w);
-  font-size: var(--text-sm);
 }
 .key-row input {
   min-width: 0;
@@ -132,7 +131,8 @@
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
 }
-.prov-row.click {
+.prov-row.click,
+.ctx-cell.go {
   cursor: pointer;
 }
 .prov-row.click:hover {
@@ -170,7 +170,6 @@
   display: inline-flex;
   align-items: center;
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .prov-form {
   display: flex;
@@ -186,14 +185,18 @@
   gap: var(--sp-1) var(--sp-3);
   align-items: center;
 }
-.meter-row:is(.warn, .err) .meter-label {
+.meter-row:is(.warn, .err) .meter-label,
+.level:is(.warn, .err) .lcd,
+.ctx-lim:is(.warn, .err) > span:first-child {
   color: var(--c);
 }
 .meter-row .lcd {
   justify-self: end;
   font-size: var(--text-xl);
 }
-.meter-reset {
+.meter-reset,
+.ctx-row .lcd,
+.ctx-lim .lcd {
   justify-self: end;
 }
 .meter-under {
@@ -211,9 +214,6 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   white-space: nowrap;
-}
-.level:is(.warn, .err) .lcd {
-  color: var(--c);
 }
 .lcd-d {
   display: inline-block;
@@ -241,7 +241,6 @@
 .segs i {
   flex: none;
   width: 2px;
-  border-radius: var(--r-0);
   background: var(--fg);
   opacity: 0.14;
 }
@@ -298,7 +297,6 @@ button.ctx-ring:hover .ctx-track {
   gap: var(--sp-1);
   padding: var(--sp-1);
   overflow: hidden;
-  font-size: var(--text-sm);
   border-radius: var(--r-float);
 }
 .ctx-lim-reset {
@@ -338,9 +336,6 @@ html.phone .ctx-strip {
 }
 html.phone .ctx-cell:nth-child(odd)::before {
   display: none;
-}
-.ctx-cell.go {
-  cursor: pointer;
 }
 .ctx-cell.go:is(:hover, :focus-visible) {
   background: var(--hover);
@@ -392,19 +387,6 @@ html.phone .ctx-cell:nth-child(odd)::before {
   gap: var(--sp-2);
   align-items: center;
 }
-.ctx-lim:is(.warn, .err) > span:first-child {
-  color: var(--c);
-}
-.ctx-row .lcd,
-.ctx-lim .lcd {
-  justify-self: end;
-}
-.mini-meter .lcd,
-.ctx-row .lcd,
-.ctx-lim .lcd {
-  font-size: var(--text-sm);
-}
-/* the running strip above the composer and its tasks popover (running.tsx RunningStrip) */
 /* the children chip and the running line, one row over the composer */
 .composer-row {
   display: flex;
@@ -418,7 +400,8 @@ html.phone .ctx-cell:nth-child(odd)::before {
   flex: none;
   margin-bottom: var(--sp-1);
 }
-.composer-row > .run-strip {
+.composer-row > .run-strip,
+.task-line > .task-row {
   flex: 1;
   min-width: 0;
 }
@@ -471,10 +454,6 @@ button.run-line {
   display: flex;
   align-items: center;
 }
-.task-line > .task-row {
-  flex: 1;
-  min-width: 0;
-}
 .task-stop {
   visibility: hidden;
 }
@@ -515,7 +494,6 @@ button.task-fold {
   display: grid;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-sm);
 }
 .exe {
   display: flex;
@@ -568,9 +546,6 @@ details.adv[open] > summary {
 .slot.empty.target {
   border-color: var(--border-strong);
   background: var(--selected);
-}
-.slot.off {
-  opacity: 0.55;
 }
 .slot > .badge {
   position: absolute;
@@ -643,7 +618,8 @@ button.model-row {
 button.model-row > .icon:last-child {
   color: var(--fg-faint);
 }
-button.model-row.on > .icon:nth-last-child(2) {
+button.model-row.on > .icon:nth-last-child(2),
+.att-peek .meta b {
   color: var(--fg);
 }
 .agent-glyph {
@@ -768,7 +744,6 @@ button.model-row.on > .icon:nth-last-child(2) {
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   pointer-events: none;
-  font-size: var(--text-sm);
 }
 .att-peek img,
 .att-peek .pic-wait {
@@ -786,9 +761,6 @@ button.model-row.on > .icon:nth-last-child(2) {
   flex-direction: column;
   padding: var(--sp-2);
   color: var(--fg-muted);
-}
-.att-peek .meta b {
-  color: var(--fg);
 }
 .att-peek pre {
   margin: 0 var(--sp-2) var(--sp-2);

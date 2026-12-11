@@ -27,14 +27,12 @@
   background: var(--bg);
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
 }
-.bh span {
+.bh :is(span, small) {
   color: var(--fg-muted);
   font-weight: 400;
 }
 .bh small {
   flex-basis: 100%;
-  color: var(--fg-muted);
-  font-weight: 400;
 }
 .lane-h {
   grid-column: 1 / -1;
@@ -44,8 +42,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-sans);
+  font-weight: 600;
   text-align: left;
 }
 .lane-h > span {
@@ -62,7 +59,6 @@
 .lane-h .tw {
   font-style: normal;
   color: var(--fg-muted);
-  transition: transform var(--dur) var(--ease);
 }
 .lane-h[aria-expanded="false"] .tw {
   transform: rotate(-90deg);
@@ -94,7 +90,6 @@
 .ff-card .k i {
   width: 4px;
   height: 12px;
-  border-radius: var(--r-0);
   background: var(--pc);
 }
 .ff-card .an {
@@ -105,8 +100,6 @@
 }
 .ff-card .t {
   overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .ptabs {
   display: none;
@@ -141,21 +134,13 @@
   align-items: center;
   gap: var(--sp-2);
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font-family: var(--font-mono);
 }
-.ff-drawer .dh .x {
+.ff-drawer .dh .close {
   margin-left: auto;
 }
 .ff-drawer .dh .back {
   display: none;
-}
-.ff-drawer .dh button {
-  width: var(--h-md);
-  height: var(--h-md);
-  border: 0;
-  background: none;
-  color: var(--fg-muted);
-  font-size: var(--text-xl);
 }
 .ff-drawer .db {
   flex: 1;
@@ -174,8 +159,7 @@
 }
 .ff-drawer h2 {
   margin: 0;
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
+  font: 600 var(--text-md)/var(--lh-md) var(--font-sans);
 }
 .ff-drawer .ans {
   padding: var(--sp-3);
@@ -233,19 +217,10 @@
 .story .sm {
   display: flex;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
-}
-.story .sm .who {
-  color: var(--fg-muted);
-}
-.story .wt {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .story .sub {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .vd {
@@ -264,15 +239,8 @@
 }
 .chatl {
   display: block;
-  border: 0;
-  background: none;
-  padding: 0;
   margin-top: var(--sp-1);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg-muted);
   text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 4px;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -282,8 +250,6 @@ details.more {
 }
 details.more summary {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
-  list-style: none;
 }
 details.more summary::after {
   content: " ›";
@@ -293,7 +259,6 @@ details.more[open] summary::after {
 }
 .ff-vocab table {
   border-collapse: collapse;
-  font-size: var(--text-sm);
 }
 .ff-vocab td {
   padding: var(--sp-1) var(--sp-2) var(--sp-1) 0;

@@ -53,12 +53,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-1);
+  gap: var(--sp-1);
   min-width: 0;
 }
 .ff-fl .dt {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg);
+  font-family: var(--font-mono);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -77,9 +76,8 @@
   align-items: center;
   justify-content: center;
   min-width: 64px;
-  height: 24px;
+  height: var(--h-sm);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-0);
   border: 1px solid var(--border);
   background: none;
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
@@ -120,30 +118,14 @@ button.ac {
   min-width: 0;
 }
 .projs button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-md);
   padding: 0 var(--sp-2);
-  border: 0;
-  background: transparent;
-  color: var(--fg-muted);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
   white-space: nowrap;
-}
-.projs button:hover {
-  background: var(--hover);
-}
-.projs button[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--fg);
 }
 .projs .pc,
 .lane-h .pc,
 .ff-broken .pc {
   width: 4px;
   height: 12px;
-  border-radius: var(--r-0);
   background: var(--pc);
 }
 /* a project whose settings do not read: its row under the bar (factory.tsx broken) */
@@ -172,24 +154,6 @@ button.ac {
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-}
-:is(.ff, .ff-drawer) .tabs {
-  display: inline-flex;
-  padding: var(--sp-1);
-  background: var(--surface-2);
-}
-:is(.ff, .ff-drawer) .tabs button {
-  height: var(--h-sm);
-  padding: 0 var(--sp-3);
-  border: 0;
-  background: transparent;
-  color: var(--fg-muted);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
-}
-:is(.ff, .ff-drawer) .tabs button[aria-selected="true"] {
-  background: var(--surface-2);
-  color: var(--fg);
-  box-shadow: var(--shadow-sm);
 }
 .ff-err {
   padding: var(--sp-1) var(--sp-3);
@@ -227,7 +191,7 @@ button.ac {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-2);
+  gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border);
 }
@@ -236,7 +200,7 @@ button.ac {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   max-width: 560px;
   min-width: 300px;
   background: var(--selected);
@@ -251,13 +215,13 @@ button.ac {
 }
 .need .q {
   min-width: 0;
-  font-size: var(--text-sm);
 }
 .need .hd {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font: 600 var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font-family: var(--font-mono);
+  font-weight: 600;
 }
 .need .q small {
   display: block;
@@ -266,12 +230,10 @@ button.ac {
   font-size: var(--text-sm);
 }
 .need button.go {
-  height: var(--h-md);
-  padding: 0 var(--sp-3);
-  border: 0;
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-sans);
+  font-weight: 600;
   white-space: nowrap;
 }
 /* a chip: the key with its project's stripe; under it its COND and DETAIL */
@@ -281,7 +243,7 @@ button.ac {
   align-items: center;
   gap: var(--sp-2);
   height: var(--h-sm);
-  padding: 0 var(--sp-2) 0 var(--sp-2);
+  padding: 0 var(--sp-2);
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--fg);
@@ -295,7 +257,6 @@ button.ac {
 .ff .pill .mk {
   width: 4px;
   height: 16px;
-  border-radius: var(--r-0);
   background: var(--pc, var(--border-strong));
 }
 .ff-tok.need .pill,
@@ -359,12 +320,9 @@ button.ac {
 }
 .ff-stn.on .dot {
   background: var(--fg);
-  box-shadow:
-    inset 0 0 0 2px var(--fg),
-    0 0 0 3px var(--bg);
+  box-shadow: 0 0 0 3px var(--bg);
 }
 .ff-stn.halt .dot {
-  background: var(--bg);
   box-shadow:
     inset 0 0 0 2px var(--err),
     0 0 0 3px var(--bg);
@@ -379,7 +337,6 @@ button.ac {
 }
 .ff-stn:not(.on) .nm {
   color: var(--fg-faint);
-  font-weight: 500;
 }
 .ff-col {
   display: flex;
@@ -394,7 +351,6 @@ button.ac {
 }
 .ff-col .empty {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .ff-col.s2 .pill {
   box-shadow:
@@ -414,16 +370,9 @@ button.ac {
 }
 .ff-more,
 .bmore {
-  min-height: 0;
   align-self: flex-start;
-  border: 0;
-  background: none;
   padding: var(--sp-1) 0;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg-muted);
   text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 4px;
 }
 /* a station's quiet loop while it works (none with reduced motion) */
 .lp {
@@ -431,7 +380,6 @@ button.ac {
   position: relative;
   width: 24px;
   height: 4px;
-  border-radius: var(--r-0);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -464,7 +412,6 @@ button.ac {
   padding: var(--sp-2);
   border: 1.5px solid var(--border-strong);
   border-top: 4px solid var(--pc, var(--border-strong));
-  border-radius: var(--r-0);
   background: var(--surface-1);
   color: var(--fg);
   text-align: left;
@@ -477,7 +424,6 @@ button.ac {
   border: 0;
   background: none;
   padding: 0;
-  color: inherit;
 }
 .ff-box .ff-tag {
   font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
@@ -503,7 +449,6 @@ button.ac {
 .ff-box .keys button {
   font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   padding: 0 var(--sp-1);
-  min-height: 0;
   background: var(--surface-2);
   color: var(--fg-muted);
 }
@@ -534,7 +479,7 @@ button.ac {
 .ff-toast {
   margin-left: auto;
   max-width: 55%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font-family: var(--font-mono);
   color: var(--fg-muted);
   opacity: 0;
   transition: opacity 300ms var(--ease);

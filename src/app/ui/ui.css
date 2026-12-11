@@ -76,7 +76,8 @@ body {
 :focus:not(:focus-visible) {
   outline: none;
 }
-::selection {
+::selection,
+.ls-item.open > .ls-row {
   background: var(--selected);
 }
 * {
@@ -107,10 +108,13 @@ body {
   }
 }
 
-.dim {
+.dim,
+.ver.run .ring {
   color: var(--fg-muted);
 }
-.err {
+.err,
+button.x.rm:hover:not(:disabled),
+.ver.fail .ring {
   color: var(--err);
 }
 .ok {
@@ -151,12 +155,19 @@ body {
 .gh-attention {
   color: var(--gh-fg);
 }
-.small {
+.small,
+button.sm,
+button.chip {
   font-size: var(--text-sm);
   line-height: var(--lh-sm);
 }
-.mono {
+.mono,
+code {
   font-family: var(--font-mono);
+}
+b,
+strong {
+  font-weight: 600;
 }
 .grow {
   flex: 1;
@@ -185,7 +196,7 @@ button {
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-0);
+  border-radius: 0;
   cursor: pointer;
   transition:
     background-color var(--dur) var(--ease),
@@ -209,11 +220,6 @@ button.chip,
 .seg button {
   min-height: var(--h-xs);
   padding: 0 var(--sp-2);
-}
-button.sm,
-button.chip {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 button.sm.icon-only {
   width: var(--h-xs);
@@ -286,7 +292,8 @@ button.ghost {
   color: var(--fg-muted);
   font-weight: 400;
 }
-button.ghost:hover:not(:disabled) {
+button.ghost:hover:not(:disabled),
+button.x:hover:not(:disabled) {
   color: var(--fg);
 }
 button.x {
@@ -295,12 +302,6 @@ button.x {
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
   font-weight: 400;
-}
-button.x:hover:not(:disabled) {
-  color: var(--fg);
-}
-button.x.rm:hover:not(:disabled) {
-  color: var(--err);
 }
 button.link {
   min-height: 0;
@@ -487,7 +488,6 @@ input.switch {
   flex: none;
   width: 36px;
   height: 20px;
-  border-radius: var(--r-0);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   position: relative;
@@ -517,7 +517,6 @@ input.switch::after {
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: var(--r-0);
   background: var(--bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-cap);
@@ -570,9 +569,6 @@ button.primary kbd {
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
-code {
-  font-family: var(--font-mono);
-}
 
 /* Section (settings-kit Sec): a titled block of a page, flat, a hairline under it */
 .section {
@@ -589,7 +585,8 @@ code {
   align-items: center;
   min-height: var(--h-xs);
 }
-.section > header > b {
+.section > header > b,
+.setting-label > b {
   font-weight: 600;
 }
 .section p {
@@ -677,9 +674,6 @@ code {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.setting-label > b {
-  font-weight: 600;
-}
 .setting-ctl {
   display: flex;
   align-items: center;
@@ -701,7 +695,6 @@ code {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--r-0);
   background: transparent;
   color: var(--fg);
   white-space: pre-wrap;
@@ -733,7 +726,6 @@ code {
   flex: none;
   height: var(--h-2xs);
   padding: 0 5px;
-  border-radius: var(--r-0);
   font: 600 var(--text-2xs)/1 var(--font-mono);
   background: transparent;
   color: var(--c);
@@ -820,7 +812,6 @@ code {
   min-height: var(--h-md);
   padding: 0 28px 0 var(--sp-2);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-0);
   background-color: var(--bg);
   background-image: var(--chev-svg);
   background-repeat: no-repeat;
@@ -951,10 +942,13 @@ button.x.trust:hover:not(:disabled) {
   padding: var(--sp-1) var(--sp-3);
   border-bottom: 1px solid var(--border);
 }
-.table tr:last-child td {
+.table tr:last-child td,
+.ls-item:last-child {
   border-bottom: none;
 }
-.table tbody tr:hover {
+.table tbody tr:hover,
+.ls-row:hover,
+.ver .ring:hover {
   background: var(--hover);
 }
 
@@ -981,20 +975,11 @@ button.x.trust:hover:not(:disabled) {
 .ls-item {
   border-bottom: 1px solid var(--border);
 }
-.ls-item:last-child {
-  border-bottom: none;
-}
 .ls-row {
   min-height: var(--h-lg);
 }
-.ls-row:hover {
-  background: var(--hover);
-}
 .ls-item:has(.ls-open) > .ls-row {
   cursor: pointer;
-}
-.ls-item.open > .ls-row {
-  background: var(--selected);
 }
 .ls-open {
   all: unset;
@@ -1005,7 +990,8 @@ button.x.trust:hover:not(:disabled) {
   cursor: pointer;
 }
 .ls-open:focus-visible,
-.ls-row:focus-visible {
+.ls-row:focus-visible,
+.ver .ring:focus-visible {
   outline: 2px solid var(--accent);
 }
 .ls-cell {
@@ -1027,7 +1013,8 @@ button.x.trust:hover:not(:disabled) {
   opacity: 0.5;
 }
 .ls-st .dim,
-.ls-st .ok {
+.ls-st .ok,
+.ls-facts dt {
   color: var(--fg-muted);
 }
 /* A body's parts: its facts (a dl), its notes, then its buttons, the last one apart (grow). */
@@ -1036,9 +1023,6 @@ button.x.trust:hover:not(:disabled) {
   grid-template-columns: max-content 1fr;
   gap: var(--sp-1) var(--sp-3);
   margin: 0 0 var(--sp-2);
-}
-.ls-facts dt {
-  color: var(--fg-muted);
 }
 .ls-facts dd {
   margin: 0;
@@ -1135,12 +1119,6 @@ button.x.trust:hover:not(:disabled) {
   cursor: pointer;
   color: var(--fg);
 }
-.ver .ring:hover {
-  background: var(--hover);
-}
-.ver .ring:focus-visible {
-  outline: 2px solid var(--accent);
-}
 .ver svg {
   display: block;
 }
@@ -1165,12 +1143,6 @@ button.x.trust:hover:not(:disabled) {
   transform-origin: 8px 8px;
   animation: spin 0.9s linear infinite;
 }
-.ver.run .ring {
-  color: var(--fg-muted);
-}
-.ver.fail .ring {
-  color: var(--err);
-}
 .ver.fail svg .trk {
   stroke: var(--err);
   stroke-width: 1.8;
@@ -1187,17 +1159,11 @@ button.x.trust:hover:not(:disabled) {
     opacity: 0.3;
   }
 }
+/* a hidden surface (the window, under Settings, the closed drawer): its animations pause, nothing repaints */
 html[data-hidden] *,
 html[data-hidden] *::before,
-html[data-hidden] *::after {
-  animation-play-state: paused !important;
-}
-/* Nothing under the full-screen Settings shows, yet its spinners would still repaint every frame (the whole window
-   without a GPU). */
-html:has(.settings-screen) :not(.settings-screen, .settings-screen *) {
-  animation-play-state: paused !important;
-}
-/* The closed phone or slim tablet drawer: hidden, its rows' pulses run on every frame for nobody. */
+html[data-hidden] *::after,
+html:has(.settings-screen) :not(.settings-screen, .settings-screen *),
 html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *,
 html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::before,
 html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {

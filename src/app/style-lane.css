@@ -8,7 +8,6 @@
   flex: none;
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
-  font-size: var(--text-sm);
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
@@ -49,8 +48,6 @@
   width: 100%;
   padding: var(--sp-1) var(--sp-2);
   text-align: left;
-  font-size: var(--text-sm);
-  border-radius: 0;
 }
 .ecard .eh a {
   color: var(--accent-text);
@@ -67,10 +64,12 @@
   background: var(--surface-2);
   color: var(--fg);
 }
-.ecard .ic.ok {
+.ecard .ic.ok,
+.review-card.ok .review-head b {
   color: var(--ok);
 }
-.ecard .ic.no {
+.ecard .ic.no,
+.review-card.bad .review-head b {
   color: var(--err);
 }
 .ecard .ic.mid {
@@ -102,13 +101,15 @@
   font-family: var(--font-mono);
   text-align: center;
 }
-.ecard .crit .ok {
+.ecard .crit .ok,
+.lane-tag.fixed {
   color: var(--ok);
 }
 .ecard .crit .err {
   color: var(--err);
 }
-.ecard .crit .un {
+.ecard .crit .un,
+.pair-kv dt {
   color: var(--fg-muted);
 }
 .lane-brief {
@@ -124,7 +125,6 @@
   gap: var(--sp-2);
   padding: var(--sp-3);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 .lane-side .hd {
   display: flex;
@@ -204,9 +204,6 @@
   color: var(--accent-text);
   font-size: var(--text-2xs);
 }
-.lane-tag.fixed {
-  color: var(--ok);
-}
 .lane-tag.open {
   color: var(--accent-text);
 }
@@ -230,7 +227,6 @@
 .qr {
   width: 152px;
   height: 152px;
-  border-radius: var(--r-0);
   background: var(--qr-bg);
   fill: var(--qr-fg);
 }
@@ -261,7 +257,6 @@
   min-height: 100%;
   max-width: 480px;
   margin: 0 auto;
-  font-size: var(--text-sm);
   padding: var(--sp-8) var(--sp-4) 0;
 }
 .pair-screen main {
@@ -348,9 +343,6 @@
   border: 1px solid var(--border);
   background: var(--surface-2);
 }
-.pair-kv dt {
-  color: var(--fg-muted);
-}
 .pair-kv dd {
   margin: 0;
   text-align: right;
@@ -377,12 +369,6 @@ html.phone.kb .pair-hero .logo {
 }
 
 /* The chat's review card (DD-32) and its verdict by the workspace crumb */
-.review-card.ok .review-head b {
-  color: var(--ok);
-}
-.review-card.bad .review-head b {
-  color: var(--err);
-}
 .review-card .err {
   color: var(--err);
 }
@@ -398,11 +384,3 @@ html.phone.kb .pair-hero .logo {
   flex: 1;
   min-width: 0;
 }
-
-/* The frame: the one owner of the safe area and the viewport. env() is read here only, into --safe-*; a layout test
-   stands a notch in by setting those on <html>. A surface pads exactly the edges its box touches, in every form it
-   takes; what it holds adds no inset. --inset-b: the bottom inset applied, none while the keyboard covers the home bar.
-   --band: the bottom band's height (the phone's tab bar, the tablet's status bar), 0 under the keyboard. A layer's box runs from the visual
-   viewport's top (--vvt) to the band, or to the screen's bottom when it covers the band; with the keyboard up it is the
-   visual viewport's height (--vvh) instead: iOS 26 standalone's visual viewport stops short of the bottom edge, so only
-   html.kb sizes to it (phone.tsx phoneDoc). The desktop matches none of it but :root, and its insets are 0. */

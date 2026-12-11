@@ -44,7 +44,6 @@
 .fh-procs table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
 }
 .fh-procs td {
   padding: var(--sp-1) var(--sp-1);
@@ -86,7 +85,8 @@
   height: 24px;
   padding: 0 var(--sp-2);
 }
-.procs tbody tr:hover > td {
+.procs tbody tr:hover > td,
+.prep-main label.alias:hover {
   background: var(--hover);
 }
 .procs tr.kids {
@@ -170,7 +170,9 @@
   border: 1px solid var(--border);
   padding: var(--sp-1) var(--sp-3);
 }
-.perm-probe input {
+.perm-probe input,
+.perm-f input,
+.perm-f textarea {
   width: 420px;
   max-width: 100%;
 }
@@ -202,7 +204,6 @@
 .perm-word {
   font: var(--text-sm)/var(--lh-sm) var(--font-mono);
   padding: 1px var(--sp-2);
-  border-radius: var(--r-0);
   background: var(--surface-2);
   margin-left: var(--sp-1);
 }
@@ -211,7 +212,8 @@
   background: none;
   border: 1px dashed var(--border);
 }
-.perm-word.ok {
+.perm-word.ok,
+.prep-side .plan li.ok .g {
   color: var(--ok);
 }
 .perm-word.bad {
@@ -235,11 +237,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-}
-.perm-f input,
-.perm-f textarea {
-  width: 420px;
-  max-width: 100%;
 }
 .perm-live {
   display: flex;
@@ -271,7 +268,6 @@ button.perm-word.cut {
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--border);
   text-align: center;
-  font-size: var(--text-sm);
 }
 .perm-matrix th {
   color: var(--fg-muted);
@@ -293,7 +289,8 @@ button.perm-word.cut {
   background: var(--surface-1);
 }
 .usage-limit-status > span,
-.usage-limit-history summary > span {
+.usage-limit-history summary > span,
+.prep-main .alias .addr .w {
   color: var(--warn);
 }
 .usage-limit-actions {
@@ -339,9 +336,6 @@ button.perm-word.cut {
 .prep-main .grp-h[aria-expanded="true"] .chev {
   transform: rotate(90deg);
 }
-.prep-main .alias .addr .w {
-  color: var(--warn);
-}
 .prep-main .alias.na .nm {
   color: var(--fg-faint);
 }
@@ -354,9 +348,6 @@ button.perm-word.cut {
   padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
   font-weight: 400;
-}
-.prep-main label.alias:hover {
-  background: var(--hover);
 }
 .prep-main label.alias.off {
   cursor: default;
@@ -393,7 +384,6 @@ button.perm-word.cut {
 }
 .prep-side .plan-foot {
   padding: 0 var(--sp-3) var(--sp-3);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -401,9 +391,6 @@ button.perm-word.cut {
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
-}
-.prep-side .plan li.ok .g {
-  color: var(--ok);
 }
 .prep-side .plan li.now .g {
   color: var(--accent);
@@ -452,7 +439,6 @@ textarea.ke-cmd {
   margin: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 /* A subagent start that duckdock denied (chat-rows.tsx AgentRow): its reason under its row. */
 .deny-why {

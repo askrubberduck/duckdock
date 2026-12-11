@@ -12,8 +12,6 @@
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: var(--sp-6) var(--sp-4);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   mask-image: linear-gradient(to bottom, transparent, black var(--sp-6), black calc(100% - var(--sp-6)), transparent);
 } /* text scrolled past fades under the bar and above the strips; at either end only padding is faded */
 .chat-col {
@@ -98,13 +96,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--fg);
 }
-@media (prefers-reduced-motion: reduce) {
-  .send-prog.indet > i {
-    width: 100%;
-    transform: none;
-    animation: pulse 1.2s ease-in-out infinite !important;
-  }
-}
 .bubble {
   background: var(--surface-2);
   padding: var(--sp-2) var(--sp-3);
@@ -115,8 +106,6 @@
   display: flex;
   gap: var(--sp-1);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
 }
 /* Not the user's words, received (item-body.tsx From): a strip in its source's colour (--c, set from look.ts
@@ -133,8 +122,6 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
   white-space: nowrap;
   min-width: 0;
@@ -152,7 +139,8 @@
   color: var(--c);
   font-family: var(--font-mono);
 }
-.recv .h b {
+.recv .h b,
+.msg-head b {
   color: var(--fg);
   font-weight: 500;
 }
@@ -161,16 +149,11 @@
   margin-left: auto;
   color: var(--fg-muted);
 }
-.recv .b {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
 .recv .b .fold-box.shut {
   max-height: calc(3 * var(--lh-sm));
 }
 .recv .more {
   justify-self: start;
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .recv-line .g {
@@ -182,14 +165,8 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
   min-width: 0;
-}
-.msg-head b {
-  font-weight: 500;
-  color: var(--fg);
 }
 .msg-head > .t {
   margin-left: auto;
@@ -216,7 +193,11 @@
 .msg-out.fac > .link {
   align-self: flex-start;
 }
-.msg-title {
+.msg-title,
+.tool .stat .add,
+.tool .stat .del,
+.group-head .stat .add,
+.group-head .stat .del {
   font-weight: 500;
 }
 .msg-quote {
@@ -236,26 +217,15 @@
 }
 .msg-head > .pill {
   margin-left: auto;
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-full);
-  border: 1px solid var(--border);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  padding: 0 var(--sp-1);
+  border: 1px solid currentColor;
   white-space: nowrap;
-}
-.msg-head > .pill.warn {
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-}
-.msg-head > .pill.ok {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .agent {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   font-weight: 500;
   color: var(--fg-muted);
 }
@@ -412,12 +382,6 @@ details.tool > .group-body {
   flex: none;
   font-variant-numeric: tabular-nums;
 } /* a step's +/-: opens its diff */
-.tool .stat .add,
-.tool .stat .del,
-.group-head .stat .add,
-.group-head .stat .del {
-  font-weight: 500;
-}
 /* the chat's +/- counts (a step's, a fold's, a turn's footer) are muted: colour only for errors; a diff's lines keep theirs */
 .chat :is(.stat, .foot) :is(.add, .del) {
   color: var(--fg-muted);
@@ -471,7 +435,6 @@ details.tool > .group-body {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
   margin-bottom: var(--sp-1);
 }
@@ -485,7 +448,6 @@ details.tool > .group-body {
   display: flex;
   gap: var(--sp-2);
   align-items: baseline;
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .todo .g {
@@ -586,15 +548,10 @@ button.run-line,
   justify-content: flex-start;
   gap: var(--sp-2);
   padding: 0;
-  font-size: var(--text-sm);
   text-align: left;
   white-space: nowrap;
   color: var(--fg-muted);
 }
-.group-head:hover:not(:disabled) {
-  background-image: none;
-}
-/* a run of board posts with one chat (item-body.tsx ThreadRow): the group's head, the board's glyph and colour */
 /* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
 :is(.thread > .group-head, .recv .h) > .link {
   display: block;
@@ -661,12 +618,8 @@ button.run-line,
   min-width: 0;
   width: 100%;
   padding: 0;
-  font: inherit;
   color: inherit;
   text-align: left;
-}
-.fold-message:hover:not(:disabled) {
-  background-image: none;
 }
 .fold-message > .icon {
   color: var(--fg-muted);
@@ -698,10 +651,13 @@ button.run-line,
 .ask.aside,
 .qa,
 .aside-fold,
-.plan-block:has(details:not([open])) {
+.plan-block:has(details:not([open])),
+.qa.done {
   border-left-color: var(--border-strong);
 }
-.ask-q {
+.ask-q,
+.aside-head b,
+.aside-fold b {
   color: var(--fg);
   font-weight: 500;
 }
@@ -739,11 +695,6 @@ button.run-line,
   align-items: center;
   color: var(--fg-muted);
 }
-.aside-head b,
-.aside-fold b {
-  color: var(--fg);
-  font-weight: 500;
-}
 .aside-fold .link {
   text-align: left;
 }
@@ -778,7 +729,8 @@ button.run-line,
   margin: 0;
   max-height: 300px;
 }
-.ask-path {
+.ask-path,
+.q-body span {
   color: var(--fg-muted);
 }
 .open-card .open-url {
@@ -796,7 +748,6 @@ button.run-line,
   min-height: var(--h-2xs);
   padding: 0 var(--sp-2);
   gap: var(--sp-1);
-  border-radius: var(--r-0);
   border-color: var(--border);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
@@ -835,7 +786,6 @@ button.run-line,
 }
 .q-opts .q-opt:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background-image: none;
 }
 .q-opts .q-opt[aria-checked="true"] {
   border-color: var(--accent);
@@ -878,11 +828,6 @@ button.run-line,
 .q-body b {
   font-weight: 500;
 }
-.q-body span {
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
 .q-opt kbd {
   margin: 1px 0 0;
 }
@@ -900,9 +845,6 @@ button.run-line,
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-}
-.qa.done {
-  border-left-color: var(--border-strong);
 }
 .qa-h {
   display: flex;
@@ -1029,11 +971,6 @@ button.run-line,
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .live-text > .caret {
-    animation: none;
-  }
-}
 .tool.think.live {
   display: flex;
   gap: var(--sp-2);
@@ -1045,7 +982,6 @@ button.run-line,
   display: flex;
   gap: var(--sp-2);
   align-items: baseline;
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .ev-notice > .g {
@@ -1082,8 +1018,6 @@ button.run-line,
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
 }
 .working-tip,
@@ -1101,8 +1035,7 @@ button.run-line,
   color: var(--fg);
 }
 .working .clock {
-  font: 500 var(--text-sm) / var(--lh-sm) var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
 }
 .handoff-row {
   display: flex;
@@ -1114,11 +1047,7 @@ button.run-line,
   gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
-  list-style: none;
   color: var(--fg-muted);
-}
-.ctx-card > summary::-webkit-details-marker {
-  display: none;
 }
 .ctx-card .ctx-title {
   color: var(--fg);
@@ -1156,9 +1085,6 @@ button.link.omitted {
   padding: var(--sp-3) var(--sp-4) 0;
   text-align: left;
   color: var(--fg-muted);
-}
-.empty-chat > .logo {
-  display: none;
 }
 .chat-col > .empty-chat,
 .chat-col > .chat-loading {
@@ -1225,7 +1151,6 @@ button.link.omitted {
 }
 .about .link {
   justify-content: flex-start;
-  color: var(--accent-text);
 }
 .cursor::after {
   content: "_";
@@ -1245,9 +1170,6 @@ button.link.omitted {
   max-width: 640px;
   margin: 0 auto;
   padding: 14vh var(--sp-6) var(--sp-6);
-}
-.empty b {
-  font-weight: 600;
 }
 .empty .actions {
   margin: var(--sp-1) 0 var(--sp-3);

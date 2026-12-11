@@ -86,7 +86,9 @@
 .plan-block details > summary::-webkit-details-marker {
   display: none;
 }
-.plan-block details:not([open]) > summary {
+.plan-block details:not([open]) > summary,
+.accounts-sum > span,
+.report-table tr.off td:first-child {
   color: var(--fg-muted);
 }
 .plan-card .warn {
@@ -118,13 +120,6 @@
   gap: var(--sp-3);
   align-items: baseline;
   color: var(--fg-muted);
-  font-size: var(--text-sm);
-}
-.accounts-sum > span {
-  color: var(--fg-muted);
-}
-.accounts-sum .lcd {
-  font-size: var(--text-sm);
 }
 .plan-card .meter-row {
   grid-template-columns: 96px 72px 52px 1fr;
@@ -158,7 +153,6 @@
   display: grid;
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-sm);
   pointer-events: none;
 }
 .report-tip div {
@@ -166,7 +160,8 @@
   justify-content: space-between;
   gap: var(--sp-4);
 }
-.report-tip div > span:last-child {
+.report-tip div > span:last-child,
+.report-table .num {
   font-family: var(--font-mono);
 }
 .report-tip span {
@@ -174,7 +169,8 @@
   align-items: center;
   gap: var(--sp-1);
 }
-.report-tip i {
+.report-tip i,
+.report-legend i {
   width: 8px;
   height: 8px;
 }
@@ -187,7 +183,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .report-legend button {
@@ -201,10 +196,6 @@
 .report-legend button[aria-pressed="true"] {
   background: var(--selected);
   color: var(--fg);
-}
-.report-legend i {
-  width: 8px;
-  height: 8px;
 }
 .report-table {
   width: 100%;
@@ -236,17 +227,11 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.report-table .num {
-  font-family: var(--font-mono);
-}
 /* a project's state: an icon before its name (none: live), the name dimmed */
 .report-st {
   display: inline-flex;
   flex: none;
   width: 16px;
-  color: var(--fg-muted);
-}
-.report-table tr.off td:first-child {
   color: var(--fg-muted);
 }
 .report-table tr.report-more td {

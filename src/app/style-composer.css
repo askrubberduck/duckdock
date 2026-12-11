@@ -40,7 +40,9 @@
 .composer .box.plan .dock-ctx-line,
 .composer .box.shell .dock-ctx-line,
 .composer .box.plan .dock-ctx-tick,
-.composer .box.shell .dock-ctx-tick {
+.composer .box.shell .dock-ctx-tick,
+html.phone .qm-hint:not(.important),
+.composer .box:not(:has(.chip-text[data-empty]:focus)) .box-row .hint:not(.shell-hint) {
   display: none;
 }
 .dock-main {
@@ -167,9 +169,6 @@
   display: flex;
   gap: var(--sp-1);
 }
-html.phone .qm-hint:not(.important) {
-  display: none;
-}
 .composer .bypass-note {
   color: var(--warn);
 }
@@ -228,9 +227,7 @@ html.phone .qm-hint:not(.important) {
 .composer .box.shell .chip-text {
   font-family: var(--font-mono);
 }
-.composer .box.plan .chip.on {
-  color: var(--mode);
-}
+.composer .box.plan .chip.on,
 .composer .box.shell .shell-hint {
   color: var(--mode);
 }
@@ -271,7 +268,6 @@ html.phone .qm-hint:not(.important) {
 .composer .chip-text .att-chip-at:hover .att-chip > .icon {
   visibility: hidden;
 }
-/* A tag hostd reads (chip-text.tsx tagMarks): .tk's colour and underline, the text kept as typed */
 /* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
 ::highlight(reply-pending) {
   background-color: color-mix(in srgb, var(--accent) 28%, transparent);
@@ -310,9 +306,6 @@ html.phone .qm-hint:not(.important) {
   flex: 1 1 0;
 } /* gives way before the chips wrap */
 /* the key hint only while the text is empty and has the focus */
-.composer .box:not(:has(.chip-text[data-empty]:focus)) .box-row .hint:not(.shell-hint) {
-  display: none;
-}
 .compose {
   flex: 1;
   min-height: 0;

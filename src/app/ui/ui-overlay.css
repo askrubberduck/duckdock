@@ -189,13 +189,15 @@
   cursor: default;
   white-space: nowrap;
 }
-.mi.on {
+.mi.on,
+.pick-list .row.sel {
   background: var(--selected);
 }
 .mi.danger {
   color: var(--err);
 }
-.mi.off {
+.mi.off,
+.seg button.off {
   opacity: 0.45;
 }
 .mi-label {
@@ -292,12 +294,10 @@ button.chip[aria-expanded="true"] {
   padding: 2px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-0);
 }
 .seg button {
   border-color: transparent;
   background-color: transparent;
-  border-radius: var(--r-0);
   color: var(--fg-muted);
   font-weight: 400;
   white-space: nowrap;
@@ -313,9 +313,6 @@ button.chip[aria-expanded="true"] {
   color: var(--fg);
   font-weight: 600;
   box-shadow: var(--shadow-cap);
-}
-.seg button.off {
-  opacity: 0.45;
 }
 .split {
   display: inline-flex;
@@ -347,9 +344,6 @@ button.chip[aria-expanded="true"] {
   padding: 0 var(--sp-2);
   cursor: pointer;
   white-space: nowrap;
-}
-.pick-list .row.sel {
-  background: var(--selected);
 }
 .pick-list .row b {
   color: var(--fg);

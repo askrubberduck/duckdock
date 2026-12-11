@@ -26,10 +26,7 @@
   font-size: var(--text-xl);
   line-height: var(--lh-xl);
 }
-.prose h2 {
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
-}
+.prose h2,
 .prose h3 {
   font-size: var(--text-md);
   line-height: var(--lh-md);

@@ -49,20 +49,13 @@
   max-height: 30vh;
   flex: none; /* the repos list keeps its rows, the dialog scrolls */
 }
-.add-root {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.add-root input {
-  flex: 1;
-  min-width: 0;
-}
+.add-root,
 .add-new {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
 }
+.add-root input,
 .add-new input {
   flex: 1;
   min-width: 0;
@@ -97,7 +90,6 @@
 .add-steps {
   margin: 0;
   padding-left: var(--sp-4);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .modal.open-ask {
@@ -263,7 +255,6 @@
   overflow: auto;
   padding: var(--sp-2) var(--sp-2);
   border: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 .pr-body .prose {
   font-size: var(--text-sm);
@@ -293,14 +284,12 @@
   padding: var(--sp-1) var(--sp-2) 0;
 }
 .stack-row .badge,
-.stack-row button {
+.stack-row button,
+.pr-line > button {
   flex: none;
 }
 .stack-row button .trunc {
   max-width: 10em;
-}
-.pr-line > button {
-  flex: none;
 }
 /* the PR in the main area's tab (pr-full.tsx), as GitHub's PR page */
 .pr-page {
@@ -453,8 +442,6 @@ button.pr-commit:hover {
   padding: var(--sp-2) var(--sp-3);
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   white-space: pre;
   color: var(--fg-muted);
   background: var(--surface-1);
@@ -492,10 +479,10 @@ button.pr-commit:hover {
   min-height: var(--h-lg);
   padding: 0 var(--sp-3);
   border-top: 1px solid var(--border);
-  border-radius: 0;
 }
 .pr-box > :first-child > .pr-check,
-.pr-box-head + div > .pr-check {
+.pr-box-head + div > .pr-check,
+.pr-box > button:first-child {
   border-top: 0;
 }
 button.pr-file,
@@ -505,9 +492,6 @@ button.pr-commit-row {
   background: none;
   font-weight: inherit;
   text-align: left;
-}
-.pr-box > button:first-child {
-  border-top: 0;
 }
 .pr-chev {
   display: inline-flex;

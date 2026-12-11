@@ -6,7 +6,9 @@
 .row.work-row {
   margin-bottom: var(--sp-1);
 }
-.row.work-row .glyph {
+.row.work-row .glyph,
+.work-row .need-n.wait,
+.work-link > .icon:last-child {
   color: var(--fg-muted);
 }
 .work-row .need-n {
@@ -18,9 +20,6 @@
   white-space: nowrap;
 }
 /* Work's count: branches waiting on the board, not the Needs you queue: no accent */
-.work-row .need-n.wait {
-  color: var(--fg-muted);
-}
 .work-link {
   display: flex;
   align-items: center;
@@ -28,10 +27,6 @@
   margin: var(--sp-2) var(--sp-2) 0;
   padding: var(--sp-2) var(--sp-2);
   box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--text-sm);
-}
-.work-link > .icon:last-child {
-  color: var(--fg-muted);
 }
 .work {
   flex: 1;
@@ -39,10 +34,13 @@
   display: flex;
   flex-direction: column;
 }
-.work[hidden] {
+.work[hidden],
+.bd-note[open] summary .bd-brief,
+.lane > li:last-child::before {
   display: none;
 }
-.work-bar {
+.work-bar,
+.bd-complete button {
   justify-content: flex-start;
 }
 .work-bar > .crumb {
@@ -89,7 +87,6 @@
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 @media (max-width: 720px) {
   .bd-cols {
@@ -121,7 +118,8 @@
   background: color-mix(in srgb, var(--accent) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--accent);
 }
-.bd-post.hid {
+.bd-post.hid,
+.bd-it.mute {
   opacity: 0.45;
 }
 .bd-me {
@@ -156,7 +154,6 @@
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-4) var(--sp-1) 48px;
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .bd-sys .t {
@@ -165,17 +162,12 @@
 .bd-note summary .bd-brief {
   color: var(--accent-text);
 }
-.bd-note[open] summary .bd-brief {
-  display: none;
-}
 .bd-note summary {
   cursor: pointer;
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .bd-call {
   margin: 0;
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .bd-call dt {
@@ -195,7 +187,6 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: var(--r-0);
   background: var(--pc);
 }
 .bd-pj {
@@ -229,7 +220,6 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .bd-row {
@@ -246,9 +236,6 @@
   padding: var(--sp-1);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.bd-complete button {
-  justify-content: flex-start;
 }
 .bd-complete button[aria-selected="true"] {
   background: var(--selected);
@@ -274,7 +261,6 @@
   padding: var(--sp-2) 0;
   border-right: 1px solid var(--border);
   background: color-mix(in srgb, var(--fg) 3%, var(--bg));
-  font-size: var(--text-sm);
 }
 .bd-it {
   display: flex;
@@ -297,9 +283,6 @@
 .bd-it.un {
   color: var(--fg);
   font-weight: 700;
-}
-.bd-it.mute {
-  opacity: 0.45;
 }
 .bd-it.sel {
   background: var(--selected);
@@ -339,7 +322,6 @@
   gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4) var(--sp-1);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
   justify-content: flex-start;
 }
 .bd-head {
@@ -355,7 +337,6 @@
   gap: var(--sp-6);
   padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
   background: color-mix(in srgb, var(--fg) 2%, var(--bg));
 }
 .bd-sum span {
@@ -456,7 +437,6 @@
   align-items: center;
   height: 20px;
   padding: 0 var(--sp-2);
-  border-radius: var(--r-0);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
   font-size: var(--text-2xs);
@@ -469,7 +449,6 @@
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-2);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .bd-tagx {
   flex: none;
@@ -520,7 +499,6 @@
 }
 .col-h .t {
   font-weight: 600;
-  font-size: var(--text-sm);
 }
 .col-h .n,
 .col-strip .n {
@@ -581,7 +559,6 @@
   writing-mode: vertical-rl;
   color: var(--fg);
   font-weight: 600;
-  font-size: var(--text-sm);
 }
 .wcard-top,
 .wcard-foot {
@@ -620,8 +597,6 @@
   border: 0;
   background: none;
   text-align: left;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   font-weight: 500;
   color: var(--fg);
   white-space: normal;
@@ -636,11 +611,10 @@
 .wcard-why {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
 }
-.wcard-why.need {
+.wcard-why.need,
+.ws-line .nm {
   color: var(--fg);
 }
 .wcard-foot > :is(button, [aria-haspopup]),
@@ -674,9 +648,6 @@
   margin-left: auto;
   white-space: nowrap;
 }
-.ws-line .nm {
-  color: var(--fg);
-}
 /* drag and drop: the columns a drop would act in (their hint), the rest dimmed; the source card; one whose action is under way */
 .work .col.drop-ok {
   outline: 1.5px dashed var(--accent);
@@ -704,7 +675,6 @@
   padding: 0 var(--sp-2);
   border: 1px dashed var(--accent);
   color: var(--accent-text);
-  font-size: var(--text-sm);
 }
 .work .col.over .drop-hint {
   background: var(--surface-2);
@@ -787,7 +757,8 @@
   gap: var(--sp-2);
   margin-top: var(--sp-3);
 }
-.wi-tacts .r {
+.wi-tacts .r,
+.wi-edit .r {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -798,7 +769,9 @@
   min-width: 0;
 }
 .wi-tacts textarea,
-.wi-tnew > input {
+.wi-tnew > input,
+.wi-edit .f > input,
+.wi-edit .f > textarea {
   width: 100%;
   box-sizing: border-box;
 }
@@ -806,20 +779,9 @@
   display: grid;
   gap: var(--sp-3);
 }
-.wi-edit .r {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .wi-edit .f {
   display: grid;
   gap: var(--sp-1);
-}
-.wi-edit .f > input,
-.wi-edit .f > textarea {
-  width: 100%;
-  box-sizing: border-box;
 }
 .wi-edit .f > .dd-sel {
   max-width: 240px;
@@ -834,7 +796,6 @@
   min-width: 0;
 }
 .wi-edit .lab {
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .wi-sum {
@@ -842,7 +803,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .wi-sum b {
@@ -898,17 +858,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
 }
 .wi-desc {
   max-height: 9.3em;
   overflow: hidden;
-  line-height: var(--lh-sm);
 } /* six lines */
 .wi-desc.open {
   max-height: none;
 }
-.work .crit {
+.work .crit,
+.lane {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -939,7 +898,6 @@
 }
 .work .crit .why {
   display: block;
-  font-size: var(--text-sm);
   color: var(--err);
   margin-top: var(--sp-1);
   white-space: pre-wrap;
@@ -951,7 +909,6 @@
   width: 100%;
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
-  font-size: var(--text-sm);
   text-align: left;
 }
 .work .sub .t {
@@ -961,7 +918,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: var(--text-sm);
 }
 .work .chk li {
   padding: var(--sp-1) 0;
@@ -972,7 +928,6 @@
 }
 .work .prog {
   height: 8px;
-  border-radius: var(--r-0);
   background: var(--surface-2);
   overflow: hidden;
   flex: 1;
@@ -988,13 +943,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
-}
-.lane {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 .lane > li {
   position: relative;
@@ -1008,9 +957,6 @@
   bottom: -2px;
   width: 2px;
   background: var(--border);
-}
-.lane > li:last-child::before {
-  display: none;
 }
 .lane > li > .n {
   position: absolute;
@@ -1055,7 +1001,6 @@
   align-items: baseline;
   gap: var(--sp-2);
   flex-wrap: wrap;
-  font-size: var(--text-sm);
 }
 /* a long branch alone on its line, cut short */
 .lane .ev > .dim {
@@ -1073,7 +1018,6 @@
   border: 1px solid var(--border);
   background: var(--surface-1);
   padding: var(--sp-2) var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .lane .evd .r {

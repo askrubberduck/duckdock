@@ -527,11 +527,6 @@ export function Chat({
                 )}
                 {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
-                    <span
-                      className="logo"
-                      role="img"
-                      aria-label="duckdock"
-                    />
                     <h2>
                       {AGENT_NAME[agent]} · {ws}
                     </h2>

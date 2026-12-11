@@ -44,7 +44,8 @@ html:is(.phone, .tablet.slim) .settings-back {
   justify-content: flex-start;
   font-weight: 600;
 }
-.settings-search {
+.settings-search,
+.text-row > input {
   width: 100%;
 }
 [data-tauri] .settings-nav-top {
@@ -154,9 +155,6 @@ html:is(.phone, .tablet.slim) .settings-back {
 .text-row.p-runs > header {
   margin-top: var(--sp-2);
 }
-.text-row > input {
-  width: 100%;
-}
 .text-row:not(.wide) > input,
 .text-row.remote > .dd-sel {
   max-width: 300px;
@@ -166,7 +164,8 @@ html:is(.phone, .tablet.slim) .settings-back {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--sp-1) var(--sp-4);
 }
-.text-row.remote > :is(small, .banner) {
+.text-row.remote > :is(small, .banner),
+.field > small {
   grid-column: 1 / -1;
 }
 /* a field: label left, control on the rows' axis (.setting-row); a long one (text, a list) under its label */
@@ -181,9 +180,6 @@ html:is(.phone, .tablet.slim) .settings-back {
 .field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]), .kv)) {
   grid-template-columns: minmax(0, 1fr);
   justify-items: stretch;
-}
-.field > small {
-  grid-column: 1 / -1;
 }
 .field > small,
 .text-row > small {

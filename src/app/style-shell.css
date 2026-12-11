@@ -17,7 +17,6 @@
   padding: 0 var(--sp-2);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .sbtn {
@@ -37,7 +36,8 @@
   flex-shrink: 0;
   color: var(--accent-text);
 }
-.need-other .go {
+.need-other .go,
+.host-card button.x.accent {
   color: var(--accent-text);
 }
 .need-other {
@@ -47,7 +47,6 @@
   width: 100%;
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  font-size: var(--text-sm);
 }
 .need-other .go {
   margin-left: auto;
@@ -99,7 +98,6 @@
   display: grid;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3) var(--sp-3);
-  font-size: var(--text-sm);
 }
 .host-card header {
   display: flex;
@@ -111,7 +109,8 @@
   font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
-.host-card .ver {
+.host-card .ver,
+.sid {
   font-family: var(--font-mono);
   color: var(--fg-muted);
 }
@@ -122,9 +121,6 @@
   margin-left: auto;
   display: flex;
   flex: none;
-}
-.host-card button.x.accent {
-  color: var(--accent-text);
 }
 .host-card button.x.pip {
   position: relative;
@@ -173,7 +169,6 @@
   overflow-wrap: anywhere;
 }
 .banner.flat {
-  border-radius: 0;
   border-width: 0 0 1px;
 }
 /* banners that stack above the chat: one line each, the text cut before the action */
@@ -276,17 +271,14 @@
   padding: 0 var(--sp-2);
   font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
 }
-.host-sw .icon {
+.host-sw .icon,
+.row .factory-mark {
   flex: none;
   color: var(--fg-muted);
 }
 .project.off .proj-name,
 .row.ws.off {
   color: var(--fg-faint) !important;
-}
-.row .factory-mark {
-  flex: none;
-  color: var(--fg-muted);
 }
 .row .remote {
   flex: none;
@@ -305,7 +297,8 @@
 .row:hover {
   background: var(--hover);
 }
-.row.sel {
+.row.sel,
+.proj-name.sel {
   background: var(--selected);
 }
 /* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
@@ -345,11 +338,6 @@ input.rename {
   max-width: 32ch;
   font: inherit;
 }
-.sid {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-}
 .glyph {
   display: inline-flex;
   justify-content: center;
@@ -359,7 +347,9 @@ input.rename {
   color: var(--fg-faint);
 }
 .st-needs-approval .name,
-.mk-input .name {
+.mk-input .name,
+button.board-ic.hot,
+.row.need.mk-input .why {
   color: var(--accent-text);
 }
 /* needs you, in a mark's slot: what it asks (look.ts ASK_GLYPH), bare, in the name's font, so both share a baseline */
@@ -381,7 +371,8 @@ input.rename {
 }
 /* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
 .row.ws.unread :is(.name, .branch),
-.chat-tab.unread .tt {
+.chat-tab.unread .tt,
+.row.need .name > :first-child {
   font-weight: 600;
 }
 .row.ws.unread:not(.mk-input) :is(.name, .branch),
@@ -389,7 +380,8 @@ input.rename {
   color: var(--fg);
 }
 /* a chat tab's title colour: its one tt- class (look.ts tabRole) */
-.chat-tab.tt-err .tt {
+.chat-tab.tt-err .tt,
+.row.need.mk-error .why {
   color: var(--err);
 }
 .glyph .spin {
@@ -440,7 +432,8 @@ input.rename {
 .proj-name .badge {
   margin-left: var(--sp-1);
 }
-.st-released .name {
+.st-released .name,
+.project.archived .row.ws .name {
   color: var(--fg-muted);
 }
 .project {
@@ -475,9 +468,6 @@ input.rename {
 .proj-name .name {
   flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
 }
-.proj-name.sel {
-  background: var(--selected);
-}
 /* a workspace's or chat's row: its name one step right of the project's name; its mark hangs in the indent, left of
    the name, and an idle row draws none (side.tsx). A project's other lines (empty, history, drop zone) share it. */
 :root {
@@ -498,7 +488,6 @@ input.rename {
 .row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
   font: var(--text-2xs) / var(--font-extent) var(--font-mono);
 }
-/* a running row keeps clean text without shimmer gradient */
 /* background tasks: the same pass in their longer period */
 .row.ws.mk-bg:not(.off) > .name {
   animation-name: glint-bg;
@@ -527,7 +516,9 @@ input.rename {
 .proj-name > .chev {
   width: 12px;
 }
-.proj-name .count {
+.proj-name .count,
+.arch-p,
+.row .branch {
   color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
@@ -539,9 +530,6 @@ button.board-ic {
   padding: 0 var(--sp-1);
   color: var(--fg-faint);
   font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-button.board-ic.hot {
-  color: var(--accent-text);
 }
 button.board-ic.on {
   color: var(--fg);
@@ -558,20 +546,9 @@ button.board-ic .icon {
   color: var(--fg-faint);
   font-weight: 500;
 }
-.project.archived .row.ws .name {
-  color: var(--fg-muted);
-}
-.arch-p {
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
 /* the name ellipsizes first: badges, PR and age keep their width */
 .row.ws > :not(.name, .rename) {
   flex-shrink: 0;
-}
-.row .branch {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
 }
 /* "Needs you": chats asking or failed, above the projects */
 .needs {
@@ -598,23 +575,13 @@ button.board-ic .icon {
   flex-direction: column;
   color: var(--fg-muted);
 }
-.row.need .name > :first-child {
-  font-weight: 600;
-}
 .row.need .name b {
   color: var(--fg);
   font-weight: inherit;
 }
 .row.need .why {
-  font-size: var(--text-sm);
   font-weight: 400;
   color: var(--fg-muted);
-}
-.row.need.mk-input .why {
-  color: var(--accent-text);
-}
-.row.need.mk-error .why {
-  color: var(--err);
 }
 /* a row's last column: the ticket and PR badges, else the diff; covered on hover from the right by the age and the actions */
 .ws-end {
@@ -639,7 +606,6 @@ button.board-ic .icon {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
   pointer-events: none;
   animation: peek-in var(--dur) var(--ease);
@@ -777,7 +743,8 @@ button.board-ic .icon {
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
-.sec-h .reveal {
+.sec-h .reveal,
+.acts {
   margin-left: auto;
 }
 .tag {
@@ -846,7 +813,6 @@ button.board-ic .icon {
   width: 100%;
   padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--fg-muted);
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
@@ -870,7 +836,6 @@ button.board-ic .icon {
   padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 1px dashed var(--border-strong);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .over > .dropzone,
 .over > .grp-h,
@@ -1050,11 +1015,12 @@ button.board-ic .icon {
   min-height: var(--h-tab);
   padding: 0 var(--sp-2);
   border: 0;
-  border-radius: 0;
   background-color: transparent;
   color: var(--fg-muted);
 }
-.tabrow > button:is(.new-chat, .new-term):hover:not(:disabled) {
+.tabrow > button:is(.new-chat, .new-term):hover:not(:disabled),
+.tabrow > button.new-chat.on,
+.acts > button.x.on {
   color: var(--fg);
 }
 /* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
@@ -1063,9 +1029,6 @@ button.board-ic .icon {
 }
 .mi:has(.mi-aside) .mi-label {
   font-family: var(--font-sans);
-}
-.tabrow > button.new-chat.on {
-  color: var(--fg);
 }
 .chat-tab,
 .chat-tab > button {
@@ -1144,7 +1107,6 @@ button.board-ic .icon {
   max-width: 35%;
   flex-shrink: 0;
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg);
   white-space: nowrap;
 }
@@ -1160,9 +1122,10 @@ button.board-ic .icon {
   align-items: center;
   gap: var(--sp-2);
   padding: 0 var(--sp-2);
-  font-size: var(--text-sm);
 }
-.bar-git > :not(.branch) {
+.bar-git > :not(.branch),
+.tabs > button,
+.acts {
   flex-shrink: 0;
 }
 .crumb > .tt.dim {
@@ -1172,12 +1135,6 @@ button.board-ic .icon {
   flex-shrink: 0;
   color: var(--fg-muted);
 }
-.acts {
-  margin-left: auto;
-}
-.acts > button.x.on {
-  color: var(--fg);
-}
 .acts > :focus-visible {
   outline-offset: -2px;
 } /* .acts clips what overflows it */
@@ -1185,10 +1142,6 @@ button.board-ic .icon {
 .bar button,
 .side-head button {
   white-space: nowrap;
-}
-.tabs > button,
-.acts {
-  flex-shrink: 0;
 }
 .main > .bar,
 .composer {
@@ -1234,7 +1187,6 @@ button.board-ic .icon {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
 .ws-sum-k {
   color: var(--fg-muted);

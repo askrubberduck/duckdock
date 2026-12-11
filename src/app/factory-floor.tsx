@@ -154,7 +154,7 @@ export function floor({
                 {q.map((x) => chip(x, open, menu))}
                 {s === 'QUEUE' && xs.length > 1 && (
                   <button
-                    className="ff-more"
+                    className="link ff-more"
                     aria-expanded={all}
                     onClick={() => setUi({ all: !all })}
                   >
@@ -432,7 +432,7 @@ export function board({
                       )}
                       {more > 0 && (
                         <button
-                          className="bmore"
+                          className="link bmore"
                           onClick={() => widen(ck)}
                         >
                           +{more}
@@ -440,7 +440,7 @@ export function board({
                       )}
                       {back.length > CELL_N && !wide.has(ck) && (
                         <button
-                          className="bmore"
+                          className="link bmore"
                           onClick={() => widen(ck)}
                         >
                           +{back.length - CELL_N}
