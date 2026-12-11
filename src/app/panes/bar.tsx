@@ -168,8 +168,9 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
   )
 }
 
-// row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
-export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a)) => {
+// main.html: the topbar (the crumb, the actions), then the tab row; row null: the groups have their own
+// (layout/main-area.tsx).
+export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a, 'px-4')) => {
   const { phone, nav, rightOpen, wsKey, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
   const { toggleSide, call, pickChat, projectSettings, menuOn, wsMenu } = a
   if (phone && wsRow && !(activeTab && !activeTab.k && !activeTab.ws))
@@ -177,7 +178,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
   return (
     <>
       <div
-        className={row ? 'bar' : 'bar lone'}
+        className="topbar"
         data-tauri-drag-region
       >
         {nav}
@@ -225,8 +226,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
               )}
             </>
           )}
-        {row}
-        <div className="acts">
+        <div className="hstack gap-2 flex-none">
           {wsRow && (
             <MenuButton
               className="icon-btn ws-menu"
@@ -265,12 +265,13 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
           />
         </div>
       </div>
+      {row}
     </>
   )
 }
 
 // The chat tabs and the workspace's tabs (All changes, its files as one, a PR, a view, a command's terminal): the bar's
-// row, or a group's (only its own tabs).
+// row, or a group's (only its own tabs). The new chat's + is in the row, after the tabs (main.html).
 export const tabRow = (
   {
     view,
@@ -307,6 +308,7 @@ export const tabRow = (
     overTab,
     dropTab,
   }: BarActions,
+  className?: string,
 ) => {
   const files = wsTabs.filter((x) => x.file),
     all = wsTabs.find((x) => x.changes)
@@ -337,189 +339,187 @@ export const tabRow = (
   const file = files.find((x) => x === activeTab) ?? files.find((x) => x.id === lastFile) ?? files.at(-1)
   const d = lines(changes, wsRow)
   return (
-    <div className="tabrow">
-      <Tabs>
-        {[
-          ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
-            const m = chatMark(c.host.name, c.session)
-            const tt = tabRole({
-              away: !c.host.connected,
-              released: c.session.status === 'released',
-              error: m === 'error',
-              unread: isUnread(c.key),
-            })
-            const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
-            const of = checkOf(c.session),
-              ofS = checked(c.session) // a checker: named less its chat's title, the tab before
-            if (renaming === `c${c.key}`)
-              return [
-                chatPane(c.key),
-                <Rename
-                  key={c.key}
-                  value={renameValue(c.session)}
-                  label={t('rename.chat')}
-                  done={() => setRenaming(null)}
-                  save={(v) => renameChat(call, c.host.name, c.session, v)}
-                />,
-              ]
-            // view: the bar's ("chat" for the selected one's) or its group's shown pane
-            const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
-              pin = pinnedChat(c.key),
-              { className, ...drag } = more(chatPane(c.key))
+    <Tabs className={className}>
+      {[
+        ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
+          const m = chatMark(c.host.name, c.session)
+          const tt = tabRole({
+            away: !c.host.connected,
+            released: c.session.status === 'released',
+            error: m === 'error',
+            unread: isUnread(c.key),
+          })
+          const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
+          const of = checkOf(c.session),
+            ofS = checked(c.session) // a checker: named less its chat's title, the tab before
+          if (renaming === `c${c.key}`)
             return [
               chatPane(c.key),
-              // a mark's glyph only when there is one (an idle tab keeps no slot); working and bg are the underline's sweep
-              // instead. close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its
-              // menu's (a right click): its pin takes the close's slot.
-              <Tab
+              <Rename
                 key={c.key}
-                on={on}
-                close={c.host.connected && !pin ? () => remove(c) : undefined}
-                closeLabel={t('cmd.removeChat')}
-                extra={
-                  pin && (
-                    <span className="pin">
-                      <Icon
-                        name="pin"
-                        size={12}
-                      />
-                    </span>
-                  )
-                }
-                onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-                className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
-                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
-                {...drag}
-                onClick={() => pickChat(c.host.name, c.session)}
-                {...menuOn(() => chatItems(c))}
-                onKeyDown={(e) =>
-                  c.host.connected
-                  && !pin
-                  && (e.key === 'Delete' || e.key === 'Backspace')
-                  && (e.preventDefault(), remove(c))
-                }
-              >
-                {of && (
-                  <Icon
-                    name="eye"
-                    size={12}
-                  />
-                )}
-                {m && m !== 'working' && m !== 'bg' && (
-                  <MarkGlyph
-                    m={m}
-                    ask={askOf(c.session)}
-                  />
-                )}
-                <span className="tt trunc">
-                  <LinkHost.Provider value={wsRow?.host.name}>
-                    <TicketText s={of ? checkTitle(c.session, ofS) : title} />
-                  </LinkHost.Provider>
-                </span>
-              </Tab>,
+                value={renameValue(c.session)}
+                label={t('rename.chat')}
+                done={() => setRenaming(null)}
+                save={(v) => renameChat(call, c.host.name, c.session, v)}
+              />,
             ]
-          }),
-          // All changes (main.html): Diff and the workspace's +/− lines
-          ...(all
-            ? [
-                [
-                  `t${all.id}`,
-                  <Tab
-                    key="all"
-                    on={all === activeTab}
-                    onClick={() => setView(`t${all.id}`)}
-                    close={() => closeTab(all.id)}
-                    {...more(`t${all.id}`)}
-                    title={changes.count === null ? t('diff.allChanges') : `${t('diff.allChanges')} · ${changes.count}`}
-                  >
+          // view: the bar's ("chat" for the selected one's) or its group's shown pane
+          const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
+            pin = pinnedChat(c.key),
+            { className, ...drag } = more(chatPane(c.key))
+          return [
+            chatPane(c.key),
+            // a mark's glyph only when there is one (an idle tab keeps no slot); working and bg are the underline's sweep
+            // instead. close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its
+            // menu's (a right click): its pin takes the close's slot.
+            <Tab
+              key={c.key}
+              on={on}
+              close={c.host.connected && !pin ? () => remove(c) : undefined}
+              closeLabel={t('cmd.removeChat')}
+              extra={
+                pin && (
+                  <span className="pin">
                     <Icon
-                      name="diff"
-                      size={14}
+                      name="pin"
+                      size={12}
                     />
-                    <span>{t('tab.diff')}</span>
-                    {d && (d.added || d.removed) ? <span className="meta">{`+${d.added} −${d.removed}`}</span> : null}
-                  </Tab>,
-                ] as [string, ReactNode],
-              ]
-            : []),
-          // the workspace's files as one tab (file-tabs.html A): the last one shown, its name; × closes them all; the
-          // files' own tabs are the row under the bar (panes/chat.tsx fileStrip)
-          ...(file
-            ? [
-                [
-                  `t${file.id}`,
-                  <Tab
-                    key="files"
-                    on={!!activeTab?.file}
-                    onClick={() => setView(`t${file.id}`)}
-                    {...more(`t${file.id}`)}
-                    close={() => closeTab(...files.map((x) => x.id))}
-                    closeLabel={t('tab.closeFiles')}
-                    title={`${t('panel.tab.files')} · ${files.length}`}
-                  >
-                    <Icon
-                      name="file"
-                      size={14}
-                    />
-                    <span className="trunc">{t(...file.title)}</span>
-                    {files.length > 1 && <span className="meta">{files.length}</span>}
-                  </Tab>,
-                ] as [string, ReactNode],
-              ]
-            : []),
-          ...wsTabs
-            .filter((x) => !x.file && !x.changes)
-            .map((x): [string, ReactNode] => [
-              `t${x.id}`,
-              <Tab
-                key={x.id}
-                on={x === activeTab}
-                onClick={() => setView(`t${x.id}`)}
-                close={() => closeTab(x.id)}
-                {...more(`t${x.id}`, !!x.argv && !x.note)}
-              >
-                {x.pr && (
+                  </span>
+                )
+              }
+              onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+              className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
+              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+              {...drag}
+              onClick={() => pickChat(c.host.name, c.session)}
+              {...menuOn(() => chatItems(c))}
+              onKeyDown={(e) =>
+                c.host.connected
+                && !pin
+                && (e.key === 'Delete' || e.key === 'Backspace')
+                && (e.preventDefault(), remove(c))
+              }
+            >
+              {of && (
+                <Icon
+                  name="eye"
+                  size={12}
+                />
+              )}
+              {m && m !== 'working' && m !== 'bg' && (
+                <MarkGlyph
+                  m={m}
+                  ask={askOf(c.session)}
+                />
+              )}
+              <span className="tt trunc">
+                <LinkHost.Provider value={wsRow?.host.name}>
+                  <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                </LinkHost.Provider>
+              </span>
+            </Tab>,
+          ]
+        }),
+        // All changes (main.html): Diff and the workspace's +/− lines
+        ...(all
+          ? [
+              [
+                `t${all.id}`,
+                <Tab
+                  key="all"
+                  on={all === activeTab}
+                  onClick={() => setView(`t${all.id}`)}
+                  close={() => closeTab(all.id)}
+                  {...more(`t${all.id}`)}
+                  title={changes.count === null ? t('diff.allChanges') : `${t('diff.allChanges')} · ${changes.count}`}
+                >
                   <Icon
-                    name="pullRequest"
+                    name="diff"
                     size={14}
                   />
-                )}
-                {t(...x.title)}
-              </Tab>,
-            ]),
-          ...terms.map((x): [string, ReactNode] => [
-            x.pane,
+                  <span>{t('tab.diff')}</span>
+                  {d && (d.added || d.removed) ? <span className="meta">{`+${d.added} −${d.removed}`}</span> : null}
+                </Tab>,
+              ] as [string, ReactNode],
+            ]
+          : []),
+        // the workspace's files as one tab (file-tabs.html A): the last one shown, its name; × closes them all; the
+        // files' own tabs are the row under the bar (panes/chat.tsx fileStrip)
+        ...(file
+          ? [
+              [
+                `t${file.id}`,
+                <Tab
+                  key="files"
+                  on={!!activeTab?.file}
+                  onClick={() => setView(`t${file.id}`)}
+                  {...more(`t${file.id}`)}
+                  close={() => closeTab(...files.map((x) => x.id))}
+                  closeLabel={t('tab.closeFiles')}
+                  title={`${t('panel.tab.files')} · ${files.length}`}
+                >
+                  <Icon
+                    name="file"
+                    size={14}
+                  />
+                  <span className="trunc">{t(...file.title)}</span>
+                  {files.length > 1 && <span className="meta">{files.length}</span>}
+                </Tab>,
+              ] as [string, ReactNode],
+            ]
+          : []),
+        ...wsTabs
+          .filter((x) => !x.file && !x.changes)
+          .map((x): [string, ReactNode] => [
+            `t${x.id}`,
             <Tab
-              key={x.pane}
-              on={view === x.pane}
-              onClick={() => setView(x.pane)}
-              close={x.close}
-              closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
-              {...more(x.pane, x.run)}
+              key={x.id}
+              on={x === activeTab}
+              onClick={() => setView(`t${x.id}`)}
+              close={() => closeTab(x.id)}
+              {...more(`t${x.id}`, !!x.argv && !x.note)}
             >
-              {x.panel ? null : x.mark ? (
-                <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
-              ) : (
+              {x.pr && (
                 <Icon
-                  name="terminal"
+                  name="pullRequest"
                   size={14}
                 />
               )}
-              {x.title}
+              {t(...x.title)}
             </Tab>,
           ]),
-        ]
-          // one order, the group's, which a drag sets; pinned chats first. A tab with no pane of its own (a child beside
-          // its parent) keeps its place after the tab before it (a stable sort).
-          .map(([p, el]) => {
-            const i = order?.indexOf(p) ?? -1,
-              k = chatOf(p)
-            if (i >= 0) last = k !== undefined && pinnedChat(k) ? i - 1e6 : i
-            return { el, n: last }
-          })
-          .sort((a, b) => a.n - b.n)
-          .map((x) => x.el)}
-      </Tabs>
+        ...terms.map((x): [string, ReactNode] => [
+          x.pane,
+          <Tab
+            key={x.pane}
+            on={view === x.pane}
+            onClick={() => setView(x.pane)}
+            close={x.close}
+            closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
+            {...more(x.pane, x.run)}
+          >
+            {x.panel ? null : x.mark ? (
+              <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
+            ) : (
+              <Icon
+                name="terminal"
+                size={14}
+              />
+            )}
+            {x.title}
+          </Tab>,
+        ]),
+      ]
+        // one order, the group's, which a drag sets; pinned chats first. A tab with no pane of its own (a child beside
+        // its parent) keeps its place after the tab before it (a stable sort).
+        .map(([p, el]) => {
+          const i = order?.indexOf(p) ?? -1,
+            k = chatOf(p)
+          if (i >= 0) last = k !== undefined && pinnedChat(k) ? i - 1e6 : i
+          return { el, n: last }
+        })
+        .sort((a, b) => a.n - b.n)
+        .map((x) => x.el)}
       {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
       {!chatsView && chatHere && (
@@ -531,7 +531,7 @@ export const tabRow = (
           onClick={newChat}
         />
       )}
-    </div>
+    </Tabs>
   )
 }
 

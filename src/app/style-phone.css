@@ -316,8 +316,7 @@ html.phone .phone-side-bar {
   padding: 0 var(--sp-1);
   border-bottom: 1px solid var(--border);
 }
-html.phone .phone-side-bar > .tt,
-html.phone .tabrow .tab > .tt {
+html.phone .phone-side-bar > .tt {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -381,29 +380,12 @@ html.phone.kb :is(.chat, .composer) .icon-btn {
   min-width: var(--touch);
   min-height: var(--touch);
 }
-/* the main bar one row (a tablet's too): the tabs take what the actions leave */
-html.phone .app.phone .main > .bar,
-html.tablet .main > .bar {
-  flex-wrap: nowrap;
-}
-/* the phone's: its controls touch, the 44 px floor already spaces them */
-html.phone .app.phone .main > .bar,
-html.phone .main > .bar > .acts {
-  gap: 0;
-}
-html.phone .app.phone .main > .bar > .tabrow,
-html.tablet .main > .bar > .tabrow {
-  order: 0;
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
-html:is(.phone, .tablet) .main > .bar > .crumb-wrap,
+/* the phone's main bar (no workspace's head): its crumb's name is in the ⋯ beside it */
+html.phone .main > .topbar > .crumb-wrap,
 html.phone .run-kinds {
   display: none;
-} /* its name is in the ⋯ beside it */
-html.phone .tabrow .tab {
+}
+html.phone .tab {
   max-width: 180px;
 }
 html.phone .ws-pop {
@@ -411,10 +393,6 @@ html.phone .ws-pop {
 }
 html.phone .settings-nav .rail-search {
   padding: var(--sp-2) max(var(--sp-2), var(--safe-r)) var(--sp-2) max(var(--sp-2), var(--safe-l));
-}
-html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
-  order: 1;
-  flex: none;
 }
 /* above the composer: the running line counts all kinds as one, the todos' one row */
 html.phone .run-strip {
@@ -630,9 +608,8 @@ html.tablet .resizer {
 html.tablet.kb .statusbar {
   display: none;
 }
-html.tablet .main > .bar {
+html.tablet .main > .topbar {
   height: var(--bar-t);
-  padding-block: 0;
 }
 html.tablet .app > .side {
   flex: none;

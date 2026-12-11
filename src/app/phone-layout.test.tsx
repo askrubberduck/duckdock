@@ -609,11 +609,14 @@ test('tablets: every control within the safe frame, uncovered, docked without a 
 test("tablets: the sidebar, the drawers and the status bar at the board's sizes", async () => {
   const m = await markup()
   const at = (k: string, g: string) => ({ ...TABLETS[k]!, body: tablet(m, TABLETS[k]!.w)[g]! })
-  const L = await layout(['.app > .side', 'aside.right', '.statusbar', '.main > .bar', '.main > .bar > .acts'], {
-    left: at('768x1024', 'left'),
-    right: at('768x1024', 'right'),
-    wide: at('1180x820', 'right'),
-  })
+  const L = await layout(
+    ['.app > .side', 'aside.right', '.statusbar', '.main > .topbar', '.main > .topbar > :last-child'],
+    {
+      left: at('768x1024', 'left'),
+      right: at('768x1024', 'right'),
+      wide: at('1180x820', 'right'),
+    },
+  )
   const b = (k: string, sel: string) => L[k]!.boxes[sel]![0]!
   const r = (x: { x: number; y: number; w: number; h: number }) => [x.x, x.y, x.w, x.h].map(Math.round)
   expect(r(b('left', '.app > .side'))).toEqual([0, 24, 320, 936])
@@ -621,10 +624,10 @@ test("tablets: the sidebar, the drawers and the status bar at the board's sizes"
   expect(r(b('right', '.statusbar'))).toEqual([0, 960, 768, 64])
   expect(r(b('wide', '.app > .side'))).toEqual([0, 24, 300, 732])
   expect(r(b('wide', 'aside.right'))).toEqual([700, 76, 480, 680])
-  expect(r(b('wide', '.main > .bar'))).toEqual([300, 24, 880, 52])
+  expect(r(b('wide', '.main > .topbar'))).toEqual([300, 24, 880, 52])
   // the real main bar, a long workspace name: one row, its actions (the panel button) whole at its right end
   for (const k of ['right', 'wide']) {
-    const [bar, acts] = [b(k, '.main > .bar'), b(k, '.main > .bar > .acts')]
+    const [bar, acts] = [b(k, '.main > .topbar'), b(k, '.main > .topbar > :last-child')]
     expect([k, acts.w >= 24, Math.round(bar.x + bar.w - (acts.x + acts.w)) <= 12, acts.y >= bar.y]).toEqual([
       k,
       true,

@@ -292,11 +292,9 @@ html:not(.tablet) .statusbar {
   padding-left: var(--titlebar-left);
   min-height: var(--titlebar-h);
 }
-[data-tauri] .main > .bar {
+[data-tauri] .main > .topbar {
+  height: calc(var(--h-bar) + var(--sp-2));
   padding-top: var(--sp-2);
-}
-[data-tauri] .main > .bar > :not(.tabrow) {
-  min-height: var(--h-md);
 }
 /* the sidebar hidden (⌘B, main.tsx): the main bar is the title bar then */
 .app.left-off > .side {
@@ -586,43 +584,9 @@ input.rename {
   padding: var(--sp-2) var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
-.acts {
-  display: flex;
-  margin-left: auto;
-  gap: var(--sp-1);
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-/* the main bar in two rows (main.html .topbar over .ws-tabs): the crumb and actions, 42px, then the tabs, 36px, each
-   row with its bottom border; the current tab's underline sits on the bar's border */
-.main > .bar {
-  flex-wrap: wrap;
-  row-gap: 0;
-  min-height: 0;
+/* the main bar (main.html .main > .topbar): the design's own padding */
+.main > .topbar {
   padding: 0 var(--sp-3);
-}
-.main > .bar > .acts {
-  height: calc(var(--h-bar) - 1px); /* the row's border-bottom is the tab row's border-top */
-}
-/* its row is its own and the actions': basis 0, so it shrinks in that row instead of wrapping the actions under it */
-.main > .bar > .crumb {
-  flex: 0 1 auto;
-  max-width: max-content;
-}
-.main > .bar > .tabrow {
-  order: 1;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  flex-basis: calc(100% + 2 * var(--sp-3));
-  margin: 0 calc(-1 * var(--sp-3));
-  padding: 0 var(--sp-4);
-  border-top: 1px solid var(--border);
-}
-/* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
-.main > .bar.lone {
-  min-height: var(--h-bar);
 }
 .pane-split {
   flex: 1;
@@ -666,10 +630,7 @@ input.rename {
   justify-content: flex-start;
   gap: var(--sp-1);
 }
-.pane-group > .bar > .tabrow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
+.pane-group > .bar > .tabs {
   flex: 1;
 }
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
@@ -779,21 +740,14 @@ input.rename {
   max-width: 28ch;
   text-align: start;
 }
-/* the workspace crumb (main.html #ws-crumb-btn): a ghost button's box, the project's icon, its name muted, the
-   workspace bold, the branch as meta */
-.tabs > button,
-.acts {
+.tabs > button {
   flex-shrink: 0;
 }
-.acts > :focus-visible {
-  outline-offset: -2px;
-} /* .acts clips what overflows it */
 /* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
 .bar button,
 .rail-head button {
   white-space: nowrap;
 }
-.main > .bar,
 .composer {
   flex-shrink: 0;
 } /* only the transcript gives way */
