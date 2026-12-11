@@ -440,7 +440,9 @@ const tsScreen = (p: TsIn) => (
         className="xs muted"
         htmlFor="prep-ls"
       >
-        {t('prep.ts.server')} <span className="faint">{t('prep.optional')}</span>
+        <span>
+          {t('prep.ts.server')} <span className="faint">{t('prep.optional')}</span>
+        </span>
       </label>
       <input
         id="prep-ls"
@@ -458,7 +460,9 @@ const tsScreen = (p: TsIn) => (
         className="xs muted"
         htmlFor="prep-ak"
       >
-        {t('prep.ts.key')} <span className="faint">{t('prep.optional')}</span>
+        <span>
+          {t('prep.ts.key')} <span className="faint">{t('prep.optional')}</span>
+        </span>
       </label>
       <input
         id="prep-ak"

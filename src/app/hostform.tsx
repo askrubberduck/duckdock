@@ -12,7 +12,7 @@ import type { SshAlias, SshKey } from '../serve/wire.ts'
 import type { WsClient } from './app-types.ts'
 import { copy } from './tauri.ts'
 import { Term } from './term.tsx'
-import { Chev, Icon } from './ui/icons.tsx'
+import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -254,8 +254,13 @@ export function KeyFileField({
   set: (name: string) => void
 }) {
   return (
-    <div className="hf">
-      <label htmlFor="hf-kf">{t('host.f.keyFile')}</label>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="hf-kf"
+      >
+        {t('host.f.keyFile')}
+      </label>
       <div className="combo">
         <span
           className="mono"
@@ -265,7 +270,7 @@ export function KeyFileField({
         </span>
         <input
           id="hf-kf"
-          className="mono"
+          className="mono grow"
           value={name}
           readOnly={fixed}
           spellCheck={false}
@@ -276,14 +281,14 @@ export function KeyFileField({
         />
       </div>
       {err ? (
-        <small
-          className="err"
+        <span
+          className="xs err"
           id="hf-kf-e"
         >
           {err}
-        </small>
+        </span>
       ) : (
-        <small className="muted">{t('host.f.keyFileHelp')}</small>
+        <span className="xs muted">{t('host.f.keyFileHelp')}</span>
       )}
     </div>
   )
@@ -293,8 +298,8 @@ export function KeyLogin({ client, argv, done }: { client: WsClient; argv: strin
   const [n, setN] = useState(0),
     [failed, setFailed] = useState(false)
   return (
-    <div className="fix">
-      <div className="dlg-term">
+    <div className="vstack">
+      <div className="output dlg-term">
         <Term
           key={n}
           client={client}
@@ -305,8 +310,8 @@ export function KeyLogin({ client, argv, done }: { client: WsClient; argv: strin
         />
       </div>
       {failed ? (
-        <div className="cmd">
-          <span className="hint grow">{t('host.key.passFail')}</span>
+        <div className="spread">
+          <span className="xs err">{t('host.key.passFail')}</span>
           <button
             className="btn sm"
             onClick={() => (setFailed(false), setN(n + 1))}
@@ -315,7 +320,7 @@ export function KeyLogin({ client, argv, done }: { client: WsClient; argv: strin
           </button>
         </div>
       ) : (
-        <span className="hint">{t('host.key.passNote')}</span>
+        <span className="xs muted">{t('host.key.passNote')}</span>
       )}
     </div>
   )
@@ -375,14 +380,19 @@ export function HostForm({
   ) => {
     const e = touched.has(id) ? errs[id as keyof Errs] : undefined
     return (
-      <div className="hf">
-        <label htmlFor={`hf-${id}`}>
-          {t(`host.f.${id}`)}
-          {o.req && !readOnly && <span className="req"> {t('host.f.required')}</span>}
+      <div className="vstack gap-1">
+        <label
+          className="xs muted"
+          htmlFor={`hf-${id}`}
+        >
+          <span>
+            {t(`host.f.${id}`)}
+            {o.req && !readOnly && <span className="faint"> {t('host.f.required')}</span>}
+          </span>
         </label>
         <input
           id={`hf-${id}`}
-          className="input mono"
+          className="input mono w-full"
           value={value}
           placeholder={ph}
           readOnly={readOnly}
@@ -395,14 +405,14 @@ export function HostForm({
           onChange={(ev) => (touch(id), set(put(raw, k, ev.target.value.trim())))}
         />
         {e ? (
-          <small
-            className="err"
+          <span
+            className="xs err"
             id={`hf-${id}-e`}
           >
             {e}
-          </small>
+          </span>
         ) : (
-          o.help && <small className="muted">{o.help}</small>
+          o.help && <span className="xs muted">{o.help}</span>
         )}
       </div>
     )
@@ -415,12 +425,17 @@ export function HostForm({
     </div>
   )
   const ident = (
-    <div className="hf">
-      <label htmlFor="hf-key">{t('host.f.key')}</label>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="hf-key"
+      >
+        {t('host.f.key')}
+      </label>
       <div className="combo">
         <input
           id="hf-key"
-          className={f.agent ? undefined : 'mono'}
+          className={f.agent ? 'grow' : 'mono grow'}
           value={f.agent ? '' : f.key}
           placeholder={f.agent ? t('host.f.agentPh') : '~/.ssh/id_ed25519'}
           readOnly={readOnly || f.agent || isFresh}
@@ -429,7 +444,7 @@ export function HostForm({
           onChange={(e) => key(e.target.value.trim())}
         />
         <MenuButton
-          className="btn"
+          className="combo-btn"
           label={t('host.f.keyPick')}
           disabled={readOnly}
           items={() => [
@@ -469,17 +484,22 @@ export function HostForm({
           />
         </MenuButton>
       </div>
-      <small className="muted">
+      <span className="xs muted">
         {t(f.agent ? 'host.f.agentHelp' : isFresh ? 'host.f.freshHelp' : 'host.f.keyHelp')}
-      </small>
+      </span>
     </div>
   )
   const jump = (
-    <div className="hf">
-      <label htmlFor="hf-jump">{t('host.f.jump')}</label>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="hf-jump"
+      >
+        {t('host.f.jump')}
+      </label>
       <input
         id="hf-jump"
-        className="input mono"
+        className="input mono w-full"
         list="hf-aliases"
         value={f.jump}
         placeholder={t('host.f.jumpPh')}
@@ -488,44 +508,43 @@ export function HostForm({
         autoComplete="off"
         onChange={(e) => set(put(raw, 'proxyjump', e.target.value.trim()))}
       />
-      <small className="muted">{t('host.f.jumpHelp')}</small>
+      <span className="xs muted">{t('host.f.jumpHelp')}</span>
     </div>
   )
   const c = cmdParts(raw)
   const cmd = (
-    <div className="hf">
-      <span className="lbl">{t('host.f.command')}</span>
-      <div className="cmd">
-        <span className="p">$</span>
-        <code className="trunc">
-          ssh{' '}
-          {c.flags.map(([fl, v]) => (
-            <Fragment key={fl}>
-              <span className="arg">{fl}</span> {v}{' '}
-            </Fragment>
-          ))}
-          {c.dest}
-          {c.port && (
-            <>
-              {' '}
-              <span className="arg">-p</span> {c.port}
-            </>
-          )}
-        </code>
+    <div className="output">
+      <div className="output-head">
+        <span>{t('host.f.command')}</span>
         <IconButton
           icon="copy"
           label={t('host.copyCmd')}
           onClick={() => copy(cmdOf(raw))}
         />
       </div>
+      <pre>
+        <span className="muted">$ </span>ssh{' '}
+        {c.flags.map(([fl, v]) => (
+          <Fragment key={fl}>
+            <span className="muted">{fl}</span> {v}{' '}
+          </Fragment>
+        ))}
+        {c.dest}
+        {c.port && (
+          <>
+            {' '}
+            <span className="muted">-p</span> {c.port}
+          </>
+        )}
+      </pre>
     </div>
   )
   const ex = expert && (
-    <div className="expert">
-      <div className="hf">
-        <div className="ex-h">
+    <div className="section">
+      <div className="vstack gap-1">
+        <div className="hrow gap-2 items-baseline">
           <b>{t('host.ex.block')}</b>
-          <span className="muted">{t('host.ex.blockNote')}</span>
+          <span className="xs muted">{t('host.ex.blockNote')}</span>
         </div>
         <RawEditor
           raw={raw}
@@ -536,7 +555,7 @@ export function HostForm({
         />
         {errs.raw && (
           <div
-            className="ed-err"
+            className="hrow gap-2 items-start err"
             id="hf-raw-e"
           >
             <Icon
@@ -547,11 +566,16 @@ export function HostForm({
           </div>
         )}
       </div>
-      <div className="hf">
-        <label htmlFor="hf-bin">{t('host.ex.bin')}</label>
+      <div className="vstack gap-1">
+        <label
+          className="xs muted"
+          htmlFor="hf-bin"
+        >
+          {t('host.ex.bin')}
+        </label>
         <input
           id="hf-bin"
-          className="input mono"
+          className="input mono w-full"
           value={f.bin}
           placeholder={DEFAULT_BIN}
           readOnly={readOnly}
@@ -559,7 +583,7 @@ export function HostForm({
           autoComplete="off"
           onChange={(e) => set(setBin(raw, e.target.value.trim()))}
         />
-        <small className="muted">{t('host.ex.binHelp')}</small>
+        <span className="xs muted">{t('host.ex.binHelp')}</span>
       </div>
     </div>
   )
@@ -747,6 +771,7 @@ const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.admin === 'non
 // The check logged in as root (its connect step's uid 0): claude's bypass will not start there (rootBlocked).
 export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && !!c.connect.root
 const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`)
+const TONE = { warn: 'warn', ok: 'ok', fail: 'err', run: 'accent', skip: 'faint', pending: 'faint' }
 const glyph = {
   warn: () => <Icon name="alert" />,
   ok: () => <Icon name="check" />,
@@ -824,25 +849,24 @@ export function CheckList({
                   : x.detail || t('host.check.missing')
   return (
     <div
-      className="check-panel"
+      className="vstack gap-1"
       aria-live="polite"
     >
-      <div className="hrow gap-2">
-        {dialog && <b>{t('host.check.title')}</b>}
-        <span className="grow" />
+      <div className="spread">
+        {dialog ? <b>{t('host.check.title')}</b> : <span />}
         {st === 'ok' ? (
-          <span className="check-done ok">
+          <span className="xs ok">
             {dialog ? t(c.hostd?.detail ? 'host.check.readyNothing' : 'host.check.readyDeploy') : t('host.check.ready')}
           </span>
         ) : waits ? (
-          <span className="muted">{t('host.key.waitHead')}</span>
+          <span className="xs muted">{t('host.key.waitHead')}</span>
         ) : st === 'fail' ? (
-          <span className="check-done fail">{t('host.check.failed', { n: failed + 1 })}</span>
+          <span className="xs err">{t('host.check.failed', { n: failed + 1 })}</span>
         ) : (
-          <span className="muted">{t('host.checking')}</span>
+          <span className="xs muted">{t('host.checking')}</span>
         )}
       </div>
-      <div className="check-steps">
+      <div>
         {STEPS.map((s, i) => {
           const x = c[s],
             warn = (s === 'connect' && root) || (s === 'admin' && noAdmin(c)) || (s === 'logout' && !!x?.stops),
@@ -851,38 +875,35 @@ export function CheckList({
             r = wait ? t('host.key.wait') : x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
           return (
             <Fragment key={s}>
-              <div className={`step ${state}`}>
-                <span className="n">{i + 1}</span>
-                <span className="gl">{glyph[state]()}</span>
-                <span className="t">
-                  <span>{t(`host.step.${s}`)}</span>
+              <div
+                className="line-row"
+                data-st={state}
+              >
+                <span className={`hrow gap-2 trunc${state === 'pending' || state === 'skip' ? ' muted' : ''}`}>
+                  <span className="meta">{i + 1}</span>
+                  <span className={`hrow ${TONE[state]}`}>{glyph[state]()}</span>
+                  <span className="flex-none">{t(`host.step.${s}`)}</span>
                   <span
-                    className="r trunc"
+                    className={`meta trunc${state === 'fail' ? ' err' : state === 'warn' ? ' warn' : ''}`}
                     title={r}
                   >
                     {r}
                   </span>
                 </span>
-                <span className="ms">{x?.ms !== undefined && !wait ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
+                <span className="meta">{x?.ms !== undefined && !wait ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
               </div>
               {warn && s === 'connect' && <RootWarn fix={fix} />}
               {warn && s === 'logout' && (
-                <div className="fix warn">
-                  <span className="hint">{t('host.logout.hint')}</span>
-                  <div className="cmd">
-                    <span className="p">$</span>
-                    <code className="trunc">{LINGER}</code>
-                    <IconButton
-                      icon="copy"
-                      label={t('host.copyCmd')}
-                      onClick={() => copy(LINGER)}
-                    />
+                <div className="banner warn">
+                  <div className="vstack grow">
+                    <span>{t('host.logout.hint')}</span>
+                    <Cmd text={LINGER} />
                   </div>
                 </div>
               )}
               {warn && s === 'admin' && (
-                <div className="fix warn">
-                  <span className="hint">{t('host.admin.noneHint')}</span>
+                <div className="banner warn">
+                  <span>{t('host.admin.noneHint')}</span>
                 </div>
               )}
               {wait && login}
@@ -902,39 +923,59 @@ export function CheckList({
   )
 }
 
+// A command to run in a terminal, with its copy button
+function Cmd({ text }: { text: string }) {
+  return (
+    <div className="hrow gap-2">
+      <code className="trunc grow">$ {text}</code>
+      <IconButton
+        icon="copy"
+        label={t('host.copyCmd')}
+        onClick={() => copy(text)}
+      />
+    </div>
+  )
+}
+
 // Add host's three ways out of a root login: another user (nothing written), claude asks (auto), bypass anyway.
 export type RootPick = 'user' | RootFix
 const ROOT_PICKS: RootPick[] = ['user', 'auto', 'bypass']
 function RootWarn({ fix }: { fix?: { pick: RootPick; set: (p: RootPick) => void } }) {
   return (
-    <div className="fix warn">
-      <span className="hint">
-        {t('host.root.hint')}
-        {fix && ` ${t('host.root.pick')}`}
-      </span>
-      {fix && (
-        <div
-          className="root-pick"
-          role="radiogroup"
-          aria-label={t('host.root.pick')}
-        >
-          {ROOT_PICKS.map((p) => (
-            <label
-              key={p}
-              className={fix.pick === p ? (p === 'bypass' ? 'on danger' : 'on') : undefined}
-            >
-              <input
-                type="radio"
-                name="root-pick"
-                checked={fix.pick === p}
-                onChange={() => fix.set(p)}
-              />
-              <b>{t(`host.root.${p}`)}</b>
-              <span className={p === 'bypass' && fix.pick === p ? 'd e' : 'd'}>{t(`host.root.${p}Note`)}</span>
-            </label>
-          ))}
-        </div>
-      )}
+    <div className="banner warn">
+      <div className="vstack grow">
+        <span>
+          {t('host.root.hint')}
+          {fix && ` ${t('host.root.pick')}`}
+        </span>
+        {fix && (
+          <div
+            className="vstack"
+            role="radiogroup"
+            aria-label={t('host.root.pick')}
+          >
+            {ROOT_PICKS.map((p) => (
+              <label
+                key={p}
+                className={fix.pick === p ? 'card check on' : 'card check'}
+              >
+                <span className="hrow gap-2">
+                  <input
+                    type="radio"
+                    name="root-pick"
+                    checked={fix.pick === p}
+                    onChange={() => fix.set(p)}
+                  />
+                  <b>{t(`host.root.${p}`)}</b>
+                </span>
+                <span className={p === 'bypass' && fix.pick === p ? 'xs err' : 'xs muted'}>
+                  {t(`host.root.${p}Note`)}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -967,45 +1008,34 @@ function Fix({
               ? [t('host.hint.platform')]
               : []
   return (
-    <div className="fix">
-      {hint && <span className="hint">{hint}</span>}
-      {key && trust && (
-        <div className="cmd">
-          <code
-            className="trunc"
-            title={key}
-          >
-            {key}
-          </code>
-          <button
-            className="btn sm"
-            disabled={trusting}
-            onClick={() => (setTrusting(true), void trust(key).finally(() => setTrusting(false)))}
-          >
-            {t('host.trust')}
-          </button>
-        </div>
-      )}
-      {cmd && (
-        <div className="cmd">
-          <span className="p">$</span>
-          <code className="trunc">{cmd}</code>
-          <IconButton
-            icon="copy"
-            label={t('host.copyCmd')}
-            onClick={() => copy(cmd)}
-          />
-        </div>
-      )}
-      {x.detail && (
-        <details>
-          <summary className="muted">
-            <Chev />
-            {t('modal.details')}
-          </summary>
-          <pre className="log">{x.detail}</pre>
-        </details>
-      )}
+    <div className="banner err">
+      <div className="vstack grow">
+        {hint && <span>{hint}</span>}
+        {key && trust && (
+          <div className="hrow gap-2">
+            <code
+              className="trunc grow"
+              title={key}
+            >
+              {key}
+            </code>
+            <button
+              className="btn sm"
+              disabled={trusting}
+              onClick={() => (setTrusting(true), void trust(key).finally(() => setTrusting(false)))}
+            >
+              {t('host.trust')}
+            </button>
+          </div>
+        )}
+        {cmd && <Cmd text={cmd} />}
+        {x.detail && (
+          <details className="output">
+            <summary className="output-head">{t('modal.details')}</summary>
+            <pre>{x.detail}</pre>
+          </details>
+        )}
+      </div>
     </div>
   )
 }

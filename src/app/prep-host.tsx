@@ -567,7 +567,7 @@ export function PrepHost({
       })
   return (
     <Dialog
-      className="prep"
+      className="wizard"
       aria-labelledby="prep-t"
       onClose={close}
     >
@@ -596,7 +596,7 @@ export function PrepHost({
           </div>
         ))}
       </div>
-      <div className="prep-body">
+      <div className="wiz-body">
         {rows ? (
           <>
             <div>
@@ -638,27 +638,29 @@ export function PrepHost({
             </div>
             {sess.ask && !ended && <div className="banner">{t('prep.passAsk', { prompt: sess.ask.trim() })}</div>}
             {sess.link && stOf(rows, 'sys') === 'run' && (
-              <div className="banner warn stack">
-                <span>{t('prep.ts.linkHint')}</span>
-                {sess.linkAt !== null && (
-                  <span className="xs">
-                    {t('prep.ts.waits')} <Elapsed from={sess.linkAt} />
-                  </span>
-                )}
-                <div className="hrow gap-2">
-                  <code className="trunc grow">{sess.link}</code>
-                  <button
-                    className="btn sm"
-                    onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
-                  >
-                    {t('prep.ts.open')}
-                  </button>
-                  <button
-                    className="btn sm ghost"
-                    onClick={noTs}
-                  >
-                    {t('prep.ts.skip')}
-                  </button>
+              <div className="banner warn">
+                <div className="vstack grow">
+                  <span>{t('prep.ts.linkHint')}</span>
+                  {sess.linkAt !== null && (
+                    <span className="xs">
+                      {t('prep.ts.waits')} <Elapsed from={sess.linkAt} />
+                    </span>
+                  )}
+                  <div className="hrow gap-2">
+                    <code className="trunc grow">{sess.link}</code>
+                    <button
+                      className="btn sm"
+                      onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
+                    >
+                      {t('prep.ts.open')}
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      onClick={noTs}
+                    >
+                      {t('prep.ts.skip')}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -791,7 +793,7 @@ export function PrepHost({
           </>
         )}
       </div>
-      <footer className="prep-foot">
+      <footer className="wiz-foot">
         <span className="hrow gap-2">
           {!rows && back && (
             <button

@@ -39,18 +39,6 @@
   color: var(--fg-muted);
   font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
-.add-host .dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 var(--sp-4) var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-.add-host .dlg-body > details .log {
-  margin-top: var(--sp-2);
-}
 .modal.add-host .actions {
   margin: 0;
   padding: var(--sp-3) var(--sp-4);
@@ -60,16 +48,8 @@
 .add-host .actions button {
   gap: var(--sp-2);
 }
-.add-host button .spin,
-.settings button .spin,
-.step .spin {
+.settings button .spin {
   color: inherit;
-}
-.modal .expert-t {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
 }
 .search-box {
   position: relative;
@@ -93,31 +73,6 @@
   border: 1px solid var(--border);
   background: var(--bg);
 }
-button.alias {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  justify-content: stretch;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 44px;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid transparent;
-  background-color: transparent;
-  text-align: left;
-  font-weight: 400;
-}
-button.alias[aria-selected="true"] {
-  background-color: var(--selected);
-}
-.alias .radio {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--border-strong);
-}
-.alias[aria-selected="true"] .radio {
-  box-shadow: inset 0 0 0 4px var(--fg);
-}
 .alias .who {
   display: grid;
   min-width: 0;
@@ -136,23 +91,6 @@ button.alias[aria-selected="true"] {
 }
 .alias .badge.mono {
   gap: var(--sp-1);
-}
-.alias .key {
-  display: inline-flex;
-  color: var(--fg-muted);
-}
-.foot-note {
-  margin: 0;
-  color: var(--fg-muted);
-  font-size: var(--t-sm);
-  line-height: var(--lh-sm);
-}
-.empty-box {
-  align-items: flex-start;
-  color: var(--fg-muted);
-}
-.empty-box b {
-  color: var(--fg);
 }
 /* a field: its label over the control, help or the error under it (not .field: the settings page lays those out as rows) */
 .hf {
@@ -198,16 +136,10 @@ button.alias[aria-selected="true"] {
   gap: var(--sp-2);
   font-weight: 400;
 }
-/* Add host's password login and Prepare server's run: a terminal in the dialog */
+/* Add host's password login: a terminal in an output block */
 .dlg-term {
   height: 140px;
   display: flex;
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.dlg-term.tall {
-  flex: 1;
-  min-height: 260px;
 }
 .prep-grid {
   display: grid;
@@ -312,19 +244,6 @@ button.alias[aria-selected="true"] {
   flex: 1;
   font-size: inherit;
 }
-.expert {
-  display: grid;
-  gap: var(--sp-4);
-}
-.modal .expert {
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--border);
-}
-.ex-h {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-}
 .editor {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
@@ -399,88 +318,7 @@ button.alias[aria-selected="true"] {
   background: var(--selected);
   color: transparent;
 }
-.ed-err {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  color: var(--err);
-}
-.ed-err .icon {
-  margin-top: var(--sp-1);
-}
-/* a host check (hostform.tsx, add-host.tsx, prep-host.tsx): its head over its steps */
-.check-panel {
-  display: grid;
-  gap: var(--sp-1);
-}
-.check-done.ok,
-.step.ok .gl {
-  color: var(--ok);
-}
-.check-done.fail,
-.step.fail .gl {
-  color: var(--err);
-}
-.check-steps {
-  display: grid;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-.step {
-  display: grid;
-  grid-template-columns: 16px 16px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 32px;
-  padding: 0 var(--sp-3);
-}
-.step + .step,
-.step + .fix,
-.fix + .step {
-  border-top: 1px solid var(--border);
-}
-.step .n {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  text-align: right;
-}
-.step .gl {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  color: var(--fg-faint);
-}
-.step.ok {
-  color: var(--fg);
-}
-.step .t {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.step .t > span:first-child {
-  white-space: nowrap;
-}
-.step.pending .t,
-.step.skip .t {
-  color: var(--fg-muted);
-}
-.step .r {
-  color: var(--fg-muted);
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-}
-.step.fail .r {
-  color: var(--err);
-}
-.step .ms {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-  min-width: 44px;
-  text-align: right;
-}
+/* a kit's question (kit-ask.tsx): a tinted block */
 .fix {
   display: grid;
   gap: var(--sp-2);
@@ -490,44 +328,8 @@ button.alias[aria-selected="true"] {
 .fix .log {
   margin-top: var(--sp-2);
 }
-.step.warn {
-  color: var(--fg);
-}
-.step.warn .gl,
-.step.warn .r {
-  color: var(--warn);
-}
 .fix.warn {
   background: color-mix(in srgb, var(--warn) 5%, transparent);
-}
-.root-pick {
-  display: grid;
-  gap: var(--sp-2);
-}
-.root-pick label {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: var(--sp-1) var(--sp-2);
-  align-items: start;
-  padding: var(--sp-2) var(--sp-2);
-  border: 1px solid var(--border);
-  cursor: pointer;
-}
-.root-pick label.on {
-  border-color: var(--fg);
-}
-.root-pick label.on.danger {
-  border-color: var(--err);
-}
-.root-pick input {
-  margin: var(--sp-1) 0 0;
-}
-.root-pick .d {
-  grid-column: 2;
-  color: var(--fg-muted);
-}
-.root-pick .d.e {
-  color: var(--err);
 }
 .s-file {
   display: flex;
@@ -540,20 +342,18 @@ button.alias[aria-selected="true"] {
   .hf-grid.addr {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px;
   }
-  .alias .badge.via {
-    display: none;
-  }
 }
 
-/* Prepare host (prep-host.tsx, prep-host.html): the wizard's width, its body that scrolls, its foot, the terminal */
-.modal.prep {
+/* Add host and Prepare server (add-host.tsx, prep-host.tsx, prep-host.html): a wizard of a topbar, a body that
+   scrolls and a foot; the run's terminal */
+.modal.wizard {
   width: min(760px, 96vw);
   max-height: 84vh;
   padding: 0;
   gap: 0;
   overflow: hidden;
 }
-.prep-body {
+.wiz-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -562,7 +362,7 @@ button.alias[aria-selected="true"] {
   flex-direction: column;
   gap: var(--sp-4);
 }
-.prep-foot {
+.wiz-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;

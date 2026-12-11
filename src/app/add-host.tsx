@@ -28,7 +28,7 @@ import { PrepHost } from './prep-host.tsx'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
-import { Chev, Icon } from './ui/icons.tsx'
+import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Dialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
@@ -207,90 +207,77 @@ function AddHostForm({
   if (added)
     return (
       <Dialog
-        className="add-host"
+        className="wizard"
         aria-labelledby="add-host-t"
         onClose={close}
       >
-        <div className="dlg-head">
-          <div className="dialog-head">
-            <h2
-              id="add-host-t"
-              className="title"
+        <header className="topbar">
+          <span className="trunc">
+            <b id="add-host-t">{t('host.title')}</b>{' '}
+            <span className="meta">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
+          </span>
+          <IconButton
+            icon="x"
+            label={`${t('settings.close')} (esc)`}
+            onClick={close}
+          />
+        </header>
+        <div className="wiz-body">
+          <div className="spread">
+            <b>{t('prep.added')}</b>
+            <span className="xs ok">{t('host.addedHostd')}</span>
+          </div>
+          <p className="muted">{t('host.addedNote')}</p>
+        </div>
+        <footer className="wiz-foot">
+          <span />
+          <span className="hrow gap-2">
+            <button
+              className="btn ghost"
+              onClick={again}
             >
-              {t('host.title')}
-            </h2>
-            <IconButton
-              icon="x"
-              label={`${t('settings.close')} (esc)`}
-              onClick={close}
-            />
-          </div>
-        </div>
-        <div className="dlg-body">
-          <div className="check-panel">
-            <div className="hrow gap-2">
-              <b>{t('prep.added')}</b>
-              <span className="grow" />
-              <span className="check-done ok">{t('host.addedHostd')}</span>
-            </div>
-          </div>
-          <p className="help">{t('host.addedNote')}</p>
-        </div>
-        <div className="actions">
-          <span className="grow" />
-          <button
-            className="btn ghost"
-            onClick={again}
-          >
-            {t('host.again')}
-          </button>
-          <button
-            className="btn solid"
-            onClick={() => (close(), open(name, 'host'))}
-          >
-            {t('prep.toHost')}
-          </button>
-        </div>
+              {t('host.again')}
+            </button>
+            <button
+              className="btn solid"
+              onClick={() => (close(), open(name, 'host'))}
+            >
+              {t('prep.toHost')}
+            </button>
+          </span>
+        </footer>
       </Dialog>
     )
   const ql = q.trim().toLowerCase(),
     shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ''}@${a.hostname ?? ''}`.toLowerCase().includes(ql))
   return (
     <Dialog
-      className="add-host"
+      className="wizard"
       aria-labelledby="add-host-t"
       aria-busy={busy}
     >
-      <div className="dlg-head">
-        <div className="dialog-head">
-          <h2
-            id="add-host-t"
-            className="title"
-          >
-            {t('host.title')}
-          </h2>
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            disabled={busy}
-            onClick={close}
-          />
-        </div>
-        <div className="dlg-row">
-          <Seg
-            value={mode}
-            label={t('host.source')}
-            onChange={(m) => (setMode(m), resetCheck(), setErr(''))}
-            options={[
-              { value: 'config', label: t('host.fromConfig') },
-              { value: 'new', label: t('host.new') },
-            ]}
-          />
-          <span className="grow" />
-          <span className="dlg-src">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
-        </div>
-      </div>
-      <div className="dlg-body">
+      <header className="topbar">
+        <span className="trunc">
+          <b id="add-host-t">{t('host.title')}</b>{' '}
+          <span className="meta">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
+        </span>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          disabled={busy}
+          onClick={close}
+        />
+      </header>
+      <div className="wiz-body">
+        <Seg
+          value={mode}
+          label={t('host.source')}
+          onChange={(m) => (setMode(m), resetCheck(), setErr(''))}
+          options={[
+            { value: 'config', label: t('host.fromConfig') },
+            { value: 'new', label: t('host.new') },
+          ]}
+        />
         {isNew ? (
           <HostForm
             raw={block}
@@ -322,17 +309,17 @@ function AddHostForm({
                     set={(n) => (setKeyFile(n), resetCheck(), setLogin(null))}
                   />
                 )}
-                <div className="hf">
-                  <label className="chk">
+                <div className="vstack gap-1">
+                  <label className="check">
                     <input
                       className="cb"
                       type="checkbox"
                       checked={toSsh}
                       onChange={(e) => setToSsh(e.target.checked)}
                     />
-                    <span>{t('host.toSsh')}</span>
+                    {t('host.toSsh')}
                   </label>
-                  <small className="muted">{t('host.toSshHelp', { name: name || 'server-1' })}</small>
+                  <span className="xs muted">{t('host.toSshHelp', { name: name || 'server-1' })}</span>
                 </div>
               </>
             }
@@ -340,9 +327,9 @@ function AddHostForm({
         ) : !list ? (
           <Empty>{t('common.loading')}</Empty>
         ) : !aliases.length ? (
-          <div className="card dashed empty-box">
+          <div className="card items-start">
             <b>{t('host.noConfig')}</b>
-            <span>{t('host.noConfigNote')}</span>
+            <span className="muted">{t('host.noConfigNote')}</span>
             <button
               className="btn sm"
               onClick={() => setMode('new')}
@@ -356,64 +343,48 @@ function AddHostForm({
           </div>
         ) : (
           <>
-            <div className="search-box">
-              <Icon
-                name="search"
-                size={13}
-              />
-              <input
-                className="input"
-                autoFocus
-                value={q}
-                placeholder={t('host.filter')}
-                aria-label={t('host.filter')}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(e) => (setQ(e.target.value), setSel(''), resetCheck())}
-              />
-            </div>
+            <input
+              className="input w-full"
+              autoFocus
+              value={q}
+              placeholder={t('host.filter')}
+              aria-label={t('host.filter')}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => (setQ(e.target.value), setSel(''), resetCheck())}
+            />
             {shown.length ? (
               <div
-                className="alias-list"
+                className="scroll-box"
                 role="listbox"
                 aria-label={t('host.listLabel')}
               >
                 {shown.map((a) => (
                   <button
                     key={a.alias}
-                    className="alias"
+                    className={sel === a.alias ? 'row on w-full' : 'row w-full'}
                     role="option"
                     aria-selected={sel === a.alias}
                     disabled={a.added}
                     onClick={() => (setSel(a.alias), resetCheck(), setErr(''))}
                   >
-                    <span
-                      className="radio"
-                      aria-hidden="true"
-                    />
-                    <span className="who">
-                      <span className="nm trunc">{a.alias}</span>
-                      <span className="addr trunc">
-                        {a.user}@{a.hostname}:{a.port}
-                      </span>
+                    <b className="mono">{a.alias}</b>
+                    <span className="meta trunc">
+                      {a.user}@{a.hostname}:{a.port}
                     </span>
-                    <span className="tags">
-                      {a.added && <span className="badge">{t('host.added')}</span>}
+                    <span className="hrow ml-auto">
+                      {a.added && <span className="meta">{t('host.added')}</span>}
                       {a.jump && (
                         <span
-                          className="badge mono via"
+                          className="meta"
                           title={`ProxyJump ${a.jump}`}
                         >
-                          <Icon
-                            name="server"
-                            size={10}
-                          />
                           {t('host.via', { host: a.jump })}
                         </span>
                       )}
                       {a.identity && (
                         <span
-                          className="key"
+                          className="muted"
                           title={`IdentityFile ${a.identity}`}
                           aria-label={`IdentityFile ${a.identity}`}
                         >
@@ -428,12 +399,12 @@ function AddHostForm({
                 ))}
               </div>
             ) : (
-              <div className="card dashed empty-box">
+              <div className="card">
                 <b>{t('host.noMatch', { q: q.trim() })}</b>
-                <span>{t('host.noMatchNote')}</span>
+                <span className="muted">{t('host.noMatchNote')}</span>
               </div>
             )}
-            <p className="foot-note">{t('host.footNote')}</p>
+            <span className="xs muted">{t('host.footNote')}</span>
           </>
         )}
         {check && (
@@ -458,66 +429,69 @@ function AddHostForm({
         )}
         {err && <div className="banner warn">{t('modal.addHostFailed', { host: name, why: sshReason(err) })}</div>}
         {(log || (err && busy)) && (
-          <details open={busy}>
-            <summary className="muted">
-              <Chev />
-              {t('modal.details')}
-            </summary>
+          <details
+            className="output"
+            open={busy}
+          >
+            <summary className="output-head">{t('modal.details')}</summary>
             <LogView text={log + (err ? `${log ? '\n' : ''}\x1b[31m${err}\x1b[0m` : '')} />
           </details>
         )}
       </div>
-      <div className="actions">
-        {isNew && (
-          <label className="expert-t">
-            <Switch
-              checked={expert}
-              onChange={(e) => setExpert(e.target.checked)}
-            />
-            {t('host.expert')}
-          </label>
-        )}
-        <span className="grow" />
-        <button
-          className="btn ghost"
-          disabled={busy}
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        <button
-          className="btn"
-          disabled={!ok || st === 'run' || busy || making}
-          onClick={() => void runCheck()}
-        >
-          {checkLabel(st === 'run')}
-        </button>
-        {st === 'ok' && (
+      <footer className="wiz-foot">
+        <span className="hrow gap-2">
+          {isNew && (
+            <label className="check xs muted">
+              <Switch
+                checked={expert}
+                onChange={(e) => setExpert(e.target.checked)}
+              />
+              {t('host.expert')}
+            </label>
+          )}
+        </span>
+        <span className="hrow gap-2">
+          <button
+            className="btn ghost"
+            disabled={busy}
+            onClick={close}
+          >
+            {t('common.cancel')}
+          </button>
           <button
             className="btn"
-            disabled={busy || (root && pick === 'user')}
-            onClick={() => setPrep(true)}
+            disabled={!ok || st === 'run' || busy || making}
+            onClick={() => void runCheck()}
           >
-            {t('prep.open')}
+            {checkLabel(st === 'run')}
           </button>
-        )}
-        <button
-          className="btn solid"
-          // another user: the human changes User and checks again; this login would stay root
-          disabled={!ok || st === 'run' || st === 'fail' || busy || (root && pick === 'user')}
-          title={root && pick === 'user' ? t('host.root.userNote') : undefined}
-          onClick={add}
-        >
-          {busy ? (
-            <>
-              <span className="spin" />
-              {t('modal.deploying')}
-            </>
-          ) : (
-            t(root && pick === 'bypass' ? 'host.root.addBypass' : 'host.addDeploy')
+          {st === 'ok' && (
+            <button
+              className="btn"
+              disabled={busy || (root && pick === 'user')}
+              onClick={() => setPrep(true)}
+            >
+              {t('prep.open')}
+            </button>
           )}
-        </button>
-      </div>
+          <button
+            className="btn solid"
+            // another user: the human changes User and checks again; this login would stay root
+            disabled={!ok || st === 'run' || st === 'fail' || busy || (root && pick === 'user')}
+            title={root && pick === 'user' ? t('host.root.userNote') : undefined}
+            onClick={add}
+          >
+            {busy ? (
+              <>
+                <span className="spin" />
+                {t('modal.deploying')}
+              </>
+            ) : (
+              t(root && pick === 'bypass' ? 'host.root.addBypass' : 'host.addDeploy')
+            )}
+          </button>
+        </span>
+      </footer>
     </Dialog>
   )
 }
