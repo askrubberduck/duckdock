@@ -4,23 +4,13 @@
 // the badge serve both. StackMap is the PR tab's.
 import { useRef, useState } from 'react'
 
-import {
-  CHECK_ROLE,
-  prBlock,
-  prRole,
-  prState,
-  prStatus,
-  PR_STATUS_ROLE,
-  prWords,
-  type PrStatus,
-} from '../client/look.ts'
+import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../client/look.ts'
 import { holderOf, prOf, forgeName } from '../client/prs.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
   checksSum,
-  type PrCheck,
   type PrDetail,
   type ProjectId,
   type PullRequest,
@@ -81,17 +71,19 @@ export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdA
   }
 }
 
-// prMain's button: a short label, the full action as its title.
+// prMain's button: a short label (long: the PR tab's, which names the squash), the full action as its title.
 export function PrAction({
   pr,
   m,
   sum,
   acts,
+  long,
 }: {
   pr: PullRequest
   m: PrMain
   sum: PullRequest['checks']
   acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
+  long?: boolean
 }) {
   if (!m.act) return null
   const full = m.act === 'ready' ? undefined : m.act === 'archive' ? t('pr.merged') : t('pr.squash', { base: pr.base })
@@ -102,17 +94,13 @@ export function PrAction({
       title={m.why ? t(`pr.why.${m.why}`) : full}
       onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
     >
-      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : 'pr.mergeBtn')}
+      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : long ? 'pr.squashBtn' : 'pr.mergeBtn')}
     </button>
   )
 }
 
-const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
-  pass: 'check',
-  fail: 'x',
-  pending: 'spin',
-  skipped: 'minus',
-} // coloured by look.ts CHECK_ROLE
+// A GitHub role's status dot (ui.css .dot); none: hollow.
+export const DOT: Partial<Record<string, string>> = { 'gh-success': 'ok', 'gh-attention': 'warn', 'gh-danger': 'err' }
 
 // What the PR views do; the panel and the PR tab get the same (main.tsx prActs). refresh: the panel's (tick + 1),
 // which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no send buttons).
@@ -133,22 +121,6 @@ export type PrActs = {
 }
 
 export const Spin = () => <span className="spin" />
-export function StateIcon({ s }: { s: PrCheck['state'] }) {
-  const i = STATE_ICON[s]
-  return (
-    <span className={`state ${CHECK_ROLE[s]}`}>
-      {i === 'spin' ? (
-        <Spin />
-      ) : (
-        <Icon
-          name={i}
-          size={14}
-        />
-      )}
-    </span>
-  )
-}
-
 // The stack, top layer first and the trunk last. A row opens its PR in a tab; the workspace that has it: a button to
 // it; ⋯: stackRowItems.
 export function StackMap({

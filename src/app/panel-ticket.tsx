@@ -25,7 +25,8 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
   )
 }
 
-// The branch's ticket: status, assignee, then TicketDetails, and a link to it.
+// The branch's ticket (pr-panel.html): its key (copies it; the arrow opens it), status and assignee, the title, then
+// TicketDetails.
 export function TicketView({
   host,
   ticket,
@@ -49,10 +50,7 @@ export function TicketView({
   const x = v.ticket
   return (
     <div className="pr-view pad">
-      <div className="pr-title">
-        <b>{x.title}</b>
-      </div>
-      <div className="pr-line">
+      <div className="ticket-head">
         <SplitAction
           title={t('chat.copy')}
           onClick={() => void copy(x.key)}
@@ -62,10 +60,11 @@ export function TicketView({
           <span className={`dot ${TICKET_DOT[x.category]}`} />
           {x.key}
         </SplitAction>
-        <span className="grow dim small">
+        <span className="meta trunc">
           {x.state} · {x.assignee ?? t('ticket.unassigned')}
         </span>
       </div>
+      <b>{x.title}</b>
       <TicketDetails
         v={v}
         host={host}

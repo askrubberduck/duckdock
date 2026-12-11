@@ -212,15 +212,19 @@ function AddHostForm({
         onClose={close}
       >
         <div className="dlg-head">
-          <h3 id="add-host-t">
-            {t('host.title')}
-            <span className="grow" />
+          <div className="dialog-head">
+            <h2
+              id="add-host-t"
+              className="title"
+            >
+              {t('host.title')}
+            </h2>
             <IconButton
               icon="x"
               label={`${t('settings.close')} (esc)`}
               onClick={close}
             />
-          </h3>
+          </div>
         </div>
         <div className="dlg-body">
           <div className="check">
@@ -258,16 +262,20 @@ function AddHostForm({
       aria-busy={busy}
     >
       <div className="dlg-head">
-        <h3 id="add-host-t">
-          {t('host.title')}
-          <span className="grow" />
+        <div className="dialog-head">
+          <h2
+            id="add-host-t"
+            className="title"
+          >
+            {t('host.title')}
+          </h2>
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
             disabled={busy}
             onClick={close}
           />
-        </h3>
+        </div>
         <div className="dlg-row">
           <Seg
             value={mode}

@@ -95,14 +95,14 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
     conflicts = c.st?.conflicts?.length ?? 0
   const sync = conflicts ? (
     <span
-      className="count err"
+      className="meta err"
       title={t('git.conflicts', { n: conflicts })}
     >
       !{conflicts}
     </span>
   ) : s && (s.ahead || s.behind) ? (
     <span
-      className="count"
+      className="meta"
       title={[s.behind && tn('panel.commitsToPull', s.behind), s.ahead && tn('panel.commitsToPush', s.ahead)]
         .filter(Boolean)
         .join(', ')}
@@ -118,7 +118,6 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
     v,
     vErr,
     again,
-    failed,
     arts,
     threads,
     hasArts,

@@ -13,22 +13,25 @@ export function Keymap({
   cmds: { id: string; key?: string; bare?: string; label: string }[]
   close: () => void
 }) {
-  const rows = [
-    ...cmds.filter((c) => c.key || c.bare).map((c) => [c.id, kbd(c.key) ?? c.bare, c.label] as const),
-    ...(
-      [
-        [`${MOD}1…9`, 'keys.ws'],
-        [`${SLOT_KEY}1…8`, 'keys.slot'],
-        [`${ALT}↑ ${ALT}↓`, 'keys.switch'],
-        [`${MOD}${ALT}↓`, 'keys.nextApproval'],
-        ['y n a', 'keys.approve'],
-        ['esc', 'keys.back'],
-        [`${MOD}F`, 'keys.settingsSearch'],
-        [`${MOD}S`, 'keys.settingsSave'],
-      ] as const
-    ).map(([k, m]) => [k, k, t(m)] as const),
-  ]
-  // onboarding.html: the head, then a row a key: what it does, its key at the right
+  const groups = [
+    ['keys.cmds', cmds.filter((c) => c.key || c.bare).map((c) => [c.id, kbd(c.key) ?? c.bare, c.label] as const)],
+    [
+      'keys.more',
+      (
+        [
+          [`${MOD}1…9`, 'keys.ws'],
+          [`${SLOT_KEY}1…8`, 'keys.slot'],
+          [`${ALT}↑ ${ALT}↓`, 'keys.switch'],
+          [`${MOD}${ALT}↓`, 'keys.nextApproval'],
+          ['y n a', 'keys.approve'],
+          ['esc', 'keys.back'],
+          [`${MOD}F`, 'keys.settingsSearch'],
+          [`${MOD}S`, 'keys.settingsSave'],
+        ] as const
+      ).map(([k, m]) => [k, k, t(m)] as const),
+    ],
+  ] as const
+  // onboarding.html: the head, then a group's label and a row a key: what it does, its key at the right
   return (
     <Dialog
       className="keymap"
@@ -43,14 +46,19 @@ export function Keymap({
         />
       </div>
       <div className="km-list">
-        {rows.map(([id, k, label]) => (
-          <div
-            key={id}
-            className="km-row"
-          >
-            <span>{label}</span>
-            <kbd>{k}</kbd>
-          </div>
+        {groups.map(([g, rows]) => (
+          <section key={g}>
+            <div className="section-label">{t(g)}</div>
+            {rows.map(([id, k, label]) => (
+              <div
+                key={id}
+                className="km-row"
+              >
+                <span>{label}</span>
+                <kbd>{k}</kbd>
+              </div>
+            ))}
+          </section>
         ))}
       </div>
       <p className="xs muted">{t(MAC ? 'keys.noteMac' : 'keys.note')}</p>

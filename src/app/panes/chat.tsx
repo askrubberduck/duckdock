@@ -7,7 +7,7 @@ import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
-import { AGENT_NAME, usageLimitText } from '../../client/look.ts'
+import { usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
 import { canResume, wsLabel, run, tilde } from '../../client/store.ts'
@@ -16,7 +16,6 @@ import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
-  type AgentKind,
   type Project,
   type Session,
   type SessionEvent,
@@ -148,7 +147,6 @@ export type ChatBodyModel = {
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
   place?: ReactNode // the New workspace screen's place (new-place.tsx): a project without a workspace
-  agent?: AgentKind // the new chat's
   pendingSend?: PendingSend | null
   beside?: boolean // a child's (panes/sub.tsx): its chat is on screen beside the open one
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
@@ -341,7 +339,6 @@ export const chatBody = (
     localSt,
     composerEl,
     place,
-    agent,
     pendingSend,
     beside,
     asides,
@@ -366,227 +363,279 @@ export const chatBody = (
     quote,
     setText,
   }: ChatBodyActions,
-) => (
-  <>
-    {composing ? (
-      <div className="compose">
-        {pendingSend ? (
-          <div className="chat-wrap">
-            <div className="chat">
-              <div className="chat-col">
-                <PendingBubble p={pendingSend} />
+) => {
+  // an agent installed and signed in on this computer
+  const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
+  return (
+    <>
+      {composing ? (
+        <div className="compose">
+          {pendingSend ? (
+            <div className="chat-wrap">
+              <div className="chat">
+                <div className="chat-col">
+                  <PendingBubble p={pendingSend} />
+                </div>
               </div>
             </div>
-          </div>
-        ) : (
-          <div className="empty-chat">
-            <span
-              className="logo"
-              role="img"
-              aria-label="duckdock"
-            />
-            {place && agent ? (
-              <>
-                <h2>{t('newWs.title', { agent: AGENT_NAME[agent] })}</h2>
-                <p className="dim">{t('newWs.lead')}</p>
-              </>
-            ) : (
-              <p>{t('chat.listening')}</p>
-            )}
-          </div>
-        )}
-        {!pendingSend && place}
-        {composerEl}
-      </div>
-    ) : cur?.session.status === 'released' && !isRemote ? (
-      <Boundary key={cur.key}>
-        <NativePane
-          row={cur}
-          client={client}
-          active={!overlay}
-          back={() => native(cur)}
-        />
-      </Boundary>
-    ) : cur ? (
-      <Boundary key={cur.key}>
-        <HostDown.Provider value={hostDown}>
-          <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
-            <ChatFiles.Provider value={{ call, host: cur.host.name, ws: cur.session.workspace.id }}>
-              <OpenFile.Provider value={openFile}>
-                <LinkHost.Provider value={cur.host.name}>
-                  <TicketScope items={lane?.items}>
-                    <LineItem.Provider value={lane?.item}>
-                      <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                        <ReviewAct.Provider
-                          value={{
-                            open: (path) => showChanges(path),
-                            dismiss: (finding, reason) =>
-                              run(
-                                call(cur.host.name, 'workspace.review_dismiss', {
-                                  session: cur.session.id,
-                                  finding,
-                                  reason,
-                                }),
-                              ),
-                          }}
-                        >
-                          <ChatLive
-                            row={cur}
-                            pending={!!pending}
-                          >
-                            {({ events, held, session }) => (
-                              <Deliver.Provider
-                                value={{
-                                  keyed: held?.id,
-                                  act: (id, deliver) =>
-                                    run(
-                                      call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
-                                    ),
-                                  edit: (id, text) =>
-                                    run(
-                                      call(cur.host.name, 'session.deliver', {
-                                        session: cur.session.id,
-                                        id,
-                                        deliver: false,
-                                      }).then(() =>
-                                        setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
-                                      ),
-                                    ),
-                                }}
-                              >
-                                <Chat
-                                  key={cur.key}
-                                  k={cur.key}
-                                  lane={lane ? laneFeed(lane, events) : undefined}
-                                  events={events}
-                                  loading={!events.length && session.lastSeq > 0}
-                                  agent={cur.session.agent}
-                                  status={cur.session.status}
-                                  ws={wsLabel(wsRow!.ws)}
-                                  dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                                  approve={approve}
-                                  changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
-                                  link={chatLink}
-                                  from={cur.session.handoffFrom}
-                                  turnStat={session.turnStat}
-                                  pendingSend={pendingSend}
-                                  asides={asides}
-                                  fork={forkAt(cur)}
-                                  retry={retry || undefined}
-                                  image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                                  file={(id) =>
-                                    call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                                      download(call, cur.host.name, r.token),
-                                    )
-                                  }
-                                  strip={pending?.id}
-                                  quote={quote}
-                                  hidden={!!overlay && overlay.k !== 'usage'}
-                                  beside={beside}
-                                  asking={cur.session.asking}
-                                  answerAsk={(text) => {
-                                    // the card's the call itself (refused: its text stays), the error shown aside
-                                    const a = cur.session.asking
-                                      ? call(cur.host.name, 'factory.answer', {
-                                          project: cur.session.asking.project,
-                                          key: cur.session.asking.key,
-                                          text,
-                                        })
-                                      : Promise.reject(new Error(t('factory.answerGone')))
-                                    void run(a)
-                                    return a
-                                  }}
-                                />
-                              </Deliver.Provider>
-                            )}
-                          </ChatLive>
-                        </ReviewAct.Provider>
-                      </OpenEvent.Provider>
-                    </LineItem.Provider>
-                  </TicketScope>
-                </LinkHost.Provider>
-                {pending && (
-                  <ApprovalStrip
-                    key={pending.id}
-                    ask={pending}
-                    approve={approve}
-                    plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
-                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                    stopped={cur?.session.autoStop}
-                  />
-                )}
-                {quest && (
-                  <QuestionCard
-                    key={`${cur.key}/${quest.id}`}
-                    q={quest}
-                    answer={(answers) =>
-                      cur.host.connected
-                      && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
-                    }
-                  />
-                )}
-              </OpenFile.Provider>
-            </ChatFiles.Provider>
-          </SaveRule.Provider>
-        </HostDown.Provider>
-        <TodosLive row={cur} />
-        {cur.session.limit && (
-          <UsageLimitStrip
-            key={cur.key}
-            row={cur}
-            call={call}
-            openEvent={openEvent}
-          />
-        )}
-        {composerEl}
-      </Boundary>
-    ) : (
-      <div className="empty">
-        {noHosts ? (
-          <p>{t('empty.noHosts')}</p>
-        ) : connecting ? (
-          <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
-        ) : noProjects ? (
-          <p>{t('empty.noProjects')}</p>
-        ) : (
-          <p className="dim">{t('chat.pick')}</p>
-        )}
-        <div className="actions">
-          {noHosts ? (
-            <button
-              className="primary"
-              autoFocus
-              onClick={() => settings()}
-            >
-              {t('empty.openHosts')}
-            </button>
           ) : (
-            <button
-              className="primary"
-              autoFocus={noProjects}
-              onClick={() => addProject(curHost)}
-            >
-              {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
-            </button>
+            // the New workspace screen (new-chat-ws.html): no logo or heading, only the place over the composer
+            !place && (
+              <div className="empty-chat">
+                <p>{t('chat.listening')}</p>
+              </div>
+            )
           )}
-          {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
+          {!pendingSend && place}
+          {composerEl}
         </div>
-        {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
-          <p className="dim agents-none">
-            {t('empty.noAgents')}{' '}
-            <button
-              className="link"
-              onClick={() => settings('agents', { host: 'local' })}
-            >
-              {t('chat.agentSettings')}
-            </button>
-          </p>
-        )}
-        <p className="dim">{t('empty.paletteHint')}</p>
-      </div>
-    )}
-  </>
-)
+      ) : cur?.session.status === 'released' && !isRemote ? (
+        <Boundary key={cur.key}>
+          <NativePane
+            row={cur}
+            client={client}
+            active={!overlay}
+            back={() => native(cur)}
+          />
+        </Boundary>
+      ) : cur ? (
+        <Boundary key={cur.key}>
+          <HostDown.Provider value={hostDown}>
+            <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
+              <ChatFiles.Provider value={{ call, host: cur.host.name, ws: cur.session.workspace.id }}>
+                <OpenFile.Provider value={openFile}>
+                  <LinkHost.Provider value={cur.host.name}>
+                    <TicketScope items={lane?.items}>
+                      <LineItem.Provider value={lane?.item}>
+                        <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                          <ReviewAct.Provider
+                            value={{
+                              open: (path) => showChanges(path),
+                              dismiss: (finding, reason) =>
+                                run(
+                                  call(cur.host.name, 'workspace.review_dismiss', {
+                                    session: cur.session.id,
+                                    finding,
+                                    reason,
+                                  }),
+                                ),
+                            }}
+                          >
+                            <ChatLive
+                              row={cur}
+                              pending={!!pending}
+                            >
+                              {({ events, held, session }) => (
+                                <Deliver.Provider
+                                  value={{
+                                    keyed: held?.id,
+                                    act: (id, deliver) =>
+                                      run(
+                                        call(cur.host.name, 'session.deliver', {
+                                          session: cur.session.id,
+                                          id,
+                                          deliver,
+                                        }),
+                                      ),
+                                    edit: (id, text) =>
+                                      run(
+                                        call(cur.host.name, 'session.deliver', {
+                                          session: cur.session.id,
+                                          id,
+                                          deliver: false,
+                                        }).then(() =>
+                                          setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
+                                        ),
+                                      ),
+                                  }}
+                                >
+                                  <Chat
+                                    key={cur.key}
+                                    k={cur.key}
+                                    lane={lane ? laneFeed(lane, events) : undefined}
+                                    events={events}
+                                    loading={!events.length && session.lastSeq > 0}
+                                    agent={cur.session.agent}
+                                    status={cur.session.status}
+                                    ws={wsLabel(wsRow!.ws)}
+                                    dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                                    approve={approve}
+                                    changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
+                                    link={chatLink}
+                                    from={cur.session.handoffFrom}
+                                    turnStat={session.turnStat}
+                                    pendingSend={pendingSend}
+                                    asides={asides}
+                                    fork={forkAt(cur)}
+                                    retry={retry || undefined}
+                                    image={(id) =>
+                                      call(cur.host.name, 'session.image', { session: cur.session.id, id })
+                                    }
+                                    file={(id) =>
+                                      call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                        download(call, cur.host.name, r.token),
+                                      )
+                                    }
+                                    strip={pending?.id}
+                                    quote={quote}
+                                    hidden={!!overlay && overlay.k !== 'usage'}
+                                    beside={beside}
+                                    asking={cur.session.asking}
+                                    answerAsk={(text) => {
+                                      // the card's the call itself (refused: its text stays), the error shown aside
+                                      const a = cur.session.asking
+                                        ? call(cur.host.name, 'factory.answer', {
+                                            project: cur.session.asking.project,
+                                            key: cur.session.asking.key,
+                                            text,
+                                          })
+                                        : Promise.reject(new Error(t('factory.answerGone')))
+                                      void run(a)
+                                      return a
+                                    }}
+                                  />
+                                </Deliver.Provider>
+                              )}
+                            </ChatLive>
+                          </ReviewAct.Provider>
+                        </OpenEvent.Provider>
+                      </LineItem.Provider>
+                    </TicketScope>
+                  </LinkHost.Provider>
+                  {pending && (
+                    <ApprovalStrip
+                      key={pending.id}
+                      ask={pending}
+                      approve={approve}
+                      plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
+                      waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                      stopped={cur?.session.autoStop}
+                    />
+                  )}
+                  {quest && (
+                    <QuestionCard
+                      key={`${cur.key}/${quest.id}`}
+                      q={quest}
+                      answer={(answers) =>
+                        cur.host.connected
+                        && run(
+                          call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }),
+                        )
+                      }
+                    />
+                  )}
+                </OpenFile.Provider>
+              </ChatFiles.Provider>
+            </SaveRule.Provider>
+          </HostDown.Provider>
+          <TodosLive row={cur} />
+          {cur.session.limit && (
+            <UsageLimitStrip
+              key={cur.key}
+              row={cur}
+              call={call}
+              openEvent={openEvent}
+            />
+          )}
+          {composerEl}
+        </Boundary>
+      ) : noProjects && !noHosts && !connecting ? (
+        // first run (onboarding.html): the host, an agent signed in, a project
+        <div className="empty">
+          <div className="first-run">
+            <div className="first-run-head">
+              <span className="mono">duckdock</span>
+              <div>
+                <h2 className="title">{t('first.title')}</h2>
+                <span className="xs muted">{t('first.lead')}</span>
+              </div>
+            </div>
+            <div>
+              <div className="step-row">
+                <span>
+                  <span className="ok">✓</span> <b>{t('first.host', { host: curHost })}</b>
+                </span>
+              </div>
+              {signedIn ? (
+                <div className="step-row">
+                  <span>
+                    <span className="ok">✓</span> <b>{t('first.agentDone')}</b>
+                  </span>
+                </div>
+              ) : (
+                <div className="step-row">
+                  <span>
+                    <span className="dot accent" /> <b>{t('first.agent')}</b>
+                  </span>
+                  <button
+                    className="btn solid sm"
+                    onClick={() => settings('agents', { host: 'local' })}
+                  >
+                    {t('first.signIn')}
+                  </button>
+                </div>
+              )}
+              <div className="step-row">
+                <span className={signedIn ? undefined : 'muted'}>
+                  <span className="dot hollow" /> {signedIn ? <b>{t('first.project')}</b> : t('first.project')}
+                </span>
+                <button
+                  className={signedIn ? 'btn solid sm' : 'btn sm'}
+                  autoFocus={signedIn}
+                  title={kbd('O')}
+                  onClick={() => addProject(curHost)}
+                >
+                  {t('first.add')}
+                </button>
+              </div>
+            </div>
+            <div className="first-run-foot">
+              <span className="xs muted">{t('empty.paletteHint')}</span>
+              {!isRemote && (
+                <button
+                  className="btn ghost sm"
+                  onClick={addHost}
+                >
+                  {t('cmd.addHost')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="empty">
+          {noHosts ? (
+            <p>{t('empty.noHosts')}</p>
+          ) : connecting ? (
+            <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
+          ) : (
+            <p className="dim">{t('chat.pick')}</p>
+          )}
+          <div className="actions">
+            {noHosts ? (
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => settings()}
+              >
+                {t('empty.openHosts')}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                onClick={() => addProject(curHost)}
+              >
+                {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
+              </button>
+            )}
+            {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
+          </div>
+          <p className="dim">{t('empty.paletteHint')}</p>
+        </div>
+      )}
+    </>
+  )
+}
 
 // The workspace's file tabs (file-tabs.html A): the row under the bar's one Files tab, in their open order (the preview
 // tab last, openFile's), the shown one's header. A name two files share gets its folder.

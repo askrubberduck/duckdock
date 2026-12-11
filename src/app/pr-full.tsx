@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A PR in full, in the main area's PR tab (pr-page.tsx), as GitHub's PR page: the head (title edited in place, state,
-// branches, ⋯), Overview (the verdict, the description, the activity with its comment box; reviewers, labels and the
-// stack beside), Commits, Checks (each one's log), Files.
+// branches, ⋯), Activity (the verdict, the description, the activity with its commits and comment box; reviewers,
+// labels and the stack beside), Files, Checks (each one's log).
 import { useState } from 'react'
 
 import { prState } from '../client/look.ts'
@@ -9,18 +9,18 @@ import { prOf, forgeName, prPage } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { forgeCan, type Params, type PrCommit, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
+import { forgeCan, type Params, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
 import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, Write } from './pr-activity.tsx'
-import { Checks } from './pr-checks.tsx'
+import { Checks, ChecksMeta } from './pr-checks.tsx'
 import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
-type Sub = 'overview' | 'commits' | 'checks' | 'files'
+type Sub = 'activity' | 'files' | 'checks'
 
 export function PrFull({
   client,
@@ -41,7 +41,7 @@ export function PrFull({
   others: Workspace[]
   acts: PrActs
 }) {
-  const [sub, setSub] = useState<Sub>('overview')
+  const [sub, setSub] = useState<Sub>('activity')
   const forge = forgeName(pr)
   const [draft, setDraft] = useState('') // the comment box's text: Close sends it first
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
@@ -59,8 +59,23 @@ export function PrFull({
     )
   const checks = v?.checks ?? []
   const sum = viewSum(pr, v)
-  const count = (s: Sub) =>
-    v && !v.error ? { commits: v.commits.length, checks: checks.length, files: v.files.length, overview: 0 }[s] : 0
+  const ok = !!v && !v.error
+  const failed = checks.filter((c) => c.state === 'fail')
+  const approved = v?.reviewers.filter((r) => r.state === 'approved') ?? []
+  // each tab's count (pr-panel.html): the activity's notes and threads, the files' lines, the checks done of all
+  const meta = (s: Sub) =>
+    !ok
+      ? null
+      : s === 'activity'
+        ? v.notes.length + v.threads.length > 0 && <span className="meta">{v.notes.length + v.threads.length}</span>
+        : s === 'files'
+          ? v.files.length > 0 && (
+              <>
+                <span className="meta ok">+{v.files.reduce((a, f) => a + f.added, 0)}</span>{' '}
+                <span className="meta err">−{v.files.reduce((a, f) => a + f.removed, 0)}</span>
+              </>
+            )
+          : checks.length > 0 && <ChecksMeta checks={checks} />
   return (
     <div className="pr-page">
       <Head
@@ -85,29 +100,39 @@ export function PrFull({
       />
       <div className="pr-subtabs">
         <Tabs>
-          {(['overview', 'commits', 'checks', 'files'] as const).map((s) => (
+          {(['activity', 'files', 'checks'] as const).map((s) => (
             <Tab
               key={s}
               on={sub === s}
               onClick={() => setSub(s)}
             >
-              {t(`pr.sub.${s}`)}
-              {count(s) > 0 && <span className="meta">{count(s)}</span>}
+              {t(`pr.sub.${s}`)} {meta(s)}
             </Tab>
           ))}
         </Tabs>
       </div>
       <div className="pr-meta xs muted">
-        <span className="trunc">
-          {tn('pr.wants', v?.commits.length ?? 0, { who: pr.author, base: pr.base, head: pr.head })}
+        <span className="mono trunc">
+          {pr.head} → {pr.base}
         </span>
+        {approved.length > 0 && (
+          <span>
+            · {tn('pr.approvals', approved.length)} (
+            <span className="ok">{approved.map((r) => `@${r.login}`).join(', ')}</span>)
+          </span>
+        )}
+        {failed.length > 0 && (
+          <span className="err">
+            · {tn('pr.verdict.failed', failed.length)} ({failed.map((c) => c.name).join(', ')})
+          </span>
+        )}
       </div>
       <Err
         e={err || v?.error || ''}
         retry={() => again()}
       />
       {!v && !err && <div className="dim small pad">{t('common.loading')}</div>}
-      {v && !v.error && sub === 'overview' && (
+      {v && !v.error && sub === 'activity' && (
         <div className="pr-cols">
           <div className="pr-main">
             <MergeBox
@@ -152,13 +177,6 @@ export function PrFull({
           n={pr.number}
           checks={checks}
           acts={acts}
-        />
-      )}
-      {v && !v.error && sub === 'commits' && (
-        <Commits
-          commits={v.commits}
-          open={openCommit}
-          title={held ? t('pr.openDiff') : t('pr.openOnGh', { forge })}
         />
       )}
       {v && !v.error && sub === 'files' && (
@@ -254,6 +272,7 @@ function Head({
         m={prMain({ ...pr, checks: sum }, ws)}
         sum={sum}
         acts={acts}
+        long
       />
       <IconButton
         icon="arrowUpRight"
@@ -449,44 +468,5 @@ function Side({
         />
       )}
     </aside>
-  )
-}
-
-// The commits by day, newest first; a row opens it (open).
-function Commits({ commits, open, title }: { commits: PrCommit[]; open: (sha: string) => void; title: string }) {
-  const days = Map.groupBy(commits.toReversed(), (c) => new Date(c.at).toLocaleDateString())
-  return (
-    <div className="pr-pane">
-      {[...days].map(([day, cs]) => (
-        <section key={day}>
-          <div className="dim small pr-line">
-            <Icon
-              name="circle"
-              size={12}
-            />
-            {day}
-          </div>
-          <div className="pr-box">
-            {cs.map((c) => (
-              <button
-                key={c.sha}
-                className="row pr-commit-row"
-                title={title}
-                onClick={() => open(c.sha)}
-              >
-                <span className="grow trunc">
-                  {c.headline}
-                  <span className="dim small">
-                    {' '}
-                    · {c.author} · {ago(Date.now() - Date.parse(c.at))}
-                  </span>
-                </span>
-                <span className="mono dim small pr-sha">{c.sha.slice(0, 7)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
   )
 }

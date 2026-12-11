@@ -10,7 +10,7 @@ import { type Project, secretNames, type Workspace, type ProjectId } from '../pr
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
-import { Chip, Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, Dialog, IconButton } from './ui/ui.tsx'
 
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
@@ -137,14 +137,13 @@ export function MoveModal({
         />
       </div>
       <div className="frow">
-        {t('move.host')}{' '}
-        <span className="chips">
-          <Chip
-            value={to}
-            onChange={setTo}
-            options={others.map((h) => ({ value: h, label: h }))}
-          />
-        </span>
+        {t('move.host')}
+        <Select
+          value={to}
+          onChange={setTo}
+          label={t('move.host')}
+          options={others.map((h) => ({ value: h, label: h }))}
+        />
       </div>
       {!cur ? (
         <div className="dim">{t('common.loading')}</div>

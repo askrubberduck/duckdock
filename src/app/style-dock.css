@@ -112,17 +112,8 @@
 .tab .count.err {
   color: var(--err);
 }
-.panel .pr-check > :not(.grow),
 .diff-sum > :not(.grow) {
   flex: none;
-}
-/* the Checks tab: the PR tab's list without its box */
-.panel .pr-pane > .pr-box {
-  border-width: 0 0 1px;
-}
-.panel :is(.pr-check, .pr-box-head) {
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
 }
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
 .changes-tools {

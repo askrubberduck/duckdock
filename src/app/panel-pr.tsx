@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace } from '../protocol.ts'
 import { stackItems } from './items/pr.ts'
 import { links } from './markdown.tsx'
-import { PrAction, prMain, prVerdict, type PrActs } from './pr-parts.tsx'
+import { DOT, PrAction, prMain, prVerdict, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { SplitAction } from './ui/ui.tsx'
@@ -14,7 +14,6 @@ import { SplitAction } from './ui/ui.tsx'
 // The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
 // left, the main action and ⋯ at the right. ⋯: the stack (when there is one), the forge, refresh. sum, failed: the
 // checks' (viewSum). No PR: the branch, so the tabs under it never move.
-const DOT: Partial<Record<string, string>> = { 'gh-success': 'ok', 'gh-attention': 'warn', 'gh-danger': 'err' }
 export function PrHead({
   host,
   ws,

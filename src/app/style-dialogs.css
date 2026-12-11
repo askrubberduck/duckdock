@@ -225,10 +225,11 @@
   flex-wrap: wrap;
   gap: var(--sp-1);
 }
-.pr-title {
+.ticket-head {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
-  align-items: baseline;
 }
 .pr-view section {
   display: flex;
@@ -309,6 +310,8 @@
 }
 .pr-meta {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
   padding: var(--sp-4) var(--sp-4) 0;
 }
 .pr-subtabs {
@@ -429,19 +432,6 @@ button.pr-commit {
 button.pr-commit:hover {
   background: var(--hover);
 }
-.pr-log {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  overflow: auto;
-  font-family: var(--font-mono);
-  white-space: pre;
-  color: var(--fg-muted);
-  background: var(--surface-1);
-}
-.pr-log {
-  max-height: 240px;
-  border-top: 1px solid var(--border);
-}
 .pr-side {
   display: flex;
   flex-direction: column;
@@ -463,34 +453,59 @@ button.pr-commit:hover {
   padding: 0 var(--sp-2);
   border: 1px solid currentColor;
 }
-.pr-check,
-.pr-file,
-.pr-commit-row {
+.pr-file {
   width: 100%;
   min-height: var(--h-lg);
   padding: 0 var(--sp-3);
   border-top: 1px solid var(--border);
 }
-.pr-box > :first-child > .pr-check,
-.pr-box-head + div > .pr-check,
 .pr-box > button:first-child {
   border-top: 0;
 }
-button.pr-file,
-button.pr-commit-row {
+button.pr-file {
   justify-content: flex-start;
   border-width: 1px 0 0;
   background: none;
   font-weight: inherit;
   text-align: left;
 }
-.pr-chev {
-  display: inline-flex;
-  width: 12px;
+/* a PR's checks (pr-checks.tsx, pr-panel.html): dot and name, the time and Log or a failed one's acts, its log below */
+.chk-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--sp-3);
 }
-.pr-sha {
-  padding: 1px var(--sp-2);
-  border: 1px solid var(--border);
+.chk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  border-bottom: 1px solid var(--border);
+}
+.chk-row:last-child {
+  border-bottom: 0;
+}
+.chk-name,
+.chk-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.chk-acts,
+.chk-row > .meta {
+  flex: none;
+}
+.chk-bulk {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.chk-list > .output {
+  margin: var(--sp-2) 0;
 }
 /* the panel's PR row (panel-pr.tsx PrHead, pr-panel.html): number and verdict at the left, the action and ⋯ at the right */
 .panel-head {
@@ -518,7 +533,7 @@ button.pr-commit-row {
   width: 100%;
   max-width: var(--composer-max);
   margin: 0 auto var(--sp-4);
-  padding: 0 var(--sp-4);
+  padding: var(--sp-6) var(--sp-4) 0;
 }
 .place-list {
   display: flex;
@@ -527,6 +542,7 @@ button.pr-commit-row {
 }
 .place-row {
   display: flex;
+  justify-content: space-between;
   gap: var(--sp-3);
   align-items: center;
   min-height: 36px;
@@ -543,8 +559,11 @@ button.pr-commit-row {
   background: var(--selected);
   font-weight: 600;
 }
-.place-row > kbd {
-  margin-left: auto;
+.place-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .place-mark {
   flex: none;
@@ -553,8 +572,40 @@ button.pr-commit-row {
   font-family: var(--font-mono);
   color: var(--fg-muted);
 }
-.place-row.on > .place-mark {
+.place-row.on .place-mark {
   color: var(--fg);
+}
+/* the first run (panes/chat.tsx, onboarding.html): a framed card, three steps, the palette's hint */
+.first-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+.first-run-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.first-run-head > .mono {
+  font-weight: 600;
+}
+.step-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.first-run-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }
 .new-place .check {
   display: flex;

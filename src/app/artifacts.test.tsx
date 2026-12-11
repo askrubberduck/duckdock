@@ -71,7 +71,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   )
   await readHost(c.call, 'local', 'artifacts', { ws: ws.id })
   const html = panel()
-  expect(html).toMatch(/aria-selected="true" class="tab on">Artifacts <span class="count">1<\/span>/)
+  expect(html).toMatch(/aria-selected="true" class="tab on">Artifacts <span class="meta">1<\/span>/)
   expect(text(html)).toMatch(/Logging notes \S+ published · README\.md/)
 
   const asked: TabFile[] = []

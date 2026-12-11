@@ -213,7 +213,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       ...m,
       cur,
       composing: s.composing,
-      agent: s.agent,
       place: bare && (
         <NewPlace
           key={`${key(bare.h.name, bare.p.id)}/${f.preset?.key ?? ''}`} // Start work's ticket opens its list
