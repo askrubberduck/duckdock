@@ -1584,7 +1584,11 @@ export const ru: Record<keyof typeof en, string> = {
     'bypass: агент правит файлы и запускает команды, не спрашивая. Сменить можно здесь, а умолчание — в Настройки › Агенты',
   'chat.bypassFirst':
     'Этот чат работает в режиме bypass: агент правит файлы и запускает команды, не спрашивая. Выберите ask в чипе прав ниже или смените умолчание в Настройки › Агенты.',
-  'chat.composeHint': 'Shift+Enter — новая строка',
+  'composer.hint': 'Shift+Tab — план · ! — шелл',
+  'composer.hintPlan': 'Shift+Tab — выйти',
+  'composer.hintNew': 'Shift+Tab — план',
+  'composer.hintShell': '! — шелл',
+  'composer.readOnly': 'только чтение',
   'chat.composeHintBack': 'Shift+Enter — новая строка · Esc — назад к чату',
   'confirm.trusted':
     'Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.',

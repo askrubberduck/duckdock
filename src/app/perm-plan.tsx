@@ -14,7 +14,6 @@ import {
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { useLoad } from './settings-kit.tsx'
-import { Icon } from './ui/icons.tsx'
 import { Chip } from './ui/menu.tsx'
 
 // The host's settings and every host's (app), fetched again when reload changes. null until they load.
@@ -85,24 +84,16 @@ export const usePlanDefault = (
   )[0]
 export type PlanPick = '' | 'on' | 'off'
 export type PlanToggle = { on: boolean; set: (on: boolean) => void }
-// Shown while plan mode is on (the + menu or ⇧Tab turns it on); a click turns it off.
+// The dock's "read-only" while plan mode is on (the + menu, the glyph or ⇧Tab turns it on); a click turns it off.
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
-      className="chip on"
+      className="dock-mode mono"
       title={t('chat.planOff')}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => set(false)}
     >
-      <Icon
-        name="listChecks"
-        size={12}
-      />{' '}
-      {t('chat.planMode')}{' '}
-      <Icon
-        name="x"
-        size={10}
-      />
+      {t('composer.readOnly')}
     </button>
   )
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>

@@ -166,7 +166,7 @@ const DEFAULTS: Prefs = {
   editorTemplate: 'subl {file}',
   notify: { approval: true, turn: true, error: true, script: true, board: true },
   theme: 'system',
-  chatWidth: 'full',
+  chatWidth: 'narrow',
   zoom: 100,
   lineNumbers: true,
   showCost: false,

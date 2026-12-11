@@ -27,7 +27,7 @@ const SELECTORS = [
   '.diff-body',
   '.composer',
   '.composer .chip-text',
-  '.composer button.primary',
+  '.composer .send-btn',
   '.settings-main',
   '#sec-push',
   '#sec-notify-approval',
@@ -142,10 +142,10 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     for (const x of b(k, sel)) expect([k, sel, x.x >= 0 && x.x + x.w <= 390]).toEqual([k, sel, true])
   }
   // the composer: its text nearly full width, Send on the phone; the keyboard up, both above it
-  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer button.primary')[0]!]
+  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer .send-btn')[0]!]
   expect(ta.w).toBeGreaterThan(300)
   expect(send.x + send.w).toBeLessThanOrEqual(390)
-  expect(b('composerKb', '.composer button.primary')[0]!).toSatisfy((x) => x.y + x.h <= 380)
+  expect(b('composerKb', '.composer .send-btn')[0]!).toSatisfy((x) => x.y + x.h <= 380)
   expect(b('notifications', '.settings-main')[0]!.w).toBe(390)
 }, 30_000)
 

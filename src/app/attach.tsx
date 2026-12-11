@@ -268,7 +268,7 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
   return (
     <>
       <MenuButton
-        className="x"
+        className="icon-btn"
         label={t('composer.add')}
         items={() => [
           plan
@@ -317,12 +317,11 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
 
 const CODE =
   /\.(json|jsonc|ya?ml|toml|ini|xml|csv|tsv|sql|[cm]?[jt]sx?|py|rb|rs|go|java|kts?|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|bash|lua|html?|css|scss|md|txt|log|env|diff|patch)$/i
-const kindOf = (name: string, mime?: string): { icon: IconName; c: string; label: string } =>
+const kindOf = (name: string, mime?: string): { icon: IconName; label: string } =>
   mime
-    ? { icon: 'image', c: 'img', label: imgExt(mime).toUpperCase() }
+    ? { icon: 'image', label: imgExt(mime).toUpperCase() }
     : {
         icon: CODE.test(name) ? 'braces' : 'file',
-        c: CODE.test(name) ? 'code' : 'doc',
         label: /\.([^.]{1,8})$/.exec(name)?.[1]?.toUpperCase() ?? t('attach.file'),
       }
 // The first lines of a text file's base64 head; none for binary bytes.
@@ -365,7 +364,9 @@ export function AttChip({
   data,
   save,
   tag,
+  x,
 }: {
+  x?: ReactNode // in the composer: its remove button
   name: string
   mime?: string
   bytes: number
@@ -394,7 +395,7 @@ export function AttChip({
   return (
     <>
       <span
-        className={`att-chip ${k.c}${mime || save ? ' act' : ''}`}
+        className={`inline-att${mime ? ' img' : ''}${mime || save ? ' act' : ''}`}
         data-tag={tag}
         title={mime || save ? undefined : `${name} · ${meta}`}
         onMouseEnter={(e) => (setAt(e.currentTarget.getBoundingClientRect()), want())}
@@ -402,11 +403,24 @@ export function AttChip({
         onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
         onClick={() => (mime ? (want(), setBig(true), setAt(null)) : save?.())}
       >
-        <Icon
-          name={k.icon}
-          size={13}
-        />
-        <span className="nm trunc">{name}</span>
+        {mime && src ? (
+          <span className="att-thumb">
+            <img
+              src={src}
+              alt=""
+            />
+          </span>
+        ) : (
+          <span className="att-ic">
+            <Icon
+              name={k.icon}
+              size={12}
+            />
+          </span>
+        )}
+        <span className="att-lbl mono">{name}</span>
+        {mime && x && <span className="meta">{kb(bytes)}</span>}
+        {x}
       </span>
       {at && !big && (
         <InBody>

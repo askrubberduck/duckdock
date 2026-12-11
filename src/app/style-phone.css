@@ -216,7 +216,7 @@ html:is(.phone, .tablet).kb .uptoast,
 html.phone .app.phone.pane-side > .main,
 html.phone aside.right.term-full > .panel,
 html.phone aside.right.term-full > .dock > .bar,
-html.phone .composer .box-row .hint:not(.shell-hint),
+html.phone .dock-foot .hint,
 html.phone .mi kbd {
   display: none;
 }
@@ -227,7 +227,7 @@ html.phone .uptoast {
 html:is(.phone, .tablet).kb .toasts {
   max-height: calc(var(--vvh, 100dvh) - var(--safe-t) - 2 * var(--sp-1));
 }
-html.phone .composer .chip-text {
+html.phone .dock-text {
   max-height: calc(var(--vvh, 100dvh) * 0.4);
 }
 

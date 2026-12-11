@@ -31,7 +31,6 @@ import type { Overlay } from '../overlay.ts'
 import { PermChip, planKey, type PlanPick } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
-import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
   host: HostState | undefined
@@ -172,45 +171,45 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       onKey={(e) => planMode && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
       note={
         (perm || defPerm) === 'auto' && reviewer === false ? (
-          <div className="small bypass-note">{t('chat.autoNoReviewer')}</div>
+          <div className="dock-note">{t('chat.autoNoReviewer')}</div>
         ) : (
           !prefs().bypassNoted
-          && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
+          && (perm || defPerm) === 'bypass' && <div className="dock-note">{t('chat.bypassFirst')}</div>
         )
       }
       chips={
-        <>
-          <PermChip
-            value={perm}
-            set={setPerm}
-            def={defPerm}
-            reviewer={reviewer}
-            prefix={t('common.permission')}
-          />
-          <span className="dim small hint trunc">{t(cur ? 'chat.composeHintBack' : 'chat.composeHint')}</span>
-        </>
+        <PermChip
+          value={perm}
+          set={setPerm}
+          def={defPerm}
+          reviewer={reviewer}
+          prefix={t('common.permission')}
+        />
+      }
+      hint={
+        cur ? t('chat.composeHintBack') : planMode ? t(newPlan ? 'composer.hintPlan' : 'composer.hintNew') : undefined
       }
       model={
-        <>
-          <ModelMenu
-            call={call}
-            host={at.host.name}
-            project={at.project.id}
-            value={pickSel}
-            set={setSel}
-            editLoadout={() => settings('models')}
-            openAgent={(a) => settings('agents', { host: at.host.name, agent: a })}
-          />
-          <ContextChip
-            client={client}
-            host={at.host.name}
-            agent={pickSel.agent}
-            open={overlay?.k === 'usage'}
-            setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
-            keyHint={kbd('u')!}
-            details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
-          />
-        </>
+        <ModelMenu
+          call={call}
+          host={at.host.name}
+          project={at.project.id}
+          value={pickSel}
+          set={setSel}
+          editLoadout={() => settings('models')}
+          openAgent={(a) => settings('agents', { host: at.host.name, agent: a })}
+        />
+      }
+      ring={
+        <ContextChip
+          client={client}
+          host={at.host.name}
+          agent={pickSel.agent}
+          open={overlay?.k === 'usage'}
+          setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+          keyHint={kbd('u')!}
+          details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
+        />
       }
     />
   ) : cur ? (
@@ -239,7 +238,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
       ctxAt={CTX_AT[0]}
       sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
-      rows={phone ? 1 : 3}
+      rows={phone ? 1 : 2}
       placeholder={
         phone
           ? t('chat.placeholderPhone')
@@ -326,9 +325,25 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
-      chips={<>{bang && <span className="small hint shell-hint trunc">{t('shell.mode')}</span>}</>}
+      chips={
+        bang && (
+          <span
+            className="dock-mode mono trunc"
+            title={t('shell.mode')}
+          >
+            {m.wsRow ? `${cur.host.name} · ${m.wsRow.ws.dir}` : cur.host.name}
+          </span>
+        )
+      }
+      hint={
+        bang
+          ? undefined
+          : AGENT_TRAITS[cur.session.agent].plan
+            ? t(cur.session.plan ? 'composer.hintPlan' : 'composer.hint')
+            : t('composer.hintShell')
+      }
       model={
-        <>
+        !bang && (
           <ModelMenu
             call={call}
             host={cur.host.name}
@@ -341,6 +356,10 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
             note={noted === cur.key ? t('models.nextTurn') : undefined}
           />
+        )
+      }
+      ring={
+        !bang && (
           <ContextChip
             client={client}
             host={cur.host.name}
@@ -357,22 +376,18 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             }
             details={() => settings('agents', { host: cur.host.name, agent: cur.session.agent })}
           />
-        </>
+        )
       }
       stop={
         canInterrupt(cur.key, cur.session)
         && !text.trim()
         && !att.atts.length && (
           <button
-            className="primary sm icon-only"
+            className="btn sm"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}
-            aria-label={t('cmd.interrupt')}
             onClick={() => interrupt()}
           >
-            <Icon
-              name="stop"
-              size={14}
-            />
+            {t('cmd.interrupt')}
           </button>
         )
       }

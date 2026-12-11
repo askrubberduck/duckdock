@@ -1575,7 +1575,11 @@ export const en = {
     'bypass: the agent edits files and runs commands without asking. Change it here, or the default in Settings › Agents',
   'chat.bypassFirst':
     'This chat runs in bypass: the agent edits files and runs commands without asking. Pick ask in the permission chip below, or change the default in Settings › Agents.',
-  'chat.composeHint': 'Shift+Enter newline',
+  'composer.hint': 'Shift+Tab plan · ! shell',
+  'composer.hintPlan': 'Shift+Tab exit',
+  'composer.hintNew': 'Shift+Tab plan',
+  'composer.hintShell': '! shell',
+  'composer.readOnly': 'read-only',
   'chat.composeHintBack': 'Shift+Enter newline · Esc back to the chat',
   'confirm.trusted':
     "Trust {name}'s project file as is, later edits included? Its scripts and env will apply without review.",

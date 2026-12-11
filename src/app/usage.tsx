@@ -8,7 +8,6 @@ import { useElapsed } from '../client/clock.ts'
 import { goodUsage } from '../client/host-domain.ts'
 import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
 import {
-  BAR_TICKS,
   creditsText,
   paceText,
   primaryWindows,
@@ -20,7 +19,7 @@ import {
   windowTicks,
 } from '../client/models.ts'
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
+import { ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
@@ -105,12 +104,12 @@ function Meters({ u }: { u: AgentUsage }) {
   )
 }
 
-// The composer's context ring: how full the chat's context window is (hollow before the agent reported it, and
-// in a new chat). It opens (also ⌘U) a strip over the composer: Context (its percent, tokens, gauge and Compact),
-// Usage (the chat's cost or tokens; none in a new chat; opens the report) and Limits (the plan's 5-hour and week
-// windows; opens the agent's settings). Each cell's figure shows; the rest is its hint. compact: absent while the chat
-// is busy; refused by hostd then anyway. cost: the chat's total, where shown (showCost). used: the chat's tokens,
-// cache included.
+// The dock's context ring: how full the chat's context window is (hollow before the agent reported it, and in a new
+// chat). It opens (also ⌘U) a popover over it: Context (percent, tokens, a bar with the auto-compact tick, Compact),
+// Limits (each plan window: use, pace, reset, a bar with the window's passed time; a key's spend instead; opens the
+// agent's settings) and the chat's usage (cost or tokens; none in a new chat; opens the report). compact: absent while
+// the chat is busy; refused by hostd then anyway. cost: the chat's total, where shown (showCost). used: the chat's
+// tokens, cache included.
 export function ContextChip({
   client,
   host,
@@ -126,7 +125,7 @@ export function ContextChip({
   used,
 }: {
   used?: number
-  report?: () => void // the usage report (the Usage cell)
+  report?: () => void // the usage report (the usage row)
   client: Client
   host: string
   agent: AgentKind
@@ -139,20 +138,21 @@ export function ContextChip({
   cost?: number
 }) {
   const [u, get] = useUsage(client, host, agent, true)
-  useEffect(() => void (open && get()), [open]) // a key's spend, current when the strip opens
+  useEffect(() => void (open && get()), [open]) // a key's spend, current when the popover opens
   const c = session?.context
   const pct = c ? ctxPct(c) : null
   const tip = pct === null ? t('ctx.tipNone', { agent, host }) : t('ctx.tip', { pct })
   const R = 6,
     L = 2 * Math.PI * R
   const toAgent = () => (setOpen(false), details())
-  // A title, not a component: Elapsed's format and ticker, in whole seconds, while the strip is open.
+  // A title, not a component: Elapsed's format and ticker, in whole seconds, while the popover is open.
   const age = useElapsed(open ? session?.createdAt : undefined, undefined, true)
+  const lvl = pct === null ? '' : ctxLevel(pct)
   return (
-    <span className="usage-chip-wrap">
+    <span className="ctx-wrap">
       <button
         type="button"
-        className={`ghost ctx-ring level ${pct === null ? '' : ctxLevel(pct)}`}
+        className={`ctx-ring-btn${lvl ? ` ${lvl}` : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={tip}
@@ -160,8 +160,7 @@ export function ContextChip({
         onClick={() => setOpen(!open)}
       >
         <svg
-          width="16"
-          height="16"
+          className="ring"
           viewBox="0 0 16 16"
           aria-hidden="true"
         >
@@ -169,157 +168,165 @@ export function ContextChip({
             cx="8"
             cy="8"
             r={R}
-            className="ctx-track"
+            className="ring-track"
           />
           {pct !== null && (
             <circle
               cx="8"
               cy="8"
               r={R}
-              className="ctx-fill"
+              className="ring-fill"
               strokeDasharray={`${(L * Math.max(pct, 2)) / 100} ${L}`}
-              transform="rotate(-90 8 8)"
             />
           )}
         </svg>
       </button>
       {open && (
-        // a strip as wide as the composer's box, right above it
         <Popover
           side="up"
-          stretch
           close={() => setOpen(false)}
-          className="ctx-strip"
+          className="ctx-pop"
           role="dialog"
           aria-label={t('ctx.strip')}
-          anchor={(el) => (el.parentElement!.closest('.composer .box') ?? el.parentElement!).getBoundingClientRect()}
+          anchor={(el) => {
+            const r = el.parentElement!.getBoundingClientRect() // its right edge at the ring's, as the design
+            return new DOMRect(r.right - el.offsetWidth, r.top, el.offsetWidth, r.height)
+          }}
         >
           <div
-            className="ctx-cell ctx-context"
+            className="ctx-sec"
             title={ctxHint(c)}
           >
-            <div className="ctx-head">
-              <span>{t('ctx.title')}</span>
-              {c
-                && (compact ? (
-                  <Confirm
-                    icon="shrink"
-                    label={t('ctx.compact')}
-                    act={compact}
-                  />
-                ) : (
-                  <IconButton
-                    icon="shrink"
-                    label={t('ctx.busy')}
-                    disabled
-                  />
-                ))}
+            <div className="ctx-row">
+              <b>{t('ctx.title')}</b>
+              <span className="mono">{c ? `${pct}% · ${tokens(c.used)} / ${tokens(c.window)}` : '—'}</span>
             </div>
-            {c ? (
+            {c && (
               <>
-                <div className={`ctx-row level ${ctxLevel(pct!)}`}>
-                  <Gauge
-                    pct={pct}
-                    label={`${t('ctx.title')} · ${ctxHint(c)}`}
-                    n={BAR_TICKS}
-                    at={CTX_AT}
-                    mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
-                    markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
-                  />
-                  <Lcd pct={pct} />
+                <PaceBar
+                  pct={pct!}
+                  lvl={lvl}
+                  tick={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : null}
+                  tip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
+                />
+                <div className="ctx-act">
+                  {compact ? (
+                    <Confirm
+                      label={t('ctx.compact')}
+                      act={compact}
+                    />
+                  ) : (
+                    <button
+                      className="btn sm"
+                      disabled
+                      title={t('ctx.busy')}
+                    >
+                      {t('ctx.compact')}
+                    </button>
+                  )}
                 </div>
-                <span className="ctx-tok">
-                  <Icon
-                    name="binary"
-                    size={12}
-                  />
-                  {tokens(c.used)}
-                  <span className="dim"> / {tokens(c.window)}</span>
-                </span>
               </>
-            ) : (
-              <div className="ctx-val dim">—</div>
             )}
           </div>
+          <Sec
+            title={limitsTip(u)}
+            go={toAgent}
+          >
+            <div className="ctx-row">
+              <b>{u?.account?.kind === 'apiKey' ? t('ctx.usage') : t('ctx.limitsShort')}</b>
+              <span className="meta">{u?.account?.kind === 'apiKey' ? t('ctx.perToken') : u?.account?.plan}</span>
+            </div>
+            {!u ? (
+              <span className="meta">{t('common.loading')}</span>
+            ) : u.account?.kind === 'apiKey' ? (
+              u.spent && (
+                <div
+                  className="ctx-row"
+                  title={t('ctx.spentTip')}
+                >
+                  <span className="muted">{spentText(u.spent).foot}</span>
+                  <span className="mono b">{spentText(u.spent).month}</span>
+                </div>
+              )
+            ) : (
+              <>
+                {primaryWindows(u.windows).map((w) => {
+                  const p = windowPace(w),
+                    l = level(w)
+                  return (
+                    <div
+                      key={w.label}
+                      className="pace-row"
+                    >
+                      <div className="pace-head">
+                        <span>
+                          <span className="mono b">{windowLabel(w.label)}</span>{' '}
+                          <span className={`mono${l ? ` ${l}` : ''}`}>{w.usedPercent ?? '?'}%</span>{' '}
+                          <span className={l || 'muted'}>{paceText(w)}</span>
+                        </span>
+                        {w.resetsAt && <span className="meta">{resetText(w.resetsAt)}</span>}
+                      </div>
+                      <PaceBar
+                        pct={w.usedPercent ?? 0}
+                        lvl={l}
+                        tick={p}
+                        tip={p === null ? undefined : t('usage.passedShare', { n: Math.round(p * 100) })}
+                      />
+                    </div>
+                  )
+                })}
+                {!goodUsage(u) && <span className="meta">{usageNote(u)}</span>}
+              </>
+            )}
+          </Sec>
           {session && (
-            <Cell
-              k="usage"
+            <Sec
               title={`${t('ctx.age', { d: age })} · ${t('ctx.reportTip')}`}
               go={report && (() => (setOpen(false), report()))}
             >
-              <div className="ctx-head">
-                <span>{t('ctx.usage')}</span>
-              </div>
-              <div className="ctx-val">{cost !== undefined ? usd(cost) : used === undefined ? '—' : tokens(used)}</div>
-              {cost !== undefined && used !== undefined && (
+              <div className="ctx-row ctx-tok">
                 <span
-                  className="ctx-tok dim"
+                  className="att-ic"
                   title={t('ctx.tokensTip')}
                 >
                   <Icon
                     name="binary"
                     size={12}
                   />
-                  {tokens(used)}
                 </span>
-              )}
-            </Cell>
+                <span className="mono muted grow">{used === undefined ? '—' : tokens(used)}</span>
+                {cost !== undefined && <span className="mono b">{usd(cost)}</span>}
+              </div>
+            </Sec>
           )}
-          <Cell
-            k="limits"
-            title={limitsTip(u)}
-            go={toAgent}
-          >
-            <div className="ctx-head">
-              <span>{t('ctx.limitsShort')}</span>
-              {u?.account?.kind === 'apiKey'
-                ? u.spent && <span className="dim">{t('ctx.perToken')}</span>
-                : u?.account?.plan && <span className="dim small">{u.account.plan}</span>}
-            </div>
-            {!u ? (
-              <div className="dim small">{t('common.loading')}</div>
-            ) : u.account?.kind === 'apiKey' ? (
-              u.spent ? (
-                <>
-                  <div
-                    className="ctx-val"
-                    title={t('ctx.spentTip')}
-                  >
-                    {spentText(u.spent).month}
-                  </div>
-                  <div className="dim small">{spentText(u.spent).foot}</div>
-                </>
-              ) : (
-                <div className="dim small">{t('ctx.perToken')}</div>
-              )
-            ) : (
-              <>
-                {primaryWindows(u.windows).map((w) => (
-                  <div
-                    key={w.label}
-                    className={`ctx-lim level ${level(w)}`}
-                  >
-                    <span>{windowLabel(w.label)}</span>
-                    <WindowGauge w={w} />
-                    <Lcd pct={w.usedPercent} />
-                    {w.resetsAt && <span className="ctx-lim-reset dim small mono">{resetText(w.resetsAt)}</span>}
-                  </div>
-                ))}
-                {!goodUsage(u) && <div className="dim small">{usageNote(u)}</div>}
-              </>
-            )}
-          </Cell>
         </Popover>
       )}
     </span>
   )
 }
 
-// A strip cell; go: the whole cell opens something (a button by role: it holds meters, which a button may not).
-function Cell({ k, title, go, children }: { k: string; title: string; go?: () => void; children: ReactNode }) {
+// A pace bar: the fill is the use; the tick (0..1) where the window's time, or the auto-compact, is.
+const PaceBar = ({ pct, lvl, tick, tip }: { pct: number; lvl: string; tick?: number | null; tip?: string }) => (
+  <div className="pace-bar">
+    <div
+      className={`pace-fill${lvl ? ` ${lvl}` : ''}`}
+      style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+    />
+    {tick != null && (
+      <div
+        className="pace-tick"
+        style={{ left: `${tick * 100}%` }}
+        title={tip}
+      />
+    )}
+  </div>
+)
+
+// A popover section; go: the whole section opens something (a button by role: it holds bars, which a button may not).
+function Sec({ title, go, children }: { title: string; go?: () => void; children: ReactNode }) {
   return go ? (
     <div
-      className={`ctx-cell ctx-${k} go`}
+      className="ctx-sec go"
       role="button"
       tabIndex={0}
       title={title}
@@ -330,14 +337,13 @@ function Cell({ k, title, go, children }: { k: string; title: string; go?: () =>
     </div>
   ) : (
     <div
-      className={`ctx-cell ctx-${k}`}
+      className="ctx-sec"
       title={title}
     >
       {children}
     </div>
   )
 }
-
 // The limits cell's hint: the account, each shown window's reset, and the windows the cell leaves out (a model's week).
 const limitsTip = (u: AgentUsage | null) => {
   const shown = u ? primaryWindows(u.windows) : []
