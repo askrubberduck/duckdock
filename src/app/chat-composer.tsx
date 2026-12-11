@@ -55,14 +55,16 @@ function AskPreview({ ask }: { ask: Ask }) {
         {ed.title !== undefined && <div>{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>}
         {ed.body && (
           <>
-            <div className="ask-path mono">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div>
+            <div className="meta">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div>
             <Fold>
               <DiffLines ch={ed.body} />
             </Fold>
             {ed.folded > 0 && <div className="muted">{tn('ap.ticketFolded', ed.folded)}</div>}
           </>
         )}
-        {ed.title === undefined && !ed.body && <div className="ask-grant">{t('ap.ticketSame', { key: ed.key })}</div>}
+        {ed.title === undefined && !ed.body && (
+          <div className="accent strong">{t('ap.ticketSame', { key: ed.key })}</div>
+        )}
       </>
     )
   return (
@@ -72,17 +74,19 @@ function AskPreview({ ask }: { ask: Ask }) {
           chs.map((ch, i) => (
             <Fragment key={i}>
               {ch.path && (
-                <div className="ask-path mono">
+                <div className="meta">
                   <FileLink path={ch.path}>{ch.path}</FileLink>
                 </div>
               )}
-              {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant">{t('ap.noDiff')}</div>}
+              {ch.lines.length ? <DiffLines ch={ch} /> : <div className="accent strong">{t('ap.noDiff')}</div>}
             </Fragment>
           ))
         ) : (
-          <pre className="log ask-what">
-            <PathText s={what} />
-          </pre>
+          <div className="output">
+            <pre>
+              <PathText s={what} />
+            </pre>
+          </div>
         )}
       </Fold>
       {str(o.cwd) && !chs.length && <div className="muted mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
@@ -91,9 +95,9 @@ function AskPreview({ ask }: { ask: Ask }) {
           <PathText s={str(o.reason)!} />
         </div>
       )}
-      {str(o.grantRoot) && <div className="ask-grant">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
-      {askNetwork(ask.input) && <div className="ask-grant">{t('ap.network', { url: askNetwork(ask.input)! })}</div>}
-      {!!ask.hidden && <div className="ask-grant">{tn('ap.hidden', ask.hidden)}</div>}
+      {str(o.grantRoot) && <div className="accent strong">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
+      {askNetwork(ask.input) && <div className="accent strong">{t('ap.network', { url: askNetwork(ask.input)! })}</div>}
+      {!!ask.hidden && <div className="accent strong">{tn('ap.hidden', ask.hidden)}</div>}
     </>
   )
 }
@@ -234,20 +238,20 @@ function AlwaysForm({
         })
   }
   return (
-    <div className="always">
+    <div className="vstack">
       {w.kind === 'command' && !d && (
-        <div className="perm-live">
+        <div className="word-bar">
           {w.words.map((x, i) => (
             <button
               key={i}
               type="button"
-              className={`perm-word${i >= keep ? ' cut' : ''}`}
+              className={`pword${i >= keep ? ' cut' : ''}`}
               onClick={() => setKeep(i >= keep ? i + 1 : Math.max(1, i))}
             >
               {x}
             </button>
           ))}
-          <span className="perm-word any">… {t('perm.anyAfter')}</span>
+          <span className="pword any">… {t('perm.anyAfter')}</span>
           <small className="muted">
             {first < w.words.length && keep === first && `${t('perm.alwaysProposed')} `}
             {t('perm.alwaysCut')}
@@ -297,7 +301,7 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
         />
       </MenuButton>
       <button
-        className="btn ghost sm push"
+        className="btn ghost sm ml-auto"
         disabled={off}
         onClick={() => act('deny')}
       >
@@ -360,7 +364,7 @@ export function ApprovalStrip({
       tag={t(isPlan ? 'ap.tagPlan' : 'ap.tagApproval')}
       title={approvalQuestion(ask)}
       aside={
-        <span className="decision-aside">
+        <span className="hstack gap-2 flex-none">
           {waiting && (
             <button
               className="link xs"
@@ -414,7 +418,7 @@ export function QuestionCard({
     shown = useRef(i)
   useEffect(() => {
     if (shown.current !== i)
-      card.current?.querySelector<HTMLElement>(touch() ? 'button.q-opt' : 'button.q-opt, .q-other input')?.focus()
+      card.current?.querySelector<HTMLElement>(touch() ? 'button.q-opt' : 'button.q-opt, .q-opt input')?.focus()
     shown.current = i
   }, [i])
   const [picked, setPicked] = useState<number[][]>(() => kept?.picked ?? q.questions.map(() => []))
@@ -477,11 +481,11 @@ export function QuestionCard({
         )}
         <span className="meta">{t(x.multi ? 'q.multiHint' : 'q.hint')}</span>
       </div>
-      <b className="q-text">
+      <b>
         <PathText s={x.text} />
       </b>
       <div
-        className="q-opts"
+        className="vstack gap-snug"
         role={x.multi ? 'group' : 'radiogroup'}
         aria-label={x.text}
       >
@@ -490,14 +494,14 @@ export function QuestionCard({
           return (
             <button
               key={o.label}
-              className="q-opt"
+              className={`q-opt${on ? ' on' : ''}`}
               role={x.multi ? 'checkbox' : 'radio'}
               aria-checked={on}
               disabled={off}
               onClick={() => pick(k)}
             >
               <span className="q-key">{x.multi ? on && '✓' : k < 9 && k + 1}</span>
-              <span className="q-body">
+              <span className="vstack gap-1">
                 <b>
                   <PathText s={o.label} />
                 </b>
@@ -512,13 +516,13 @@ export function QuestionCard({
         })}
         {x.custom && (
           <label
-            className="q-other"
+            className={`q-opt${own(i) ? ' on' : ''}`}
             aria-checked={!!own(i)}
           >
             <span className="q-key">{x.multi ? own(i) && '✓' : x.options.length < 9 && x.options.length + 1}</span>
             <input
               key={i}
-              className="input mono"
+              className="input sm mono grow"
               type={x.secret ? 'password' : 'text'}
               placeholder={t('q.otherPlaceholder')}
               value={typed[i]}
@@ -529,7 +533,7 @@ export function QuestionCard({
           </label>
         )}
       </div>
-      <div className="decision-actions q-acts">
+      <div className="decision-actions bottom">
         <button
           className="btn ghost sm"
           disabled={off}

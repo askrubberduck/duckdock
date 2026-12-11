@@ -35,7 +35,7 @@ export const FileDiffs = ({ ch }: { ch: Change }) =>
     <>
       {ch.files.map((f, i) => (
         <Fragment key={i}>
-          <div className="ask-path mono">{changeAt(f)}</div>
+          <div className="meta">{changeAt(f)}</div>
           <DiffLines ch={f} />
         </Fragment>
       ))}
@@ -73,15 +73,15 @@ export function AskCard({
       role="region"
       aria-label={label ?? (typeof head === 'string' ? head : undefined)}
     >
-      <div className="ask-q">
-        <span className="grow">{head}</span>
+      <div className="decision-head">
+        <span className="decision-title grow">{head}</span>
         {aside}
       </div>
       {children}
       {(foot || hint) && (
-        <div className="ask-foot">
+        <div className="decision-actions">
           {foot}
-          {hint && <span className="muted">{hint}</span>}
+          {hint && <span className="xs muted">{hint}</span>}
         </div>
       )}
     </div>
@@ -278,7 +278,7 @@ export function LineQuestion({
       aside={unanswered && <span className="muted">{t('factory.unanswered', { role: unanswered })}</span>}
       foot={
         answer && (
-          <div className="actions">
+          <>
             <button
               className="btn solid sm"
               disabled={shut || !value}
@@ -287,19 +287,19 @@ export function LineQuestion({
               {t('factory.answer')}
               <kbd>↵</kbd>
             </button>
-          </div>
+          </>
         )
       }
     >
       <div>
         <span className="fac-untrusted">{t('factory.question')}</span>
-        <div className="q-text">
+        <b>
           <PathText s={question} />
-        </div>
+        </b>
       </div>
       {(answer || options.length > 0) && (
         <div
-          className="q-opts"
+          className="vstack gap-snug"
           role="radiogroup"
           aria-label={question}
           onKeyDown={(e) =>
@@ -311,14 +311,14 @@ export function LineQuestion({
           {options.map((o, k) => (
             <button
               key={k}
-              className="q-opt"
+              className={`q-opt${picked === k ? ' on' : ''}`}
               role="radio"
               aria-checked={picked === k}
               disabled={shut || !answer}
               onClick={() => pick(k)}
             >
               <span className="q-key">{answer && k < 9 && k + 1}</span>
-              <span className="q-body">
+              <span className="vstack gap-1">
                 <b>
                   <PathText s={o.label} />
                 </b>
@@ -332,12 +332,12 @@ export function LineQuestion({
           ))}
           {answer && (
             <label
-              className="q-other"
+              className={`q-opt${options.length > 0 && text.trim() ? ' on' : ''}`}
               aria-checked={options.length > 0 ? !!text.trim() : undefined}
             >
               <span className="q-key">{options.length < 9 && options.length + 1}</span>
               <input
-                className="input"
+                className="input sm grow"
                 aria-label={t('factory.answerField')}
                 placeholder={t('factory.answerField')}
                 value={text}
@@ -360,7 +360,7 @@ export function LineQuestion({
               {t('factory.answerOf', { by: reply.product ? `${reply.by} (${t('factory.theProduct')})` : reply.by })}
             </span>
           )}
-          <div className="line-a">{reply.text}</div>
+          <div className="quote">{reply.text}</div>
         </div>
       )}
     </AskCard>

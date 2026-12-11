@@ -43,7 +43,7 @@ export function AsideCard({
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />
   if (fold)
     return (
-      <div className="aside-fold">
+      <div className="decision settled hrow">
         <button
           className="link grow trunc"
           onClick={unfold}
@@ -72,10 +72,11 @@ export function AsideCard({
       role="group"
       aria-label={t('btw.title')}
     >
-      <div className="aside-head">
-        ⑂ <b>{t('btw.title')}</b>
-        <span className="muted">· {AGENT_NAME[s.agent]}</span>
-        <span className="grow" />
+      <div className="decision-head">
+        <span className="decision-title grow">
+          <span className="decision-role">⑂ {t('btw.title')}</span>
+          <span className="muted">{AGENT_NAME[s.agent]}</span>
+        </span>
         {time}
         <IconButton
           icon="x"
@@ -88,7 +89,7 @@ export function AsideCard({
       {s.reply && <Markdown text={s.reply.text} />}
       <div className="muted">{t('btw.tip')}</div>
       {!on && (
-        <div className="aside-f">
+        <div className="decision-actions">
           <input
             className="input grow"
             value={text}
@@ -98,7 +99,7 @@ export function AsideCard({
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.preventDefault(), follow())}
           />
-          <div className="actions">
+          <>
             {s.reply && (
               <button
                 className="btn sm"
@@ -128,7 +129,7 @@ export function AsideCard({
             >
               {t('btw.dismiss')}
             </button>
-          </div>
+          </>
         </div>
       )}
     </div>
@@ -140,7 +141,7 @@ function Asides({ m, a }: { m: AsideModel; a: AsideActions }) {
   const ks = m.asides.map((s) => key(m.host, s.id))
   const open = ks.includes(shown ?? '') ? shown : ks.at(-1)
   return (
-    <div className="asides">
+    <div className="vstack gap-1">
       {ks.map((k) => (
         <AsideCard
           key={k}

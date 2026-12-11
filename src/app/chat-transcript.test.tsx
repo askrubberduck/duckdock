@@ -459,7 +459,7 @@ test('a question card off screen keeps its unsent answer; a sent one leaves noth
       },
     ])[0]!,
   } as Extract<SessionEvent, { type: 'question' }>
-  const opts = () => all(el).filter((e) => e.props.className === 'q-opt')
+  const opts = () => all(el).filter((e) => /^q-opt( on)?$/.test(e.props.className))
   const checked = () => opts().map((e) => e.props['aria-checked'])
   let gone = await show()
   await act(() => opts()[1]!.props.onClick())

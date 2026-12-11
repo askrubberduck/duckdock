@@ -208,9 +208,13 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     )
   return (
     <div className="decision">
-      <div className="ask-q">{head}</div>
-      <pre className="log ask-what">{e.text}</pre>
-      <div className="actions">
+      <div className="decision-head">
+        <b>{head}</b>
+      </div>
+      <div className="output">
+        <pre>{e.text}</pre>
+      </div>
+      <div className="decision-actions">
         <button
           className="btn solid sm"
           disabled={off || !deliver || !!busy}

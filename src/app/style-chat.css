@@ -28,7 +28,7 @@
 .rev-find > .cb {
   margin-top: 2px;
 }
-/* Plan note and the question stepper inside .decision */
+/* kit classes (system.css) that the ui sheets lack: the plan note, the question stepper and option rows */
 .plan-note {
   display: flex;
   align-items: center;
@@ -43,6 +43,18 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.q-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
 .q-step.on {
   border-color: var(--fg);
   background: var(--bg);
@@ -52,11 +64,70 @@
 .q-step.done {
   color: var(--fg);
 }
+/* OptionRow: one answer or one choice; number key on the left */
+.q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: var(--sp-2) 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-sm) / 18px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.q-opt:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.q-opt.on {
+  border-color: var(--fg);
+  background: var(--selected);
+}
+.q-key {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+  flex: none;
+}
+.q-opt.on .q-key {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+}
 .qa-done {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: var(--t-xs);
+}
+.qa-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+}
+/* a factory question's text and its answer: the agents' words, line breaks kept */
+.line-q b,
+.line-q .quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* a handed-off plan in the composer: it scrolls, the composer stays in view */
+.composer .decision.plan .prose {
+  max-height: 30vh;
+  overflow: auto;
+}
+/* a card's head muted once it is closed */
+.decision.settled > .decision-head {
+  color: var(--fg-muted);
 }
 .chat-wrap {
   flex: 1;
@@ -506,71 +577,6 @@ summary.tool-line:hover {
   flex-direction: column;
   gap: var(--sp-2);
 }
-/* a folded /btw card (panes/aside.tsx): a settled decision's rule (ui.css .decision) */
-.aside-fold {
-  border: 0;
-  border-left: 2px solid var(--border-strong);
-  background: transparent;
-  padding-left: var(--sp-3);
-}
-.composer > .decision.plan .prose {
-  max-height: 30vh;
-  overflow: auto;
-}
-.plan-cancel {
-  margin-left: auto;
-}
-.ask-q,
-.aside-head b,
-.aside-fold b {
-  color: var(--fg);
-}
-.art-thread > .ask-q {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.art-thread > .ask-q > :not(.grow) {
-  flex: none;
-}
-.art-thread > .ask-q > .grow {
-  display: flex;
-  min-width: 0;
-}
-.ask-what {
-  margin: 0;
-  max-height: 200px;
-  overflow-wrap: anywhere;
-}
-.decision .actions {
-  margin: 0;
-}
-/* /btw cards (panes/aside.tsx): an approval card's rule, the newest open, the older a row each */
-.asides {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin: var(--sp-2) 0;
-}
-.aside-head,
-.aside-fold {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  color: var(--fg-muted);
-}
-.aside-fold .link {
-  text-align: left;
-}
-.aside-f {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.aside-f input {
-  min-width: 160px;
-}
 /* the latest open decision (chat-composer.tsx): over the composer, as wide as it */
 .decision.strip {
   max-width: var(--composer-max);
@@ -581,161 +587,18 @@ summary.tool-line:hover {
   overflow: auto;
   flex-shrink: 0;
 }
-.decision.strip :is(.ask-what, .log) {
-  max-height: 36vh;
-}
-.decision-aside {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  flex: none;
-}
-.decision-actions > .push {
-  margin-left: auto;
-}
 .decision .log.diff {
   margin: 0;
   max-height: 300px;
 }
-.ask-path {
-  color: var(--fg-muted);
-}
-.decision .url {
-  overflow-wrap: anywhere;
-}
-.q-step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 22px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-  cursor: pointer;
-  min-height: 0;
-  font: 400 var(--t-xs) / 1 var(--font-sans);
-}
+/* lane.tsx uses it */
 .q-text {
   font-weight: 600;
-}
-.q-opts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-/* OptionRow: one answer or one choice; number key on the left */
-.q-opt {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  padding: var(--sp-2) 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--fg);
-  font: 400 var(--t-sm) / 18px var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-  min-height: 0;
-  white-space: normal;
-}
-.q-opt:hover {
-  border-color: var(--border-strong);
-  background: var(--hover);
-}
-.q-opt.on {
-  border-color: var(--fg);
-  background: var(--selected);
-}
-.q-opt[aria-checked="true"] {
-  border-color: var(--fg);
-  background: var(--selected);
-}
-.q-key {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border: 1px solid var(--border-strong);
-  color: var(--fg-muted);
-  flex: none;
-  font: 400 11px/1 var(--font-mono);
-}
-.q-opt.on .q-key {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-  font-weight: 600;
-}
-.q-opt[aria-checked="true"] .q-key {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-  font-weight: 600;
-}
-.q-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.q-other {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding-top: 2px;
-}
-.q-other > input {
-  flex: 1;
-  min-width: 0;
-}
-.q-acts {
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-.qa-row {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: 120px minmax(0, 1fr);
-}
-/* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
-   chat and on the Factory's screens alike; closed or only telling, muted */
-.decision.settled .ask-q {
-  color: var(--fg-muted);
 }
 .decision pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.line-q .q-text,
-.line-a {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.line-a {
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border-strong);
-}
-.ask-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
-  align-items: center;
-}
-.ask-foot > input {
-  flex: 1;
-  min-width: 200px;
-}
-.decision .actions button {
-  white-space: nowrap;
-}
-.ask-grant {
-  color: var(--accent-text);
-  font-weight: 600;
 }
 .turn > .banner.err {
   align-items: flex-start;
