@@ -72,10 +72,6 @@ body {
   font-weight: 600;
   margin: 0;
 }
-.fig {
-  font: 600 var(--t-lg) / var(--lh-lg) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 /* one line, cut with …: the one rule for it. min-width 0 lets a flex or grid item shrink below its text. */
 .trunc {
   min-width: 0;
@@ -876,11 +872,6 @@ kbd {
 }
 
 /* ---------- 9. scroll containers, ListRow, Table ---------- */
-.scroll-box {
-  overflow: auto;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
 
 .row {
   display: flex;

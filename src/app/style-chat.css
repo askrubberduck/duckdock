@@ -1,4 +1,63 @@
 /* chat (chat.tsx): a centered column; hierarchy from type and color, not borders */
+/* ReviewCard: framed, no coloured stripe, no tint */
+.rev-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+.rev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.rev-find {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.rev-find:has(+ .rev-foot) {
+  border-bottom: none;
+}
+.rev-find > .cb {
+  margin-top: 2px;
+}
+/* Plan note and the question stepper inside .decision */
+.plan-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.q-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q-step.on {
+  border-color: var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+.q-step.done {
+  color: var(--fg);
+}
+.qa-done {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--t-xs);
+}
 .chat-wrap {
   flex: 1;
   min-height: 96px;
@@ -746,6 +805,16 @@ button.run-line,
   overflow-wrap: anywhere;
 }
 .q-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
   min-height: 0;
   font: 400 var(--t-xs) / 1 var(--font-sans);
 }
@@ -800,6 +869,8 @@ button.run-line,
   gap: var(--sp-2);
 }
 .qa-row {
+  display: grid;
+  gap: 10px;
   grid-template-columns: 120px minmax(0, 1fr);
 }
 /* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
@@ -1097,6 +1168,10 @@ button.link.omitted {
   min-width: 0;
 }
 .rev-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-1);
   flex-direction: column;
   gap: 2px;
   padding: 8px 14px;

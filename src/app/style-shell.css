@@ -1,4 +1,47 @@
 /* App layout: sidebar | main (bar, sub, chat or terminals, dock) | panel; settings screen. Components: ui/ui.css. */
+.rail-foot {
+  flex: none;
+  position: relative;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+/* Limits line at the rail foot: mini meters per window */
+.limits-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.limits-bar:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.lim-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mbar {
+  display: inline-block;
+  width: 24px;
+  height: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.mbar > i {
+  display: block;
+  height: 100%;
+  background: var(--fg-muted);
+}
+.mbar.hi > i {
+  background: var(--accent);
+}
 
 .app {
   display: flex;
