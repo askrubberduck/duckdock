@@ -463,7 +463,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   // drag ENG-151: the merged column accepts (its hint once hovered), the others refuse
   await act(async () => cardOf('ENG-151').props.onDragStart({ dataTransfer: { setData() {} } }))
   await frame()
-  expect(cardOf('ENG-151').props.className).toContain('dragging')
+  expect(cardOf('ENG-151').props.className).toContain('is-source')
   expect([colOf('merged').props.className, colOf('backlog').props.className]).toEqual(['col drop-ok', 'col drop-no'])
   let prevented = false
   await act(async () => colOf('merged').props.onDragOver({ preventDefault: () => (prevented = true) }))
@@ -544,17 +544,17 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
     )
   const html = () => renderToStaticMarkup(el as ReactElement)
 
-  // column headers: mark, name, count, the rule as the tooltip
+  // column headers: dot, name, count, the rule as the tooltip
   const h = all(el).find((e) => e.props.className === 'col-h' && e.props.title === 'PR open')!
   expect(
     all(h.props.children)
       .map((e) => e.props.className)
       .filter(Boolean),
-  ).toEqual(['col-mark m-review', 't', 'n'])
+  ).toEqual(['dot gh-success', 'meta'])
   // a workspace line opens its chat
   await act(async () =>
     all(cardOf('ENG-142').props.children)
-      .find((e) => e.props.className === 'ghost ws-line')!
+      .find((e) => e.props.className === 'meta ws-line')!
       .props.onClick(),
   )
   expect(chats.length).toBe(1)
