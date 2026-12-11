@@ -338,7 +338,7 @@ export function ModelMenu({
     <>
       <button
         type="button"
-        className="chip model-chip"
+        className="chip"
         title={note ?? t('models.model')}
         aria-haspopup="menu"
         aria-expanded={!!at}

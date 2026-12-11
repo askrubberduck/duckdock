@@ -749,6 +749,10 @@ code {
 .badge.err {
   --c: var(--err);
 }
+/* line: outlined in its colour (a rule's decision) */
+.badge.line {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .badge.solid {
   background: var(--accent);
   color: var(--accent-fg);

@@ -329,18 +329,6 @@
 .pr-head input {
   font-size: var(--text-md);
 }
-.pr-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 24px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-full);
-  font-weight: 600;
-  color: var(--gh-on-emphasis);
-  background: var(--gh-fill);
-}
 .pr-subtabs {
   border-bottom: 1px solid var(--border);
 }

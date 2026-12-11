@@ -247,10 +247,10 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
 
   // blocked by: DD-27 open (red, its status and title), DD-28 done; a click opens the blocker's page
   expect(by('data-blocker').map((e) => [e.props['data-blocker'], e.props['data-open'], e.props.className])).toEqual([
-    ['DD-27', true, 'bchip open'],
-    ['DD-28', false, 'bchip done'],
+    ['DD-27', true, 'chip err'],
+    ['DD-28', false, 'chip ok'],
   ])
-  expect(html()).toContain('In Progress</span><span class="t trunc">pr.test.ts over 5 s per test')
+  expect(html()).toContain('In Progress</span><span class="dim trunc">pr.test.ts over 5 s per test')
   expect(html()).toContain('the merge waits until DD-27 is done')
   // criteria: the latest verdict each, the failed one with its reason
   expect(by('data-crit').map((e) => e.props['data-crit'])).toEqual(['pass', 'pass', 'fail', 'none', 'pass'])

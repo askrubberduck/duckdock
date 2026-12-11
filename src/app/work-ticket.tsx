@@ -363,7 +363,7 @@ export function TicketEdit({
           {rels.map((l) => (
             <button
               key={`${l.rel} ${l.key}`}
-              className="bchip"
+              className="chip"
               data-elink={`${l.rel} ${l.key}`}
               title={t('ticket.remove')}
               onClick={() => setRels((ls) => ls.filter((x) => x !== l))}

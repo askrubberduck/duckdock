@@ -398,26 +398,6 @@ html.phone.kb .pair-hero .logo {
   flex: 1;
   min-width: 0;
 }
-.review-chip {
-  margin-left: var(--sp-2);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-family: var(--font-mono);
-  border: 1px solid var(--border);
-  border-radius: var(--r-0);
-  padding: 0 var(--sp-2);
-  background: none;
-  cursor: pointer;
-}
-.review-chip.ok {
-  color: var(--ok);
-}
-.review-chip.err {
-  color: var(--err);
-}
-.review-chip.dim {
-  color: var(--fg-muted);
-}
 
 /* The frame: the one owner of the safe area and the viewport. env() is read here only, into --safe-*; a layout test
    stands a notch in by setting those on <html>. A surface pads exactly the edges its box touches, in every form it

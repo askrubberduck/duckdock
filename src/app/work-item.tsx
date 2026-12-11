@@ -144,12 +144,12 @@ export function Item({
   const chip2 = (x: Ticket) => (
     <button
       key={x.key}
-      className="bchip"
+      className="chip"
       data-link={x.key}
       onClick={() => setItem(x.key)}
     >
       <b className="mono">{x.key}</b>
-      <span className="t trunc">{x.title}</span>
+      <span className="dim trunc">{x.title}</span>
     </button>
   )
   const chats = (w: WorkWs) =>
@@ -474,16 +474,14 @@ export function Item({
               {bl.list.map((b) => (
                 <button
                   key={b.key}
-                  className={`bchip ${b.open ? 'open' : 'done'}`}
+                  className={`chip ${b.open ? 'err' : 'ok'}`}
                   data-blocker={b.key}
                   data-open={b.open}
                   onClick={() => setItem(b.key)}
                 >
                   <b className="mono">{b.key}</b>
-                  <span className="s">
-                    {b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}
-                  </span>
-                  {b.ticket && <span className="t trunc">{b.ticket.title}</span>}
+                  <span>{b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}</span>
+                  {b.ticket && <span className="dim trunc">{b.ticket.title}</span>}
                 </button>
               ))}
               {bl.holds && (

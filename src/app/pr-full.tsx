@@ -272,7 +272,7 @@ function Head({
         </div>
       )}
       <div className="pr-line dim small">
-        <span className={`pr-pill ${prRole(pr)}`}>
+        <span className={`badge gh-label ${prRole(pr)}`}>
           <Icon
             name={PR_ICON[st]}
             size={12}

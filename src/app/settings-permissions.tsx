@@ -87,8 +87,10 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
   return { of: (h: HostState) => sums[h.name] ?? null, saved: (host: string) => void read(host) }
 }
 
+const PERM_ROLE = { allow: 'ok', ask: 'warn', deny: 'err' } as const
+
 const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
-  <span className={`perm-chip ${d}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
+  <span className={`badge line ${PERM_ROLE[d]}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
 )
 
 // app: saves a patch of dock.json, every host's (dock), in place of the host's own.

@@ -170,23 +170,6 @@
   border: 1px solid var(--border);
   padding: var(--sp-1) var(--sp-3);
 }
-.perm-chip {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  padding: 1px var(--sp-2);
-  border-radius: var(--r-0);
-  border: 1px solid currentColor;
-  white-space: nowrap;
-  justify-self: start;
-}
-.perm-chip.allow {
-  color: var(--ok);
-}
-.perm-chip.ask {
-  color: var(--warn);
-}
-.perm-chip.deny {
-  color: var(--err);
-}
 .perm-probe input {
   width: 420px;
   max-width: 100%;

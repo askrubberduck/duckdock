@@ -900,32 +900,6 @@
   gap: var(--sp-2);
   font-size: var(--text-sm);
 }
-.bchip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  border: 1px solid var(--border);
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-2);
-  font-size: var(--text-sm);
-}
-.bchip.open {
-  border-color: var(--err);
-  background: var(--err-soft);
-}
-.bchip.open .s {
-  color: var(--err);
-}
-.bchip.done {
-  opacity: 0.65;
-}
-.bchip.done .s {
-  color: var(--ok);
-}
-.bchip .t {
-  color: var(--fg-muted);
-  max-width: 260px;
-}
 .wi-desc {
   max-height: 9.3em;
   overflow: hidden;

@@ -810,14 +810,6 @@ button.run-line,
   background-color: var(--accent);
   border-color: transparent;
 }
-.q-chip {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-full);
-  color: var(--accent-text);
-  background: var(--selected);
-  white-space: nowrap;
-}
 .q-text {
   font-weight: 600;
 }

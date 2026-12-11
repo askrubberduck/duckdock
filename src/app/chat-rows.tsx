@@ -183,7 +183,7 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
         {e.questions.map((x, j) => (
           <div key={j}>
             <dt>
-              {x.header && <span className="q-chip">{x.header}</span>}
+              {x.header && <span className="badge">{x.header}</span>}
               <span>{x.text}</span>
             </dt>
             {ans && <dd>{x.secret ? '••••••' : ans[j]?.join(', ')}</dd>}

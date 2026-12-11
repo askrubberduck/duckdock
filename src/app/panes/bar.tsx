@@ -500,7 +500,7 @@ function WsSummaryCrumb({
               s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
             return (
               <button
-                className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
+                className={`chip mono${v.pass === null ? '' : v.pass ? ' ok' : ' err'}`}
                 title={t('review.tip')}
                 onClick={(e) => (e.stopPropagation(), s && pickChat(s.host.name, s.session))}
               >

@@ -250,6 +250,7 @@
   align-items: center;
 }
 button.chip {
+  max-width: 100%;
   border-radius: var(--r-0);
   border-color: var(--border-strong);
   font-weight: 400;
@@ -265,6 +266,17 @@ button.chip:hover:not(:disabled) {
 button.chip.warn,
 button.chip.warn:hover:not(:disabled) {
   color: var(--warn);
+}
+button.chip.ok,
+button.chip.ok:hover:not(:disabled) {
+  color: var(--ok);
+}
+button.chip.err,
+button.chip.err:hover:not(:disabled) {
+  color: var(--err);
+}
+button.chip > .trunc {
+  min-width: 0;
 }
 button.chip.on,
 button.chip[aria-expanded="true"] {
