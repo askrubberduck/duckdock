@@ -434,18 +434,9 @@ html.phone .qm-hint:not(.important) {
   max-width: none;
   max-height: 40vh;
 }
-.slash-note {
-  padding: var(--sp-1) var(--sp-2) 0;
-}
-/* the @ and # popup and the + menu (the design's insert menu): a row's kind icon and name, its detail right */
-.ref-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* the @ and # popup and the + menu: a row's name keeps 40% of the row before its detail gives way */
+:is(.slash, .add-menu) .mi > .hstack {
   min-width: 40%;
-}
-.ref-row + .meta {
-  max-width: 55%;
 }
 .add-menu {
   width: 300px;

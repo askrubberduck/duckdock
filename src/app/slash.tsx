@@ -156,7 +156,7 @@ export function useSlash(
             <span className="mi-label muted">{c.description}</span>
           </div>
         ))}
-        {err && <div className="muted slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
+        {err && <div className="menu-note muted">{t('chat.slashUnavailable', { error: err })}</div>}
       </Popover>
     ) : (
       refs.length > 0 && (
@@ -206,7 +206,7 @@ export function useSlash(
 // A tag's row (the design's insert menu): its kind's icon, the tag, its detail right.
 export const RefRow = ({ m }: { m: Mention }) => (
   <>
-    <span className="mi-label ref-row">
+    <span className="hstack">
       <span className="att-ic">
         {m.group === 'tickets' ? (
           <b className="mono">#</b>

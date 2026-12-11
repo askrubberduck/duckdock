@@ -309,7 +309,7 @@ export function AddMenu({
             sep: found.length > 0,
             node: (
               <>
-                <span className="mi-label ref-row">
+                <span className="hstack">
                   <span className="att-ic">
                     <Icon
                       name="listChecks"
@@ -331,7 +331,7 @@ export function AddMenu({
       node: (
         <>
           <span
-            className="mi-label ref-row"
+            className="hstack"
             title={t('attach.add')}
           >
             <span className="att-ic">
