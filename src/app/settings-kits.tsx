@@ -67,7 +67,7 @@ export function KitsPage({
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
   agent?: { open: (host: string, s: Session) => void; addProject: (host: string) => void }
-  settings?: Pick<Parameters<typeof KitChat>[0], 'toModels' | 'toAgent'>
+  settings?: Pick<Parameters<typeof KitChat>[0], 'toModels'>
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)

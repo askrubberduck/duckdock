@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, Params, Project, ProjectId, Session } from '../protocol.ts'
+import type { Params, Project, ProjectId, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
@@ -36,7 +36,6 @@ export function KitChat({
   done,
   addProject,
   toModels,
-  toAgent,
 }: {
   call: WsClient['call']
   src: string
@@ -44,7 +43,6 @@ export function KitChat({
   done: (s: Session) => void
   addProject: () => void
   toModels: () => void
-  toAgent: (a: AgentKind) => void
 }) {
   const [text, setText] = useState('')
   const [pick, setPick] = useState<ProjectId | null>(null)
@@ -117,7 +115,6 @@ export function KitChat({
               value={m}
               set={setSel}
               editLoadout={toModels}
-              openAgent={toAgent}
             />
           </div>
           <div className="dim small">{t('kits.agentNote')}</div>

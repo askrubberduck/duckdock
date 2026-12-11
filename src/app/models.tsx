@@ -17,21 +17,20 @@ import {
   same,
   slotOf,
   unavailable,
-  windowLabel,
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks, PrefLang } from '../client/prefs.ts'
-import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
+import { loadModels, needStatus, peekModels, peekStatus, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, HostState, SelfUpdate } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type Result, type ProjectId } from '../protocol.ts'
-import { ALT, kbd, MAC } from './keys.ts'
+import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
+import { ALT, imeKey, MAC } from './keys.ts'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, PickList, Popover, Select, type MenuItems, type PickItem } from './ui/menu.tsx'
-import { Dialog, Switch } from './ui/ui.tsx'
+import { Menu, Popover, Seg, Select, type MenuItems } from './ui/menu.tsx'
+import { Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
 export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
@@ -157,13 +156,6 @@ export const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
 export const fastOf = (host: string, s: Slot, project?: ProjectId) =>
   !!s.fast && !!peekModels(host, s.agent, project)?.models.find((x) => (s.model ? x.id === s.model : x.isDefault))?.fast
 
-// One line for the model menu: "5-hour 42% · Week 61%".
-const usageLine = (u: Result<'agent.usage'>) =>
-  u.windows
-    .slice(0, 2)
-    .map((w) => `${windowLabel(w.label)} ${w.usedPercent ?? '?'}%`)
-    .join(' · ')
-
 // Effort submenu items for a model: default (what it resolves to), then its levels.
 function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) => void): MenuItems {
   const levels = [...new Set([...(m?.efforts ?? []), ...(effort ? [effort] : [])])]
@@ -176,109 +168,20 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
     ...levels.map((e) => ({ label: e, checked: e === effort, act: () => set(e) })),
   ]
 }
-// The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
-// uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
-// the current selection's).
-function ModelPicker({
-  host,
-  project,
-  agents,
-  agent,
-  value,
-  pick,
-  close,
-}: {
-  host: string
-  project?: ProjectId
-  agents: AgentKind[]
-  agent: AgentKind
-  value?: Slot
-  pick: (s: Slot) => void
-  close: () => void
-}) {
-  const [q, setQ] = useState('')
-  const slots = loadout()
-  const add = (s: Slot) => {
-    if (slots.some((x) => same(x, s)) || slots.length >= MAX_SLOTS) return
-    setLoadout([...slots, s])
-  }
-  const items: (PickItem & { slot: Slot })[] = agents.flatMap((a) => {
-    const l = peekModels(host, a, project)
-    return (l?.models ?? []).map((m) => {
-      const slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
-      const inLoadout = slots.some((x) => same(x, slot))
-      return {
-        id: `${a}\0${m.id}`,
-        label: m.name,
-        group: m.provider ? `${AGENT_NAME[a]} · ${m.provider}` : AGENT_NAME[a],
-        keywords: `${m.id} ${a} ${AGENT_NAME[a]}`,
-        slot,
-        hint: m.name !== m.id ? m.id : undefined,
-        glyph: <AgentGlyph agent={a} />,
-        badge: inLoadout ? t('loadout.inLoadout') : undefined,
-        extra: (
-          <>
-            {value && same(value, slot) && (
-              <Icon
-                name="check"
-                size={12}
-              />
-            )}
-            {!inLoadout && slots.length < MAX_SLOTS && (
-              <button
-                type="button"
-                className="ghost add-slot"
-                title={t('loadout.add')}
-                aria-label={t('loadout.add')}
-                onClick={(e) => (e.stopPropagation(), add(slot))}
-              >
-                <Icon
-                  name="plus"
-                  size={12}
-                />
-              </button>
-            )}
-          </>
-        ),
-      }
-    })
-  })
-  const typed = q.trim()
-  if (typed && !items.some((x) => x.slot.model === typed))
-    items.push({
-      id: `custom\0${typed}`,
-      label: t('models.use', { id: typed }),
-      group: t('models.custom'),
-      slot: { agent, model: typed },
-    })
-  const loading = agents.some((a) => peekModels(host, a, project) === null)
-  const errors = agents
-    .map((a) => peekModels(host, a, project)?.error)
-    .filter(Boolean)
-    .join('\n')
-  return (
-    <Dialog
-      className="picker"
-      onClose={close}
-      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close())}
-    >
-      <PickList
-        items={items}
-        q={q}
-        setQ={setQ}
-        placeholder={t('models.search')}
-        cur={value && items.find((x) => same(value, x.slot))?.id}
-        onPick={(x) => (close(), pick(x.slot))}
-        empty={loading ? t('common.loading') : errors || undefined}
-      />
-    </Dialog>
-  )
-}
+// An effort's word in the menu and the chip: "Med" for medium, else the agent's own word capitalised.
+const effortWord = (e: string) => (e === 'medium' ? 'Med' : e.charAt(0).toUpperCase() + e.slice(1))
+// The agent's colour square before a model's name (the design's prov-dot).
+const ProvDot = ({ agent }: { agent: AgentKind }) => (
+  <span
+    className="prov-dot"
+    style={{ background: `var(--agent-${agent})` }}
+  />
+)
 
-// The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
-// effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent; other
-// agents' rows show disabled, with locked as the reason, or with handoff under "Other agents", picked as any (set opens
-// a new chat on them).
+// The one model menu (the design's composer model picker): the working set (greyed where this host can't run a slot),
+// search over every listed model, the current model's effort and fast. fixed: a running chat's agent; other agents'
+// rows show disabled, with locked as the reason, or with handoff under "Other agents", picked as any (set opens a new
+// chat on them).
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
@@ -292,7 +195,6 @@ export function ModelMenu({
   locked,
   handoff,
   editLoadout,
-  openAgent,
   note,
   agents,
   head,
@@ -307,28 +209,18 @@ export function ModelMenu({
   locked?: string
   handoff?: boolean
   editLoadout?: () => void
-  openAgent?: (a: AgentKind) => void
   note?: string
   agents?: readonly AgentKind[]
   head?: HeadItem[]
   label?: string
 }) {
   const [at, setAt] = useState<DOMRect | null>(null)
-  const [all, setAll] = useState(false)
   const why = useAvailability(call, host, true, project)
   useEffect(() => loadModels(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
   const m =
     modelOf(host, value, project)
     ?? (value.model ? undefined : peekModels(host, value.agent, project)?.models.find((x) => x.isDefault))
-  const label =
-    own
-    ?? [
-      value.model ? nameOf(host, value, project) : m ? t('models.defaultIs', { name: m.name }) : t('common.default'),
-      value.effort,
-      value.fast && t('models.fast'),
-    ]
-      .filter(Boolean)
-      .join(' · ')
+  const effort = value.effort || m?.defaultEffort
   const st = peekStatus(host)
   const installed = AGENTS.filter(
     (a) => (!st || (st.tools[a] && (!st.agents[a].off || a === fixed))) && (!agents || agents.includes(a)),
@@ -337,59 +229,49 @@ export function ModelMenu({
     <>
       <button
         type="button"
-        className="chip"
+        className="btn ghost sm model-btn"
         title={note ?? t('models.model')}
         aria-haspopup="menu"
         aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
       >
-        {own === undefined && <AgentGlyph agent={value.agent} />}
-        <span className="chip-val">{label}</span>
-        <Icon
-          name="chevronDown"
-          size={12}
-        />
+        {own === undefined ? (
+          <>
+            <ProvDot agent={value.agent} />
+            <span className="model-name trunc">
+              {value.model ? nameOf(host, value, project) : (m?.name ?? t('common.default'))}
+            </span>
+            {[effort && ` · ${effortWord(effort)}`, value.fast && ` · ${t('models.fast')}`].filter(Boolean).join('')}
+          </>
+        ) : (
+          <span className="model-name trunc">{own}</span>
+        )}
+        {' ▾'}
       </button>
       {at && (
         <MenuPanel
           anchor={at}
           close={() => setAt(null)}
-          {...{
-            call,
-            host,
-            project,
-            value,
-            set,
-            fixed,
-            locked,
-            handoff,
-            editLoadout,
-            openAgent,
-            agents,
-            head,
-            why,
-            installed,
-            m,
-          }}
-          more={() => (setAt(null), setAll(true))}
-        />
-      )}
-      {all && (
-        <ModelPicker
-          host={host}
-          project={project}
-          agents={installed}
-          agent={value.agent}
-          value={value}
-          pick={set}
-          close={() => setAll(false)}
+          {...{ call, host, project, value, set, fixed, locked, handoff, editLoadout, agents, head, why, installed, m }}
         />
       )}
     </>
   )
 }
 
+type Row = {
+  id: string
+  label: string
+  slot?: Slot
+  act?: () => void
+  agent?: AgentKind
+  on: boolean
+  aside?: string
+  kbd?: string
+  off?: boolean
+  group?: string
+}
 function MenuPanel({
   anchor,
   close,
@@ -402,13 +284,11 @@ function MenuPanel({
   locked,
   handoff,
   editLoadout,
-  openAgent,
   agents,
   head,
   why,
   installed,
   m,
-  more,
 }: {
   anchor: DOMRect
   close: () => void
@@ -421,86 +301,53 @@ function MenuPanel({
   locked?: string
   handoff?: boolean
   editLoadout?: () => void
-  openAgent?: (a: AgentKind) => void
   agents?: readonly AgentKind[]
   head?: HeadItem[]
   why: (s: Slot, keep?: AgentKind) => string | null
   installed: AgentKind[]
   m: ModelInfo | undefined
-  more: () => void
 }) {
   const [q, setQ] = useState('')
-  const [sub, setSub] = useState<{ at: DOMRect; items: () => MenuItems } | null>(null) // the open submenu: effort
-  const open = (items: () => MenuItems) => (e: { currentTarget: HTMLElement }) =>
-    setSub({ at: e.currentTarget.getBoundingClientRect(), items })
-  // hostd answers from its 60 s cache; nothing polls (the hosts domain keeps it)
-  const up = useUp(host)
-  useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent, up])
-  const u = useDomainValue('hosts', (s) => s.by[host]?.usage[value.agent] ?? null)
-  const usage = u ? usageLine(u) : ''
+  const [idx, setIdx] = useState(-1)
   useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])
-  const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
   const away = (s: Slot) => !!handoff && !!fixed && s.agent !== fixed // a pick opens a new chat on it
   const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && locked ? locked : null)
-  const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
+  const row = (s: Slot, i?: number): Row => {
     const reason = off(s)
     return {
       id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`,
       slot: s,
+      agent: s.agent,
       label: nameOf(host, s, project),
-      keywords: `${s.model} ${s.agent} ${AGENT_NAME[s.agent]}`,
-      glyph: <AgentGlyph agent={s.agent} />,
-      hint: [s.effort, s.fast && t('models.fast')].filter(Boolean).join(' ') || undefined,
-      extra: !bare && same(s, value) && (
-        <Icon
-          name="check"
-          size={12}
-        />
-      ),
-      badge: reason ?? undefined,
-      disabled: !!reason,
-      cls: reason ? 'off' : '',
+      on: !bare && s.agent === value.agent && s.model === (value.model || m?.id),
+      aside: reason ?? (away(s) ? t('models.newChatHint') : undefined),
+      off: !!reason,
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
-      group:
-        i === undefined
-          ? modelOf(host, s, project)?.provider
-            ? `${AGENT_NAME[s.agent]} · ${modelOf(host, s, project)!.provider}`
-            : AGENT_NAME[s.agent]
-          : undefined,
-      ...(away(s) && {
-        hint: t('models.newChatHint'),
-        group: t('models.otherAgents'),
-        groupNote: t('models.otherAgentsNote'),
-      }),
+      group: away(s) ? t('models.otherAgents') : i === undefined ? AGENT_NAME[s.agent] : t('models.workingSet'),
     }
   }
-  const items: (PickItem & { slot?: Slot; act?: () => void })[] = [
-    ...(head ?? []).map((h) => ({
-      id: h.id,
-      label: h.label,
-      act: h.pick,
-      extra: h.checked && (
-        <Icon
-          name="check"
-          size={12}
-        />
-      ),
-    })),
-    ...slots.flatMap((s, i) => (away(s) ? [] : [row(s, i)])),
-    // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
-    ...(q || (fixed && !slots.some((s) => s.agent === fixed))
-      ? (q ? installed : [fixed!]).flatMap((a) =>
-          (peekModels(host, a, project)?.models ?? []).map((x) =>
-            row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }),
-          ),
+  const f = q.trim().toLowerCase()
+  const match = (r: Row) => !f || `${r.label} ${r.slot?.model ?? ''} ${r.agent ?? ''}`.toLowerCase().includes(f)
+  const listed = slots.map((s, i) => row(s, i))
+  const rows: Row[] = [
+    ...(head ?? []).map((h) => ({ id: h.id, label: h.label, act: h.pick, on: h.checked })),
+    ...listed.filter((r) => !away(r.slot!)),
+    // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to; a
+    // search lists every installed agent's models
+    ...(f || (fixed && !slots.some((s) => s.agent === fixed))
+      ? (f ? installed : [fixed!]).flatMap((a) =>
+          (peekModels(host, a, project)?.models ?? [])
+            .map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))
+            .filter((r) => !listed.some((l) => same(l.slot!, r.slot!))),
         )
       : []),
-    ...slots.flatMap((s, i) => (away(s) ? [row(s, i)] : [])),
-  ]
-  const efforts = bare ? [] : (m?.efforts ?? [])
-  const effortSub = () => effortItems(m, value.effort ?? '', (e) => set({ ...value, effort: e || undefined }))
+    ...listed.filter((r) => away(r.slot!)),
+  ].filter(match)
+  const pick = (r: Row) => !r.off && (close(), r.act ? r.act() : set(r.slot!))
+  const efforts = bare ? [] : [...new Set([...(m?.efforts ?? []), ...(value.effort ? [value.effort] : [])])]
+  const cur = value.effort || m?.defaultEffort || ''
   return (
     <Popover
       anchor={anchor}
@@ -509,43 +356,62 @@ function MenuPanel({
       role="dialog"
       aria-label={t('models.model')}
     >
-      <PickList
-        items={items}
-        q={q}
-        setQ={setQ}
-        placeholder={t('models.searchAll')}
-        cur={bare ? head?.find((h) => h.checked)?.id : items.find((x) => x.slot && same(x.slot, value))?.id}
-        onPick={(x) => !x.disabled && (x.act ? (close(), x.act()) : pick(x.slot!))}
-        empty={slots.length ? t('pick.empty') : t('loadout.emptyMenu')}
-      />
-      {editLoadout && (
+      <div className="menu-search">
+        <input
+          className="input"
+          autoFocus
+          value={q}
+          placeholder={t('models.searchAll')}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => (setQ(e.target.value), setIdx(-1))}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+              (e.preventDefault(), setIdx(Math.max(0, Math.min(rows.length - 1, idx + (e.key === 'ArrowUp' ? -1 : 1)))))
+            else if (e.key === 'Enter' && !imeKey(e.nativeEvent)) {
+              const r = rows[idx < 0 ? 0 : idx]
+              if (r) (e.preventDefault(), pick(r))
+            }
+          }}
+        />
+      </div>
+      <div className="model-list">
+        {rows.map((r, n) => (
+          <Fragment key={r.id}>
+            {r.group && r.group !== rows[n - 1]?.group && <div className="rail-lbl">{r.group}</div>}
+            <div
+              role="menuitemradio"
+              aria-checked={r.on}
+              className={`mi${r.on ? ' on' : ''}${r.off ? ' off' : ''}${n === idx ? ' is-hover' : ''}`}
+              aria-disabled={r.off}
+              title={r.aside}
+              onMouseMove={() => n !== idx && setIdx(n)}
+              onClick={() => pick(r)}
+            >
+              <span className="mi-label model-row">
+                {r.agent && <ProvDot agent={r.agent} />}
+                <span className="trunc">{r.label}</span>
+              </span>
+              {r.aside && <span className="meta trunc">{r.aside}</span>}
+              {r.kbd && <kbd>{r.kbd}</kbd>}
+            </div>
+          </Fragment>
+        ))}
+        {!rows.length && <div className="rail-lbl">{slots.length || f ? t('pick.empty') : t('loadout.emptyMenu')}</div>}
+      </div>
+      {efforts.length > 0 && (
         <>
-          <button
-            type="button"
-            className="mi ghost"
-            onClick={more}
-          >
-            <Icon
-              name="plus"
-              size={12}
-            />
-            <span className="mi-label">{t('loadout.addModels')}</span>
-          </button>
           <div className="mi-sep" />
+          <div className="model-effort">
+            <span className="xs muted">{t('models.effortLabel')}</span>
+            <Seg
+              value={cur}
+              label={t('models.effortLabel')}
+              options={efforts.map((e) => ({ value: e, label: effortWord(e) }))}
+              onChange={(e) => set({ ...value, effort: e === m?.defaultEffort && !value.effort ? undefined : e })}
+            />
+          </div>
         </>
-      )}
-      {(efforts.length > 0 || (!bare && value.effort)) && (
-        <button
-          type="button"
-          className="mi ghost"
-          aria-haspopup="menu"
-          onClick={open(effortSub)}
-          onKeyDown={(e) => e.key === 'ArrowRight' && open(effortSub)(e)}
-        >
-          <span className="mi-label">{t('models.effort')}</span>
-          <span className="dim">{value.effort || t('common.default')}</span>
-          <Icon name="chevronRight" />
-        </button>
       )}
       {!bare && m?.fast && (
         <label className="mi">
@@ -559,40 +425,17 @@ function MenuPanel({
       {editLoadout && (
         <>
           <div className="mi-sep" />
-          <div className="model-menu-foot">
-            <button
-              type="button"
-              className="link"
-              onClick={() => (close(), editLoadout())}
-            >
-              <Icon
-                name="settings"
-                size={12}
-              />{' '}
-              {t('loadout.edit')}
-            </button>
-            <span className="grow" />
-            <kbd>{kbd('?')}</kbd>
-            <span className="dim small">{t('models.cycleEffort')}</span>
+          <div
+            role="menuitem"
+            tabIndex={0}
+            className="mi"
+            onClick={() => (close(), editLoadout())}
+            onKeyDown={(e) => e.key === 'Enter' && (close(), editLoadout())}
+          >
+            <span className="muted">{t('models.editSet')}</span>
+            <span className="meta">›</span>
           </div>
         </>
-      )}
-      {usage && openAgent && (
-        <button
-          type="button"
-          className="ghost usage-line small"
-          onClick={() => (close(), openAgent(value.agent))}
-        >
-          {AGENT_NAME[value.agent]} · {usage}
-        </button>
-      )}
-      {sub && (
-        <Menu
-          anchor={sub.at}
-          items={sub.items()}
-          close={() => setSub(null)}
-          back={() => setSub(null)}
-        />
       )}
     </Popover>
   )

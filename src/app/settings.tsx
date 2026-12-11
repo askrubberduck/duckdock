@@ -10,7 +10,6 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { kitSource } from '../client/kit-look.ts'
 import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
@@ -773,7 +772,6 @@ export function Settings({
                 agent={kitAgent}
                 settings={{
                   toModels: () => go({ k: 'models' }),
-                  toAgent: (a) => go({ k: 'agents' }, kitSource() ?? cur, a),
                 }}
                 toHub={() => go({ k: 'hub' })}
               />

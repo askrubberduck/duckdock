@@ -197,7 +197,6 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           value={pickSel}
           set={setSel}
           editLoadout={() => settings('models')}
-          openAgent={(a) => settings('agents', { host: at.host.name, agent: a })}
         />
       }
       ring={
@@ -353,7 +352,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             set={(m) => switchModel(cur, m)}
             handoff={!cur.session.agentOpen}
             editLoadout={() => settings('models')}
-            openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
             note={noted === cur.key ? t('models.nextTurn') : undefined}
           />
         )
