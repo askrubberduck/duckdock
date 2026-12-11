@@ -441,23 +441,14 @@ a.inline-att {
   flex-direction: column;
   border: 1px solid var(--border);
   background: var(--surface-1);
+}
+.composer > .queue {
   margin-bottom: var(--sp-2);
-  overflow: hidden;
 }
-.qm-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
-.qm-title {
-  flex: none;
-}
-.qm-hint::before {
-  content: "· ";
+/* an opened long message: all its lines */
+.qm-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 html.phone .qm-hint:not(.important) {
   display: none;
@@ -467,71 +458,6 @@ html.phone .qm-hint:not(.important) {
   flex-direction: column;
   max-height: 168px;
   overflow-y: auto;
-}
-.qm-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 6px var(--sp-2);
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-  font-size: var(--t-xs);
-}
-.qm-row:last-child {
-  border-bottom: 0;
-}
-.qm-mark {
-  min-width: 8px;
-  line-height: 22px;
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-}
-.qm-body {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding-top: 3px;
-}
-.qm-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.qm-row.expanded .qm-text {
-  display: block;
-  -webkit-line-clamp: unset;
-}
-.qm-row.sending .qm-text {
-  color: var(--fg-muted);
-}
-.qm-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
-}
-.qm-att {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-1);
-  background: var(--surface-2);
-}
-.qm-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-}
-.qm-steer {
-  height: 22px;
-  padding: 0 6px;
 }
 .menu.slash {
   max-width: none;

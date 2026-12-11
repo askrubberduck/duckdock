@@ -22,7 +22,7 @@ const q = (id: string, text: string, extra: Partial<QueuedMessage> = {}): Queued
 const renderQueue = (props: Parameters<typeof QueueStrip>[0]) =>
   renderToString(createElement(QueueStrip, props)).replaceAll('<!-- -->', '')
 
-test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hints, attachments, and steer button', () => {
+test('QueueStrip: returns null when empty, uses the kit queue classes, shows hints, attachments, and steer button', () => {
   const noop = () => {}
   expect(renderQueue({ items: [], canSteer: true, disabled: false, onAct: noop })).toBe('')
 
@@ -37,7 +37,7 @@ test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hi
   })
   expect(html).toContain('class="queue"')
   expect(html).toContain('Queued')
-  expect(html).toContain('<span class="qm-count">2</span>')
+  expect(html).toContain('<b>Queued · 2</b>')
   expect(html).toContain('sends after turn')
   expect(html).toContain('shot.png')
   expect(html).toContain('Show all')
@@ -68,7 +68,7 @@ test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hi
     disabled: false,
     onAct: noop,
   })
-  expect(paused).toContain('qm-hint trunc important')
+  expect(paused).toContain('qm-hint important warn')
   expect(paused).toContain('paused')
   expect(paused).toContain('aria-label="Send now"')
 
@@ -80,7 +80,7 @@ test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hi
     disabled: false,
     onAct: noop,
   })
-  expect(limited).toContain('qm-hint trunc important')
+  expect(limited).toContain('qm-hint important warn')
   expect(limited).toContain('waits for limit')
 })
 
@@ -100,7 +100,7 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
     disabled: false,
     onAct: noop,
   })
-  expect(sending).toContain('<span class="qm-count">2</span>')
+  expect(sending).toContain('<b>Queued · 2</b>')
   expect(sending).toContain('delivering to agent…')
   expect(sending).toContain('sending…')
   expect(sending).toContain('Uploading… 45%')
@@ -122,7 +122,7 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
     disabled: false,
     onAct: noop,
   })
-  expect(arrived).toContain('<span class="qm-count">1</span>')
+  expect(arrived).toContain('<b>Queued · 1</b>')
   expect(arrived).not.toContain('role="status"')
 
   // Chat does not render PendingBubble when pendingSend.queued is true, and never renders .untaken
