@@ -377,11 +377,6 @@
     width: 0;
   }
 }
-/* a tag just cut: stamped on */
-.fac-tag b.enter {
-  display: inline-block;
-  animation: fac-stamp 380ms var(--ease) backwards;
-}
 @keyframes fac-stamp {
   from {
     opacity: 0;

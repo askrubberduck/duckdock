@@ -1218,21 +1218,3 @@ button.board-ic .icon {
   flex: 0 1 auto;
   min-width: 0;
 }
-
-/* a sticky head (system.css .sticky-head, .table.sticky th): its 1px hairline shows only after its list scrolls */
-@supports (animation-timeline: scroll()) {
-  @keyframes dd-scroll-hairline {
-    from {
-      border-bottom-color: transparent;
-    }
-    to {
-      border-bottom-color: var(--border);
-    }
-  }
-  .sticky-head,
-  .table.sticky th {
-    animation: dd-scroll-hairline linear both;
-    animation-timeline: scroll(nearest);
-    animation-range: 0 16px;
-  }
-}

@@ -733,19 +733,6 @@ html.phone .modal.sheet {
   align-items: center;
   min-width: 0;
 }
-html.phone .ctx-strip {
-  grid-template-columns: 1fr;
-  gap: 0;
-  padding: 0;
-}
-html.phone .ctx-cell + .ctx-cell::before {
-  left: var(--sp-3);
-  right: var(--sp-3);
-  top: 0;
-  bottom: auto;
-  width: auto;
-  height: 1px;
-}
 html.phone .setting-more > summary {
   padding: var(--sp-2) 0;
 }
