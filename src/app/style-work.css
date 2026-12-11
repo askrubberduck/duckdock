@@ -56,7 +56,7 @@
 .lane > li:last-child::before {
   display: none;
 }
-/* the bar of the screens that are not on the kit topbar yet (report.tsx, accounts.tsx, view.tsx, work-item.tsx) */
+/* the bar of the screens that are not on the kit topbar yet (report.tsx, accounts.tsx, view.tsx) */
 .work-bar {
   justify-content: flex-start;
   gap: var(--sp-3);
@@ -265,9 +265,6 @@
 .wi-edit .crow input {
   min-width: 0;
 }
-.wi-edit .lab {
-  color: var(--fg-muted);
-}
 .wi-sum {
   display: flex;
   flex-wrap: wrap;
@@ -278,23 +275,6 @@
 .wi-sum b {
   color: var(--fg);
   font: var(--t-sm)/var(--font-extent) var(--font-mono);
-}
-.work .tag {
-  display: inline-flex;
-  align-items: center;
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-2);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.work .tag.need {
-  background: var(--selected);
-  color: var(--accent-text);
-}
-.work .lab {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
 }
 .work .needs {
   display: flex;

@@ -213,7 +213,7 @@ export function Item({
     return (
       <>
         <div className="r">
-          <span className="lab">{t('page.plan')}</span>
+          <span className="meta">{t('page.plan')}</span>
           <span className="prog">
             <i style={{ width: `${(100 * d) / p.length}%` }} />
           </span>
@@ -233,42 +233,43 @@ export function Item({
         aria-label={t('work.title')}
         data-item={c.key}
       >
-        <div
-          className="bar work-bar"
+        <header
+          className="topbar"
           data-tauri-drag-region
         >
-          <IconButton
-            icon="arrowLeft"
-            label={`${t('work.back')} (esc)`}
-            onClick={() => setItem()}
-          />
-          <span className="crumb">
-            <span className="muted">{t('work.title')}</span> ›{' '}
-            <b>{c.ticket?.key ?? (c.key.includes(':') ? title : c.key)}</b>
-          </span>
-          <span className="grow" />
-          {v && !editing && (
-            <button
-              className="btn sm"
-              data-edit
-              onClick={() => setEditing(true)}
-            >
-              {t('ticket.edit')} <kbd>E</kbd>
-            </button>
-          )}
-          {(c.ticket ?? v?.ticket) && (
-            <button
-              className="btn sm"
-              onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
-            >
-              {t('ticket.open')}{' '}
-              <Icon
-                name="arrowUpRight"
-                size={12}
-              />
-            </button>
-          )}
-        </div>
+          <div className="hrow gap-2">
+            <IconButton
+              icon="arrowLeft"
+              label={`${t('work.back')} (esc)`}
+              onClick={() => setItem()}
+            />
+            <span className="muted">{t('work.title')}</span>›
+            <b className="trunc">{c.ticket?.key ?? (c.key.includes(':') ? title : c.key)}</b>
+          </div>
+          <div className="hrow gap-2">
+            {v && !editing && (
+              <button
+                className="btn sm"
+                data-edit
+                onClick={() => setEditing(true)}
+              >
+                {t('ticket.edit')} <kbd>E</kbd>
+              </button>
+            )}
+            {(c.ticket ?? v?.ticket) && (
+              <button
+                className="btn sm"
+                onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
+              >
+                {t('ticket.open')}{' '}
+                <Icon
+                  name="arrowUpRight"
+                  size={12}
+                />
+              </button>
+            )}
+          </div>
+        </header>
         <div className="wi-scroll">
           <div className="wi-head">
             <div className="wi-key">
@@ -345,7 +346,7 @@ export function Item({
               className="needs"
               data-need={need}
             >
-              <span className="tag need">{t('page.needsYou')}</span>
+              <span className="badge line accent">{t('page.needsYou')}</span>
               <div className="w">
                 {need === 'asking' ? (
                   <LineQuestion
@@ -470,7 +471,7 @@ export function Item({
               className="blk"
               data-blockers
             >
-              <span className="lab">{t('ticket.blockedBy')}</span>
+              <span className="meta">{t('ticket.blockedBy')}</span>
               {bl.list.map((b) => (
                 <button
                   key={b.key}
@@ -519,7 +520,9 @@ export function Item({
                         {label(s)}
                       </b>
                       <span className="muted">{detail(s)}</span>
-                      {s.kind === 'run' && s.item && need && <span className="tag need">{t('page.needsYou')}</span>}
+                      {s.kind === 'run' && s.item && need && (
+                        <span className="badge line accent">{t('page.needsYou')}</span>
+                      )}
                       <span className="tm">{when(s.ts)}</span>
                     </div>
                     {!s.folded
@@ -665,7 +668,7 @@ export function Item({
                             className="sub"
                             data-checklist={`${checks.filter((x) => x.done).length}/${checks.length}`}
                           >
-                            <span className="lab">{t('page.checklist')}</span>
+                            <span className="meta">{t('page.checklist')}</span>
                             <span className="grow" />
                             <span className="prog">
                               <i style={{ width: `${(100 * checks.filter((x) => x.done).length) / checks.length}%` }} />

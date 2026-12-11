@@ -47,7 +47,7 @@ export function TicketActs({
     >
       <h4>{t('ticket.acts')}</h4>
       <label className="r">
-        <span className="lab">{t('ticket.moveTo')}</span>
+        <span className="meta">{t('ticket.moveTo')}</span>
         <Select
           label={t('ticket.moveTo')}
           value=""
@@ -116,7 +116,7 @@ export function TicketActs({
             onChange={set('body')}
           />
           <label className="r">
-            <span className="lab">{t('ticket.parent')}</span>
+            <span className="meta">{t('ticket.parent')}</span>
             <input
               className="input mono"
               value={draft.parent}
@@ -271,7 +271,7 @@ export function TicketEdit({
           className="needs"
           data-changed={changed.map((x) => x.field).join(' ')}
         >
-          <span className="tag need">{t('ticket.changedTitle')}</span>
+          <span className="badge line accent">{t('ticket.changedTitle')}</span>
           <div className="w">
             <ul>
               {changed.map((x) => (
@@ -293,7 +293,7 @@ export function TicketEdit({
         </div>
       )}
       <label className="f">
-        <span className="lab">{t('ticket.newTitle')}</span>
+        <span className="meta">{t('ticket.newTitle')}</span>
         <input
           className="input"
           value={title}
@@ -302,7 +302,7 @@ export function TicketEdit({
         />
       </label>
       <label className="f">
-        <span className="lab">{t('ticket.kind')}</span>
+        <span className="meta">{t('ticket.kind')}</span>
         <Select
           label={t('ticket.kind')}
           value={kind}
@@ -311,7 +311,7 @@ export function TicketEdit({
         />
       </label>
       <div className="f">
-        <span className="lab">{t('page.criteriaTitle')}</span>
+        <span className="meta">{t('page.criteriaTitle')}</span>
         {crits.map((c, j) => (
           <div
             key={j}
@@ -340,7 +340,7 @@ export function TicketEdit({
         </button>
       </div>
       <label className="f">
-        <span className="lab">{t('ticket.newBody')}</span>
+        <span className="meta">{t('ticket.newBody')}</span>
         <textarea
           className="textarea"
           rows={9}
@@ -351,7 +351,7 @@ export function TicketEdit({
         <span className="muted">{t('ticket.bodyNote')}</span>
       </label>
       <label className="f">
-        <span className="lab">{t('ticket.status')}</span>
+        <span className="meta">{t('ticket.status')}</span>
         <Select
           label={t('ticket.status')}
           value={status}
@@ -364,7 +364,7 @@ export function TicketEdit({
         />
       </label>
       <div className="f">
-        <span className="lab">{t('page.links')}</span>
+        <span className="meta">{t('page.links')}</span>
         <div className="links">
           {rels.map((l) => (
             <button
@@ -414,7 +414,7 @@ export function TicketEdit({
         className="f"
         data-readiness
       >
-        <span className="lab">{t('ticket.readiness')}</span>
+        <span className="meta">{t('ticket.readiness')}</span>
         {factRows(row.facts.filter((f) => f.id !== 'factory'))}
       </div>
     </div>
