@@ -31,7 +31,8 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
   const [open, setOpen] = useState<GroupId | null>(null)
   const [drop, setDrop] = useState<GroupId | null>(null)
   const [blank, setBlank] = useState(0) // a name cleared: its field again, showing the group's name
-  const [sel, setSel] = useState<string[]>([]) // the hosts ticked in the hosts table, for a move of them all
+  const [ticked, setSel] = useState<string[]>([]) // the hosts ticked in the hosts table, for a move of them all
+  const sel = ticked.filter((x) => state.hosts.some((h) => h.name === x)) // a removed host drops out
   const put = (id: GroupId, name: string) =>
     name
       ? s.go(() => client.call(vault.src, 'group.put', { id, name }).then(acts.reread))
