@@ -60,10 +60,6 @@ button.tok {
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }
-/* the bar is the title bar while the sidebar is hidden: the shell pads only a .bar */
-[data-tauri] .app.left-off > .ff > .topbar {
-  padding-left: var(--titlebar-left);
-}
 /* a ticket's prompt is prose: it wraps in the kit output */
 .ff .output pre {
   white-space: pre-wrap;
