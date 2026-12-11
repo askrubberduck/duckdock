@@ -251,6 +251,10 @@ html.tablet .ff-drawer {
     height: auto;
     padding: var(--sp-1) var(--sp-3);
   }
+  /* the tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
+  .ff-grp {
+    flex-wrap: wrap;
+  }
   .stations {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--sp-3);
