@@ -12,6 +12,11 @@
   flex-direction: column;
   min-height: 0;
 }
+@media (max-width: 960px) {
+  .settings-nav {
+    width: 200px;
+  }
+}
 .settings-nav > .rail-scroll {
   flex: 1;
   min-height: 0;

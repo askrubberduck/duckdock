@@ -586,3 +586,108 @@ html.phone .qm-hint:not(.important) {
   bottom: 0;
   background: var(--bg);
 }
+/* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame */
+.tray {
+  border-top: none;
+  max-width: var(--composer-max);
+  margin: 0 auto;
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  background: var(--surface-1);
+}
+.tray:not(:has(.tray-head > *)) {
+  display: none;
+}
+.tray-head {
+  justify-content: space-between;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 2px var(--sp-3);
+  font-size: var(--t-xs);
+}
+.tray-head:hover {
+  background: var(--hover);
+}
+.tray-head > .btn {
+  flex: none;
+}
+.tray-head > .run-strip,
+.task-line > .task-row {
+  flex: 1;
+  min-width: 0;
+}
+.run-strip {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.run-total {
+  display: none;
+}
+.run-time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.run-chev {
+  flex: none;
+}
+.run-glyph {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+.run-glyph.err {
+  color: var(--err);
+}
+.tasks-pop {
+  width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
+  max-height: 60vh;
+}
+.task-group {
+  padding: var(--sp-1) var(--sp-2) 0;
+  color: var(--fg-muted);
+}
+.task-line {
+  display: flex;
+  align-items: center;
+}
+.task-stop {
+  visibility: hidden;
+}
+.task-line:hover > .task-stop,
+.task-stop:focus-within {
+  visibility: visible;
+}
+.task-row[aria-pressed="true"] {
+  background: var(--surface-2);
+}
+.task-row.ended {
+  color: var(--fg-muted);
+}
+button.task-fold {
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  font: inherit;
+  white-space: normal;
+}
+.task-detail {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-1) calc(12px + var(--sp-2)); /* the rule starts where the task text starts */
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--border);
+}
+.task-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  font: inherit;
+  white-space: normal;
+  text-align: left;
+  padding: var(--sp-1) var(--sp-2);
+}
