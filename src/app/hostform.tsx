@@ -256,9 +256,9 @@ export function KeyFileField({
   return (
     <div className="hf">
       <label htmlFor="hf-kf">{t('host.f.keyFile')}</label>
-      <div className="combo prefixed">
+      <div className="combo">
         <span
-          className="pre mono"
+          className="mono"
           aria-hidden="true"
         >
           ~/.ssh/
@@ -420,7 +420,7 @@ export function HostForm({
       <div className="combo">
         <input
           id="hf-key"
-          className={`mono${f.agent ? ' agent' : ''}`}
+          className={f.agent ? undefined : 'mono'}
           value={f.agent ? '' : f.key}
           placeholder={f.agent ? t('host.f.agentPh') : '~/.ssh/id_ed25519'}
           readOnly={readOnly || f.agent || isFresh}

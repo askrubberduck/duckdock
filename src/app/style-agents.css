@@ -33,12 +33,11 @@
   .agent-host-list > .ls-item > .ls-row > .ls-act {
     grid-area: action;
   }
-  .settings .agent-host-list .ls-body .card.row:has(> .usage-inline) {
+  .agent-host-list .setting-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .settings .agent-host-list .ls-body .usage-inline {
+  .agent-host-list .usage-inline {
     flex-wrap: wrap;
-    justify-self: stretch;
   }
 }
 .agent-login-method {

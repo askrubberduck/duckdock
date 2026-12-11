@@ -13,7 +13,7 @@ import { prefs, setPrefs, ZOOMS } from './prefs.ts'
 import { Row, Sec, Err, Field } from './settings-kit.tsx'
 import { isRemote, tauri } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
 // APP pages, for every host: this browser's prefs; General's language, tips and links: serve's prefs file, shared with
@@ -40,7 +40,8 @@ export function GeneralPage({
         id="language"
         title={t('settings.app.language')}
       >
-        <Seg
+        <Select
+          label={t('settings.app.language')}
           name="lang"
           value={l.lang}
           onChange={(lang) => (setLinks({ lang }), push && void pushLang(push).catch(() => {}))}
@@ -77,7 +78,8 @@ export function GeneralPage({
         desc={t('settings.app.hostBrowserNote')}
       >
         {l.browsers.length ? (
-          <Seg
+          <Select
+            label={t('settings.app.hostBrowser')}
             name="hostBrowser"
             value={l.browsers.some((b) => b.id === l.hostBrowser) ? l.hostBrowser! : l.browsers[0]!.id}
             onChange={(hostBrowser) => setLinks({ hostBrowser })}
@@ -92,7 +94,8 @@ export function GeneralPage({
         title={t('settings.app.browserProfile')}
         desc={t('settings.app.browserProfileNote')}
       >
-        <Seg
+        <Select
+          label={t('settings.app.browserProfile')}
           name="browserProfile"
           value={l.browserProfile}
           onChange={(browserProfile) => setLinks({ browserProfile })}
@@ -128,7 +131,8 @@ export function GeneralPage({
           id="editor"
           title={t('settings.app.openWith')}
         >
-          <Seg
+          <Select
+            label={t('settings.app.openWith')}
             name="editor"
             value={p.editor}
             onChange={(editor) => setPrefs({ editor })}
@@ -414,7 +418,8 @@ export function AppearancePage() {
             title={t('settings.app.zoom')}
             desc={t('settings.app.zoomHint', { mod: MOD })}
           >
-            <Seg
+            <Select
+              label={t('settings.app.zoom')}
               name="zoom"
               value={String(p.zoom)}
               onChange={(v) => setPrefs({ zoom: Number(v) })}
@@ -433,7 +438,8 @@ export function AppearancePage() {
             title={t('settings.app.fontSize')}
             desc={t('settings.app.fontSizeHint')}
           >
-            <Seg
+            <Select
+              label={t('settings.app.fontSize')}
               name="fontSize"
               value={String(p.fontSize)}
               onChange={(v) => setPrefs({ fontSize: Number(v) })}
@@ -445,7 +451,8 @@ export function AppearancePage() {
             title={t('settings.app.fontFamily')}
             desc={t('settings.app.fontFamilyHint')}
           >
-            <Seg
+            <Select
+              label={t('settings.app.fontFamily')}
               name="fontFamily"
               value={p.fontFamily}
               onChange={(fontFamily) => setPrefs({ fontFamily })}

@@ -339,9 +339,10 @@ export function Sec({
   )
 }
 
-// A settings row: its title, one grey line, an optional hint line, the control on the right, a hairline under it.
-// mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's).
-export const Row = ({
+// A settings row: its title, one grey line, an optional hint line, the control on one axis right, a hairline under it.
+// mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's);
+// wide: a long control (a form, a list) under the title.
+export function Row({
   id,
   icon,
   title,
@@ -349,6 +350,7 @@ export const Row = ({
   hint,
   mark,
   tag,
+  wide,
   children,
 }: {
   id: string
@@ -358,41 +360,37 @@ export const Row = ({
   hint?: string
   tag?: ReactNode
   mark?: ReactNode
+  wide?: boolean
   children: ReactNode
-}) => (
-  <Sec
-    id={id}
-    title={
-      icon ? (
-        <>
-          <Icon
-            name={icon}
-            size={14}
-          />{' '}
+}) {
+  const ref = useSecRef<HTMLElement>(id)
+  return (
+    <section
+      ref={ref}
+      id={`sec-${id}`}
+      className={wide ? 'setting-row wide' : 'setting-row'}
+    >
+      <div className="setting-label">
+        <b>
+          {icon && (
+            <>
+              <Icon
+                name={icon}
+                size={14}
+              />{' '}
+            </>
+          )}
           {title}
-        </>
-      ) : tag ? (
-        <>
-          {title} {tag}
-        </>
-      ) : (
-        title
-      )
-    }
-    note={desc}
-    className="row"
-    head={
-      (hint || mark) && (
-        <>
-          {hint && <span className="dim hint">{hint}</span>}
-          {mark}
-        </>
-      )
-    }
-  >
-    {children}
-  </Sec>
-)
+          {tag && <> {tag}</>}
+        </b>
+        {desc && <span className="dim">{desc}</span>}
+        {hint && <span className="dim">{hint}</span>}
+        {mark}
+      </div>
+      <div className="setting-ctl">{children}</div>
+    </section>
+  )
+}
 
 // A text setting: its title and chip, the field under them, the hint under that.
 export const TextRow = ({
@@ -480,7 +478,7 @@ export function UnitField({
   useEffect(() => setV(value), [value])
   const commit = () => void (v.trim() !== value && save(v.trim()))
   return (
-    <span className={`unit-in${disabled ? ' dis' : ''}`}>
+    <span className="combo unit">
       <input
         type="number"
         aria-label={label}

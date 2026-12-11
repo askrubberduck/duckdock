@@ -108,33 +108,32 @@ export function Trackers({ api }: { api: TicketsApi }) {
         title="Linear"
         desc={t('trackers.linearNote')}
         mark={<Mark s={sl} />}
+        wide
       >
-        <div className="wide">
-          <form
-            className="secret-add"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const f = e.currentTarget
-              void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
-            }}
+        <form
+          className="secret-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = e.currentTarget
+            void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
+          }}
+        >
+          <input
+            type="password"
+            name="apiKey"
+            autoComplete="new-password"
+            placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
+            required
+          />
+          <button
+            className="primary"
+            disabled={sl.busy}
           >
-            <input
-              type="password"
-              name="apiKey"
-              autoComplete="new-password"
-              placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
-              required
-            />
-            <button
-              className="primary"
-              disabled={sl.busy}
-            >
-              {t('common.save')}
-            </button>
-          </form>
-          {v?.linear && saved(sl, 'linear')}
-          <Err e={sl.err} />
-        </div>
+            {t('common.save')}
+          </button>
+        </form>
+        {v?.linear && saved(sl, 'linear')}
+        <Err e={sl.err} />
       </Row>
       <Row
         id="jira"
@@ -142,51 +141,50 @@ export function Trackers({ api }: { api: TicketsApi }) {
         title="Jira Cloud"
         desc={t('trackers.jiraNote')}
         mark={<Mark s={sj} />}
+        wide
       >
-        <div className="wide">
-          <form
-            key={JSON.stringify(v?.jira)}
-            className="secret-add"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const f = new FormData(e.currentTarget),
-                token = String(f.get('token'))
-              void save(sj, {
-                jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
-              })
-            }}
+        <form
+          key={JSON.stringify(v?.jira)}
+          className="secret-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = new FormData(e.currentTarget),
+              token = String(f.get('token'))
+            void save(sj, {
+              jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
+            })
+          }}
+        >
+          <input
+            name="site"
+            defaultValue={v?.jira?.site}
+            placeholder="https://acme.atlassian.net"
+            required
+            spellCheck={false}
+          />
+          <input
+            name="email"
+            type="email"
+            defaultValue={v?.jira?.email}
+            placeholder="me@acme.com"
+            required
+          />
+          <input
+            type="password"
+            name="token"
+            autoComplete="new-password"
+            placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
+            required={!v?.jira}
+          />
+          <button
+            className="primary"
+            disabled={sj.busy}
           >
-            <input
-              name="site"
-              defaultValue={v?.jira?.site}
-              placeholder="https://acme.atlassian.net"
-              required
-              spellCheck={false}
-            />
-            <input
-              name="email"
-              type="email"
-              defaultValue={v?.jira?.email}
-              placeholder="me@acme.com"
-              required
-            />
-            <input
-              type="password"
-              name="token"
-              autoComplete="new-password"
-              placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
-              required={!v?.jira}
-            />
-            <button
-              className="primary"
-              disabled={sj.busy}
-            >
-              {t('common.save')}
-            </button>
-          </form>
-          {v?.jira && saved(sj, 'jira')}
-          <Err e={sj.err} />
-        </div>
+            {t('common.save')}
+          </button>
+        </form>
+        {v?.jira && saved(sj, 'jira')}
+        <Err e={sj.err} />
       </Row>
       <Sec
         id="trackerAgents"

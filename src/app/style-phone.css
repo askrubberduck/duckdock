@@ -479,7 +479,7 @@ html:is(.phone, .tablet.slim) .settings-nav .found {
 html:is(.phone, .tablet.slim) .settings-nav .nav-group {
   display: none;
 }
-html:is(.phone, .tablet.slim) .settings-nav button:not(.x) {
+html:is(.phone, .tablet.slim) .settings-nav .nav-item {
   flex: none;
   width: auto;
   padding: 0 var(--sp-3);
@@ -492,9 +492,9 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on {
   color: var(--bg);
   border-color: var(--fg);
 }
-html.phone .settings .card.row,
+html.phone .setting-row,
 html.phone .settings .card.text-row.remote,
-html.phone .settings .field,
+html.phone .field,
 html.phone .modal label,
 html.phone .frow {
   grid-template-columns: minmax(0, 1fr);
@@ -510,9 +510,6 @@ html.phone .fac-table.grouped {
 }
 html.phone .settings label.mode {
   flex-wrap: wrap;
-}
-html.phone .settings .card.row > :last-child {
-  justify-self: start;
 }
 /* menus and popovers: touch rows, no shortcuts, inside the screen; a dialog a full-width sheet from the top */
 html.phone .pop {
