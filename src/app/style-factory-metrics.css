@@ -1,6 +1,5 @@
-/* ⚙ the line's numbers (factory-metrics.tsx): one fact a name and its value, mono, tabular, each its least width so
-   a value that changes moves nothing; zero dims, an escape or a closed PR --err, a hot host --warn with its cause. No
-   accent: nothing here needs the human. A popover at the top right; a drawer on a tablet, the whole screen on a phone. */
+/* ⚙ the line's numbers (factory-metrics.tsx): a kit inspector as a popover at the top right; a drawer on a tablet,
+   the whole screen on a phone. */
 .ff-met {
   position: fixed;
   right: 16px;
@@ -9,141 +8,20 @@
   width: 780px;
   max-width: calc(100vw - 32px);
   max-height: calc(var(--frame-h) - 108px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--surface-2);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-dialog);
-  animation: metIn 160ms var(--ease);
 }
-@keyframes metIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-.ff-met .mh {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-.ff-met .mh h4 {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font: inherit;
-  font-weight: 600;
-}
-.ff-met .pc {
-  flex: none;
-  width: 4px;
-  height: 12px;
-  background: var(--pc);
-}
-.ff-met .mh .dt {
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-}
-.ff-met .mh .x {
-  margin-left: auto;
-}
-.ff-met .mb {
-  overflow-y: auto;
-  padding: var(--sp-1) var(--sp-3) var(--sp-3);
-  overscroll-behavior: contain;
-}
-.ff-met .ms {
-  padding: var(--sp-2) 0 var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.ff-met .ms h5 {
-  margin: 0 0 var(--sp-2);
-  font: 600 var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.ff-met .ms.set {
-  border-bottom: 0;
-}
-.ff-met .mr {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  column-gap: var(--sp-2);
-  align-items: baseline;
-  padding: var(--sp-1) 0;
-}
-.ff-met .rl {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-family: var(--font-mono);
-}
-.ff-met .mr.tot {
-  border-top: 1px dashed var(--border);
-  margin-top: var(--sp-1);
-  padding-top: var(--sp-1);
-}
-.ff-met .mr.tot .rl {
-  color: var(--fg-muted);
-}
-.ff-met .mfs,
-.ff-met .mn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--sp-3);
-  row-gap: var(--sp-1);
-  min-width: 0;
-}
-.ff-met .mn {
-  margin-top: var(--sp-2);
-}
-.ff-met .mf {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-1);
-  min-width: var(--w, auto);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.ff-met .mf b {
-  color: var(--fg);
-}
-.ff-met .mf i {
-  font-style: normal;
-  color: var(--fg-faint);
-}
-.ff-met .mf.z,
-.ff-met .mf.z b {
-  color: var(--fg-muted);
-}
-.ff-met .mf.bad b {
-  color: var(--err);
-}
-.ff-met .mf.warn,
-.ff-met .mf.warn b {
-  color: var(--warn);
-}
+/* a fact's meter: its share of a cap */
 .ff-met .meter {
   align-self: center;
   width: 44px;
   height: 4px;
   background: var(--surface-2);
-  overflow: hidden;
 }
-.ff-met .meter s {
+.ff-met .meter > i {
   display: block;
   height: 100%;
-  width: var(--v);
-  background: var(--fg-muted);
-}
-.ff-met .mf.warn .meter s {
-  background: var(--warn);
+  background: currentColor;
 }
 @media (max-width: 1100px) {
   .ff-met {
@@ -155,13 +33,6 @@
     max-width: 100vw;
     max-height: none;
     border-width: 0 0 0 1px;
-    animation-name: metSide;
-  }
-  @keyframes metSide {
-    from {
-      transform: translateX(24px);
-      opacity: 0;
-    }
   }
 }
 @media (max-width: 600px) {
@@ -172,74 +43,8 @@
     z-index: var(--z-modal);
     border: 0;
   }
-  .ff-met .mb {
-    padding: 0 var(--sp-3) var(--sp-6);
+  .ff-met .line-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
-  .ff-met .mr {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ff-met .rl {
-    margin-top: var(--sp-1);
-  }
-  .ff-met .mf {
-    min-width: 0;
-  }
-}
-/* Factory › Metrics › Hosts: .fh-card is the frame around the shared .load-list */
-.ff-host {
-  display: grid;
-  gap: var(--sp-2);
-}
-.fh-top {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  padding-bottom: var(--sp-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.fh-name {
-  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
-  color: var(--fg);
-}
-.fh-card.bad .fh-name {
-  color: var(--err);
-}
-.fh-check {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
-.fh-btn {
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--fg-muted);
-  font-size: var(--t-xs);
-}
-.fh-btn:hover,
-.fh-btn.on {
-  color: var(--fg);
-  border-color: var(--border-strong);
-  background: var(--surface-2);
-}
-.fh-procs {
-  margin-top: var(--sp-1);
-  padding-top: var(--sp-2);
-  border-top: 1px dashed var(--border);
-}
-.fh-procs table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.fh-procs td {
-  padding: var(--sp-1) var(--sp-1);
-}
-.fh-procs td.num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-muted);
-}
-.fh-procs td.num b {
-  color: var(--fg);
 }

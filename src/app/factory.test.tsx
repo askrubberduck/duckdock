@@ -931,8 +931,8 @@ test('⚙ the numbers: read while open, a row a project, the router and hosts fa
   expect(secs).toEqual(['out', 'usd', 'q', 'auto', 'rt', 'host'])
   const text = html(panel())
   expect(text).toContain(t('factory.met.out'))
-  expect(text).toMatch(/kept<\/span><b>\d+\/\d+<\/b>/) // k/n, never a bare percent
-  expect(text).not.toContain('class="mr tot"') // one project shown: no all row
+  expect(text).toMatch(/kept<\/span><b[^>]*>\d+\/\d+<\/b>/) // k/n, never a bare percent
+  expect(text).not.toContain('data-all') // one project shown: no all row
   expect(text).not.toContain('gpu') // the mock's host has none
   expect(text).not.toContain('var(--accent)')
   await m.press(t('factory.settings'), panel())
