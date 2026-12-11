@@ -21,7 +21,7 @@ export function DuckMark({ s, small }: { s: Pick<Session, 'agent' | 'handle'>; s
   const [H, B, W, K] = DUCK_PALETTE[b],
     c: Record<string, string> = { H, B, W, K, E: '#111' }
   return (
-    <span className={`bd-duck a-${s.agent}${small ? ' s' : ''}`}>
+    <span className={`duck a-${s.agent}${small ? ' s' : ''}`}>
       <svg
         viewBox="0 0 8 8"
         shapeRendering="crispEdges"
@@ -62,7 +62,8 @@ export type PostDeps = {
   where?: (p: Post) => ReactNode // its project, in the all-projects feed (board-all.tsx)
 }
 
-export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDeps) {
+// replies: its last replies, drawn in the post under its body (feed.html .thread)
+export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDeps, replies?: ReactNode) {
   const v = postView(p),
     s = p.author.kind === 'chat' ? d.chat(p.author.id) : undefined
   const clockOf = (
@@ -78,15 +79,17 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       ? [
           <span
             key={`c:${x.ref}`}
-            className="bd-to"
+            className="mention hstack gap-1"
             title={d.chat(x.ref)?.title || x.ref}
           >
             <span className="trunc">{d.chat(x.ref)?.title || x.ref}</span>
             {p.woke.includes(x.ref) && (
-              <Icon
-                name="check"
-                size={10}
-              />
+              <span className="ok">
+                <Icon
+                  name="check"
+                  size={10}
+                />
+              </span>
             )}
           </span>,
         ]
@@ -94,20 +97,20 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
         ? [
             <span
               key="h"
-              className="bd-to me"
+              className="mention me"
             >
               {t('board.you')}
             </span>,
           ]
         : [],
   )
-  const cls = `bd-post${p.author.kind === 'human' ? ' me' : ''}${tagsYou(p) ? ' you' : ''}${p.hidden ? ' hid' : ''}`
+  const cls = `${p.author.kind === 'human' ? ' me' : ''}${tagsYou(p) ? ' you' : ''}${p.hidden ? ' hid' : ''}`
   if (v.kind === 'note' && v.quiet)
     return (
       <div
         key={p.id}
         data-post={p.id}
-        className={`bd-sys ${cls}`}
+        className={`hrow gap-2 xs muted${cls}`}
       >
         <Icon
           name="bell"
@@ -144,7 +147,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
         l.inherited ? (
           <span
             key={`t:${l.key}`}
-            className="bd-inh"
+            className="inh"
             title={t('board.inherited')}
           >
             {d.ticket(l.key)}
@@ -170,7 +173,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           why={v.dispute.why}
         />
       ) : (
-        <dl className="bd-call">
+        <dl className="call muted">
           <dt>{v.method}</dt>
           {v.fields.map(([k, x]) => (
             <dd key={k}>
@@ -180,10 +183,10 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
         </dl>
       )
     ) : v.kind === 'note' ? (
-      <details className="bd-note">
-        <summary>
+      <details className="note">
+        <summary className="muted">
           {v.summary}
-          {(v.note === 'task' || v.note === 'review') && <span className="bd-brief"> · {t('board.openBrief')}</span>}
+          {(v.note === 'task' || v.note === 'review') && <span className="accent"> · {t('board.openBrief')}</span>}
         </summary>
         <Markdown text={v.body} />
       </details>
@@ -198,7 +201,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
     <article
       key={p.id}
       data-post={p.id}
-      className={`post${head ? '' : ' cont'} ${cls}`}
+      className={`post${head ? '' : ' cont'}${cls}`}
     >
       <div className="post-head">
         {head || <span />}
@@ -279,6 +282,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       ) : (
         <div className="post-body">{body}</div>
       )}
+      {replies}
     </article>
   )
 }

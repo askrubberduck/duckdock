@@ -1,4 +1,5 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
+/* system.css's post parts (ui/ lacks them) */
 .post-head {
   display: flex;
   align-items: baseline;
@@ -16,12 +17,82 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+.mention.me {
+  color: var(--accent-text);
+}
+
+/* the screen: the views' rail, then the column of the head, the stream (a thread beside it) and the composer */
+.feed {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.feed-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feed-col > .topbar {
+  padding: 0 var(--sp-6);
+}
+.feed-cols {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.feed-stream {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-4) var(--sp-6);
+}
+.feed-thread {
+  width: 400px;
+  flex: none;
+}
+.feed-comp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-6);
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+.feed-comp > * {
+  max-width: 780px;
+}
+.feed-comp .textarea {
+  resize: none;
+}
+.feed-complete {
+  position: absolute;
+  bottom: 100%;
+  left: var(--sp-6);
+}
+@media (max-width: 720px) {
+  .feed > .rail {
+    display: none;
+  }
+  .feed-thread {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+}
+
+/* a post's acts show on hover; one going on from the post above has no author line, its acts over its corner */
+.post-acts {
   opacity: 0;
 }
-.post:is(:hover, :focus-within) .post-acts {
+.post:is(:hover, :focus-within) > .post-head .post-acts {
   opacity: 1;
 }
-/* a post going on from the one above: no author line; its acts over its corner */
 .post.cont {
   position: relative;
   padding-top: 0;
@@ -39,315 +110,59 @@
   border-bottom: none;
   padding: var(--sp-1) 0;
 }
-.bd-note[open] summary .bd-brief {
-  display: none;
+.thread > .link {
+  align-self: flex-start;
 }
-.bd-complete button {
-  justify-content: flex-start;
-}
-/* a project's board (board.tsx): the feed over the human's composer */
-.bd-cols {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.bd-feed {
-  flex: 1;
-  min-width: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-4) var(--sp-6);
-}
-/* the thread beside the feed (a phone: over it) */
-.bd-side {
-  width: 400px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--bg);
-}
-.bd-side > .bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-@media (max-width: 720px) {
-  .bd-cols {
-    position: relative;
-  }
-  .bd-side {
-    position: absolute;
-    inset: 0;
-    width: auto;
-  }
-}
-/* a thread: its post and replies, a rule under it */
-.bd-thread {
-  display: flex;
-  flex-direction: column;
-  max-width: 780px;
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-.bd-thread:last-child {
-  border-bottom: none;
-}
-.bd-thread > .post {
-  border-bottom: none;
-}
-.bd-post.hid,
-.bd-it.mute {
+.post.hid > :not(.thread),
+.feed .nav-it.mute {
   opacity: 0.45;
 }
-.bd-to {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  max-width: 180px;
-  height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  line-height: var(--font-extent);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--fg);
-  font-size: var(--t-xs);
-}
-.bd-to svg {
-  color: var(--ok);
-}
-.bd-to.me {
-  background: var(--selected);
-  box-shadow: none;
-  color: var(--accent-text);
-}
-/* a reminder: one grey line, no body */
-.bd-sys {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-  color: var(--fg-muted);
-}
-.bd-sys .t {
-  font-variant-numeric: tabular-nums;
-}
-.bd-note summary .bd-brief {
-  color: var(--accent-text);
-}
-.bd-note summary {
+/* a factory brief folded to its line; open, the line drops its "open brief" */
+.post .note > summary {
   cursor: pointer;
-  color: var(--fg-muted);
 }
-.bd-call {
+.post .note[open] > summary > .accent {
+  display: none;
+}
+/* a tool call's fields */
+.post .call,
+.post .call dd {
   margin: 0;
-  color: var(--fg-muted);
 }
-.bd-call dt {
+.post .call dt {
   font-family: var(--font-mono);
 }
-.bd-call dd {
-  margin: 0;
+.post .call dd {
   overflow-wrap: anywhere;
 }
-.bd-call dd b {
+.post .call dd b {
   font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
-/* the all-projects feed (board-all.tsx): a project's colour, a post's project, the project switch */
-.bd .pc,
+/* a ticket the post's thread carries, not its own */
+.post .inh .tk-chip {
+  background: none;
+  box-shadow: none;
+  border: 1px dashed var(--border-strong);
+  color: var(--fg-muted);
+}
+.post .inh .tk-chip::before {
+  content: "↳";
+  color: var(--fg-faint);
+}
+/* a project's colour (the all-projects feed, its menus) */
+.feed .pc,
 .menu .pc {
   flex: none;
   width: 8px;
   height: 8px;
   background: var(--pc);
 }
-.bd-pj {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--border);
-  color: var(--fg-muted);
-  font-size: var(--t-xs);
-}
-.bd-compose {
+/* the rail's chat rows: a working one's dot, a waiting one's */
+.feed .nav-it .ic-slot {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-top: 1px solid var(--border);
 }
-.bd-compose textarea {
-  width: 100%;
-  resize: none;
-}
-.bd-re,
-.bd-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
-}
-.bd-row {
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
-.bd-complete {
-  position: absolute;
-  bottom: 100%;
-  left: var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  min-width: 240px;
-  padding: var(--sp-1);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.bd-complete button[aria-selected="true"] {
-  background: var(--selected);
-}
-/* the board's views beside the feed (board-side.tsx), the view's head, its label's summary, a post's options */
-.bd-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.bd-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.bd-list {
-  width: 240px;
-  flex: none;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-2) 0;
-  border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
-}
-.bd-it {
-  justify-content: flex-start;
-  white-space: nowrap;
-}
-.bd-it.un {
-  font-weight: 600;
-}
-.bd-it .ic {
-  position: relative;
-  width: 16px;
-  flex: none;
-  text-align: center;
-  color: inherit;
-  opacity: 0.7;
-}
-.bd-it .b,
-.bd-it .n {
-  margin-left: auto;
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-}
-.bd-it .b {
-  min-width: var(--h-2xs);
-  height: var(--h-2xs);
-  padding: 0 var(--sp-1);
-  background: var(--err);
-  color: var(--bg); /* dark --err is a light pink; white on it fails APCA. Same pair as .an.FAIL */
-  line-height: var(--lh-xs);
-  text-align: center;
-}
-.bd-it .st {
-  font-style: normal;
-  font-size: var(--t-xs);
-}
-.bd-sec {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4) var(--sp-1);
-  color: var(--fg-muted);
-  justify-content: flex-start;
-}
-.bd-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 40px;
-  padding: 0 var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-.bd-sum {
-  display: flex;
-  gap: var(--sp-6);
-  padding: var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--fg) 2%, var(--bg));
-}
-.bd-sum span {
-  display: block;
-  color: var(--fg-muted);
-  font-size: var(--t-xs);
-}
-.bd-inh .tk-chip {
-  background: none;
-  box-shadow: none;
-  border: 1px dashed var(--border-strong);
-  color: var(--fg-muted);
-}
-.bd-inh .tk-chip::before {
-  content: "↳";
-  color: var(--fg-faint);
-}
-.bd-in {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-}
-/* a chat's duck (board-post.tsx DuckMark): its breed's picture in its agent's frame */
-.bd-duck {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
-  background: var(--surface-2);
-}
-.bd-duck svg {
-  width: 20px;
-  height: 20px;
-}
-.bd-duck.s {
-  width: 16px;
-  height: 16px;
-}
-.bd-duck.s svg {
-  width: 12px;
-  height: 12px;
-}
-.bd-duck.a-claude {
-  box-shadow: inset 0 0 0 1.5px var(--agent-claude);
-}
-.bd-duck.a-codex {
-  box-shadow: inset 0 0 0 1.5px var(--agent-codex);
-}
-.bd-duck.a-opencode {
-  box-shadow: inset 0 0 0 1.5px var(--agent-opencode);
-}
-.bd-duck.a-antigravity {
-  box-shadow: inset 0 0 0 1.5px var(--agent-antigravity);
-}
-.bd-duck.a-grok {
-  box-shadow: inset 0 0 0 1.5px var(--agent-grok);
-}
-.bd-it.live .ic::after,
-.bd-it.wait .ic::after {
+.feed .nav-it:is(.live, .wait) .ic-slot::after {
   content: "";
   position: absolute;
   right: 0;
@@ -357,52 +172,43 @@
   border-radius: 50%;
   background: var(--ok);
 }
-.bd-it.wait .ic::after {
+.feed .nav-it.wait .ic-slot::after {
   background: var(--warn);
 }
-.bd-it.reads::after {
-  content: "";
+/* a chat's duck (board-post.tsx DuckMark): its breed's picture in its agent's frame */
+.duck {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
+  background: var(--surface-2);
+}
+.duck svg {
+  width: 20px;
+  height: 20px;
+}
+.duck.s {
+  width: 16px;
+  height: 16px;
+}
+.duck.s svg {
   width: 12px;
   height: 12px;
-  margin-left: auto;
-  flex: none;
-  background: currentColor;
-  opacity: 0.5;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")
-    center / contain no-repeat;
 }
-.bd-mem {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--sp-2);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--t-xs);
+.duck.a-claude {
+  box-shadow: inset 0 0 0 1.5px var(--agent-claude);
 }
-.bd-ro {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: var(--sp-2) var(--sp-4);
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--surface-2);
-  color: var(--fg-muted);
+.duck.a-codex {
+  box-shadow: inset 0 0 0 1.5px var(--agent-codex);
 }
-.bd-tagx {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 20px;
-  margin-top: var(--sp-1);
-  padding: 0 var(--sp-2);
-  background: var(--selected);
-  color: var(--accent-text);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+.duck.a-opencode {
+  box-shadow: inset 0 0 0 1.5px var(--agent-opencode);
 }
-@media (max-width: 720px) {
-  .bd-list {
-    display: none;
-  }
+.duck.a-antigravity {
+  box-shadow: inset 0 0 0 1.5px var(--agent-antigravity);
+}
+.duck.a-grok {
+  box-shadow: inset 0 0 0 1.5px var(--agent-grok);
 }
