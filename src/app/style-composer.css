@@ -406,7 +406,7 @@
   margin-bottom: var(--sp-2);
   white-space: normal;
 }
-/* queued messages above the composer (chat-queue.tsx QueueStrip, Variant 1: quiet card; Session.queue) */
+/* queued messages above the dock (chat-queue.tsx QueueStrip; chat-elements.html): a head, then a row each */
 .queue {
   margin-bottom: var(--sp-2);
   display: flex;
@@ -418,21 +418,17 @@
 .qm-head {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-sm);
-  padding: 0 var(--sp-2);
-  color: var(--fg-muted);
+  gap: 6px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--border);
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
 }
-.qm-count {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  padding: 0 var(--sp-1);
-  background: var(--surface-2);
-  color: var(--fg);
+.qm-title {
+  flex: none;
 }
-.qm-hint {
-  margin-left: auto;
-  font-size: var(--t-xs);
+.qm-hint::before {
+  content: "· ";
 }
 html.phone .qm-hint:not(.important) {
   display: none;
@@ -445,32 +441,29 @@ html.phone .qm-hint:not(.important) {
 }
 .qm-row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
+  gap: 6px 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: var(--text-2xs);
 }
 .qm-row:last-child {
   border-bottom: 0;
 }
-.qm-row:hover {
-  background: var(--hover);
-}
 .qm-mark {
-  width: 16px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  min-width: 8px;
+  line-height: 22px;
   color: var(--fg-muted);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  font-family: var(--font-mono);
 }
 .qm-body {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  padding-top: 3px;
 }
 .qm-text {
   white-space: pre-wrap;
@@ -492,7 +485,6 @@ html.phone .qm-hint:not(.important) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .qm-att {
@@ -503,8 +495,14 @@ html.phone .qm-hint:not(.important) {
   background: var(--surface-2);
 }
 .qm-acts {
-  display: flex;
-  gap: var(--sp-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+}
+.qm-steer {
+  height: 22px;
+  padding: 0 6px;
 }
 .menu.slash {
   max-width: none;

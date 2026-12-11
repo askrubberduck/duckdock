@@ -492,9 +492,7 @@ function ItemBody({
       )
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
-      const line = i.e.native && (
-        <div className="handoff-row dim small">{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</div>
-      )
+      const line = i.e.native && <div className="trans-line">{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</div>
       const parts = i.e.context ? ctxParts(i.e.context) : undefined
       const card = (line || i.e.context || mirror) && (
         <>
@@ -618,7 +616,7 @@ function ItemBody({
     }
     case 'switch':
       return (
-        <div className="handoff-row dim small">
+        <div className="trans-line">
           <Icon name={SWITCH_ICON[i.e.type]} />
           {i.e.type === 'cleared'
             ? t('chat.cleared')

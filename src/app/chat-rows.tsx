@@ -551,7 +551,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
 export type Link = (id: string) => { title: string; agent?: AgentKind; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
-  <div className="handoff-row dim small">
+  <div className="trans-line">
     <Icon name="arrowUpRight" />
     {open ? (
       <button
@@ -676,7 +676,7 @@ export function PendingBubble({ p }: { p: PendingSend }) {
       )}
       <div className="who">
         <span
-          className="spin"
+          className="dot hollow"
           aria-hidden
         />
         <span>{t(pct !== null ? 'chat.uploading' : 'chat.sending')}</span>

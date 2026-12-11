@@ -61,12 +61,10 @@ export function QueueStrip({
       aria-label={t('queue.title')}
     >
       <div className="qm-head">
-        <Icon
-          name="clock"
-          size={12}
-        />
-        <span className="qm-title">{t('queue.title')}</span>
-        <span className="qm-count">{total}</span>
+        <b className="qm-title">
+          {`${t('queue.title')} · `}
+          <span className="qm-count">{total}</span>
+        </b>
         <span className={`qm-hint trunc${importantHint ? ' important' : ''}`}>{hint}</span>
       </div>
       <div className="qm-list">
@@ -124,21 +122,17 @@ export function QueueStrip({
                 {canSteer && (
                   <button
                     type="button"
-                    className="x"
+                    className="btn sm qm-steer"
                     disabled={off}
-                    title={t('queue.steer')}
                     aria-label={t('queue.steer')}
                     onClick={() => onAct(item.id, 'steer')}
                   >
-                    <Icon
-                      name="arrowUp"
-                      size={13}
-                    />
+                    {t('queue.steer')}
                   </button>
                 )}
                 <button
                   type="button"
-                  className="x"
+                  className="icon-btn"
                   disabled={off}
                   title={t('queue.edit')}
                   aria-label={t('queue.edit')}
@@ -146,21 +140,18 @@ export function QueueStrip({
                 >
                   <Icon
                     name="pencil"
-                    size={13}
+                    size={12}
                   />
                 </button>
                 <button
                   type="button"
-                  className="x rm"
+                  className="att-x"
                   disabled={off}
                   title={t('queue.delete')}
                   aria-label={t('queue.delete')}
                   onClick={() => onAct(item.id, 'delete')}
                 >
-                  <Icon
-                    name="x"
-                    size={13}
-                  />
+                  ×
                 </button>
               </div>
             </div>
