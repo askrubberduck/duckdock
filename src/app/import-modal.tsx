@@ -29,11 +29,9 @@ function FormModal({
 }) {
   const [busy, setBusy] = useState(false)
   return (
-    <Dialog
-      className="form-modal"
-      aria-busy={busy}
-    >
+    <Dialog aria-busy={busy}>
       <form
+        className="vstack gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           setBusy(true)
@@ -56,7 +54,7 @@ function FormModal({
         {children}
         <div className="dialog-foot">
           <button
-            className="btn"
+            className="btn sm"
             type="button"
             disabled={busy}
             onClick={() => close()}
@@ -65,7 +63,7 @@ function FormModal({
           </button>
           <button
             type="submit"
-            className="btn solid"
+            className="btn solid sm"
             disabled={busy}
           >
             {busy ? '…' : label}
@@ -108,28 +106,28 @@ export function ImportModal({
         )
       }}
     >
-      <div className="frow">
-        {t('common.host')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.host')}</span>
+        <div className="setting-ctl">
           <Chip
             value={host}
             onChange={setHost}
             options={hosts.map((h) => ({ value: h, label: h }))}
           />
-        </span>
+        </div>
       </div>
-      <div className="frow">
-        {t('common.agent')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.agent')}</span>
+        <div className="setting-ctl">
           <Chip
             value={agent}
             onChange={setAgent}
             options={AGENT_CHOICES}
           />
-        </span>
+        </div>
       </div>
-      <label>
-        {t('common.sessionId')}{' '}
+      <label className="setting-row compact">
+        <span className="xs muted">{t('common.sessionId')}</span>
         <input
           name="id"
           className="input mono"
@@ -138,16 +136,16 @@ export function ImportModal({
           placeholder={t('modal.sessionIdPlaceholder')}
         />
       </label>
-      <div className="frow">
-        {t('common.permission')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.permission')}</span>
+        <div className="setting-ctl">
           <PermChip
             value={perm}
             set={setPerm}
             def={def}
             reviewer={hasReviewer(hs)}
           />
-        </span>
+        </div>
       </div>
     </FormModal>
   )
