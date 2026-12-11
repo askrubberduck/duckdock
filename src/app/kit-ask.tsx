@@ -31,7 +31,7 @@ export function KitAsk({
           {askChoices(q.ask.text).map(([val, label]) => (
             <button
               key={val}
-              className="sm"
+              className="btn sm"
               disabled={busy}
               onClick={() => go(val)}
             >
@@ -42,7 +42,7 @@ export function KitAsk({
       )}
       <div className="tools-bar">
         <input
-          className="mono"
+          className="input mono"
           value={v}
           aria-label={t('ke.q.answer')}
           placeholder={t('ke.q.answer')}
@@ -51,7 +51,7 @@ export function KitAsk({
           onKeyDown={(e) => e.key === 'Enter' && !busy && go(v)}
         />
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={busy}
           onClick={() => go(v)}
         >
@@ -59,7 +59,7 @@ export function KitAsk({
         </button>
         {term && (
           <button
-            className="sm ghost"
+            className="btn sm ghost"
             onClick={term}
           >
             {t('install.openTerm')}

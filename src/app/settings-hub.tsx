@@ -81,9 +81,14 @@ export function HubPage({
         {set ? (
           <>
             <span className="mono">{hub}</span>
-            <button onClick={() => setChanging(true)}>{t('hub.change')}</button>
             <button
-              className="danger"
+              className="btn"
+              onClick={() => setChanging(true)}
+            >
+              {t('hub.change')}
+            </button>
+            <button
+              className="btn danger"
               onClick={() => setPick(null)}
             >
               {t('hub.stopHub')}
@@ -110,6 +115,7 @@ export function HubPage({
       {pick === null && hub && (
         <div>
           <button
+            className="btn"
             disabled={s.busy}
             onClick={() => go(null)}
           >
@@ -151,7 +157,7 @@ export function HubPage({
           <p className="muted">{t('hub.key')}</p>
           <div>
             <button
-              className="primary"
+              className="btn solid"
               disabled={s.busy || !check}
               onClick={() => go(pick)}
             >
@@ -190,7 +196,7 @@ export function HubPage({
                   action={
                     m.error ? (
                       <button
-                        className="sm"
+                        className="btn sm"
                         disabled={s.busy}
                         onClick={() => go(hub)}
                       >

@@ -172,7 +172,8 @@
   color: var(--fg-muted);
   font-size: var(--t-xs);
 }
-.report-legend button {
+.report-legend .btn {
+  height: auto;
   gap: var(--sp-1);
   min-height: var(--h-sm);
   padding: 0 var(--sp-2);
@@ -180,7 +181,7 @@
   font-weight: 400;
   color: inherit;
 }
-.report-legend button[aria-pressed="true"] {
+.report-legend .btn[aria-pressed="true"] {
   background: var(--selected);
   color: var(--fg);
 }
@@ -188,9 +189,12 @@
   width: 100%;
   flex-shrink: 0;
 }
-.report-table th button {
+.report-table th .btn {
+  height: auto;
+  gap: var(--sp-2);
   padding: 0;
   min-height: 0;
+  white-space: normal;
   font: inherit;
   color: inherit;
 }

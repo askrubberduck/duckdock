@@ -83,12 +83,14 @@ export function Trackers({ api }: { api: TicketsApi }) {
     <div className="secret-row">
       <span className="grow">{user[x] ? t('trackers.as', { user: user[x] }) : t('trackers.saved')}</span>
       <button
+        className="btn"
         disabled={s.busy}
         onClick={() => test(s, x)}
       >
         {t('trackers.test')}
       </button>
       <button
+        className="btn"
         disabled={s.busy}
         onClick={() => save(s, { [x]: null }).then(() => setUser((u) => ({ ...u, [x]: undefined })))}
       >
@@ -119,6 +121,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
           }}
         >
           <input
+            className="input"
             type="password"
             name="apiKey"
             autoComplete="new-password"
@@ -126,7 +129,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             required
           />
           <button
-            className="primary"
+            className="btn solid"
             disabled={sl.busy}
           >
             {t('common.save')}
@@ -156,6 +159,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
           }}
         >
           <input
+            className="input"
             name="site"
             defaultValue={v?.jira?.site}
             placeholder="https://acme.atlassian.net"
@@ -163,6 +167,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             spellCheck={false}
           />
           <input
+            className="input"
             name="email"
             type="email"
             defaultValue={v?.jira?.email}
@@ -170,6 +175,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             required
           />
           <input
+            className="input"
             type="password"
             name="token"
             autoComplete="new-password"
@@ -177,7 +183,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             required={!v?.jira}
           />
           <button
-            className="primary"
+            className="btn solid"
             disabled={sj.busy}
           >
             {t('common.save')}
@@ -300,6 +306,7 @@ function RepoRow({
         />
         {tr && (
           <input
+            className="input"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder={t(`trackers.${TRACKER_SCOPE[tr]}Key`)}
@@ -319,13 +326,14 @@ function RepoRow({
           />
         )}
         <button
-          className="primary"
+          className="btn solid"
           disabled={busy}
         >
           {t('common.save')}
         </button>
         {m && (
           <button
+            className="btn"
             type="button"
             disabled={busy}
             onClick={() => save(k, null)}

@@ -185,7 +185,7 @@ export function MoveModal({
             <label>
               {t('move.url')}{' '}
               <input
-                className="mono"
+                className="input mono"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
               />
@@ -195,6 +195,7 @@ export function MoveModal({
             <div className="frow">
               {t('move.path', { host: to })}
               <button
+                className="btn"
                 type="button"
 
                 aria-expanded={browse}
@@ -214,7 +215,7 @@ export function MoveModal({
               />
             ) : (
               <input
-                className="mono"
+                className="input mono"
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
                 placeholder="~/code/repo"
@@ -223,6 +224,7 @@ export function MoveModal({
             ))}
           <label className="check">
             <input
+              className="cb"
               type="checkbox"
               checked={chats}
               onChange={(e) => setChats(e.target.checked)}

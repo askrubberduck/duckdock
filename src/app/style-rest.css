@@ -94,6 +94,8 @@
 .procs .fold {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--h-md);
   gap: var(--sp-1);
   min-width: 0;
   padding: 0;

@@ -632,14 +632,14 @@ export function Settings({
                 </span>
                 {(page.k === 'repo' || (page.k === 'host' && hostTab !== 'ssh')) && hostTabs.includes('ssh') && (
                   <button
-                    className={page.k === 'repo' ? 'sm' : undefined}
+                    className={page.k === 'repo' ? 'btn sm' : 'btn'}
                     onClick={() => go({ k: 'host', tab: 'ssh' })}
                   >
                     {t(page.k === 'repo' ? 'settings.repo.toSsh' : 'settings.toSsh')}
                   </button>
                 )}
                 <button
-                  className={page.k === 'repo' ? 'sm' : undefined}
+                  className={page.k === 'repo' ? 'btn sm' : 'btn'}
                   onClick={() => reconnect(host)}
                 >
                   {t(page.k === 'repo' ? 'settings.repo.connect' : 'menu.reconnect')}

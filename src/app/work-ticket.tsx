@@ -66,6 +66,7 @@ export function TicketActs({
         />
       </label>
       <textarea
+        className="textarea"
         rows={3}
         value={text}
         aria-label={t('ticket.comment')}
@@ -74,7 +75,7 @@ export function TicketActs({
       />
       <div className="r">
         <button
-          className="sm"
+          className="btn sm"
           aria-expanded={!!draft}
           onClick={() => setDraft(draft ? null : { title: '', body: '', parent: k })}
         >
@@ -82,7 +83,7 @@ export function TicketActs({
         </button>
         <span className="grow" />
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={busy || !text.trim()}
           onClick={() =>
             go(
@@ -100,12 +101,14 @@ export function TicketActs({
           data-ticket-new
         >
           <input
+            className="input"
             value={draft.title}
             aria-label={t('ticket.newTitle')}
             placeholder={t('ticket.newTitle')}
             onChange={set('title')}
           />
           <textarea
+            className="textarea"
             rows={4}
             value={draft.body}
             aria-label={t('ticket.newBody')}
@@ -115,7 +118,7 @@ export function TicketActs({
           <label className="r">
             <span className="lab">{t('ticket.parent')}</span>
             <input
-              className="mono"
+              className="input mono"
               value={draft.parent}
               aria-label={t('ticket.parent')}
               placeholder={t('ticket.noParent')}
@@ -125,7 +128,7 @@ export function TicketActs({
           <div className="r">
             <span className="grow" />
             <button
-              className="sm primary"
+              className="btn sm solid"
               disabled={busy || !draft.title.trim()}
               onClick={() =>
                 go(
@@ -250,13 +253,13 @@ export function TicketEdit({
         <h4>{t('ticket.editing')}</h4>
         <span className="grow" />
         <button
-          className="sm"
+          className="btn sm"
           onClick={close}
         >
           {t('ticket.cancel')} <kbd>esc</kbd>
         </button>
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={busy || !title.trim()}
           onClick={save}
         >
@@ -292,6 +295,7 @@ export function TicketEdit({
       <label className="f">
         <span className="lab">{t('ticket.newTitle')}</span>
         <input
+          className="input"
           value={title}
           aria-label={t('ticket.newTitle')}
           onChange={(e) => setTitle(e.target.value)}
@@ -316,6 +320,7 @@ export function TicketEdit({
           >
             <span className="muted mono">{j + 1}</span>
             <input
+              className="input"
               value={c}
               aria-label={t('ticket.criterion', { n: j + 1 })}
               onChange={(e) => setCrits((cs) => cs.map((x, i) => (i === j ? e.target.value : x)))}
@@ -328,7 +333,7 @@ export function TicketEdit({
           </div>
         ))}
         <button
-          className="sm ghost"
+          className="btn sm ghost"
           onClick={() => setCrits((cs) => [...cs, ''])}
         >
           + {t('ticket.addCriterion')}
@@ -337,6 +342,7 @@ export function TicketEdit({
       <label className="f">
         <span className="lab">{t('ticket.newBody')}</span>
         <textarea
+          className="textarea"
           rows={9}
           value={rest}
           aria-label={t('ticket.newBody')}
@@ -388,7 +394,7 @@ export function TicketEdit({
             ]}
           />
           <input
-            className="mono"
+            className="input mono"
             value={add.key}
             aria-label={t('ticket.linkKey')}
             placeholder={t('ticket.linkKey')}
@@ -396,7 +402,7 @@ export function TicketEdit({
             onKeyDown={(e) => e.key === 'Enter' && !e.metaKey && !e.ctrlKey && addLink()}
           />
           <button
-            className="sm"
+            className="btn sm"
             disabled={!add.key.trim()}
             onClick={addLink}
           >

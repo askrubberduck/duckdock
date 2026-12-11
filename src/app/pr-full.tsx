@@ -350,7 +350,7 @@ function MergeBox({
         <b className="grow">{words}</b>
         {pr.behind && forgeCan(acts.forge, 'pr.updateBranch') && (
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}
           >
             {t('pr.updateBranch')}

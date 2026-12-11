@@ -109,7 +109,7 @@ export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | n
 )
 
 // An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
-export const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'muted' ? '' : r)
+export const roleClass = (r: Role) => (r.startsWith('gh-') ? `pr-badge ${r}` : r === 'muted' ? '' : r)
 
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span
@@ -280,7 +280,7 @@ export function LineQuestion({
         answer && (
           <div className="actions">
             <button
-              className="primary sm"
+              className="btn solid sm"
               disabled={shut || !value}
               onClick={send}
             >

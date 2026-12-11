@@ -100,10 +100,15 @@ export function PrepAdded({
         </div>
         <div className="actions">
           <span className="grow" />
-          <button onClick={close}>{t('settings.close')}</button>
+          <button
+            className="btn"
+            onClick={close}
+          >
+            {t('settings.close')}
+          </button>
           {st === 'fail' && (
             <button
-              className="primary"
+              className="btn solid"
               onClick={() => setN((x) => x + 1)}
             >
               {t('host.check')}
@@ -675,7 +680,7 @@ export function PrepHost({
                   <div className="cmd">
                     <code className="trunc">{sess.link}</code>
                     <button
-                      className="sm"
+                      className="btn sm"
                       onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
                     >
                       {t('prep.ts.open')}
@@ -683,7 +688,7 @@ export function PrepHost({
                   </div>
                   <div className="row-actions">
                     <button
-                      className="sm ghost"
+                      className="btn sm ghost"
                       onClick={noTs}
                     >
                       {t('prep.ts.skip')}
@@ -714,7 +719,7 @@ export function PrepHost({
                 <div className="banner warn">
                   <span className="grow">{routeErr}</span>
                   <button
-                    className="sm"
+                    className="btn sm"
                     onClick={() => void reroute()}
                   >
                     {t('prep.recheck')}
@@ -745,7 +750,7 @@ export function PrepHost({
                     >
                       <span className="grow">{t('kits.tool.failedRow', { tool: x.tool })}</span>
                       <button
-                        className="sm"
+                        className="btn sm"
                         onClick={() => rerun(name, x.script)}
                       >
                         {t('prep.retry')}

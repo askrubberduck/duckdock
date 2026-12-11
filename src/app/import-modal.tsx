@@ -132,7 +132,7 @@ export function ImportModal({
         {t('common.sessionId')}{' '}
         <input
           name="id"
-          className="mono"
+          className="input mono"
           required
           autoFocus
           placeholder={t('modal.sessionIdPlaceholder')}

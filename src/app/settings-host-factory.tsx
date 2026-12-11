@@ -243,7 +243,7 @@ export function FactoryPage({
         <textarea
           key={shown(own)}
           aria-label={aria}
-          className={`fac-in mono brief${own === undefined ? ' inh' : ''}`}
+          className={`textarea fac-in mono brief${own === undefined ? ' inh' : ''}`}
           rows={2}
           defaultValue={shown(own)}
           placeholder={shown(inh)}
@@ -260,7 +260,7 @@ export function FactoryPage({
       <input
         key={shown(own)}
         aria-label={aria}
-        className={`fac-in mono${own === undefined ? ' inh' : ''}`}
+        className={`input fac-in mono${own === undefined ? ' inh' : ''}`}
         defaultValue={shown(own)}
         placeholder={shown(inh)}
         spellCheck={false}
@@ -307,7 +307,7 @@ export function FactoryPage({
                 {r[top] !== undefined && (
                   <button
                     type="button"
-                    className="ghost sm"
+                    className="btn ghost sm"
                     title={t('factorySettings.clearHost')}
                     aria-label={t('factorySettings.clearHost')}
                     onClick={() => save(k, top, null)}
@@ -337,7 +337,7 @@ export function FactoryPage({
                   {edited === 'repo' && r.repo !== undefined && (
                     <button
                       type="button"
-                      className="ghost sm"
+                      className="btn ghost sm"
                       title={t('factorySettings.clearRepo')}
                       aria-label={t('factorySettings.clearRepo')}
                       onClick={() => save(k, 'repo', null)}
@@ -366,7 +366,7 @@ export function FactoryPage({
             {copy && canEdit && (
               <button
                 type="button"
-                className="sm ghost"
+                className="btn sm ghost"
                 aria-label={`${t(text ? 'archive.own' : 'factorySettings.done')}: ${k.path}`}
                 onClick={() => setOpen(text ? rowId(k) : '')}
               >
@@ -381,7 +381,7 @@ export function FactoryPage({
               && r.from === 'local' && (
                 <button
                   type="button"
-                  className="sm"
+                  className="btn sm"
                   title={t('factorySettings.resetTip')}
                   onClick={() => save(k, 'local', null)}
                 >
@@ -428,7 +428,7 @@ export function FactoryPage({
   const resumeBtn = (key: string) => (
     <button
       type="button"
-      className="sm"
+      className="btn sm"
       onClick={() => void resume(key)}
     >
       {t('factory.providerResume')}
@@ -534,7 +534,7 @@ export function FactoryPage({
             {(edited === 'app' || edited === 'host') && pool[edited] && (
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={() => void write(edited, poolPatch(k, null))}
               >
                 {t('task.reset')}
@@ -545,7 +545,7 @@ export function FactoryPage({
                 {notApplied(pool.repo, pool.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
                 <button
                   type="button"
-                  className="ghost sm"
+                  className="btn ghost sm"
                   title={t('factorySettings.clearRepo')}
                   aria-label={t('factorySettings.clearRepo')}
                   onClick={() => void write('repo', poolPatch(k, null))}
@@ -557,7 +557,7 @@ export function FactoryPage({
             {pid && pool.from === 'local' && (
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 title={t('factorySettings.resetTip')}
                 onClick={() => void write('local', poolPatch(k, null))}
               >
@@ -622,7 +622,7 @@ export function FactoryPage({
           {menu(adds[k], (c) => setAdds((x) => ({ ...x, [k]: c })), t(`factorySettings.group.${k}`))}
           <button
             type="button"
-            className="sm"
+            className="btn sm"
             onClick={() => void write(edited, poolPatch(k, [...xs, adds[k]]))}
           >
             {t(`factorySettings.pool.add.${k}`)}
@@ -640,7 +640,7 @@ export function FactoryPage({
     <input
       key={`${i}:${r[f] ?? ''}`}
       aria-label={`${i + 1} · ${t(`factorySettings.auto.${f}`)}`}
-      className="fac-in mono"
+      className="input fac-in mono"
       defaultValue={r[f] ?? ''}
       placeholder={t('factorySettings.auto.noCap')}
       spellCheck={false}
@@ -679,7 +679,7 @@ export function FactoryPage({
         {menu(base ?? { agent: 'claude' }, pick, `${r.name} · ${t('factorySettings.role.model')} · ${lay}`, ['claude'])}
         <input
           key={`brief:${own?.brief ?? ''}`}
-          className={`fac-in brief${own ? '' : ' inh'}`}
+          className={`input fac-in brief${own ? '' : ' inh'}`}
           aria-label={`${r.name} · ${t('factorySettings.role.brief')} · ${lay}`}
           defaultValue={own?.brief ?? ''}
           placeholder={inh?.brief ?? t('factorySettings.role.brief')}
@@ -807,7 +807,7 @@ export function FactoryPage({
                   {edited === 'repo' && auto.repo && (
                     <button
                       type="button"
-                      className="ghost sm"
+                      className="btn ghost sm"
                       title={t('factorySettings.clearRepo')}
                       aria-label={t('factorySettings.clearRepo')}
                       onClick={() => void write('repo', autoPatch(null))}
@@ -818,7 +818,7 @@ export function FactoryPage({
                   {pid && auto.from === 'local' && (
                     <button
                       type="button"
-                      className="sm"
+                      className="btn sm"
                       title={t('factorySettings.resetTip')}
                       onClick={() => void write('local', autoPatch(null))}
                     >
@@ -890,7 +890,7 @@ export function FactoryPage({
                 <div className="row-actions">
                   <button
                     type="button"
-                    className="sm"
+                    className="btn sm"
                     onClick={() => setRules([...rules, { from: nextAutoFrom(rules)! }])}
                   >
                     {t('factorySettings.auto.add')}
@@ -931,7 +931,7 @@ export function FactoryPage({
                             {pid && r.from === 'local' && (r.host || r.app || r.repo) && (
                               <button
                                 type="button"
-                                className="sm"
+                                className="btn sm"
                                 title={t('factorySettings.resetTip')}
                                 onClick={() => void write('local', rolePatch(r.name, null))}
                               >
@@ -947,7 +947,7 @@ export function FactoryPage({
               {!roles.length && <small className="muted">{t('factorySettings.role.none')}</small>}
               <div className="row-actions">
                 <input
-                  className="mono"
+                  className="input mono"
                   value={role.name}
                   placeholder={t('factorySettings.role.name')}
                   aria-label={t('factorySettings.role.name')}
@@ -955,7 +955,7 @@ export function FactoryPage({
                 />
                 {menu(role.c, (c) => setRole({ ...role, c }), t('factorySettings.role.model'), ['claude'])}
                 <input
-                  className="grow"
+                  className="input grow"
                   value={role.brief}
                   placeholder={t('factorySettings.role.brief')}
                   aria-label={t('factorySettings.role.brief')}
@@ -963,7 +963,7 @@ export function FactoryPage({
                 />
                 <button
                   type="button"
-                  className="sm"
+                  className="btn sm"
                   disabled={!role.name.trim()}
                   onClick={() =>
                     void write(

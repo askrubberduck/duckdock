@@ -316,6 +316,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
       case 'checkbox':
         return (
           <input
+            className="cb"
             key={i}
             type="checkbox"
             checked={x.checked}
@@ -440,6 +441,7 @@ function item(it: Tokens.ListItem, d: number): ReactNode {
   return it.tokens.map((x, i) =>
     x.type === 'checkbox' ? (
       <input
+        className="cb"
         key={i}
         type="checkbox"
         checked={x.checked}

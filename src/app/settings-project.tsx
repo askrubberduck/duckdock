@@ -284,7 +284,7 @@ export function ProjectPage({
       {shown && (
         <button
           type="button"
-          className="sm"
+          className="btn sm"
           disabled={!up || ok.busy}
           onClick={() =>
             ok.go(() =>
@@ -311,7 +311,7 @@ export function ProjectPage({
         {canOpt && (
           <button
             type="button"
-            className="sm"
+            className="btn sm"
             disabled={!up || opt.busy}
             onClick={() => optIn(true)}
           >
@@ -359,7 +359,7 @@ export function ProjectPage({
           <Mark s={restart} />
           <button
             type="button"
-            className="sm"
+            className="btn sm"
             disabled={restart.busy}
             onClick={() => setAsk('restart')}
           >
@@ -499,7 +499,7 @@ export function ProjectPage({
                   <Mark s={file} />
                   {p.trustMode === 'ask' && tr?.hash && tr.state !== 'trusted' && (
                     <button
-                      className="sm primary"
+                      className="btn sm solid"
                       disabled={file.busy || !!v.error}
                       title={t('settings.project.approveTip')}
                       onClick={() =>
@@ -642,7 +642,7 @@ export function ProjectPage({
                   .join(' ')}
               >
                 <button
-                  className="danger sm"
+                  className="btn danger sm"
                   onClick={() => setAsk('remove')}
                 >
                   {t('settings.project.remove')}

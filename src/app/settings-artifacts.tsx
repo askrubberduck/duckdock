@@ -113,7 +113,7 @@ export function ProjectOverrides({
               cells={[name, text]}
               action={
                 <button
-                  className="sm"
+                  className="btn sm"
                   onClick={() => open(g, o)}
                 >
                   {t('settings.overrides.open')}

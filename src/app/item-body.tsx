@@ -210,7 +210,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       <pre className="log ask-what">{e.text}</pre>
       <div className="actions">
         <button
-          className="primary sm"
+          className="btn solid sm"
           disabled={off || !deliver || !!busy}
           onClick={() => act('deliver', () => deliver?.act(e.id, true))}
         >
@@ -219,7 +219,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
         </button>
         {e.returned && (
           <button
-            className="sm"
+            className="btn sm"
             disabled={off || !deliver?.edit || !!busy}
             onClick={() => act('edit', () => deliver?.edit?.(e.id, e.text))}
           >
@@ -227,7 +227,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
           </button>
         )}
         <button
-          className="sm"
+          className="btn sm"
           disabled={off || !deliver || !!busy}
           onClick={() => act('discard', () => deliver?.act(e.id, false))}
         >
@@ -260,7 +260,7 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
           <>
             {open && (
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   open({ path: e.path, title: e.title, art: { note: e.note, url: e.url, session: e.session } })
                 }
@@ -857,7 +857,7 @@ export function ThreadRow({
     >
       <div className="group-head">
         <button
-          className="ghost"
+          className="btn ghost"
           aria-expanded={open}
           onClick={toggle}
         >

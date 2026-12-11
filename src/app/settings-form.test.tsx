@@ -1064,7 +1064,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
       const modes = is((e) => e.type === 'input' && e.props.type === 'radio')(h.all())
       expect(modes.length).toBe(3)
       expect(modes.every((x) => !x)).toBe(true)
-      expect(is((e) => e.type === 'button' && e.props.className === 'danger sm')(h.all())).toEqual([false])
+      expect(is((e) => e.type === 'button' && e.props.className === 'btn danger sm')(h.all())).toEqual([false])
     } finally {
       h.done()
     }

@@ -61,7 +61,7 @@ function Sync({
             </div>
           ))}
           <button
-            className="sm"
+            className="btn sm"
             disabled={!!busy}
             onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
           >
@@ -107,7 +107,7 @@ function Sync({
       {st.branch && st.origin && (
         <div className="row-btns">
           <button
-            className="sm"
+            className="btn sm"
             disabled={!!busy}
             onClick={() => go('fetch')}
           >
@@ -118,7 +118,7 @@ function Sync({
             {busy === 'fetch' ? t('git.fetching') : t('git.fetch')}
           </button>
           <button
-            className={`sm${s?.behind ? ' primary' : ''}`}
+            className={`btn sm${s?.behind ? ' solid' : ''}`}
             disabled={!!busy || !up || !!st.op}
             onClick={() => go('pull')}
           >
@@ -130,7 +130,7 @@ function Sync({
             {s?.behind ? ` ${s.behind}` : ''}
           </button>
           <button
-            className={`sm${s?.ahead || !up ? ' primary' : ''}`}
+            className={`btn sm${s?.ahead || !up ? ' solid' : ''}`}
             disabled={!!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
             title={s?.behind && s.ahead ? t('git.pullFirst') : undefined}
             onClick={() => go('push')}

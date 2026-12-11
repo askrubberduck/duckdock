@@ -258,7 +258,7 @@ export function BoardAll({
             <span className="grow" />
             {v.k === 'all' && (
               <button
-                className="chip sm"
+                className="chip"
                 aria-pressed={v.bots === false}
                 onClick={() => setV(({ bots: _, ...x }) => (v.bots === false ? x : { ...x, bots: false }))}
               >
@@ -267,7 +267,7 @@ export function BoardAll({
             )}
             {viewed && (
               <button
-                className="ghost sm"
+                className="btn ghost sm"
                 onClick={() => go({ host: viewed.host, project: viewed.project })}
               >
                 {t('board.pickProject')}
@@ -334,7 +334,7 @@ export function BoardAll({
                     key={c.insert}
                     role="option"
                     aria-selected={i === 0}
-                    className="ghost sm"
+                    className="btn ghost sm"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(c)}
                   >
@@ -346,6 +346,7 @@ export function BoardAll({
             )}
             <div className="bd-in">
               <textarea
+                className="textarea"
                 ref={box}
                 rows={3}
                 value={text}
@@ -362,7 +363,7 @@ export function BoardAll({
             </div>
             <div className="bd-row">
               <MenuButton
-                className="chip sm bd-sw"
+                className="chip bd-sw"
                 label={t('board.pickProject')}
                 disabled={!!reply}
                 items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}
@@ -379,7 +380,7 @@ export function BoardAll({
               <span>{t('board.hint')}</span>
               <span className="grow" />
               <button
-                className="sm primary"
+                className="btn sm solid"
                 disabled={busy || !text.trim() || !dest}
                 onClick={say}
               >

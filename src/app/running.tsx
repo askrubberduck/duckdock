@@ -69,7 +69,7 @@ export function RunningStrip({
         <div className="task-line">
           <button
             type="button"
-            className={`ghost task-row${status === 'running' ? '' : ' ended'}`}
+            className={`btn ghost task-row${status === 'running' ? '' : ' ended'}`}
             aria-pressed={on}
             onClick={() => setSel(on ? undefined : x.id)}
           >
@@ -127,7 +127,7 @@ export function RunningStrip({
               {tk && (
                 <button
                   type="button"
-                  className="ghost"
+                  className="btn ghost"
                   disabled={!text}
                   onClick={() => text && copy(text)}
                 >
@@ -158,7 +158,7 @@ export function RunningStrip({
       {all.length > 0 && (
         <button
           type="button"
-          className="ghost run-line"
+          className="btn ghost run-line"
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
@@ -206,7 +206,7 @@ export function RunningStrip({
           {done.length > 0 && (
             <button
               type="button"
-              className="ghost task-fold"
+              className="btn ghost task-fold"
               aria-expanded={ended}
               onClick={() => setEnded(!ended)}
             >

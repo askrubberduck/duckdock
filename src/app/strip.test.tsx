@@ -73,14 +73,14 @@ test('the running line counts what runs in the chat, no children, no run scripts
   expect(html()).not.toMatch(/[◐⧗▶]/)
   expect(html()).not.toContain('role="dialog"')
 
-  await press((e) => e.props.className === 'ghost run-line')
+  await press((e) => e.props.className === 'btn ghost run-line')
   await frame()
   expect(html()).toContain('role="dialog"')
   expect(html()).toContain('<b>Background tasks</b><span class="muted">1 command</span>')
   expect(html()).toMatch(/Commands<\/div>.*dev server/)
   expect(html()).not.toContain('Check handlers')
   expect(html()).not.toContain('$ bun run dev') // nothing opened yet
-  await press((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
+  await press((e) => e.props.className === 'btn ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toMatch(

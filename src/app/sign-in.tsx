@@ -109,7 +109,7 @@ export function SignInDialog({
             </button>
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               onClick={() => (s.code ? copy(s.url) : open(s.url))}
             >
               {t(s.code ? 'chat.copy' : 'signin.reopen')}
@@ -120,7 +120,7 @@ export function SignInDialog({
               <div className="sign-in-code mono">{s.code}</div>
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={() => copy(s.code!)}
               >
                 {t('signin.copyCode')}
@@ -133,7 +133,7 @@ export function SignInDialog({
               onSubmit={(e) => (e.preventDefault(), code.trim() && s.send!(code.trim()))}
             >
               <input
-                className="mono"
+                className="input mono"
                 autoFocus
                 value={code}
                 placeholder={t('signin.codeField')}
@@ -142,7 +142,7 @@ export function SignInDialog({
               />
               <button
                 type="submit"
-                className="primary"
+                className="btn solid"
                 disabled={!code.trim()}
               >
                 {t('signin.send')}
@@ -164,7 +164,7 @@ export function SignInDialog({
         {!started && (
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             onClick={() => setStarted(true)}
           >
             {t('signin.go')}
@@ -173,7 +173,7 @@ export function SignInDialog({
         {s.state === 'failed' && (
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             onClick={() =>
               offers.console || offers.sso ? (setStarted(false), setS({ state: 'asking' })) : setRun((n) => n + 1)
             } // the account asked again
@@ -183,7 +183,7 @@ export function SignInDialog({
         )}
         <button
           type="button"
-          className={s.state === 'done' ? 'primary' : undefined}
+          className={s.state === 'done' ? 'btn solid' : 'btn'}
           onClick={done}
         >
           {t(s.state === 'done' || s.state === 'failed' ? 'signin.close' : 'signin.cancel')}

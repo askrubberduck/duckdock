@@ -96,7 +96,7 @@ export function ViewPane({
         <span className={`fac-vtag ${tag === 'ready' ? 'ok' : tag === 'failed' ? 'err' : ''}`}>{t(`view.${tag}`)}</span>
         <span className="grow" />
         <button
-          className="ghost sm"
+          className="btn ghost sm"
           title={t('view.rebuildTip')}
           disabled={state === 'building'}
           onClick={rebuild}
@@ -110,7 +110,7 @@ export function ViewPane({
           onClick={reload}
         />
         <button
-          className="sm"
+          className="btn sm"
           title={t('view.browserTip')}
           disabled={port === null}
           onClick={browser}
@@ -122,7 +122,7 @@ export function ViewPane({
         <div className="view-err">
           <Empty>{err}</Empty>
           <button
-            className="sm"
+            className="btn sm"
             disabled={port === null}
             onClick={browser}
           >

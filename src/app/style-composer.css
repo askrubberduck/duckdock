@@ -279,6 +279,10 @@ a.inline-att {
 }
 /* the mode's word in the foot: "read-only" (a click leaves plan mode) or a shell's host and folder */
 .dock-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   min-width: 0;
   min-height: 0;
   padding: 0;

@@ -334,7 +334,7 @@ export function OverviewTab({
             <>
               <span className="grow" />
               <button
-                className="sm primary"
+                className="btn sm solid"
                 onClick={() => setPrep(true)}
               >
                 {t('prep.open')}
@@ -371,6 +371,7 @@ export function OverviewTab({
             <small className="muted">{t('settings.adv.restartHint')}</small>
           </span>
           <button
+            className="btn"
             disabled={!h.connected || rs.busy}
             onClick={() => setRestart(true)}
           >
@@ -393,7 +394,7 @@ export function OverviewTab({
           <>
             <span className="grow" />
             <button
-              className="sm ghost"
+              className="btn sm ghost"
               onClick={toAgents}
             >
               {t('settings.adv.toAgents')}
@@ -495,7 +496,7 @@ export function OverviewTab({
               {t(host === 'local' ? 'settings.disableLocalNote' : 'settings.disableHostNote')}
             </span>
             <button
-              className="danger"
+              className="btn danger"
               onClick={() => (host === 'local' ? setAsk('disable') : disable())}
             >
               {t('settings.hosts.disable')}
@@ -505,7 +506,7 @@ export function OverviewTab({
             <div className="danger-row">
               <span className="grow">{t('settings.removeHostNote')}</span>
               <button
-                className="danger"
+                className="btn danger"
                 onClick={() => setAsk('remove')}
               >
                 {t('settings.hosts.remove')}
@@ -679,14 +680,14 @@ export function EnvTab({
                     <span className="row">
                       {r.kind === 'secret' && (
                         <button
-                          className="sm"
+                          className="btn sm"
                           onClick={() => setTyping(r.name)}
                         >
                           {t('settings.secrets.replace')}
                         </button>
                       )}
                       <button
-                        className="sm danger"
+                        className="btn sm danger"
                         onClick={() => setDel(r)}
                       >
                         {t('common.remove')}
@@ -937,7 +938,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
             <Icon name="info" />
             <span className="grow">{t('host.ro')}</span>
             <button
-              className="sm"
+              className="btn sm"
               disabled={s.busy}
               onClick={() => void save(raw, t('host.adopted', { host }))}
             >
@@ -987,7 +988,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
             <>
               <span className="grow" />
               <button
-                className="sm"
+                className="btn sm"
                 disabled={running || bad}
                 onClick={runCheck}
               >

@@ -151,7 +151,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
       {rows.length > FEW && (
         <button
           type="button"
-          className="ghost procs-more"
+          className="btn ghost procs-more"
           onClick={() => setAll(!all)}
         >
           {t(all ? 'procs.less' : 'procs.more')}

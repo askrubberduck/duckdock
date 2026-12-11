@@ -449,7 +449,7 @@ export function Factory({
         <div key="merge">
           <p>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</p>
           <button
-            className="sm primary"
+            className="btn sm solid"
             onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
           >
             {t('factory.accept.sha', { sha: short(i.sha!) })}
@@ -461,7 +461,7 @@ export function Factory({
         <div key="signoff">
           <p>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</p>
           <button
-            className="sm primary"
+            className="btn sm solid"
             onClick={prim(() =>
               act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
             )}
@@ -478,6 +478,7 @@ export function Factory({
           data-escape={i.key}
         >
           <input
+            className="input"
             autoFocus
             aria-label={t('factory.escapeWhy')}
             placeholder={t('factory.escapeWhy')}
@@ -485,7 +486,7 @@ export function Factory({
             onChange={(e) => setEscaping({ k: x.k, why: e.target.value })}
           />
           <button
-            className="sm primary"
+            className="btn sm solid"
             disabled={!escaping.why.trim()}
             onClick={() =>
               act(
@@ -769,7 +770,7 @@ export function Factory({
               </b>
               <span>{t('factory.settingsBroken', { error: b.error })}</span>
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() => openProject(b.host, b.id)}
               >
                 {t('factory.settingsOpen')}
@@ -851,7 +852,7 @@ export function Factory({
             <div className="fac-empty">
               <p>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</p>
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
               >
                 {t('factory.settings')}
@@ -864,7 +865,7 @@ export function Factory({
               <b>{t('factory.empty')}</b>
               <p className="muted">{t('factory.emptyHow')}</p>
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() => setUp(up[0]!)}
               >
                 {t('factory.settings')}

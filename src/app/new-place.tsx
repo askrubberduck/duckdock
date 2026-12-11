@@ -135,6 +135,7 @@ export function NewPlace({
           {value.spot === 'ticket' && ticket && (
             <label className="check">
               <input
+                className="cb"
                 type="checkbox"
                 checked={breakdown}
                 onChange={(e) => (setBreakdown(e.target.checked), fill(ticket, e.target.checked))}

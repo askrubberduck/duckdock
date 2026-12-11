@@ -550,18 +550,19 @@ details.tool > .group-body {
   overflow: auto;
 }
 /* the strips above the composer (todos, running, a notice): one look, borderless, one muted line each */
-.todo-strip > button,
-button.run-line,
+.todo-strip > .btn,
+.btn.run-line,
 .composer > .strip-note {
+  height: auto;
   min-height: var(--h-sm);
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
   font-size: var(--t-sm);
 }
-.tray button.run-line {
+.tray .btn.run-line {
   font-size: var(--t-xs);
 }
-.todo-strip > button {
+.todo-strip > .btn {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -583,7 +584,7 @@ button.run-line,
   font-family: var(--font-mono);
   margin-right: var(--sp-2);
 }
-.todo-strip > button > .icon {
+.todo-strip > .btn > .icon {
   flex: none;
   color: var(--fg-faint);
 }
@@ -602,6 +603,8 @@ button.run-line,
 .group-head {
   display: flex;
   align-items: center;
+  height: auto;
+  font: inherit;
   min-height: var(--h-sm);
   max-width: 100%;
   min-width: 0;
@@ -617,7 +620,7 @@ button.run-line,
   display: block;
   text-align: left;
 }
-.chat-thread > .group-head > button.ghost {
+.chat-thread > .group-head > .btn.ghost {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
@@ -649,7 +652,7 @@ button.run-line,
   font-size: var(--t-xs);
   color: var(--fg-muted);
   background: none;
-} /* a button.ghost: its colour beats .group-head's */
+} /* a .btn.ghost: its colour beats .group-head's */
 .steps-fold > .group-head:hover {
   color: var(--fg);
   background: none;
@@ -677,12 +680,14 @@ button.run-line,
   align-items: center;
   justify-content: flex-start;
   gap: var(--sp-2);
-  height: var(--h-sm);
+  height: var(--h-md);
   min-width: 0;
   width: 100%;
   padding: 0;
   color: inherit;
+  font: inherit;
   text-align: left;
+  white-space: normal;
 }
 .fold-message > .icon {
   color: var(--fg-muted);

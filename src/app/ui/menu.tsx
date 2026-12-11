@@ -615,7 +615,7 @@ export function PickList<T extends PickItem>({
               role="option"
               aria-selected={n === i}
               aria-disabled={x.disabled}
-              className={`row ${x.cls ?? ''}${x.disabled ? ' off' : ''}${n === i ? ' sel' : ''}`}
+              className={`row ${x.cls ?? ''}${x.disabled ? ' off' : ''}${n === i ? ' is-hover' : ''}`}
               onMouseMove={() => n !== i && setIdx(n)}
               onClick={() => !x.disabled && onPick(x)}
             >

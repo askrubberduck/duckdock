@@ -117,10 +117,18 @@ export function KitsPage({
           role="status"
         >
           <span className="grow">{banner.text}</span>
-          {stuck && <button onClick={() => setStop(stuck)}>{t('kits.stop')}</button>}
+          {stuck && (
+            <button
+              className="btn"
+              onClick={() => setStop(stuck)}
+            >
+              {t('kits.stop')}
+            </button>
+          )}
           {!isRemote
             && banner.fresh.map((h) => (
               <button
+                className="btn"
                 key={h}
                 onClick={() => setFresh(freshAsk(lib, src, h))}
               >
@@ -135,9 +143,15 @@ export function KitsPage({
         head={
           <>
             <span className="grow" />
-            <button onClick={() => file.current?.click()}>{t('kits.import')}</button>
+            <button
+              className="btn"
+              onClick={() => file.current?.click()}
+            >
+              {t('kits.import')}
+            </button>
             {agent && (
               <button
+                className="btn"
                 disabled={!lib || !!lib.pending || !kitProjects(src)}
                 onClick={() => setAsking(true)}
               >
@@ -145,7 +159,7 @@ export function KitsPage({
               </button>
             )}
             <button
-              className="primary"
+              className="btn solid"
               onClick={() => setMaking(true)}
             >
               {t('kits.new')}
@@ -227,14 +241,14 @@ export function KitsPage({
                   action={
                     row.state === 'approve' ? (
                       <button
-                        className="sm"
+                        className="btn sm"
                         onClick={() => setAsk(k.name)}
                       >
                         {t('kits.approveRow')}
                       </button>
                     ) : row.state === 'conflict' ? (
                       <button
-                        className="sm"
+                        className="btn sm"
                         onClick={() => (setOpen(k.name), setHostOpen(({ [k.name]: _, ...o }) => o))}
                       >
                         {t('kits.resolveRow')}
@@ -311,7 +325,7 @@ export function KitsPage({
                             const action =
                               l.k === 'password' && term && mine ? (
                                 <button
-                                  className="sm"
+                                  className="btn sm"
                                   onClick={() => {
                                     const x = mine.tools.find((y) => y.state === 'password')!
                                     term(h.name, k.name, x.name, x.argv!)
@@ -321,7 +335,7 @@ export function KitsPage({
                                 </button>
                               ) : l.k === 'failed' || l.k === 'unknown' ? (
                                 <button
-                                  className="sm"
+                                  className="btn sm"
                                   onClick={() =>
                                     void rerun(
                                       h.name,
@@ -375,14 +389,14 @@ export function KitsPage({
                                     <span className="muted">{t(`kits.why.${c.reason}`)}</span>
                                     <div className="ls-acts">
                                       <button
-                                        className="sm"
+                                        className="btn sm"
                                         disabled={c.reason === 'link' || !h.connected}
                                         onClick={() => void resolve(h.name, k.name, c, 'keep')}
                                       >
                                         {t('kits.keep')}
                                       </button>
                                       <button
-                                        className="sm primary"
+                                        className="btn sm solid"
                                         disabled={c.reason === 'link' || !h.connected}
                                         onClick={() => void resolve(h.name, k.name, c, 'take')}
                                       >
@@ -401,7 +415,7 @@ export function KitsPage({
                                 <div className="ls-acts">
                                   {logs && (
                                     <button
-                                      className="sm ghost"
+                                      className="btn sm ghost"
                                       onClick={() => setLog({ host: h.name, name: k.name })}
                                     >
                                       {t('kits.log')}
@@ -443,15 +457,25 @@ export function KitsPage({
                         title={t('kits.actions')}
                       >
                         <div className="ls-acts wide">
-                          {!k.missing && <button onClick={() => setEditing(k)}>{t('kits.edit')}</button>}
                           {!k.missing && (
-                            <button onClick={() => void s.go(() => exportKit(client, src, k))}>
+                            <button
+                              className="btn"
+                              onClick={() => setEditing(k)}
+                            >
+                              {t('kits.edit')}
+                            </button>
+                          )}
+                          {!k.missing && (
+                            <button
+                              className="btn"
+                              onClick={() => void s.go(() => exportKit(client, src, k))}
+                            >
                               {t('kits.export')}
                             </button>
                           )}
                           <span className="grow" />
                           <button
-                            className="danger"
+                            className="btn danger"
                             onClick={() => setDrop(k.name)}
                           >
                             {t('kits.removeGo')}
@@ -483,7 +507,7 @@ export function KitsPage({
             <div className="ls-acts">
               <span>{srcWord}</span>
               <button
-                className="ghost"
+                className="btn ghost"
                 onClick={toHub}
               >
                 {t('kits.toHub')}
@@ -502,9 +526,10 @@ export function KitsPage({
                   onChange={(e) => setDir(e.target.value)}
                   name="kitsDir"
                   aria-label={t('kits.dir')}
-                  className="mono grow"
+                  className="input mono grow"
                 />
                 <button
+                  className="btn"
                   disabled={!srcOn || ds.busy || (dir ?? lib.dir).trim() === lib.dir}
                   onClick={() =>
                     void ds.go(() => acts.setDir((dir ?? lib.dir).trim())).then((ok) => ok && setDir(null))

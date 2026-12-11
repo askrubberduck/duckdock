@@ -239,13 +239,13 @@ function AddHostForm({
         <div className="actions">
           <span className="grow" />
           <button
-            className="ghost"
+            className="btn ghost"
             onClick={again}
           >
             {t('host.again')}
           </button>
           <button
-            className="primary"
+            className="btn solid"
             onClick={() => (close(), open(name, 'host'))}
           >
             {t('prep.toHost')}
@@ -325,6 +325,7 @@ function AddHostForm({
                 <div className="hf">
                   <label className="chk">
                     <input
+                      className="cb"
                       type="checkbox"
                       checked={toSsh}
                       onChange={(e) => setToSsh(e.target.checked)}
@@ -343,7 +344,7 @@ function AddHostForm({
             <b>{t('host.noConfig')}</b>
             <span>{t('host.noConfigNote')}</span>
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => setMode('new')}
             >
               <Icon
@@ -361,6 +362,7 @@ function AddHostForm({
                 size={13}
               />
               <input
+                className="input"
                 autoFocus
                 value={q}
                 placeholder={t('host.filter')}
@@ -477,13 +479,14 @@ function AddHostForm({
         )}
         <span className="grow" />
         <button
-          className="ghost"
+          className="btn ghost"
           disabled={busy}
           onClick={close}
         >
           {t('common.cancel')}
         </button>
         <button
+          className="btn"
           disabled={!ok || st === 'run' || busy || making}
           onClick={() => void runCheck()}
         >
@@ -491,6 +494,7 @@ function AddHostForm({
         </button>
         {st === 'ok' && (
           <button
+            className="btn"
             disabled={busy || (root && pick === 'user')}
             onClick={() => setPrep(true)}
           >
@@ -498,7 +502,7 @@ function AddHostForm({
           </button>
         )}
         <button
-          className="primary"
+          className="btn solid"
           // another user: the human changes User and checks again; this login would stay root
           disabled={!ok || st === 'run' || st === 'fail' || busy || (root && pick === 'user')}
           title={root && pick === 'user' ? t('host.root.userNote') : undefined}

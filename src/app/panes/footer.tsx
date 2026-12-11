@@ -45,7 +45,7 @@ export const statusBar = (
         return (
           <button
             key={h.name}
-            className={`ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
+            className={`btn ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
             title={[word, h.error].filter(Boolean).join(' · ')}
             aria-haspopup="dialog"
             aria-expanded={h.name === card?.host}
@@ -77,7 +77,7 @@ export const statusBar = (
       {update && (
         // Not by brew, or a paired device (its brew is another machine's): what to run, by hand.
         <button
-          className="ghost sbtn update"
+          className="btn ghost sbtn update"
           title={t('sbar.updateTip', { version: update.latest })}
           onClick={() =>
             update.brew && !isRemote ? selfUpdate(update.latest, update.brew) : notify(byHand(update.latest))
@@ -163,16 +163,26 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
         )}
         {o.k === 'hand' && !isRemote && (
           <div className="acts">
-            <button onClick={() => void copy(HAND_CMD)}>{t('chat.copy')}</button>
+            <button
+              className="btn"
+              onClick={() => void copy(HAND_CMD)}
+            >
+              {t('chat.copy')}
+            </button>
           </div>
         )}
         {now && (
           <div className="acts">
             {o.k === 'wait' ? (
               <>
-                <button onClick={now}>{t('selfUpdate.now')}</button>
                 <button
-                  className="ghost"
+                  className="btn"
+                  onClick={now}
+                >
+                  {t('selfUpdate.now')}
+                </button>
+                <button
+                  className="btn ghost"
                   onClick={unwait}
                 >
                   {t('selfUpdate.unwait')}
@@ -181,16 +191,21 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
             ) : o.k === 'busy' ? (
               <>
                 <button
-                  className="primary"
+                  className="btn solid"
                   onClick={() => wait(latest)}
                 >
                   {t('selfUpdate.whenQuiet')}
                 </button>
-                <button onClick={now}>{t('selfUpdate.now')}</button>
+                <button
+                  className="btn"
+                  onClick={now}
+                >
+                  {t('selfUpdate.now')}
+                </button>
               </>
             ) : (
               <button
-                className="primary"
+                className="btn solid"
                 onClick={now}
               >
                 {t('selfUpdate.update')}
@@ -202,7 +217,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
       {o.k !== 'wait' && (
         <IconButton
           icon="x"
-          className="rm"
+          className="danger"
           label={t('selfUpdate.hide')}
           onClick={() => hide(latest)}
         />
@@ -240,14 +255,19 @@ function selfRun(x: Install, current?: string) {
         {failed && (
           <div className="acts">
             <button
-              className="primary"
+              className="btn solid"
               onClick={() => void x.retry()}
             >
               {t('install.retry')}
             </button>
-            <button onClick={x.show}>{t('install.showLog')}</button>
             <button
-              className="ghost"
+              className="btn"
+              onClick={x.show}
+            >
+              {t('install.showLog')}
+            </button>
+            <button
+              className="btn ghost"
               title={t('install.termTip')}
               onClick={x.term}
             >
@@ -259,7 +279,7 @@ function selfRun(x: Install, current?: string) {
       {failed && (
         <IconButton
           icon="x"
-          className="rm"
+          className="danger"
           label={t('toast.dismiss')}
           onClick={() => dropInstall(SELF)}
         />
@@ -288,7 +308,7 @@ export const toasts = () => (
           </span>
           {noticeActs.has(x.id) && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => (dismiss(x.id), noticeActs.get(x.id)!.run())}
             >
               {noticeActs.get(x.id)!.label}
@@ -296,7 +316,7 @@ export const toasts = () => (
           )}
           <IconButton
             icon="x"
-            className="rm"
+            className="danger"
             label={t('toast.dismiss')}
             onClick={() => dismiss(x.id)}
           />

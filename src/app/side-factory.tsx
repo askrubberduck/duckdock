@@ -23,7 +23,7 @@ export const factoryRow = (factory: SideActions['factory']) =>
       <span className="name trunc">{t('factory.title')}</span>
       {factory.n.needs > 0 && (
         <span className="need-n">
-          <span className="badge solid">{factory.n.needs}</span>
+          <span className="badge-need">{factory.n.needs}</span>
         </span>
       )}
     </div>

@@ -269,7 +269,7 @@ export function LocalForm({
             >
               {/* A branch fetched so far, or any name: hostd fetches it at create time. */}
               <input
-                className="mono"
+                className="input mono"
                 list="base-branches"
                 aria-label={t('settings.project.baseBranch')}
                 value={f.baseBranch}
@@ -293,7 +293,7 @@ export function LocalForm({
             hint={t('settings.project.branchPrefixHint')}
           >
             <input
-              className="mono"
+              className="input mono"
               aria-label={t('settings.project.branchPrefix')}
               value={f.branchPrefix}
               onChange={(e) => s('branchPrefix')(e.target.value)}
@@ -337,7 +337,7 @@ export function LocalForm({
           >
             <textarea
               rows={2}
-              className="mono"
+              className="textarea mono"
               aria-label={t('settings.project.files')}
               value={f.files}
               onChange={(e) => s('files')(e.target.value)}
@@ -359,7 +359,7 @@ export function LocalForm({
               className="wide"
             >
               <input
-                className="mono"
+                className="input mono"
                 aria-label={t('settings.project.setup')}
                 value={f.setup}
                 onChange={(e) => s('setup')(e.target.value)}
@@ -374,7 +374,7 @@ export function LocalForm({
               className="wide"
             >
               <input
-                className="mono"
+                className="input mono"
                 aria-label={t('settings.project.teardown')}
                 value={f.teardown}
                 onChange={(e) => s('teardown')(e.target.value)}
@@ -414,7 +414,7 @@ export function LocalForm({
                     className="kv-row run-row"
                   >
                     <input
-                      className="mono"
+                      className="input mono"
                       value={r.name}
                       placeholder={t('common.name')}
                       aria-label={t('common.name')}
@@ -422,20 +422,21 @@ export function LocalForm({
                       onChange={(e) => editRun(i, { name: e.target.value })}
                     />
                     <input
+                      className="input"
                       value={r.title}
                       placeholder={t('settings.project.runTitle')}
                       aria-label={t('settings.project.runTitle')}
                       onChange={(e) => editRun(i, { title: e.target.value })}
                     />
                     <input
-                      className="mono"
+                      className="input mono"
                       value={r.command}
                       placeholder={t('common.command')}
                       aria-label={t('common.command')}
                       onChange={(e) => editRun(i, { command: e.target.value })}
                     />
                     <input
-                      className="mono"
+                      className="input mono"
                       value={r.cwd}
                       placeholder={t('settings.project.cwd')}
                       aria-label={t('settings.project.cwd')}
@@ -453,14 +454,14 @@ export function LocalForm({
                     </label>
                     <IconButton
                       icon="trash"
-                      className="rm"
+                      className="danger"
                       label={t('common.remove')}
                       onClick={() => setRun(run.filter((_, n) => n !== i))}
                     />
                   </div>
                 ))}
                 <button
-                  className="sm"
+                  className="btn sm"
                   onClick={() => (
                     (addedRun.current = true),
                     setRun([...run, { name: '', title: '', command: '', cwd: '', default: !run.length || undefined }])
@@ -516,6 +517,7 @@ export function LocalForm({
               className="wide"
             >
               <textarea
+                className="textarea"
                 rows={3}
                 aria-label={t('settings.project.prompt')}
                 value={f.prompt}
@@ -606,7 +608,7 @@ export function LocalForm({
                 hint={t('settings.project.artifactDirHint')}
               >
                 <input
-                  className="mono"
+                  className="input mono"
                   aria-label={t('settings.project.artifactDir')}
                   value={f.artifactDir}
                   onChange={(e) => s('artifactDir')(e.target.value)}

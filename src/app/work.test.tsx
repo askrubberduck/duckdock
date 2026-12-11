@@ -106,7 +106,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
       .props.onClick(),
   )
   await frame()
-  const rows = all(el).filter((e) => e.props.className === 'ghost chat-row')
+  const rows = all(el).filter((e) => e.props.className === 'btn ghost chat-row')
   expect(rows.length).toBe(3)
   await act(async () => rows[1]!.props.onClick())
   expect(state.selected).toBe('local/f00e')

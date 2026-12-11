@@ -237,6 +237,7 @@ export function KitEditor(p: KitEditorProps) {
           {t('kits.editDesc')} <span className="req">{t('prep.optional')}</span>
         </label>
         <input
+          className="input"
           id="ke-d"
           value={d.desc}
           aria-label={t('kits.editDesc')}
@@ -255,6 +256,7 @@ export function KitEditor(p: KitEditorProps) {
               className="chk"
             >
               <input
+                className="cb"
                 type="checkbox"
                 checked={d.agents.includes(g)}
                 onChange={() => set((x) => toggleAgent(x, g))}
@@ -354,6 +356,7 @@ function toolsSec(
       <div key={i}>
         <label className={`alias${fixed || na ? ' off' : ''}${na ? ' na' : ''}`}>
           <input
+            className="cb"
             type="checkbox"
             checked={lit}
             disabled={fixed || na}
@@ -377,7 +380,7 @@ function toolsSec(
             {cmds && (
               <button
                 type="button"
-                className="sm ghost"
+                className="btn sm ghost"
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), f.setOpen((s) => tog(s, `t:${i}`)))}
               >
@@ -401,7 +404,7 @@ function toolsSec(
       <div className="tools-bar">
         <div className="search-box">
           <input
-            className="mono"
+            className="input mono"
             value={f.q}
             placeholder={t('prep.kit.search')}
             aria-label={t('prep.kit.search')}
@@ -448,7 +451,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
             <span className="badge">{t('ke.t.changed')}</span>
             <button
               type="button"
-              className="sm ghost"
+              className="btn sm ghost"
               onClick={() => p.set((d) => resetCmd(d, i, f))}
             >
               {t('ke.t.reset')}
@@ -459,7 +462,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
       {f === 'setup' ? (
         <textarea
           id={id}
-          className="mono ke-cmd"
+          className="textarea mono ke-cmd"
           rows={Math.max(1, v.split('\n').length)}
           value={v}
           placeholder={t('ke.t.setupPh')}
@@ -469,7 +472,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
       ) : (
         <input
           id={id}
-          className="mono"
+          className="input mono"
           value={v}
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
@@ -505,6 +508,7 @@ function PlugSec({
       className={`alias${inPl ? ' off' : ''}`}
     >
       <input
+        className="cb"
         type="checkbox"
         checked={on || inPl}
         disabled={inPl}
@@ -537,6 +541,7 @@ function PlugSec({
       <div key={pl.name}>
         <label className="alias">
           <input
+            className="cb"
             type="checkbox"
             checked={on}
             onChange={() => set((x) => togglePlugin(x, a, m, pl.name))}
@@ -552,7 +557,7 @@ function PlugSec({
             {!!pl.skills.length && (
               <button
                 type="button"
-                className="sm ghost"
+                className="btn sm ghost"
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), fold(k))}
               >
@@ -682,7 +687,7 @@ function PlugSec({
             <div className="tools-bar">
               <input
                 id="ke-mp"
-                className="mono"
+                className="input mono"
                 value={mp}
                 placeholder={t('ke.mp.addPh')}
                 spellCheck={false}
@@ -691,7 +696,7 @@ function PlugSec({
               />
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={addMp}
               >
                 {t('kits.add')}
@@ -752,7 +757,7 @@ function PartsSec({
       {txt && (
         <button
           type="button"
-          className="ghost sm"
+          className="btn ghost sm"
           onClick={txt}
         >
           {t('kits.text')}
@@ -760,7 +765,7 @@ function PartsSec({
       )}
       <button
         type="button"
-        className={x.gone ? 'ghost sm' : 'x'}
+        className={x.gone ? 'btn ghost sm' : 'icon-btn'}
         aria-label={`${x.gone ? t('kits.keepPart') : t('kits.removePart')} ${name}`}
         onClick={rm}
       >
@@ -818,7 +823,7 @@ function PartsSec({
               {recBadge()}
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   set((c) => {
                     const picks = c.fromHost?.picks ?? NO_PICKS
@@ -841,18 +846,21 @@ function PartsSec({
       )}
       <div className="kit-add">
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('host')}
         >
           {t('kits.addHost')}
         </button>
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('kit')}
         >
           {t('kits.addKit')}
         </button>
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('write')}
         >
@@ -861,7 +869,7 @@ function PartsSec({
         {p.kit && (
           <button
             type="button"
-            className="ghost"
+            className="btn ghost"
             onClick={() => openText('kit.toml')}
           >
             kit.toml

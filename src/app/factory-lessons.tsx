@@ -23,6 +23,7 @@ export function lessonActs(
   return (
     <div className="fac-acts">
       <input
+        className="input"
         aria-label={t('factory.lessonText')}
         value={text}
         maxLength={MAX_LESSON}

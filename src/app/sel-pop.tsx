@@ -211,7 +211,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
     >
       {acts.add && (
         <button
-          className="ghost sm"
+          className="btn ghost sm"
           onClick={add}
         >
           <Icon
@@ -223,7 +223,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
         </button>
       )}
       <button
-        className="ghost sm"
+        className="btn ghost sm"
         onClick={() => setReplying('reply')}
       >
         <Icon
@@ -234,7 +234,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
       </button>
       {acts.thread && (
         <button
-          className="ghost sm"
+          className="btn ghost sm"
           onClick={() => setReplying('thread')}
         >
           <Icon
@@ -246,7 +246,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
       )}
       {acts.sub && (
         <button
-          className="ghost sm"
+          className="btn ghost sm"
           onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}
         >
           <span aria-hidden>⑂</span>
@@ -298,6 +298,7 @@ export function ReplyBox({
       </div>
       <div className="row">
         <textarea
+          className="textarea"
           autoFocus
           rows={2}
           value={reply}
@@ -310,7 +311,7 @@ export function ReplyBox({
           }}
         />
         <button
-          className="primary sm icon-only"
+          className="btn solid sm icon-only"
           disabled={!reply.trim() || sending}
           title={t(LABEL[to])}
           aria-label={t(LABEL[to])}

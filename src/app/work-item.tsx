@@ -156,7 +156,7 @@ export function Item({
     w.sessions.map((s) => (
       <button
         key={s.id}
-        className="ghost chat-row"
+        className="btn ghost chat-row"
         onClick={() => openChat(w.host.name, s)}
       >
         <MarkGlyph
@@ -249,7 +249,7 @@ export function Item({
           <span className="grow" />
           {v && !editing && (
             <button
-              className="sm"
+              className="btn sm"
               data-edit
               onClick={() => setEditing(true)}
             >
@@ -258,7 +258,7 @@ export function Item({
           )}
           {(c.ticket ?? v?.ticket) && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
             >
               {t('ticket.open')}{' '}
@@ -371,7 +371,7 @@ export function Item({
                     foot={(['drop', 'keep'] as const).map((x) => (
                       <button
                         key={x}
-                        className={x === 'keep' ? 'sm primary' : 'sm'}
+                        className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
                         onClick={() =>
                           act(client.call(host, 'factory.dispute', { project: i.project, key: i.key, verdict: x }))
                         }
@@ -389,7 +389,7 @@ export function Item({
                         (['reject', 'accept'] as const).map((x) => (
                           <button
                             key={x}
-                            className={x === 'accept' ? 'sm primary' : 'sm'}
+                            className={x === 'accept' ? 'btn sm solid' : 'btn sm'}
                             onClick={() =>
                               act(client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: x }))
                             }
@@ -399,7 +399,7 @@ export function Item({
                         ))
                       ) : (
                         <button
-                          className="sm primary"
+                          className="btn sm solid"
                           onClick={() =>
                             act(
                               client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: 'seen' }),
@@ -420,7 +420,7 @@ export function Item({
                           && resolveActs(i).map((x, k) => (
                             <button
                               key={x}
-                              className={k === 0 ? 'sm primary' : 'sm'}
+                              className={k === 0 ? 'btn sm solid' : 'btn sm'}
                               onClick={() =>
                                 act(
                                   client.call(host, 'factory.resolve', {
@@ -436,7 +436,7 @@ export function Item({
                           ))}
                         {(need === 'ask' || need === 'watch') && chatOf(i.session) && (
                           <button
-                            className="sm primary"
+                            className="btn sm solid"
                             onClick={() => openChat(host, chatOf(i.session)!)}
                           >
                             {t('work.openChat')}
@@ -648,7 +648,7 @@ export function Item({
                         return (
                           <button
                             key={x.key}
-                            className="ghost sub"
+                            className="btn ghost sub"
                             data-sub={x.key}
                             onClick={() => setItem(x.key)}
                           >

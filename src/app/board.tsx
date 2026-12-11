@@ -376,7 +376,7 @@ export function Board({
           </span>
           <span className="grow" />
           <button
-            className="chip sm"
+            className="chip"
             aria-pressed={f.k === 'hidden'}
             onClick={() => view(f.k === 'hidden' ? { k: 'all' } : { k: 'hidden' })}
           >
@@ -396,7 +396,7 @@ export function Board({
               <span className="grow" />
               {(f.k === 'all' || f.k === 'none') && (
                 <button
-                  className="chip sm"
+                  className="chip"
                   aria-pressed={f.k === 'none'}
                   onClick={() => setF(f.k === 'none' ? { k: 'all' } : { k: 'none' })}
                 >
@@ -405,7 +405,7 @@ export function Board({
               )}
               {f.k === 'all' && (
                 <button
-                  className="chip sm"
+                  className="chip"
                   aria-pressed={f.bots === false}
                   onClick={() => setF(f.bots === false ? { k: 'all' } : { k: 'all', bots: false })}
                 >
@@ -414,7 +414,7 @@ export function Board({
               )}
               {f.k === 'ticket' && openTicket && (
                 <button
-                  className="ghost sm"
+                  className="btn ghost sm"
                   onClick={() => openTicket(f.key)}
                 >
                   {t('board.openTicket')}
@@ -435,7 +435,7 @@ export function Board({
               )}
               {chan && !chan.closed && (
                 <button
-                  className={`sm${closing ? ' danger' : ' ghost'}`}
+                  className={`btn sm${closing ? ' danger' : ' ghost'}`}
                   onClick={() => (closing ? (setClosing(false), chMethod('channel.close', chan)) : setClosing(true))}
                   onBlur={() => setClosing(false)}
                 >
@@ -444,7 +444,7 @@ export function Board({
               )}
               {viewed && openChat && (
                 <button
-                  className="ghost sm"
+                  className="btn ghost sm"
                   onClick={() => openChat(host, viewed)}
                 >
                   {t('board.openChat')}
@@ -538,7 +538,7 @@ export function Board({
                 <span className="grow" />
                 {chan && chanIn === 'called' && (
                   <button
-                    className="sm primary"
+                    className="btn sm solid"
                     onClick={() => joinCh(chan)}
                   >
                     {t('board.join')}
@@ -587,7 +587,7 @@ export function Board({
                         key={c.insert}
                         role="option"
                         aria-selected={i === 0}
-                        className="ghost sm"
+                        className="btn ghost sm"
                         onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
                         onClick={() => pick(c)}
                       >
@@ -612,6 +612,7 @@ export function Board({
                     </button>
                   )}
                   <textarea
+                    className="textarea"
                     ref={box}
                     rows={3}
                     value={text}
@@ -631,7 +632,7 @@ export function Board({
                   <span>{t('board.hint')}</span>
                   <span className="grow" />
                   <button
-                    className="sm primary"
+                    className="btn sm solid"
                     disabled={busy || !text.trim()}
                     onClick={say}
                   >

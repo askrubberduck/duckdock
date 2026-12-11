@@ -49,14 +49,14 @@ export function NativePane({
         <span className="grow">{t(dropped ? 'native.dropped' : 'native.on', { agent })}</span>
         {dropped && (
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => (setDropped(false), setAttach((n) => n + 1))}
           >
             {t('menu.reconnect')}
           </button>
         )}
         <button
-          className="sm"
+          className="btn sm"
           title={`${t('cmd.backToChat')} ${kbd('o')}`}
           onClick={back}
         >

@@ -147,7 +147,7 @@ function TurnFooter({
       <div className={`foot${failed ? ' err' : ' muted'}`}>
         {failed && retry && (
           <button
-            className="primary sm"
+            className="btn solid sm"
             disabled={off}
             onClick={retry}
           >
@@ -697,7 +697,7 @@ export function Chat({
             )}
             {!stuck && (
               <button
-                className="jump sm"
+                className="btn jump sm"
                 onClick={() => ((el.current!.scrollTop = el.current!.scrollHeight), setStuck(true))}
               >
                 {t('chat.jump')}

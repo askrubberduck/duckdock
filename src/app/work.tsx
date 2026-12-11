@@ -109,7 +109,7 @@ export function Work({
 
   const starts = (c: Card) =>
     startItems({ card: c, all: groups(state.hosts), trackerOf: (g) => repos?.[rk(g)]?.tracker }, { start })
-  const startBtn = (c: Card, label: string, cls = 'sm') => {
+  const startBtn = (c: Card, label: string, cls = 'btn sm') => {
     const s = starts(c)
     return !s ? null : Array.isArray(s) ? (
       <MenuButton
@@ -413,11 +413,11 @@ export function Work({
             {startBtn(
               open,
               t(open.workspaces.length ? 'work.startAnother' : 'work.start'),
-              open.workspaces.length ? 'sm' : 'primary sm',
+              open.workspaces.length ? 'btn sm' : 'btn solid sm',
             )}
             {toFactory(open) && (
               <button
-                className="sm"
+                className="btn sm"
                 onClick={toFactory(open)}
               >
                 {t('factory.toLine')}

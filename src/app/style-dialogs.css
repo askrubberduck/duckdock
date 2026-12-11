@@ -440,6 +440,8 @@
 button.pr-commit {
   justify-content: flex-start;
   height: auto;
+  min-height: var(--h-md);
+  padding-right: var(--sp-3);
   padding-block: 0;
   border: 0;
   background: none;
@@ -481,7 +483,8 @@ button.pr-commit:hover {
 }
 button.pr-file {
   justify-content: flex-start;
-  border-width: 1px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
   background: none;
   font-weight: inherit;
   text-align: left;

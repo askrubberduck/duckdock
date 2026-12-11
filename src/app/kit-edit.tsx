@@ -44,6 +44,7 @@ function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; se
           <li key={g}>
             <label className="check">
               <input
+                className="cb"
                 type="checkbox"
                 checked={on.length === all.length}
                 ref={(el) => void (el && (el.indeterminate = !!on.length && on.length < all.length))}
@@ -56,6 +57,7 @@ function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; se
                 <li key={n}>
                   <label className="check">
                     <input
+                      className="cb"
                       type="checkbox"
                       checked={on.includes(n)}
                       onChange={(e) => set({ ...sel, [g]: e.target.checked ? [...on, n] : on.filter((x) => x !== n) })}
@@ -114,7 +116,7 @@ export function TextDialog({
           </span>
         </div>
         <textarea
-          className="kit-text"
+          className="textarea kit-text"
           value={v}
           aria-label={path}
           spellCheck={false}
@@ -185,6 +187,7 @@ export function FromHost({
       )}
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -193,7 +196,7 @@ export function FromHost({
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!Object.values(picks).some((l) => l.length)}
           onClick={() => add({ host, agent, picks })}
         >
@@ -257,6 +260,7 @@ export function FromKit({
       <Err e={s.err} />
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -265,7 +269,7 @@ export function FromKit({
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!Object.values(picks).some((l) => l.length)}
           onClick={() =>
             add({
@@ -310,7 +314,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
         <div className="field">
           <label>{t('kits.newName')}</label>
           <input
-            className="mono"
+            className="input mono"
             value={name}
             aria-label={t('kits.newName')}
             onChange={(e) => setName(e.target.value)}
@@ -332,7 +336,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
         />
       </div>
       <textarea
-        className="mono kit-text"
+        className="textarea mono kit-text"
         value={text}
         placeholder={kind === 'skills' ? `---\nname: ${name || 'my-skill'}\ndescription: …\n---\n` : ''}
         aria-label={t('kits.addText')}
@@ -340,6 +344,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
       />
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -348,7 +353,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!okName || !text.trim()}
           onClick={() => add(pathFor(kind, name), text)}
         >

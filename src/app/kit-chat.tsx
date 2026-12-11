@@ -84,6 +84,7 @@ export function KitChat({
     >
       <h3>{t('kits.agentTitle')}</h3>
       <textarea
+        className="textarea"
         rows={5}
         autoFocus
         aria-label={t('kits.agentWhat')}
@@ -123,6 +124,7 @@ export function KitChat({
         <div className="banner warn">
           <span className="grow">{t('kits.agentNoProject', { host: kitSourceName(src) })}</span>
           <button
+            className="btn"
             type="button"
             onClick={addProject}
           >
@@ -133,6 +135,7 @@ export function KitChat({
       <div className="actions">
         <span className="muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
         <button
+          className="btn"
           type="button"
           disabled={busy}
           onClick={close}
@@ -141,7 +144,7 @@ export function KitChat({
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!ready}
           onClick={go}
         >

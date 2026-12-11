@@ -247,12 +247,13 @@ export function AddProject({
         {t('add.root')}
         <span className="add-root">
           <input
-            className="mono"
+            className="input mono"
             value={root}
             aria-label={t('add.root')}
             onChange={(e) => setRoot({ ...rootBy, [host]: e.target.value })}
           />
           <button
+            className="btn"
             type="button"
 
             aria-expanded={browse}
@@ -308,7 +309,7 @@ export function AddProject({
               {'+ '}
               <input
                 autoFocus
-                className="mono"
+                className="input mono"
                 value={naming}
                 spellCheck={false}
                 aria-label={t('add.newFolder')}
@@ -446,7 +447,7 @@ export function AddProject({
         <label>
           {t('add.dir')}{' '}
           <input
-            className="mono"
+            className="input mono"
             value={name}
             aria-invalid={!!source && !dirName(name)}
             onChange={(e) => setNamed(e.target.value)}
@@ -510,6 +511,7 @@ export function AddProject({
             ...x,
             glyph: (
               <input
+                className="cb"
                 type="checkbox"
                 tabIndex={-1}
                 readOnly
@@ -629,7 +631,7 @@ export function AddProject({
           {t('add.name')}{' '}
           <input
             autoFocus
-            className="mono"
+            className="input mono"
             value={newName}
             spellCheck={false}
             disabled={busy}
@@ -642,6 +644,7 @@ export function AddProject({
         <div className="add-gh">
           <label className="check">
             <input
+              className="cb"
               type="checkbox"
               checked={on}
               disabled={ghErr || busy}

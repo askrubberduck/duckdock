@@ -314,7 +314,7 @@ export function PermissionsPage({
               <div className="row">
                 <button
                   type="button"
-                  className="ghost sm"
+                  className="btn ghost sm"
                   onClick={() => setEdit({ d: newDraft() })}
                 >
                   + {t('perm.add')}
@@ -531,14 +531,14 @@ export function RuleEditor({
         <span className="grow" />
         <button
           type="button"
-          className="ghost"
+          className="btn ghost"
           onClick={cancel}
         >
           {t('common.cancel')}
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={busy || !savable(d)}
           onClick={save}
         >

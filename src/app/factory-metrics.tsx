@@ -150,7 +150,7 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
         </h4>
         {at > 0 && <span className="dt">{fmtTime(at)}</span>}
         <button
-          className="x"
+          className="icon-btn"
           aria-label={t('settings.close')}
           onClick={close}
         >
@@ -230,7 +230,7 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
           >
             <h5>{t('factory.met.set')}</h5>
             <button
-              className="sm"
+              className="btn sm"
               data-met-settings
               onClick={settings}
             >

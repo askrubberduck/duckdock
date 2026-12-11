@@ -305,14 +305,14 @@ export function AgentBody({
             <div className="banner warn">
               {t('host.root.banner')}
               <button
-                className="sm"
+                className="btn sm"
                 title={t('host.root.autoNote')}
                 onClick={() => fixRoot('auto')}
               >
                 {t('host.root.toAuto')}
               </button>
               <button
-                className="sm"
+                className="btn sm"
                 title={t('host.root.bypassNote')}
                 onClick={() => fixRoot('bypass')}
               >
@@ -428,6 +428,7 @@ export function AgentBody({
                 name={`${a}-binary`}
               />
               <button
+                className="btn"
                 disabled={!cur.binary}
                 onClick={() => adv.go(() => setHost({ agents: { [a]: { binary: null } } }))}
               >
@@ -520,6 +521,7 @@ function HostLogin({
   if (toInstall(id, tool) || !allows(auth, 'login')) return null
   const run = (
     <button
+      className="btn"
       type="button"
       title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
       onClick={() => login()}
@@ -543,6 +545,7 @@ function HostLogin({
     <span className="split">
       {run}
       <MenuButton
+        className="btn"
         label={t('agents.loginMenu')}
         items={() => more}
       >
@@ -594,7 +597,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             {known?.st && !known.err && <HostLogin {...{ id, h, tool, auth, login, logout }} />}
             <button
               type="button"
-              className="ghost"
+              className="btn ghost"
               onClick={recheck}
             >
               <Icon
@@ -610,6 +613,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
               <div className="agent-host-switch">
                 <span>{t(on ? 'agents.on' : 'agents.off')}</span>
                 <button
+                  className="btn"
                   type="button"
                   disabled={save.busy || !!known?.err}
                   onClick={() => void save.go(() => setOn(!on))}
@@ -680,7 +684,7 @@ function AgentHostRow(props: AgentHostProps) {
           <button
             type="button"
             aria-label={t('agents.loginOn', { host: h.name })}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => login()}
           >
             {t('agents.login')}
@@ -780,7 +784,10 @@ function FileRow({
         <span className="mono muted">{file}</span>
       ) : (
         <span className="split">
-          <button onClick={() => openFile(file)}>
+          <button
+            className="btn"
+            onClick={() => openFile(file)}
+          >
             <Icon
               name="file"
               size={12}
@@ -788,6 +795,7 @@ function FileRow({
             {t('agents.open', { file: file.split('/').pop()! })}
           </button>
           <MenuButton
+            className="btn"
             label={t('bar.editorTip')}
             items={() => fileItems(file)}
           >

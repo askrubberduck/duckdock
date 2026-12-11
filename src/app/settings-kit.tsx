@@ -142,6 +142,7 @@ export const Field = ({
     <span>{label}</span>
     {area ? (
       <textarea
+        className="textarea"
         rows={3}
         value={value}
         onChange={(e) => set(e.target.value)}
@@ -152,6 +153,7 @@ export const Field = ({
         value={value}
         onChange={(e) => set(e.target.value)}
         {...rest}
+        className={`input ${rest.className ?? ''}`.trim()}
       />
     )}
     {hint && <small className="muted">{hint}</small>}
@@ -201,7 +203,8 @@ export function AutoField({
       value={v}
       set={setV}
       hint={hint}
-      className={`${className}${bad ? ' bad' : ''}`}
+      className={className}
+      aria-invalid={bad || undefined}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && commit()}
       {...rest}
@@ -237,7 +240,7 @@ export function KV({
           className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? ' bad' : ''}`}
         >
           <input
-            className="mono"
+            className="input mono"
             value={k}
             placeholder={t('settings.kvName')}
             spellCheck={false}
@@ -245,7 +248,7 @@ export function KV({
             onChange={(e) => edit(i, 0, e.target.value)}
           />
           <input
-            className="mono"
+            className="input mono"
             value={v}
             placeholder={t('settings.kvValue')}
             spellCheck={false}
@@ -253,14 +256,14 @@ export function KV({
           />
           <IconButton
             icon="trash"
-            className="rm"
+            className="danger"
             label={t('common.remove')}
             onClick={() => set(rows.filter((_, n) => n !== i))}
           />
         </div>
       ))}
       <button
-        className="sm"
+        className="btn sm"
         onClick={() => ((added.current = true), set([...rows, ['', '']]))}
       >
         <Icon
@@ -278,7 +281,14 @@ export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
   e ? (
     <div className="banner err">
       <span className="grow">{e}</span>
-      {retry && <button onClick={() => void retry()}>{t('tab.retry')}</button>}
+      {retry && (
+        <button
+          className="btn"
+          onClick={() => void retry()}
+        >
+          {t('tab.retry')}
+        </button>
+      )}
     </div>
   ) : null
 
@@ -537,6 +547,7 @@ export function DaysField({
       />
       <label className="chk">
         <input
+          className="cb"
           type="checkbox"
           checked={off}
           onChange={(e) => void save(e.target.checked ? 'off' : last)}
@@ -638,12 +649,13 @@ export function Dirty({
         <div className="dirty">
           <span className="grow">{t('settings.leaveQ')}</span>
           <button
-            className="danger"
+            className="btn danger"
             onClick={() => (discard(), c.leave())}
           >
             {t('settings.discardLeave')}
           </button>
           <button
+            className="btn"
             autoFocus
             onClick={c.stay}
           >
@@ -658,13 +670,14 @@ export function Dirty({
             {blocked && at && <> · {at}</>}
           </span>
           <button
+            className="btn"
             onClick={() => (s.reset(), discard())}
             disabled={s.busy}
           >
             {t('settings.discard')}
           </button>
           <button
-            className="primary"
+            className="btn solid"
             onClick={save}
             disabled={s.busy || !!blocked}
           >

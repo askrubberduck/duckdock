@@ -188,7 +188,7 @@ export function GeneralPage({
             </span>
             {!isRemote && ( // the Mac's own update (selfUpdate.check)
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   void checkUpdate().then(
                     (u) =>
@@ -217,7 +217,7 @@ export function GeneralPage({
           && !isRemote && ( // the Mac's editor
             <div className="row-actions">
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() => openFile(l.prefsFile!)}
               >
                 <Icon
@@ -474,6 +474,7 @@ export function AppearancePage() {
           <label className="field">
             <span>{t('settings.app.scrollback')}</span>
             <input
+              className="input"
               name="scrollback"
               type="number"
               min={100}

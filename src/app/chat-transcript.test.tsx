@@ -325,7 +325,7 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
       retry: () => {},
     }),
   )
-  expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>')
+  expect(html).toContain('<div class="foot err"><button class="btn solid sm">Retry turn<kbd>y</kbd></button>')
 })
 
 test("a chat retry resends the failed send's rid and makes one user message", async () => {

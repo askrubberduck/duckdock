@@ -213,7 +213,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           <Mark s={s} />
           {!d && !!wheres.length && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => (setRow(null), setD(draftOf(null, wheres[0]!)))}
             >
               {t('mcp.add')}
@@ -300,7 +300,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   at
                   && !d && (
                     <button
-                      className="sm"
+                      className="btn sm"
                       onClick={() => (setRow(r), setD(draftOf(r.name, at, r.def)))}
                     >
                       {t('mcp.edit')}
@@ -335,7 +335,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           <label className="mcp-field">
             <span>{t('mcp.name')}</span>
             <input
-              className="mono"
+              className="input mono"
               value={d.name}
               spellCheck={false}
               onChange={(e) => set({ name: e.target.value })}
@@ -348,7 +348,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           <label className="mcp-field">
             <span>{t('mcp.command')}</span>
             <input
-              className="mono"
+              className="input mono"
               value={d.command}
               spellCheck={false}
               onChange={(e) => set({ command: e.target.value })}
@@ -357,7 +357,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           <label className="mcp-field">
             <span>{t('mcp.args')}</span>
             <input
-              className="mono"
+              className="input mono"
               value={d.args}
               spellCheck={false}
               onChange={(e) => set({ args: e.target.value })}
@@ -409,6 +409,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
             <span>{t('mcp.repos')}</span>
             <label className="mcp-repo">
               <input
+                className="cb"
                 type="checkbox"
                 checked={all}
                 onChange={() => set({ repos: all ? [] : [ALL] })}
@@ -424,6 +425,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   className="mcp-repo"
                 >
                   <input
+                    className="cb"
                     type="checkbox"
                     checked={on}
                     onChange={() => set({ repos: on ? d.repos.filter((r) => r !== o) : [...d.repos, o] })}
@@ -440,7 +442,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           <div className="mcp-actions">
             {d.was && (
               <button
-                className="ghost"
+                className="btn ghost"
                 disabled={s.busy}
                 onClick={() => void remove(d)}
               >
@@ -448,9 +450,14 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               </button>
             )}
             <span className="grow" />
-            <button onClick={() => (setD(null), s.reset())}>{t('common.cancel')}</button>
             <button
-              className="primary"
+              className="btn"
+              onClick={() => (setD(null), s.reset())}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              className="btn solid"
               disabled={s.busy || !d.name.trim() || !d.command.trim() || !d.repos.length}
               onClick={() => void save(d)}
             >

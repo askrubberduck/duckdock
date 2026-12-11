@@ -211,7 +211,7 @@ export function DevicesPage({
           <>
             <span className="grow" />
             <button
-              className="sm primary"
+              className="btn sm solid"
               disabled={!st?.on || !!down || s.busy}
               onClick={() => void issue()}
             >
@@ -244,6 +244,7 @@ export function DevicesPage({
                 <label className="muted">
                   {t('devices.name')}{' '}
                   <input
+                    className="input"
                     name="device-name"
                     value={name}
                     maxLength={64}
@@ -251,6 +252,7 @@ export function DevicesPage({
                   />
                 </label>
                 <button
+                  className="btn"
                   disabled={s.busy}
                   onClick={() => void issue()}
                 >
@@ -299,7 +301,7 @@ export function DevicesPage({
                 ]}
                 action={
                   <button
-                    className="sm danger"
+                    className="btn sm danger"
                     aria-label={`${t('devices.revoke')}: ${d.name}`}
                     onClick={() => setDel(d)}
                   >

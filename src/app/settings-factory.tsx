@@ -127,7 +127,7 @@ export function ViewsSec({
         <>
           <span className="grow" />
           <MenuButton
-            className="sm"
+            className="btn sm"
             items={() => [
               ...(['floorplan', 'graphify', 'static'] as const).map((k) => ({
                 label: k === 'static' ? 'static HTML' : k,
@@ -172,7 +172,7 @@ export function ViewsSec({
           {src(x.name, true)}
           <button
             type="button"
-            className="sm ghost"
+            className="btn sm ghost"
             aria-expanded={sel === i}
             onClick={() => setSel(sel === i ? null : i)}
           >
@@ -198,6 +198,7 @@ export function ViewsSec({
                   className="check"
                 >
                   <input
+                    className="cb"
                     type="checkbox"
                     name={`view-at-${a}`}
                     checked={v.at.includes(a)}
@@ -262,7 +263,7 @@ export function ViewsSec({
           <div className="row-actions">
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               disabled={!build}
               title={t('settings.views.buildTip')}
               onClick={() => build?.(v.name)}
@@ -271,7 +272,7 @@ export function ViewsSec({
             </button>
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               onClick={() => (set(views.filter((_, n) => n !== sel)), setSel(null))}
             >
               {t('common.remove')}

@@ -303,7 +303,7 @@ const userScreen = (p: UserIn) => (
           <span className="hf">
             <input
               id="prep-uname"
-              className="mono"
+              className="input mono"
               value={p.uname}
               aria-label={t('prep.user.name')}
               spellCheck={false}
@@ -359,7 +359,7 @@ const userScreen = (p: UserIn) => (
         <label htmlFor="prep-wkf">{t('prep.user.keyFile')}</label>
         <input
           id="prep-wkf"
-          className="mono"
+          className="input mono"
           value={p.keyFile}
           spellCheck={false}
           autoComplete="off"
@@ -407,7 +407,7 @@ const tsScreen = (p: TsIn) => (
       </label>
       <input
         id="prep-ls"
-        className="mono"
+        className="input mono"
         value={p.server}
         placeholder="https://headscale.example.com"
         spellCheck={false}
@@ -423,7 +423,7 @@ const tsScreen = (p: TsIn) => (
       <input
         id="prep-ak"
         type="password"
-        className="mono"
+        className="input mono"
         value={p.authKey}
         placeholder="tskey-auth-…"
         autoComplete="off"
@@ -446,6 +446,7 @@ const pkgScreen = (p: PkgIn) => {
         className={`alias${req || by ? ' off' : ''}`}
       >
         <input
+          className="cb"
           type="checkbox"
           checked={req || on.has(i)}
           disabled={req || !!by}
@@ -509,6 +510,7 @@ const groupScreen = (p: GroupIn) => {
             className="alias"
           >
             <input
+              className="cb"
               type="checkbox"
               checked={mineOn(k)}
               disabled={has(k)}

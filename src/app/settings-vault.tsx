@@ -312,7 +312,7 @@ function Shared({
             <div className="banner warn">
               {t('env.heldSaved', { name: held, group: main })}{' '}
               <button
-                className="sm"
+                className="btn sm"
                 disabled={!srcUp || !can.vars}
                 onClick={() => void go(() => w.send(held)).then((ok) => ok && setHeld(null))}
               >
@@ -459,7 +459,7 @@ function Shared({
                                   <>
                                     {' '}
                                     <button
-                                      className="sm"
+                                      className="btn sm"
                                       onClick={() =>
                                         setAsk({
                                           text: t('env.dropCopyAsk', { name: r.name, host: hn }),
@@ -487,6 +487,7 @@ function Shared({
                           <span className="muted grow">{r.kind === 'secret' && t('env.allChatsHint')}</span>
                           {r.kind === 'secret' && rowCan(r).send && can.vars && (
                             <button
+                              className="btn"
                               disabled={!srcUp}
                               onClick={() => void go(() => w.send(r.name))}
                             >
@@ -495,6 +496,7 @@ function Shared({
                           )}
                           {r.kind === 'secret' && rowCan(r).replace && can.secrets && (
                             <button
+                              className="btn"
                               disabled={!srcUp}
                               onClick={() => setEdit(r.name)}
                             >
@@ -503,7 +505,7 @@ function Shared({
                           )}
                           {can.remove && (
                             <button
-                              className="danger"
+                              className="btn danger"
                               disabled={r.kind === 'secret' && !srcUp}
                               onClick={() =>
                                 setAsk({
@@ -585,7 +587,7 @@ export function EnvAdd({
         ]}
       />
       <input
-        className="mono"
+        className="input mono"
         value={name}
         placeholder={t('vault.namePh')}
         aria-label={t('env.col.name')}
@@ -593,6 +595,7 @@ export function EnvAdd({
         onChange={(e) => setName(e.target.value)}
       />
       <input
+        className="input"
         type={kind === 'secret' ? 'password' : 'text'}
         autoComplete={kind === 'secret' ? 'new-password' : 'off'}
         value={value}
@@ -601,7 +604,7 @@ export function EnvAdd({
         onChange={(e) => setValue(e.target.value)}
       />
       <button
-        className="primary"
+        className="btn solid"
         disabled={!name.trim() || (kind === 'secret' && (!value || !secrets)) || busy}
         onClick={() => void add(kind, name.trim(), value).then((ok) => ok && (setName(''), setValue('')))}
       >
@@ -630,6 +633,7 @@ export function SecretValue({
       onSubmit={(e) => (e.preventDefault(), void save(value).then((ok) => ok && setValue('')))}
     >
       <input
+        className="input"
         type="password"
         autoComplete="new-password"
         aria-label={`${t('settings.secrets.newValue')}: ${name}`}
@@ -639,7 +643,7 @@ export function SecretValue({
         required
       />
       <button
-        className="primary"
+        className="btn solid"
         disabled={busy}
       >
         {label}
@@ -735,7 +739,7 @@ export function VaultPage({
                 action={
                   row.state === 'conflict' ? (
                     <button
-                      className="sm"
+                      className="btn sm"
                       onClick={() => setOpen(e.id)}
                     >
                       {t('kits.resolveRow')}
@@ -768,14 +772,14 @@ export function VaultPage({
                                   {' '}
                                   <span>{t('vault.own', { host: h.name, name: e.name })}</span>{' '}
                                   <button
-                                    className="sm"
+                                    className="btn sm"
                                     onClick={() => void keep(e, h.name)}
                                   >
                                     {t('vault.keep', { host: h.name })}
                                   </button>{' '}
                                   {!isRemote && ( // not a paired device's (REMOTE_DENIED)
                                     <button
-                                      className="sm primary"
+                                      className="btn sm solid"
                                       onClick={() => void take(e, h)}
                                     >
                                       {t('vault.take', { host: h.name })}
@@ -790,7 +794,7 @@ export function VaultPage({
                     <div className="ls-acts">
                       <span className="grow" />
                       <button
-                        className="danger"
+                        className="btn danger"
                         onClick={() => setDrop(e)}
                       >
                         {t('vault.deleteGo')}
@@ -804,7 +808,12 @@ export function VaultPage({
         </List>
       )}
       <div className="secret-add">
-        <button onClick={() => pick.current?.click()}>{t('vault.pick')}</button>
+        <button
+          className="btn"
+          onClick={() => pick.current?.click()}
+        >
+          {t('vault.pick')}
+        </button>
         <input
           ref={pick}
           type="file"
@@ -821,7 +830,7 @@ export function VaultPage({
         />
         {file && <span className="mono muted">{`${file.name} · ${file.size} B`}</span>}
         <input
-          className="mono"
+          className="input mono"
           value={name}
           placeholder="~/.netrc"
           aria-label={t('vault.path')}
@@ -845,7 +854,7 @@ export function VaultPage({
           />
         )}
         <button
-          className="primary"
+          className="btn solid"
           disabled={!name.trim() || !file}
           onClick={() => void add()}
         >

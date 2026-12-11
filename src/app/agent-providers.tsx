@@ -85,6 +85,7 @@ export function KeyField({
     shared && (noRef || !used) ? null : (
       <>
         <button
+          className="btn"
           type="button"
           onClick={() => (shared ? void save(undefined, false) : setAsk(true))}
         >
@@ -107,7 +108,12 @@ export function KeyField({
           {`${t('agents.keySet', { date: dateText(set.updatedAt) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
         </span>
         {set.over && <span className="badge accent">{t('env.over')}</span>}
-        <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>
+        <button
+          className="btn"
+          onClick={() => setEdit(true)}
+        >
+          {t('settings.secrets.replace')}
+        </button>
         {del}
       </div>
     )
@@ -121,7 +127,7 @@ export function KeyField({
         <span className="mono">{envVar}</span>
         <input
           type="password"
-          className="grow"
+          className="input grow"
           autoComplete="new-password"
           name={`key-${envVar}`}
           placeholder={t('agents.keyPlaceholder')}
@@ -134,7 +140,7 @@ export function KeyField({
           <>
             <button
               type="button"
-              className="primary"
+              className="btn solid"
               onClick={() => save(undefined, true)}
             >
               {t('agents.useSaved')}
@@ -142,10 +148,11 @@ export function KeyField({
             {del}
           </>
         ) : (
-          <button className="primary">{t('common.save')}</button>
+          <button className="btn solid">{t('common.save')}</button>
         )}
         {edit && (
           <button
+            className="btn"
             type="button"
             onClick={() => setEdit(false)}
           >
@@ -179,7 +186,7 @@ function KeyForm({
     >
       <input
         type="password"
-        className="grow mono"
+        className="input grow mono"
         autoComplete="new-password"
         name={`key-${envVar}`}
         placeholder={envVar}
@@ -188,11 +195,11 @@ function KeyForm({
         required
       />
       {scope.el}
-      <button className="primary">{t('common.save')}</button>
+      <button className="btn solid">{t('common.save')}</button>
       {cancel && (
         <button
           type="button"
-          className="ghost"
+          className="btn ghost"
           onClick={cancel}
         >
           {t('common.cancel')}
@@ -261,7 +268,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                   {items && (
                     <span onClick={(e) => e.stopPropagation()}>
                       <MenuButton
-                        className="x"
+                        className="icon-btn"
                         label={t('providers.more', { name: p.name })}
                         items={() => items}
                       >
@@ -287,6 +294,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
       )}
       <div className="prov-foot">
         <button
+          className="btn"
           type="button"
           disabled={!list}
           onClick={() => setAdding(true)}
@@ -386,6 +394,7 @@ function AddProvider({
               <>
                 <div>
                   <button
+                    className="btn"
                     type="button"
                     onClick={() => (close(), login(p.id))}
                   >
@@ -412,6 +421,7 @@ function AddProvider({
     >
       <h3>{t('providers.title', { host })}</h3>
       <input
+        className="input"
         type="search"
         autoFocus
         placeholder={t('providers.search')}

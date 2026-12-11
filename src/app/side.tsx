@@ -227,7 +227,7 @@ export function Rename({
 }) {
   return (
     <input
-      className="rename"
+      className="input rename"
       autoFocus
       defaultValue={value}
       aria-label={label}
@@ -916,7 +916,7 @@ export function Sidebar({
             })}
             <button
               type="button"
-              className={`ghost sm new-group${over === 'new' ? ' over' : ''}`}
+              className={`btn ghost sm new-group${over === 'new' ? ' over' : ''}`}
               onClick={() => newGroup()}
               onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
               onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
@@ -1041,7 +1041,7 @@ export function Sidebar({
                   {lab('board') && (
                     <button
                       type="button"
-                      className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
+                      className={`icon-btn board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
                       title={boardTip}
                       aria-label={boardTip}
                       aria-pressed={boardOn}
@@ -1087,7 +1087,7 @@ export function Sidebar({
                           {t('side.noChats')}
                           <button
                             type="button"
-                            className="ghost sm"
+                            className="btn ghost sm"
                             disabled={!g.on.some((x) => x.h.connected)}
                             onClick={() => newChat(g)}
                           >
@@ -1123,7 +1123,7 @@ export function Sidebar({
                     // the project's page: its empty state offers a new workspace
                     <button
                       type="button"
-                      className="ghost proj-empty"
+                      className="btn ghost proj-empty"
                       onClick={() => pickProject(h0.name, p0.id)}
                     >
                       {t('side.noWs')}

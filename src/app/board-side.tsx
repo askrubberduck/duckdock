@@ -86,7 +86,7 @@ export function boardSide(
       {side.archived.length > 0 && (
         <button
           type="button"
-          className="bd-sec link"
+          className="btn bd-sec link"
           aria-expanded={archOpen}
           onClick={() => setArchOpen(!archOpen)}
         >
@@ -115,7 +115,7 @@ export function boardSide(
       {side.done.length > 0 && (
         <button
           type="button"
-          className="bd-sec link"
+          className="btn bd-sec link"
           aria-expanded={doneOpen}
           onClick={() => setDoneOpen(!doneOpen)}
         >
@@ -172,7 +172,7 @@ export function ScopeSwitch({
     cur = all ? undefined : scopeOf(scopes, host, project)
   return (
     <MenuButton
-      className="chip sm bd-sw"
+      className="chip bd-sw"
       label={t('board.pickProject')}
       items={() =>
         scopeMenu(

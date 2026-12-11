@@ -146,6 +146,7 @@ export function Pair({
             <label className="pair-entry">
               {cells(code, true)}
               <input
+                className="input"
                 name="pair-code"
                 aria-label={t('devices.code')}
                 value={code}

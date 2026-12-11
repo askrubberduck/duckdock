@@ -261,7 +261,7 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r, 30)
   const opts = () => all(el).filter((e) => e.props?.className === 'q-opt'),
-    send = () => all(el).find((e) => e.props?.className === 'primary sm')!
+    send = () => all(el).find((e) => e.props?.className === 'btn solid sm')!
   await act(async () => opts()[1]!.props.onClick())
   await settle(r, 30)
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, true])

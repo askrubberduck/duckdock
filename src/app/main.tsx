@@ -520,11 +520,11 @@ function App({ client }: { client: WsClient }) {
     return (
       <button
         key={h.name}
-        className={`ghost ${cls}`}
+        className={`btn ghost ${cls}`}
         title={t(failed ? 'side.failedOnTip' : 'side.waitingOnTip', { host: h.name })}
         onClick={() => pickChat(h.name, w[0]!.s)}
       >
-        <span className="badge solid">{w.length}</span>
+        <span className="badge-need">{w.length}</span>
         <span className="lnk">{tn(failed ? 'side.failedOn' : 'side.waitingOn', w.length, { host: h.name })}</span>
         <span className="go">
           <Icon

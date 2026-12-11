@@ -31,7 +31,7 @@ export function PrBadge({ pr, bare }: { pr: PullRequest; bare?: boolean }) {
   const label = `#${pr.number} · ${prWords(pr)}`
   return (
     <span
-      className={`badge pr-badge gh-label ${prRole(pr)}`}
+      className={`badge pr-badge ${prRole(pr)}`}
       role="img"
       aria-label={label}
       title={`${label} · ${pr.title}`}
@@ -163,7 +163,7 @@ export function StackMap({
             <span className="name grow trunc">{p.title}</span>
             {other ? (
               <button
-                className="sm"
+                className="btn sm"
                 title={t('pr.toWs', { name: wsLabel(other) })}
                 onClick={(e) => (e.stopPropagation(), acts.jump(other))}
               >
@@ -178,7 +178,7 @@ export function StackMap({
             )}
             <span onClick={(e) => e.stopPropagation()}>
               <MenuButton
-                className="x"
+                className="icon-btn"
                 label={t('menu.more')}
                 first
                 items={() =>

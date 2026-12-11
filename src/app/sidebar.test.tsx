@@ -292,7 +292,7 @@ test('DD-165: the Factory row shows its Needs you count, the Factory screen open
     render(h, { factory: { on, fv: 'floor', n: { needs, gate: 3 }, open() {} } })
       .split('class="row work-row')
       .find((b) => b.includes(`>${t('factory.title')}</span>`))!
-  expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge solid">2</span>'))).toEqual([
+  expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge-need">2</span>'))).toEqual([
     true,
     true,
   ])

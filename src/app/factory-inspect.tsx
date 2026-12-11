@@ -72,7 +72,7 @@ const Acts = ({ acts }: { acts: InspectAct[] }) =>
       {acts.map((x) => (
         <button
           key={x.label}
-          className={`sm${x.primary ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+          className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
           title={x.title}
           disabled={x.disabled}
           onClick={() => x.act()}

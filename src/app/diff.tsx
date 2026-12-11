@@ -365,6 +365,7 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
     <div className="comment-box">
       <span className="meta">{rangeLabel(range)}</span>
       <textarea
+        className="textarea"
         ref={ref}
         rows={3}
         value={text}

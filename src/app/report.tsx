@@ -304,6 +304,7 @@ export function Report({
           {range === 'custom' && (
             <>
               <input
+                className="input"
                 type="date"
                 aria-label={t('report.from')}
                 value={custom.from}
@@ -311,6 +312,7 @@ export function Report({
                 onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })}
               />
               <input
+                className="input"
                 type="date"
                 aria-label={t('report.to')}
                 value={custom.to}
@@ -505,7 +507,7 @@ export function Report({
                       <button
                         key={s}
                         type="button"
-                        className="ghost"
+                        className="btn ghost"
                         aria-pressed={iso === k}
                         title={t('report.isolate')}
                         onClick={() => setIso(iso === k ? null : k)}
@@ -649,7 +651,7 @@ export function Report({
                           aria-sort={sort.c === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
                         >
                           <button
-                            className="ghost"
+                            className="btn ghost"
                             onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
                           >
                             {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
@@ -707,6 +709,7 @@ export function Report({
                             )}
                             {naming?.key === g.key ? (
                               <input
+                                className="input"
                                 autoFocus
                                 value={naming.name}
                                 aria-label={t('report.rename')}

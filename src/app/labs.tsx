@@ -39,7 +39,7 @@ export function Labs({ close }: { close: () => void }) {
       <div className="actions">
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           autoFocus
           onClick={close}
         >

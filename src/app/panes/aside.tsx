@@ -90,7 +90,7 @@ export function AsideCard({
       {!on && (
         <div className="aside-f">
           <input
-            className="grow"
+            className="input grow"
             value={text}
             placeholder={t('btw.follow')}
             aria-label={t('btw.follow')}
@@ -101,7 +101,7 @@ export function AsideCard({
           <div className="actions">
             {s.reply && (
               <button
-                className="sm"
+                className="btn sm"
                 disabled={off}
                 onClick={() => void run(call(host, 'session.return', { session, seq: s.reply!.seq }).then(keep))}
               >
@@ -109,20 +109,20 @@ export function AsideCard({
               </button>
             )}
             <button
-              className="sm"
+              className="btn sm"
               disabled={off}
               onClick={() => void run(keep())}
             >
               {t('btw.keep')}
             </button>
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => a.open(k)}
             >
               {t('btw.open')}
             </button>
             <button
-              className="sm"
+              className="btn sm"
               disabled={off}
               onClick={dismiss}
             >

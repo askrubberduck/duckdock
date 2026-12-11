@@ -110,7 +110,7 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
         </span>
         {thePr && <PrBadge pr={thePr} />}
         <MenuButton
-          className="x ws-menu"
+          className="icon-btn ws-menu"
           label={t('bar.wsActions')}
           items={() => wsMenu(wsRow.host, wsRow.ws)}
         >
@@ -230,7 +230,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
         <div className="acts">
           {wsRow && (
             <MenuButton
-              className="x ws-menu"
+              className="icon-btn ws-menu"
               label={t('bar.wsActions')}
               items={() => wsMenu(wsRow.host, wsRow.ws)}
             >
@@ -629,7 +629,7 @@ function WsSummaryCrumb({
           <div className="ws-pop-head">
             <b>{wsLabel(ws)}</b>
             <MenuButton
-              className="x"
+              className="icon-btn"
               label={t('bar.wsActions')}
               items={() => wsMenu(wsRow.host, ws)}
             >

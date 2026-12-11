@@ -318,8 +318,10 @@
   flex-direction: column;
   width: 100%;
 }
-button.run-line {
+.btn.run-line {
   display: flex;
+  height: auto;
+  white-space: normal;
   gap: var(--sp-2);
   align-items: center;
   justify-content: flex-start;
@@ -375,6 +377,9 @@ button.run-line {
 }
 button.task-fold {
   justify-content: flex-start;
+  gap: var(--sp-2);
+  font: inherit;
+  white-space: normal;
 }
 .task-detail {
   display: grid;
@@ -386,6 +391,9 @@ button.task-fold {
 .task-row {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  font: inherit;
+  white-space: normal;
   text-align: left;
   padding: var(--sp-1) var(--sp-2);
 }

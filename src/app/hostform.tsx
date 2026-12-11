@@ -308,7 +308,7 @@ export function KeyLogin({ client, argv, done }: { client: WsClient; argv: strin
         <div className="cmd">
           <span className="hint grow">{t('host.key.passFail')}</span>
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => (setFailed(false), setN(n + 1))}
           >
             {t('host.key.retry')}
@@ -382,7 +382,7 @@ export function HostForm({
         </label>
         <input
           id={`hf-${id}`}
-          className="mono"
+          className="input mono"
           value={value}
           placeholder={ph}
           readOnly={readOnly}
@@ -429,6 +429,7 @@ export function HostForm({
           onChange={(e) => key(e.target.value.trim())}
         />
         <MenuButton
+          className="btn"
           label={t('host.f.keyPick')}
           disabled={readOnly}
           items={() => [
@@ -478,7 +479,7 @@ export function HostForm({
       <label htmlFor="hf-jump">{t('host.f.jump')}</label>
       <input
         id="hf-jump"
-        className="mono"
+        className="input mono"
         list="hf-aliases"
         value={f.jump}
         placeholder={t('host.f.jumpPh')}
@@ -550,7 +551,7 @@ export function HostForm({
         <label htmlFor="hf-bin">{t('host.ex.bin')}</label>
         <input
           id="hf-bin"
-          className="mono"
+          className="input mono"
           value={f.bin}
           placeholder={DEFAULT_BIN}
           readOnly={readOnly}
@@ -689,7 +690,7 @@ function RawEditor({
           ))}
         </pre>
         <textarea
-          className="raw"
+          className="textarea raw"
           rows={Math.max(lines.length, 6)}
           value={raw}
           wrap="off"
@@ -977,7 +978,7 @@ function Fix({
             {key}
           </code>
           <button
-            className="sm"
+            className="btn sm"
             disabled={trusting}
             onClick={() => (setTrusting(true), void trust(key).finally(() => setTrusting(false)))}
           >

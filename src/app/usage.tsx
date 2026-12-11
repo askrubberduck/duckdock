@@ -631,6 +631,7 @@ function ChargeInput({ value, saved, done }: { value: string; saved: boolean; do
   const end = (d?: string) => void (off.current || ((off.current = true), done(d)))
   return (
     <input
+      className="input"
       type="date"
       autoFocus
       aria-label={t('accounts.charge')}

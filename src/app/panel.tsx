@@ -76,7 +76,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
   const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
   const workLink = work && (
     <button
-      className="ghost work-link"
+      className="btn ghost work-link"
       onClick={work.open}
     >
       <Icon
@@ -155,7 +155,7 @@ export const panelActs = ({ menuWork }: PanelView) =>
   menuWork && (
     <div className="acts">
       <MenuButton
-        className="x"
+        className="icon-btn"
         label={t('menu.more')}
         first
         items={() => panelItems(menuWork.key, menuWork.open)}

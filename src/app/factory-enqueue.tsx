@@ -119,14 +119,14 @@ export function EnqueueForm({
           ]}
         />
         <input
-          className="mono"
+          className="input mono"
           aria-label={t('factory.key')}
           placeholder="ENG-123"
           value={key}
           onChange={(e) => (setKey(e.target.value), changed())}
         />
         <input
-          className="mono"
+          className="input mono"
           aria-label={t('factory.modelField')}
           placeholder={t('factory.modelHint')}
           value={model}
@@ -143,7 +143,7 @@ export function EnqueueForm({
         ) : (
           <button
             type="submit"
-            className="sm"
+            className="btn sm"
             disabled={busy || !o || !key.trim()}
           >
             {t('factory.check')}
@@ -241,7 +241,7 @@ export function EnqueueForm({
             <span className="muted">{position(card)}</span>
             <button
               type="button"
-              className="primary sm"
+              className="btn solid sm"
               disabled={busy || !o || bare(o) || !ready.length}
               onClick={put}
             >
@@ -314,6 +314,7 @@ export function WriteRows({
               <div className="muted">{w.changed ? t('factory.writes.changed') : w.why}</div>
             </div>
             <input
+              className="cb"
               type="checkbox"
               aria-label={t('factory.writes.row', { n: n + 1 })}
               checked={!w.changed !== off.includes(id)}

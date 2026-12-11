@@ -43,12 +43,17 @@ export function OpenAsk({
       <p className="mono url">{url}</p>
       {host && <small className="muted">{t(pty === undefined ? 'open.hostNote' : 'open.loginNote', { host })}</small>}
       <div className="actions">
-        <button onClick={close}>{t('common.cancel')}</button>
+        <button
+          className="btn"
+          onClick={close}
+        >
+          {t('common.cancel')}
+        </button>
         {opts.map(([how, k, label], i) => (
           <button
             key={how}
             autoFocus={i === 0}
-            className={i === 0 ? 'primary' : ''}
+            className={i === 0 ? 'btn solid' : 'btn'}
             onClick={() => pick(how)}
           >
             {label} <kbd>{k}</kbd>

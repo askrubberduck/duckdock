@@ -227,7 +227,7 @@ const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => 
     <span className="need trunc">{t('lane.needs', { what: needText(need) })}</span>
     {need.k !== 'watch' && need.k !== 'busy' && (
       <button
-        className="sm primary"
+        className="btn sm solid"
         onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
       >
         {t('lane.answer')}
@@ -393,7 +393,7 @@ export function EventCard({ c }: { c: Card }) {
       data-card={c.k}
     >
       <button
-        className="eh ghost"
+        className="btn eh ghost"
         aria-expanded={body ? open : undefined}
         onClick={() => body && setOpen(!open)}
       >
@@ -458,6 +458,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   )
   const field = (label: string) => (
     <input
+      className="input"
       aria-label={label}
       placeholder={label}
       value={text}
@@ -478,7 +479,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {x === 'rework' && field(t('factory.reworkNote'))}
               <button
                 disabled={busy}
-                className={primary ? 'sm primary' : 'sm'}
+                className={primary ? 'btn sm solid' : 'btn sm'}
                 onClick={() => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })}
               >
                 {resolveLabel(i, x)}
@@ -490,7 +491,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         <>
           {field(t('factory.answerField'))}
           <button
-            className="sm primary"
+            className="btn sm solid"
             disabled={busy || !text.trim()}
             onClick={() => fire('factory.answer', { text })}
           >
@@ -503,14 +504,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {field(t('factory.disputeNote'))}
           <button
             disabled={busy}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => fire('factory.dispute', { verdict: 'keep', ...note })}
           >
             {t('factory.keep')}
           </button>
           <button
             disabled={busy}
-            className="sm"
+            className="btn sm"
             onClick={() => fire('factory.dispute', { verdict: 'drop', ...note })}
           >
             {t('factory.dropCriterion')}
@@ -522,14 +523,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {field(t('factory.rejectNote'))}
           <button
             disabled={busy}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => fire('factory.accept', { verdict: 'accept', ...note })}
           >
             {t('factory.accept')}
           </button>
           <button
             disabled={busy}
-            className="sm"
+            className="btn sm"
             onClick={() => fire('factory.accept', { verdict: 'reject', ...note })}
           >
             {t('factory.reject')}
@@ -539,7 +540,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       {n.k === 'seen' && (
         <button
           disabled={busy}
-          className="sm primary"
+          className="btn sm solid"
           onClick={() => fire('factory.accept', { verdict: 'seen' })}
         >
           {t('factory.seen')}
@@ -595,7 +596,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {n.options?.map((o, k) => (
                 <button
                   key={k}
-                  className="sm"
+                  className="btn sm"
                   disabled={busy}
                   title={o.description}
                   onClick={() => setText(o.label)}

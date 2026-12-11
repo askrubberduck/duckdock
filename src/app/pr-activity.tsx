@@ -110,6 +110,7 @@ export function Write({
       )}
       {folded || mode === 'write' ? (
         <textarea
+          className="textarea"
           ref={area}
           value={text}
           placeholder={placeholder}
@@ -128,14 +129,14 @@ export function Write({
           <span className="muted grow">{t('pr.markdown')}</span>
           {cancel && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={cancel}
             >
               {t('common.cancel')}
             </button>
           )}
           <button
-            className="sm primary"
+            className="btn sm solid"
             disabled={!empty && !text.trim()}
             onClick={() => void submit()}
           >
@@ -210,7 +211,7 @@ export function Activity({
           {open > 0 && <span className="muted"> · {t('pr.unresolved', { n: open })}</span>}
         </h4>
         <MenuButton
-          className={filter === 'all' ? 'x' : 'x on'}
+          className={filter === 'all' ? 'icon-btn' : 'icon-btn on'}
           label={filter === 'all' ? t('pr.filter') : `${t('pr.filter')}: ${t(`pr.filter.${filter}`)}`}
           items={() =>
             activityItems(
@@ -303,7 +304,7 @@ export function Activity({
                 <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
                 {toAgent && e.n.review === 'changes' && (
                   <button
-                    className="sm"
+                    className="btn sm"
                     onClick={() => toAgent(t('pr.noteMsg', { n: pr.number, who: e.n.author, body: e.n.body }))}
                   >
                     {t('file.toChat')}
@@ -311,7 +312,7 @@ export function Activity({
                 )}
                 {e.n.kind === 'comment' && (
                   <MenuButton
-                    className="x"
+                    className="icon-btn"
                     label={t('menu.more')}
                     items={() =>
                       prNoteItems(mine(e.n.author), {
@@ -390,7 +391,7 @@ function Thread({
           {x.outdated && <span className="muted">{t('pr.outdated')}</span>}
           {toAgent && first && !x.resolved && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: first.author, body: first.body }))}
             >
               {t('file.toChat')}

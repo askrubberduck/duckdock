@@ -61,12 +61,13 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
       <div className="actions">
         <button
           type="button"
-          className="ghost"
+          className="btn ghost"
           onClick={close}
         >
           {t('settings.close')}
         </button>
         <button
+          className="btn"
           type="button"
           title={t('install.termTip')}
           onClick={() => (close(), x.term())}
@@ -75,7 +76,7 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           autoFocus
           onClick={() => (close(), void run(x.retry()))}
         >
@@ -98,7 +99,7 @@ export function ViewLog({ title, log, close }: { title: string; log: string; clo
       <div className="actions">
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           autoFocus
           onClick={close}
         >

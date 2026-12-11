@@ -80,7 +80,7 @@ function UsageLimitStrip({
       <div className="usage-limit-actions">
         <button
           type="button"
-          className="sm"
+          className="btn sm"
           disabled={disabled}
           onClick={() => run(call(row.host.name, 'session.resumeLimit', params))}
         >
@@ -88,7 +88,7 @@ function UsageLimitStrip({
         </button>
         <MenuButton
           label={t('menu.more')}
-          className="sm ghost"
+          className="btn sm ghost"
           items={() => [
             {
               label: t('usageLimit.details'),
@@ -212,7 +212,7 @@ export const windowBanners = (
         <span className="grow">{t('bar.disconnected')}</span>
         {isRemote && (
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => void client.reconnect()}
           >
             {t('menu.reconnect')}
@@ -227,7 +227,7 @@ export const windowBanners = (
       >
         <span className="grow">{t('chat.hostDown', { host: wsRow!.host.name })}</span>
         <button
-          className="sm"
+          className="btn sm"
           onClick={() => run(client.reconnectHost(wsRow!.host.name))}
         >
           {t('menu.reconnect')}
@@ -240,7 +240,7 @@ export const windowBanners = (
           {wsRow.ws.movedTo ? t('move.archivedNote', { host: wsRow.ws.movedTo.host }) : t('side.archivedNote')}
         </span>
         <button
-          className="sm"
+          className="btn sm"
           disabled={!wsRow.host.connected}
           onClick={() => restoreWs(wsRow.host, wsRow.ws)}
         >
@@ -260,7 +260,7 @@ export const chatBanners = (
       <div className="banner warn flat">
         <span className="grow">{t('side.chatArchivedNote')}</span>
         <button
-          className="sm"
+          className="btn sm"
           disabled={!cur.host.connected}
           onClick={() => restoreChat(cur.host, cur.session)}
         >
@@ -279,13 +279,13 @@ export const chatBanners = (
           >
             <span className="grow">{t('lost.notice')}</span>
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => run(client.lostText(x.id).then((r) => r.text !== null && copy(r.text)))}
             >
               {t('lost.copy')}
             </button>
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => dismissLost(x.id)}
             >
               {t('lost.dismiss')}
@@ -614,7 +614,7 @@ export const chatBody = (
           <div className="actions">
             {noHosts ? (
               <button
-                className="primary"
+                className="btn solid"
                 autoFocus
                 onClick={() => settings()}
               >
@@ -622,13 +622,20 @@ export const chatBody = (
               </button>
             ) : (
               <button
-                className="primary"
+                className="btn solid"
                 onClick={() => addProject(curHost)}
               >
                 {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
               </button>
             )}
-            {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
+            {!isRemote && (
+              <button
+                className="btn"
+                onClick={addHost}
+              >
+                {t('cmd.addHost')}
+              </button>
+            )}
           </div>
           <p className="muted">{t('empty.paletteHint')}</p>
         </div>
@@ -694,7 +701,7 @@ export const tabNote = (x: TermTab | undefined) =>
       <span className="grow">{t(...x.note)}</span>
       {x.retry && (
         <button
-          className="sm"
+          className="btn sm"
           onClick={x.retry}
         >
           {t('tab.retry')}

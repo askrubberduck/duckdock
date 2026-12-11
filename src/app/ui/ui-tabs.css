@@ -70,6 +70,8 @@
 .tab > button[role="tab"] {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--h-md);
   gap: 6px;
   height: 100%;
   padding: 0;

@@ -101,7 +101,7 @@ button.alias {
   gap: var(--sp-2);
   min-height: 44px;
   padding: var(--sp-1) var(--sp-2);
-  border-color: transparent;
+  border: 1px solid transparent;
   background-color: transparent;
   text-align: left;
   font-weight: 400;

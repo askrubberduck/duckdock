@@ -64,7 +64,7 @@ export const inboxOf = (
     body: () => (
       <div className="fac-acts">
         <button
-          className="sm primary"
+          className="btn sm solid"
           onClick={prim(() => act(p.host, client.call(p.host, 'factory.watch_eval', { project: p.id })))}
         >
           {t('factory.evalAgain')}
@@ -107,7 +107,7 @@ export const inboxOf = (
           d.outcome !== 'escalated' && (
             <>
               <button
-                className="sm primary"
+                className="btn sm solid"
                 onClick={prim(() =>
                   act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
                 )}
@@ -115,7 +115,7 @@ export const inboxOf = (
                 {t('factory.confirm')}
               </button>
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: false }))
                 }
@@ -160,6 +160,7 @@ export const inboxOf = (
               foot={
                 <>
                   <input
+                    className="input"
                     aria-label={t('factory.rejectNote')}
                     placeholder={t('factory.rejectNote')}
                     {...note(k)}
@@ -180,7 +181,7 @@ export const inboxOf = (
                     return (
                       <button
                         key={v}
-                        className={v === 'accept' ? 'sm primary' : 'sm'}
+                        className={v === 'accept' ? 'btn sm solid' : 'btn sm'}
                         onClick={v === 'accept' ? prim(f) : f}
                       >
                         {t(`factory.${v}`)}
@@ -197,7 +198,7 @@ export const inboxOf = (
               doc={i.result}
               foot={
                 <button
-                  className="sm primary"
+                  className="btn sm solid"
                   onClick={prim(() =>
                     act(p.host, client.call(p.host, 'factory.accept', { project: p.id, key: i.key, verdict: 'seen' })),
                   )}
@@ -217,6 +218,7 @@ export const inboxOf = (
               foot={
                 <>
                   <input
+                    className="input"
                     aria-label={t('factory.disputeNote')}
                     placeholder={t('factory.disputeNote')}
                     {...note(k)}
@@ -237,7 +239,7 @@ export const inboxOf = (
                     return (
                       <button
                         key={v}
-                        className={v === 'keep' ? 'sm primary' : 'sm'}
+                        className={v === 'keep' ? 'btn sm solid' : 'btn sm'}
                         onClick={v === 'keep' ? prim(f) : f}
                       >
                         {t(v === 'keep' ? 'factory.keep' : 'factory.dropCriterion')}
@@ -303,12 +305,13 @@ export const inboxOf = (
                   {reworkOk(i) && (
                     <>
                       <input
+                        className="input"
                         aria-label={t('factory.reworkNote')}
                         placeholder={t('factory.reworkNote')}
                         {...note(k)}
                       />
                       <button
-                        className="sm primary"
+                        className="btn sm solid"
                         onClick={prim(() =>
                           act(
                             p.host,
@@ -328,14 +331,14 @@ export const inboxOf = (
                     </>
                   )}
                   <button
-                    className={reworkOk(i) ? 'sm' : 'sm primary'}
+                    className={reworkOk(i) ? 'btn sm' : 'btn sm solid'}
                     onClick={prim(() => resolve(p.host, k, p.id, i.key, 'queued'))}
                   >
                     {t('factory.requeue')}
                   </button>
                   {refinable(i) && (
                     <button
-                      className="sm"
+                      className="btn sm"
                       title={t('factory.refineTip')}
                       onClick={() =>
                         act(
@@ -349,14 +352,14 @@ export const inboxOf = (
                   )}
                   {toPrOk(i) && (
                     <button
-                      className="sm"
+                      className="btn sm"
                       onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}
                     >
                       {t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
                     </button>
                   )}
                   <button
-                    className="sm"
+                    className="btn sm"
                     onClick={() => resolve(p.host, k, p.id, i.key, 'dropped')}
                   >
                     {t('factory.drop')}
@@ -366,7 +369,7 @@ export const inboxOf = (
             )}
             {chat && (
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() => openChat(p.host, chat)}
               >
                 {t('work.openChat')}

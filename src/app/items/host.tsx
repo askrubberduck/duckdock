@@ -127,7 +127,7 @@ export const switcherItems = (
       ),
       end: !h.connected && (
         <button
-          className="sm"
+          className="btn sm"
           onClick={() => run(acts.client.reconnectHost(h.name))}
         >
           {t('menu.reconnect')}

@@ -1,5 +1,5 @@
 /* The design system's components (design simplify/system.css, kit.html): sections 0–9 here, overlays in ui-overlay.css,
-   tabs in ui-tabs.css. The left rail (8) and the command dock (10) belong to their screens. Old page classes map onto these in ui-shim.css.
+   tabs in ui-tabs.css. The left rail (8) and the command dock (10) belong to their screens.
    Values come from tokens.css only. App additions follow the design sections. */
 *,
 *::before,
@@ -95,6 +95,26 @@ a.url {
 a.link:hover,
 a.url:hover {
   text-decoration-color: var(--fg);
+}
+/* a button that reads as text in its line (its size and colour); underlined under the pointer */
+:where(button.link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+button.link {
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+}
+button.link:hover:not(:disabled) {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 code {
@@ -266,6 +286,18 @@ kbd {
   border-color: color-mix(in srgb, var(--bg) 40%, transparent);
   color: var(--bg);
 }
+.btn.sm.icon-only {
+  width: var(--h-xs);
+  padding: 0;
+}
+
+/* A pressed toggle, an open menu's button: the selected fill (.chip.on, .row.on) */
+:is(.btn, .icon-btn):is(.on, [aria-pressed="true"]),
+.btn.ghost[aria-haspopup="menu"][aria-expanded="true"] {
+  background: var(--selected);
+  border-color: transparent;
+  color: var(--fg);
+}
 
 .spin {
   display: inline-block;
@@ -398,6 +430,9 @@ kbd {
   background: var(--surface-1);
   cursor: default;
   box-shadow: none;
+}
+:is(.input, .textarea).mono {
+  font-family: var(--font-mono);
 }
 
 /* Tactile hardware Switch (36x20): recessed well + raised cap + orange live pip when ON */
@@ -895,7 +930,8 @@ kbd {
   background: var(--selected);
   font-weight: 600;
 }
-.row:hover {
+.row:hover,
+.row.is-hover {
   background: var(--hover);
 }
 
@@ -1008,10 +1044,25 @@ kbd {
   }
 }
 
+/* ---------- every button: the page's font, a pointer, dimmed when off; the kit classes and page rules set the rest ---------- */
+:where(button) {
+  font: inherit;
+  color: var(--fg);
+  cursor: pointer;
+}
+:where(button):disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
 /* ---------- focus-visible and reduced motion ---------- */
 :where(button, a, input, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: -2px;
+}
+/* a field shows its focus by its border (.input:focus), not the ring */
+:where(input, textarea):focus {
+  outline: none;
 }
 :focus:not(:focus-visible) {
   outline: none;

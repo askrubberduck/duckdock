@@ -106,6 +106,7 @@ export const gateForm = (
       </div>
     )}
     <input
+      className="input"
       aria-label={t('factory.note')}
       placeholder={t('factory.note')}
       {...note(g.k)}
@@ -118,7 +119,7 @@ export const gateForm = (
         {gateVerdicts(g.i).map((v) => (
           <button
             key={v}
-            className="sm"
+            className="btn sm"
             onClick={() => verdict(g, v)}
           >
             {t(`factory.${v}`)}
@@ -135,7 +136,7 @@ export const gateForm = (
           <span className="muted">{t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}</span>
         )}
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={!!g.i.writes && !checked(g).length}
           onClick={prim(() => verdict(g, 'go'))}
         >

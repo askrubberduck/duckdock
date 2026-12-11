@@ -117,7 +117,10 @@ export const agentMissing = (
       <span className="grow">{t('chat.agentMissing', { agent: AGENT_NAME[sendAgent], host: host.name })}</span>
       {installable(sendAgent)
         && (installing(installKey(host.name, sendAgent)) ? (
-          <button disabled>
+          <button
+            className="btn"
+            disabled
+          >
             <span
               className="spin"
               aria-hidden
@@ -128,7 +131,12 @@ export const agentMissing = (
             })()}
           </button>
         ) : (
-          <button onClick={() => install(host.name, sendAgent)}>{t('install.button')}</button>
+          <button
+            className="btn"
+            onClick={() => install(host.name, sendAgent)}
+          >
+            {t('install.button')}
+          </button>
         ))}
       <button
         className="link"

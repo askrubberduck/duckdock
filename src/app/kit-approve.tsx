@@ -139,6 +139,7 @@ export function KitApprove({
       )}
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -147,7 +148,7 @@ export function KitApprove({
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!r}
           onClick={() =>
             void s.go(() =>
@@ -191,6 +192,7 @@ export function KitLog({
       <div className="actions">
         <span className="grow" />
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -198,7 +200,7 @@ export function KitLog({
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           onClick={() => (close(), rerun())}
         >
           {t('kits.rerun')}

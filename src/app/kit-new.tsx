@@ -112,7 +112,7 @@ export function KitImport({
       )}
       {as !== null && (
         <input
-          className="mono"
+          className="input mono"
           value={as}
           placeholder={t('kits.otherName')}
           aria-label={t('kits.otherName')}
@@ -121,6 +121,7 @@ export function KitImport({
       )}
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -129,7 +130,7 @@ export function KitImport({
         {k?.replaces && (
           <button
             type="button"
-            className="ghost"
+            className="btn ghost"
             disabled={as !== null && !as.trim()}
             onClick={() => (as === null ? setAs(`${k.name}-2`) : void go(as.trim()))}
           >
@@ -139,7 +140,7 @@ export function KitImport({
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!k}
           onClick={() => void go()}
         >
@@ -213,6 +214,7 @@ export function KitEdit({
     <div className="hf">
       <label htmlFor="ke-n">{t('kits.newName')}</label>
       <input
+        className="input"
         id="ke-n"
         value={d.title}
         placeholder={kit?.name ?? 'vk-base'}
@@ -280,6 +282,7 @@ export function KitEdit({
       </div>
       <div className="actions">
         <button
+          className="btn"
           type="button"
           onClick={close}
         >
@@ -288,7 +291,7 @@ export function KitEdit({
         <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!d || !d.agents.length || !slug || s.busy}
           onClick={() => void save()}
         >

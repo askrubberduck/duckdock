@@ -633,7 +633,7 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
     <div className="todo-strip">
       {open && <TodoList items={items} />}
       <button
-        className="ghost"
+        className="btn ghost"
         aria-expanded={open}
         title={t(open ? 'todos.hide' : 'todos.show')}
         onClick={() => setOpen(!open)}
