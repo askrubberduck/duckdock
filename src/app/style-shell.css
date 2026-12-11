@@ -1039,8 +1039,7 @@ button.board-ic .icon {
   overflow: hidden;
 }
 /* released, or its host away: faint, whatever its mark, and no sweep */
-.chat-tab:is(.away, .st-released),
-.chat-tab.tt-dim .tt {
+.chat-tab:is(.away, .st-released) {
   color: var(--fg-faint);
 }
 .chat-tab:is(.away, .st-released)::after {

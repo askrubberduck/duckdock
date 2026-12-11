@@ -1044,8 +1044,10 @@ kbd {
   }
 }
 
-/* ---------- every button: the page's font, a pointer, dimmed when off; the kit classes and page rules set the rest ---------- */
+/* ---------- every button: no browser chrome, the page's font, a pointer, dimmed when off; the kit classes and page rules set the rest ---------- */
 :where(button) {
+  background: none;
+  border: 0;
   font: inherit;
   color: var(--fg);
   cursor: pointer;
@@ -1061,7 +1063,7 @@ kbd {
   outline-offset: -2px;
 }
 /* a field shows its focus by its border (.input:focus), not the ring */
-:where(input, textarea):focus {
+:where(.input, .textarea, .combo input):focus {
   outline: none;
 }
 :focus:not(:focus-visible) {
