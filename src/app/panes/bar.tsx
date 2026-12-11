@@ -118,54 +118,52 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
           <Icon name="more" />
         </MenuButton>
       </div>
-      <div className="phone-tabs">
-        <Tabs>
-          {chatsView ? (
-            <Tab
-              on={on === 'chat'}
-              onClick={back}
-            >
-              {t('tab.chat')}
-            </Tab>
-          ) : (
-            <PhoneChatSheet
-              wsLabelText={wsLabel(wsRow.ws)}
-              chats={chats}
-              cur={cur}
-              composing={composing}
-              pickChat={pickChat}
-              newChat={newChat}
-              on={on === 'chat'}
-              back={back}
-            />
-          )}
+      <Tabs className="phone-tabs">
+        {chatsView ? (
           <Tab
-            on={on === 'changes'}
-            onClick={() => phoneTab?.('changes')}
+            on={on === 'chat'}
+            onClick={back}
           >
-            {t('tab.diff')}
-            {d && (d.added || d.removed) ? (
-              <>
-                <span className="meta ok">+{d.added}</span>
-                <span className="meta err">−{d.removed}</span>
-              </>
-            ) : null}
+            {t('tab.chat')}
           </Tab>
-          <Tab
-            on={on === 'files'}
-            onClick={() => phoneTab?.('files')}
-          >
-            {t('panel.tab.files')}
-          </Tab>
-          <Tab
-            on={on === 'run'}
-            onClick={() => phoneTab?.('run')}
-          >
-            {wsRow.ws.running ? <span className="dot ok" /> : null}
-            {t('dock.run')}
-          </Tab>
-        </Tabs>
-      </div>
+        ) : (
+          <PhoneChatSheet
+            wsLabelText={wsLabel(wsRow.ws)}
+            chats={chats}
+            cur={cur}
+            composing={composing}
+            pickChat={pickChat}
+            newChat={newChat}
+            on={on === 'chat'}
+            back={back}
+          />
+        )}
+        <Tab
+          on={on === 'changes'}
+          onClick={() => phoneTab?.('changes')}
+        >
+          {t('tab.diff')}
+          {d && (d.added || d.removed) ? (
+            <>
+              <span className="meta ok">+{d.added}</span>
+              <span className="meta err">−{d.removed}</span>
+            </>
+          ) : null}
+        </Tab>
+        <Tab
+          on={on === 'files'}
+          onClick={() => phoneTab?.('files')}
+        >
+          {t('panel.tab.files')}
+        </Tab>
+        <Tab
+          on={on === 'run'}
+          onClick={() => phoneTab?.('run')}
+        >
+          {wsRow.ws.running ? <span className="dot ok" /> : null}
+          {t('dock.run')}
+        </Tab>
+      </Tabs>
     </>
   )
 }

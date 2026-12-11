@@ -246,9 +246,6 @@ fieldset.p-remote {
 .env-tabs {
   border-bottom: 1px solid var(--border);
 }
-.env-tabs > .tabs {
-  border-bottom: 0;
-}
 /* Factory settings (settings-host-factory.tsx): a key's lowercase label starts with a capital; the advanced fold */
 .fac-row .setting-label > b::first-letter {
   text-transform: uppercase;

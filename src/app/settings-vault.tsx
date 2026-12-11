@@ -136,7 +136,7 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
         )}
       </div>
       <div className="spread gap-4 env-tabs">
-        <Tabs>
+        <Tabs className="bare">
           <Tab
             on={sub === 'vars'}
             onClick={() => setSub('vars')}

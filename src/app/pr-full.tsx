@@ -18,7 +18,7 @@ import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, useP
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton, Stat, Tab } from './ui/ui.tsx'
+import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 type Sub = 'activity' | 'files' | 'checks'
 
@@ -98,11 +98,7 @@ export function PrFull({
           )
         }
       />
-      {/* the kit's tabs inset as the page (pr-panel.html .tabs.px-4); ui.tsx Tabs takes no class */}
-      <div
-        className="tabs px-4"
-        role="tablist"
-      >
+      <Tabs className="px-4">
         {(['activity', 'files', 'checks'] as const).map((s) => (
           <Tab
             key={s}
@@ -112,7 +108,7 @@ export function PrFull({
             {t(`pr.sub.${s}`)} {meta(s)}
           </Tab>
         ))}
-      </div>
+      </Tabs>
       <div className="pr-body">
         <div className="hrow gap-3 flex-wrap xs muted">
           <span className="mono trunc">
