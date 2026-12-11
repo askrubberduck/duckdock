@@ -603,31 +603,6 @@ export const TicketChip = ({
   </button>
 )
 
-// One message in a feed, as a messenger shows it: a mark (avatar) column, a head line, the body; no head: it goes on
-// from the one above (same author, moments later). acts: shown on hover, over its top right.
-export function Message({
-  mark,
-  head,
-  acts,
-  className = '',
-  children,
-  ...rest
-}: { mark?: ReactNode; head?: ReactNode; acts?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={`msg${head ? '' : ' cont'} ${className}`}
-      {...rest}
-    >
-      <div className="msg-mark">{head && mark}</div>
-      <div className="msg-main">
-        {head && <div className="msg-head">{head}</div>}
-        {children}
-      </div>
-      {acts && <div className="msg-acts">{acts}</div>}
-    </div>
-  )
-}
-
 // In document.body: an ancestor's mask (.chat's fade) or transform clips even a fixed element. No document: a server
 // render (tests).
 export const InBody = ({ children }: { children: ReactNode }) =>
