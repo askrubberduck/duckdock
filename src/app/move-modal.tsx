@@ -11,7 +11,7 @@ import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
 import { Chip, Seg } from './ui/menu.tsx'
-import { Confirm, Dialog } from './ui/ui.tsx'
+import { Confirm, Dialog, IconButton } from './ui/ui.tsx'
 
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
 // origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
@@ -127,7 +127,15 @@ export function MoveModal({
       className="form-modal move"
       aria-busy={busy}
     >
-      <h3>{t('move.title', { name: wsLabel(w) })}</h3>
+      <div className="dialog-head">
+        <h2 className="title">{t('move.title', { name: wsLabel(w) })}</h2>
+        <IconButton
+          icon="x"
+          label={t('settings.close')}
+          disabled={busy}
+          onClick={close}
+        />
+      </div>
       <div className="frow">
         {t('move.host')}{' '}
         <span className="chips">
@@ -231,8 +239,9 @@ export function MoveModal({
       {diverged && (
         <div className="banner warn stack">
           {t('move.diverged', { branch: diverged, host: to })}
-          <div className="actions">
+          <div className="dialog-foot">
             <button
+              className="btn"
               type="button"
               disabled={busy}
               onClick={() => go('rename')}
@@ -249,8 +258,9 @@ export function MoveModal({
       )}
       {log && <LogView text={log} />}
       {err && <div className="banner err">{err}</div>}
-      <div className="actions">
+      <div className="dialog-foot">
         <button
+          className="btn"
           type="button"
           disabled={busy}
           onClick={close}
@@ -259,7 +269,7 @@ export function MoveModal({
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={busy || !ready || !!diverged}
           onClick={() => go()}
         >

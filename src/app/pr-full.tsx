@@ -4,7 +4,7 @@
 // stack beside), Commits, Checks (each one's log), Files.
 import { useState } from 'react'
 
-import { prRole, prState } from '../client/look.ts'
+import { prState } from '../client/look.ts'
 import { prOf, forgeName, prPage } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -14,11 +14,11 @@ import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, Write } from './pr-activity.tsx'
 import { Checks } from './pr-checks.tsx'
-import { PrAction, prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
+import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton, SplitAction, Stat, Tab, Tabs } from './ui/ui.tsx'
+import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 type Sub = 'overview' | 'commits' | 'checks' | 'files'
 
@@ -67,6 +67,9 @@ export function PrFull({
         pr={pr}
         v={v}
         host={host}
+        ws={ws}
+        sum={sum}
+        acts={acts}
         act={act}
         refresh={() => (again(), acts.refresh())}
         openPr={() => acts.openPr(pr.number)}
@@ -89,10 +92,15 @@ export function PrFull({
               onClick={() => setSub(s)}
             >
               {t(`pr.sub.${s}`)}
-              {count(s) > 0 && <span className="count">{count(s)}</span>}
+              {count(s) > 0 && <span className="meta">{count(s)}</span>}
             </Tab>
           ))}
         </Tabs>
+      </div>
+      <div className="pr-meta xs muted">
+        <span className="trunc">
+          {tn('pr.wants', v?.commits.length ?? 0, { who: pr.author, base: pr.base, head: pr.head })}
+        </span>
       </div>
       <Err
         e={err || v?.error || ''}
@@ -104,7 +112,6 @@ export function PrFull({
           <div className="pr-main">
             <MergeBox
               pr={pr}
-              ws={ws}
               v={v}
               sum={sum}
               acts={acts}
@@ -189,11 +196,15 @@ export function PrFull({
   )
 }
 
-// The title (✎ edits it in place) and #N, ⋯ (prPageItems); the state, who merges what into what.
+// The bar (pr-panel.html): the badge and the title (✎ edits it in place), the main action, the forge and ⋯
+// (prPageItems); under it who merges what into what.
 function Head({
   pr,
   v,
   host,
+  ws,
+  sum,
+  acts,
   act,
   refresh,
   openPr,
@@ -202,6 +213,9 @@ function Head({
   pr: PullRequest
   v: PrDetail | null
   host: string
+  ws: Workspace
+  sum: PullRequest['checks']
+  acts: PrActs
   act: Do
   refresh: () => void
   openPr: () => void
@@ -209,102 +223,98 @@ function Head({
 }) {
   const [title, setTitle] = useState<string | null>(null)
   const shown = v?.title || pr.title // the view's: an edit shows before the list reads again
-  const st = prState(pr)
   const save = () =>
     title?.trim() && title.trim() !== shown
       ? void act('pr.edit', { title: title.trim() }).then((ok) => ok && setTitle(null))
       : setTitle(null)
-  return (
-    <div className="pr-head">
-      {title === null ? (
-        <div className="pr-line">
-          <h3 className="grow">{shown}</h3>
-          <SplitAction
-            className="pr-num"
-            title={`${shown} · ${t('pr.openPr')}`}
-            onClick={openPr}
-            extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
-            onExternal={() => links.git(pr.url, host)}
-          >
-            #{pr.number}
-          </SplitAction>
-          <IconButton
-            icon="pencil"
-            label={t('pr.editTitle')}
-            onClick={() => setTitle(shown)}
-          />
-          <MenuButton
-            className="x"
-            label={t('menu.more')}
-            items={() =>
-              prPageItems(
-                { state: st, forge: forgeName(pr) },
-                { openGh: () => links.git(pr.url, host), refresh, close },
-              )
-            }
-            first
-          >
-            <Icon name="more" />
-          </MenuButton>
-        </div>
-      ) : (
-        <div className="pr-line">
-          <input
-            className="grow"
-            autoFocus
-            value={title}
-            aria-label={t('pr.editTitle')}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => (e.key === 'Enter' ? save() : e.key === 'Escape' && setTitle(null))}
-          />
-          <button
-            className="sm primary"
-            onClick={save}
-          >
-            {t('common.save')}
-          </button>
-          <button
-            className="sm"
-            onClick={() => setTitle(null)}
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
-      )}
-      <div className="pr-line dim small">
-        <span className={`badge gh-label ${prRole(pr)}`}>
-          <Icon
-            name={PR_ICON[st]}
-            size={12}
-          />
-          {t(`pr.state.${st}`)}
-        </span>
-        <span className="trunc">
-          {tn('pr.wants', v?.commits.length ?? 0, { who: pr.author, base: pr.base, head: pr.head })}
-        </span>
-      </div>
+  return title === null ? (
+    <div className="pr-top">
+      <button
+        type="button"
+        className="pr-top-badge"
+        title={`${shown} · ${t('pr.openPr')}`}
+        onClick={openPr}
+      >
+        <PrBadge pr={pr} />
+      </button>
+      <b
+        className="trunc"
+        title={shown}
+      >
+        {shown}
+      </b>
+      <IconButton
+        icon="pencil"
+        label={t('pr.editTitle')}
+        onClick={() => setTitle(shown)}
+      />
+      <span className="grow" />
+      <PrAction
+        pr={pr}
+        m={prMain({ ...pr, checks: sum }, ws)}
+        sum={sum}
+        acts={acts}
+      />
+      <IconButton
+        icon="arrowUpRight"
+        label={t('pr.openOnGh', { forge: forgeName(pr) })}
+        onClick={() => links.git(pr.url, host)}
+      />
+      <MenuButton
+        className="icon-btn"
+        label={t('menu.more')}
+        items={() =>
+          prPageItems(
+            { state: prState(pr), forge: forgeName(pr) },
+            { openGh: () => links.git(pr.url, host), refresh, close },
+          )
+        }
+        first
+      >
+        <Icon name="more" />
+      </MenuButton>
+    </div>
+  ) : (
+    <div className="pr-top">
+      <input
+        className="input grow"
+        autoFocus
+        value={title}
+        aria-label={t('pr.editTitle')}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => (e.key === 'Enter' ? save() : e.key === 'Escape' && setTitle(null))}
+      />
+      <button
+        className="btn solid sm"
+        onClick={save}
+      >
+        {t('common.save')}
+      </button>
+      <button
+        className="btn sm"
+        onClick={() => setTitle(null)}
+      >
+        {t('common.cancel')}
+      </button>
     </div>
   )
 }
 
-// The verdict and the main action (Update branch when the base moved on), in one row.
+// The verdict (Update branch when the base moved on), in one row; the main action is in the bar.
 function MergeBox({
   pr,
-  ws,
   v,
   sum,
   acts,
   act,
 }: {
   pr: PullRequest
-  ws: Workspace
   v: PrDetail
   sum: PullRequest['checks']
   acts: PrActs
   act: Do
 }) {
-  const m = prMain({ ...pr, checks: sum }, ws),
-    [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
+  const [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
   return (
     <div className="pr-merge">
       <div className="pr-line">
@@ -327,12 +337,6 @@ function MergeBox({
             {t('pr.updateBranch')}
           </button>
         )}
-        <PrAction
-          pr={pr}
-          m={m}
-          sum={sum}
-          acts={acts}
-        />
       </div>
     </div>
   )

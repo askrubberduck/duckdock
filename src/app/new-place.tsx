@@ -97,6 +97,7 @@ export function NewPlace({
     e.preventDefault()
     rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus()
   }
+  // a row (new-chat-ws.html): its mark (› picked, · not), the place and its hint, the key
   const list = (rs: PlaceRow[]) =>
     rs.map((r) => (
       <div
@@ -104,14 +105,12 @@ export function NewPlace({
         role="option"
         tabIndex={-1}
         aria-selected={!!r.sel}
-        className={`row${r.sel ? ' sel' : ''}`}
+        className={`place-row${r.sel ? ' on' : ''}`}
         onClick={r.act}
       >
-        <span className="glyph">{r.sel ? <span className="mark">›</span> : r.glyph}</span>
-        <span className="name trunc">
-          <span className={r.mono ? 'mono' : undefined}>{r.label}</span>
-          {r.hint && <span className="dim small"> {r.hint}</span>}
-        </span>
+        <span className="place-mark">{r.sel ? '›' : '·'}</span>
+        <span className={r.mono ? 'mono trunc' : 'trunc'}>{r.label}</span>
+        {r.hint && <span className="xs muted trunc">{r.hint}</span>}
         {r.key && <kbd>{r.key}</kbd>}
       </div>
     ))
@@ -122,7 +121,7 @@ export function NewPlace({
     >
       {s.src !== 'new' ? (
         <>
-          <div className="pick-group">
+          <div className="section-label">
             {t(`newWs.${s.src}`).replace('…', '')} · {t('newWs.back')}
           </div>
           <SourceList
@@ -132,9 +131,9 @@ export function NewPlace({
         </>
       ) : (
         <>
-          <div className="pick-group">{t('newWs.place')}</div>
+          <div className="section-label">{t('newWs.place')}</div>
           <div
-            className="pick-list"
+            className="place-list"
             role="listbox"
             tabIndex={0}
             aria-label={t('newWs.place')}

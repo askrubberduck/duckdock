@@ -10,7 +10,7 @@ import type { WsClient } from './app-types.ts'
 import type { Overlay } from './overlay.ts'
 import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, IconButton } from './ui/ui.tsx'
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.
@@ -44,10 +44,19 @@ function FormModal({
           )
         }}
       >
-        <h3>{title}</h3>
+        <div className="dialog-head">
+          <h2 className="title">{title}</h2>
+          <IconButton
+            icon="x"
+            label={t('settings.close')}
+            disabled={busy}
+            onClick={() => close()}
+          />
+        </div>
         {children}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn"
             type="button"
             disabled={busy}
             onClick={() => close()}
@@ -56,7 +65,7 @@ function FormModal({
           </button>
           <button
             type="submit"
-            className="primary"
+            className="btn solid"
             disabled={busy}
           >
             {busy ? '…' : label}

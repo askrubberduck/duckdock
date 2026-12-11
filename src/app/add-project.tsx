@@ -29,7 +29,7 @@ import { ok } from './notices.ts'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, IconButton } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
@@ -351,9 +351,9 @@ export function AddProject({
           />
         )}
         {cur?.r?.truncated && <div className="dim small">{t('pick.truncated')}</div>}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
-            className={home ? '' : 'primary'}
+            className={home ? 'btn' : 'btn solid'}
             disabled={busy || !valid || naming !== null}
             onClick={() => go(target)}
           >
@@ -453,8 +453,9 @@ export function AddProject({
           />
         </label>
         {source && <p className="add-preview">{`${cmd} → ${host}:${dest}`}</p>}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn"
             type="button"
             disabled={busy}
             onClick={close}
@@ -464,6 +465,7 @@ export function AddProject({
           <span className="grow" />
           {here && (
             <button
+              className="btn"
               type="button"
               disabled={!ready}
               onClick={clone}
@@ -473,7 +475,7 @@ export function AddProject({
           )}
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={here ? busy : !ready}
             onClick={primary}
           >
@@ -525,8 +527,9 @@ export function AddProject({
         />
         {rootField}
         {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn"
             type="button"
             onClick={close}
           >
@@ -535,7 +538,7 @@ export function AddProject({
           <span className="grow" />
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={!sel.length}
             onClick={go}
           >
@@ -589,9 +592,10 @@ export function AddProject({
               </div>
             ),
         )}
-        <div className="actions">
+        <div className="dialog-foot">
           <span className="grow" />
           <button
+            className="btn"
             type="button"
             disabled={done === jobs.length}
             onClick={collapse}
@@ -600,7 +604,7 @@ export function AddProject({
           </button>
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={done < jobs.length}
             onClick={close}
           >
@@ -677,8 +681,9 @@ export function AddProject({
             <li>{t('add.step.ws')}</li>
           </ol>
         )}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn"
             type="button"
             disabled={busy}
             onClick={close}
@@ -688,7 +693,7 @@ export function AddProject({
           <span className="grow" />
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={!ready}
             onClick={go}
           >
@@ -711,7 +716,15 @@ export function AddProject({
         else if (k === 'n' && mode === 'folder' && valid && naming === null) (e.preventDefault(), setNaming(tail))
       }}
     >
-      <h3>{t('modal.addProject')}</h3>
+      <div className="dialog-head">
+        <h2 className="title">{t('modal.addProject')}</h2>
+        <IconButton
+          icon="x"
+          label={t('settings.close')}
+          disabled={busy}
+          onClick={collapse}
+        />
+      </div>
       {batch ? (
         batchView(batch)
       ) : (

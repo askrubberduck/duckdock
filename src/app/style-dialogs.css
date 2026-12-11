@@ -179,29 +179,19 @@
 .modal.palette {
   overflow: hidden;
 } /* their list scrolls, the head stays */
-.keymap h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.keymap dl {
-  display: grid;
-  grid-template-columns: var(--label-w) 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  margin: var(--sp-1) 0;
-  align-items: center;
+/* the keymap (keymap.tsx, onboarding.html): a row a key */
+.km-list {
   min-height: 0;
   overflow: auto;
 }
-.keymap dt {
-  text-align: right;
-}
-.keymap dd {
-  margin: 0;
-}
-.keymap kbd {
-  color: var(--fg);
-  margin: 0;
+.km-row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
 }
 
 /* pull requests: sidebar badge, PR tab, archived workspaces */
@@ -212,7 +202,7 @@
   font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
-:is(.pr-badge, .pr-ic, .pr-st) > .spin {
+:is(.pr-badge, .pr-st) > .spin {
   color: inherit;
 }
 .pr-badge > .spin {
@@ -291,35 +281,42 @@
 .stack-row button .trunc {
   max-width: 10em;
 }
-/* the PR in the main area's tab (pr-full.tsx), as GitHub's PR page */
+/* the PR in the main area's tab (pr-full.tsx, pr-panel.html): the bar, who merges what, the tabs, the pane */
 .pr-page {
   flex: 1;
   min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  box-sizing: border-box;
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--sp-4) var(--sp-6) var(--sp-6);
 }
-.pr-head {
+.pr-top {
   display: flex;
-  flex-direction: column;
+  flex: none;
   gap: var(--sp-2);
+  align-items: center;
+  height: var(--h-bar);
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  white-space: nowrap;
 }
-.pr-head h3 {
-  margin: 0;
-  font-size: var(--t-md);
-  font-weight: 600;
+.pr-top > :not(.trunc, .grow) {
+  flex: none;
 }
-.pr-head input {
-  font-size: var(--t-md);
+.pr-top-badge {
+  display: contents;
+}
+.pr-meta {
+  display: flex;
+  padding: var(--sp-4) var(--sp-4) 0;
 }
 .pr-subtabs {
+  padding: 0 var(--sp-4);
   border-bottom: 1px solid var(--border);
+}
+.pr-page > :is(.pr-cols, .pr-pane, .pad) {
+  padding: var(--sp-4);
 }
 .pr-cols {
   display: grid;
@@ -374,11 +371,6 @@
   display: grid;
   flex: none;
   place-items: center;
-}
-button.go {
-  color: var(--gh-on-emphasis);
-  background: var(--gh-open);
-  border-color: transparent;
 }
 /* a Markdown box: Write / Preview, the text, its buttons */
 .pr-write {
@@ -499,4 +491,75 @@ button.pr-commit-row {
 .pr-sha {
   padding: 1px var(--sp-2);
   border: 1px solid var(--border);
+}
+/* the panel's PR row (panel-pr.tsx PrHead, pr-panel.html): number and verdict at the left, the action and ⋯ at the right */
+.panel-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  height: var(--h-bar);
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  white-space: nowrap;
+}
+.panel-head-l {
+  display: inline-flex;
+  flex: 1;
+  gap: var(--sp-2);
+  align-items: center;
+  min-width: 0;
+}
+/* the New workspace screen's place (new-place.tsx, new-chat-ws.html), in the composer's column */
+.new-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  max-width: var(--composer-max);
+  margin: 0 auto var(--sp-4);
+  padding: 0 var(--sp-4);
+}
+.place-list {
+  display: flex;
+  flex-direction: column;
+  border-block: 1px solid var(--border);
+}
+.place-row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+}
+.place-row + .place-row {
+  border-top: 1px solid var(--border);
+}
+.place-row:hover {
+  background: var(--hover);
+}
+.place-row.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.place-row > kbd {
+  margin-left: auto;
+}
+.place-mark {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: var(--fg-muted);
+}
+.place-row.on > .place-mark {
+  color: var(--fg);
+}
+.new-place .check {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  margin: var(--sp-2) var(--sp-2) 0;
+  color: var(--fg-muted);
 }
