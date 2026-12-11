@@ -247,3 +247,90 @@ details.more[open] summary::after {
   padding: var(--sp-1) var(--sp-2) var(--sp-1) 0;
   color: var(--fg-muted);
 }
+@media (max-width: 1100px) {
+  .ff-drawer {
+    width: 60vw;
+    min-width: 420px;
+  }
+}
+/* narrow or touch: the inspector a drawer over the floor */
+@media (max-width: 1100px) {
+  .ff-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-pop);
+    box-shadow: var(--shadow-dialog);
+  }
+}
+html.tablet .ff-drawer {
+  position: fixed;
+  right: 0;
+  z-index: var(--z-pop);
+  box-shadow: var(--shadow-dialog);
+}
+@media (max-width: 1100px) {
+  .bgrid {
+    grid-template-columns: repeat(8, minmax(180px, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .bgrid[data-col="BACKLOG"] .bcell:not([data-col="BACKLOG"]),
+  .bgrid[data-col="GATE"] .bcell:not([data-col="GATE"]),
+  .bgrid[data-col="QUEUE"] .bcell:not([data-col="QUEUE"]),
+  .bgrid[data-col="WORK"] .bcell:not([data-col="WORK"]),
+  .bgrid[data-col="REVIEW"] .bcell:not([data-col="REVIEW"]),
+  .bgrid[data-col="MERGE"] .bcell:not([data-col="MERGE"]),
+  .bgrid[data-col="HELD"] .bcell:not([data-col="HELD"]),
+  .bgrid[data-col="END"] .bcell:not([data-col="END"]) {
+    display: none;
+  }
+  .ff-drawer .back {
+    display: block;
+  }
+  .ff-drawer .close {
+    display: none;
+  }
+  .ptabs {
+    display: flex;
+    gap: var(--sp-1);
+    overflow-x: auto;
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    padding: var(--sp-2) var(--sp-3) var(--sp-2);
+    background: var(--bg);
+    scrollbar-width: none;
+  }
+  .ptabs button {
+    flex: none;
+    height: var(--h-tab);
+    padding: 0 var(--sp-3);
+    border: 0;
+    background: var(--surface-2);
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+  }
+  .ptabs button span {
+    margin-left: var(--sp-1);
+    color: var(--fg-muted);
+  }
+  .ptabs button[aria-selected="true"] {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .bgrid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    padding: 0 var(--sp-3) var(--sp-3);
+  }
+  .bh {
+    display: none;
+  }
+  .ff-drawer {
+    width: 100vw;
+    min-width: 0;
+    z-index: var(--z-modal);
+  }
+}

@@ -368,3 +368,45 @@
 .ff-lessons summary {
   display: none;
 }
+@media (max-width: 1100px) {
+  .stations {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .ff-needs {
+    padding: var(--sp-2) var(--sp-3);
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .stn:not(.active) > .faint {
+    display: none;
+  }
+  .ff-needs .decision .btn {
+    width: 100%;
+    height: var(--h-bar);
+  }
+  .ff-needs .trunc {
+    white-space: normal;
+  }
+  .ff-top {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--sp-1) var(--sp-3);
+  }
+  /* the tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
+  .ff-grp {
+    flex-wrap: wrap;
+  }
+  .stations {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--sp-3);
+  }
+  .ff-toast {
+    max-width: none;
+  }
+}
+/* the head, the strip and the floor scroll as one on touch: the strip needs no scroll of its own */
+html:is(.phone, .tablet) .ff-needs {
+  max-height: none;
+}
