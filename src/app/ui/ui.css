@@ -118,6 +118,12 @@ code {
   border: 1px solid var(--border);
   padding: 0 4px;
 }
+/* code in a block is plain text: the box is for inline code only */
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
 
 kbd {
   display: inline-block;
