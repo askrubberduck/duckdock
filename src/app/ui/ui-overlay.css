@@ -19,6 +19,7 @@
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   min-width: 210px;
+  max-width: 360px;
 }
 .menu-search {
   padding: var(--sp-2);
@@ -168,6 +169,29 @@
   overscroll-behavior: contain;
   outline: none;
 }
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.modal label,
+.frow {
+  display: grid;
+  grid-template-columns: var(--label-w) 1fr;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+}
+.modal label.check {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  color: var(--fg);
+}
+.modal .banner.stack {
+  flex-direction: column;
+  align-items: stretch;
+}
 .dialog h3 {
   margin: 0;
   font-size: var(--t-md);
@@ -298,9 +322,6 @@
     transform: translateY(-2px);
   }
 }
-.menu {
-  max-width: 360px;
-}
 /* Menu item parts: its label, a check column in a radio menu, a second line, an aside, its own actions */
 .mi {
   text-align: start;
@@ -351,9 +372,6 @@
   flex-wrap: wrap;
   gap: var(--sp-1);
   align-items: center;
-}
-.chip {
-  max-width: 100%;
 }
 .chip[aria-expanded="true"] {
   background: var(--selected);

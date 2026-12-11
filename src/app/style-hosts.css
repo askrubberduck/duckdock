@@ -474,10 +474,6 @@ button.alias[aria-selected="true"] {
 .ed-err .icon {
   margin-top: var(--sp-1);
 }
-.check {
-  display: grid;
-  gap: var(--sp-1);
-}
 .check-head {
   display: flex;
   align-items: center;

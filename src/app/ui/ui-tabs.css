@@ -29,6 +29,7 @@
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .tab:hover {
   color: var(--fg);
@@ -66,9 +67,6 @@
   min-height: 36px;
 }
 /* a tab with a close or extra controls: the tab is a span, its title a button inside it */
-.tab {
-  flex-shrink: 0;
-}
 .tab > button[role="tab"] {
   display: inline-flex;
   align-items: center;

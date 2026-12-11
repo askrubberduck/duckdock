@@ -32,9 +32,6 @@
 .th-card.done {
   opacity: 0.7;
 }
-.th-quote {
-  overflow-wrap: anywhere;
-}
 /* narrow: the threads under the file */
 @media (max-width: 720px) {
   .fv-split {

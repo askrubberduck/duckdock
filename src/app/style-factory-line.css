@@ -193,6 +193,13 @@
 }
 /* a token (factory.html): key and COND, title, DETAIL and project */
 .tok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
   align-items: stretch;
   min-width: 0;
   min-height: 0;
@@ -201,6 +208,16 @@
   text-align: left;
   font-weight: 400;
   white-space: normal;
+}
+.tok:hover {
+  border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok.need {
+  border-color: var(--accent);
 }
 .tok.on > .xs {
   font-weight: 600;

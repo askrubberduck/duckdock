@@ -358,18 +358,6 @@ html:not(.tablet) .statusbar {
   display: inline-flex;
   color: var(--fg-muted);
 }
-.row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.row:hover {
-  background: var(--hover);
-}
 .row.sel,
 .proj-name.sel {
   background: var(--selected);
@@ -954,11 +942,6 @@ button.board-ic .icon {
   display: flex;
   flex-direction: column;
   container-type: inline-size;
-}
-@container (max-width: 360px) {
-  .split-btn > button {
-    padding: 0 var(--sp-1);
-  }
 }
 .pane-drop {
   position: absolute;

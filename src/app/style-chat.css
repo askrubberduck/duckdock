@@ -706,10 +706,6 @@ button.run-line,
 .aside-fold {
   border-left-color: var(--border-strong);
 }
-/* a plan (item-body.tsx): open it is the plan bar; answered it folds to its head, its outcome under it */
-.decision.plan:has(details:not([open])) {
-  border-left-color: var(--border-strong);
-}
 .composer > .decision.plan .prose {
   max-height: 30vh;
   overflow: auto;
@@ -787,9 +783,6 @@ button.run-line,
   gap: var(--sp-2);
   flex: none;
 }
-.decision-actions {
-  flex-wrap: wrap;
-}
 .decision-actions > .push {
   margin-left: auto;
 }
@@ -826,16 +819,50 @@ button.run-line,
   flex-direction: column;
   gap: 8px;
 }
+/* OptionRow: one answer or one choice; number key on the left */
 .q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: var(--sp-2) 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-sm) / 18px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
   min-height: 0;
   white-space: normal;
+}
+.q-opt:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.q-opt.on {
+  border-color: var(--fg);
+  background: var(--selected);
 }
 .q-opt[aria-checked="true"] {
   border-color: var(--fg);
   background: var(--selected);
 }
 .q-key {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  color: var(--fg-muted);
+  flex: none;
   font: 400 11px/1 var(--font-mono);
+}
+.q-opt.on .q-key {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
 }
 .q-opt[aria-checked="true"] .q-key {
   background: var(--fg);
@@ -1064,6 +1091,10 @@ button.link.omitted {
 }
 /* Empty chat / New workspace: clean left-aligned 780px column without giant centered logo. */
 .empty-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-top: 1px solid var(--border);
   width: 100%;
   max-width: var(--composer-max);
   margin: var(--sp-6) auto var(--sp-3);

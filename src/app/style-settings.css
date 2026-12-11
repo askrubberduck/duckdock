@@ -31,12 +31,6 @@ html.tablet.slim .settings-nav .rail-head {
 .text-row > input {
   width: 100%;
 }
-/* a settings page in the rail: icon, label, its meta right */
-.nav-it {
-  border: 0;
-  font: 400 var(--t-sm) / 1 var(--font-sans);
-  flex: none;
-}
 .nav-it > .icon {
   flex: none;
   color: var(--fg-muted);

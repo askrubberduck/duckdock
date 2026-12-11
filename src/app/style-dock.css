@@ -319,14 +319,6 @@
   display: flex;
   flex-direction: column;
 }
-.code {
-  margin: 0;
-  padding: var(--sp-2);
-  flex: 1;
-  overflow: auto;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  white-space: pre;
-}
 /* the viewer under an artifact's selection popup (sel-pop.tsx): the fileview's rest */
 .viewer-wrap {
   flex: 1;

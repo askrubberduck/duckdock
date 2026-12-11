@@ -192,6 +192,9 @@
   white-space: nowrap;
   user-select: none;
 }
+a.inline-att {
+  text-decoration: none;
+}
 .inline-att:hover {
   border-color: var(--border-strong);
 }
@@ -439,6 +442,10 @@
 }
 /* queued messages above the dock (chat-queue.tsx QueueStrip; chat-elements.html): a head, then a row each */
 .queue {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
   margin-bottom: var(--sp-2);
   overflow: hidden;
 }

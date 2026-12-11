@@ -60,7 +60,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .code {
-  font: 400 var(--t-code) / var(--lh-code) var(--font-mono);
+  margin: 0;
+  padding: var(--sp-2);
+  flex: 1;
+  overflow: auto;
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
+  white-space: pre;
 }
 .xs {
   font-size: var(--t-xs);
@@ -505,10 +510,10 @@ kbd {
 }
 
 .check {
-  display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
   cursor: pointer;
+  display: grid;
+  gap: var(--sp-1);
 }
 
 /* ScopeControl: the inherited value or the own control, and the one button that switches them */
@@ -575,6 +580,7 @@ kbd {
   color: var(--fg);
   font: 400 var(--t-xs) / 1 var(--font-sans);
   cursor: pointer;
+  max-width: 100%;
 }
 .chip:hover {
   border-color: var(--fg);
@@ -805,6 +811,7 @@ kbd {
 .decision details[open] > summary .chev {
   transform: rotate(90deg);
 }
+/* a plan (item-body.tsx): open it is the plan bar; answered it folds to its head, its outcome under it */
 .decision.plan:has(details:not([open])) {
   border-left-color: var(--border-strong);
 }
@@ -819,6 +826,7 @@ kbd {
   align-items: center;
   gap: var(--sp-2);
   padding-top: var(--sp-1);
+  flex-wrap: wrap;
 }
 
 .decision-title {
@@ -874,20 +882,21 @@ kbd {
 /* ---------- 9. scroll containers, ListRow, Table ---------- */
 
 .row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-md);
-  padding: 0 var(--sp-2);
   color: var(--fg);
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
   cursor: pointer;
-}
-.row:hover {
-  background: var(--hover);
+  white-space: nowrap;
 }
 .row.on {
   background: var(--selected);
   font-weight: 600;
+}
+.row:hover {
+  background: var(--hover);
 }
 
 .table {
@@ -977,7 +986,7 @@ kbd {
 }
 @container (max-width: 360px) {
   .split-btn > button {
-    padding: 0 5px;
+    padding: 0 var(--sp-1);
   }
   .decision-head {
     flex-wrap: wrap;

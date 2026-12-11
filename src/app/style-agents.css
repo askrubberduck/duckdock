@@ -283,6 +283,7 @@
 }
 /* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame */
 .tray {
+  border-top: none;
   max-width: var(--composer-max);
   margin: 0 auto;
   border: 1px solid var(--border-strong);
@@ -293,11 +294,16 @@
   display: none;
 }
 .tray-head {
+  justify-content: space-between;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   padding: 2px var(--sp-3);
   font-size: var(--t-xs);
+}
+.tray-head:hover {
+  background: var(--hover);
 }
 .tray-head > .btn {
   flex: none;

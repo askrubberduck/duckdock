@@ -1,5 +1,5 @@
 /* The design's screen components and utilities (design simplify/system.css, reconcile.md "New system.css classes"):
-   modifiers on the kit classes, sections 11–16, then the override and colour utilities last, so they win.
+   modifiers on the kit classes, sections 11–15, then the override and colour utilities last, so they win.
    Values come from tokens.css only. */
 .chrome {
   background: var(--surface-1);
@@ -37,7 +37,7 @@
   background: var(--surface-1);
 }
 
-/* NavItem: one row for chats, channels and settings sections */
+/* NavItem: one row for chats, channels and settings pages: icon, label, its meta right */
 .nav-it {
   display: flex;
   align-items: center;
@@ -46,12 +46,13 @@
   width: 100%;
   min-height: var(--h-md);
   padding: 0 var(--sp-3);
-  border: none;
   background: none;
   color: var(--fg);
-  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
   text-align: left;
   cursor: pointer;
+  border: 0;
+  font: 400 var(--t-sm) / 1 var(--font-sans);
+  flex: none;
 }
 .nav-it:hover {
   background: var(--hover);
@@ -67,22 +68,19 @@
   min-width: 0;
 }
 
-/* ---------- the command dock's parts ---------- */
-a.inline-att {
-  text-decoration: none;
-}
-
 /* ---------- 11. Screen frame: PanelHead, Inspector ---------- */
-/* PanelHead: the 36px head of a panel or dock inside a screen (tab height) */
+/* PanelHead: the bar-high head of a panel or dock inside a screen; the PR row (panel-pr.tsx PrHead) too */
 .panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  height: 36px;
   padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--border);
   flex: none;
+  height: var(--h-bar);
+  background: var(--surface-1);
+  white-space: nowrap;
 }
 /* Inspector: right side panel */
 .inspector {
@@ -112,22 +110,7 @@ a.inline-att {
   background: color-mix(in srgb, var(--bg) 14%, transparent);
 }
 
-/* ---------- 12. Chat stream: empty chat, queue, transitions, work tray, options ---------- */
-.empty-chat {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  padding: var(--sp-6) 0;
-  border-top: 1px solid var(--border);
-}
-/* QueueStrip: messages waiting for the turn to end, above the dock */
-.queue {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-}
+/* ---------- 12. Chat stream: quote, transitions ---------- */
 .quote {
   border-left: 2px solid var(--border-strong);
   padding-left: var(--sp-3);
@@ -148,63 +131,6 @@ a.inline-att {
   height: 1px;
   background: var(--border);
 }
-/* Work tray: subagents and tasks above the composer */
-.tray {
-  border: 1px solid var(--border-strong);
-  border-top: none;
-  background: var(--surface-1);
-}
-.tray-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: 6px var(--sp-3);
-  font-size: var(--t-xs);
-  cursor: pointer;
-}
-.tray-head:hover {
-  background: var(--hover);
-}
-/* OptionRow: one answer or one choice; number key on the left */
-.q-opt {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  padding: var(--sp-2) 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--fg);
-  font: 400 var(--t-sm) / 18px var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-}
-.q-opt:hover {
-  border-color: var(--border-strong);
-  background: var(--hover);
-}
-.q-opt.on {
-  border-color: var(--fg);
-  background: var(--selected);
-}
-.q-key {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border: 1px solid var(--border-strong);
-  font: 400 var(--t-xs) / 1 var(--font-mono);
-  color: var(--fg-muted);
-  flex: none;
-}
-.q-opt.on .q-key {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-  font-weight: 600;
-}
 
 /* ---------- 13. Toolbar ---------- */
 /* Toolbar: a thin spread bar under a header or above a footer (file picker, sub-tabs) */
@@ -218,28 +144,7 @@ a.inline-att {
   flex: none;
 }
 
-/* ---------- 14. Factory floor: tokens ---------- */
-.tok {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-}
-.tok:hover {
-  border-color: var(--border-strong);
-}
-.tok.on {
-  background: var(--selected);
-  border-color: var(--fg);
-}
-.tok.need {
-  border-color: var(--accent);
-}
-
-/* ---------- 15. Feed and threads ---------- */
+/* ---------- 14. Feed and threads ---------- */
 .post {
   display: flex;
   flex-direction: column;
@@ -287,6 +192,7 @@ a.inline-att {
   padding-left: var(--sp-2);
   font-size: var(--t-xs);
   color: var(--fg-muted);
+  overflow-wrap: anywhere;
 }
 .hl {
   background: color-mix(in srgb, var(--warn) 18%, transparent);
@@ -294,7 +200,7 @@ a.inline-att {
   cursor: pointer;
 }
 
-/* ---------- 16. Touch: phone header, sheet ---------- */
+/* ---------- 15. Touch: phone header, sheet ---------- */
 .phead {
   display: flex;
   align-items: center;
