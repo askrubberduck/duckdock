@@ -147,54 +147,43 @@
   width: 100%;
   margin-top: var(--sp-2);
 }
-/* Settings › Permissions (settings-permissions.tsx): the flow, the rules list, a rule's form in place */
-.perm-flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  align-items: center;
+/* Settings › Permissions (settings-permissions.tsx): the flow's four steps, the probe, the rules table */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  background: var(--surface-1);
 }
-.perm-flow > span {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.perm-flow .st {
+.fstep {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  padding: var(--sp-1) var(--sp-3);
+  gap: 2px;
+  padding: 10px var(--sp-3);
+  border-right: 1px solid var(--border);
 }
-.perm-probe input,
+.fstep:last-child {
+  border-right: none;
+}
+.perm-probe {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.perm-probe input {
+  flex: 1;
+  min-width: 0;
+}
 .perm-f input,
 .perm-f textarea {
   width: 420px;
   max-width: 100%;
 }
-.perm-rules {
-  display: flex;
-  flex-direction: column;
-}
-.perm-rule {
-  display: grid;
-  grid-template-columns: 96px 1fr auto;
-  gap: var(--sp-3);
-  align-items: center;
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.perm-rule .acts {
-  visibility: hidden;
-}
-.perm-rule:hover .acts,
-.perm-rule:focus-within .acts {
-  visibility: visible;
-}
-.perm-rule.hl {
+.perm-rules tr.hl {
   background: var(--selected);
 }
-.perm-grp {
-  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+.perm-acts {
+  display: inline-flex;
+  gap: var(--sp-1);
 }
 .perm-word {
   font: var(--t-sm)/var(--lh-sm) var(--font-mono);

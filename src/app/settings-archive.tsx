@@ -9,14 +9,14 @@ import { useEffect, useState } from 'react'
 import { useArchiveOnHub } from '../client/archive-hub.ts'
 import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
 import { archiveEvery, archivedHost, bytes } from '../client/archive-rule.ts'
-import { archiveLook, cpWord, daysWord } from '../client/look.ts'
+import { archiveLook } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { RETENTION_DAYS, type DockSettings } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { CheckpointsField, HostKeep } from './settings-host.tsx'
-import { AutoField, ChipFold, DaysField, Err, Mark, Row, Sec, UnitField, useSave } from './settings-kit.tsx'
+import { AutoField, DaysField, Err, Mark, Row, Sec, UnitField, useSave } from './settings-kit.tsx'
 import { shelfOp } from './shared.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -70,7 +70,7 @@ export function ArchivePage({
   const allOff = !!a?.on && state.hosts.every((h) => !archivedHost(a, h.name))
   return (
     <>
-      <p className="dim">{t('archive.intro')}</p>
+      <span className="xs muted">{t('archive.intro')}</span>
       <Tabs>
         <Tab
           on={sub === 'backups'}
@@ -120,25 +120,25 @@ export function ArchivePage({
                   ]}
                 />
               </Row>
-              <Sec
+              <Row
                 id="archive-dir"
                 title={t('archive.dir')}
-                className="row"
+                desc={toHub ? undefined : t('archive.dirHint')}
               >
                 {toHub ? (
                   <span className="mono">{onHub?.root ?? '…'}</span>
                 ) : (
                   <AutoField
                     label=""
+                    aria-label={t('archive.dir')}
                     value={a.dir ?? ''}
                     placeholder={client.archiveRoot()}
-                    className="mono"
+                    className="input mono"
                     name="archive-dir"
-                    hint={t('archive.dirHint')}
                     save={(x) => set({ dir: x || null })}
                   />
                 )}
-              </Sec>
+              </Row>
               <Row
                 id="archive-every"
                 title={t('archive.every')}
@@ -156,67 +156,59 @@ export function ArchivePage({
         </>
       )}
       {sub === 'retention' && (
-        <section className="section">
-          <ChipFold
-            title={t('archive.keepAll')}
-            chips={[
-              t('archive.chipClean', { v: daysWord(a?.clean) }),
-              t('archive.chipHistory', { v: daysWord(keep) }),
-              t('archive.chipCp', { v: cpWord(dock?.checkpoints) }),
-            ]}
-            mark={<Mark s={ds} />}
+        <>
+          <span className="xs muted">
+            {t('archive.keepOwn')} <Mark s={ds} />
+          </span>
+          <Err e={ds.err} />
+          <Row
+            id="archive-clean"
+            title={t('archive.clean')}
+            desc={[t('archive.cleanHint'), !a?.on && t('archive.cleanOff')].filter(Boolean).join(' ')}
           >
-            <p className="dim small">{t('archive.keepOwn')}</p>
-            <Err e={ds.err} />
-            <Row
-              id="archive-clean"
-              title={t('archive.clean')}
-              desc={[t('archive.cleanHint'), !a?.on && t('archive.cleanOff')].filter(Boolean).join(' ')}
-            >
-              <span className="days-ctl">
-                <DaysField
-                  value={a?.clean ?? 'off'}
-                  min={1}
-                  label={t('archive.clean')}
-                  save={(x) => ds.go(() => save({ archive: { clean: x === 'off' ? null : x } }))}
-                />
-              </span>
-            </Row>
-            <Row
-              id="archive-retention"
-              title={t('archive.history')}
-              desc={t('archive.historyHint')}
-            >
-              <span className="days-ctl">
-                <DaysField
-                  value={keep}
-                  min={30}
-                  label={t('archive.history')}
-                  save={(x) => ds.go(() => save({ retentionDays: x }))}
-                />
-              </span>
-            </Row>
-            <Row
-              id="archive-checkpoints"
-              title={t('archive.checkpoints')}
-              desc={t('archive.checkpointsHint')}
-            >
-              <span className="days-ctl">
-                <CheckpointsField
-                  value={dock?.checkpoints}
-                  save={(c) => ds.go(() => save({ checkpoints: c }))}
-                />
-              </span>
-            </Row>
-          </ChipFold>
-        </section>
+            <span className="days-ctl">
+              <DaysField
+                value={a?.clean ?? 'off'}
+                min={1}
+                label={t('archive.clean')}
+                save={(x) => ds.go(() => save({ archive: { clean: x === 'off' ? null : x } }))}
+              />
+            </span>
+          </Row>
+          <Row
+            id="archive-retention"
+            title={t('archive.history')}
+            desc={t('archive.historyHint')}
+          >
+            <span className="days-ctl">
+              <DaysField
+                value={keep}
+                min={30}
+                label={t('archive.history')}
+                save={(x) => ds.go(() => save({ retentionDays: x }))}
+              />
+            </span>
+          </Row>
+          <Row
+            id="archive-checkpoints"
+            title={t('archive.checkpoints')}
+            desc={t('archive.checkpointsHint')}
+          >
+            <span className="days-ctl">
+              <CheckpointsField
+                value={dock?.checkpoints}
+                save={(c) => ds.go(() => save({ checkpoints: c }))}
+              />
+            </span>
+          </Row>
+        </>
       )}
       {sub === 'backups' && (
         <Sec
           id="archive-hosts"
           title={t('archive.hosts')}
         >
-          {allOff && <p className="warn small">{t('archive.allOff')}</p>}
+          {allOff && <span className="xs warn">{t('archive.allOff')}</span>}
           <List
             label={t('archive.hosts')}
             className="archive-hosts"
@@ -268,17 +260,17 @@ export function ArchivePage({
                     </span>,
                   ]}
                   action={
-                    <span className="ls-acts">
+                    <span className="archive-acts">
                       {look.state === 'failed' && canNow ? (
                         <button
-                          className="sm"
+                          className="btn sm"
                           onClick={now}
                         >
                           {t('archive.retry')}
                         </button>
                       ) : (
                         <button
-                          className="sm ghost"
+                          className="btn ghost sm"
                           disabled={!canNow}
                           onClick={now}
                         >
@@ -286,7 +278,7 @@ export function ArchivePage({
                         </button>
                       )}
                       <button
-                        className={`sm ${h.connected ? 'ghost' : 'primary'}`}
+                        className={`btn sm${h.connected ? ' ghost' : ''}`}
                         disabled={!st?.at || !!st.running || !!restoring}
                         aria-expanded={pick === h.name}
                         onClick={() => (setOpen(h.name), setPick(pick === h.name ? null : h.name))}
@@ -299,12 +291,12 @@ export function ArchivePage({
                     <>
                       {st?.error && <div className="banner err mono small">{st.error}</div>}
                       {h.trees && <div className="banner warn">{t('archive.trees')}</div>}
-                      {a?.on && !own && <p className="dim small">{t('archive.offNote')}</p>}
+                      {a?.on && !own && <span className="xs muted">{t('archive.offNote')}</span>}
                       {!h.connected && !viaHub && look.state !== 'off' && (
-                        <p className="warn small">{t('archive.waits', { host: h.name })}</p>
+                        <span className="xs warn">{t('archive.waits', { host: h.name })}</span>
                       )}
                       {!!st?.cleaned?.bytes && (
-                        <p className="dim small">{t('archive.cleaned', { size: bytes(st.cleaned.bytes) })}</p>
+                        <span className="xs muted">{t('archive.cleaned', { size: bytes(st.cleaned.bytes) })}</span>
                       )}
                       {pick === h.name && (
                         <div className="secret-row">
@@ -312,7 +304,7 @@ export function ArchivePage({
                           {restoreTargets(state.hosts, h.name, st?.home).map((x) => (
                             <button
                               key={x.name}
-                              className="mono"
+                              className="btn sm mono"
                               disabled={!x.ok}
                               title={x.ok ? undefined : x.why}
                               onClick={() => setAsk({ from: h.name, to: x })}
@@ -334,7 +326,7 @@ export function ArchivePage({
                         />
                       </Row>
                       <div className="archive-paths">
-                        <b>{t('archive.extra')}</b> <span className="dim small">{t('archive.extraHint')}</span>
+                        <b>{t('archive.extra')}</b> <span className="xs muted">{t('archive.extraHint')}</span>
                         {paths.map((p) => (
                           <div
                             key={p}
@@ -342,7 +334,7 @@ export function ArchivePage({
                           >
                             <span className="mono grow">{p}</span>
                             <button
-                              className="sm"
+                              className="icon-btn"
                               aria-label={`${t('common.remove')} ${p}`}
                               onClick={() => void setPaths(paths.filter((x) => x !== p))}
                             >
@@ -352,14 +344,14 @@ export function ArchivePage({
                         ))}
                         <div className="secret-add">
                           <input
-                            className="mono"
+                            className="input mono"
                             value={add}
                             placeholder={t('archive.extraPlaceholder')}
                             aria-label={t('archive.extra')}
                             onChange={(e) => setAdd(e.target.value)}
                           />
                           <button
-                            className="sm"
+                            className="btn sm"
                             disabled={!h.connected}
                             aria-expanded={browse}
                             onClick={() => setBrowse(!browse)}
@@ -367,7 +359,7 @@ export function ArchivePage({
                             {t('archive.pick')}
                           </button>
                           <button
-                            className="sm primary"
+                            className="btn solid sm"
                             disabled={!next || had}
                             title={had ? t('archive.had') : undefined}
                             onClick={() =>

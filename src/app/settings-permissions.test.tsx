@@ -59,7 +59,7 @@ test('a host changes a common deny, is warned that its own is weaker, and goes b
     s.find((e) => e.type === 'button' && e.props['aria-label'] === `${label}: git push`)[0]
   const page = () =>
     s
-      .find((e) => e.props.className === 'perm-rules')
+      .find((e) => e.props.className === 'table perm-rules')
       .map((e) => text(e))
       .join()
   const own = async () => (await mock.call('local', 'settings.get', {})).host.permissions

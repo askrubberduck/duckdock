@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { kitSource } from '../client/kit-look.ts'
 import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
+import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
 import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
@@ -370,7 +371,7 @@ export function Settings({
   ) => (
     <button
       key={key}
-      className={`ghost nav-item${cls}${on ? ' on' : ''}`}
+      className={`nav-it${cls}${on ? ' on' : ''}`}
       aria-current={on ? 'page' : undefined}
       onClick={() => go(to, toHost)}
     >
@@ -399,25 +400,23 @@ export function Settings({
             >
               {pageTitle(k)}
             </span>
-            <span className={`lab-tag${BETA.includes(k) ? ' beta' : ''}`}>
-              {t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}
-            </span>
+            <span className="meta">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
           </>
         ) : (
-          pageTitle(k)
+          <span className="trunc">{pageTitle(k)}</span>
         ),
       ),
     )
   const group = (title: string, ks: readonly PageK[]) =>
-    shown(ks).length > 0 && [
+    shown(ks).length > 0 && (
       <div
         key={title}
-        className="nav-group"
+        className="rail-group"
       >
-        {title}
-      </div>,
-      ...items(ks),
-    ]
+        <div className="rail-lbl">{title}</div>
+        {items(ks)}
+      </div>
+    )
   // A per-host page's host, in its head: switching keeps the page.
   const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
     <Select
@@ -460,25 +459,27 @@ export function Settings({
       aria-label={t('settings.title')}
     >
       <nav
-        className="settings-nav"
+        className="rail settings-nav"
         data-tauri-drag-region
       >
-        <div className="settings-nav-top">
+        <div className="rail-head">
           <button
             type="button"
-            className="ghost settings-back"
+            className="btn ghost sm settings-back"
             onClick={() => guard(close)}
           >
             <Icon
               name="arrowLeft"
               size={14}
             />
-            <span className="grow">{t('settings.title')}</span>
-            <kbd>Esc</kbd>
+            <span>{t('settings.title')}</span>
           </button>
+          <kbd>Esc</kbd>
+        </div>
+        <div className="rail-search">
           <input
             ref={search}
-            className="settings-search"
+            className="input settings-search"
             type="search"
             placeholder={t('settings.search')}
             value={q}
@@ -487,16 +488,16 @@ export function Settings({
             onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
           />
         </div>
-        <div className="settings-nav-list">
+        <div className="rail-scroll">
           {ql ? (
-            <div className="found">
+            <div className="rail-group found">
               {found.map((x) => (
                 <button
                   key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
-                  className="ghost nav-item"
+                  className="nav-it"
                   onClick={() => pick(x)}
                 >
-                  {x.path}
+                  <span className="trunc">{x.path}</span>
                 </button>
               ))}
               {!found.length && <Empty>{t('settings.searchEmpty')}</Empty>}
@@ -506,114 +507,108 @@ export function Settings({
               {group(t('settings.group.personal'), PERSONAL)}
               {group(t('settings.group.agents'), AGENTS_PAGES)}
               {group(t('settings.group.work'), WORK)}
-              {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
-              {repos.map((g) => {
-                const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
-                  more = on.length > 2 ? on.slice(1) : []
-                return navBtn(
-                  `r/${g.key}`,
-                  page.k === 'repo' && page.key === g.key,
-                  ...toRepo(g),
-                  'folder',
-                  <>
-                    <span className="mono">{repoName(g)}</span>
-                    <span className="grow" />
-                    {(more.length ? on.slice(0, 1) : on).map((x) => (
-                      <span
-                        key={x}
-                        className="badge"
-                      >
-                        {x}
-                      </span>
-                    ))}
-                    {!!more.length && (
-                      <span
-                        className="badge"
-                        title={more.join(', ')}
-                      >
-                        +{more.length}
-                      </span>
-                    )}
-                  </>,
-                )
-              })}
-              <div className="nav-group">{t('settings.group.hosts')}</div>
-              {state.hosts.map((x) => {
-                const l = hostLook(x)
-                return navBtn(
-                  `h/${x.name}`,
-                  page.k === 'host' && host === x.name,
-                  { k: 'host', tab: 'overview' },
-                  x.name,
-                  null,
-                  <>
-                    <StatusDot
-                      role={l.role}
-                      hollow={!x.connected}
-                      pulse={l.pulse}
-                    />
-                    <span className="mono">{x.name}</span>
-                    {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
-                    <span className="grow" />
-                    <span className="dim">
-                      {x.name === cur
-                        ? t('settings.nav.current')
-                        : l.role === 'ok'
-                          ? ''
-                          : x.connected
-                            ? l.word
-                            : l.down}
-                    </span>
-                  </>,
-                  ' nav-host',
-                )
-              })}
-              {/* the Mac's hosts: none turned on or removed from a phone */}
-              {(isRemote ? [] : offHosts()).map((x) => (
-                <div
-                  key={`off/${x}`}
-                  className="nav-host host-off"
-                >
-                  <span className="dot hollow" />
-                  <span className="mono dim">{x}</span>
-                  <span className="grow" />
-                  <span className="dim">{t('settings.nav.off')}</span>
-                  <button
-                    className="sm"
-                    onClick={() => client.enableHost(x, true).catch(notifyError)}
-                  >
-                    {t('settings.hosts.enable')}
-                  </button>
-                  {x !== 'local' && (
-                    <button
-                      className="sm danger"
-                      onClick={() => setRmOff(x)}
-                    >
-                      {t('settings.hosts.remove')}
-                    </button>
-                  )}
+              {!!repos.length && (
+                <div className="rail-group">
+                  <div className="rail-lbl">{t('settings.group.repos')}</div>
+                  {repos.map((g) => {
+                    const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])]
+                    return navBtn(
+                      `r/${g.key}`,
+                      page.k === 'repo' && page.key === g.key,
+                      ...toRepo(g),
+                      'folder',
+                      <>
+                        <span className="mono trunc">{repoName(g)}</span>
+                        {!!on.length && (
+                          <span
+                            className="meta trunc"
+                            title={on.join(', ')}
+                          >
+                            {on.length > 2 ? `${on[0]} +${on.length - 1}` : on.join(', ')}
+                          </span>
+                        )}
+                      </>,
+                    )
+                  })}
                 </div>
-              ))}
-              {rmOff && (
-                <ConfirmDialog
-                  text={t('confirm.removeHostOff', { name: rmOff })}
-                  act={() => client.removeHost(rmOff).catch(notifyError)}
-                  close={() => setRmOff(null)}
-                />
               )}
-              {!isRemote && (
-                <button
-                  className="ghost nav-item"
-                  onClick={() => guard(addHost)}
-                >
-                  <Icon
-                    name="plus"
-                    size={14}
+              <div className="rail-group">
+                <div className="rail-lbl">{t('settings.group.hosts')}</div>
+                {state.hosts.map((x) => {
+                  const l = hostLook(x)
+                  return navBtn(
+                    `h/${x.name}`,
+                    page.k === 'host' && host === x.name,
+                    { k: 'host', tab: 'overview' },
+                    x.name,
+                    null,
+                    <>
+                      <StatusDot
+                        role={l.role}
+                        hollow={!x.connected}
+                        pulse={l.pulse}
+                      />
+                      <span className="mono trunc">{x.name}</span>
+                      {!!x.hub?.length && <span className="meta accent">{t('settings.page.hub')}</span>}
+                      <span className="meta">
+                        {x.name === cur
+                          ? t('settings.nav.current')
+                          : l.role === 'ok'
+                            ? ''
+                            : x.connected
+                              ? l.word
+                              : l.down}
+                      </span>
+                    </>,
+                    ' nav-host',
+                  )
+                })}
+                {/* the Mac's hosts: none turned on or removed from a phone */}
+                {(isRemote ? [] : offHosts()).map((x) => (
+                  <div
+                    key={`off/${x}`}
+                    className="nav-host host-off"
+                  >
+                    <span className="dot hollow" />
+                    <span className="mono muted trunc">{x}</span>
+                    <span className="meta">{t('settings.nav.off')}</span>
+                    <button
+                      className="btn sm"
+                      onClick={() => client.enableHost(x, true).catch(notifyError)}
+                    >
+                      {t('settings.hosts.enable')}
+                    </button>
+                    {x !== 'local' && (
+                      <button
+                        className="btn sm danger"
+                        onClick={() => setRmOff(x)}
+                      >
+                        {t('settings.hosts.remove')}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {rmOff && (
+                  <ConfirmDialog
+                    text={t('confirm.removeHostOff', { name: rmOff })}
+                    act={() => client.removeHost(rmOff).catch(notifyError)}
+                    close={() => setRmOff(null)}
                   />
-                  {t('cmd.addHost')}
-                </button>
-              )}
-              {items(HOSTS)}
+                )}
+                {!isRemote && (
+                  <button
+                    className="nav-it"
+                    onClick={() => guard(addHost)}
+                  >
+                    <Icon
+                      name="plus"
+                      size={14}
+                    />
+                    <span className="trunc">{t('cmd.addHost')}</span>
+                  </button>
+                )}
+                {items(HOSTS)}
+              </div>
               {group(t('settings.group.hostGroups'), HOST_GROUPS)}
               {group(t('settings.group.access'), ACCESS)}
             </>
@@ -625,7 +620,7 @@ export function Settings({
           className="settings-head"
           data-tauri-drag-region
         >
-          <h2 className="trunc">{title}</h2>
+          <h1 className="title trunc">{title}</h1>
           {picker}
           <IconButton
             icon="x"
@@ -814,7 +809,9 @@ export function Settings({
                       onClick={() => setModelsTab('working')}
                     >
                       {t('settings.page.models')}
-                      {loadout().length > 0 && <span className="count">{loadout().length}</span>}
+                      <span className="meta">
+                        {loadout().length}/{MAX_SLOTS}
+                      </span>
                     </Tab>
                     <Tab
                       on={modelsTab === 'tasks'}
@@ -822,7 +819,7 @@ export function Settings({
                     >
                       {t('task.title')}
                       {Object.keys(layer.tasks ?? {}).length > 0 && (
-                        <span className="count">{Object.keys(layer.tasks ?? {}).length}</span>
+                        <span className="meta">{Object.keys(layer.tasks ?? {}).length}</span>
                       )}
                     </Tab>
                   </Tabs>

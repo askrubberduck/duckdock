@@ -36,17 +36,17 @@ test('models of two hosts: merged, filtered, the gaps named, a slot pale on no s
   const setup: unknown[] = []
   const s = await host(() => Loadout({ call, hosts: state.hosts, setup: (a, h) => void setup.push([a, h]) }))
   await s.settle()
-  const rows = () => s.find((e) => String(e.props.className).startsWith('model-row')).map((e) => text(e.props.children))
-  const slot = () => s.find((e) => /^slot( off)?$/.test(e.props.className ?? ''))[0]!.props
-  expect(rows()).toEqual([`shared${t('accounts.scope')}`, 'farserver-1'])
-  expect(slot().className).toBe('slot')
+  const rows = () => s.find((e) => String(e.props.className).startsWith('cat-row')).map((e) => text(e.props.children))
+  const slot = () => s.find((e) => String(e.props.className).startsWith('slot-row'))[0]!.props
+  expect(rows()).toEqual([`shared${t('accounts.scope')}${t('loadout.addShort')}`, `farserver-1`])
+  expect(slot().className).toBe('slot-row def')
   expect(slot().title).toBe('server-1')
   const btn = s.find((e) => e.props['aria-label'] === t('loadout.setupOn', { agent: 'Claude Code', host: 'local' }))[0]!
   btn.props.onClick()
   expect(setup).toEqual([['claude', 'local']])
   await act(async () => s.find((e) => e.props.name === 'models-host')[0]!.props.onChange('local'))
   await s.settle()
-  expect(rows()).toEqual(['shared'])
-  expect(slot().className).toBe('slot off')
+  expect(rows()).toEqual([`shared${t('loadout.addShort')}`])
+  expect(slot().className).toBe('slot-row def off')
   s.done()
 })

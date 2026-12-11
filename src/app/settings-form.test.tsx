@@ -419,7 +419,7 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
   type R = Awaited<ReturnType<typeof open>>
   const nav = (r: R, at: string) =>
     r
-      .find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith(at))
+      .find((e) => e.props.className?.startsWith?.('nav-it') && e.key?.startsWith(at))
       .map((e) => [e.key, !!e.props['aria-current']])
   const tabs = (r: R) => r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
   const opened: R[] = []
@@ -430,9 +430,9 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
   }
   try {
     const r = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
-    const repos = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
+    const repos = r.find((e) => e.props.className?.startsWith?.('nav-it') && e.key?.startsWith('r/'))
     expect(repos.map((e) => text(e.props.children))).toEqual([
-      'demolocalserver-1',
+      'demolocal, server-1',
       'notes · local',
       'legacylocal',
       'appserver-1',
@@ -1264,7 +1264,7 @@ test("git opens with no host row open; Environment's host link opens that host's
       if (tab === 'env') {
         await act(async () => r.find((e) => e.type === EnvAll)[0]!.props.toHost('server-1'))
         await r.settle()
-        expect(text(r.find((e) => e.type === 'h2')[0]!.props.children)).toBe('server-1')
+        expect(text(r.find((e) => e.type === 'h1')[0]!.props.children)).toBe('server-1')
         expect(r.find((e) => e.type === Tab && e.props.on).map((e) => text(e.props.children))).toEqual([
           t('settings.hostTab.env'),
         ])
@@ -1315,12 +1315,12 @@ test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at 
     await act(async () => s.find((e) => e.type === 'input')[0]!.props.onChange({ target: { value: 'github' } }))
     await s.settle()
     const found = s
-      .find((e) => e.props.className === 'found')[0]!
+      .find((e) => e.props.className === 'rail-group found')[0]!
       .props.children[0].filter((b: ReactElement<any>) => text(b.props.children).startsWith(t('settings.page.git')))
     expect(found).toHaveLength(1) // General's About matches "github" too
     await act(async () => found[0].props.onClick())
     await s.settle()
-    expect(text(s.find((e) => e.type === 'h2')[0]!.props.children)).toBe(t('settings.page.git'))
+    expect(text(s.find((e) => e.type === 'h1')[0]!.props.children)).toBe(t('settings.page.git'))
     expect(s.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('gh')
     s.done()
     const h = await host(settings('hub'))

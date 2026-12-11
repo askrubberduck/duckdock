@@ -141,7 +141,7 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
     })
   const nav = (el: ReactNode) =>
     all(el)
-      .filter((e) => e.props.className?.startsWith?.('ghost nav-item'))
+      .filter((e) => e.props.className?.startsWith?.('nav-it'))
       .map((e) => text(e.props.children))
   const d = await host(settings)
   expect(nav(d.el())).toContain(t('cmd.addHost'))
@@ -152,11 +152,11 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   expect(pages).not.toContain(t('cmd.addHost'))
   for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
   // Remote access is the access group's one page: no empty heading over nothing (the 2026-12-06 regroup)
-  const heads = r.find((e) => e.props.className === 'nav-group').map((e) => text(e.props.children))
+  const heads = r.find((e) => e.props.className === 'rail-lbl').map((e) => text(e.props.children))
   expect(heads).toContain(t('settings.group.hostGroups'))
   expect(heads).not.toContain(t('settings.group.access'))
   expect(pages).toContain(t('settings.page.agents'))
-  expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
+  expect(text(all(r.el()).find((e) => e.type === 'h1')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
   // no Archive here: a host's own history and checkpoints stay on its Overview (HostKeep), not a link to nowhere
   const hp = await host(() =>
@@ -241,8 +241,8 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
   const page = html(r.el())
   expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 44px') // the mockup's three columns
   expect(page).not.toContain('ls-head')
-  // the badge in the name's cell; «Into all chats» off: dock.json is the computer's
-  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="badge">/)
+  // the masked value in the name's cell; «Into all chats» off: dock.json is the computer's
+  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="meta">/)
   expect(page).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled)/)
   expect(page).not.toContain(t('vault.deleteGo'))
   expect(page).toContain(t('env.phone').replaceAll("'", '&#x27;'))

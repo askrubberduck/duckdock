@@ -10,7 +10,7 @@ import { MOD } from './keys.ts'
 import { links } from './markdown.tsx'
 import { hostBrowsing, setLinks } from './models.tsx'
 import { prefs, setPrefs, ZOOMS } from './prefs.ts'
-import { Row, Sec, Err, Field } from './settings-kit.tsx'
+import { Row, Sec, Err } from './settings-kit.tsx'
 import { isRemote, tauri } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Seg, Select } from './ui/menu.tsx'
@@ -127,7 +127,7 @@ export function GeneralPage({
         />
       </Row>
       {!isRemote && ( // the Mac's editor
-        <Sec
+        <Row
           id="editor"
           title={t('settings.app.openWith')}
         >
@@ -142,17 +142,23 @@ export function GeneralPage({
               { value: 'custom', label: t('settings.app.customCommand') },
             ]}
           />
-          {p.editor === 'custom' && (
-            <Field
-              label={t('common.command')}
-              value={p.editorTemplate}
-              set={(editorTemplate) => setPrefs({ editorTemplate })}
-              name="editorTemplate"
-              className="mono"
-              hint={t('settings.app.commandHint')}
-            />
-          )}
-        </Sec>
+        </Row>
+      )}
+      {!isRemote && p.editor === 'custom' && (
+        <Row
+          id="editorTemplate"
+          title={t('common.command')}
+          desc={t('settings.app.commandHint')}
+        >
+          <input
+            className="input mono"
+            name="editorTemplate"
+            aria-label={t('common.command')}
+            value={p.editorTemplate}
+            spellCheck={false}
+            onChange={(e) => setPrefs({ editorTemplate: e.target.value })}
+          />
+        </Row>
       )}
       <Row
         id="lineNumbers"

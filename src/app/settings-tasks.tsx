@@ -58,7 +58,7 @@ export function TasksSec({
       note={t('task.note')}
       head={
         <>
-          <span className="dim small">{t('settings.experimental')}</span>
+          <span className="meta">{t('settings.experimental')}</span>
           <span className="grow" />
           <Mark s={s} />
         </>
@@ -94,13 +94,13 @@ export function TasksSec({
                     </span>,
                     <span
                       key="models"
-                      className="dim trunc"
+                      className="meta trunc"
                     >
-                      {models.length ? models.map(configName).join(', ') : t('spawn.agentsAll')}
+                      {models.length ? models.map(configName).join(' → ') : t('spawn.agentsAll')}
                     </span>,
                     <span
                       key="flags"
-                      className="dim small"
+                      className="meta"
                     >
                       {[r.write && t('task.write'), r.other && t('task.other')].filter(Boolean).join(' · ') || '—'}
                     </span>,
@@ -142,7 +142,7 @@ export function TasksSec({
                           {models.map((c, i) => (
                             <span
                               key={`${i}:${configText(c)}`}
-                              className="row"
+                              className="task-model"
                             >
                               {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
                               <IconButton
@@ -179,7 +179,7 @@ export function TasksSec({
                           <span className="grow" />
                           <button
                             type="button"
-                            className="link"
+                            className="btn ghost sm"
                             aria-label={`${label}: ${t(Object.hasOwn(under, k) ? 'task.reset' : 'task.delete')}`}
                             onClick={() => void put(k, null)}
                           >
@@ -194,7 +194,7 @@ export function TasksSec({
             })}
           </List>
         )}
-        <div className="row">
+        <div className="task-add">
           <input
             className="input mono"
             name="task-name"
@@ -206,7 +206,7 @@ export function TasksSec({
           />
           <button
             type="button"
-            className="ghost sm"
+            className="btn sm"
             disabled={!name.trim()}
             onClick={add}
           >

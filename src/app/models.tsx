@@ -27,11 +27,10 @@ import type { Client, HostState, SelfUpdate } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type Result, type ProjectId } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
-import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, PickList, Popover, Seg, Select, type MenuItems, type PickItem } from './ui/menu.tsx'
+import { Menu, PickList, Popover, Select, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
@@ -616,7 +615,6 @@ export function mergeModels(on: { host: string; models: ModelInfo[] }[]): { m: M
   return [...groups.values()].flat()
 }
 
-const SEG_HOSTS = 4 // more hosts than this: a select
 // Settings › Models: the slots row and one column per agent, every connected host's models or one host's. Native drag
 // and drop; every drop has a keyboard and menu equivalent. setup: that agent's settings on that host.
 export function Loadout({
@@ -634,7 +632,6 @@ export function Loadout({
   const [drag, setDrag] = useState(false)
   const left = useRef(false) // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
-  const phone = usePhone()
   const up = hosts.filter((h) => h.connected).map((h) => h.name)
   const down = hosts.filter((h) => !h.connected).map((h) => h.name)
   const one = up.includes(only) ? only : '' // a host that dropped: all again
@@ -727,54 +724,46 @@ export function Loadout({
   const hostOpts = [{ value: '', label: t('settings.allHosts') }, ...up.map((h) => ({ value: h, label: h }))]
   return (
     <>
-      <section className="section">
-        <header>
-          <b>{t('loadout.title')}</b>
-          <span className="dim">{t('loadout.note')}</span>
-        </header>
+      <div className="models-head">
+        <span className="xs muted">{t('loadout.note')}</span>
+        {up.length > 1 && (
+          <Select
+            label={t('agents.col.host')}
+            name="models-host"
+            value={one}
+            onChange={setOnly}
+            options={hostOpts}
+          />
+        )}
+      </div>
+      <div className="builder">
         <div
-          className="slots"
+          className="slot-list"
           role="list"
           aria-label={t('loadout.title')}
           onDragOver={() => (left.current = false)}
           onDragLeave={(e) => (left.current = outside(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY))}
         >
-          {Array.from({ length: MAX_SLOTS }, (_, i) => {
-            const s = slots[i]
-            const run = s && runs(s)
-            const reason = run?.text
-            const drop = {
-              onDragOver: (e: React.DragEvent) => e.preventDefault(),
-              onDrop: (e: React.DragEvent) => {
-                e.preventDefault()
-                setDrag(false)
-                const d = data(e)
-                if (d.model) put(i, d.model)
-                else if (d.slot !== null && s) move(d.slot, i)
-              },
-            }
-            if (!s)
-              return (
-                <div
-                  key={i}
-                  role="listitem"
-                  className={`slot empty${drag ? ' target' : ''}`}
-                  {...drop}
-                >
-                  <span className="slot-empty">{drag ? t('loadout.drop') : t('loadout.empty')}</span>
-                  <span className="slot-n">{i + 1}</span>
-                </div>
-              )
+          {slots.map((s, i) => {
+            const run = runs(s)
+            const reason = run.text
             return (
               <div
                 key={i}
                 role="listitem"
                 tabIndex={0}
-                className={`slot${run?.off ? ' off' : ''}`}
+                className={`slot-row${i === 0 ? ' def' : ''}${run.off ? ' off' : ''}`}
                 draggable
-                title={run?.tip || undefined}
-                aria-label={`${i + 1}: ${slotLabel(src(s), s)}${reason ? ` (${[reason, run?.tip].filter(Boolean).join(': ')})` : ''}`}
-                {...drop}
+                title={run.tip || undefined}
+                aria-label={`${i + 1}: ${slotLabel(src(s), s)}${reason ? ` (${[reason, run.tip].filter(Boolean).join(': ')})` : ''}`}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDrag(false)
+                  const d = data(e)
+                  if (d.model) put(i, d.model)
+                  else if (d.slot !== null) move(d.slot, i)
+                }}
                 onDragStart={(e) => (
                   e.dataTransfer.setData('text/x-dd-slot', String(i)),
                   (e.dataTransfer.effectAllowed = 'move'),
@@ -784,165 +773,177 @@ export function Loadout({
                 onDragEnd={(e) => (setDrag(false), e.dataTransfer.dropEffect === 'none' && left.current && remove(i))}
                 onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) })}
                 onKeyDown={(e) => {
-                  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                  const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+                  if (e.altKey && dir) {
                     e.preventDefault()
-                    const to = i + (e.key === 'ArrowLeft' ? -1 : 1)
-                    const row = e.currentTarget.parentElement
+                    const to = i + dir
+                    const list = e.currentTarget.parentElement
                     move(i, to)
-                    requestAnimationFrame(() => (row?.children[to] as HTMLElement | undefined)?.focus()) // focus follows the slot
+                    requestAnimationFrame(() => (list?.children[to] as HTMLElement | undefined)?.focus()) // focus follows the slot
                   } else if (e.key === 'Backspace' || e.key === 'Delete') (e.preventDefault(), remove(i))
                   else if (e.key === 'Enter' || e.key === ' ')
                     (e.preventDefault(), setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) }))
                 }}
               >
-                {i === 0 && <span className="badge">{t('loadout.default')}</span>}
+                <span className="drag-handle">
+                  <Icon
+                    name="grip"
+                    size={14}
+                  />
+                </span>
+                <span className="slot-num">{i + 1}</span>
                 <AgentGlyph
                   agent={s.agent}
-                  size={20}
+                  size={14}
                 />
-                <span className="slot-name trunc">{nameOf(src(s), s)}</span>
-                <span className="slot-effort mono">
-                  {[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ') || ' '}
+                <span className="slot-at">
+                  <span className="trunc">{nameOf(src(s), s)}</span>
+                  {reason && <span className={`xs trunc ${run.off ? 'warn' : 'muted'}`}>{reason}</span>}
                 </span>
-                {reason && <span className={`small ${run?.off ? 'slot-why' : 'dim'}`}>{reason}</span>}
-                <span className="slot-n">{i + 1}</span>
+                <span className="meta">{[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ')}</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('common.remove')}
+                  onClick={(e) => (e.stopPropagation(), remove(i))}
+                >
+                  <Icon
+                    name="x"
+                    size={14}
+                  />
+                </button>
               </div>
             )
           })}
+          {slots.length < MAX_SLOTS && (
+            <div
+              className={`drop-zone${drag ? ' is-over' : ''}`}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDrag(false)
+                const d = data(e)
+                if (d.model) put(slots.length, d.model)
+              }}
+            >
+              {drag ? t('loadout.drop') : t('loadout.empty')}
+            </div>
+          )}
+          <span className="xs muted">{t('loadout.keys', { slot: SLOT_KEY })}</span>
         </div>
-        <small className="dim">{t('loadout.keys', { slot: SLOT_KEY })}</small>
-      </section>
-      <section className="section">
-        <header className="models-head">
-          <b>{t('loadout.models')}</b>
-          {up.length > 1
-            && (phone || up.length > SEG_HOSTS ? (
-              <Select
-                label={t('agents.col.host')}
-                value={one}
-                onChange={setOnly}
-                options={hostOpts}
-              />
-            ) : (
-              <Seg
-                name="models-host"
-                label={t('agents.col.host')}
-                value={one}
-                onChange={setOnly}
-                options={hostOpts}
-              />
-            ))}
-          <span className="grow" />
+        <div className="catalog">
           <input
             type="search"
-            className="loadout-search"
+            className="input"
             placeholder={t('models.search')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             spellCheck={false}
           />
-        </header>
-        {!one && down.length > 0 && <small className="dim">{t('loadout.down', { hosts: down.join(', ') })}</small>}
-        <div className="model-cols">
-          {AGENTS.map((a) => {
-            const lists = at.map((host) => ({ host, gap: agentGap(a, peekStatus(host)), l: peekModels(host, a) }))
-            const ready = lists.filter((x) => !x.gap)
-            const listed = ready.filter((x) => x.l?.models.length)
-            const all = mergeModels(listed.map(({ host, l }) => ({ host, models: l!.models })))
-            const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
-            return (
-              <div
-                key={a}
-                className="model-col"
-              >
-                <div className="model-col-head">
-                  <AgentGlyph agent={a} />
-                  {AGENT_NAME[a]}
-                </div>
-                {ms.map(({ m, hosts: on }, n) => {
-                  const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
-                  const inSlot = slots.some((x) => same(x, s))
-                  return (
-                    <Fragment key={m.id}>
-                      {m.provider && m.provider !== ms[n - 1]?.m.provider && (
-                        <div className="model-col-group">{m.provider}</div>
-                      )}
-                      <button
-                        className={`model-row${inSlot ? ' on' : ''}`}
-                        draggable
-                        title={one ? m.id : `${m.id}\n${on.join(', ')}`}
-                        onDragStart={(e) => (
-                          e.dataTransfer.setData('text/x-dd-model', JSON.stringify(s)),
-                          (e.dataTransfer.effectAllowed = 'copy'),
-                          setDrag(true)
+          {!one && down.length > 0 && <span className="xs muted">{t('loadout.down', { hosts: down.join(', ') })}</span>}
+          <div className="scroll-box">
+            {AGENTS.map((a) => {
+              const lists = at.map((host) => ({ host, gap: agentGap(a, peekStatus(host)), l: peekModels(host, a) }))
+              const ready = lists.filter((x) => !x.gap)
+              const listed = ready.filter((x) => x.l?.models.length)
+              const all = mergeModels(listed.map(({ host, l }) => ({ host, models: l!.models })))
+              const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
+              return (
+                <div
+                  key={a}
+                  className="cat-group"
+                >
+                  <div className="cat-head">
+                    <AgentGlyph agent={a} />
+                    {AGENT_NAME[a]}
+                  </div>
+                  {ms.map(({ m, hosts: on }, n) => {
+                    const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
+                    const inSlot = slots.some((x) => same(x, s))
+                    return (
+                      <Fragment key={m.id}>
+                        {m.provider && m.provider !== ms[n - 1]?.m.provider && (
+                          <div className="cat-provider meta">{m.provider}</div>
                         )}
-                        onDragEnd={() => setDrag(false)}
-                        onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
-                      >
-                        <span className="grow model-at">
+                        <div
+                          className={`cat-row${inSlot ? ' on' : ''}`}
+                          draggable
+                          title={one ? m.id : `${m.id}\n${on.join(', ')}`}
+                          onDragStart={(e) => (
+                            e.dataTransfer.setData('text/x-dd-model', JSON.stringify(s)),
+                            (e.dataTransfer.effectAllowed = 'copy'),
+                            setDrag(true)
+                          )}
+                          onDragEnd={() => setDrag(false)}
+                        >
                           <span className="trunc">{m.name}</span>
                           {!one && up.length > 1 && (
-                            <small className="dim trunc">
+                            <span className="meta trunc">
                               {on.length === hosts.length ? t('accounts.scope') : on.join(', ')}
-                            </small>
+                            </span>
                           )}
-                        </span>
-                        {inSlot && (
-                          <Icon
-                            name="check"
-                            size={12}
-                          />
-                        )}
-                        <Icon
-                          name="grip"
-                          size={12}
-                        />
-                      </button>
-                    </Fragment>
-                  )
-                })}
-                {ready.some((x) => !x.l) && <div className="dim small">{t('common.loading')}</div>}
-                {all.length > 0 && !ms.length && <div className="dim small">{t('pick.empty')}</div>}
-                {lists.map(({ host, gap, l }) =>
-                  gap ? (
-                    <div
-                      key={host}
-                      className="model-gap dim small"
-                    >
-                      {t(`loadout.gap.${gap}`, { host })}{' '}
-                      <button
-                        className="link"
-                        aria-label={t('loadout.setupOn', { agent: AGENT_NAME[a], host })}
-                        onClick={() => setup(a, host)}
-                      >
-                        {t('loadout.setup')}
-                      </button>
-                    </div>
-                  ) : (
-                    l?.error
-                    && !l.models.length && (
+                          {inSlot ? (
+                            <Icon
+                              name="check"
+                              size={14}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn sm"
+                              aria-label={`${t('loadout.add')}: ${m.name}`}
+                              onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
+                            >
+                              {t('loadout.addShort')}
+                            </button>
+                          )}
+                        </div>
+                      </Fragment>
+                    )
+                  })}
+                  {ready.some((x) => !x.l) && <div className="xs muted">{t('common.loading')}</div>}
+                  {all.length > 0 && !ms.length && <div className="xs muted">{t('pick.empty')}</div>}
+                  {lists.map(({ host, gap, l }) =>
+                    gap ? (
                       <div
                         key={host}
-                        className="model-gap dim small"
+                        className="xs muted"
                       >
-                        {t('loadout.gap.failed', { host, err: l.error })}{' '}
+                        {t(`loadout.gap.${gap}`, { host })}{' '}
                         <button
                           className="link"
-                          aria-label={t('loadout.retryOn', { agent: AGENT_NAME[a], host })}
-                          disabled={l.asking}
-                          onClick={() => loadModels(call, host, a, undefined, Infinity)}
+                          aria-label={t('loadout.setupOn', { agent: AGENT_NAME[a], host })}
+                          onClick={() => setup(a, host)}
                         >
-                          {t(l.asking ? 'common.loading' : 'tab.retry')}
+                          {t('loadout.setup')}
                         </button>
                       </div>
-                    )
-                  ),
-                )}
-              </div>
-            )
-          })}
+                    ) : (
+                      l?.error
+                      && !l.models.length && (
+                        <div
+                          key={host}
+                          className="xs muted"
+                        >
+                          {t('loadout.gap.failed', { host, err: l.error })}{' '}
+                          <button
+                            className="link"
+                            aria-label={t('loadout.retryOn', { agent: AGENT_NAME[a], host })}
+                            disabled={l.asking}
+                            onClick={() => loadModels(call, host, a, undefined, Infinity)}
+                          >
+                            {t(l.asking ? 'common.loading' : 'tab.retry')}
+                          </button>
+                        </div>
+                      )
+                    ),
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </div>
-      </section>
+      </div>
       {menu && (
         <Menu
           anchor={menu.at}

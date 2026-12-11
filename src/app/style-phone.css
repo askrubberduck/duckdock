@@ -399,7 +399,7 @@ html.phone .tabrow .tab {
 html.phone .ws-pop {
   width: calc(100vw - var(--sp-4));
 }
-html.phone .settings-nav-top {
+html.phone .settings-nav .rail-search {
   padding: var(--sp-2) max(var(--sp-2), var(--safe-r)) var(--sp-2) max(var(--sp-2), var(--safe-l));
 }
 html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
@@ -456,11 +456,11 @@ html:is(.phone, .tablet.slim) .settings-nav .settings-search {
 html:is(.phone, .tablet.slim) .settings-nav .found {
   display: contents;
 }
-html:is(.phone, .tablet.slim) .settings-nav .nav-group,
+html:is(.phone, .tablet.slim) .settings-nav .rail-lbl,
 html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
   display: none;
 }
-html:is(.phone, .tablet.slim) .settings-nav .nav-item {
+html:is(.phone, .tablet.slim) .settings-nav .nav-it {
   flex: none;
   width: auto;
   padding: 0 var(--sp-3);
@@ -513,8 +513,7 @@ html.phone .work .col,
 html.phone .work .needs .w {
   min-width: 0;
 }
-html:is(.phone, .tablet) .wcard .reveal,
-html.phone .perm-rule .acts {
+html:is(.phone, .tablet) .wcard .reveal {
   visibility: visible;
 } /* no hover on touch: the card's ⋯ always shows */
 html.phone .work-filters input {
@@ -557,9 +556,8 @@ html:is(.phone, .tablet) .fac-enqueue {
   max-height: none;
   overflow: visible;
 }
-html.phone .perm-rule {
-  grid-template-columns: 1fr;
-  gap: var(--sp-1);
+html.phone .flow {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 html.phone .work-bar {
   flex-wrap: wrap;

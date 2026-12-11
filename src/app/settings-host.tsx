@@ -416,7 +416,7 @@ export function OverviewTab({
         {st && (
           <List
             label={t('settings.adv.tools')}
-            cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+            cols="minmax(80px, 0.7fr) minmax(240px, 2fr) minmax(160px, 1.6fr)"
             head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
           >
             {HOST_TOOLS.filter((tool) => tool in st.tools) // a hostd before 0.10.0 lists no glab

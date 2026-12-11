@@ -31,7 +31,7 @@ import {
 } from '../client/kit-look.ts'
 import { useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
-import { dateText } from '../client/look.ts'
+import { dateText, hostLook } from '../client/look.ts'
 import { readGroups, readKits } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -46,8 +46,9 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
+import { Err, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
+import { Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg, Toggles } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch, Tab, Tabs } from './ui/ui.tsx'
@@ -127,7 +128,7 @@ export function EnvAll({
           onClick={() => setSub('vars')}
         >
           {t('env.shared')}
-          {rows.length > 0 && <span className="count">{rows.length}</span>}
+          {rows.length > 0 && <span className="meta">{rows.length}</span>}
         </Tab>
         {files && (
           <Tab
@@ -135,7 +136,7 @@ export function EnvAll({
             onClick={() => setSub('files')}
           >
             {t('vault.files')}
-            {fileCount > 0 && <span className="count">{fileCount}</span>}
+            {fileCount > 0 && <span className="meta">{fileCount}</span>}
           </Tab>
         )}
         <Tab
@@ -143,7 +144,7 @@ export function EnvAll({
           onClick={() => setSub('hosts')}
         >
           {t('settings.group.hosts')}
-          {state.hosts.length > 0 && <span className="count">{state.hosts.length}</span>}
+          {state.hosts.length > 0 && <span className="meta">{state.hosts.length}</span>}
         </Tab>
       </Tabs>
       {sub === 'vars' && (
@@ -158,23 +159,55 @@ export function EnvAll({
         />
       )}
       {sub === 'hosts' && (
-        <HostRows
-          hosts={state.hosts}
-          summary={(h) =>
-            [vault.groups && group[h.name] && groupName(vault.groups, group[h.name]), hostSum(rows, h.name)]
-              .filter(Boolean)
-              .join(' · ') || null
-          }
-          link={(h) => (
-            <button
-              type="button"
-              className="link"
-              onClick={() => toHost(h.name)}
-            >
-              {t('env.hostLink', { host: h.name })}
-            </button>
-          )}
-        />
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t('agents.col.host')}</th>
+              <th>{t('agents.col.status')}</th>
+              <th>{t('settings.page.groups')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {state.hosts.map((h) => {
+              const look = hostLook(h)
+              return (
+                <tr key={h.name}>
+                  <td className="mono">
+                    <b>{h.name}</b>
+                  </td>
+                  <td className="xs">
+                    <ListStatus
+                      role={look.role}
+                      word={h.connected ? look.word : look.down}
+                      hollow={!h.connected}
+                      pulse={look.pulse}
+                    />
+                  </td>
+                  <td className="meta">
+                    {(h.connected
+                      && [
+                        vault.groups && group[h.name] && groupName(vault.groups, group[h.name]),
+                        hostSum(rows, h.name),
+                      ]
+                        .filter(Boolean)
+                        .join(' · '))
+                      || '—'}
+                  </td>
+                  <td className="num">
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => toHost(h.name)}
+                    >
+                      {t('env.hostLink', { host: h.name })}
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       )}
       {sub === 'files' && files && (
         <fieldset
@@ -240,7 +273,7 @@ function Shared({
           id="all"
           title={t('env.shared')}
         >
-          <p className="dim">{t('env.intro')}</p>
+          <span className="xs muted">{t('env.intro')}</span>
           <Err e={err || s.err} />
           {held && (
             <div className="banner warn">
@@ -291,9 +324,22 @@ function Shared({
                         : [
                             <span
                               key="n"
-                              className="mono"
+                              className="env-key mono"
                             >
-                              {r.name}
+                              {r.kind === 'secret' && (
+                                <span
+                                  className="muted"
+                                  role="img"
+                                  title={t('vault.secret')}
+                                  aria-label={t('vault.secret')}
+                                >
+                                  <Icon
+                                    name="lock"
+                                    size={14}
+                                  />
+                                </span>
+                              )}
+                              <b className="trunc">{r.name}</b>
                             </span>,
                             <span
                               key="v"
@@ -304,13 +350,13 @@ function Shared({
                           ])(
                       r.kind === 'secret' ? (
                         <>
-                          <span className="badge">{t('vault.secret')}</span>
-                          <span className="dim small">
+                          <span className="meta">••••••••</span>
+                          <span className="xs muted">
                             {` ${r.agent ? t('env.agentKey', { agent: r.agent }) : t('settings.secrets.updated', { date: dateText(r.e.at) })}`}
                           </span>
                         </>
                       ) : (
-                        <span className="mono">{r.value}</span>
+                        <span className="mono xs">{r.value}</span>
                       ),
                     ),
                     <span key="groups">{groupsWord(groups, r.groups)}</span>,
@@ -449,7 +495,7 @@ function Shared({
               add={add}
             />
           )}
-          <p className="dim small">{t('vault.secretHint')}</p>
+          <span className="xs muted">{t('vault.secretHint')}</span>
         </Sec>
       </fieldset>
       {ask && (

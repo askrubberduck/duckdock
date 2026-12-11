@@ -41,15 +41,16 @@ import { Seg } from './ui/menu.tsx'
 // The flow over the hosts: what a request passes through, each step a section of a host's row.
 export function PermFlow() {
   return (
-    <div className="perm-flow">
+    <div className="flow">
       {(['agent', 'rules', 'reviewer', 'you'] as const).map((k, i) => (
-        <span key={k}>
-          {i > 0 && <span className="dim">→</span>}
-          <span className="st">
-            <b>{t(`perm.flow.${k}`)}</b>
-            <small className="dim">{t(`perm.flow.${k}Note`)}</small>
-          </span>
-        </span>
+        <div
+          key={k}
+          className="fstep"
+        >
+          <span className="meta">{String(i + 1).padStart(2, '0')}</span>
+          <b>{t(`perm.flow.${k}`)}</b>
+          <span className="xs muted">{t(`perm.flow.${k}Note`)}</span>
+        </div>
       ))}
     </div>
   )
@@ -89,8 +90,8 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
 
 const PERM_ROLE = { allow: 'ok', ask: 'warn', deny: 'err' } as const
 
-const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
-  <span className={`badge line ${PERM_ROLE[d]}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
+const DecisionChip = ({ d }: { d: PermissionRule['decision'] }) => (
+  <span className={`mono ${PERM_ROLE[d]}`}>{t(`perm.d.${d}`)}</span>
 )
 
 // app: saves a patch of dock.json, every host's (dock), in place of the host's own.
@@ -124,77 +125,87 @@ export function PermissionsPage({
   // Each repo's file rules here, read only; its allow shows as ignored.
   const [read] = useLoad(() => readHostRules(client.call, h.name, h.projects), [h.name, h.connected, h.projects.length])
   const repos = read?.repos
-  const row = (r: PermissionRule, x?: RuleRow, k = x?.k) =>
+  // layer: where the rule comes from, for a repo's rule its name
+  const row = (r: PermissionRule, x?: RuleRow, layer?: string, k = x?.k) =>
     edit && k !== undefined && edit.k === k ? (
-      <RuleEditor
-        key={k}
-        d={edit.d}
-        set={(d) => setEdit({ k, d })}
-        save={() => void save(k, ruleOf(edit.d))}
-        cancel={() => setEdit(null)}
-        busy={s.busy}
-      />
+      <tr key={k}>
+        <td colSpan={5}>
+          <RuleEditor
+            d={edit.d}
+            set={(d) => setEdit({ k, d })}
+            save={() => void save(k, ruleOf(edit.d))}
+            cancel={() => setEdit(null)}
+            busy={s.busy}
+          />
+        </td>
+      </tr>
     ) : (
-      <div
+      <tr
         key={k ?? ruleText(r)}
-        className={`perm-rule${hit?.rule === r ? ' hl' : ''}`}
+        className={hit?.rule === r ? 'hl' : undefined}
       >
-        <DecisionChip d={r.decision} />
-        <span>
-          {r.tool !== undefined && <span className="dim">{t('perm.tool')} </span>}
-          <span className={`mono${x?.at === 'all' ? ' dim' : ''}`}>{ruleText(r)}</span>
-          {r.prefix && <span className="perm-word any">…</span>}
-          {r.why && <span className="dim small"> · {r.why}</span>}
-        </span>
-        {x && !app && x.at !== 'own' && (
-          <span className="dim small">
-            {x.at === 'all' && t('accounts.scope')}
-            {x.weaker && <span className="warn">{t('perm.weaker', { d: t(`perm.d.${x.weaker}`) })}</span>}{' '}
-            <button
-              type="button"
-              className="link"
-              aria-label={`${t('archive.own')}: ${ruleText(r)}`}
-              onClick={() => setEdit({ k: x.k, d: draftOf(r) })}
-            >
-              {t('archive.own')}
-            </button>
-            {x.at === 'over' && (
-              <>
-                {' '}
+        <td>
+          <DecisionChip d={r.decision} />
+        </td>
+        <td className={`mono${x?.at === 'all' ? ' muted' : ''}`}>
+          {r.tool !== undefined && <span className="muted">{t('perm.tool')} </span>}
+          {ruleText(r)}
+          {r.prefix && ' …'}
+        </td>
+        <td className="meta">
+          {layer
+            ?? (app
+              ? t('settings.allHosts')
+              : x?.at === 'all'
+                ? t('accounts.scope')
+                : t('perm.onlyHost', { host: h.name }))}
+          {x?.weaker && <span className="warn"> · {t('perm.weaker', { d: t(`perm.d.${x.weaker}`) })}</span>}
+        </td>
+        <td className="xs muted">{r.why || '—'}</td>
+        <td className="num">
+          {x && !app && x.at !== 'own' && (
+            <span className="perm-acts">
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-label={`${t('archive.own')}: ${ruleText(r)}`}
+                onClick={() => setEdit({ k: x.k, d: draftOf(r) })}
+              >
+                {t('archive.own')}
+              </button>
+              {x.at === 'over' && (
                 <button
                   type="button"
-                  className="link"
+                  className="btn ghost sm"
                   aria-label={`${t('settings.asAllHosts')}: ${ruleText(r)}`}
                   onClick={() => void save(x.k, null)}
                 >
                   {t('settings.asAllHosts')}
                 </button>
-              </>
-            )}
-          </span>
-        )}
-        {k !== undefined && (app || x?.at === 'own') && (
-          <span className="row">
-            {!app && <span className="dim small">{t('perm.onlyHost', { host: h.name })}</span>}
-            <span className="acts">
+              )}
+            </span>
+          )}
+          {k !== undefined && (app || x?.at === 'own') && (
+            <span className="perm-acts">
               <button
                 type="button"
-                className="ghost sm"
+                className="btn ghost sm"
                 onClick={() => setEdit({ k, d: draftOf(r) })}
               >
                 {t('perm.edit')}
               </button>
               <button
                 type="button"
-                className="ghost sm"
+                className="btn ghost sm"
                 onClick={() => void save(k, null)}
               >
                 {t('perm.delete')}
               </button>
             </span>
-          </span>
-        )}
-      </div>
+          )}
+          {k === undefined && <span className="meta">{t('perm.readOnly')}</span>}
+        </td>
+      </tr>
     )
   // a host's own value over every host's; all hosts' form, the control alone
   const over = (mine: boolean, text: string, take: object, drop: object, label: string, control: ReactNode) =>
@@ -232,7 +243,7 @@ export function PermissionsPage({
         {hs && (
           <>
             {!app && (
-              <div className="row perm-probe">
+              <div className="perm-probe">
                 <input
                   className="input mono"
                   name="probe"
@@ -245,36 +256,60 @@ export function PermissionsPage({
                   && (hit ? (
                     <>
                       <DecisionChip d={hit.decision} />
-                      <span className="dim small">{t('perm.probeBy', { rule: ruleText(hit.rule) })}</span>
+                      <span className="xs muted">{t('perm.probeBy', { rule: ruleText(hit.rule) })}</span>
                     </>
                   ) : (
-                    <span className="dim small">{t('perm.probeNone')}</span>
+                    <span className="xs muted">{t('perm.probeNone')}</span>
                   ))}
               </div>
             )}
-            <div className="perm-rules">
-              {list.map((x) => row(x.r, x))}
-              {edit && edit.k === undefined && (
-                <RuleEditor
-                  d={edit.d}
-                  set={(d) => setEdit({ d })}
-                  save={() => void save(newRuleKey(), ruleOf(edit.d))}
-                  cancel={() => setEdit(null)}
-                  busy={s.busy}
-                />
-              )}
-              {!app
-                && repos?.map(
-                  (p) =>
-                    (p.rules.length > 0 || p.ignored > 0) && (
-                      <div key={p.name}>
-                        <div className="perm-grp dim small">{t('perm.fromRepo', { repo: p.name })}</div>
-                        {p.rules.map((r) => row(r))}
-                        {p.ignored > 0 && <div className="warn small perm-grp">{tn('perm.ignored', p.ignored)}</div>}
-                      </div>
-                    ),
-                )}
-            </div>
+            {(list.length > 0
+              || (edit && edit.k === undefined)
+              || (!app && repos?.some((p) => p.rules.length > 0 || p.ignored > 0))) && (
+              <table className="table perm-rules">
+                <thead>
+                  <tr>
+                    <th>{t('perm.answer')}</th>
+                    <th>{t('perm.what')}</th>
+                    <th>{t('perm.layer')}</th>
+                    <th>{t('perm.why')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((x) => row(x.r, x))}
+                  {edit && edit.k === undefined && (
+                    <tr>
+                      <td colSpan={5}>
+                        <RuleEditor
+                          d={edit.d}
+                          set={(d) => setEdit({ d })}
+                          save={() => void save(newRuleKey(), ruleOf(edit.d))}
+                          cancel={() => setEdit(null)}
+                          busy={s.busy}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  {!app
+                    && repos?.flatMap((p) => [
+                      ...p.rules.map((r) => row(r, undefined, t('perm.fromRepo', { repo: p.name }))),
+                      ...(p.ignored > 0
+                        ? [
+                            <tr key={`${p.name}/ignored`}>
+                              <td
+                                colSpan={5}
+                                className="xs warn"
+                              >
+                                {tn('perm.ignored', p.ignored)}
+                              </td>
+                            </tr>,
+                          ]
+                        : []),
+                    ])}
+                </tbody>
+              </table>
+            )}
             {!edit && (
               <div className="row">
                 <button

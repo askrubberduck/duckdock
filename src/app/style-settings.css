@@ -1,4 +1,4 @@
-/* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
+/* settings screen (settings.tsx): the rail (style-shell.css), the content column, a footer for drafts */
 .settings-screen {
   position: fixed;
   inset: 0;
@@ -6,87 +6,80 @@
   display: flex;
   background: var(--bg);
 }
+/* the rail is a column whose list scrolls; on a phone its parts flow as one row of chips (style-phone.css) */
 .settings-nav {
-  width: 244px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  background: var(--surface-1);
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
-.settings-nav-top,
-.settings-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-}
-.settings-nav-top {
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--border);
-}
-.settings-nav-list {
+.settings-nav > .rail-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  gap: 1px;
+  overflow-y: auto;
 }
-html:is(.phone, .tablet.slim) .settings-nav-top,
-html:is(.phone, .tablet.slim) .settings-nav-list {
+html:is(.phone, .tablet.slim) .settings-nav :is(.rail-search, .rail-scroll, .rail-group) {
   display: contents;
   overflow: visible;
 }
-html:is(.phone, .tablet.slim) .settings-back {
+html:is(.phone, .tablet.slim) .settings-nav .rail-head {
   display: none;
 }
-.settings-back {
-  justify-content: flex-start;
-  font-weight: 600;
-}
+[data-tauri] .settings-nav {
+  padding-top: var(--titlebar-h);
+} /* under the window buttons (main.tsx data-tauri) */
 .settings-search,
 .text-row > input {
   width: 100%;
 }
-[data-tauri] .settings-nav-top {
-  padding-top: var(--titlebar-h);
-} /* under the window buttons (main.tsx data-tauri) */
-.nav-item {
-  justify-content: flex-start;
-  text-align: left;
-  padding: 0 var(--sp-2);
-  width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-.nav-item > .icon {
-  color: var(--fg-muted);
-}
-.nav-item > .lab-tag {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-.nav-host {
-  color: var(--fg);
-}
-/* an off host: not a page; Enable (and Remove) beside its name */
-.settings-nav .host-off {
+/* a settings page in the rail: icon, label, its meta right */
+.nav-it {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: 0 var(--sp-2);
+  width: 100%;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-3);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-sm) / 1 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  flex: none;
 }
-.settings-nav .pad {
-  padding: var(--sp-1) var(--sp-2);
+.nav-it:hover {
+  background: var(--hover);
 }
-.nav-group {
+.nav-it.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.nav-it > .icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+.nav-it.on > .icon {
+  color: var(--fg);
+}
+.nav-it > .trunc {
+  flex: 1;
+  min-width: 0;
+}
+.nav-it > .meta {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* an off host: not a page; Enable (and Remove) beside its name */
+.host-off {
   display: flex;
   align-items: center;
-  margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
-  font: 600 var(--t-xs)/var(--lh-xs) var(--font-sans);
-  color: var(--fg-muted);
+  gap: var(--sp-2);
+  min-height: var(--h-md);
+  padding: 0 var(--sp-3);
+}
+.host-off > .trunc {
+  flex: 1;
+  min-width: 0;
 }
 .settings-main {
   flex: 1;
@@ -97,24 +90,29 @@ html:is(.phone, .tablet.slim) .settings-back {
 .settings-head {
   display: flex;
   align-items: center;
-  padding: var(--sp-3) var(--sp-6) 0;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-bar);
+  padding: 0 var(--sp-6);
+  border-bottom: 1px solid var(--border);
+  flex: none;
 }
-.settings-head h2 {
+.settings-head > .title {
   flex: 1;
-  margin: 0;
-  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
+  min-width: 0;
 }
 .settings-body {
   flex: 1;
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-6) var(--sp-6);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-6) var(--sp-8);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
 }
 .settings-body > :not(.modal-bg) {
   width: 100%;
-  max-width: 880px;
+  max-width: 820px;
   flex-shrink: 0;
 }
 /* a project's head: its origin and path, its copies */
@@ -282,7 +280,18 @@ fieldset.host-page {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 6px;
+}
+/* a task's model in its order, and the row that adds a task (settings-tasks.tsx) */
+.task-model,
+.task-add {
+  display: inline-flex;
+  align-items: center;
   gap: var(--sp-1);
+}
+.task-add {
+  display: flex;
+  gap: var(--sp-2);
 }
 .days-ctl {
   display: inline-flex;
@@ -385,4 +394,17 @@ fieldset.p-remote {
 }
 .fac-chain-note {
   margin-left: var(--sp-2);
+}
+/* an environment key: a secret's lock before its name (settings-vault.tsx) */
+.env-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* a host's archive actions in its row's action slot (settings-archive.tsx) */
+.archive-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
 }

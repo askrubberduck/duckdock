@@ -1,6 +1,5 @@
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
-.tab.off,
-.slot.off {
+.tab.off {
   opacity: 0.55;
 }
 .agent-host-list {
@@ -511,114 +510,94 @@ details.adv > summary {
 details.adv[open] > summary {
   margin-bottom: var(--sp-1);
 }
-/* loadout (models.tsx Loadout) */
-.slots {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-.slot {
-  position: relative;
+/* loadout (models.tsx Loadout): the slots left, the models to add right */
+.models-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  min-height: 112px;
-  padding: var(--sp-3);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  cursor: grab;
-  outline: none;
-}
-.slot:focus-visible {
-  box-shadow: 0 0 0 2px var(--ring);
-}
-.slot .agent-glyph {
-  margin-top: var(--sp-3);
-}
-.slot.empty {
-  cursor: default;
-  border-style: dashed;
-  background: none;
   align-items: center;
-  justify-content: center;
-}
-.slot.empty.target {
-  border-color: var(--border-strong);
-  background: var(--selected);
-}
-.slot > .badge {
-  position: absolute;
-  top: var(--sp-2);
-  left: var(--sp-2);
-}
-.slot-name {
-  max-width: 100%;
-}
-.slot-effort,
-.slot-empty,
-.slot-n,
-.model-col-group {
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.slot-empty {
-  text-align: center;
-}
-.slot-why {
-  color: var(--warn);
-}
-.slot-n {
-  position: absolute;
-  right: var(--sp-2);
-  bottom: var(--sp-2);
-}
-.loadout-search {
-  width: 220px;
-}
-.model-cols {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-content: space-between;
   gap: var(--sp-3);
+}
+.builder {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--sp-6);
   align-items: start;
 }
-.model-col {
+.slot-list,
+.catalog {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
-.model-col-head {
+.slot-row {
   display: flex;
-  gap: var(--sp-2);
   align-items: center;
-  color: var(--fg-muted);
-  padding-bottom: var(--sp-1);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: grab;
 }
-.model-col-group {
+.slot-row.def {
+  border-color: var(--fg);
+}
+.slot-row.off {
+  opacity: 0.55;
+}
+.slot-num {
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  font: 600 var(--text-2xs) / 1 var(--font-mono);
+}
+.slot-row.def .slot-num {
+  background: var(--fg);
+  color: var(--bg);
+}
+.slot-at {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slot-row.def .slot-at {
+  font-weight: 600;
+}
+.catalog > .scroll-box {
+  max-height: 360px;
+  padding: 0 var(--sp-3);
+}
+.cat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
+}
+.cat-provider {
   padding-top: var(--sp-1);
 }
-.models-head {
-  flex-wrap: wrap;
-}
-.model-at {
+.cat-row {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.model-gap {
-  padding: 0 var(--sp-2);
-  overflow-wrap: anywhere;
-}
-button.model-row {
-  justify-content: flex-start;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-lg);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
   cursor: grab;
-  text-align: left;
 }
-button.model-row > .icon:last-child {
-  color: var(--fg-faint);
+.cat-row > .trunc:first-child {
+  flex: 1;
 }
-button.model-row.on > .icon:nth-last-child(2),
+.cat-row > .meta {
+  flex: 0 1 auto;
+}
 .att-peek .meta b {
   color: var(--fg);
 }
@@ -680,11 +659,8 @@ button.model-row.on > .icon:nth-last-child(2),
   .settings-nav {
     width: 200px;
   }
-  .slots {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .model-cols {
-    grid-template-columns: 1fr;
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
   }
   .meter-row {
     grid-template-columns: 100px 72px 52px 1fr;

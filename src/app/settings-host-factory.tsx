@@ -72,7 +72,7 @@ export const chip = (f: From, struck = false) => (
   </span>
 )
 // A group's row in a project's one table, a deep link's target as its Sec is elsewhere.
-const GroupRow = ({ g }: { g: (typeof FACTORY_GROUPS)[number] }) => {
+const GroupRow = ({ g, span }: { g: (typeof FACTORY_GROUPS)[number]; span: number }) => {
   const ref = useSecRef<HTMLTableRowElement>(`factory-${g}`)
   return (
     <tr
@@ -81,7 +81,7 @@ const GroupRow = ({ g }: { g: (typeof FACTORY_GROUPS)[number] }) => {
       className="fac-grp-row"
       title={t(`factorySettings.groupHint.${g}`)}
     >
-      <td colSpan={5}>{t(`factorySettings.group.${g}`)}</td>
+      <td colSpan={span}>{t(`factorySettings.group.${g}`)}</td>
     </tr>
   )
 }
@@ -755,7 +755,10 @@ export function FactoryPage({
               if (!ks.length) return null
               return (
                 <tbody key={g}>
-                  <GroupRow g={g} />
+                  <GroupRow
+                    g={g}
+                    span={pid ? 5 : 4}
+                  />
                   {ks.map(keyRow)}
                 </tbody>
               )
