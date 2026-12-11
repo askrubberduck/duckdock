@@ -18,36 +18,6 @@
   border-bottom-color: var(--fg);
   background: var(--bg);
 }
-.modal.add-host {
-  width: min(600px, 92vw);
-  max-height: 84vh;
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-}
-.add-host .dlg-head {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
-}
-.add-host .dlg-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.add-host .dlg-src {
-  color: var(--fg-muted);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-}
-.modal.add-host .actions {
-  margin: 0;
-  padding: var(--sp-3) var(--sp-4);
-  border-top: 1px solid var(--border);
-  justify-content: flex-start;
-}
-.add-host .actions button {
-  gap: var(--sp-2);
-}
 .settings button .spin {
   color: inherit;
 }
@@ -234,10 +204,6 @@
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--border);
   font: var(--t-code)/var(--lh-code) var(--font-mono);
-}
-.cmd .p,
-.cmd .arg {
-  color: var(--fg-muted);
 }
 .cmd code,
 .settings .cmd code {
