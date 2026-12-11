@@ -265,19 +265,6 @@
   background: var(--selected);
   color: transparent;
 }
-/* a kit's question (kit-ask.tsx): a tinted block */
-.fix {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3) var(--sp-3) 56px;
-  background: color-mix(in srgb, var(--err) 5%, transparent);
-}
-.fix .log {
-  margin-top: var(--sp-2);
-}
-.fix.warn {
-  background: color-mix(in srgb, var(--warn) 5%, transparent);
-}
 .s-file {
   display: flex;
   align-items: center;

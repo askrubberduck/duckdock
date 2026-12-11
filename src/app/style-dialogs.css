@@ -78,15 +78,12 @@
 .modal.open-ask {
   width: min(520px, 92vw);
 }
-.modal.open-ask .url {
+/* a long link wraps, and scrolls past six lines */
+.open-ask .url {
   margin: 0;
   overflow-wrap: anywhere;
   max-height: 6lh;
   overflow: auto;
-  color: var(--fg-muted);
-}
-.modal.open-ask .actions {
-  flex-wrap: wrap;
 }
 .modal.labs {
   width: min(440px, 92vw);

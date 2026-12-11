@@ -78,11 +78,12 @@ export function KitChat({
   })
   return (
     <Dialog
-      className="form-modal new-chat"
       aria-busy={busy}
       onClose={leave}
     >
-      <h3>{t('kits.agentTitle')}</h3>
+      <div className="dialog-head">
+        <b>{t('kits.agentTitle')}</b>
+      </div>
       <textarea
         className="textarea"
         rows={5}
@@ -104,7 +105,7 @@ export function KitChat({
               options={projects.map((x) => ({ value: x.id, label: x.name, hint: x.path }))}
             />
           </div>
-          <div className="muted">
+          <div className="xs muted">
             {[src === 'local' ? t('kits.agentHere') : src, p.path, t('newChat.folderNote')].join(' · ')}
           </div>
           <div className="frow">
@@ -118,13 +119,13 @@ export function KitChat({
               editLoadout={toModels}
             />
           </div>
-          <div className="muted">{t('kits.agentNote')}</div>
+          <div className="xs muted">{t('kits.agentNote')}</div>
         </>
       ) : (
         <div className="banner warn">
           <span className="grow">{t('kits.agentNoProject', { host: kitSourceName(src) })}</span>
           <button
-            className="btn"
+            className="btn sm"
             type="button"
             onClick={addProject}
           >
@@ -132,10 +133,10 @@ export function KitChat({
           </button>
         </div>
       )}
-      <div className="actions">
-        <span className="muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
+      <div className="dialog-foot">
+        <span className="xs muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
         <button
-          className="btn"
+          className="btn sm"
           type="button"
           disabled={busy}
           onClick={close}
@@ -144,7 +145,7 @@ export function KitChat({
         </button>
         <button
           type="button"
-          className="btn solid"
+          className="btn solid sm"
           disabled={!ready}
           onClick={go}
         >

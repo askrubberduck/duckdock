@@ -89,11 +89,6 @@
   color: var(--fg);
   display: inline-flex;
 }
-.row-actions {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
 /* An agent's providers (agent-providers.tsx): a list in one frame, a row's menu on ⋯, its key form under it. */
 .prov-mark {
   display: inline-grid;

@@ -39,12 +39,14 @@ export function OpenAsk({
         else if (e.key === 'Escape') (e.preventDefault(), close()) // only the ask: what is under it stays
       }}
     >
-      <b>{t(pty === undefined ? 'open.title' : 'open.loginTitle')}</b>
-      <p className="mono url">{url}</p>
-      {host && <small className="muted">{t(pty === undefined ? 'open.hostNote' : 'open.loginNote', { host })}</small>}
-      <div className="actions">
+      <div className="dialog-head">
+        <b>{t(pty === undefined ? 'open.title' : 'open.loginTitle')}</b>
+      </div>
+      <p className="mono xs muted url">{url}</p>
+      {host && <span className="xs muted">{t(pty === undefined ? 'open.hostNote' : 'open.loginNote', { host })}</span>}
+      <div className="dialog-foot flex-wrap">
         <button
-          className="btn"
+          className="btn sm"
           onClick={close}
         >
           {t('common.cancel')}
@@ -53,7 +55,7 @@ export function OpenAsk({
           <button
             key={how}
             autoFocus={i === 0}
-            className={i === 0 ? 'btn solid' : 'btn'}
+            className={i === 0 ? 'btn solid sm' : 'btn sm'}
             onClick={() => pick(how)}
           >
             {label} <kbd>{k}</kbd>

@@ -351,10 +351,6 @@ textarea.ke-cmd {
   white-space: pre;
 }
 /* a kit's run that asks a question (kit-ask.tsx) */
-.ke-ask {
-  padding-left: var(--sp-3);
-  margin-bottom: var(--sp-2);
-}
 .ke-ask .q {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

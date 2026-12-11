@@ -21,13 +21,13 @@ export function KitAsk({
   const go = (text: string) => (setBusy(true), void send(text).finally(() => (setBusy(false), setV(''))))
   const [before, after = ''] = t('ke.q.waits', { t: '\0' }).split('\0')
   return (
-    <div className="fix warn ke-ask">
-      <span className="hint">
+    <div className="decision question ke-ask">
+      <span>
         <b>{t('kits.state.asks', { tool: q.name })}</b> · {t('ke.q.hint')}
       </span>
       <pre className="log q">{q.ask.text}</pre>
       {askChoices(q.ask.text).length > 0 && (
-        <div className="row-actions">
+        <div className="decision-actions">
           {askChoices(q.ask.text).map(([val, label]) => (
             <button
               key={val}
@@ -40,9 +40,9 @@ export function KitAsk({
           ))}
         </div>
       )}
-      <div className="tools-bar">
+      <div className="hrow">
         <input
-          className="input mono"
+          className="input mono grow"
           value={v}
           aria-label={t('ke.q.answer')}
           placeholder={t('ke.q.answer')}
@@ -66,7 +66,7 @@ export function KitAsk({
           </button>
         )}
       </div>
-      <span className="hint muted">
+      <span className="xs muted">
         {before}
         <Elapsed from={q.ask.at} />
         {after}
