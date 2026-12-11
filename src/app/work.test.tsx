@@ -395,7 +395,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   expect(html()).toContain('Review r1')
   expect(html()).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
   expect(html()).toMatch(
-    /data-status="open"><span class="lane-tag open">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
+    /data-status="open"><span class="badge line">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
   )
   expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/)
   expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`)

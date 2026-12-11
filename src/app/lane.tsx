@@ -205,7 +205,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       {pin.blockers.map((b) => (
         <span
           key={b}
-          className="lane-tag err"
+          className="badge line err"
         >
           {BLOCKED_GLYPH} {b}
         </span>
@@ -339,6 +339,12 @@ const prNum = (url: string) => {
   const n = prNumber(url)
   return n ? `#${n}` : url
 }
+// A finding's status as a kit badge: open outlined, fixed in ok, declined muted
+const FIND_BADGE: Record<FactoryReview['findings'][number]['status'], string> = {
+  open: 'badge line',
+  fixed: 'badge ok',
+  declined: 'badge',
+}
 // A round's findings, each at path:line with fixed/open/declined, and the reviewer's conversation on GitHub.
 export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
   <>
@@ -348,7 +354,7 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
         className="find"
         data-status={f.status}
       >
-        <span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span>
+        <span className={FIND_BADGE[f.status]}>{t(`lane.find.${f.status}`)}</span>
         <span className="what">{f.text}</span>
         <span className="loc mono">
           {f.path}
@@ -401,7 +407,7 @@ export function EventCard({ c }: { c: Card }) {
         <b>{what}</b>
         <span className="grow" />
         {c.k === 'review' && (
-          <span className={`lane-tag ${c.r.verdict === 'approve' ? 'fixed' : c.r.verdict === 'changes' ? 'err' : ''}`}>
+          <span className={c.r.verdict === 'approve' ? 'badge ok' : c.r.verdict === 'changes' ? 'badge err' : 'badge'}>
             {t(`lane.verdict.${c.r.verdict}`)}
           </span>
         )}
@@ -650,7 +656,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
           {lane.pin.blockers.map((b) => (
             <span
               key={b}
-              className="lane-tag err"
+              className="badge line err"
             >
               {BLOCKED_GLYPH} {b}
             </span>

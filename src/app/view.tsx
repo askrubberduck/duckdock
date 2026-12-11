@@ -93,7 +93,7 @@ export function ViewPane({
             {v.target} · {v.host}
           </span>
         </span>
-        <span className={`fac-vtag ${tag === 'ready' ? 'ok' : tag === 'failed' ? 'err' : ''}`}>{t(`view.${tag}`)}</span>
+        <span className={`badge${tag === 'ready' ? ' ok' : tag === 'failed' ? ' err' : ''}`}>{t(`view.${tag}`)}</span>
         <span className="grow" />
         <button
           className="btn ghost sm"

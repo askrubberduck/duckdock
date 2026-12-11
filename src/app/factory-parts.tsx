@@ -167,7 +167,7 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
           {v?.state === 'building' && <span className="spin" />}
           {name}
           {v && v.state !== 'building' && (
-            <span className={`fac-vtag ${v.state === 'ready' ? 'ok' : 'err'}`}>{t(`view.${v.state}`)}</span>
+            <span className={`badge ${v.state === 'ready' ? 'ok' : 'err'}`}>{t(`view.${v.state}`)}</span>
           )}
         </button>
       )

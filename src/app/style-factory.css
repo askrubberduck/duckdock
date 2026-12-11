@@ -114,18 +114,6 @@
   border-color: var(--err);
   color: var(--err);
 }
-.fac-vtag {
-  padding: 1px var(--sp-1);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-}
-.fac-vtag.ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.fac-vtag.err {
-  background: var(--err-soft);
-  color: var(--err);
-}
 .view-body {
   flex: 1;
   min-height: 0;

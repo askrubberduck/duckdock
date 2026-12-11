@@ -23,21 +23,6 @@
 .kind-pin {
   cursor: default;
 }
-.lane-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-2);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.lane-tag.err {
-  color: var(--err);
-  border: 1px solid var(--err);
-  background: transparent;
-}
 .ecard {
   margin: var(--sp-1) 0; /* a run of them reads as one list */
 }
@@ -100,8 +85,7 @@
   font-family: var(--font-mono);
   text-align: center;
 }
-.ecard .crit-list .ok,
-.lane-tag.fixed {
+.ecard .crit-list .ok {
   color: var(--ok);
 }
 .ecard .crit-list .err {
@@ -202,12 +186,6 @@
 .ecard .find .loc {
   color: var(--accent-text);
   font-size: var(--t-xs);
-}
-.lane-tag.open {
-  color: var(--accent-text);
-}
-.lane-tag.declined {
-  color: var(--fg-muted);
 }
 /* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
 .pair {
