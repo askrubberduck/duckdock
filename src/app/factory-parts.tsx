@@ -158,7 +158,7 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
       return (
         <button
           key={name}
-          className={`btn sm fac-view${v?.state === 'failed' ? ' failed' : ''}`}
+          className={`btn sm${v?.state === 'failed' ? ' danger' : ''}`}
           data-view={name}
           disabled={v?.state === 'building'}
           title={viewTip(v, name)}

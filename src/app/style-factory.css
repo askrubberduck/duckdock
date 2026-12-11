@@ -16,35 +16,12 @@
   width: 100%;
   font: var(--t-sm)/var(--lh-sm) var(--font-mono);
 }
-.fac-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.fac-acts input {
-  flex: 1;
-  min-width: 200px;
-}
+
 .fac-doc {
   max-height: 360px;
   overflow: auto;
 }
-/* a long ticket's card scrolls in the form, its Enqueue stuck at the bottom: .ff clips on a desktop */
-.fac-enqueue {
-  flex-shrink: 0;
-  max-height: 70%;
-  overflow-y: auto;
-}
-.fac-ready .fac-acts {
-  position: sticky;
-  bottom: 0;
-  padding-block: var(--sp-2);
-  background: var(--surface-1);
-}
-.fac-ready .fac-lab {
-  margin: var(--sp-1) 0 0;
-}
+
 .fac-dor {
   display: grid;
   gap: var(--sp-1);
@@ -69,18 +46,6 @@
 .fac-dor li[data-fact="judgment"] b {
   color: var(--warn);
 }
-.fac-kids {
-  display: grid;
-  gap: var(--sp-1);
-  justify-items: start;
-}
-.fac-kids pre {
-  margin: var(--sp-1) 0 0 var(--sp-5);
-  max-height: 240px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-family: var(--font-mono);
-}
 
 .badge.accent {
   --c: var(--accent-text);
@@ -91,12 +56,6 @@
   white-space: nowrap;
 }
 
-.fac-lab {
-  display: block;
-  margin-bottom: var(--sp-2);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
 .fac-kind {
   display: inline-block;
   padding: var(--sp-1) var(--sp-1);
@@ -105,15 +64,7 @@
   color: var(--fg-muted);
   white-space: nowrap;
 }
-.fac-view {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.fac-view.failed {
-  border-color: var(--err);
-  color: var(--err);
-}
+
 .view-body {
   flex: 1;
   min-height: 0;
@@ -285,16 +236,6 @@
   background: var(--warn-soft);
   color: var(--warn);
 }
-.fac-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.fac-body > .sec,
-.fac-body > .err,
-.fac-body > .empty-note {
-  margin: var(--sp-4);
-}
 
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
 .fac-stages-in {
@@ -402,16 +343,6 @@
     background var(--dur) var(--ease);
 }
 
-.fac-tag {
-  margin: 0 var(--sp-3) var(--sp-1);
-  padding: 0 var(--sp-3);
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
-}
-.fac-tag b {
-  color: var(--fg);
-}
-
 /* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
 .pips {
   display: inline-flex;
@@ -482,121 +413,19 @@
   color: var(--fg-muted);
   font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
-/* Needs you: the list and the picked entry; the Gate: its proposals, the page and why it is here */
 
-.fac-det {
-  display: grid;
-  gap: var(--sp-2);
-  align-content: start;
-  max-width: 760px;
-  overflow: auto;
-  padding: var(--sp-4) var(--sp-4);
-}
-.fac-det h3 {
-  margin: 0;
-  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
-  overflow-wrap: anywhere;
-}
-.fac-quote {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-left: 4px solid var(--border-strong);
-  background: var(--surface-1);
-}
-.fac-quote pre {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
-}
 .fac-untrusted {
   display: block;
   margin-bottom: var(--sp-2);
   font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--warn);
 }
-.fac-own {
-  display: block;
-  margin-bottom: var(--sp-2);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--accent-text);
-}
-.fac-quote.own {
-  border-left-color: var(--accent);
-}
+
 [data-brief] {
   display: grid;
   gap: var(--sp-2);
 }
-.fac-ops {
-  display: flex;
-  flex-direction: column;
-}
-.fac-op {
-  display: grid;
-  grid-template-columns: 24px 72px minmax(0, 1fr) auto;
-  gap: var(--sp-2);
-  align-items: start;
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--border);
-}
-.fac-op:first-child {
-  border-top: 0;
-}
-.fac-op > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.fac-op[data-changed] > div {
-  opacity: 0.6;
-}
-.fac-det pre {
-  margin: 0;
-  white-space: pre-wrap;
-}
 
-.fac-gl {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  overflow: auto;
-  padding: var(--sp-4) var(--sp-4);
-}
-.fac-gl .t {
-  font-weight: 600;
-}
-.fac-gr {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-4);
-  border-left: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.fac-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-.fac-choice {
-  min-height: 0;
-  padding: var(--sp-1) var(--sp-2);
-  font-weight: 400;
-}
-.fac-choice[aria-pressed="true"] {
-  border-color: var(--fg);
-  background: var(--selected);
-}
-.fac-verd {
-  display: grid;
-  gap: var(--sp-2);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--border);
-}
 .chat-row {
   display: flex;
   align-items: center;

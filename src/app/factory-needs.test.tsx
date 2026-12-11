@@ -40,7 +40,7 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
         .filter((e) => e.type === 'button')
         .map(label),
     ).toEqual(['Kill', 'Defer', 'Clarify', 'Apply checked'])
-    expect(html(row())).not.toContain('fac-choices')
+    expect(html(row())).not.toContain('data-choices')
     const boxes = () =>
       all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(
         (e) => e.type === 'input' && e.props.type === 'checkbox',

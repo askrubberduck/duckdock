@@ -438,17 +438,20 @@ export function Factory({
       parts.push(
         <div
           key={e.k}
-          className="fac-det"
+          className="vstack"
           {...e.attr}
         >
-          <p>{e.why}</p>
+          <div>{e.why}</div>
           {e.body()}
         </div>,
       )
     if (i.state === 'pr' && x.f.cond === 'YOU' && acceptable(i, p.config))
       parts.push(
-        <div key="merge">
-          <p>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</p>
+        <div
+          key="merge"
+          className="vstack items-start"
+        >
+          <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</div>
           <button
             className="btn sm solid"
             onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
@@ -459,8 +462,11 @@ export function Factory({
       )
     if (x.f.cond === 'YOU' && x.f.phase === 'RELEASE' && p.signoff)
       parts.push(
-        <div key="signoff">
-          <p>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</p>
+        <div
+          key="signoff"
+          className="vstack items-start"
+        >
+          <div>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</div>
           <button
             className="btn sm solid"
             onClick={prim(() =>
@@ -475,11 +481,11 @@ export function Factory({
       parts.push(
         <div
           key="escape"
-          className="fac-acts"
+          className="hrow flex-wrap gap-1"
           data-escape={i.key}
         >
           <input
-            className="input"
+            className="input grow"
             autoFocus
             aria-label={t('factory.escapeWhy')}
             placeholder={t('factory.escapeWhy')}
@@ -957,10 +963,10 @@ export function Factory({
             `${entry.key} · ${entry.where}`,
             entry.key,
             <div
-              className="ans you fac-det"
+              className="decision"
               {...entry.attr}
             >
-              <p>{entry.why}</p>
+              <div>{entry.why}</div>
               {entry.body()}
             </div>,
           )}

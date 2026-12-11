@@ -118,7 +118,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
       .map((e) => e.props['data-block']),
   ).toEqual(['instruction', 'brief'])
   expect(html(form())).toContain(
-    `<span class="fac-own">the factory&#x27;s · the line&#x27;s instruction</span><pre>duckdock factory: do the task below`,
+    `<span class="meta accent">the factory&#x27;s · the line&#x27;s instruction</span><div class="output"><pre>duckdock factory: do the task below`,
   )
   expect(all(form()).filter((e) => e.type === 'pre')[1]!.props.children).toContain('Users who sign in from a deep link')
   expect(html(form())).toContain('protected .github/**, .duckdock/** → your accept') // the line's globs

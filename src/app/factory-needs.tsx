@@ -62,7 +62,7 @@ export const inboxOf = (
       model: p.admission!.model,
     }),
     body: () => (
-      <div className="fac-acts">
+      <div className="hrow flex-wrap gap-1">
         <button
           className="btn sm solid"
           onClick={prim(() => act(p.host, client.call(p.host, 'factory.watch_eval', { project: p.id })))}
@@ -295,7 +295,7 @@ export const inboxOf = (
               }
             />
           )}
-          <div className="fac-acts">
+          <div className="hrow flex-wrap gap-1">
             {n?.k === 'busy' ? (
               <span className="muted">{t('page.need.busy')}</span>
             ) : (
@@ -305,7 +305,7 @@ export const inboxOf = (
                   {reworkOk(i) && (
                     <>
                       <input
-                        className="input"
+                        className="input grow"
                         aria-label={t('factory.reworkNote')}
                         placeholder={t('factory.reworkNote')}
                         {...note(k)}
