@@ -484,7 +484,7 @@ html.phone .qm-hint:not(.important) {
   flex: none;
 }
 .tray-head > .run-strip,
-.task-line > .task-row {
+.tasks-pop .hrow > .task-row {
   flex: 1;
   min-width: 0;
 }
@@ -515,21 +515,20 @@ html.phone .qm-hint:not(.important) {
   color: var(--err);
 }
 .tasks-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
   width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
   max-height: 60vh;
+  padding-bottom: var(--sp-2);
 }
-.task-group {
-  padding: var(--sp-1) var(--sp-2) 0;
-  color: var(--fg-muted);
-}
-.task-line {
-  display: flex;
-  align-items: center;
+.tasks-pop > :not(.panel-head) {
+  margin-inline: var(--sp-1);
 }
 .task-stop {
   visibility: hidden;
 }
-.task-line:hover > .task-stop,
+.tasks-pop .hrow:hover > .task-stop,
 .task-stop:focus-within {
   visibility: visible;
 }
@@ -538,12 +537,6 @@ html.phone .qm-hint:not(.important) {
 }
 .task-row.ended {
   color: var(--fg-muted);
-}
-button.task-fold {
-  justify-content: flex-start;
-  gap: var(--sp-2);
-  font: inherit;
-  white-space: normal;
 }
 .task-detail {
   display: grid;

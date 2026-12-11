@@ -89,8 +89,7 @@
   color: var(--fg);
   display: inline-flex;
 }
-.row-actions,
-.usage-pop-head {
+.row-actions {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
@@ -158,12 +157,6 @@
 .meter-credits {
   padding-top: var(--sp-2);
   border-top: 1px dashed var(--border);
-}
-.usage-pop {
-  width: min(460px, calc(100vw - 2 * var(--sp-4)));
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
 }
 .exe {
   display: flex;

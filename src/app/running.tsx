@@ -66,7 +66,7 @@ export function RunningStrip({
       on = x === picked
     return (
       <Fragment key={x.id}>
-        <div className="task-line">
+        <div className="hrow">
           <button
             type="button"
             className={`btn ghost task-row${status === 'running' ? '' : ' ended'}`}
@@ -83,7 +83,7 @@ export function RunningStrip({
                 />
               )}
             </span>
-            <span className="task-desc trunc">{x.text}</span>
+            <span className="trunc">{x.text}</span>
             <span className="muted mono">
               {from !== undefined && (
                 <Elapsed
@@ -108,7 +108,7 @@ export function RunningStrip({
           <div className="task-detail">
             {tk?.command && (
               <div
-                className="task-cmd mono muted trunc"
+                className="mono muted trunc"
                 title={tk.command}
               >
                 $ {tk.command}
@@ -123,18 +123,17 @@ export function RunningStrip({
               ) : (
                 <p className="muted">{text === undefined ? t('common.loading') : t('panel.noOutput')}</p>
               ))}
-            <div className="usage-pop-head">
+            <div className="spread">
               {tk && (
                 <button
                   type="button"
-                  className="btn ghost"
+                  className="btn ghost sm"
                   disabled={!text}
                   onClick={() => text && copy(text)}
                 >
                   {t('tasks.copy')}
                 </button>
               )}
-              <span className="grow" />
               {tk && status === 'running' && (
                 <Confirm
                   danger
@@ -182,36 +181,39 @@ export function RunningStrip({
           stretch
           anchor={(el) => (strip.current ?? el).getBoundingClientRect()}
           close={close}
-          className="usage-pop tasks-pop"
+          className="tasks-pop"
           role="dialog"
           aria-label={t('tasks.title')}
         >
-          <div className="usage-pop-head">
-            <b>{t('tasks.title')}</b>
-            <span className="muted">{head}</span>
-            <span className="grow" />
+          <div className="panel-head">
+            <span className="hstack trunc">
+              <b>{t('tasks.title')}</b>
+              <span className="muted trunc">{head}</span>
+            </span>
             <IconButton
               icon="x"
               label={`${t('settings.close')} (esc)`}
               onClick={close}
             />
           </div>
-          {!groups.length && !done.length && <div className="muted">{t('tasks.none')}</div>}
+          {!groups.length && !done.length && <div className="muted px-3">{t('tasks.none')}</div>}
           {groups.map((g) => (
             <Fragment key={g.kind}>
-              <div className="task-group">{t(GROUP[g.kind])}</div>
+              <div className="rail-lbl">{t(GROUP[g.kind])}</div>
               {g.rows.map(row)}
             </Fragment>
           ))}
           {done.length > 0 && (
-            <button
-              type="button"
-              className="btn ghost task-fold"
-              aria-expanded={ended}
-              onClick={() => setEnded(!ended)}
-            >
-              {ended ? '▾' : '▸'} {t('tasks.ended', { n: done.length })}
-            </button>
+            <div>
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-expanded={ended}
+                onClick={() => setEnded(!ended)}
+              >
+                {ended ? '▾' : '▸'} {t('tasks.ended', { n: done.length })}
+              </button>
+            </div>
           )}
           {ended && done.map(row)}
         </Popover>
