@@ -73,6 +73,10 @@
   min-width: 0;
   min-height: 36px;
 }
+/* on touch (phone.tsx: html.phone, html.tablet) a tab is 44px high: the row grows to hold it, as .topbar does */
+html:is(.phone, .tablet) .tabs {
+  height: auto;
+}
 /* a tab with a close or extra controls: the tab is a span, its title a button inside it */
 .tab > button[role="tab"] {
   display: inline-flex;
