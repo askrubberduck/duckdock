@@ -34,7 +34,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
   return (
     <div className="rev-box">
       <div className="rev-head">
-        <span className="rev-title">
+        <span className="hrow gap-3 flex-wrap">
           <b className={tone}>{verdictOf(last)}</b>
           <b>{t('review.by', { agent: AGENT_NAME[last.agent] })}</b>
           <span className="meta">{meta(last)}</span>
@@ -71,7 +71,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
         >
           <span className="mono">{FINDING_GLYPH[f.state]}</span>
           <span className="rev-find-body">
-            <span className="rev-line">
+            <span className="spread items-baseline">
               <span>{f.text}</span>
               <button
                 className="link mono xs"
@@ -83,7 +83,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
             {f.state !== 'open' && <span className="xs muted">{findingNote(f)}</span>}
             {asking === f.id && act && (
               <form
-                className="rev-why"
+                className="hrow"
                 onSubmit={(e) => (
                   e.preventDefault(),
                   reason.trim() && void act.dismiss(f.id, reason.trim()).then(() => setAsking(null))
@@ -91,7 +91,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
               >
                 <input
                   autoFocus
-                  className="input"
+                  className="input sm grow"
                   value={reason}
                   aria-label={t('review.reason')}
                   placeholder={t('review.reason')}
@@ -121,17 +121,19 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
       {last.pass !== null && !findings.length && <div className="rev-find xs muted">{t('review.none')}</div>}
       {v.rounds.length > 1 && (
         <div className="rev-foot">
-          {v.rounds
-            .slice(0, -1)
-            .reverse()
-            .map((r) => (
-              <span
-                key={r.round}
-                className="meta"
-              >
-                {meta(r)} · {verdictOf(r)} · {tn('review.findings', r.findings.length)}
-              </span>
-            ))}
+          <span className="vstack gap-1">
+            {v.rounds
+              .slice(0, -1)
+              .reverse()
+              .map((r) => (
+                <span
+                  key={r.round}
+                  className="meta"
+                >
+                  {meta(r)} · {verdictOf(r)} · {tn('review.findings', r.findings.length)}
+                </span>
+              ))}
+          </span>
         </div>
       )}
     </div>

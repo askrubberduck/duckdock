@@ -513,7 +513,11 @@ function ItemBody({
       )
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
-      const line = i.e.native && <div className="trans-line">{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</div>
+      const line = i.e.native && (
+        <div className="trans-line">
+          <span>{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</span>
+        </div>
+      )
       const parts = i.e.context ? ctxParts(i.e.context) : undefined
       const card = (line || i.e.context || mirror) && (
         <>
@@ -639,16 +643,18 @@ function ItemBody({
     case 'switch':
       return (
         <div className="trans-line">
-          <Icon name={SWITCH_ICON[i.e.type]} />
-          {i.e.type === 'cleared'
-            ? t('chat.cleared')
-            : i.e.type === 'rewound'
-              ? t('fork.line')
-              : i.e.type === 'agent_stopped'
-                ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
-                : i.e.type === 'moved'
-                  ? t('move.line', { host: i.e.fromHost })
-                  : switchLine(i.e)}
+          <span className="hstack">
+            <Icon name={SWITCH_ICON[i.e.type]} />
+            {i.e.type === 'cleared'
+              ? t('chat.cleared')
+              : i.e.type === 'rewound'
+                ? t('fork.line')
+                : i.e.type === 'agent_stopped'
+                  ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
+                  : i.e.type === 'moved'
+                    ? t('move.line', { host: i.e.fromHost })
+                    : switchLine(i.e)}
+          </span>
         </div>
       )
     case 'done': {

@@ -503,29 +503,31 @@ html.phone .qm-hint:not(.important) {
   bottom: 0;
   background: var(--bg);
 }
-/* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame. The
-   kit's tray hangs under a line (no top border); this one sits on the composer, so it drops its bottom border instead. */
 .tray {
-  max-width: var(--composer-max);
-  margin: 0 auto;
   border: 1px solid var(--border-strong);
-  border-bottom: none;
+  border-top: none;
   background: var(--surface-1);
 }
-.tray:not(:has(.tray-head > *)) {
-  display: none;
-}
 .tray-head {
-  justify-content: space-between;
-  cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-3);
-  padding: 2px var(--sp-3);
+  padding: 6px var(--sp-3);
   font-size: var(--t-xs);
+  cursor: pointer;
 }
 .tray-head:hover {
   background: var(--hover);
+}
+/* the work tray over the dock: as wide as the dock; with nothing in its head, not shown */
+.composer > .tray {
+  width: 100%;
+  max-width: var(--composer-max);
+  margin: 0 auto;
+}
+.tray:not(:has(.tray-head > *)) {
+  display: none;
 }
 .tray-head > .btn {
   flex: none;
