@@ -531,7 +531,7 @@ function ItemBody({
       )
       if (card && !said && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (
-        <div className={`msg-user${fresh ? ' msg-in' : ''}`}>
+        <div className={`user-wrap${fresh ? ' msg-in' : ''}`}>
           {k && image ? (
             <MsgText
               k={k}
@@ -550,7 +550,7 @@ function ItemBody({
             />
           ) : (
             (said || (!i.e.images?.length && !i.e.files?.length)) && (
-              <div className="bubble">
+              <div className="user-msg">
                 <TagText
                   s={said}
                   session={i.e.session}
@@ -559,9 +559,10 @@ function ItemBody({
               </div>
             )
           )}
-          <div className="who reveal">
+          <div className="meta hstack reveal">
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn
+              className=""
               text={said}
               {...(image && {
                 also: () => remember({ s: said, images: i.e.images, files: i.e.files, f: image, file }),
@@ -782,8 +783,11 @@ function ItemBody({
               }
             >
               <Markdown text={plan} />
-              <div className="who muted">
-                <CopyBtn text={plan} />
+              <div className="icon-row reveal">
+                <CopyBtn
+                  className=""
+                  text={plan}
+                />
                 {fork && i.call && (
                   <ForkBtn
                     seq={i.call.seq}

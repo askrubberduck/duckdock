@@ -84,16 +84,12 @@
   flex-direction: column;
   gap: var(--sp-3);
 }
-.msg-user {
-  align-self: flex-end;
-  max-width: 78%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--sp-1);
-  transition: opacity var(--dur) var(--ease);
+/* a message's text keeps its line breaks and wraps a long word */
+.user-msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.msg-user.msg-in {
+.user-wrap.msg-in {
   animation: msg-in 160ms var(--ease) both;
 }
 @keyframes msg-in {
@@ -106,11 +102,10 @@
     transform: none;
   }
 }
-.msg-user.pending .bubble {
-  opacity: 0.65;
+/* the upload's progress: a 2px bar along the sending message's bottom edge */
+.user-msg.sending {
   position: relative;
   overflow: hidden;
-  padding-bottom: calc(var(--sp-2) + 2px);
 }
 .send-prog {
   position: absolute;
@@ -139,23 +134,7 @@
     transform: translateX(300%);
   }
 }
-.msg-user.pending .who {
-  visibility: visible;
-  opacity: 1;
-  gap: 6px;
-}
-.msg-user.pending .who .pct {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-}
-.bubble {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  padding: var(--sp-2) var(--sp-3);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* factory-card, kit-editor, add-host and prep-parts use it */
 .who {
   display: flex;
   gap: var(--sp-1);
@@ -433,10 +412,6 @@ details.tool > .group-body {
   flex: none;
   font-variant-numeric: tabular-nums;
 } /* a step's +/-: opens its diff */
-/* the chat's +/- counts (a step's, a fold's, a turn's footer) are muted: colour only for errors; a diff's lines keep theirs */
-.chat :is(.stat, .foot) :is(.add, .del) {
-  color: var(--fg-muted);
-}
 /* an open read's file as its tab shows it (viewer.tsx FilePreview) */
 .tool-view {
   display: flex;
@@ -1005,27 +980,7 @@ details.tool > .group-body {
 .ev-notice.warn {
   color: var(--warn);
 }
-.foot {
-  font-family: var(--font-mono);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--sp-1);
-  align-items: center;
-  font-size: var(--t-xs);
-  line-height: var(--lh-xs);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.foot.err {
-  color: var(--err);
-}
-.foot.muted {
-  color: var(--fg-muted);
-}
-.foot button.link {
-  color: inherit;
-  white-space: pre;
-}
+
 .working {
   display: flex;
   flex-wrap: wrap;
@@ -1079,21 +1034,14 @@ button.link.omitted {
   bottom: var(--sp-3);
   box-shadow: var(--shadow-pop);
 }
-/* Empty chat / New workspace: clean left-aligned 780px column without giant centered logo. */
 .empty-chat {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-6) 0;
   border-top: 1px solid var(--border);
-  width: 100%;
-  max-width: var(--composer-max);
-  margin: var(--sp-6) auto var(--sp-3);
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4) 0;
-  text-align: left;
-  color: var(--fg-muted);
 }
-.chat-col > .empty-chat,
 .chat-col > .chat-loading {
   margin: 12vh auto 0;
   padding: 0 var(--sp-4);
@@ -1102,16 +1050,6 @@ button.link.omitted {
 .chat-loading .spin {
   width: 24px;
   height: 24px;
-}
-.empty-chat p {
-  margin: 0;
-}
-.empty-chat h2 {
-  margin: 0;
-  font-size: var(--t-md);
-  line-height: var(--lh-md);
-  font-weight: 600;
-  color: var(--fg);
 }
 /* the logo's tile is the dark ground's colour: a faint ring outside it */
 .logo {

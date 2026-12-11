@@ -710,7 +710,7 @@ export function MsgText({
       {segs.length > 0
         && (chips ? (
           <div
-            className="bubble att-text"
+            className="user-msg"
             onCopy={onCopy}
           >
             {segs.map((x, i) =>
@@ -734,7 +734,7 @@ export function MsgText({
             )}
           </div>
         ) : (
-          <div className="bubble">{text(s)}</div>
+          <div className="user-msg">{text(s)}</div>
         ))}
     </>
   )

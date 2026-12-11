@@ -84,10 +84,19 @@ const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | nu
   ms === undefined ? null : <span className={`run-end${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // also: runs on the click too (a user message remembers its files).
-export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => (
+// className: reveal, unless its row reveals it as a whole.
+export const CopyBtn = ({
+  text,
+  also,
+  className = 'reveal',
+}: {
+  text: string
+  also?: () => void
+  className?: string
+}) => (
   <IconButton
     icon="copy"
-    className="copy reveal"
+    className={className}
     label={t('chat.copy')}
     onClick={() => (copy(text), also?.())}
   />
@@ -96,7 +105,7 @@ export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => 
 // Fork: the chat up to seq, to the place picked (forkMenu).
 export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
   <MenuButton
-    className="icon-btn copy reveal"
+    className="icon-btn"
     label={t('fork.here')}
     items={() => forkMenu(seq, fork)}
   >
@@ -107,7 +116,7 @@ export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
 // Hand off: a decided plan, to the new-chat form at the place picked (placeMenu).
 export const HandBtn = ({ go, hosts }: { go: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }) => (
   <MenuButton
-    className="icon-btn copy reveal"
+    className="icon-btn"
     label={t('ap.handoffPlan')}
     items={() => placeMenu(go, hosts)}
   >
@@ -645,7 +654,7 @@ export function PendingBubble({ p }: { p: PendingSend }) {
     p.progress && p.progress.total > 0 ? Math.min(100, Math.round((p.progress.done / p.progress.total) * 100)) : null
   return (
     <div
-      className="msg-user pending msg-in"
+      className="user-wrap msg-in"
       role="status"
       aria-live="polite"
     >
@@ -664,7 +673,7 @@ export function PendingBubble({ p }: { p: PendingSend }) {
         </div>
       )}
       {(p.text || !p.atts.length) && (
-        <div className="bubble">
+        <div className="user-msg sending">
           <TicketText s={p.text} />
           <span
             className={`send-prog${pct === null ? ' indet' : ''}`}
@@ -674,13 +683,13 @@ export function PendingBubble({ p }: { p: PendingSend }) {
           </span>
         </div>
       )}
-      <div className="who">
+      <div className="meta hstack">
         <span
           className="dot hollow"
           aria-hidden
         />
         <span>{t(pct !== null ? 'chat.uploading' : 'chat.sending')}</span>
-        {pct !== null && <span className="pct">{pct}%</span>}
+        {pct !== null && <span className="ink">{pct}%</span>}
       </div>
     </div>
   )

@@ -382,7 +382,7 @@ export const chatBody = (
             // the New workspace screen (new-chat-ws.html): no logo or heading, only the place over the composer
             !place && (
               <div className="empty-chat">
-                <p>{t('chat.listening')}</p>
+                <span className="xs muted">{t('chat.listening')}</span>
               </div>
             )
           )}
