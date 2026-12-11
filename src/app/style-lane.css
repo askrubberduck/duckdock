@@ -64,12 +64,10 @@
   background: var(--surface-2);
   color: var(--fg);
 }
-.ecard .ic.ok,
-.review-card.ok .review-head b {
+.ecard .ic.ok {
   color: var(--ok);
 }
-.ecard .ic.no,
-.review-card.bad .review-head b {
+.ecard .ic.no {
   color: var(--err);
 }
 .ecard .ic.mid {
@@ -349,21 +347,4 @@ html.phone .pair-screen main {
 }
 html.phone.kb .pair-hero .logo {
   display: none;
-}
-
-/* The chat's review card (DD-32) and its verdict by the workspace crumb */
-.review-card .err {
-  color: var(--err);
-}
-.review-f button.sm {
-  margin-left: var(--sp-2);
-}
-.review-why {
-  display: flex;
-  gap: var(--sp-2);
-  margin: var(--sp-1) 0 var(--sp-1) var(--sp-4);
-}
-.review-why input {
-  flex: 1;
-  min-width: 0;
 }

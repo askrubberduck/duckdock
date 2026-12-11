@@ -367,7 +367,7 @@ html:is(.phone, .tablet) input.switch::before {
   inset: min(0px, calc((100% - var(--touch)) / 2));
 } /* a switch's ::after is its knob */
 /* the keyboard clips .chat-wrap, so the slop past an icon button on that edge is not a target: the box itself is */
-html.phone.kb :is(.chat, .composer) button.x {
+html.phone.kb :is(.chat, .composer) button:is(.x, .icon-btn) {
   min-width: var(--touch);
   min-height: var(--touch);
 }

@@ -129,7 +129,7 @@
   max-height: 40vh;
   overflow-y: auto;
   padding-top: 1px;
-  font: 400 var(--text-sm) / 22px var(--font-sans);
+  font: 400 var(--t-sm) / 22px var(--font-sans);
   color: var(--fg);
   outline: none;
   white-space: pre-wrap;
@@ -137,7 +137,7 @@
 }
 .dock-comp.shell .dock-text {
   font-family: var(--font-mono);
-  font-size: var(--text-code);
+  font-size: var(--t-code);
 }
 .dock-text[data-empty]::before {
   content: attr(data-placeholder);
@@ -169,7 +169,7 @@
   vertical-align: middle;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  font: 400 var(--text-2xs) / 1.3 var(--font-sans);
+  font: 400 var(--t-xs) / 1.3 var(--font-sans);
   color: var(--fg);
   white-space: nowrap;
   user-select: none;
@@ -235,7 +235,7 @@
 /* under the text: a permission's warning */
 .dock-note {
   padding: 0 14px 6px 48px;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--warn);
 }
 .dock-foot {
@@ -244,7 +244,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 12px 8px 14px;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .dock-foot .grp {
@@ -263,7 +263,7 @@
   padding: 0;
   border: 0;
   background: none;
-  font: 400 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  font: 400 var(--t-xs) / var(--lh-xs) var(--font-mono);
 }
 .dock-comp.plan .dock-mode {
   color: var(--mode-plan);
@@ -333,7 +333,7 @@
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg);
 }
 .ctx-sec {
@@ -421,7 +421,7 @@
   gap: 6px;
   padding: 5px 10px;
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .qm-title {
@@ -447,7 +447,7 @@ html.phone .qm-hint:not(.important) {
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .qm-row:last-child {
   border-bottom: 0;
