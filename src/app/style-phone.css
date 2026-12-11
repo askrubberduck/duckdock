@@ -1,14 +1,10 @@
-/* Drawer: the rail over a scrim */
+/* system.css 16's drawer scrim, not yet in the kit sheets (ui-components.css); main.tsx draws it beside the sidebar */
 .drawer-scrim {
   position: absolute;
   inset: 0;
   z-index: 10;
   display: flex;
   background: color-mix(in srgb, var(--fg) 22%, transparent);
-}
-.drawer-scrim > .rail {
-  width: 288px;
-  box-shadow: var(--shadow-dialog);
 }
 :root {
   --safe-t: env(safe-area-inset-top, 0px);
@@ -50,6 +46,7 @@ html.phone {
   }
 }
 html.tablet {
+  --touch: 44px;
   --band: calc(var(--touch) + var(--inset-b));
   --bar-t: 52px; /* the main bar: the right drawer hangs under it */
 }
@@ -149,10 +146,6 @@ html.phone .app > .side {
   left: 0;
   padding: var(--safe-t) 0 var(--inset-b) var(--safe-l);
 }
-html.phone .drawer-scrim {
-  position: absolute;
-  inset: 0;
-}
 html.tablet.slim .app > .side {
   position: absolute;
   top: var(--safe-t);
@@ -182,6 +175,9 @@ html.phone .modal-bg {
   padding: 0;
 }
 html.phone .modal {
+  width: 100% !important;
+  max-width: none;
+  border-radius: 0;
   max-height: calc(100% - var(--sp-4) - var(--inset-b));
   padding-top: max(var(--sp-4), var(--safe-t));
   padding-left: max(var(--sp-4), var(--safe-l));
@@ -195,6 +191,7 @@ html.tablet .modal-bg {
   padding-top: max(12vh, var(--safe-t));
 }
 html.tablet .modal {
+  width: min(560px, calc(100vw - 48px)) !important;
   max-height: min(70vh, calc(100% - var(--sp-6)));
 }
 /* the tablet's bottom band: the status bar, its height the reserve, the home bar and the sides inside it */
@@ -349,7 +346,8 @@ html.phone .term-keys button {
 }
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
    own size goes under. A switch and a labelled or read-only tick keep their shape: the label (the row) is the target.
-   The chat and the composer keep their own sizes: an invisible box around a control takes the tap. */
+   The chat, the composer and a sidebar row's name keep their own sizes: an invisible box around a control takes the tap
+   (a 44 px trust shield beside a project's name left the name 3 px in a phone's drawer). */
 html:is(.phone, .tablet)
   :is(
     button,
@@ -497,11 +495,6 @@ html.phone .work .needs {
 html.phone .pop {
   max-width: calc(100vw - 16px);
 }
-html.phone .modal {
-  width: 100% !important;
-  max-width: none;
-  border-radius: 0;
-}
 /* the sidebar: no hover, so a row's ⋯ always there (pin and archive are in it), the hover-only buttons too */
 html:is(.phone, .tablet) .ws-acts {
   position: static;
@@ -596,9 +589,6 @@ html.phone .decision-actions > :is(.solid, .accent, .plan) {
    targets. At WIDE and over the sidebar is a 300 px column for good; narrower (html.slim) a left drawer over a scrim.
    The right column is a right drawer under the main bar, no scrim. One drawer at a time (hooks/use-drawers.ts); the
    frame above places them. */
-html.tablet {
-  --touch: 44px;
-}
 html.tablet .app .nav-it.ws {
   min-height: 52px;
 }
@@ -647,73 +637,49 @@ html.tablet .app > aside.right {
 html.tablet:not(.slim) .settings-nav {
   width: 300px;
 }
-html.tablet .modal {
-  width: min(560px, calc(100vw - 48px)) !important;
-}
 
-/* the phone's head (bar.tsx phoneHead, system.css .phead) and its one tab row */
+/* the phone's head (bar.tsx phoneHead, phone.html .phead): the kit's fixed height, grown by the 44 px touch floor */
 html.phone .phead {
   height: auto;
   min-height: var(--h-bar);
-} /* the kit's fixed height: the 44 px touch floor grows it */
-.phone-tabs {
-  flex: none;
-  padding: 0 var(--sp-3);
 }
-.phone-tabs .tab {
-  gap: var(--sp-1);
-}
-/* the keyboard up: the tab row goes, so the composer keeps its room above the keyboard */
-html.phone.kb .phone-tabs {
+/* the keyboard up: the head's tab row goes, so the composer keeps its room above the keyboard */
+html.phone.kb .phead + .tabs {
   display: none;
 }
-/* the phone's bottom sheets (phone-chats.tsx, usage.tsx; phone.html screens 2 and 6) */
+/* system.css 16's list sheet, not yet in the kit sheets (ui-components.css) */
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet.flush {
+  padding: 0;
+  gap: 0;
+}
+.sheet.flush .sheet-head {
+  padding: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.sheet.flush .mi {
+  padding: 10px var(--sp-3);
+}
+/* the chat sheet (phone-chats.tsx) is a Dialog: at the bottom edge, the phone's dialog padding off */
 html.phone .modal-bg:has(> .modal.sheet) {
   align-items: flex-end;
 }
 html.phone .modal.sheet {
   max-height: 70dvh;
   overflow: hidden;
-  gap: 0;
   padding: 0 0 var(--inset-b);
-  border-top: 1px solid var(--border-strong);
-}
-.sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-bottom: 1px solid var(--border);
+  border-radius: 0;
 }
 .sheet-list {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.sheet-chat {
-  width: 100%;
-  height: auto;
-  padding: 10px var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-}
-.sheet-chat.on .sheet-chat-t {
-  font-weight: 600;
-}
-.sheet-chat-l {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.sheet-chat-t {
-  display: inline-flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-width: 0;
 }
 html.phone .setting-more > summary {
   padding: var(--sp-2) 0;

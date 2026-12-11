@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The phone's chat list of a workspace (phone.html screen 2): a sheet from the bottom, opened by the Chat tab. A row:
 // the chat's mark and title, its model, permission and last activity; a chat that waits for the human has its badge.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import { AGENT_NAME } from '../client/look.ts'
 import { ago, chatMark, lastActive } from '../client/store.ts'
@@ -50,7 +50,7 @@ export function PhoneChatSheet({
       {open && (
         <InBody>
           <Dialog
-            className="sheet"
+            className="sheet flush"
             aria-label={wsLabelText}
             onClose={() => setOpen(false)}
             onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setOpen(false))}
@@ -66,33 +66,35 @@ export function PhoneChatSheet({
               </button>
             </div>
             <div className="sheet-list">
-              {chats.map((c) => {
+              {chats.map((c, i) => {
                 const on = !composing && c === cur,
                   m = chatMark(c.host.name, c.session),
                   s = c.session
                 return (
-                  <button
-                    key={c.key}
-                    type="button"
-                    className={`mi sheet-chat${on ? ' on' : ''}`}
-                    aria-current={on || undefined}
-                    onClick={() => (pickChat(c.host.name, s), setOpen(false))}
-                  >
-                    <span className="sheet-chat-l">
-                      <span className="sheet-chat-t">
-                        <MarkGlyph m={m} />
-                        <span className="trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
+                  <Fragment key={c.key}>
+                    {i > 0 && <div className="mi-sep" />}
+                    <button
+                      type="button"
+                      className={on ? 'mi on' : 'mi'}
+                      aria-current={on || undefined}
+                      onClick={() => (pickChat(c.host.name, s), setOpen(false))}
+                    >
+                      <span className="mi-body">
+                        <span className="hstack">
+                          <MarkGlyph m={m} />
+                          <span className="trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
+                        </span>
+                        <span className="meta trunc">
+                          {[
+                            s.model ?? AGENT_NAME[s.agent],
+                            s.permission,
+                            ago(Date.now() - lastActive(c.host.name, s)),
+                          ].join(' · ')}
+                        </span>
                       </span>
-                      <span className="meta trunc">
-                        {[
-                          s.model ?? AGENT_NAME[s.agent],
-                          s.permission,
-                          ago(Date.now() - lastActive(c.host.name, s)),
-                        ].join(' · ')}
-                      </span>
-                    </span>
-                    {m === 'input' && <span className="badge-need">1</span>}
-                  </button>
+                      {m === 'input' && <span className="badge-need">1</span>}
+                    </button>
+                  </Fragment>
                 )
               })}
             </div>

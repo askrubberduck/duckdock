@@ -100,7 +100,7 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
   return (
     <>
       <div
-        className="bar phead"
+        className="phead"
         data-tauri-drag-region
       >
         {nav}
@@ -118,7 +118,7 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
           <Icon name="more" />
         </MenuButton>
       </div>
-      <Tabs className="phone-tabs">
+      <Tabs className="px-3">
         {chatsView ? (
           <Tab
             on={on === 'chat'}
