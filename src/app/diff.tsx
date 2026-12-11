@@ -362,7 +362,7 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
   useEffect(() => void setTimeout(() => ref.current?.focus()), [range.start, range.end])
   const submit = () => text.trim() && acts.current.submit({ path, range }, text)
   return (
-    <div className="comment-box">
+    <div className="inline-cmt">
       <span className="meta">{rangeLabel(range)}</span>
       <textarea
         className="textarea"

@@ -52,7 +52,7 @@ export function TasksSec({
     if (k && !Object.hasOwn(rows, k)) void put(k, { when: '' }).then((ok) => ok && (setName(''), setOpen(k)))
   }
   const entries = Object.entries(rows)
-  // a body line: its label in the 130px column, the control beside it (the design's task-body)
+  // a body line: its label in the 130px column, the control beside it (the design's acc-body)
   const line = (label: string, ctl: ReactNode) => (
     <div className="task-line">
       <span className="xs muted">{label}</span>
@@ -82,11 +82,11 @@ export function TasksSec({
           return (
             <div
               key={k}
-              className={`task-item${on ? ' open' : ''}`}
+              className={`acc-item${on ? ' open' : ''}`}
             >
               <button
                 type="button"
-                className="task-head"
+                className="acc-head task-head"
                 aria-expanded={on}
                 onClick={() => setOpen(on ? null : k)}
               >
@@ -102,7 +102,7 @@ export function TasksSec({
                 <Chev />
               </button>
               {on && (
-                <div className="task-body">
+                <div className="acc-body">
                   {line(
                     t('task.when'),
                     <AutoField

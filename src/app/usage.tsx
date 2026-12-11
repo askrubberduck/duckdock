@@ -209,7 +209,7 @@ export function ContextChip({
                   tick={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : null}
                   tip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
                 />
-                <div className="ctx-act">
+                <div className="ctx-foot">
                   {compact ? (
                     <Confirm
                       label={t('ctx.compact')}

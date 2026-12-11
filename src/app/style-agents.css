@@ -509,35 +509,14 @@ details.adv[open] > summary {
   align-items: baseline;
   gap: var(--sp-2);
 }
-.task-item {
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-.task-item.open {
-  border-color: var(--border-strong);
-}
+/* a task's accordion head (the kit's acc-head): its columns */
 .task-head {
-  display: grid;
   grid-template-columns: 130px minmax(0, 1fr) auto auto;
-  gap: var(--sp-3);
-  align-items: center;
   width: 100%;
-  padding: var(--sp-2) var(--sp-3);
   text-align: left;
 }
-.task-head:hover {
-  background: var(--hover);
-}
-.task-item.open .chev {
+.acc-item.open .chev {
   transform: rotate(90deg);
-}
-.task-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: var(--sp-3);
-  border-top: 1px solid var(--border);
-  background: var(--surface-1);
 }
 .task-line {
   display: grid;

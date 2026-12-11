@@ -238,17 +238,8 @@
       inset 0 0 0 1px var(--fg);
   }
 }
-/* the comment under the lines (diff.html .inline-cmt) */
-.comment-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  max-width: 640px;
-  margin: var(--sp-2) var(--sp-4) var(--sp-2) 72px;
-  padding: var(--sp-3);
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
+/* the comment under the lines (the kit's inline-cmt): its text wraps inside the diff's pre */
+.inline-cmt {
   white-space: normal;
 }
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
@@ -258,11 +249,11 @@
   font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
-.comment-box textarea {
+.inline-cmt textarea {
   width: 100%;
   resize: vertical;
 }
-.comment-box .actions {
+.inline-cmt .actions {
   display: flex;
   gap: var(--sp-2);
 }

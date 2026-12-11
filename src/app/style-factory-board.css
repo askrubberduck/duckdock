@@ -111,15 +111,6 @@
   background: var(--surface-1);
   border-left: 1px solid var(--border);
 }
-.ff-drawer .dh {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  flex: none;
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
 .ff-drawer .dt {
   flex: 1;
   min-width: 0;

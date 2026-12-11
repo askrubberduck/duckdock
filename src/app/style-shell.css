@@ -1217,13 +1217,6 @@ button.board-ic .icon {
 .host-pop {
   width: 264px;
 }
-.host-counts {
-  display: flex;
-  gap: 10px;
-  padding: 6px var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--t-xs);
-}
 .mi-host {
   display: inline-flex;
   align-items: center;

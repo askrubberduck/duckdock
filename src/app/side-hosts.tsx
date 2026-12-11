@@ -73,7 +73,7 @@ export function HostSwitch({
           onKeyDown={(e) => e.key === 'Enter' && hosts[0] && (close(), hosts[0].act?.())}
         />
       </div>
-      <div className="host-counts">
+      <div className="menu-note">
         <span className="ok">{t('side.online', { n: on })}</span>
         {off > 0 && <span className="err">{t('side.offline', { n: off })}</span>}
       </div>

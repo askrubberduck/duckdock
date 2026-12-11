@@ -55,7 +55,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
             className="rev-find"
           >
             <span className={c.pass ? 'ok' : 'err'}>{c.pass ? '✓' : '✕'}</span>
-            <span className="rev-body">
+            <span className="rev-find-body">
               <span>
                 <b className="xs">{c.id}</b> {c.text}
               </span>
@@ -70,7 +70,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
           className={`rev-find${f.state !== 'open' ? ' muted' : ''}`}
         >
           <span className="mono">{FINDING_GLYPH[f.state]}</span>
-          <span className="rev-body">
+          <span className="rev-find-body">
             <span className="rev-line">
               <span>{f.text}</span>
               <button

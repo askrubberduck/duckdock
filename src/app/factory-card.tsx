@@ -36,7 +36,7 @@ export function drawer(
       aria-label={label}
       data-card={card}
     >
-      <div className="dh">
+      <div className="insp-head">
         <IconButton
           icon="arrowLeft"
           className="back"
