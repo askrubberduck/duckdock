@@ -83,30 +83,30 @@
   font: 600 var(--t-md)/var(--font-extent) var(--font-sans);
   color: var(--fg);
 }
-.ecard .crit {
+.ecard .crit-list {
   list-style: none;
   margin: var(--sp-2) 0 0;
   padding: 0;
 }
-.ecard .crit li {
+.ecard .crit-list li {
   display: grid;
   grid-template-columns: 16px 1fr;
   gap: var(--sp-2);
   padding: var(--sp-1) 0;
   color: var(--fg);
 }
-.ecard .crit b {
+.ecard .crit-list b {
   font-family: var(--font-mono);
   text-align: center;
 }
-.ecard .crit .ok,
+.ecard .crit-list .ok,
 .lane-tag.fixed {
   color: var(--ok);
 }
-.ecard .crit .err {
+.ecard .crit-list .err {
   color: var(--err);
 }
-.ecard .crit .un,
+.ecard .crit-list .un,
 .pair-kv dt {
   color: var(--fg-muted);
 }

@@ -178,7 +178,7 @@
   width: 420px;
   max-width: 100%;
 }
-.perm-rules tr.hl {
+.perm-rules tr.hit {
   background: var(--selected);
 }
 .perm-acts {

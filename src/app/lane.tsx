@@ -266,7 +266,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
           </Fold>
         )}
         {task.criteria.length > 0 && (
-          <ul className="crit">
+          <ul className="crit-list">
             {task.criteria.map((c) => (
               <li
                 key={c.text}

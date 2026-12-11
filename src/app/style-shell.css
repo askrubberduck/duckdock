@@ -1175,54 +1175,17 @@ button.board-ic .icon {
   background: var(--hover);
 }
 
-/* the rail's foot (main.html): the limits strip over the utility bar */
-.rail-foot {
-  flex: none;
-  border-top: 1px solid var(--border);
-}
-.limits-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
+/* the rail's foot limits strip is a button: its reset yields to the kit's border and hover */
+:where(.limits-bar) {
   width: 100%;
-  padding: 6px var(--sp-3);
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: transparent;
-  color: var(--fg-muted);
   font: var(--t-xs) / var(--lh-xs) var(--font-sans);
-  cursor: pointer;
-}
-.limits-bar:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-.lim-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 .lim-ag {
   width: 6px;
   height: 6px;
   flex: none;
-}
-.mbar {
-  display: inline-block;
-  width: 24px;
-  height: 4px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.mbar > i {
-  display: block;
-  height: 100%;
-  background: var(--fg-muted);
-}
-.mbar.hi > i {
-  background: var(--accent);
 }
 .util-bar {
   display: flex;

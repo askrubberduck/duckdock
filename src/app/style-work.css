@@ -83,11 +83,6 @@
     background var(--dur) var(--ease);
 }
 .work .col-h {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding-bottom: var(--sp-1);
-  font-weight: 600;
   font-size: var(--t-sm);
 }
 .col-fold {
@@ -169,12 +164,7 @@
   height: 8px;
 }
 .wcard-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
   min-width: 0;
-  padding-top: var(--sp-1);
 }
 .wcard-left {
   display: inline-flex;
@@ -403,13 +393,13 @@
 .wi-desc.open {
   max-height: none;
 }
-.work .crit,
+.work .crit-list,
 .lane {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.work .crit li {
+.work .crit-list li {
   display: grid;
   grid-template-columns: 16px 1fr auto;
   gap: var(--sp-2);
@@ -417,23 +407,23 @@
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
 }
-.work .crit li:first-child {
+.work .crit-list li:first-child {
   border-top: 0;
 }
-.work .crit .m {
+.work .crit-list .m {
   font: 600 var(--t-code)/var(--lh-code) var(--font-mono);
   text-align: center;
 }
-.work .crit .pass {
+.work .crit-list .pass {
   color: var(--ok);
 }
-.work .crit .fail {
+.work .crit-list .fail {
   color: var(--err);
 }
-.work .crit .none {
+.work .crit-list .none {
   color: var(--fg-muted);
 }
-.work .crit .why {
+.work .crit-list .why {
   display: block;
   color: var(--err);
   margin-top: var(--sp-1);

@@ -345,13 +345,6 @@
 .mi-acts {
   display: inline-flex;
 }
-.mi kbd {
-  margin: 0;
-  border: none;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
 /* Chip tones and its open state */
 .chips {
   display: flex;

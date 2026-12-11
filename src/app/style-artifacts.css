@@ -29,39 +29,11 @@
   padding: var(--sp-3);
 }
 /* a thread's card (system.css .th-card): its quote, its notes, the replies under a rule, its state and acts */
-.th-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-}
 .th-card.done {
   opacity: 0.7;
 }
 .th-quote {
-  border-left: 2px solid var(--border-strong);
-  padding-left: var(--sp-2);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
   overflow-wrap: anywhere;
-}
-.th-reply {
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-  font-size: var(--t-xs);
-}
-.th-card .spread {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-.th-card .hrow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 /* narrow: the threads under the file */
 @media (max-width: 720px) {

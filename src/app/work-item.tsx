@@ -597,7 +597,7 @@ export function Item({
                           </span>
                         )}
                       </h4>
-                      <ul className="crit">
+                      <ul className="crit-list">
                         {crits.map((x, j) => (
                           <li
                             key={j}

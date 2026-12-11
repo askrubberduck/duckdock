@@ -33,26 +33,9 @@ html:is(.phone, .tablet.slim) .settings-nav .rail-head {
 }
 /* a settings page in the rail: icon, label, its meta right */
 .nav-it {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-3);
   border: 0;
-  background: none;
-  color: var(--fg);
   font: 400 var(--t-sm) / 1 var(--font-sans);
-  text-align: left;
-  cursor: pointer;
   flex: none;
-}
-.nav-it:hover {
-  background: var(--hover);
-}
-.nav-it.on {
-  background: var(--selected);
-  font-weight: 600;
 }
 .nav-it > .icon {
   flex: none;

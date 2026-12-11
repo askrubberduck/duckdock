@@ -22,26 +22,8 @@
   gap: var(--sp-2);
   align-items: center;
 }
-/* the totals (usage.html): one row between two rules, a rule between each */
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
 .kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  padding: var(--sp-3) var(--sp-4);
-  border-right: 1px solid var(--border);
-}
-.kpi:first-child {
-  padding-left: 0;
-}
-.kpi:last-child {
-  border-right: none;
 }
 @media (max-width: 600px) {
   .report-body {

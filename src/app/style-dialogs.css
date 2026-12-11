@@ -509,12 +509,7 @@ button.pr-file {
 }
 /* the panel's PR row (panel-pr.tsx PrHead, pr-panel.html): number and verdict at the left, the action and ⋯ at the right */
 .panel-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
   height: var(--h-bar);
-  padding: 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
   background: var(--surface-1);
   white-space: nowrap;
 }
@@ -534,46 +529,6 @@ button.pr-file {
   max-width: var(--composer-max);
   margin: 0 auto var(--sp-4);
   padding: var(--sp-6) var(--sp-4) 0;
-}
-.place-list {
-  display: flex;
-  flex-direction: column;
-  border-block: 1px solid var(--border);
-}
-.place-row {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  align-items: center;
-  min-height: 36px;
-  padding: 0 var(--sp-2);
-  cursor: pointer;
-}
-.place-row + .place-row {
-  border-top: 1px solid var(--border);
-}
-.place-row:hover {
-  background: var(--hover);
-}
-.place-row.on {
-  background: var(--selected);
-  font-weight: 600;
-}
-.place-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.place-mark {
-  flex: none;
-  width: 14px;
-  text-align: center;
-  font-family: var(--font-mono);
-  color: var(--fg-muted);
-}
-.place-row.on .place-mark {
-  color: var(--fg);
 }
 /* the first run (panes/chat.tsx, onboarding.html): a framed card, three steps, the palette's hint */
 .first-run {

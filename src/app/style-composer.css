@@ -234,8 +234,6 @@
 }
 /* under the text: a permission's warning */
 .dock-note {
-  padding: 0 14px 6px 48px;
-  font-size: var(--t-xs);
   color: var(--warn);
 }
 .dock-foot {
@@ -272,10 +270,7 @@
   color: var(--mode-shell);
 }
 .send-btn {
-  width: var(--h-xs);
-  height: var(--h-xs);
   min-height: 0;
-  padding: 0;
 }
 .send-btn.sending:disabled {
   opacity: 1;
@@ -409,10 +404,6 @@
 /* queued messages above the dock (chat-queue.tsx QueueStrip; chat-elements.html): a head, then a row each */
 .queue {
   margin-bottom: var(--sp-2);
-  display: flex;
-  flex-direction: column;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
   overflow: hidden;
 }
 .qm-head {

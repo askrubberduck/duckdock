@@ -402,7 +402,7 @@ button.alias[aria-selected="true"] {
   min-width: 0;
   overflow: hidden;
 }
-.editor .hl,
+.editor .hl-layer,
 .editor textarea.raw {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -410,22 +410,22 @@ button.alias[aria-selected="true"] {
   font: inherit;
   tab-size: 2;
 }
-.editor .hl {
+.editor .hl-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   color: var(--fg);
 }
-.editor .hl .k {
+.editor .hl-layer .k {
   color: var(--agent-codex);
 }
-.editor .hl .h {
+.editor .hl-layer .h {
   font-weight: 600;
 }
-.editor .hl .c {
+.editor .hl-layer .c {
   color: var(--fg-faint);
 }
-.editor .hl .x {
+.editor .hl-layer .x {
   background: var(--err-soft);
 }
 .editor textarea.raw {
@@ -472,7 +472,7 @@ button.alias[aria-selected="true"] {
 .step.fail .gl {
   color: var(--err);
 }
-.steps {
+.check-steps {
   display: grid;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -612,21 +612,6 @@ button.alias[aria-selected="true"] {
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
 }
-.step-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 10px var(--sp-4);
-  border-bottom: 2px solid transparent;
-  color: var(--fg-muted);
-  font: 400 var(--t-xs) / 1 var(--font-sans);
-}
-.step-btn.on {
-  color: var(--fg);
-  font-weight: 600;
-  border-bottom-color: var(--fg);
-  background: var(--bg);
-}
 .step-btn.done {
   color: var(--ok);
 }
@@ -650,13 +635,4 @@ button.alias[aria-selected="true"] {
 /* Settings › Groups: every host with its group; the ticked ones move together (settings-groups.tsx) */
 .group-hosts th:first-child {
   width: 28px;
-}
-.bulk-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) 14px;
-  background: var(--fg);
-  color: var(--bg);
 }

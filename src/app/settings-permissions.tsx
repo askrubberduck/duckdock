@@ -142,7 +142,7 @@ export function PermissionsPage({
     ) : (
       <tr
         key={k ?? ruleText(r)}
-        className={hit?.rule === r ? 'hl' : undefined}
+        className={hit?.rule === r ? 'hit' : undefined}
       >
         <td>
           <DecisionChip d={r.decision} />

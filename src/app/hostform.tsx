@@ -674,7 +674,7 @@ function RawEditor({
       <div className="ed-wrap">
         <pre
           ref={hl}
-          className="hl"
+          className="hl-layer"
           aria-hidden="true"
         >
           {lines.map((l, i) => (
@@ -839,7 +839,7 @@ export function CheckList({
           <span className="dim small">{t('host.checking')}</span>
         )}
       </div>
-      <div className="steps">
+      <div className="check-steps">
         {STEPS.map((s, i) => {
           const x = c[s],
             warn = (s === 'connect' && root) || (s === 'admin' && noAdmin(c)) || (s === 'logout' && !!x?.stops),

@@ -670,10 +670,7 @@ html.phone .modal.sheet {
   border-top: 1px solid var(--border-strong);
 }
 .sheet-head {
-  display: flex;
   gap: var(--sp-2);
-  align-items: center;
-  justify-content: space-between;
   padding: var(--sp-3);
   border-bottom: 1px solid var(--border);
 }

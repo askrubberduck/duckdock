@@ -68,6 +68,9 @@
   --ansi-14: #14948a;
   --ansi-15: #8f8b82;
   /* the usage report's series (report.tsx): categorical palette */
+  --syn-kw: #8250df;
+  --syn-ty: #1b7d46;
+  --syn-str: #b8420c;
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -214,6 +217,9 @@
     --ansi-13: #d4b8ff;
     --ansi-14: #82e3d6;
     --ansi-15: #f3f1ec;
+    --syn-kw: #c099ff;
+    --syn-ty: #6ee09e;
+    --syn-str: #ff9c6b;
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
@@ -293,6 +299,9 @@
   --ansi-13: #d4b8ff;
   --ansi-14: #82e3d6;
   --ansi-15: #f3f1ec;
+  --syn-kw: #c099ff;
+  --syn-ty: #6ee09e;
+  --syn-str: #ff9c6b;
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;

@@ -1,33 +1,9 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
-/* a post (system.css .post): its author line and acts, its body; its replies a thread under it */
-.post {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 780px;
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--border);
-}
-.post:last-child {
-  border-bottom: none;
-}
-.post-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
 .post-author {
-  display: inline-flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2);
   min-width: 0;
 }
 .post-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
   opacity: 0;
 }
 .post:is(:hover, :focus-within) .post-acts {
@@ -46,14 +22,6 @@
 .post-body {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.thread {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: 4px 0 0 var(--sp-4);
-  padding-left: var(--sp-3);
-  border-left: 1px solid var(--border-strong);
 }
 .thread > .post {
   border-bottom: none;

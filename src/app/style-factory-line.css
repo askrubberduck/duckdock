@@ -164,43 +164,22 @@
 }
 /* a token (factory.html): key and COND, title, DETAIL and project */
 .tok {
-  display: flex;
-  flex-direction: column;
   align-items: stretch;
-  gap: 4px;
   min-width: 0;
   min-height: 0;
   height: auto;
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--bg);
   color: var(--fg);
   text-align: left;
   font-weight: 400;
   white-space: normal;
-  cursor: pointer;
-}
-.tok:hover {
-  border-color: var(--border-strong);
-}
-.tok.on {
-  background: var(--selected);
-  border-color: var(--fg);
 }
 .tok.on > .xs {
   font-weight: 600;
-}
-.tok.need {
-  border-color: var(--accent);
 }
 .tok.bad {
   border-color: var(--err);
 }
 .tok-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
   min-width: 0;
   white-space: nowrap;
 }
@@ -225,37 +204,8 @@
   align-items: start;
   padding: var(--sp-4);
 }
-.stn {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-  padding-top: var(--sp-2);
-  border-top: 2px solid var(--border);
-}
-.stn.active {
-  border-top-color: var(--fg);
-}
-.stn.gate {
-  border-top-color: var(--accent);
-}
 .stn.halt {
   border-top-color: var(--err);
-}
-.stn-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-1);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
-.stn-h .nm {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  color: var(--fg);
 }
 /* a station inside its column: its name over its tickets where the column holds several */
 .stn-grp {

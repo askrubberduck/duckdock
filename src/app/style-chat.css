@@ -539,22 +539,22 @@ button.run-line,
   color: var(--fg-muted);
 }
 /* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
-:is(.thread > .group-head, .recv .h) > .link {
+:is(.chat-thread > .group-head, .recv .h) > .link {
   display: block;
   text-align: left;
 }
-.thread > .group-head > button.ghost {
+.chat-thread > .group-head > button.ghost {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   padding: 0;
   flex: none;
 }
-.thread .g {
+.chat-thread .g {
   color: var(--c);
   font-family: var(--font-mono);
 }
-.thread > .group-head > .t {
+.chat-thread > .group-head > .t {
   margin-left: auto;
   padding-left: var(--sp-2);
   color: var(--fg-muted);
@@ -636,14 +636,6 @@ button.run-line,
 .composer > .decision.plan .prose {
   max-height: 30vh;
   overflow: auto;
-}
-.plan-note {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
 }
 .plan-cancel {
   margin-left: auto;
@@ -731,35 +723,9 @@ button.run-line,
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* The agent's questions (plan-questions.html): one at a time over the composer under its steps, its options as rows
-   with their key; the feed keeps each question and its answer */
-.q-steps {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .q-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
   min-height: 0;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
   font: 400 var(--t-xs) / 1 var(--font-sans);
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-.q-step.done {
-  color: var(--fg);
-}
-.q-step.on {
-  border-color: var(--fg);
-  background: var(--bg);
-  color: var(--fg);
-  font-weight: 600;
 }
 .q-text {
   font-weight: 600;
@@ -770,38 +736,15 @@ button.run-line,
   gap: 8px;
 }
 .q-opt {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
   min-height: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--fg);
-  text-align: left;
   white-space: normal;
-  font: 400 var(--t-sm) / 18px var(--font-sans);
-  cursor: pointer;
-}
-.q-opt:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: var(--hover);
 }
 .q-opt[aria-checked="true"] {
   border-color: var(--fg);
   background: var(--selected);
 }
 .q-key {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  margin-top: 1px;
-  border: 1px solid var(--border-strong);
   font: 400 11px/1 var(--font-mono);
-  color: var(--fg-muted);
 }
 .q-opt[aria-checked="true"] .q-key {
   background: var(--fg);
@@ -829,19 +772,13 @@ button.run-line,
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
-/* the questions in the feed: a row each, its answer once given (plan-questions.html settled Q&A) */
-.qa-done {
-  font-size: var(--t-xs);
-}
 .qa-h {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 .qa-row {
-  display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
-  gap: 10px;
 }
 /* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
    chat and on the Factory's screens alike; closed or only telling, muted */
@@ -1002,21 +939,6 @@ button.run-line,
 .working .clock {
   font-family: var(--font-mono);
 }
-/* a transition in the stream (fork, hand-off, clear, move): its words centred between two hairlines */
-.trans-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
-.trans-line::before,
-.trans-line::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
 .ctx-card > summary {
   display: flex;
   gap: var(--sp-2);
@@ -1051,9 +973,6 @@ button.link.omitted {
   width: 100%;
   max-width: var(--composer-max);
   margin: var(--sp-6) auto var(--sp-3);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4) 0;
   text-align: left;
@@ -1122,36 +1041,12 @@ button.link.omitted {
 .empty .actions {
   margin: var(--sp-1) 0 var(--sp-3);
 }
-/* The chat's review (chat-rows-review.tsx; chat-workflows.html): a framed card, no stripe or tint. Its head the
-   verdict, a row a criterion or finding, the earlier rounds in its foot. */
-.rev-box {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
-}
-.rev-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
 .rev-title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
   min-width: 0;
-}
-.rev-find {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
 }
 .rev-find:last-child {
   border-bottom: none;
@@ -1179,9 +1074,7 @@ button.link.omitted {
   min-width: 0;
 }
 .rev-foot {
-  display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px 14px;
-  background: var(--surface-1);
 }

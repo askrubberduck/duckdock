@@ -838,7 +838,7 @@ export function ThreadRow({
     go = link?.(r.chat.id).open
   return (
     <div
-      className="group thread"
+      className="group chat-thread"
       style={{ '--c': `var(--${FROM_LOOK.board.tone})` } as CSSProperties}
     >
       <div className="group-head">

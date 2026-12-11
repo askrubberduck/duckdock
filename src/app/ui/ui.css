@@ -62,12 +62,6 @@ body {
 .code {
   font: 400 var(--t-code) / var(--lh-code) var(--font-mono);
 }
-.muted {
-  color: var(--fg-muted);
-}
-.faint {
-  color: var(--fg-faint);
-}
 .xs {
   font-size: var(--t-xs);
   line-height: var(--lh-xs);
@@ -88,18 +82,6 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ok {
-  color: var(--ok);
-}
-.warn {
-  color: var(--warn);
-}
-.err {
-  color: var(--err);
-}
-.accent {
-  color: var(--accent-text);
 }
 
 a.link,
@@ -672,7 +654,8 @@ kbd {
   padding: var(--sp-3) 0;
   border-top: 1px solid var(--border);
 }
-.setting-row:first-of-type {
+.setting-row:first-of-type,
+.setting-row.first {
   border-top: none;
   padding-top: 0;
 }
@@ -900,6 +883,7 @@ kbd {
 
 .decision-title {
   display: inline-flex;
+  align-items: baseline;
   gap: var(--sp-2);
 }
 .decision-tag {
@@ -1108,6 +1092,7 @@ kbd {
   }
 }
 .side-panel,
+.inspector,
 .split-pane {
   container-type: inline-size;
 }
@@ -1219,9 +1204,6 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
   animation-play-state: paused !important;
 }
 
-.grow {
-  flex: 1;
-}
 .pad {
   padding: var(--sp-3);
 }

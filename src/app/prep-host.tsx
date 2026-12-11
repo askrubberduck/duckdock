@@ -595,7 +595,7 @@ export function PrepHost({
           {rows ? (
             <>
               <div className="rail-lbl">{t('prep.runSteps')}</div>
-              <div className="steps run-steps">
+              <div className="check-steps run-steps">
                 {rows.map((r) => (
                   <div key={r.k}>
                     <div className={`step ${r.st === 'q' ? 'pending' : r.st}`}>

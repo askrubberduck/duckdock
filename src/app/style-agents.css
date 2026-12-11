@@ -408,33 +408,10 @@ details.adv[open] > summary {
   min-width: 0;
 }
 .slot-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--bg);
   cursor: grab;
-}
-.slot-row.def {
-  border-color: var(--fg);
 }
 .slot-row.off {
   opacity: 0.55;
-}
-.slot-num {
-  width: 18px;
-  height: 18px;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  background: var(--surface-2);
-  color: var(--fg-muted);
-  font: 600 var(--t-xs) / 1 var(--font-mono);
-}
-.slot-row.def .slot-num {
-  background: var(--fg);
-  color: var(--bg);
 }
 .slot-at {
   flex: 1;

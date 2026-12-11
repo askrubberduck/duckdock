@@ -4,6 +4,7 @@
 @import "./ui/ui-tabs.css";
 @import "./ui/ui-content.css";
 @import "./ui/ui-shim.css";
+@import "./ui/ui-components.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./style-shell.css";
 @import "./style-chat.css";
