@@ -1484,6 +1484,7 @@ export const en = {
   'toast.ungrouped': 'Removed from {name}',
   'toast.groupDeleted': 'Deleted group {name}',
   'bar.wsActions': 'Workspace actions',
+  'bar.chats': 'Chats · {ws}',
   'bar.chatList': 'Open the chat list',
   'menu.openWith': 'Open with',
   'menu.openPort': 'Open localhost:{port}',

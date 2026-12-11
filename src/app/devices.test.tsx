@@ -227,7 +227,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
 }, 15_000)
 
 const WHO: Who = { node: 'mac', login: 'me@x', owner: true, paired: false }
-const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h2')[0]?.props.children)
+const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h1')[0]?.props.children)
 
 test("the phone's pairing screen: code entry, a refused code, paired; revoked and a foreign login", async () => {
   const sent: string[] = []

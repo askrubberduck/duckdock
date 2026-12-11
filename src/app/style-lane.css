@@ -266,37 +266,21 @@
   gap: var(--sp-4);
 }
 .pair-hero {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.pair-hero h1 {
+  display: flex;
   gap: var(--sp-2);
-  text-align: center;
-}
-.pair-hero h2 {
+  align-items: center;
   margin: 0;
-  font-size: var(--t-md);
+}
+.pair-brand {
+  flex: none;
   font-weight: 600;
-}
-.pair-hero p {
-  margin: 0;
-  max-width: 34ch;
-}
-.pair-badge {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-}
-.pair-badge.ok {
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
-}
-.pair-badge.err {
-  color: var(--err);
-  background: var(--err-soft);
-}
-.pair-badge .icon {
-  width: 28px;
-  height: 28px;
 }
 .pair-entry {
   position: relative;

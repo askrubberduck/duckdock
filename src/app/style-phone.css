@@ -396,7 +396,7 @@ html.phone .run-kinds {
 html.phone .tabrow .tab {
   max-width: 180px;
 }
-html.phone .ws-summary {
+html.phone .ws-pop {
   width: calc(100vw - var(--sp-4));
 }
 html.phone .settings-nav-top {
@@ -651,15 +651,14 @@ html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
 }
 
-/* Phone bottom sheets: chat switcher and context/pacing (panes/bar.tsx, usage.tsx) */
+/* the phone's bottom sheets (phone-chats.tsx, usage.tsx; phone.html screens 2 and 6) */
 .phone-chats-btn {
   display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 var(--sp-1);
   flex-shrink: 0;
+  gap: 2px;
+  align-items: center;
+  padding: 0 var(--sp-1);
 }
-/* Dialog's bottom-sheet look */
 html.phone .modal-bg:has(> .modal.sheet) {
   align-items: flex-end;
 }
@@ -667,42 +666,45 @@ html.phone .modal.sheet {
   max-height: 70dvh;
   overflow: hidden;
   gap: 0;
-  padding: 0 0 max(var(--sp-3), var(--inset-b));
+  padding: 0 0 var(--inset-b);
   border-top: 1px solid var(--border-strong);
 }
-.phone-sheet-head {
+.sheet-head {
   display: flex;
-  align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-3);
   border-bottom: 1px solid var(--border);
 }
-.phone-sheet-list {
+.sheet-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
 }
-.phone-sheet-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-3);
-  text-align: left;
+.sheet-chat {
+  width: 100%;
+  height: auto;
+  padding: 10px var(--sp-3);
   border-bottom: 1px solid var(--border);
+  text-align: left;
 }
-.phone-sheet-row.on {
-  background: var(--selected);
+.sheet-chat.on .sheet-chat-t {
   font-weight: 600;
 }
-.phone-sheet-foot {
-  padding: var(--sp-2) var(--sp-3) 0;
+.sheet-chat-l {
   display: flex;
-}
-.phone-sheet-foot > button {
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sheet-chat-t {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-width: 0;
 }
 html.phone .ctx-strip {
   grid-template-columns: 1fr;

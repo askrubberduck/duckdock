@@ -1494,6 +1494,7 @@ export const ru: Record<keyof typeof en, string> = {
   'toast.ungrouped': 'Убран из группы {name}',
   'toast.groupDeleted': 'Группа {name} удалена',
   'bar.wsActions': 'Действия с воркспейсом',
+  'bar.chats': 'Чаты · {ws}',
   'bar.chatList': 'Открыть список чатов',
   'menu.openWith': 'Открыть в',
   'menu.openPort': 'Открыть localhost:{port}',
