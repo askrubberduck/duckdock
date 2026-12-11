@@ -464,7 +464,7 @@ html.phone .settings-nav {
 html.phone .settings-nav .nav-it {
   min-height: 44px;
 }
-html.phone .settings-head {
+html.phone .settings-main > .topbar {
   padding: 0 var(--sp-3);
 }
 html.phone .settings-body {
@@ -485,7 +485,7 @@ html.tablet.slim .settings-nav {
 html.tablet.slim .settings-main {
   min-height: 0;
 }
-html.tablet.slim .settings-nav .settings-search {
+html.tablet.slim .settings-nav .rail-search .input {
   flex: none;
   width: 140px;
   margin: 0;

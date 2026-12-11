@@ -32,24 +32,8 @@ html.tablet.slim .settings-nav .rail-head {
 [data-tauri] .settings-nav {
   padding-top: var(--titlebar-h);
 } /* under the window buttons (main.tsx data-tauri) */
-.settings-search,
 .text-row > input {
   width: 100%;
-}
-.nav-it > .icon {
-  flex: none;
-  color: var(--fg-muted);
-}
-.nav-it.on > .icon {
-  color: var(--fg);
-}
-.nav-it > .trunc {
-  flex: 1;
-  min-width: 0;
-}
-.nav-it > .meta {
-  flex: 0 1 auto;
-  min-width: 0;
 }
 .settings-main {
   flex: 1;
@@ -57,19 +41,8 @@ html.tablet.slim .settings-nav .rail-head {
   display: flex;
   flex-direction: column;
 }
-.settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-height: var(--h-bar);
+.settings-main > .topbar {
   padding: 0 var(--sp-6);
-  border-bottom: 1px solid var(--border);
-  flex: none;
-}
-.settings-head > .title {
-  flex: 1;
-  min-width: 0;
 }
 .settings-body {
   flex: 1;

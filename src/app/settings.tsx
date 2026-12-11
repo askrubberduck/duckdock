@@ -378,6 +378,7 @@ export function Settings({
     toHost: string,
     icon: IconName | null,
     label: ReactNode,
+    meta: ReactNode,
     cls = '',
   ) => (
     <button
@@ -386,13 +387,18 @@ export function Settings({
       aria-current={on ? 'page' : undefined}
       onClick={() => (go(to, toHost), setListing(false))}
     >
-      {icon && (
-        <Icon
-          name={icon}
-          size={14}
-        />
-      )}
-      {label}
+      <span className="lead">
+        {icon && (
+          <span className="ic-slot">
+            <Icon
+              name={icon}
+              size={14}
+            />
+          </span>
+        )}
+        {label}
+      </span>
+      {meta && <span className="meta">{meta}</span>}
     </button>
   )
   // A nav item's meta: the fleet's counts, else a page in testing's tag.
@@ -417,15 +423,13 @@ export function Settings({
         { k },
         host,
         ICON[k],
-        <>
-          <span
-            className="trunc"
-            title={pageTitle(k)}
-          >
-            {pageTitle(k)}
-          </span>
-          {meta && <span className="meta">{meta}</span>}
-        </>,
+        <span
+          className="trunc"
+          title={pageTitle(k)}
+        >
+          {pageTitle(k)}
+        </span>,
+        meta,
       )
     })
   const group = (title: string, ks: readonly PageK[]) =>
@@ -500,7 +504,7 @@ export function Settings({
         <div className="rail-search">
           <input
             ref={search}
-            className="input settings-search"
+            className="input"
             type="search"
             placeholder={t('settings.search')}
             value={q}
@@ -535,7 +539,7 @@ export function Settings({
       </nav>
       <main className="settings-main">
         <div
-          className="settings-head"
+          className="topbar"
           data-tauri-drag-region
         >
           {phone && (
@@ -545,7 +549,7 @@ export function Settings({
               onClick={() => setListing(true)}
             />
           )}
-          <h1 className="title trunc">{title}</h1>
+          <h1 className="title trunc grow">{title}</h1>
           {picker}
           <IconButton
             icon="x"
