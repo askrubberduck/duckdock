@@ -426,7 +426,8 @@ kbd {
 .textarea:focus {
   border-color: var(--fg);
 }
-.input[aria-invalid="true"] {
+.input[aria-invalid="true"],
+:where(input, textarea)[aria-invalid="true"] {
   border-color: var(--err);
 }
 .input:disabled,
