@@ -17,12 +17,10 @@ export const factoryRow = (factory: SideActions['factory']) =>
       <span className="glyph">
         <Icon
           name="zap"
-          size={13}
+          size={14}
         />
       </span>
-      <span className="name trunc">
-        <b>{t('factory.title')}</b>
-      </span>
+      <span className="name trunc">{t('factory.title')}</span>
       {factory.n.needs > 0 && (
         <span className="need-n">
           <span className="badge solid">{factory.n.needs}</span>

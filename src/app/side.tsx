@@ -669,7 +669,7 @@ export function Sidebar({
 
   return (
     <aside
-      className="side"
+      className="rail side"
       inert={behind}
       style={{ width: prefs().sideWidth }}
     >
@@ -681,11 +681,11 @@ export function Sidebar({
         label={t('side.resize')}
       />
       <div
-        className="side-head"
+        className="rail-head"
         data-tauri-drag-region
       >
         <MenuButton
-          className="ghost host-sw"
+          className="ghost sm host-sw"
           title={[
             curH ? `${curHost} · ${hostSt(curH).word}` : curHost,
             ...(otherN ? [tn('side.otherWaiting', otherN)] : []),
@@ -693,7 +693,7 @@ export function Sidebar({
           items={hostItems}
         >
           {curH && <span className={`dot ${hostSt(curH).dot}`} />}
-          <span className="name trunc">{curHost}</span>
+          <span className="mono name trunc">{curHost}</span>
           {otherN > 0 && <span className="badge solid">{otherN}</span>}
           <Icon
             name="chevronDown"
@@ -710,25 +710,17 @@ export function Sidebar({
             onClick={browse}
           />
         )}
-        <IconButton
-          icon="settings"
-          label={`${t('cmd.settings')} (${kbd(',')})`}
-          onClick={() => settings()}
-        />
       </div>
       {/* typing or a click opens the palette with that text; + adds a workspace to the open project, else a project */}
-      <div className="side-cmd">
-        <label className="cmd-field">
-          <span className="prompt">›</span>
-          <input
-            value=""
-            placeholder={t('side.search')}
-            aria-label={t('cmd.palette')}
-            onChange={(e) => palette(e.target.value)}
-            onMouseDown={(e) => (e.preventDefault(), palette(''))}
-          />
-          <kbd>{kbd('k')}</kbd>
-        </label>
+      <div className="rail-search">
+        <input
+          className="input"
+          value=""
+          placeholder={`${t('side.search')} · ${kbd('k')}`}
+          aria-label={t('cmd.palette')}
+          onChange={(e) => palette(e.target.value)}
+          onMouseDown={(e) => (e.preventDefault(), palette(''))}
+        />
         {here && here.h.name === curHost ? (
           <IconButton
             icon="plus"
@@ -745,51 +737,32 @@ export function Sidebar({
         )}
       </div>
       <div
-        className={`side-list${over !== null ? ' dragging' : ''}`}
+        className="rail-scroll"
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && over && setOver('')}
       >
         {/* every project's and host's work, above them all */}
-        <div
-          className={`row work-row${work.on ? ' sel' : ''}`}
-          onClick={work.open}
-          {...pressKeys(work.open)}
-        >
-          <span className="glyph">
-            <Icon
-              name="layers"
-              size={13}
-            />
-          </span>
-          <span className="name trunc">
-            <b>{t('work.title')}</b>
-          </span>
-          {work.n > 0 && (
-            <span className="need-n wait">
-              <span className="badge">{work.n}</span> {t('work.waiting')}
+        <div className="rail-group">
+          <div
+            className={`row work-row${work.on ? ' sel' : ''}`}
+            onClick={work.open}
+            {...pressKeys(work.open)}
+          >
+            <span className="glyph">
+              <Icon
+                name="columns2"
+                size={14}
+              />
             </span>
-          )}
+            <span className="name trunc">{t('work.title')}</span>
+            {work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>}
+          </div>
+          {factoryRow(factory)}
         </div>
-        <div
-          className={`row work-row${report.on ? ' sel' : ''}`}
-          onClick={report.open}
-          {...pressKeys(report.open)}
-        >
-          <span className="glyph">
-            <Icon
-              name="chart"
-              size={13}
-            />
-          </span>
-          <span className="name trunc">
-            <b>{t('usage.title')}</b>
-          </span>
-        </div>
-        {factoryRow(factory)}
         {needs.length + others.length > 0 && (
-          <div className="needs">
-            <div className="needs-head">
+          <div className="rail-group needs">
+            <div className="rail-lbl">
               {t('side.needsYou')}
-              {needs.length > 0 && <span className="dim">{needs.length}</span>}
+              {needs.length > 0 && ` · ${needs.length}`}
             </div>
             {needs.map(({ h, p, w, s, m }) => {
               const ask = m === 'input' && pendingApproval(key(h.name, s.id)),
@@ -811,7 +784,7 @@ export function Sidebar({
                       {ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)}
                     </span>
                   </span>
-                  <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
+                  <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
                 </div>
               )
             })}
@@ -847,306 +820,335 @@ export function Sidebar({
         )}
         {(pinned.length > 0 || over !== null) && (
           <div
-            className={`pinned${over === 'pin' ? ' over' : ''}`}
+            className={`rail-group pinned${over === 'pin' ? ' over' : ''}`}
             {...dropOn('pin', 'pin')}
           >
-            <div className="sec-h">{t('side.pinned')}</div>
+            <div className="rail-lbl">{t('side.pinned')}</div>
             {pinned.map(wsLine)}
             {!pinned.length && <div className="dropzone">{t('side.dropPin')}</div>}
           </div>
         )}
-        {ugs.length > 0 && <div className="sec-h">{t('side.groups')}</div>}
-        {ugs.map((g) => {
-          const { here, elsewhere } = membersOn(g, curHost, isLive),
-            mine = here.flatMap(wsAt),
-            gid = `g${g.id}`
-          return (
-            <div
-              key={g.id}
-              className={`ugroup${over === gid ? ' over' : ''}`}
-              {...dropOn(gid, g.id)}
-            >
-              {/* the name's clicks are its double-click rename's: only the rest of the row collapses */}
-              <div
-                className="proj-name grp-h"
-                role="button"
-                tabIndex={0}
-                aria-expanded={!g.collapsed}
-                {...menuOn(() => userGroupMenu(g))}
-                onClick={() => editGroup(g.id, { collapsed: !g.collapsed })}
-                onKeyDown={(e) =>
-                  e.target === e.currentTarget
-                  && (e.key === 'Enter' || e.key === ' ')
-                  && (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
-                }
-              >
-                <span className={`tag t-${g.color}`} />
-                {renaming === gid ? (
-                  <Rename
-                    value={g.name}
-                    label={t('rename.group')}
-                    done={() => setRenaming(null)}
-                    save={async (v) => editGroup(g.id, { name: v })}
-                  />
-                ) : (
-                  <span
-                    className="name trunc"
-                    onClick={(e) => e.stopPropagation()}
-                    onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
-                  >
-                    {g.name}
-                  </span>
-                )}
-                <Chev />
-                {mine.length > 0 && <span className="count">{mine.length}</span>}
-                {dots(() => userGroupMenu(g))}
-              </div>
-              {!g.collapsed && mine.map(wsLine)}
-              {!g.collapsed
-                && !mine.length
-                && (elsewhere ? (
-                  <div className="grp-elsewhere">{tn('side.otherHosts', elsewhere)}</div>
-                ) : (
-                  <div className="dropzone">{t('side.dropHere')}</div>
-                ))}
-            </div>
-          )
-        })}
         {(ugs.length > 0 || over !== null) && (
-          <button
-            type="button"
-            className={`ghost sm new-group${over === 'new' ? ' over' : ''}`}
-            onClick={() => newGroup()}
-            onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
-            onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
-          >
-            <Icon
-              name="plus"
-              size={12}
-            />{' '}
-            {t('side.groupName')}
-          </button>
+          <div className="rail-group">
+            {ugs.length > 0 && <div className="rail-lbl">{t('side.groups')}</div>}
+            {ugs.map((g) => {
+              const { here, elsewhere } = membersOn(g, curHost, isLive),
+                mine = here.flatMap(wsAt),
+                gid = `g${g.id}`
+              return (
+                <div
+                  key={g.id}
+                  className={`ugroup${over === gid ? ' over' : ''}`}
+                  {...dropOn(gid, g.id)}
+                >
+                  {/* the name's clicks are its double-click rename's: only the rest of the row collapses */}
+                  <div
+                    className="proj-name grp-h"
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={!g.collapsed}
+                    {...menuOn(() => userGroupMenu(g))}
+                    onClick={() => editGroup(g.id, { collapsed: !g.collapsed })}
+                    onKeyDown={(e) =>
+                      e.target === e.currentTarget
+                      && (e.key === 'Enter' || e.key === ' ')
+                      && (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
+                    }
+                  >
+                    <span className={`tag t-${g.color}`} />
+                    {renaming === gid ? (
+                      <Rename
+                        value={g.name}
+                        label={t('rename.group')}
+                        done={() => setRenaming(null)}
+                        save={async (v) => editGroup(g.id, { name: v })}
+                      />
+                    ) : (
+                      <span
+                        className="name trunc"
+                        onClick={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
+                      >
+                        {g.name}
+                      </span>
+                    )}
+                    <Chev />
+                    {mine.length > 0 && <span className="count">{mine.length}</span>}
+                    {dots(() => userGroupMenu(g))}
+                  </div>
+                  {!g.collapsed && mine.map(wsLine)}
+                  {!g.collapsed
+                    && !mine.length
+                    && (elsewhere ? (
+                      <div className="grp-elsewhere">{tn('side.otherHosts', elsewhere)}</div>
+                    ) : (
+                      <div className="dropzone">{t('side.dropHere')}</div>
+                    ))}
+                </div>
+              )
+            })}
+            <button
+              type="button"
+              className={`ghost sm new-group${over === 'new' ? ' over' : ''}`}
+              onClick={() => newGroup()}
+              onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
+              onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
+            >
+              <Icon
+                name="plus"
+                size={12}
+              />{' '}
+              {t('side.groupName')}
+            </button>
+          </div>
         )}
-        <div className="sec-h">
-          {t('side.projects')}
-          <IconButton
-            icon="plus"
-            className="reveal"
-            label={`${t('side.addProjectTip')} (${kbd('O')})`}
-            onClick={() => addProject()}
+        <div className="rail-group">
+          <div className="sec-h">
+            <span className="rail-lbl">{t('side.projects')}</span>
+            <IconButton
+              icon="plus"
+              className="reveal"
+              label={`${t('side.addProjectTip')} (${kbd('O')})`}
+              onClick={() => addProject()}
+            />
+          </div>
+          {side.map((g) => {
+            const live = projWss(g),
+              chats = chatsOf(g) ? projChats(g) : null,
+              n = (chats ?? live).length,
+              newOn = g.on.some(({ h, p }) => key(h.name, p.id) === projSel), // its New workspace screen is open
+              drafting =
+                newOn
+                || (!!draft
+                  && g.on.some(({ h, p }) =>
+                    h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft),
+                  )),
+              pid = `p${g.key}`
+            const { h: h0, p: p0 } = g.on[0]!
+            // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
+            const open = projOpen(g)
+            const press = () => setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: !open } })
+            // ponytail: one board, the first connected host's; a project on several hosts shows only that one
+            const bd = g.on.find((x) => x.h.connected) ?? g.on[0]!,
+              boardN = bd.p.boardYou ?? 0,
+              boardOn = board.on === key(bd.h.name, bd.p.id),
+              boardTip = boardN ? `${t('board.title')} · ${tn('side.boardYou', boardN)}` : t('board.title')
+            // the project file waiting for approval: the one trust state the sidebar shows
+            const ask = g.on.find((x) => x.p.trustColor === 'yellow')
+            // the chats layout's history: its folder workspace's, on the first connected host that has one
+            const folder = !chats
+              ? undefined
+              : g.on.flatMap(({ h, p }) =>
+                  h.connected
+                    ? h.workspaces.filter((w) => w.projectId === p.id && w.mode === 'folder').map((w) => ({ h, w }))
+                    : [],
+                )[0]
+            return (
+              <div
+                key={g.key}
+                data-key={g.key}
+                {...(dragP ? dropProj : dropOn(pid, null))}
+                className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
+              >
+                <div
+                  className={`proj-name${newOn && !open ? ' sel' : ''}`} // open: its New workspace row shows the selection
+                  title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
+                  draggable={renaming !== pid}
+                  onDragStart={(e) => (
+                    (e.dataTransfer.effectAllowed = 'move'),
+                    e.dataTransfer.setData('text/x-dd-project', g.key),
+                    setDragP({ k: g.key })
+                  )}
+                  onDragEnd={() => setDragP(null)}
+                  {...menuOn(() => groupMenu(g))}
+                  onClick={(e) => e.detail < 2 && press()}
+                  {...pressKeys(press)}
+                  aria-expanded={open}
+                >
+                  <ProjectIcon name={g.name} />
+                  {renaming === pid ? (
+                    <Rename
+                      value={g.name}
+                      label={t('rename.project')}
+                      done={() => setRenaming(null)}
+                      save={(v) =>
+                        Promise.all(
+                          g.on
+                            .filter((x) => x.h.connected)
+                            .map(({ h, p }) => call(h.name, 'project.rename', { id: p.id, name: v })),
+                        )
+                      }
+                    />
+                  ) : (
+                    <span
+                      className="name trunc"
+                      onDoubleClick={(e) => (
+                        e.stopPropagation(),
+                        press(), // its first click folded or opened it: back as it was
+                        g.on.some((x) => x.h.connected) && setRenaming(pid)
+                      )}
+                    >
+                      {g.name}
+                    </span>
+                  )}
+                  {/* two clones under one name: each row shows its folder */}
+                  {side.some((x) => x !== g && x.name === g.name) && (
+                    <span className="dim small trunc">{tilde(h0.name, p0.path)}</span>
+                  )}
+                  <Chev />
+                  {ask && (
+                    <TrustIcon
+                      p={ask.p}
+                      open={() => projectSettings(ask.h.name, ask.p)}
+                    />
+                  )}
+                  <span className="grow" />
+                  {!open && (
+                    <Marks
+                      on={g.on.map(({ h, p }) => ({
+                        host: h.name,
+                        sessions: h.sessions.filter((s) => s.workspace.projectId === p.id),
+                      }))}
+                    />
+                  )}
+                  {!open && n > 0 && <span className="count">{n}</span>}
+                  {lab('board') && (
+                    <button
+                      type="button"
+                      className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
+                      title={boardTip}
+                      aria-label={boardTip}
+                      aria-pressed={boardOn}
+                      onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
+                    >
+                      <Icon name="board" />
+                      {boardN > 0 && boardN}
+                    </button>
+                  )}
+                  {chats
+                    ? g.on.some((x) => x.h.connected) && (
+                        <IconButton
+                          icon="plus"
+                          className="add-ws reveal"
+                          label={`${t('cmd.newChat')} (${kbd('n')})`}
+                          onClick={(e) => (e.stopPropagation(), newChat(g))}
+                        />
+                      )
+                    : addable(g).length > 0 && (
+                        <IconButton
+                          icon="plus"
+                          className="add-ws reveal"
+                          label={t('side.newWsTip')}
+                          onClick={(e) => (e.stopPropagation(), newWs(g))}
+                        />
+                      )}
+                  {dots(() => groupMenu(g))}
+                </div>
+                {open
+                  && (chats ? (
+                    <>
+                      {chats.length || drafting ? (
+                        <>
+                          {drafting && (
+                            <div className="row ws side-chat sel">
+                              <span className="name trunc">{t('cmd.newChat')}</span>
+                            </div>
+                          )}
+                          {chats.map(chatLine)}
+                        </>
+                      ) : (
+                        <div className="proj-empty">
+                          {t('side.noChats')}
+                          <button
+                            type="button"
+                            className="ghost sm"
+                            disabled={!g.on.some((x) => x.h.connected)}
+                            onClick={() => newChat(g)}
+                          >
+                            <Icon
+                              name="plus"
+                              size={12}
+                            />{' '}
+                            {t('side.newChatBtn')}
+                          </button>
+                        </div>
+                      )}
+                      {folder && (
+                        <ChatHistory
+                          key={key(folder.h.name, folder.w.id)}
+                          call={call}
+                          host={folder.h.name}
+                          ws={folder.w.id}
+                          done={(s) => pickChat(folder.h.name, s)}
+                          label={t('history.title')}
+                        />
+                      )}
+                    </>
+                  ) : live.length || newOn ? (
+                    <>
+                      {newOn && (
+                        <div className="row ws sel">
+                          <span className="name trunc">{t('newWs.crumb')}</span>
+                        </div>
+                      )}
+                      {live.map(wsLine)}
+                    </>
+                  ) : (
+                    // the project's page: its empty state offers a new workspace
+                    <button
+                      type="button"
+                      className="ghost proj-empty"
+                      onClick={() => pickProject(h0.name, p0.id)}
+                    >
+                      {t('side.noWs')}
+                    </button>
+                  ))}
+              </div>
+            )
+          })}
+          <SideArchive
+            side={side}
+            chatKey={chatKey}
+            wsKey={wsKey}
+            a={a}
           />
         </div>
-        {side.map((g) => {
-          const live = projWss(g),
-            chats = chatsOf(g) ? projChats(g) : null,
-            n = (chats ?? live).length,
-            newOn = g.on.some(({ h, p }) => key(h.name, p.id) === projSel), // its New workspace screen is open
-            drafting =
-              newOn
-              || (!!draft
-                && g.on.some(({ h, p }) =>
-                  h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft),
-                )),
-            pid = `p${g.key}`
-          const { h: h0, p: p0 } = g.on[0]!
-          // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
-          const open = projOpen(g)
-          const press = () => setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: !open } })
-          // ponytail: one board, the first connected host's; a project on several hosts shows only that one
-          const bd = g.on.find((x) => x.h.connected) ?? g.on[0]!,
-            boardN = bd.p.boardYou ?? 0,
-            boardOn = board.on === key(bd.h.name, bd.p.id),
-            boardTip = boardN ? `${t('board.title')} · ${tn('side.boardYou', boardN)}` : t('board.title')
-          // the project file waiting for approval: the one trust state the sidebar shows
-          const ask = g.on.find((x) => x.p.trustColor === 'yellow')
-          // the chats layout's history: its folder workspace's, on the first connected host that has one
-          const folder = !chats
-            ? undefined
-            : g.on.flatMap(({ h, p }) =>
-                h.connected
-                  ? h.workspaces.filter((w) => w.projectId === p.id && w.mode === 'folder').map((w) => ({ h, w }))
-                  : [],
-              )[0]
-          return (
-            <div
-              key={g.key}
-              data-key={g.key}
-              {...(dragP ? dropProj : dropOn(pid, null))}
-              className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
-            >
-              <div
-                className={`proj-name${newOn && !open ? ' sel' : ''}`} // open: its New workspace row shows the selection
-                title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
-                draggable={renaming !== pid}
-                onDragStart={(e) => (
-                  (e.dataTransfer.effectAllowed = 'move'),
-                  e.dataTransfer.setData('text/x-dd-project', g.key),
-                  setDragP({ k: g.key })
-                )}
-                onDragEnd={() => setDragP(null)}
-                {...menuOn(() => groupMenu(g))}
-                onClick={(e) => e.detail < 2 && press()}
-                {...pressKeys(press)}
-                aria-expanded={open}
-              >
-                <Chev />
-                <ProjectIcon name={g.name} />
-                {renaming === pid ? (
-                  <Rename
-                    value={g.name}
-                    label={t('rename.project')}
-                    done={() => setRenaming(null)}
-                    save={(v) =>
-                      Promise.all(
-                        g.on
-                          .filter((x) => x.h.connected)
-                          .map(({ h, p }) => call(h.name, 'project.rename', { id: p.id, name: v })),
-                      )
-                    }
-                  />
-                ) : (
-                  <span
-                    className="name trunc"
-                    onDoubleClick={(e) => (
-                      e.stopPropagation(),
-                      press(), // its first click folded or opened it: back as it was
-                      g.on.some((x) => x.h.connected) && setRenaming(pid)
-                    )}
-                  >
-                    {g.name}
-                  </span>
-                )}
-                {/* two clones under one name: each row shows its folder */}
-                {side.some((x) => x !== g && x.name === g.name) && (
-                  <span className="dim small trunc">{tilde(h0.name, p0.path)}</span>
-                )}
-                {ask && (
-                  <TrustIcon
-                    p={ask.p}
-                    open={() => projectSettings(ask.h.name, ask.p)}
-                  />
-                )}
-                <span className="grow" />
-                {!open && (
-                  <Marks
-                    on={g.on.map(({ h, p }) => ({
-                      host: h.name,
-                      sessions: h.sessions.filter((s) => s.workspace.projectId === p.id),
-                    }))}
-                  />
-                )}
-                {!open && n > 0 && <span className="count">{n}</span>}
-                {lab('board') && (
-                  <button
-                    type="button"
-                    className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
-                    title={boardTip}
-                    aria-label={boardTip}
-                    aria-pressed={boardOn}
-                    onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
-                  >
-                    <Icon name="board" />
-                    {boardN > 0 && boardN}
-                  </button>
-                )}
-                {chats
-                  ? g.on.some((x) => x.h.connected) && (
-                      <IconButton
-                        icon="plus"
-                        className="add-ws reveal"
-                        label={`${t('cmd.newChat')} (${kbd('n')})`}
-                        onClick={(e) => (e.stopPropagation(), newChat(g))}
-                      />
-                    )
-                  : addable(g).length > 0 && (
-                      <IconButton
-                        icon="plus"
-                        className="add-ws reveal"
-                        label={t('side.newWsTip')}
-                        onClick={(e) => (e.stopPropagation(), newWs(g))}
-                      />
-                    )}
-                {dots(() => groupMenu(g))}
-              </div>
-              {open
-                && (chats ? (
-                  <>
-                    {chats.length || drafting ? (
-                      <>
-                        {drafting && (
-                          <div className="row ws side-chat sel">
-                            <span className="name trunc">{t('cmd.newChat')}</span>
-                          </div>
-                        )}
-                        {chats.map(chatLine)}
-                      </>
-                    ) : (
-                      <div className="proj-empty">
-                        {t('side.noChats')}
-                        <button
-                          type="button"
-                          className="ghost sm"
-                          disabled={!g.on.some((x) => x.h.connected)}
-                          onClick={() => newChat(g)}
-                        >
-                          <Icon
-                            name="plus"
-                            size={12}
-                          />{' '}
-                          {t('side.newChatBtn')}
-                        </button>
-                      </div>
-                    )}
-                    {folder && (
-                      <ChatHistory
-                        key={key(folder.h.name, folder.w.id)}
-                        call={call}
-                        host={folder.h.name}
-                        ws={folder.w.id}
-                        done={(s) => pickChat(folder.h.name, s)}
-                        label={t('history.title')}
-                      />
-                    )}
-                  </>
-                ) : live.length || newOn ? (
-                  <>
-                    {newOn && (
-                      <div className="row ws sel">
-                        <span className="name trunc">{t('newWs.crumb')}</span>
-                      </div>
-                    )}
-                    {live.map(wsLine)}
-                  </>
-                ) : (
-                  // the project's page: its empty state offers a new workspace
-                  <button
-                    type="button"
-                    className="ghost proj-empty"
-                    onClick={() => pickProject(h0.name, p0.id)}
-                  >
-                    {t('side.noWs')}
-                  </button>
-                ))}
-            </div>
-          )
-        })}
-        <SideArchive
-          side={side}
-          chatKey={chatKey}
-          wsKey={wsKey}
-          a={a}
-        />
       </div>
-      <SideDock
-        curHost={curHost}
-        openUsage={report.open}
-      />
+      <div className="rail-foot">
+        <Limits
+          curHost={curHost}
+          openUsage={report.open}
+        />
+        <div className="util-bar">
+          <span className="grp">
+            <IconButton
+              icon="plus"
+              label={`${t('side.addProjectTip')} (${kbd('O')})`}
+              onClick={() => addProject()}
+            />
+            <IconButton
+              icon="chart"
+              className={report.on ? 'on' : ''}
+              aria-pressed={report.on}
+              label={t('usage.title')}
+              onClick={report.open}
+            />
+          </span>
+          <span className="grp">
+            <IconButton
+              icon="settings"
+              label={`${t('cmd.settings')} (${kbd(',')})`}
+              onClick={() => settings()}
+            />
+          </span>
+        </div>
+      </div>
     </aside>
   )
 }
 
-// The bottom rail: compact live limit meters for the current host. Settings, Usage and Add project are in the sidebar.
-function SideDock({ curHost, openUsage }: { curHost: string; openUsage: () => void }) {
+// The rail's limits strip: the current host's first live window of each agent; a click opens Usage.
+function Limits({ curHost, openUsage }: { curHost: string; openUsage: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
   const meters = AGENTS.flatMap((agent) => {
     const u = usage?.[agent]
@@ -1158,28 +1160,34 @@ function SideDock({ curHost, openUsage }: { curHost: string; openUsage: () => vo
   })
   if (!meters.length) return null
   return (
-    <div className="side-dock">
-      <button
-        type="button"
-        className="ghost side-dock-meters"
-        title={t('usage.title')}
-        onClick={openUsage}
-      >
-        {meters.map(({ agent, w }) => (
+    <button
+      type="button"
+      className="limits-bar"
+      title={t('usage.title')}
+      onClick={openUsage}
+    >
+      {meters.slice(0, 2).map(({ agent, w }) => {
+        const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent ?? 0)))
+        return (
           <span
             key={`${agent}-${w.label}`}
-            className="side-dock-meter"
+            className="lim-item"
+            title={AGENT_NAME[agent]}
           >
-            <span className="dim">{AGENT_NAME[agent]}</span>
-            <span className="side-dock-bar">
-              <span style={{ width: `${Math.min(100, Math.max(0, w.usedPercent ?? 0))}%` }} />
+            <span
+              className="lim-ag"
+              style={{ background: `var(--agent-${agent})` }}
+            />
+            <span className={`mbar${pct >= 80 ? ' hi' : ''}`}>
+              <i style={{ width: `${pct}%` }} />
             </span>
             <span className="mono">
-              {Math.round(w.usedPercent ?? 0)}% <span className="dim">{windowLabel(w.label)}</span>
+              {pct}% {windowLabel(w.label)}
             </span>
           </span>
-        ))}
-      </button>
-    </div>
+        )
+      })}
+      {meters.length > 2 && <span className="meta">+{meters.length - 2}</span>}
+    </button>
   )
 }

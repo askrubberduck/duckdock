@@ -35,8 +35,8 @@ export function SideArchive({
         {...pressKeys(press)}
         aria-expanded={open}
       >
-        <Chev />
         <span className="name trunc">{t('side.archived', { n: arch.length })}</span>
+        <Chev />
       </div>
       {open
         && arch.map(({ h, p, w, at, s }) =>

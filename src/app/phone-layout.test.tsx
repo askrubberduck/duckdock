@@ -626,7 +626,7 @@ test("tablets: the sidebar, the drawers and the status bar at the board's sizes"
   // the real main bar, a long workspace name: one row, its actions (the panel button) whole at its right end
   for (const k of ['right', 'wide']) {
     const [bar, acts] = [b(k, '.main > .bar'), b(k, '.main > .bar > .acts')]
-    expect([k, acts.w >= 24, Math.round(bar.x + bar.w - (acts.x + acts.w)) <= 8, acts.y >= bar.y]).toEqual([
+    expect([k, acts.w >= 24, Math.round(bar.x + bar.w - (acts.x + acts.w)) <= 12, acts.y >= bar.y]).toEqual([
       k,
       true,
       true,

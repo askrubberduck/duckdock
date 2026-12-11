@@ -221,26 +221,73 @@
   inset: calc((100% - 2px) / 2) 0;
 }
 
-/* sidebar */
-.side {
+/* 8. rail (system.css §8): the app's sidebar and the settings nav share it */
+.rail {
   position: relative;
-  width: clamp(200px, 22vw, 260px);
+  width: var(--rail-w);
   min-width: 180px;
   max-width: 480px;
   flex-shrink: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
 }
-.side-head {
+.rail-head {
   display: flex;
-  gap: var(--sp-1);
   align-items: center;
-  padding: var(--sp-2);
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-bar); /* a phone's 44px touch targets grow it */
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.rail-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.rail-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  padding: var(--sp-2) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.rail-group:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.rail-lbl {
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
+}
+/* the sidebar's rows (main.html .srow): the rail's 12px inset */
+.rail .row {
+  padding: 0 var(--sp-3);
 }
 /* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
-[data-tauri] .side-head {
+[data-tauri] .rail-head {
   padding-left: var(--titlebar-left);
   min-height: var(--titlebar-h);
 }
@@ -257,19 +304,15 @@
 [data-tauri] .app.left-off > :is(.main, .work) > .bar {
   padding-left: var(--titlebar-left);
 }
-.side-list {
-  flex: 1;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
-  padding: 0 var(--sp-2);
-}
 /* the host switcher: status, alias, other hosts' waiting chats */
 .host-sw {
   min-width: 0;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-  font: var(--t-sm)/var(--font-extent) var(--font-mono);
+  gap: 6px;
+  padding: 0 6px 0 2px;
+  color: var(--fg);
+}
+.host-sw .name {
+  font-weight: 600;
 }
 .host-sw .icon,
 .row .factory-mark {
@@ -436,8 +479,8 @@ button.board-ic.hot,
 .project.archived .row.ws .name {
   color: var(--fg-muted);
 }
-.project {
-  margin-top: var(--sp-2);
+.project + .project {
+  margin-top: 6px;
 }
 .project:is(.drop-t, .drop-b) {
   position: relative;
@@ -459,11 +502,14 @@ button.board-ic.hot,
 .proj-name {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 6px;
   min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: 600 var(--t-md)/var(--font-extent) var(--font-mono);
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  font-weight: 600;
   cursor: pointer;
+}
+.proj-name:hover {
+  background: var(--hover);
 }
 .proj-name .name {
   flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
@@ -471,22 +517,11 @@ button.board-ic.hot,
 /* a workspace's or chat's row: its name one step right of the project's name; its mark hangs in the indent, left of
    the name, and an idle row draws none (side.tsx). A project's other lines (empty, history, drop zone) share it. */
 :root {
-  --ws-indent: var(--sp-8);
+  --ws-indent: var(--sp-6);
 }
-.row.ws {
+.rail .row.ws {
   position: relative;
   padding-left: var(--ws-indent);
-}
-.row.ws > .glyph:first-child {
-  position: absolute;
-  left: calc(var(--ws-indent) - var(--sp-2) - 1em);
-  top: 0;
-  bottom: 0;
-  align-items: center;
-}
-/* a name shown as its branch is small mono: the mark takes its size, so both sit on one line */
-.row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
-  font: var(--t-xs) / var(--font-extent) var(--font-mono);
 }
 /* background tasks: the same pass in their longer period */
 .row.ws.mk-bg:not(.off) > .name {
@@ -548,23 +583,6 @@ button.board-ic .icon {
 /* the name ellipsizes first: badges, PR and age keep their width */
 .row.ws > :not(.name, .rename) {
   flex-shrink: 0;
-}
-/* "Needs you": chats asking or failed, above the projects */
-.needs {
-  margin-top: var(--sp-1);
-  padding-bottom: var(--sp-3);
-}
-.needs-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-2);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.needs-head .dim {
-  font-variant-numeric: tabular-nums;
 }
 .row.need {
   padding-block: var(--sp-1);
@@ -670,64 +688,13 @@ button.board-ic .icon {
   color: var(--ok);
   cursor: pointer;
 }
-/* under the host switcher: a field that opens the palette, + for a workspace (or a project) */
-.side-cmd {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2) var(--sp-2);
-}
-.cmd-field {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--fg-faint);
-  font: var(--t-sm)/var(--font-extent) var(--font-mono);
-  cursor: text;
-}
-.cmd-field:hover {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.cmd-field .prompt {
-  color: var(--fg);
-}
-.cmd-field input {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  cursor: text;
-}
-.cmd-field kbd {
-  flex: none;
-  margin: 0;
-}
-.side-cmd > button.x {
-  min-width: var(--h-md);
-  min-height: var(--h-md);
-  border: 1px solid var(--border);
-}
-/* section labels (pinned, groups, projects) like Needs you's; the user's groups */
+/* a rail label with its action at the end (Projects +) */
 .sec-h {
   display: flex;
-  gap: var(--sp-2);
   align-items: center;
-  min-height: var(--h-xs);
-  margin-top: var(--sp-2);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
+  justify-content: space-between;
+  padding-right: var(--sp-2);
 }
-.sec-h .reveal,
 .acts {
   margin-left: auto;
 }
@@ -861,12 +828,16 @@ button.board-ic .icon {
   min-width: 0;
   overflow: hidden;
 }
-/* the main bar in two rows: the crumb and actions, then the tabs, underlined (the current one fully) on the bar's border */
+/* the main bar in two rows (main.html .topbar over .ws-tabs): the crumb and actions, 42px, then the tabs, 36px, each
+   row with its bottom border; the current tab's underline sits on the bar's border */
 .main > .bar {
   flex-wrap: wrap;
-  row-gap: var(--sp-1);
+  row-gap: 0;
   min-height: 0;
-  padding-bottom: 0;
+  padding: 0 var(--sp-3);
+}
+.main > .bar > .acts {
+  height: calc(var(--h-bar) - 1px); /* the row's border-bottom is the tab row's border-top */
 }
 /* its row is its own and the actions': basis 0, so it shrinks in that row instead of wrapping the actions under it */
 .main > .bar > .crumb {
@@ -878,9 +849,10 @@ button.board-ic .icon {
   display: flex;
   align-items: center;
   min-width: 0;
-  flex-basis: calc(100% + var(--sp-4));
-  margin: 0 calc(-1 * var(--sp-2));
-  padding: 0 var(--sp-2);
+  flex-basis: calc(100% + 2 * var(--sp-3));
+  margin: 0 calc(-1 * var(--sp-3));
+  padding: 0 var(--sp-4);
+  border-top: 1px solid var(--border);
 }
 /* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
 .main > .bar.lone {
@@ -925,24 +897,23 @@ button.board-ic .icon {
 }
 :is(.pane-group, .dock, .panel) > .bar {
   min-height: 0;
-  padding-block: 0;
+  padding: 0 var(--sp-3);
   justify-content: flex-start;
   gap: var(--sp-1);
+}
+/* split groups (split-panes.html): the group with the focus has its tab row on the page's ground, another on
+   surface-1 */
+.pane-group > .bar {
+  background: var(--surface-1);
+}
+.pane-group.focused > .bar {
+  background: var(--bg);
 }
 .pane-group > .bar > .tabrow {
   display: flex;
   align-items: center;
   min-width: 0;
   flex: 1;
-}
-/* the group with the focus: its shown tab's underline in the accent, another group's grey (panes-split.html 6a) */
-:is(.pane-group, .main) > .bar :is(.tab, .new-chat).on {
-  box-shadow: inset 0 -2px var(--fg-muted);
-}
-/* one group: its row is the main bar's (panes/bar.tsx mainBar); it holds the focus unless the right column does
-   (aside: WsLayout.side) */
-:is(.pane-group.focused, .main:not(.aside)) > .bar :is(.tab, .new-chat).on {
-  box-shadow: inset 0 -2px var(--fg);
 }
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
    pointer where the pane would go, as the sidebar's drop target */
@@ -965,16 +936,16 @@ button.board-ic .icon {
   inset: 0;
   z-index: var(--z-screen);
 }
+/* the one drop zone (split-panes.html .drop-overlay): --fg line on --selected, no accent */
 .pane-zone {
   position: absolute;
-  inset: 0;
+  inset: var(--sp-2);
   display: grid;
   place-items: center;
-  background: var(--selected);
-  outline: 1px solid var(--fg);
-  outline-offset: -1px;
+  border: 1px solid var(--fg);
+  background: color-mix(in srgb, var(--selected) 72%, transparent);
   pointer-events: none;
-  font: var(--t-xs) / var(--lh-xs) var(--font-mono);
+  font: 600 var(--text-2xs) / var(--lh-2xs) var(--font-sans);
   color: var(--fg);
 }
 .pane-zone.at-left {
@@ -1082,21 +1053,17 @@ button.board-ic .icon {
   max-width: 28ch;
   text-align: start;
 }
-/* the workspace crumb, a label; the workspace menu's ⋯ right after it */
-.bar > .crumb {
+/* the workspace crumb (main.html #ws-crumb-btn): a ghost button's box, the project's icon, its name muted, the
+   workspace bold, the branch as meta */
+.crumb {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 6px;
   min-width: 0;
-  max-width: 35%;
-  flex-shrink: 0;
-  padding: 0 var(--sp-1) 0 var(--sp-2);
+  height: var(--h-xs);
+  padding: 0 6px 0 2px;
   color: var(--fg);
   white-space: nowrap;
-}
-.bar > .ws-menu {
-  flex-shrink: 0;
-  margin-right: auto;
 }
 /* the chats layout: the chat's workspace's branch, PR and diff, right of the crumb */
 .bar > .bar-git {
@@ -1124,7 +1091,7 @@ button.board-ic .icon {
 } /* .acts clips what overflows it */
 /* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
 .bar button,
-.side-head button {
+.rail-head button {
   white-space: nowrap;
 }
 .main > .bar,
@@ -1132,95 +1099,141 @@ button.board-ic .icon {
   flex-shrink: 0;
 } /* only the transcript gives way */
 
-/* Workspace summary popover (panes/bar.tsx) */
+/* the workspace crumb's summary popover (panes/bar.tsx; system.css .ws-pop) */
 .crumb-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
+  margin-right: auto;
 }
 .crumb.clickable {
   cursor: pointer;
 }
-.ws-summary {
-  width: min(360px, calc(100vw - 24px));
-  padding: var(--sp-3);
-  display: grid;
-  gap: var(--sp-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-float);
-  background: var(--bg);
-  box-shadow: var(--shadow-pop);
+.crumb.clickable:hover {
+  background: var(--hover);
 }
-.ws-sum-head {
+.ws-pop {
+  width: 316px;
+  max-width: calc(100vw - 24px);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-2xs);
+}
+.ws-pop-head {
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: var(--sp-2);
 }
-.ws-sum-head b {
-  flex: 1;
+.ws-pop-head b {
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+/* style-agents.css's limit row is a grid: here the design's label | value row */
+.ws-pop .ctx-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
   min-width: 0;
-  font-size: var(--t-md);
-  line-height: 1.3;
 }
-.ws-sum-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.ws-sum-k {
-  color: var(--fg-muted);
-}
-.ws-sum-v {
+.ws-pop-proj {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 6px;
   min-width: 0;
-  justify-self: end;
 }
-.ws-sum-path {
+.open-split {
   display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
+  align-items: stretch;
+  height: var(--h-md);
   border: 1px solid var(--border-strong);
   background: var(--surface-1);
-  font: 400 var(--t-xs)/1.3 var(--font-mono);
+}
+.open-split .open-main {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font: 400 var(--text-2xs) / 1 var(--font-mono);
+  text-align: left;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.open-split .open-main:hover {
+  background: var(--hover);
 }
 
-/* The sidebar's bottom dock: the limits (side.tsx) */
-.side-dock {
-  flex-shrink: 0;
+/* the rail's foot (main.html): the limits strip over the utility bar */
+.rail-foot {
+  flex: none;
   border-top: 1px solid var(--border);
-  background: var(--surface-1);
 }
-.side-dock-meters {
-  width: 100%;
+.limits-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--t-xs);
-  justify-content: flex-start;
+  width: 100%;
+  padding: 6px var(--sp-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg-muted);
+  font: var(--text-2xs) / var(--lh-2xs) var(--font-sans);
+  cursor: pointer;
 }
-.side-dock-meter {
+.limits-bar:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.lim-item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.side-dock-bar {
-  width: 34px;
+.lim-ag {
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+.mbar {
+  display: inline-block;
+  width: 24px;
   height: 4px;
   background: var(--surface-2);
-  display: inline-block;
+  border: 1px solid var(--border);
   overflow: hidden;
 }
-.side-dock-bar > span {
+.mbar > i {
   display: block;
   height: 100%;
   background: var(--fg-muted);
+}
+.mbar.hi > i {
+  background: var(--accent);
+}
+.util-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 var(--sp-2);
+}
+.util-bar .grp {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }

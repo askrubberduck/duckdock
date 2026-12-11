@@ -112,14 +112,16 @@
 .tab .count.err {
   color: var(--err);
 }
+/* the panel's top bar (main.html .panel .topbar): one bar height, as the main bar's first row */
 .panel-head {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  min-height: var(--h-bar);
-  padding: var(--sp-2);
+  height: var(--h-bar);
+  padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+  flex: none;
 }
 .panel-head .name {
   flex: 1;
@@ -453,16 +455,21 @@
   min-height: var(--h-xs);
   cursor: default;
 }
+/* the Run tab (main.html .dock .run-row): a script a row, its name bold, its state as meta, its action at the end */
 .scripts {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
+  background: var(--bg);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
 }
 /* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
 .scripts section {
   border-bottom: 1px solid var(--border);
-  padding: 0 var(--sp-2);
+  padding: 7px var(--sp-3);
+}
+.scripts section:hover {
+  background: var(--hover);
 }
 .scripts section.open {
   padding-bottom: var(--sp-2);
@@ -479,6 +486,7 @@
   flex: none;
   max-width: 40%;
   color: var(--fg);
+  font-weight: 600;
 }
 .script-head .time {
   font-variant-numeric: tabular-nums;
@@ -520,8 +528,10 @@
   margin: 0;
 }
 .scripts .group {
-  margin: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
   color: var(--fg-muted);
 }
 .terms {
@@ -605,6 +615,11 @@
   flex: 1;
   min-height: 0;
   flex-direction: column;
+}
+/* its head (main.html .dock-head): a tab row's height, on surface-1 */
+.pane-group.dock > .bar {
+  min-height: var(--h-tab);
+  background: var(--surface-1);
 }
 /* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
 :is(.dock, .pane-group).min > :not(.bar) {
