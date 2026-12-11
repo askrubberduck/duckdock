@@ -41,7 +41,7 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
+import { AGENTS, type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -1139,79 +1139,47 @@ export function Sidebar({
       </div>
       <SideDock
         curHost={curHost}
-        addProject={addProject}
         openUsage={report.open}
-        openSettings={settings}
       />
     </aside>
   )
 }
 
-// Paseo-inspired bottom rail: compact live limit meters for the current host + quick utilities.
-function SideDock({
-  curHost,
-  addProject,
-  openUsage,
-  openSettings,
-}: {
-  curHost: string
-  addProject: () => void
-  openUsage: () => void
-  openSettings: () => void
-}) {
+// The bottom rail: compact live limit meters for the current host. Settings, Usage and Add project are in the sidebar.
+function SideDock({ curHost, openUsage }: { curHost: string; openUsage: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
-  const meters = usage
-    ? Object.entries(usage).flatMap(([agent, u]) =>
-        u
-          ? primaryWindows(u.windows)
-              .slice(0, 1)
-              .map((w) => ({ agent, w }))
-          : [],
-      )
-    : []
+  const meters = AGENTS.flatMap((agent) => {
+    const u = usage?.[agent]
+    return u
+      ? primaryWindows(u.windows)
+          .slice(0, 1)
+          .map((w) => ({ agent, w }))
+      : []
+  })
+  if (!meters.length) return null
   return (
     <div className="side-dock">
-      {meters.length > 0 && (
-        <button
-          type="button"
-          className="ghost side-dock-meters"
-          title={t('usage.title')}
-          onClick={openUsage}
-        >
-          {meters.map(({ agent, w }) => (
-            <span
-              key={`${agent}-${w.label}`}
-              className="side-dock-meter"
-            >
-              <span className="dim">{AGENT_NAME[agent as keyof typeof AGENT_NAME] ?? agent}</span>
-              <span className="side-dock-bar">
-                <span style={{ width: `${Math.min(100, Math.max(0, w.usedPercent ?? 0))}%` }} />
-              </span>
-              <span className="mono">
-                {Math.round(w.usedPercent ?? 0)}% <span className="dim">{windowLabel(w.label)}</span>
-              </span>
+      <button
+        type="button"
+        className="ghost side-dock-meters"
+        title={t('usage.title')}
+        onClick={openUsage}
+      >
+        {meters.map(({ agent, w }) => (
+          <span
+            key={`${agent}-${w.label}`}
+            className="side-dock-meter"
+          >
+            <span className="dim">{AGENT_NAME[agent]}</span>
+            <span className="side-dock-bar">
+              <span style={{ width: `${Math.min(100, Math.max(0, w.usedPercent ?? 0))}%` }} />
             </span>
-          ))}
-        </button>
-      )}
-      <div className="side-dock-acts">
-        <IconButton
-          icon="plus"
-          label={`${t('side.addProjectTip')} (${kbd('O')})`}
-          onClick={addProject}
-        />
-        <IconButton
-          icon="chart"
-          label={t('usage.title')}
-          onClick={openUsage}
-        />
-        <span className="grow" />
-        <IconButton
-          icon="settings"
-          label={`${t('cmd.settings')} (${kbd(',')})`}
-          onClick={openSettings}
-        />
-      </div>
+            <span className="mono">
+              {Math.round(w.usedPercent ?? 0)}% <span className="dim">{windowLabel(w.label)}</span>
+            </span>
+          </span>
+        ))}
+      </button>
     </div>
   )
 }

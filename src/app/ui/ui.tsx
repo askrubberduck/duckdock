@@ -541,7 +541,6 @@ export function SplitAction({
   children,
   onClick,
   title,
-  href,
   onExternal,
   extTitle,
   className = '',
@@ -549,7 +548,6 @@ export function SplitAction({
   children: ReactNode
   onClick?: () => void
   title?: string
-  href?: string
   onExternal?: () => void
   extTitle?: string
   className?: string
@@ -563,42 +561,25 @@ export function SplitAction({
       >
         {children}
       </button>
-      {href ? (
-        <a
-          className="ext"
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={extTitle}
-          aria-label={extTitle}
-          onClick={onExternal}
-        >
-          <Icon
-            name="arrowUpRight"
-            size={12}
-          />
-        </a>
-      ) : (
-        <button
-          type="button"
-          className="ext"
-          title={extTitle}
-          aria-label={extTitle}
-          onClick={onExternal}
-        >
-          <Icon
-            name="arrowUpRight"
-            size={12}
-          />
-        </button>
-      )}
+      <button
+        type="button"
+        className="ext"
+        title={extTitle}
+        aria-label={extTitle}
+        onClick={onExternal}
+      >
+        <Icon
+          name="arrowUpRight"
+          size={12}
+        />
+      </button>
     </span>
   )
 }
 
-// ProjectIcon: 16x16 square monogram (or git host avatar image if given), deterministic calm tint per project name.
+// ProjectIcon: 16x16 square monogram, deterministic calm tint per project name.
 const TINTS = ['var(--accent)', 'var(--mode-plan)', 'var(--ok)', 'var(--warn)', 'var(--mode-shell)']
-export function ProjectIcon({ name, src }: { name: string; src?: string }) {
+export function ProjectIcon({ name }: { name: string }) {
   const ch = (name.trim()[0] ?? '?').toUpperCase()
   let h = 0
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
@@ -607,23 +588,12 @@ export function ProjectIcon({ name, src }: { name: string; src?: string }) {
     <span
       className="proj-ic"
       aria-hidden="true"
-      style={
-        src
-          ? undefined
-          : {
-              background: `color-mix(in srgb, ${c} 16%, var(--surface-2))`,
-              borderColor: `color-mix(in srgb, ${c} 42%, var(--border-strong))`,
-            }
-      }
+      style={{
+        background: `color-mix(in srgb, ${c} 16%, var(--surface-2))`,
+        borderColor: `color-mix(in srgb, ${c} 42%, var(--border-strong))`,
+      }}
     >
-      {src ? (
-        <img
-          src={src}
-          alt=""
-        />
-      ) : (
-        ch
-      )}
+      {ch}
     </span>
   )
 }

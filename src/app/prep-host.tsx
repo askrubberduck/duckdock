@@ -4,7 +4,7 @@
 // (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
 // group, and the library kits picked go to that group. With Tailscale the HostName moves to the
 // tailnet name once this machine reaches the host by it.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
 import { kitActs, setHostGroup, useKitReads } from '../client/kit-reads.ts'
@@ -523,6 +523,7 @@ export function PrepHost({
   const glyph: Record<St, ReactNode> = { q: '○', run: <span className="spin" />, ok: '✓', fail: '✕', skip: '−' }
   const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
   const running = !!rows && !ended
+  const stage = rows ? 2 : next ? 0 : 1 // the step indicator's: parts, then the last part (Run), then the run
   // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
   const kitList = (rows ?? []).flatMap((r) => {
     const name = kitOf(r.k)
@@ -578,17 +579,14 @@ export function PrepHost({
         </div>
       </div>
       <div className="prep-steps">
-        <span className={`prep-st${!rows ? ' on' : ' done'}`}>
-          <span className="mono">01</span> {t('prep.parts')}
-        </span>
-        <span className="dim">→</span>
-        <span className={`prep-st${rows ? ' done' : ''}`}>
-          <span className="mono">02</span> {t('prep.what')}
-        </span>
-        <span className="dim">→</span>
-        <span className={`prep-st${rows ? ' on' : ''}`}>
-          <span className="mono">03</span> {t('prep.runHead')}
-        </span>
+        {(['prep.parts', 'prep.what', 'prep.stepRun'] as const).map((k, i) => (
+          <Fragment key={k}>
+            {i > 0 && <span className="dim">→</span>}
+            <span className={`prep-st${i < stage ? ' done' : i === stage ? ' on' : ''}`}>
+              <span className="mono">0{i + 1}</span> {t(k)}
+            </span>
+          </Fragment>
+        ))}
       </div>
       <div className="prep-grid">
         <nav

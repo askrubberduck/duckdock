@@ -731,24 +731,17 @@ html.tablet .modal {
   padding: 0 var(--sp-1);
   flex-shrink: 0;
 }
-.phone-sheet-bg {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  background: var(--overlay);
-  display: flex;
+/* Dialog's bottom-sheet look */
+html.phone .modal-bg:has(> .modal.sheet) {
   align-items: flex-end;
 }
-.phone-sheet {
-  width: 100%;
+html.phone .modal.sheet {
   max-height: 70dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
+  overflow: hidden;
+  gap: 0;
+  padding: 0 0 max(var(--sp-3), var(--inset-b));
   border-top: 1px solid var(--border-strong);
   border-radius: var(--r-float) var(--r-float) 0 0;
-  box-shadow: var(--shadow-dialog);
-  padding-bottom: max(var(--sp-3), var(--inset-b));
 }
 .phone-sheet-head {
   display: flex;

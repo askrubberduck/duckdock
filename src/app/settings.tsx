@@ -821,8 +821,8 @@ export function Settings({
                       onClick={() => setModelsTab('tasks')}
                     >
                       {t('task.title')}
-                      {Object.keys(tasksUnder([layer.tasks])).length > 0 && (
-                        <span className="count">{Object.keys(tasksUnder([layer.tasks])).length}</span>
+                      {Object.keys(layer.tasks ?? {}).length > 0 && (
+                        <span className="count">{Object.keys(layer.tasks ?? {}).length}</span>
                       )}
                     </Tab>
                   </Tabs>

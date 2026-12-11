@@ -1,14 +1,23 @@
 /** @jsxImportSource react */
 // Popover and the popup menu on it (dropdowns, right-click, chips), segmented buttons, and a filterable pick list
 // (palette, folder picker).
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 import { fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { imeKey } from '../keys.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { Empty } from './ui.tsx'
+import { Empty, InBody } from './ui.tsx'
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
@@ -550,6 +559,7 @@ export function PickList<T extends PickItem>({
   cur?: string // the current value's id: highlighted while nothing is typed
 }) {
   const list = useRef<HTMLDivElement>(null)
+  const listId = useId()
   const f = filter.toLowerCase()
   const shown = ranked(
     items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ''}`)),
@@ -572,7 +582,7 @@ export function PickList<T extends PickItem>({
         autoComplete="off"
         role="combobox"
         aria-expanded
-        aria-controls="pick-list"
+        aria-controls={listId}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           onKey?.(e, sel)
@@ -588,7 +598,7 @@ export function PickList<T extends PickItem>({
       />
       <div
         className="pick-list"
-        id="pick-list"
+        id={listId}
         role="listbox"
         ref={list}
       >
@@ -649,24 +659,22 @@ export function Select<V extends string>({
 }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const [q, setQ] = useState('')
-  const btn = useRef<HTMLButtonElement>(null)
   const cur = options.find((o) => o.value === value)
   const searchable = options.length >= 8
   return (
     <>
       <button
-        ref={btn}
         id={id}
         name={name}
         type="button"
         className={`dd-sel ${className}`.trim()}
         aria-haspopup={searchable ? 'listbox' : 'menu'}
         aria-expanded={!!anchor}
-        aria-label={label}
+        aria-label={label && `${label}: ${cur?.label ?? value}`}
         disabled={disabled}
-        onClick={() => {
+        onClick={(e) => {
           setQ('')
-          setAnchor(anchor ? null : (btn.current?.getBoundingClientRect() ?? null))
+          setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())
         }}
       >
         <span className="dd-sel-val">{cur?.label ?? value}</span>
@@ -681,22 +689,27 @@ export function Select<V extends string>({
       </button>
       {anchor
         && (searchable ? (
-          <Popover
-            anchor={anchor}
-            close={() => setAnchor(null)}
-            className="menu"
-          >
-            <PickList
-              items={options.filter((o) => !o.disabled).map((o) => ({ id: o.value, label: o.label, hint: o.aside }))}
-              q={q}
-              setQ={setQ}
-              cur={value}
-              onPick={(x) => {
-                onChange(x.id as V)
-                setAnchor(null)
-              }}
-            />
-          </Popover>
+          // in body, as Menu's: inside a <label>, a click on an option would click the trigger again
+          <InBody>
+            <Popover
+              anchor={anchor}
+              close={() => setAnchor(null)}
+              className="menu"
+            >
+              <PickList
+                items={options
+                  .filter((o) => !o.disabled)
+                  .map((o) => ({ id: o.value, value: o.value, label: o.label, hint: o.aside }))}
+                q={q}
+                setQ={setQ}
+                cur={value}
+                onPick={(x) => {
+                  onChange(x.value)
+                  setAnchor(null)
+                }}
+              />
+            </Popover>
+          </InBody>
         ) : (
           <Menu
             anchor={anchor}

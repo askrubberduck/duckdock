@@ -464,7 +464,7 @@ export function Scripts({
   run,
   stop,
 }: {
-  client: Client
+  client: Client & Pick<WsClient, 'forwardPort'>
   host: string
   ws: Workspace
   ports: WorkspacePort[]
@@ -563,7 +563,7 @@ export function Scripts({
                       <SplitAction
                         className="port-link"
                         title={t('ports.copy')}
-                        onClick={() => void copy(portUrl(p))}
+                        onClick={() => copyPort(client, host, p)}
                         extTitle={t('ports.open')}
                         onExternal={() => links.host(portUrl(p), host)}
                       >
@@ -595,6 +595,10 @@ export function Scripts({
   )
 }
 
+// A port's URL to copy: on a remote host, the forwarded one (client/loopback.ts).
+const copyPort = (client: Pick<WsClient, 'forwardPort'>, host: string, p: WorkspacePort) =>
+  void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))
+
 // The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
 // open. On a remote host, open forwards it (client/loopback.ts).
 export function Ports({ client, host, ports }: { client: WsClient; host: string; ports: WorkspacePort[] }) {
@@ -606,7 +610,7 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
             <SplitAction
               className="port"
               title={t('ports.copy')}
-              onClick={() => void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))}
+              onClick={() => copyPort(client, host, p)}
               extTitle={t('ports.open')}
               onExternal={() => links.host(portUrl(p), host)}
             >

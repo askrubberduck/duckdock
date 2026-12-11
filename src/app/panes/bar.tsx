@@ -28,7 +28,7 @@ import { MarkGlyph, Rename } from '../side.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
-import { IconButton, InBody, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
+import { Dialog, IconButton, InBody, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
 export type BarModel = {
   view: string
   renaming: string | null
@@ -475,7 +475,16 @@ function WsSummaryCrumb({
       <span
         className="crumb clickable"
         title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) =>
+          e.target === e.currentTarget
+          && (e.key === 'Enter' || e.key === ' ')
+          && (e.preventDefault(), setOpen((o) => !o))
+        }
         {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
       >
         {project && (
@@ -591,8 +600,9 @@ function PhoneChatSheet({
       <button
         type="button"
         className="ghost phone-chats-btn"
+        aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={wsLabelText}
+        aria-label={t('bar.chatList')}
         onClick={() => setOpen(true)}
       >
         <span className="count">{chats.length}</span>
@@ -603,58 +613,52 @@ function PhoneChatSheet({
       </button>
       {open && (
         <InBody>
-          <div
-            className="phone-sheet-bg"
-            onClick={() => setOpen(false)}
+          <Dialog
+            className="sheet"
+            aria-label={wsLabelText}
+            onClose={() => setOpen(false)}
+            onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setOpen(false))}
           >
-            <div
-              className="phone-sheet"
-              role="dialog"
-              aria-modal="true"
-              aria-label={wsLabelText}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="phone-sheet-head">
-                <b className="trunc grow">{wsLabelText}</b>
-                <IconButton
-                  icon="x"
-                  label={t('settings.close')}
-                  onClick={() => setOpen(false)}
-                />
-              </div>
-              <div className="phone-sheet-list">
-                {chats.map((c) => {
-                  const active = !composing && c === cur
-                  const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      className={`ghost phone-sheet-row${active ? ' on' : ''}`}
-                      onClick={() => (pickChat(c.host.name, c.session), setOpen(false))}
-                    >
-                      <MarkGlyph m={chatMark(c.host.name, c.session)} />
-                      <span className="trunc grow">{title}</span>
-                      {active && <span className="dot ok" />}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="phone-sheet-foot">
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => (newChat(), setOpen(false))}
-                >
-                  <Icon
-                    name="plus"
-                    size={14}
-                  />{' '}
-                  {t('cmd.newChat')}
-                </button>
-              </div>
+            <div className="phone-sheet-head">
+              <b className="trunc grow">{wsLabelText}</b>
+              <IconButton
+                icon="x"
+                label={t('settings.close')}
+                onClick={() => setOpen(false)}
+              />
             </div>
-          </div>
+            <div className="phone-sheet-list">
+              {chats.map((c) => {
+                const active = !composing && c === cur
+                const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className={`ghost phone-sheet-row${active ? ' on' : ''}`}
+                    onClick={() => (pickChat(c.host.name, c.session), setOpen(false))}
+                  >
+                    <MarkGlyph m={chatMark(c.host.name, c.session)} />
+                    <span className="trunc grow">{title}</span>
+                    {active && <span className="dot ok" />}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="phone-sheet-foot">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => (newChat(), setOpen(false))}
+              >
+                <Icon
+                  name="plus"
+                  size={14}
+                />{' '}
+                {t('cmd.newChat')}
+              </button>
+            </div>
+          </Dialog>
         </InBody>
       )}
     </>

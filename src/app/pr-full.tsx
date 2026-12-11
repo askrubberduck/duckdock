@@ -69,6 +69,7 @@ export function PrFull({
         host={host}
         act={act}
         refresh={() => (again(), acts.refresh())}
+        openPr={() => acts.openPr(pr.number)}
         close={() =>
           acts.confirm(
             [t('pr.closeConfirm', { n: pr.number, title: pr.title, forge }), draft.trim() && t('pr.closeSends')]
@@ -195,6 +196,7 @@ function Head({
   host,
   act,
   refresh,
+  openPr,
   close,
 }: {
   pr: PullRequest
@@ -202,6 +204,7 @@ function Head({
   host: string
   act: Do
   refresh: () => void
+  openPr: () => void
   close: () => void
 }) {
   const [title, setTitle] = useState<string | null>(null)
@@ -218,8 +221,8 @@ function Head({
           <h3 className="grow">{shown}</h3>
           <SplitAction
             className="pr-num"
-            title={t('pr.refresh')}
-            onClick={refresh}
+            title={`${shown} · ${t('pr.openPr')}`}
+            onClick={openPr}
             extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
             onExternal={() => links.git(pr.url, host)}
           >
