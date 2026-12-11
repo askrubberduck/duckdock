@@ -195,8 +195,7 @@ html.tablet.slim .settings-nav .rail-head {
 .kv-row.run-row input:nth-of-type(4) {
   max-width: 88px;
 }
-.kv-row.run-row label,
-.days-ctl .chk {
+.kv-row.run-row label {
   display: flex;
   gap: var(--sp-1);
   align-items: center;
@@ -220,11 +219,6 @@ fieldset.host-page {
   display: flex;
   gap: var(--sp-2);
 }
-.days-ctl {
-  display: inline-flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
 /* a folded block with chips of its values (settings-kit ChipFold) */
 .arc-sub {
   border-top: 1px solid var(--border);
@@ -243,16 +237,12 @@ fieldset.host-page {
 .arc-sub-body {
   padding-left: var(--sp-6);
 }
-.secret-row,
 .key-row {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   padding: var(--sp-1) 0;
   border-top: 1px solid var(--border);
-}
-.secret-row .confirm input {
-  width: 180px;
 }
 .repo-row {
   display: grid;

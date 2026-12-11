@@ -216,7 +216,7 @@ export function HubPage({
           id="hub-through"
           title={t('hub.through')}
         >
-          <div className="secret-row">
+          <div className="line-row">
             <b>{t('hub.trackers')}</b>
             <span className="muted grow">{t('hub.trackersNote', { host: hub })}</span>
             <button
@@ -227,7 +227,7 @@ export function HubPage({
             </button>
           </div>
           {toMcp && (
-            <div className="secret-row">
+            <div className="line-row">
               <b>{t('settings.page.mcp')}</b>
               <span className="muted grow">
                 {servers && `${servers} · `}

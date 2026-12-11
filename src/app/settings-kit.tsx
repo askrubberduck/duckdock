@@ -545,7 +545,7 @@ export function DaysField({
         value={String(off ? last : value)}
         save={(x) => x && save(Number(x))} // below min: the schema refuses, the page shows why
       />
-      <label className="chk">
+      <label className="hstack gap-1">
         <input
           className="cb"
           type="checkbox"

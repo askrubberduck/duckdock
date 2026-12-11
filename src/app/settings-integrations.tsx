@@ -80,7 +80,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
     )
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))))
   const saved = (s: Save, x: Tracker) => (
-    <div className="secret-row">
+    <div className="line-row">
       <span className="grow">{user[x] ? t('trackers.as', { user: user[x] }) : t('trackers.saved')}</span>
       <button
         className="btn"

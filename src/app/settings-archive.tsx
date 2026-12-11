@@ -166,7 +166,7 @@ export function ArchivePage({
             title={t('archive.clean')}
             desc={[t('archive.cleanHint'), !a?.on && t('archive.cleanOff')].filter(Boolean).join(' ')}
           >
-            <span className="days-ctl">
+            <span className="hstack gap-2">
               <DaysField
                 value={a?.clean ?? 'off'}
                 min={1}
@@ -180,7 +180,7 @@ export function ArchivePage({
             title={t('archive.history')}
             desc={t('archive.historyHint')}
           >
-            <span className="days-ctl">
+            <span className="hstack gap-2">
               <DaysField
                 value={keep}
                 min={30}
@@ -194,7 +194,7 @@ export function ArchivePage({
             title={t('archive.checkpoints')}
             desc={t('archive.checkpointsHint')}
           >
-            <span className="days-ctl">
+            <span className="hstack gap-2">
               <CheckpointsField
                 value={dock?.checkpoints}
                 save={(c) => ds.go(() => save({ checkpoints: c }))}
@@ -299,7 +299,7 @@ export function ArchivePage({
                         <span className="xs muted">{t('archive.cleaned', { size: bytes(st.cleaned.bytes) })}</span>
                       )}
                       {pick === h.name && (
-                        <div className="secret-row">
+                        <div className="hrow gap-2 flex-wrap">
                           <b>{t('archive.restoreTo', { from: h.name })}</b>
                           {restoreTargets(state.hosts, h.name, st?.home).map((x) => (
                             <button
@@ -325,12 +325,12 @@ export function ArchivePage({
                           onChange={(e) => void setHost(h.name, { on: e.target.checked ? null : false })}
                         />
                       </Row>
-                      <div className="archive-paths">
+                      <div className="vstack">
                         <b>{t('archive.extra')}</b> <span className="xs muted">{t('archive.extraHint')}</span>
                         {paths.map((p) => (
                           <div
                             key={p}
-                            className="secret-row"
+                            className="line-row"
                           >
                             <span className="mono grow">{p}</span>
                             <button
