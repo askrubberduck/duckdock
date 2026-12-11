@@ -96,12 +96,6 @@
   max-width: calc(100vw - 16px);
   padding: var(--sp-3);
 }
-.procs header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
 .procs h3 {
   display: flex;
   align-items: center;
@@ -337,7 +331,6 @@
   padding-left: var(--sp-4); /* under a fold's chevron */
 }
 .procs-more {
-  width: 100%;
   margin-top: var(--sp-2);
 }
 /* a tool's Install and Setup lines in the kit editor (kit-editor.tsx cmdField) */

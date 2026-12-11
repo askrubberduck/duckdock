@@ -86,7 +86,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
       aria-label={t('procs.title')}
       className="procs"
     >
-      <header>
+      <header className="spread">
         <h3>
           {t('procs.title')} <span className="host-n">· {h.name}</span>
         </h3>
@@ -151,7 +151,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
       {rows.length > FEW && (
         <button
           type="button"
-          className="btn ghost procs-more"
+          className="btn ghost w-full procs-more"
           onClick={() => setAll(!all)}
         >
           {t(all ? 'procs.less' : 'procs.more')}
