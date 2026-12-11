@@ -134,38 +134,40 @@ export function FileView({
       data-path={path}
       style={active ? undefined : { display: 'none' }}
     >
-      <div className="panel-tools file-row">
+      <div className="subbar">
         {strip}
-        {hasSource(path) && (
-          <Seg
-            value={source}
-            onChange={setSource}
-            options={[
-              { value: 'preview', label: t('panel.preview'), icon: 'eye' },
-              { value: 'source', label: t('panel.source'), icon: 'braces' },
-            ]}
-          />
-        )}
-        {comment && (
-          <IconButton
-            icon="quote"
-            label={t('panel.comment')}
-            onClick={() => setCommenting(true)}
-          />
-        )}
-        {url && <OriginalLink url={url} />}
-        {!isRemote && ( // the Mac's editor
-          <IconButton
-            icon="arrowUpRight"
-            label={
-              prefs().editor === 'custom'
-                ? t('menu.openEditor')
-                : t('bar.openIn', { editor: EDITORS[prefs().editor]() })
-            }
-            disabled={!file} // its real path comes with the read
-            onClick={() => editor(path, file?.real)}
-          />
-        )}
+        <span className="hstack flex-none">
+          {hasSource(path) && (
+            <Seg
+              value={source}
+              onChange={setSource}
+              options={[
+                { value: 'preview', label: t('panel.preview'), icon: 'eye' },
+                { value: 'source', label: t('panel.source'), icon: 'braces' },
+              ]}
+            />
+          )}
+          {comment && (
+            <IconButton
+              icon="quote"
+              label={t('panel.comment')}
+              onClick={() => setCommenting(true)}
+            />
+          )}
+          {url && <OriginalLink url={url} />}
+          {!isRemote && ( // the Mac's editor
+            <IconButton
+              icon="arrowUpRight"
+              label={
+                prefs().editor === 'custom'
+                  ? t('menu.openEditor')
+                  : t('bar.openIn', { editor: EDITORS[prefs().editor]() })
+              }
+              disabled={!file} // its real path comes with the read
+              onClick={() => editor(path, file?.real)}
+            />
+          )}
+        </span>
       </div>
       {commenting && comment && (
         <ReplyBox

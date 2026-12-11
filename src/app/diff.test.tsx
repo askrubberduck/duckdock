@@ -203,17 +203,17 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   const v = await mount(() => PATCH())
   const list = () => v.html().split('class="all-changes"')[0]!
   expect(list()).toContain(
-    '<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="dir"><bdi>src/app/</bdi></span><span class="fname trunc">main.ts</span><span class="stat"><span class="add">+1</span> <span class="del">−1</span>',
+    '<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="fpath"><span dir="rtl"><bdi>src/app/</bdi></span><span class="trunc">main.ts</span></span></span><span class="meta flex-none"><span class="ok">+1</span> <span class="err">−1</span>',
   )
   expect(list()).toContain(
-    '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname trunc">README.md</span>',
+    '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="fpath"><span class="trunc">README.md</span>',
   )
   expect(v.html()).toContain('2 files · <span')
   expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([
     ['src/app/main.ts', false, 1],
     ['README.md', false, 1],
   ])
-  expect(heads(v).match(/class="row diff-head/g)?.length).toBe(2)
+  expect(heads(v).match(/class="file-hdr diff-head/g)?.length).toBe(2)
   expect(heads(v)).toContain('aria-expanded="true"')
 
   await act(async () =>
@@ -231,7 +231,7 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   await v.frame()
   expect(view(v).items.map((it: any) => it.collapsed)).toEqual([true, false])
   expect(view(v).items[0].version).toBeGreaterThan(before) // CodeView takes an item again only when its version moves
-  expect(heads(v)).toContain('row diff-head sel')
+  expect(heads(v)).toContain('file-hdr diff-head sel')
   v.done()
 })
 
@@ -270,11 +270,14 @@ test('Changes: a file picked is scrolled to', async () => {
     { type: 'item', id: 'README.md', align: 'start', behavior: 'instant' },
     { type: 'item', id: 'src/app/main.ts', align: 'start', behavior: 'smooth-auto' },
   ])
-  expect(heads(v)).toContain('row diff-head sel lit')
+  expect(heads(v)).toContain('file-hdr diff-head sel lit')
   v.done()
 })
 
-const sel = (html: string) => /class="row on"[^>]*>.*?<span class="fname trunc">([^<]+)/.exec(html)?.[1]
+const sel = (html: string) =>
+  /class="row on"[^>]*>.*?<span class="fpath">(?:<span dir="rtl"><bdi>[^<]*<\/bdi><\/span>)?<span class="trunc">([^<]+)/.exec(
+    html,
+  )?.[1]
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
   act(async () =>
     v

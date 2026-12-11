@@ -79,7 +79,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
         ),
       )
     }),
-    'class="row diff-head',
+    'class="file-hdr diff-head',
   )
   // as main.tsx builds it for a paired device: no permission chip, no model menu or agent options, no plan badge
   const composer = html(

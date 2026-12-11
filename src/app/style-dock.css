@@ -155,22 +155,8 @@
   padding-top: var(--sp-1);
   border-top: 1px solid var(--border);
 }
-.panel-tools {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.panel-tools .name {
-  flex: 1;
-}
-/* A file tab's header (file-tabs.html A + E): the workspace's file tabs, then its icons */
-.file-row {
-  padding-block: 0;
-  background: var(--surface-1);
-}
-.file-row > .tabs {
+/* a file tab's bar (file-tabs.html A + E): the workspace's file tabs, then its icons */
+.subbar > .tabs {
   flex: 1;
   align-self: stretch;
 }
@@ -231,10 +217,11 @@
   gap: var(--sp-1);
   padding-inline: var(--sp-2);
 }
-/* All changes' bar (diff.html .subbar): the count, the base and the view, 34px, small and muted */
+/* All changes' bar (diff.html .subbar): the base and the count, then the view; 34px, small and muted */
 .subbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   min-height: 34px;
   padding: 0 var(--sp-4);
@@ -252,29 +239,23 @@
   overflow: auto;
   --diffs-font-size: var(--t-code);
 }
-:is(.changes, .all-changes) .dot {
-  width: 8px;
-  height: 8px;
+/* a file's path: a long dir loses its start (rtl), the part far from the file; then the name is cut */
+.fpath {
+  display: flex;
+  min-width: 0;
 }
-:is(.changes, .all-changes) .fname {
-  flex: none;
-  max-width: 70%;
-}
-/* rtl: a long dir loses its start, the part far from the file */
-:is(.changes, .all-changes) .row .dir {
+.fpath > [dir="rtl"] {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  direction: rtl;
   text-align: left;
   color: var(--fg-muted);
 }
-:is(.changes, .all-changes) .stat {
+.fpath > .trunc {
   flex: none;
-  margin-left: auto;
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  max-width: 70%;
 }
 .diff-files .row.dir .icon {
   color: var(--fg-muted);
@@ -284,14 +265,7 @@
 .diff-head {
   box-sizing: border-box;
   height: 36px;
-  min-height: 0;
-  padding: 0 var(--sp-2) 0 var(--sp-4);
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--border);
   cursor: pointer;
-}
-.diff-head .fname {
-  font-weight: 600;
 }
 .diff-head:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
@@ -299,9 +273,6 @@
 .diff-head.sel {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
   box-shadow: inset 2px 0 0 var(--fg);
-}
-.diff-head .note {
-  flex: 0 1 auto;
 }
 /* the file just scrolled to */
 .diff-head.lit {
@@ -325,14 +296,6 @@
   margin: var(--sp-2);
   font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
-}
-.inline-cmt textarea {
-  width: 100%;
-  resize: vertical;
-}
-.inline-cmt .actions {
-  display: flex;
-  gap: var(--sp-2);
 }
 .md-view {
   flex: 1;

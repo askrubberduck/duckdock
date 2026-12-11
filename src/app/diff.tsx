@@ -290,14 +290,15 @@ export default function ChangesView({
   return (
     <div className="all-changes">
       <div className="subbar">
-        <BaseChip c={c} />
-        {c.res && files.length > 0 && (
-          <span className="mono">
-            {tn('count.files', files.length)} · <span className="ok">+{c.sum('added')}</span>{' '}
-            <span className="err">−{c.sum('removed')}</span>
-          </span>
-        )}
-        <span className="grow" />
+        <span className="hstack">
+          <BaseChip c={c} />
+          {c.res && files.length > 0 && (
+            <span className="mono">
+              {tn('count.files', files.length)} · <span className="ok">+{c.sum('added')}</span>{' '}
+              <span className="err">−{c.sum('removed')}</span>
+            </span>
+          )}
+        </span>
         {!phone && (
           <Seg
             name="diffStyle"
@@ -325,7 +326,7 @@ export default function ChangesView({
               why = note(f)
             return (
               <div
-                className={`row diff-head${f.path === c.sel ? ' sel' : ''}${f.path === lit ? ' lit' : ''}`}
+                className={`file-hdr diff-head${f.path === c.sel ? ' sel' : ''}${f.path === lit ? ' lit' : ''}`}
                 role="button"
                 tabIndex={0}
                 aria-expanded={f.hunks ? open : undefined}
@@ -341,8 +342,10 @@ export default function ChangesView({
                 <FileName
                   f={f}
                   dir
-                />
-                {why && <span className="note muted trunc">{why}</span>}
+                  className="mono strong"
+                >
+                  {why && <span className="xs muted trunc">{why}</span>}
+                </FileName>
                 {menu.dots(items)}
               </div>
             )
@@ -376,7 +379,7 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
           else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), submit())
         }}
       />
-      <div className="actions">
+      <div className="hrow gap-2">
         <button
           className="btn solid sm"
           disabled={!text.trim()}
