@@ -171,7 +171,6 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     && may && (
       <IconButton
         icon="plus"
-        className="new-term"
         label={t('dock.newTerm')}
         onClick={() => void dock.add()}
       />
@@ -202,11 +201,12 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     const focus = keep ? undefined : () => a.panes.focus(g.active)
     return (
       <div
-        className={`pane-group${g.panes.includes(m.l.side ?? m.l.focus) ? ' focused' : ''}${docked(g) ? ' dock' : ''}${g.fold ? ' min' : ''}`}
+        className={`pane-group${docked(g) ? ' dock' : ''}${g.fold ? ' min' : ''}`}
         onPointerDownCapture={focus}
         onFocusCapture={focus}
       >
-        <div className="bar">
+        {/* split-panes.html: the group with the focus has its tab row on the page's ground, another on the chrome */}
+        <div className={g.panes.includes(m.l.side ?? m.l.focus) ? 'bar' : 'bar chrome'}>
           {fold(g)}
           {tabRow(
             {

@@ -275,7 +275,7 @@ export function Drop({ ok, drop }: { ok: (z: Zone) => boolean; drop: (z: Zone) =
         if (ok(at)) drop(at)
       }}
     >
-      {z && <div className={`pane-zone at-${z}`}>{t(ZONE[z])}</div>}
+      {z && <div className={`drop-overlay at-${z}`}>{t(ZONE[z])}</div>}
     </div>
   )
 }

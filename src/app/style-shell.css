@@ -306,8 +306,8 @@ html:not(.tablet) .statusbar {
   padding-left: var(--titlebar-left);
 }
 /* the kit's crumb trigger (system.css .btn.ghost.crumb): the host switcher, the workspace crumb */
-.btn.ghost.crumb,
-.crumb {
+.btn.ghost.crumb {
+  min-width: 0;
   padding: 0 6px 0 2px;
   gap: 6px;
   color: var(--fg);
@@ -669,14 +669,6 @@ input.rename {
   justify-content: flex-start;
   gap: var(--sp-1);
 }
-/* split groups (split-panes.html): the group with the focus has its tab row on the page's ground, another on
-   surface-1 */
-.pane-group > .bar {
-  background: var(--surface-1);
-}
-.pane-group.focused > .bar {
-  background: var(--bg);
-}
 .pane-group > .bar > .tabrow {
   display: flex;
   align-items: center;
@@ -699,50 +691,22 @@ input.rename {
   inset: 0;
   z-index: var(--z-screen);
 }
-/* the one drop zone (split-panes.html .drop-overlay): --fg line on --selected, no accent */
-.pane-zone {
-  position: absolute;
-  inset: var(--sp-2);
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--fg);
-  background: color-mix(in srgb, var(--selected) 72%, transparent);
-  pointer-events: none;
-  font: 600 var(--t-xs) / var(--lh-xs) var(--font-sans);
-  color: var(--fg);
-}
-.pane-zone.at-left {
+/* the kit drop zone (split-panes.html .drop-overlay) on the half of the body where the pane would go */
+.drop-overlay.at-left {
   right: 50%;
 }
-.pane-zone.at-right {
+.drop-overlay.at-right {
   left: 50%;
 }
-.pane-zone.at-top {
+.drop-overlay.at-top {
   bottom: 50%;
 }
-.pane-zone.at-bottom {
+.drop-overlay.at-bottom {
   top: 50%;
 }
 /* a tab body's host (split.tsx PaneHosts): no box of its own, the body lays out in its group */
 .pane-host {
   display: contents;
-}
-/* new chat and a dock's new terminal: right of the tabs, out of their scroll, a tab's size and underline */
-.tabrow > button:is(.new-chat, .new-term) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  flex-shrink: 0;
-  min-height: var(--h-tab);
-  padding: 0 var(--sp-2);
-  background-color: transparent;
-  color: var(--fg-muted);
-}
-.tabrow > button:is(.new-chat, .new-term):hover:not(:disabled),
-.tabrow > button.new-chat.on,
-.acts > .icon-btn.on {
-  color: var(--fg);
 }
 /* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
@@ -820,36 +784,9 @@ input.rename {
 }
 /* the workspace crumb (main.html #ws-crumb-btn): a ghost button's box, the project's icon, its name muted, the
    workspace bold, the branch as meta */
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: var(--h-xs);
-  padding: 0 6px 0 2px;
-  color: var(--fg);
-  white-space: nowrap;
-}
-/* the chats layout: the chat's workspace's branch, PR and diff, right of the crumb */
-.bar > .bar-git {
-  display: inline-flex;
-  min-width: 0;
-  flex-shrink: 1;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-}
-.bar-git > :not(.branch),
 .tabs > button,
 .acts {
   flex-shrink: 0;
-}
-.crumb > .tt.muted {
-  max-width: 20ch;
-}
-.crumb > .icon {
-  flex-shrink: 0;
-  color: var(--fg-muted);
 }
 .acts > :focus-visible {
   outline-offset: -2px;
@@ -872,12 +809,6 @@ input.rename {
   min-width: 0;
   margin-right: auto;
 }
-.crumb.clickable {
-  cursor: pointer;
-}
-.crumb.clickable:hover {
-  background: var(--hover);
-}
 .ws-pop {
   width: 316px;
   max-width: calc(100vw - 24px);
@@ -889,17 +820,6 @@ input.rename {
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   font-size: var(--t-xs);
-}
-.ws-pop-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-.ws-pop-head b {
-  font-size: var(--t-sm);
-  line-height: 1.35;
-  text-wrap: balance;
 }
 /* style-agents.css's limit row is a grid: here the design's label | value row */
 .ws-pop .ctx-row {

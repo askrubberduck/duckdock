@@ -184,8 +184,8 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
       >
         {nav}
         {!wsRow && bare && (
-          <span className="crumb">
-            <b>{t('newWs.crumb')}</b>{' '}
+          <span className="crumb-wrap gap-2">
+            <b>{t('newWs.crumb')}</b>
             <span className="mono muted trunc">
               {bare.h.name} › {bare.p.name}
             </span>
@@ -207,10 +207,10 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
                 wsMenu={wsMenu}
               />
               {chatsView && project?.git && (
-                <span className="bar-git">
+                <span className="hstack gap-2">
                   {wsRow.ws.branch && (
                     <span
-                      className="branch trunc"
+                      className="meta trunc"
                       title={wsRow.ws.branch}
                     >
                       {wsRow.ws.branch}
@@ -525,15 +525,13 @@ export const tabRow = (
       {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
       {!chatsView && chatHere && (
-        <button
-          className={`new-chat${composing ? ' on' : ''}`}
+        <IconButton
+          icon="plus"
+          className={composing ? 'on' : ''}
           disabled={!wsRow}
-          aria-label={t('cmd.newChat')}
-          title={`${t('cmd.newChat')} (${kbd('n')})`}
+          label={`${t('cmd.newChat')} (${kbd('n')})`}
           onClick={newChat}
-        >
-          <Icon name="plus" />
-        </button>
+        />
       )}
     </div>
   )
@@ -573,7 +571,7 @@ function WsSummaryCrumb({
   return (
     <span className="crumb-wrap">
       <span
-        className="crumb clickable"
+        className="btn ghost sm crumb"
         title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
         role="button"
         tabIndex={0}
@@ -627,8 +625,8 @@ function WsSummaryCrumb({
           role="dialog"
           aria-label={wsLabel(ws)}
         >
-          <div className="ws-pop-head">
-            <b>{wsLabel(ws)}</b>
+          <div className="spread items-start">
+            <b className="ws-pop-title">{wsLabel(ws)}</b>
             <MenuButton
               className="icon-btn"
               label={t('bar.wsActions')}
@@ -637,7 +635,7 @@ function WsSummaryCrumb({
               <Icon name="more" />
             </MenuButton>
           </div>
-          <div className="ctx-sec">
+          <div className="ctx-sec first">
             {project && (
               <div className="ctx-row">
                 <span className="muted">{t('work.project')}</span>

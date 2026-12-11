@@ -178,8 +178,7 @@ html.tablet .drawer-scrim {
 }
 /* a dialog: the scrim holds no inset; its sheet hangs from the top edge, padding it and the sides, and ends a step above
    the bottom inset (the palette's list fills that height) */
-html.phone .modal-bg,
-html.phone .tabrow > button.new-chat {
+html.phone .modal-bg {
   padding: 0;
 }
 html.phone .modal {
@@ -400,7 +399,7 @@ html.tablet .main > .bar > .tabrow {
   margin: 0;
   padding: 0;
 }
-html:is(.phone, .tablet) .main > .bar > :is(.crumb, .crumb-wrap),
+html:is(.phone, .tablet) .main > .bar > .crumb-wrap,
 html.phone .run-kinds {
   display: none;
 } /* its name is in the ⋯ beside it */
