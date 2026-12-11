@@ -93,11 +93,11 @@
   pointer-events: none;
 }
 .dock-comp.plan .dock-ctx-line {
-  width: 100% !important;
+  width: 100%;
   background: var(--mode-plan);
 }
 .dock-comp.shell .dock-ctx-line {
-  width: 100% !important;
+  width: 100%;
   background: var(--mode-shell);
 }
 .dock-comp:is(.plan, .shell) .dock-ctx-tick {

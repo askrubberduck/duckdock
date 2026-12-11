@@ -84,7 +84,7 @@ export function Composer({
           <>
             <div
               className={`dock-ctx-line${ctxLevel ? ` ${ctxLevel}` : ''}`}
-              style={{ width: `${ctxPct}%` }}
+              style={mode ? undefined : { width: `${ctxPct}%` }} // a mode's tint spans the line (style-composer.css)
             />
             {ctxAt !== undefined && (
               <div
