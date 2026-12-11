@@ -499,7 +499,7 @@
   gap: var(--sp-2);
   padding-bottom: var(--sp-1);
   font-weight: 600;
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
 .col-fold {
   margin-left: auto;

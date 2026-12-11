@@ -438,25 +438,25 @@ export function Report({
           <Empty>{t('common.loading')}</Empty>
         ) : (
           <>
-            <div className="report-tiles">
-              <div className="tile">
-                <span className="tile-k">{t('report.cost')}</span>
-                <b className="mono">{usd(sum.costUsd)}</b>
-                {rows.some((r) => r.estimated) && <span className="dim small">{t('report.estimated')}</span>}
-                {sum.unpriced && <span className="dim small">{t('report.unpriced')}</span>}
+            <div className="kpis">
+              <div className="kpi">
+                <span className="xs muted">{t('report.cost')}</span>
+                <span className="fig">{usd(sum.costUsd)}</span>
+                {rows.some((r) => r.estimated) && <span className="xs muted">{t('report.estimated')}</span>}
+                {sum.unpriced && <span className="xs muted">{t('report.unpriced')}</span>}
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.sessions')}</span>
-                <b className="mono">{sum.sessions}</b>
+              <div className="kpi">
+                <span className="xs muted">{t('report.sessions')}</span>
+                <span className="fig">{sum.sessions}</span>
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.messages')}</span>
-                <b className="mono">{sum.messages}</b>
+              <div className="kpi">
+                <span className="xs muted">{t('report.messages')}</span>
+                <span className="fig">{sum.messages}</span>
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.tokens')}</span>
-                <b className="mono">{short(allTokens(sum.tokens))}</b>
-                <span className="dim small">
+              <div className="kpi">
+                <span className="xs muted">{t('report.tokens')}</span>
+                <span className="fig">{short(allTokens(sum.tokens))}</span>
+                <span className="xs muted">
                   {t('report.tokenSplit', {
                     in: short(sum.tokens.in),
                     out: short(sum.tokens.out),
@@ -495,6 +495,26 @@ export function Report({
                       { value: 'messages', label: t('report.messages') },
                     ]}
                   />
+                  <div className="report-legend">
+                    {[
+                      ...top
+                        .slice(0, SERIES)
+                        .flatMap((k, i) => (shown.has(k) ? [{ k, s: i + 1, label: name(k) }] : [])),
+                      ...(other ? [{ k: '', s: 0, label: t('report.other') }] : []),
+                    ].map(({ k, s, label }) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="ghost"
+                        aria-pressed={iso === k}
+                        title={t('report.isolate')}
+                        onClick={() => setIso(iso === k ? null : k)}
+                      >
+                        <i style={{ background: `var(--series-${s || 'other'})` }} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <svg
                   ref={sized}
@@ -604,25 +624,6 @@ export function Report({
                     </div>
                   </Popover>
                 )}
-                <div className="report-legend">
-                  {[
-                    ...top.slice(0, SERIES).flatMap((k, i) => (shown.has(k) ? [{ k, s: i + 1, label: name(k) }] : [])),
-                    ...(other ? [{ k: '', s: 0, label: t('report.other') }] : []),
-                  ].map(({ k, s, label }) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className="ghost"
-                      aria-pressed={iso === k}
-                      title={t('report.isolate')}
-                      onClick={() => setIso(iso === k ? null : k)}
-                    >
-                      <i style={{ background: `var(--series-${s || 'other'})` }} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
                 <div className="report-chart-bar">
                   <b>{t('report.breakdown')}</b>
                   <span className="grow" />

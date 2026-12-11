@@ -91,7 +91,7 @@
   padding: 0 var(--sp-1);
   border: 1px solid var(--border);
   background: none;
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .ac.lit {
@@ -285,7 +285,7 @@ button.ac {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-1);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .stn-h .nm {

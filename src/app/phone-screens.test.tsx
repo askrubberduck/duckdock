@@ -20,7 +20,7 @@ import { asRemote } from './tauri.ts'
 afterAll(() => (asRemote(false), width(1280)))
 const SELECTORS = [
   '.report',
-  '.report-tiles',
+  '.kpis',
   '.report-chart',
   '.all-changes',
   '.diff-head',
@@ -44,7 +44,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     expect([sel, out.includes(sel)]).toEqual([sel, true])
     return out
   }
-  const report = await until(await host(() => Report({ client: mock as never, close() {} })), 'class="report-tiles"')
+  const report = await until(await host(() => Report({ client: mock as never, close() {} })), 'class="kpis"')
   const diff = await until(
     await host(() => {
       const c = useChanges({
@@ -131,7 +131,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390])
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none')
   for (const [k, sel] of [
-    ['report', '.report-tiles'],
+    ['report', '.kpis'],
     ['report', '.report-chart'],
     ['diff', '.diff-head'],
     ['composer', '.composer'],

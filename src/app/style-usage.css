@@ -5,12 +5,12 @@
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   width: 100%;
-  max-width: 1200px;
-  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  max-width: 1100px;
+  padding: var(--sp-6) var(--sp-8);
 }
-.report.stale .report-tiles,
+.report.stale .kpis,
 .report.stale .report-chart,
 .report.stale .report-table {
   opacity: 0.5;
@@ -22,29 +22,40 @@
   gap: var(--sp-2);
   align-items: center;
 }
-.report-tiles {
+/* the totals (usage.html): one row between two rules, a rule between each */
+.kpis {
   display: grid;
-  grid-template-columns: 1.4fr repeat(3, 1fr);
-  gap: var(--sp-2);
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
-.report-tiles .tile {
+.kpi {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
+  gap: 4px;
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-right: 1px solid var(--border);
 }
-.report-tiles .tile b {
-  font-size: var(--t-md);
-  line-height: var(--lh-md);
-  font-variant-numeric: tabular-nums;
+.kpi:first-child {
+  padding-left: 0;
 }
-.report-tiles .tile:first-child b {
-  font-size: var(--t-lg);
-} /* cost leads */
-.report-tiles .tile-k {
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
+.kpi:last-child {
+  border-right: none;
+}
+@media (max-width: 600px) {
+  .report-body {
+    padding: var(--sp-3);
+  }
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kpi:nth-child(odd) {
+    padding-left: 0;
+  }
+  .kpi:nth-child(even) {
+    border-right: none;
+  }
 }
 .report-filters .dd-sel {
   max-width: 192px;
@@ -178,11 +189,15 @@
   padding-top: var(--sp-1);
   font-weight: 600;
 }
+/* the legend, right of the chart's switches; a key isolates its series */
 .report-legend {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--sp-1);
+  margin-left: auto;
   color: var(--fg-muted);
+  font-size: var(--t-xs);
 }
 .report-legend button {
   gap: var(--sp-1);
