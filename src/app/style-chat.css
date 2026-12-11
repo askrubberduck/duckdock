@@ -133,6 +133,11 @@
   max-height: 30vh;
   overflow: auto;
 }
+/* a field among a card's actions (a factory answer, a /btw follow-up) takes the row's free width */
+.decision-actions > .input {
+  flex: 1;
+  min-width: 160px;
+}
 /* a card's head muted once it is closed */
 .decision.settled > .decision-head {
   color: var(--fg-muted);

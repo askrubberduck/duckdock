@@ -392,12 +392,12 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       const doc = html(need('ENG-164'))
       expect(doc).toContain('<strong>twice</strong>')
       expect(doc).toContain(
-        '<div class="decision fac-doc-card" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>',
+        '<div class="decision fac-doc-card" role="region" aria-label="why are logins slow?"><div class="decision-head"><span class="decision-title grow">why are logins slow?</span>',
       ) // its title: the h3 says why it waits
       expect(doc).toContain(
         `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
       )
-      expect(doc).toContain('<div class="ask-foot"><input')
+      expect(doc).toContain('<div class="decision-actions"><input')
       expect(card()).toContain('ENG-164 · demo · research') // its card's head: key, project, kind
       await act(async () =>
         all(need('ENG-164'))
@@ -483,7 +483,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('FP-3')
       const dec = () => m.find((e) => e.props['data-decision'])!
       expect(html(dec())).toMatch(
-        /<div class="decision" role="region" aria-label="[^"]*"><div class="ask-q"><span class="grow">/,
+        /<div class="decision" role="region" aria-label="[^"]*"><div class="decision-head"><span class="decision-title grow">/,
       )
       expect(html(dec())).toContain('the watch blocked pm&#x27;s go')
       expect(html(dec())).toContain(

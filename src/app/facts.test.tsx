@@ -105,7 +105,7 @@ test('an approval request in the chat: the decision strip, a long command under 
   )
   expect(strip).toContain('<div class="decision-actions">')
   // a long command or diff stays under the fold's cap until a click opens it (Fold)
-  expect(strip).toContain('<div class="fold-box shut"><pre class="log ask-what">')
+  expect(strip).toContain('<div class="fold-box shut"><div class="output"><pre>')
 })
 
 // One "Always" (deny-and-stop.html): the agent's grant till its session ends and a rule for the host share one menu

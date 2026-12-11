@@ -260,7 +260,7 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r, 30)
-  const opts = () => all(el).filter((e) => e.props?.className === 'q-opt'),
+  const opts = () => all(el).filter((e) => e.type === 'button' && /^q-opt( on)?$/.test(e.props?.className ?? '')),
     send = () => all(el).find((e) => e.props?.className === 'btn solid sm')!
   await act(async () => opts()[1]!.props.onClick())
   await settle(r, 30)
@@ -274,7 +274,7 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, false])
   await act(async () =>
     all(el)
-      .find((e) => e.props?.className === 'q-opts')!
+      .find((e) => e.props?.role === 'radiogroup')!
       .props.onKeyDown({ key: '1', target: { tagName: 'BUTTON' }, preventDefault: () => {} }),
   )
   await settle(r, 30)
