@@ -208,7 +208,7 @@
 }
 .msg-head > .pill {
   margin-left: auto;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   padding: 0 var(--sp-1);
   border: 1px solid currentColor;
   white-space: nowrap;
@@ -246,7 +246,7 @@
   margin-top: calc(-1 * var(--sp-6));
 }
 .tool {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
 }
 .tool,
@@ -276,7 +276,7 @@ details.tool {
 }
 .tool b {
   color: var(--fg);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   flex: 0 1 auto;
   max-width: 45%;
 } /* a step's title: cut before its target is */
@@ -310,7 +310,7 @@ details.tool {
   color: var(--fg);
 }
 details.tool > .group-body {
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg);
 } /* an Agent's steps and report */
 .tool .decided {
@@ -320,7 +320,7 @@ details.tool > .group-body {
   margin: var(--sp-1) 0 var(--sp-2) var(--indent);
   max-height: 300px;
   color: var(--fg-muted);
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
 :is(.tool, .ask) .diff .add {
   background: var(--ok-soft);
@@ -357,7 +357,7 @@ details.tool > .group-body {
 .log.live {
   margin: 0 0 var(--sp-2) var(--indent);
   color: var(--fg-muted);
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 } /* a running command's last lines */
@@ -404,7 +404,7 @@ details.tool > .group-body {
 .tool.think .think-body {
   margin: var(--sp-1) 0 var(--sp-2) var(--indent);
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 /* back-to-back steps sit closer than the turn's other rows */
 :is(.turn, .group-body) > .tool + .tool {
@@ -488,7 +488,7 @@ button.run-line,
   min-height: var(--h-sm);
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
 .todo-strip > button {
   display: flex;
@@ -521,7 +521,7 @@ button.run-line,
 }
 .todo-prog {
   flex: none;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   padding: var(--sp-1) var(--sp-1);
   background: var(--surface-2);
@@ -736,7 +736,7 @@ button.run-line,
   padding: 0 var(--sp-2);
   gap: var(--sp-1);
   border-color: var(--border);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
   background-color: transparent;
 }
@@ -926,7 +926,7 @@ button.run-line,
   flex: 1;
 }
 .sign-in-code {
-  font-size: var(--text-2xl);
+  font-size: var(--t-lg);
   font-weight: 600;
   text-align: center;
   padding: var(--sp-3);
@@ -978,8 +978,8 @@ button.run-line,
   flex-wrap: wrap;
   gap: 0 var(--sp-1);
   align-items: center;
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1037,7 +1037,7 @@ button.run-line,
   max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
 }
 button.link.omitted {
@@ -1079,7 +1079,7 @@ button.link.omitted {
 }
 .empty-chat h2 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: var(--lh-md);
   font-weight: 600;
   color: var(--fg);

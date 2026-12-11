@@ -62,7 +62,7 @@
 }
 .ff-met .ms h5 {
   margin: 0 0 var(--sp-2);
-  font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: 600 var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .ff-met .ms.set {

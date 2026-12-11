@@ -1,6 +1,6 @@
 /* assistant markdown (markdown.tsx) */
 .prose {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   line-height: var(--lh-sm);
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -23,16 +23,16 @@
   text-wrap: balance;
 }
 .prose h1 {
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: var(--lh-md);
 }
 .prose h2,
 .prose h3 {
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: var(--lh-md);
 }
 .prose :is(h4, h5, h6) {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   color: var(--fg-muted);
 }
 .prose :is(ul, ol) {
@@ -79,7 +79,7 @@
 .prose .md-raw {
   white-space: pre-wrap;
   font-family: var(--font-mono);
-  font-size: var(--text-code);
+  font-size: var(--t-code);
   color: var(--fg-muted);
 }
 .md-table {
@@ -121,7 +121,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
   background: var(--surface-1); /* a first line wider than the block scrolls under it */
 }
@@ -145,7 +145,7 @@
   overflow-x: auto;
   white-space: pre;
   word-break: normal;
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
 .md-code code span {
   color: var(--shiki-light);

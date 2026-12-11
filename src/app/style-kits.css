@@ -109,7 +109,7 @@
   align-items: center;
   gap: var(--sp-2);
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--fg-muted);
 }
@@ -141,7 +141,7 @@
   align-items: center;
   padding-bottom: var(--sp-1);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .lhead .c-own {
@@ -186,12 +186,12 @@
   --g: var(--err);
 }
 .lrow .lk {
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .lrow .c-own {
   text-align: right;
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
 }
@@ -200,7 +200,7 @@
 }
 .lrow .c-all {
   text-align: right;
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--c);
 }
@@ -243,7 +243,7 @@
 .an-hot {
   display: inline-block;
   padding: 0 var(--sp-1);
-  font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: 600 var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--err);
   box-shadow: inset 0 0 0 1.25px var(--err);
 }
@@ -251,6 +251,6 @@
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }

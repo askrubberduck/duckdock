@@ -117,7 +117,7 @@
   height: 24px;
   background: var(--hover);
   color: var(--fg-muted);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .prov-list {
   border: 1px solid var(--border);
@@ -192,7 +192,7 @@
 }
 .meter-row .lcd {
   justify-self: end;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
 }
 .meter-reset,
 .ctx-row .lcd,
@@ -357,7 +357,7 @@ html.phone .ctx-cell:nth-child(odd)::before {
   gap: var(--sp-2);
   align-items: center;
   min-width: 0;
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .ctx-head .x {
   margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-2)) auto;
@@ -376,7 +376,7 @@ html.phone .ctx-cell:nth-child(odd)::before {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .ctx-tok > svg {
   color: var(--fg-muted);
@@ -418,7 +418,7 @@ button.run-line {
   align-items: center;
   justify-content: flex-start;
   width: 100%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   text-align: left;
 }
 .run-total {
@@ -559,7 +559,7 @@ details.adv[open] > summary {
 .slot-empty,
 .slot-n,
 .model-col-group {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .slot-empty {
@@ -709,7 +709,7 @@ button.model-row.on > .icon:nth-last-child(2),
   margin: 0 1px;
   vertical-align: middle;
   border: 1px solid var(--border);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: nowrap;
   user-select: none;
   cursor: default;
@@ -765,7 +765,7 @@ button.model-row.on > .icon:nth-last-child(2),
   overflow: hidden;
   background: var(--surface-1);
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   white-space: pre;
 }
 .lightbox {

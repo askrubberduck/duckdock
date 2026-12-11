@@ -1,0 +1,308 @@
+/* Shims: old primitive classes that page markup still uses, mapped onto the design's rules (ui.css). A screen that moves
+   to the design's classes deletes its shims here. When a block has no users left, delete it; then delete this file. */
+
+/* bare <button> → .btn. :where keeps it at zero weight, so a page rule and every design class win. No --shadow-cap: rows
+   and cards are bare buttons too. */
+:where(
+  button:not(
+    .btn,
+    .icon-btn,
+    .chip,
+    .tab,
+    .tab-x,
+    .seg button,
+    .split-btn > *,
+    .dd-sel-btn,
+    .combo-btn,
+    .ls-open,
+    .ring
+  )
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--h-md);
+  padding: 0 var(--sp-3);
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+  cursor: pointer;
+  transition:
+    background-color var(--dur) ease,
+    border-color var(--dur) ease,
+    color var(--dur) ease;
+}
+:where(button:not(.btn, .icon-btn, .chip, .seg button, .tab, .tab-x, .split-btn > *)):hover:not(:disabled) {
+  background-color: var(--surface-1);
+  border-color: var(--fg);
+}
+:where(button:not(.btn, .icon-btn, .chip, .seg button, .tab, .tab-x, .split-btn > *)):active:not(:disabled) {
+  background-color: var(--surface-2);
+  border-color: var(--fg);
+}
+:where(button):disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+/* button.primary → .btn.solid */
+button.primary {
+  background-color: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  background-color: var(--fg-hover);
+  border-color: var(--fg-hover);
+}
+button.primary:active:not(:disabled) {
+  background-color: var(--fg-active);
+  border-color: var(--fg-active);
+}
+button.primary kbd {
+  background: transparent;
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  box-shadow: none;
+}
+/* button.accent → .btn.accent */
+button.accent {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+button.accent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+button.accent:active:not(:disabled) {
+  background-color: var(--accent-active);
+  border-color: var(--accent-active);
+}
+/* button.plan → .btn.plan */
+button.plan {
+  background-color: var(--mode-plan);
+  border-color: var(--mode-plan);
+  color: var(--bg);
+  font-weight: 600;
+}
+button.plan:hover:not(:disabled) {
+  opacity: 0.9;
+}
+/* button.danger → .btn.danger */
+button.danger {
+  color: var(--err);
+}
+button.danger:hover:not(:disabled) {
+  background-color: var(--err-hover);
+  border-color: var(--err);
+}
+button.danger:active:not(:disabled) {
+  background-color: var(--err);
+  border-color: var(--err);
+  color: var(--bg);
+}
+/* button.ghost → .btn.ghost */
+button.ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--fg-muted);
+  padding: 0 var(--sp-2);
+}
+button.ghost:hover:not(:disabled) {
+  background-color: var(--hover);
+  border-color: transparent;
+  color: var(--fg);
+}
+button.ghost:active:not(:disabled) {
+  background-color: var(--active);
+  border-color: transparent;
+  color: var(--fg);
+}
+/* button.sm → .btn.sm; button.sm.icon-only → .icon-btn */
+button.sm {
+  min-height: var(--h-xs);
+  padding: 0 var(--sp-2);
+  font-size: var(--t-xs);
+}
+button.sm.icon-only {
+  width: var(--h-xs);
+  padding: 0;
+}
+/* button.x → .icon-btn (a text one keeps its width) */
+button.x {
+  min-width: var(--h-xs);
+  min-height: var(--h-xs);
+  padding: 0 var(--sp-1);
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--fg-muted);
+}
+button.x:hover:not(:disabled) {
+  background-color: var(--hover);
+  border-color: transparent;
+  color: var(--fg);
+}
+button.x:active:not(:disabled) {
+  background-color: var(--active);
+  border-color: transparent;
+}
+/* .rm on an icon button → .icon-btn.danger */
+:is(.icon-btn, button.x).rm:hover:not(:disabled) {
+  color: var(--err);
+  background: var(--err-hover);
+}
+/* button.link → a.link */
+button.link {
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background-color: transparent;
+  color: inherit;
+  font-weight: inherit;
+}
+button.link:hover:not(:disabled) {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* button.on, [aria-pressed] → the selected fill (.chip.on, .row.on) */
+:where(button:not(.btn, .chip, .seg button, .tab)):is(.on, [aria-pressed="true"]),
+button.ghost[aria-haspopup="menu"][aria-expanded="true"] {
+  background-color: var(--selected);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+/* .dim → .muted; .small → the body size */
+.dim {
+  color: var(--fg-muted);
+}
+.small {
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
+
+/* bare <input>, <textarea> → .input, .textarea (zero weight; the composer's field sets its own) */
+:where(input:not([type="checkbox"], [type="radio"], [type="hidden"], .input, .switch, .cb), textarea:not(.textarea)) {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+}
+:where(input:not([type="checkbox"], [type="radio"], [type="hidden"], .input, .switch, .cb)) {
+  min-height: var(--h-md);
+  padding: 0 var(--sp-2);
+}
+:where(textarea:not(.textarea)) {
+  padding: var(--sp-2);
+}
+:where(input, textarea)::placeholder {
+  color: var(--fg-faint);
+}
+:where(input, textarea):focus {
+  outline: none;
+  border-color: var(--fg);
+}
+:where(input, textarea):disabled {
+  opacity: 0.45;
+  background: var(--surface-1);
+}
+input.bad,
+[aria-invalid="true"] {
+  border-color: var(--err);
+}
+.combo input {
+  flex: 1;
+  min-height: 0;
+}
+.combo input:disabled {
+  opacity: 1;
+  background: transparent;
+}
+
+/* bare checkbox → .cb */
+input[type="checkbox"]:not(.switch, .cb) {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+  background: var(--bg);
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+}
+input[type="checkbox"]:not(.switch, .cb):hover:not(:disabled) {
+  border-color: var(--fg);
+}
+input[type="checkbox"]:not(.switch, .cb):is(:checked, :indeterminate) {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+input[type="checkbox"]:not(.switch, .cb):checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 1.75px solid var(--bg);
+  border-bottom: 1.75px solid var(--bg);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+input[type="checkbox"]:not(.switch, .cb):indeterminate::after {
+  content: "";
+  width: 8px;
+  height: 1.75px;
+  background: var(--bg);
+}
+
+/* .combo > button → .combo-btn */
+.combo > button:not(.combo-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--fg-muted);
+}
+.combo > button:not(.combo-btn):hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+/* .badge.solid → .badge-need; .badge.gh-label → .pr-badge */
+.badge.solid {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.badge.gh-label {
+  background: var(--gh-fill);
+  color: var(--gh-on-emphasis);
+}
+
+/* .card.dragging → .card.is-source */
+.card.dragging {
+  opacity: 0.38;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+}
+
+/* .pick-list .row.sel → the highlighted row */
+.pick-list .row.sel {
+  background: var(--hover);
+}

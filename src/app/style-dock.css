@@ -211,7 +211,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  --diffs-font-size: var(--text-code);
+  --diffs-font-size: var(--t-code);
 }
 :is(.changes, .all-changes) .dot {
   width: 8px;
@@ -235,7 +235,7 @@
 :is(.changes, .all-changes) .stat {
   flex: none;
   margin-left: auto;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .diff-files .row.dir .icon,
 .status dt {
@@ -281,14 +281,14 @@
   padding: var(--sp-2);
   border: 1px solid var(--border);
   background: var(--surface-1);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
 .diff-body .art-thread,
 .code-file .art-thread {
   margin: var(--sp-2);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
 .comment-box textarea {
@@ -358,7 +358,7 @@
   padding: var(--sp-2);
   flex: 1;
   overflow: auto;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   white-space: pre;
 }
 /* a file's comment threads under it (threads.tsx) */
@@ -431,7 +431,7 @@
 }
 .status h4 {
   margin: var(--sp-2) 0 var(--sp-1);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .status .row-btns {
@@ -457,7 +457,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
 }
 /* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
 .scripts section {
@@ -521,7 +521,7 @@
 }
 .scripts .group {
   margin: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .terms {

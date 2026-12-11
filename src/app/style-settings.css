@@ -85,7 +85,7 @@ html:is(.phone, .tablet.slim) .settings-back {
   display: flex;
   align-items: center;
   margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
-  font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  font: 600 var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
 .settings-main {
@@ -102,7 +102,7 @@ html:is(.phone, .tablet.slim) .settings-back {
 .settings-head h2 {
   flex: 1;
   margin: 0;
-  font: 600 var(--text-md)/var(--lh-md) var(--font-sans);
+  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
 }
 .settings-body {
   flex: 1;
@@ -183,7 +183,7 @@ html:is(.phone, .tablet.slim) .settings-back {
 }
 .field > small,
 .text-row > small {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
 .field > input[type="number"] {
   width: 12ch;

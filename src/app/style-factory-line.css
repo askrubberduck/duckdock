@@ -7,7 +7,7 @@
   row-gap: var(--sp-1);
 }
 .ff-top .ttl {
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   margin-right: var(--sp-1);
 }
 .ff-tools {
@@ -22,7 +22,7 @@
   flex: none;
   height: var(--h-2xs);
   padding: 0 var(--sp-1);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
   white-space: nowrap;
 }
 .an.ph {
@@ -80,7 +80,7 @@
   padding: 0 var(--sp-2);
   border: 1px solid var(--border);
   background: none;
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .ac.lit {
@@ -145,7 +145,7 @@ button.ac {
 .projs .n,
 .lane-h small {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
 .projs .nd,
@@ -179,7 +179,7 @@ button.ac {
   border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
   background: none;
   color: var(--accent-text);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .ff-you-more .narrow,
 .ff-you-more.phone-only {
@@ -227,7 +227,7 @@ button.ac {
   display: block;
   margin-top: var(--sp-1);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
 .need button.go {
   border-color: var(--accent);
@@ -247,7 +247,7 @@ button.ac {
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--fg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   box-shadow: var(--shadow-sm);
   white-space: nowrap;
 }
@@ -332,7 +332,7 @@ button.ac {
   align-items: center;
   gap: var(--sp-2);
   margin-top: var(--sp-2);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .ff-stn:not(.on) .nm {
@@ -426,7 +426,7 @@ button.ac {
   padding: 0;
 }
 .ff-box .ff-tag {
-  font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-md)/var(--font-extent) var(--font-mono);
 }
 .ff-box .ff-tag.fresh {
   animation: ffStamp 700ms var(--ease) backwards;
@@ -447,7 +447,7 @@ button.ac {
   gap: var(--sp-1);
 }
 .ff-box .keys button {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   padding: 0 var(--sp-1);
   background: var(--surface-2);
   color: var(--fg-muted);

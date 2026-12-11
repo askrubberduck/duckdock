@@ -14,7 +14,7 @@
 }
 .factory textarea {
   width: 100%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
 }
 .fac-acts {
   display: flex;
@@ -86,7 +86,7 @@
   --c: var(--accent-text);
 }
 .spent {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -94,14 +94,14 @@
 .fac-lab {
   display: block;
   margin-bottom: var(--sp-2);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-kind {
   display: inline-block;
   padding: var(--sp-1) var(--sp-1);
   border: 1px solid var(--border-strong);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -116,7 +116,7 @@
 }
 .fac-vtag {
   padding: 1px var(--sp-1);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .fac-vtag.ok {
   background: var(--ok-soft);
@@ -199,7 +199,7 @@
   vertical-align: middle;
 }
 .fac-table th {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table th:first-child {
@@ -218,12 +218,12 @@
   width: 5%;
 }
 .fac-table td.key {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   overflow-wrap: anywhere;
 }
 .fac-table td.key .d {
   display: block;
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
 /* a project's one table: values as text, a row's editors on its Change */
@@ -235,17 +235,17 @@
 }
 .fac-table.grouped td.key > b {
   display: block;
-  font: 600 var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: 600 var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 .fac-table.grouped td.key .d {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
 .fac-table.grouped td:nth-child(5) {
   text-align: right;
 }
 .fac-table .fac-grp-row td {
   padding-top: var(--sp-2);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   background: color-mix(in srgb, var(--fg) 3%, transparent);
 }
@@ -270,8 +270,8 @@
 .ovr {
   display: block;
   margin-top: var(--sp-1);
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
   color: var(--fg-muted);
 }
 .role-cell {
@@ -288,7 +288,7 @@
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
   background: var(--surface-2);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -315,7 +315,7 @@
 .fac-table .st {
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table .st.ok {
@@ -429,7 +429,7 @@
   padding: 0 var(--sp-1);
   border: 0;
   background: none;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-faint);
 }
 /* its facts: a label column, then the fact */
@@ -458,7 +458,7 @@
 .fac-insp h3,
 .fac-key h3 {
   margin: 0 0 var(--sp-2);
-  font-size: var(--text-md);
+  font-size: var(--t-md);
 }
 .fac-insp-sec {
   display: grid;
@@ -510,7 +510,7 @@
 .fac-tag {
   margin: 0 var(--sp-3) var(--sp-1);
   padding: 0 var(--sp-3);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-tag b {
@@ -585,7 +585,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
 /* Needs you: the list and the picked entry; the Gate: its proposals, the page and why it is here */
 
@@ -599,7 +599,7 @@
 }
 .fac-det h3 {
   margin: 0;
-  font: 600 var(--text-md)/var(--lh-md) var(--font-sans);
+  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
   overflow-wrap: anywhere;
 }
 .fac-quote {
@@ -613,18 +613,18 @@
   max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 .fac-untrusted {
   display: block;
   margin-bottom: var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--warn);
 }
 .fac-own {
   display: block;
   margin-bottom: var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--accent-text);
 }
 .fac-quote.own {

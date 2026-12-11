@@ -12,7 +12,7 @@ import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, ScopeControl } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -383,8 +383,8 @@ export function Row({
           {title}
           {tag && <> {tag}</>}
         </b>
-        {desc && <span className="dim">{desc}</span>}
-        {hint && <span className="dim">{hint}</span>}
+        {desc && <span className="setting-desc muted">{desc}</span>}
+        {hint && <span className="setting-desc muted">{hint}</span>}
         {mark}
       </div>
       <div className="setting-ctl">{children}</div>
@@ -442,19 +442,16 @@ export function Over({
   label?: string
   children: ReactNode
 }) {
-  const link = own ? words.inherit : words.own
   return (
-    <span className="days-ctl">
-      {own ? children : <span className="dim">{inherited}</span>}
-      <button
-        type="button"
-        className="link"
-        aria-label={label && `${link}: ${label}`}
-        onClick={own ? onInherit : onOwn}
-      >
-        {link}
-      </button>
-    </span>
+    <ScopeControl
+      own={own}
+      inherited={inherited}
+      act={own ? words.inherit : words.own}
+      label={label}
+      onAct={own ? onInherit : onOwn}
+    >
+      {children}
+    </ScopeControl>
   )
 }
 

@@ -106,7 +106,7 @@
 }
 .host-card .name {
   min-width: 0;
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .host-card .ver,
@@ -269,7 +269,7 @@
   min-width: 0;
   gap: var(--sp-2);
   padding: 0 var(--sp-2);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .host-sw .icon,
 .row .factory-mark {
@@ -462,7 +462,7 @@ button.board-ic.hot,
   gap: var(--sp-1);
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-md)/var(--font-extent) var(--font-mono);
   cursor: pointer;
 }
 .proj-name .name {
@@ -486,7 +486,7 @@ button.board-ic.hot,
 }
 /* a name shown as its branch is small mono: the mark takes its size, so both sit on one line */
 .row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
-  font: var(--text-2xs) / var(--font-extent) var(--font-mono);
+  font: var(--t-xs) / var(--font-extent) var(--font-mono);
 }
 /* background tasks: the same pass in their longer period */
 .row.ws.mk-bg:not(.off) > .name {
@@ -520,7 +520,7 @@ button.board-ic.hot,
 .arch-p,
 .row .branch {
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 /* the project's board: its count of posts for the human in the accent, else only on hover */
 button.board-ic {
@@ -529,7 +529,7 @@ button.board-ic {
   min-width: var(--h-xs);
   padding: 0 var(--sp-1);
   color: var(--fg-faint);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 button.board-ic.on {
   color: var(--fg);
@@ -560,7 +560,7 @@ button.board-ic .icon {
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .needs-head .dim {
@@ -593,7 +593,7 @@ button.board-ic .icon {
   justify-content: flex-end;
 }
 .ws-diff {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 /* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
@@ -619,7 +619,7 @@ button.board-ic .icon {
 }
 .ws-peek .branch {
   flex: 1;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .ws-peek .peek-name {
   color: var(--fg);
@@ -688,7 +688,7 @@ button.board-ic .icon {
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--fg-faint);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   cursor: text;
 }
 .cmd-field:hover {
@@ -724,7 +724,7 @@ button.board-ic .icon {
   min-height: var(--h-xs);
   margin-top: var(--sp-2);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .sec-h .reveal,
@@ -760,7 +760,7 @@ button.board-ic .icon {
 }
 .grp-h {
   gap: var(--sp-2);
-  font: var(--text-sm)/var(--font-extent) var(--font-sans);
+  font: var(--t-sm)/var(--font-extent) var(--font-sans);
   cursor: pointer;
 }
 .grp-h .name {
@@ -770,7 +770,7 @@ button.board-ic .icon {
   margin-left: auto;
   padding-right: var(--sp-1);
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .grp-h:hover {
   background: var(--hover);
@@ -782,7 +782,7 @@ button.board-ic .icon {
   align-items: center;
   padding-left: var(--ws-indent);
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .proj-empty {
   width: 100%;
@@ -799,7 +799,7 @@ button.board-ic .icon {
   border: 0;
   background: transparent;
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   text-align: left;
 }
 .proj-hist:hover,
@@ -974,7 +974,7 @@ button.board-ic .icon {
   outline: 1px solid var(--fg);
   outline-offset: -1px;
   pointer-events: none;
-  font: var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs) / var(--lh-xs) var(--font-mono);
   color: var(--fg);
 }
 .pane-zone.at-left {
@@ -1160,7 +1160,7 @@ button.board-ic .icon {
 .ws-sum-head b {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: 1.3;
 }
 .ws-sum-grid {
@@ -1188,7 +1188,7 @@ button.board-ic .icon {
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--border-strong);
   background: var(--surface-1);
-  font: 400 var(--text-xs)/1.3 var(--font-mono);
+  font: 400 var(--t-xs)/1.3 var(--font-mono);
 }
 
 /* The sidebar's bottom dock: the limits (side.tsx) */
@@ -1204,7 +1204,7 @@ button.board-ic .icon {
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   justify-content: flex-start;
 }
 .side-dock-meter {

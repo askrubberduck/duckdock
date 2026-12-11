@@ -236,7 +236,7 @@ export function Menu({
             aria-disabled={it.disabled}
             aria-label={it.bare ? it.label : undefined}
             title={it.title ?? (it.bare ? it.label : undefined)}
-            className={`mi${i === idx ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
+            className={`mi${i === idx ? ' is-hover' : ''}${it.checked ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))}
             onClick={(e) => (it.alt && !it.disabled && (e.metaKey || e.ctrlKey) ? (close(), it.alt()) : pick(i))}
           >
@@ -575,6 +575,7 @@ export function PickList<T extends PickItem>({
   return (
     <div className="pick">
       <input
+        className="input"
         autoFocus
         value={q}
         placeholder={placeholder}
@@ -662,12 +663,12 @@ export function Select<V extends string>({
   const cur = options.find((o) => o.value === value)
   const searchable = options.length >= 8
   return (
-    <>
+    <span className={`dd-sel${anchor ? ' open' : ''} ${className}`.trim()}>
       <button
         id={id}
         name={name}
         type="button"
-        className={`dd-sel ${className}`.trim()}
+        className="dd-sel-btn"
         aria-haspopup={searchable ? 'listbox' : 'menu'}
         aria-expanded={!!anchor}
         aria-label={label && `${label}: ${cur?.label ?? value}`}
@@ -724,6 +725,6 @@ export function Select<V extends string>({
             }))}
           />
         ))}
-    </>
+    </span>
   )
 }

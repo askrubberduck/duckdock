@@ -249,10 +249,14 @@ html.phone .composer .chip-text {
   pointer-events: none;
 }
 html.phone {
-  --text-2xs: 12px;
-  --text-sm: 16px;
-  --text-md: 16px;
-  --text-2xl: 28px;
+  --t-xs: 12px;
+  --lh-xs: 18px;
+  --t-sm: 16px;
+  --lh-sm: 22px;
+  --t-md: 16px;
+  --lh-md: 26px;
+  --t-lg: 28px;
+  --lh-lg: 34px;
   --touch: 44px;
 }
 html.phone,
@@ -332,7 +336,7 @@ html.phone .term-keys {
 }
 html.phone .term-keys button {
   flex: none;
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
    own size goes under. A switch and a labelled or read-only tick keep their shape: the label (the row) is the target.

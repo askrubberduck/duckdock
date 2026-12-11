@@ -12,14 +12,14 @@
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 .fh-name {
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .fh-card.bad .fh-name {
   color: var(--err);
 }
 .fh-check {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fh-btn {
@@ -27,7 +27,7 @@
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--fg-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   cursor: pointer;
 }
 .fh-btn:hover,
@@ -72,7 +72,7 @@
 .procs th {
   height: 24px;
   padding: 0 var(--sp-2);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   text-align: left;
   color: var(--fg-muted);
 }
@@ -124,7 +124,7 @@
 }
 .procs td.num {
   text-align: right;
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .procs td.num i {
@@ -197,7 +197,7 @@
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
 }
 .perm-word {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   padding: 1px var(--sp-2);
   background: var(--surface-2);
   margin-left: var(--sp-1);
@@ -381,7 +381,7 @@ button.perm-word.cut {
   font-variant-numeric: tabular-nums;
 }
 .run-steps .step .ms {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }

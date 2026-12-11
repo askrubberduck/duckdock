@@ -1,6 +1,9 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
-// Stat, Boundary, Fold, TicketChip, Message, InBody. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Checkbox,
+// ScopeControl, Decision, OutputBlock, Empty, Stat, Boundary, Fold, TicketChip, Message, InBody, SplitAction, ProjectIcon.
+// Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
+// .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
+// .drag-handle, .drop-line, .drop-zone, .spin.
 import {
   Component,
   useLayoutEffect,
@@ -29,7 +32,7 @@ export const IconButton = ({
 }: { icon: IconName; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button
     type="button"
-    className={`x ${className}`}
+    className={`icon-btn ${className}`.trim()}
     title={label}
     aria-label={label}
     {...rest}
@@ -71,13 +74,15 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        className={`modal ${className}`}
+        className={`dialog modal ${className}`.trim()}
         {...rest}
         onKeyDown={(e) => {
           onKeyDown?.(e)
           if (e.defaultPrevented) return
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            const b = ref.current!.querySelector<HTMLButtonElement>('.actions .primary:not(:disabled)')
+            const b = ref.current!.querySelector<HTMLButtonElement>(
+              '.dialog-foot .solid:not(:disabled), .actions .primary:not(:disabled)',
+            )
             if (b) (e.preventDefault(), b.click())
             return
           }
@@ -222,9 +227,10 @@ export function ConfirmDialog({
       }}
     >
       <p>{text}</p>
-      <div className="actions">
+      <div className="dialog-foot">
         <button
           type="button"
+          className="btn"
           autoFocus
           onClick={close}
         >
@@ -233,6 +239,7 @@ export function ConfirmDialog({
         {alt && (
           <button
             type="button"
+            className="btn"
             onClick={() => (close(), alt.act())}
           >
             {alt.label}
@@ -240,7 +247,7 @@ export function ConfirmDialog({
         )}
         <button
           type="button"
-          className={danger ? 'danger' : 'primary'}
+          className={danger ? 'btn danger' : 'btn solid'}
           disabled={off}
           onClick={ok}
         >
@@ -271,13 +278,14 @@ export function Confirm({
       onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setArmed(false))}
     >
       <button
+        className="btn"
         autoFocus
         onClick={() => setArmed(false)}
       >
         {t('common.cancel')}
       </button>
       <button
-        className={danger ? 'danger' : undefined}
+        className={danger ? 'btn danger' : 'btn'}
         onClick={() => (setArmed(false), act())}
       >
         {label}?
@@ -291,7 +299,7 @@ export function Confirm({
     />
   ) : (
     <button
-      className={danger ? 'danger' : undefined}
+      className={danger ? 'btn danger' : 'btn'}
       onClick={() => setArmed(true)}
     >
       {label}
@@ -343,18 +351,107 @@ export function Tab({
       {b}
       {extra}
       {close && (
-        <IconButton
-          icon="x"
-          className="rm"
-          label={closeLabel}
+        <button
+          type="button"
+          className="tab-x"
+          title={closeLabel}
+          aria-label={closeLabel}
           onClick={close}
-        />
+        >
+          <Icon
+            name="x"
+            size={12}
+          />
+        </button>
       )}
     </span>
   ) : (
     b
   )
 }
+
+// The tri-state checkbox: mixed shows a bar (a group partly picked).
+export const Checkbox = ({ mixed, ...p }: { mixed?: boolean } & InputHTMLAttributes<HTMLInputElement>) => (
+  <input
+    type="checkbox"
+    className="cb"
+    ref={(el) => void (el && (el.indeterminate = !!mixed))}
+    {...p}
+  />
+)
+
+// A setting that another layer can set (all hosts → group → host): none of its own, the inherited value as text and
+// the act that makes one; its own, the control and the act that drops it.
+export function ScopeControl({
+  own,
+  inherited,
+  act,
+  label,
+  onAct,
+  children,
+}: {
+  own: boolean
+  inherited: ReactNode
+  act: string
+  label?: string
+  onAct: () => void
+  children: ReactNode
+}) {
+  return (
+    <span className="scope-ctl">
+      {own ? children : <span className="scope-src">{inherited}</span>}
+      <button
+        type="button"
+        className="btn ghost sm"
+        aria-label={label && `${act}: ${label}`}
+        onClick={onAct}
+      >
+        {act}
+      </button>
+    </span>
+  )
+}
+
+// An open human decision in the stream: one left rule in its role's colour, a head (tag, question, meta), the body,
+// then its buttons.
+export const Decision = ({
+  role,
+  tag,
+  title,
+  meta,
+  actions,
+  children,
+}: {
+  role?: 'question' | 'plan' | 'aside' | 'settled' | 'denied'
+  tag: string
+  title: ReactNode
+  meta?: ReactNode
+  actions?: ReactNode
+  children?: ReactNode
+}) => (
+  <div className={role ? `decision ${role}` : 'decision'}>
+    <div className="decision-head">
+      <span className="decision-title">
+        <span className="mono xs decision-tag">{tag}</span>
+        <b>{title}</b>
+      </span>
+      {meta && <span className="meta">{meta}</span>}
+    </div>
+    {children}
+    {actions && <div className="decision-actions">{actions}</div>}
+  </div>
+)
+
+// A block of command output or a log: its head (a name, its acts) over the scrolled text.
+export const OutputBlock = ({ head, acts, children }: { head: ReactNode; acts?: ReactNode; children: string }) => (
+  <div className="output">
+    <div className="output-head">
+      <span className="trunc">{head}</span>
+      {acts}
+    </div>
+    <pre>{children}</pre>
+  </div>
+)
 
 // The one on/off control.
 export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => (
@@ -395,14 +492,14 @@ export class Boundary extends Component<
         <pre className="small">{msg(e)}</pre>
         <div className="actions">
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => this.setState({ e: null })}
           >
             {t('tab.retry')}
           </button>
           {this.props.close && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={this.props.close}
             >
               {t('settings.close')}
@@ -465,7 +562,7 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
       {(over || open) && (
         <button
           type="button"
-          className="link small"
+          className="btn ghost sm"
           aria-expanded={open}
           onClick={toggle ?? (() => setOwn(!own))}
         >
@@ -577,7 +674,7 @@ export function SplitAction({
   )
 }
 
-// ProjectIcon: 16x16 square monogram, deterministic calm tint per project name.
+// ProjectIcon: 16x16 square monogram, a calm tint picked by the project's name (the design's tint-a, tint-b recipe).
 const TINTS = ['var(--accent)', 'var(--mode-plan)', 'var(--ok)', 'var(--warn)', 'var(--mode-shell)']
 export function ProjectIcon({ name }: { name: string }) {
   const ch = (name.trim()[0] ?? '?').toUpperCase()
@@ -589,8 +686,8 @@ export function ProjectIcon({ name }: { name: string }) {
       className="proj-ic"
       aria-hidden="true"
       style={{
-        background: `color-mix(in srgb, ${c} 16%, var(--surface-2))`,
-        borderColor: `color-mix(in srgb, ${c} 42%, var(--border-strong))`,
+        background: `color-mix(in srgb, ${c} 18%, var(--surface-2))`,
+        borderColor: `color-mix(in srgb, ${c} 45%, var(--border-strong))`,
       }}
     >
       {ch}

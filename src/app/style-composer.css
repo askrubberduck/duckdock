@@ -58,7 +58,7 @@ html.phone .qm-hint:not(.important),
   padding: 0;
   display: inline-grid;
   place-items: center;
-  font: 600 var(--text-sm)/1 var(--font-mono);
+  font: 600 var(--t-sm)/1 var(--font-mono);
   background: var(--surface-2);
 }
 .box:is(.plan, .shell) .prompt-glyph {
@@ -91,14 +91,14 @@ html.phone .qm-hint:not(.important),
   border-bottom: 1px solid var(--border);
 }
 .qm-count {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   padding: 0 var(--sp-1);
   background: var(--surface-2);
   color: var(--fg);
 }
 .qm-hint {
   margin-left: auto;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .qm-list {
   display: flex;
@@ -127,7 +127,7 @@ html.phone .qm-hint:not(.important),
   align-items: center;
   justify-content: center;
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .qm-body {
   min-width: 0;
@@ -155,7 +155,7 @@ html.phone .qm-hint:not(.important),
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .qm-att {

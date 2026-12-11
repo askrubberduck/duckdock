@@ -31,18 +31,18 @@
   --agent-opencode: #7a7770;
   --agent-antigravity: #00b95c;
   --agent-grok: #2b2b2f;
-  /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on an -emphasis fill in
+  /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on a state fill (open, closed, merged, draft, pending) in
      --gh-on-emphasis; the plain ones are glyphs only (they fail text contrast in dark). */
   --gh-success: #1a7f37;
-  --gh-success-emphasis: #1f883d;
+  --gh-open: #1f883d;
   --gh-danger: #d1242f;
-  --gh-danger-emphasis: #cf222e;
+  --gh-closed: #cf222e;
   --gh-done: #8250df;
-  --gh-done-emphasis: #8250df;
+  --gh-merged: #8250df;
   --gh-neutral: #59636e;
-  --gh-neutral-emphasis: #59636e;
+  --gh-draft: #59636e;
   --gh-attention: #9a6700;
-  --gh-attention-emphasis: #9a6700;
+  --gh-pending: #9a6700;
   --gh-on-emphasis: #ffffff;
   --tag-1: #2f6fd6;
   --tag-2: #0f8a7c;
@@ -97,16 +97,17 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
   /* SF Pro and SF Mono: OS/2 typo ascender 1980, descender −432, unitsPerEm 2048. */
   --font-extent: calc(2412 / 2048);
-  --text-2xs: 11px; /* Subheadline. The phone keeps 12. */
-  --lh-2xs: calc(var(--text-2xs) * var(--font-extent) + var(--sp-1));
-  --text-sm: 13px; /* Body: menus, lists, buttons, chat prose. The phone sets 16. */
-  --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default */
-  --text-md: 15px; /* Title 3: a dialog title, the settings title, prose h2 */
-  --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2));
-  --text-2xl: 20px; /* Large Title */
-  --lh-2xl: calc(var(--text-2xl) * var(--font-extent));
-  --text-code: 12px;
-  --lh-code: calc(var(--text-code) * var(--font-extent) + var(--sp-2));
+  /* the phone sets its own sizes and line heights (style-phone.css) */
+  --t-xs: 11px;
+  --lh-xs: 16px;
+  --t-code: 12px;
+  --lh-code: 18px;
+  --t-sm: 13px;
+  --lh-sm: 20px;
+  --t-md: 15px;
+  --lh-md: 22px;
+  --t-lg: 20px;
+  --lh-lg: 26px;
 
   --sp-1: 4px;
   --sp-2: 8px;
@@ -181,15 +182,15 @@
     --agent-antigravity: #00b95c;
     --agent-grok: #d4d4d8;
     --gh-success: #3fb950;
-    --gh-success-emphasis: #238636;
+    --gh-open: #238636;
     --gh-danger: #f85149;
-    --gh-danger-emphasis: #da3633;
+    --gh-closed: #da3633;
     --gh-done: #ab7df8;
-    --gh-done-emphasis: #8957e5;
+    --gh-merged: #8957e5;
     --gh-neutral: #9198a1;
-    --gh-neutral-emphasis: #656c76;
+    --gh-draft: #656c76;
     --gh-attention: #d29922;
-    --gh-attention-emphasis: #9e6a03;
+    --gh-pending: #9e6a03;
     --gh-on-emphasis: #ffffff;
     --tag-1: #84b9ff;
     --tag-2: #5fd1c1;
@@ -225,8 +226,8 @@
     --overlay: rgb(0 0 0 / 0.56);
     --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-pop: 0 0 0 1px var(--border-strong), 0 10px 28px rgb(0 0 0 / 0.5);
-    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 20px 56px rgb(0 0 0 / 0.65);
+    --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
     --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
@@ -260,15 +261,15 @@
   --agent-antigravity: #00b95c;
   --agent-grok: #d4d4d8;
   --gh-success: #3fb950;
-  --gh-success-emphasis: #238636;
+  --gh-open: #238636;
   --gh-danger: #f85149;
-  --gh-danger-emphasis: #da3633;
+  --gh-closed: #da3633;
   --gh-done: #ab7df8;
-  --gh-done-emphasis: #8957e5;
+  --gh-merged: #8957e5;
   --gh-neutral: #9198a1;
-  --gh-neutral-emphasis: #656c76;
+  --gh-draft: #656c76;
   --gh-attention: #d29922;
-  --gh-attention-emphasis: #9e6a03;
+  --gh-pending: #9e6a03;
   --gh-on-emphasis: #ffffff;
   --tag-1: #84b9ff;
   --tag-2: #5fd1c1;
@@ -304,8 +305,8 @@
   --overlay: rgb(0 0 0 / 0.56);
   --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-pop: 0 0 0 1px var(--border-strong), 0 10px 28px rgb(0 0 0 / 0.5);
-  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 20px 56px rgb(0 0 0 / 0.65);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
   --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 

@@ -25,7 +25,7 @@
   align-items: baseline;
   padding: var(--sp-3) var(--sp-1) var(--sp-2);
   background: var(--bg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .bh :is(span, small) {
   color: var(--fg-muted);
@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .ff-card .k i {
@@ -159,7 +159,7 @@
 }
 .ff-drawer h2 {
   margin: 0;
-  font: 600 var(--text-md)/var(--lh-md) var(--font-sans);
+  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
 }
 .ff-drawer .ans {
   padding: var(--sp-3);
@@ -227,8 +227,8 @@
   display: inline-block;
   margin-left: var(--sp-2);
   padding: 0 var(--sp-2);
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
   font-weight: 600;
   background: var(--ok-soft);
   color: var(--ok);

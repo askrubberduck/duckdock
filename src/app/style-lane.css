@@ -29,7 +29,7 @@
   gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -60,7 +60,7 @@
   border-radius: 50%;
   display: inline-grid;
   place-items: center;
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   background: var(--surface-2);
   color: var(--fg);
 }
@@ -82,7 +82,7 @@
 }
 .ecard .eb h3 {
   margin: var(--sp-1) 0 var(--sp-2);
-  font: 600 var(--text-md)/var(--font-extent) var(--font-sans);
+  font: 600 var(--t-md)/var(--font-extent) var(--font-sans);
   color: var(--fg);
 }
 .ecard .crit {
@@ -133,7 +133,7 @@
 }
 .lane-side h3 {
   margin: 0;
-  font: 600 var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: 600 var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 .lane-side .ecard {
   margin: 0;
@@ -202,7 +202,7 @@
 }
 .ecard .find .loc {
   color: var(--accent-text);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .lane-tag.open {
   color: var(--accent-text);
@@ -241,7 +241,7 @@
   margin-bottom: var(--sp-2);
 }
 .pair-code {
-  font-size: var(--text-2xl);
+  font-size: var(--t-lg);
   font-weight: 600;
   margin-bottom: var(--sp-1);
 }
@@ -273,7 +273,7 @@
 }
 .pair-hero h2 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   font-weight: 600;
 }
 .pair-hero p {
@@ -321,7 +321,7 @@
   height: 48px;
   border: 1px solid var(--border-strong);
   background: var(--surface-1);
-  font: 600 var(--text-2xl)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-lg)/var(--font-extent) var(--font-mono);
 }
 .pair-cells b.cur {
   border-color: var(--fg);

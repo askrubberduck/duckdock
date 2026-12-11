@@ -65,7 +65,7 @@
 }
 .add-preview {
   margin: 0;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
   overflow-wrap: anywhere;
 }
@@ -130,7 +130,7 @@
   margin-top: var(--sp-1);
 }
 .lab-tag {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
@@ -209,7 +209,7 @@
   gap: var(--sp-1);
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
 :is(.pr-badge, .pr-ic, .pr-st) > .spin {
@@ -247,7 +247,7 @@
 }
 .pr-view h4 {
   margin: var(--sp-1) 0 0;
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .pr-body {
@@ -257,7 +257,7 @@
   border: 1px solid var(--border);
 }
 .pr-body .prose {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   line-height: var(--lh-sm);
 }
 .pr-body > :first-child {
@@ -312,11 +312,11 @@
 }
 .pr-head h3 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   font-weight: 600;
 }
 .pr-head input {
-  font-size: var(--text-md);
+  font-size: var(--t-md);
 }
 .pr-subtabs {
   border-bottom: 1px solid var(--border);
@@ -377,7 +377,7 @@
 }
 button.go {
   color: var(--gh-on-emphasis);
-  background: var(--gh-success-emphasis);
+  background: var(--gh-open);
   border-color: transparent;
 }
 /* a Markdown box: Write / Preview, the text, its buttons */

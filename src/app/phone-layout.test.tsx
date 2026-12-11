@@ -651,7 +651,7 @@ test("a popover's cap is the screen's, not its transformed ancestor's", async ()
 }, 30_000)
 
 // A menu down from a control low on the screen (anchor 680…720 at 390×844, the home bar from 810): under it the inset
-// leaves 90 px for its 140, so it opens up. The frame read from style.css's own box (menu.tsx frameOf), in Chrome.
+// leaves 90 px for its 132, so it opens up. The frame read from style.css's own box (menu.tsx frameOf), in Chrome.
 test('a popover low on the screen keeps above the home bar', async () => {
   const items = Array.from({ length: 3 }, (_, i) => `<div class="mi" role="menuitem">item ${i}</div>`).join('')
   const main = `<div style="flex: none; height: 621px"></div><div style="flex: none; height: 40px"><div class="pop menu" data-side="down">${items}</div></div>`
@@ -659,6 +659,6 @@ test('a popover low on the screen keeps above the home bar', async () => {
   const L = await layout([], { low: { ...d, body: shell('', '', main) } })
   const f = L.low!,
     pop = f.layers.find((l) => l.name.startsWith('div.pop'))!
-  expect([Math.round(pop.bottom - pop.top), pop.bottom <= 680]).toEqual([140, true])
+  expect([Math.round(pop.bottom - pop.top), pop.bottom <= 680]).toEqual([132, true])
   expect(unreachable('low', f, d.safe!)).toEqual([])
 }, 30_000)

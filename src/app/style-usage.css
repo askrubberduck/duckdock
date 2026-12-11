@@ -35,15 +35,15 @@
   border: 1px solid var(--border);
 }
 .report-tiles .tile b {
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: var(--lh-md);
   font-variant-numeric: tabular-nums;
 }
 .report-tiles .tile:first-child b {
-  font-size: var(--text-2xl);
+  font-size: var(--t-lg);
 } /* cost leads */
 .report-tiles .tile-k {
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .report-filters .dd-sel {
@@ -129,7 +129,7 @@
   flex-shrink: 0;
 }
 .report-chart text {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   fill: var(--fg-muted);
 }
 .report-chart .grid {

@@ -15,7 +15,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--accent-text);
   white-space: nowrap;
 }
@@ -56,7 +56,7 @@
 }
 .work-filters input {
   width: 240px;
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
 /* a project's board (board.tsx): the feed over the human's composer */
 .bd-cols {
@@ -123,7 +123,7 @@
   opacity: 0.45;
 }
 .bd-me {
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-sans);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-sans);
   color: var(--accent-text);
 }
 .bd-to {
@@ -137,7 +137,7 @@
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--fg);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .bd-to svg {
   color: var(--ok);
@@ -177,7 +177,7 @@
   overflow-wrap: anywhere;
 }
 .bd-call dd b {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 /* the all-projects feed (board-all.tsx): a project's colour, a post's project, the project switch */
@@ -195,7 +195,7 @@
   padding: 0 var(--sp-1);
   border: 1px solid var(--border);
   color: var(--fg-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .bd-sw {
   display: inline-flex;
@@ -222,7 +222,7 @@
   color: var(--fg-muted);
 }
 .bd-row {
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .bd-complete {
@@ -299,7 +299,7 @@
 .bd-it .b,
 .bd-it .n {
   margin-left: auto;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .bd-it .b {
   min-width: var(--h-2xs);
@@ -307,12 +307,12 @@
   padding: 0 var(--sp-1);
   background: var(--err);
   color: var(--bg); /* dark --err is a light pink; white on it fails APCA. Same pair as .an.FAIL */
-  line-height: var(--lh-2xs);
+  line-height: var(--lh-xs);
   text-align: center;
 }
 .bd-it .st {
   font-style: normal;
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .bd-sec {
   display: flex;
@@ -340,7 +340,7 @@
 .bd-sum span {
   display: block;
   color: var(--fg-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .bd-inh .tk-chip {
   background: none;
@@ -437,7 +437,7 @@
   padding: 0 var(--sp-2);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
 }
 .bd-ro {
   display: flex;
@@ -458,7 +458,7 @@
   padding: 0 var(--sp-2);
   background: var(--selected);
   color: var(--accent-text);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 @media (max-width: 720px) {
   .bd-list {
@@ -501,7 +501,7 @@
 .col-h .n,
 .col-strip .n {
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .col-fold {
@@ -565,7 +565,7 @@
   gap: var(--sp-2);
   min-width: 0;
   min-height: var(--h-xs);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
 .wcard-top .tk,
 .wcard-top .usd,
@@ -634,7 +634,7 @@
   margin: 0 calc(-1 * var(--sp-2));
   padding: var(--sp-1) var(--sp-2);
   text-align: left;
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .ws-line:hover:not(:disabled) {
@@ -712,12 +712,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .wi-head h1 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--t-md);
   line-height: var(--lh-md);
   font-weight: 600;
   max-width: 60ch;
@@ -801,12 +801,12 @@
 }
 .wi-sum b {
   color: var(--fg);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .work .tag {
   display: inline-flex;
   align-items: center;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
   color: var(--fg-muted);
@@ -817,7 +817,7 @@
   color: var(--accent-text);
 }
 .work .lab {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .work .needs {
@@ -843,7 +843,7 @@
   display: block;
   margin: var(--sp-1) 0 0;
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   white-space: pre-wrap;
 }
 .work .blk {
@@ -877,7 +877,7 @@
   border-top: 0;
 }
 .work .crit .m {
-  font: 600 var(--text-code)/var(--lh-code) var(--font-mono);
+  font: 600 var(--t-code)/var(--lh-code) var(--font-mono);
   text-align: center;
 }
 .work .crit .pass {
@@ -1003,7 +1003,7 @@
 .lane .ev .tm {
   flex: none;
   margin-left: auto;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .lane .evd {
@@ -1024,6 +1024,6 @@
   margin: 0;
   padding-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }

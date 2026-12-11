@@ -68,7 +68,7 @@ html:is(.phone, .tablet) .msg-acts {
   border: 0;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .tk-chip:not(:disabled):hover {
@@ -124,13 +124,13 @@ html:is(.phone, .tablet) .msg-acts {
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   color: var(--fg-muted);
   white-space: normal;
   pointer-events: none;
 }
 .tk-pop b {
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--accent-text);
   margin-right: var(--sp-2);
 }
@@ -141,7 +141,7 @@ html:is(.phone, .tablet) .msg-acts {
   color: var(--ok);
 }
 .tk-pop .ti {
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--fg);
 }
@@ -152,4 +152,198 @@ html:is(.phone, .tablet) .msg-acts {
 .fold-box.shut {
   max-height: 6.2em;
   overflow: hidden;
+}
+
+/* List (list.tsx): the settings lists' rows on one grid (--cols), the open one's body under it */
+.ls {
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.ls-head,
+.ls-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--sp-3);
+  align-items: center;
+  padding: 0 var(--sp-3);
+}
+.ls-head {
+  min-height: var(--h-sm);
+  font: var(--t-xs) / var(--lh-xs) var(--font-mono);
+  color: var(--fg-muted);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+.ls-item {
+  border-bottom: 1px solid var(--border);
+}
+.ls-item:last-child {
+  border-bottom: none;
+}
+.ls-row {
+  min-height: var(--h-lg);
+}
+.ls-row:hover {
+  background: var(--hover);
+}
+.ls-item.open > .ls-row {
+  background: var(--selected);
+}
+.ls-item:has(.ls-open) > .ls-row {
+  cursor: pointer;
+}
+.ls-open {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: var(--h-2xs);
+  height: var(--h-2xs);
+  cursor: pointer;
+}
+.ls-open:focus-visible,
+.ls-row:focus-visible,
+.ver .ring:focus-visible {
+  outline: 1px solid var(--fg);
+}
+.ls-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.ls-name {
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+.ls-act {
+  display: flex;
+  justify-content: flex-end;
+}
+.ls-item.off > .ls-row .ls-cell {
+  opacity: 0.5;
+}
+.ls-st .dim,
+.ls-st .ok,
+.ls-facts dt {
+  color: var(--fg-muted);
+}
+/* A body's parts: its facts (a dl), its notes, then its buttons, the last one apart (grow). */
+.ls-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+}
+.ls-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.ls-body .banner {
+  margin-bottom: var(--sp-2);
+}
+.ls-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.ls-body {
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) calc(var(--sp-3) * 2 + 16px);
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+}
+
+/* code and output surfaces */
+.log {
+  font: var(--t-code) / var(--lh-code) var(--font-mono);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  padding: var(--sp-2);
+  max-height: 240px;
+  overflow: auto;
+  margin: var(--sp-1) 0;
+  white-space: pre-wrap;
+}
+
+/* Empty (ui.tsx) */
+.empty-note {
+  padding: var(--sp-3);
+  color: var(--fg-muted);
+}
+
+/* level meters: --c is muted, warn or err */
+.level {
+  --c: var(--fg-muted);
+}
+.level.warn {
+  --c: var(--warn);
+}
+.level.err {
+  --c: var(--err);
+}
+
+/* Version (version.tsx): the number and its ring */
+.ver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.ver.run .ring {
+  color: var(--fg-muted);
+}
+.ver.fail .ring {
+  color: var(--err);
+}
+.ver .pending {
+  color: var(--ok);
+  font-style: italic;
+}
+.ver .ring {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: var(--h-xs);
+  height: var(--h-xs);
+  border-radius: var(--r-full);
+  cursor: pointer;
+  color: var(--fg);
+}
+.ver svg {
+  display: block;
+}
+.ver svg .trk {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.ver svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ver .arc {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+  animation: spin 0.9s linear infinite;
+}
+.ver.fail svg .trk {
+  stroke: var(--err);
+  stroke-width: 1.8;
+}
+.ver .ok-ring {
+  display: inline-grid;
+  color: var(--ok);
+}
+.ver .ok-ring .trk {
+  stroke: var(--ok);
 }
