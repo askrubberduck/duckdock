@@ -586,9 +586,9 @@ html.phone .qm-hint:not(.important) {
   bottom: 0;
   background: var(--bg);
 }
-/* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame */
+/* the work tray over the dock (the design's): its head holds the chat's children and what runs; empty, no frame. The
+   kit's tray hangs under a line (no top border); this one sits on the composer, so it drops its bottom border instead. */
 .tray {
-  border-top: none;
   max-width: var(--composer-max);
   margin: 0 auto;
   border: 1px solid var(--border-strong);
