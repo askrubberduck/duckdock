@@ -207,6 +207,14 @@
   text-decoration: underline;
 }
 /* drag and drop: the columns a drop would act in (their drop zone), the rest dimmed; one whose action is under way */
+.work .col.drop-ok {
+  outline: 1px dashed var(--border-strong);
+  outline-offset: -1px;
+}
+.work .col.over {
+  outline: 1px solid var(--fg);
+  background: var(--selected);
+}
 .work .col.drop-no {
   opacity: 0.4;
 }

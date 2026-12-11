@@ -101,7 +101,7 @@ export function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: Op
         </span>
       </div>
       {p.title && (
-        <b className="msg-title">
+        <b className="strong">
           <TicketText s={p.title} />
         </b>
       )}

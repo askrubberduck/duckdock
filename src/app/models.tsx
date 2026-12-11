@@ -687,10 +687,7 @@ export function Loadout({
               const all = mergeModels(listed.map(({ host, l }) => ({ host, models: l!.models })))
               const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
               return (
-                <div
-                  key={a}
-                  className="cat-group"
-                >
+                <div key={a}>
                   <div className="cat-head">
                     <AgentGlyph agent={a} />
                     {AGENT_NAME[a]}

@@ -93,7 +93,7 @@ export function QueueStrip({
                 </div>
                 {(sending || atts.length > 0 || long) && (
                   <div className="qm-meta">
-                    {sending && <span className="qm-state">{t('queue.sending')}</span>}
+                    {sending && <span className="mono muted">{t('queue.sending')}</span>}
                     {atts.map((a, i) => (
                       <span
                         key={i}
@@ -169,7 +169,9 @@ export function QueueStrip({
             <div className="qm-body">
               <div className="qm-text">{pending.text}</div>
               <div className="qm-meta">
-                <span className="qm-state">{pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')}</span>
+                <span className="mono muted">
+                  {pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')}
+                </span>
                 {pending.atts.map((a, i) => (
                   <span
                     key={`${a.name}-${i}`}

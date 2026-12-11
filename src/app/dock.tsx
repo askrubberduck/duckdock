@@ -543,7 +543,6 @@ export function Scripts({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <SplitAction
-                        className="port-link"
                         title={t('ports.copy')}
                         onClick={() => copyPort(client, host, p)}
                         extTitle={t('ports.open')}

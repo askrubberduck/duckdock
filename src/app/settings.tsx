@@ -486,7 +486,7 @@ export function Settings({
         <div className="rail-head">
           <button
             type="button"
-            className="btn ghost sm settings-back"
+            className="btn ghost sm back"
             onClick={() => guard(close)}
           >
             <Icon
