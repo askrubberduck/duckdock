@@ -41,7 +41,10 @@ html.tablet.slim .settings-nav .rail-head {
   display: flex;
   flex-direction: column;
 }
+/* the settings head: the page's wider inset; it grows past 42px for a tablet's 44px touch buttons */
 .settings-main > .topbar {
+  height: auto;
+  min-height: var(--h-bar);
   padding: 0 var(--sp-6);
 }
 .settings-body {
