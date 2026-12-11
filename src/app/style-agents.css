@@ -414,24 +414,6 @@ details.adv[open] > summary {
   max-height: 92vh;
   object-fit: contain;
 }
-.notice-log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 60vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.notice-log .error {
-  color: var(--err);
-}
-.notice-log .badge {
-  margin-left: var(--sp-1);
-}
 .chat-col > .older {
   align-self: center;
   margin-bottom: var(--sp-2);
