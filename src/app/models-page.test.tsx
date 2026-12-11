@@ -35,7 +35,7 @@ test('models of two hosts: merged, filtered, the gaps named, a slot pale on no s
   let only = '' // the page's host select (settings.tsx)
   const s = await host(() => Loadout({ call, hosts: state.hosts, only, setup: (a, h) => void setup.push([a, h]) }))
   await s.settle()
-  const rows = () => s.find((e) => String(e.props.className).startsWith('cat-row')).map((e) => text(e.props.children))
+  const rows = () => s.find((e) => String(e.props.className).startsWith('line-row')).map((e) => text(e.props.children))
   const slot = () => s.find((e) => String(e.props.className).startsWith('slot-row'))[0]!.props
   expect(rows()).toEqual([`shared${t('accounts.scope')}+ ${t('loadout.addShort')}`, `farserver-1`])
   expect(slot().className).toBe('slot-row def')

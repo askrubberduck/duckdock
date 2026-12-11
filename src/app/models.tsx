@@ -28,7 +28,7 @@ import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId
 import { ALT, imeKey, MAC } from './keys.ts'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
-import { AgentGlyph, Icon } from './ui/icons.tsx'
+import { Icon } from './ui/icons.tsx'
 import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
@@ -576,7 +576,7 @@ export function Loadout({
       <span className="xs muted">{t('loadout.note')}</span>
       <div className="builder">
         <div
-          className="slot-list"
+          className="vstack"
           role="list"
           aria-label={t('loadout.title')}
           onDragOver={() => (left.current = false)}
@@ -623,21 +623,23 @@ export function Loadout({
                     (e.preventDefault(), setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) }))
                 }}
               >
-                <span className="drag-handle">
-                  <Icon
-                    name="grip"
-                    size={14}
+                <div className="hstack gap-2 grow">
+                  <span className="drag-handle">
+                    <Icon
+                      name="grip"
+                      size={14}
+                    />
+                  </span>
+                  <span className="slot-num">{i + 1}</span>
+                  <ProvDot
+                    agent={s.agent}
+                    lg
                   />
-                </span>
-                <span className="slot-num">{i + 1}</span>
-                <AgentGlyph
-                  agent={s.agent}
-                  size={14}
-                />
-                <span className="slot-at">
-                  <span className="trunc">{nameOf(src(s), s)}</span>
-                  {reason && <span className={`xs trunc ${run.off ? 'warn' : 'muted'}`}>{reason}</span>}
-                </span>
+                  <div className="grow">
+                    <div className={i === 0 ? 'trunc strong' : 'trunc'}>{nameOf(src(s), s)}</div>
+                    {reason && <div className={`xs trunc ${run.off ? 'warn' : 'muted'}`}>{reason}</div>}
+                  </div>
+                </div>
                 <span className="meta">{[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ')}</span>
                 <button
                   type="button"
@@ -669,7 +671,7 @@ export function Loadout({
           )}
           <span className="xs muted">{t('loadout.keys', { slot: SLOT_KEY })}</span>
         </div>
-        <div className="catalog">
+        <div className="vstack">
           <input
             type="search"
             className="input"
@@ -679,7 +681,7 @@ export function Loadout({
             spellCheck={false}
           />
           {!one && down.length > 0 && <span className="xs muted">{t('loadout.down', { hosts: down.join(', ') })}</span>}
-          <div className="scroll-box">
+          <div className="scroll-box catalog">
             {AGENTS.map((a) => {
               const lists = at.map((host) => ({ host, gap: agentGap(a, peekStatus(host)), l: peekModels(host, a) }))
               const ready = lists.filter((x) => !x.gap)
@@ -688,20 +690,17 @@ export function Loadout({
               const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
               return (
                 <div key={a}>
-                  <div className="cat-head">
-                    <AgentGlyph agent={a} />
-                    {AGENT_NAME[a]}
-                  </div>
+                  <div className="rail-lbl">{AGENT_NAME[a]}</div>
                   {ms.map(({ m, hosts: on }, n) => {
                     const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
                     const inSlot = slots.some((x) => same(x, s))
                     return (
                       <Fragment key={m.id}>
                         {m.provider && m.provider !== ms[n - 1]?.m.provider && (
-                          <div className="cat-provider meta">{m.provider}</div>
+                          <div className="meta px-3">{m.provider}</div>
                         )}
                         <div
-                          className={`cat-row line-row${inSlot ? ' on' : ''}`}
+                          className={`line-row inset${inSlot ? ' on' : ''}`}
                           draggable
                           title={one ? m.id : `${m.id}\n${on.join(', ')}`}
                           onDragStart={(e) => (
@@ -711,12 +710,18 @@ export function Loadout({
                           )}
                           onDragEnd={() => setDrag(false)}
                         >
-                          <span className="trunc">{m.name}</span>
-                          {!one && up.length > 1 && (
-                            <span className="meta trunc">
-                              {on.length === hosts.length ? t('accounts.scope') : on.join(', ')}
-                            </span>
-                          )}
+                          <span className="hstack gap-2">
+                            <ProvDot
+                              agent={a}
+                              lg
+                            />
+                            <span className="trunc">{m.name}</span>
+                            {!one && up.length > 1 && (
+                              <span className="meta trunc">
+                                {on.length === hosts.length ? t('accounts.scope') : on.join(', ')}
+                              </span>
+                            )}
+                          </span>
                           {inSlot ? (
                             <Icon
                               name="check"
@@ -736,13 +741,13 @@ export function Loadout({
                       </Fragment>
                     )
                   })}
-                  {ready.some((x) => !x.l) && <div className="xs muted">{t('common.loading')}</div>}
-                  {all.length > 0 && !ms.length && <div className="xs muted">{t('pick.empty')}</div>}
+                  {ready.some((x) => !x.l) && <div className="xs muted px-3">{t('common.loading')}</div>}
+                  {all.length > 0 && !ms.length && <div className="xs muted px-3">{t('pick.empty')}</div>}
                   {lists.map(({ host, gap, l }) =>
                     gap ? (
                       <div
                         key={host}
-                        className="xs muted"
+                        className="xs muted px-3"
                       >
                         {t(`loadout.gap.${gap}`, { host })}{' '}
                         <button
@@ -758,7 +763,7 @@ export function Loadout({
                       && !l.models.length && (
                         <div
                           key={host}
-                          className="xs muted"
+                          className="xs muted px-3"
                         >
                           {t('loadout.gap.failed', { host, err: l.error })}{' '}
                           <button
