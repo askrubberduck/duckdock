@@ -1,4 +1,3 @@
-/* right panel */
 /* the right column (panes/side.tsx sidePane): the panel over the dock */
 .right {
   position: relative;
@@ -12,12 +11,6 @@
   background: var(--surface-1);
 }
 /* a chat's child moved out (panes/sub.tsx ChildPane): its head over its chat, in its group */
-.child-pane {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 /* ◇ a checker, as in the feed */
 .child-mark.t-6 {
   color: var(--t);
@@ -39,14 +32,12 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .subhead b {
   color: var(--fg);
-  font-weight: 500;
 }
 .subhead > :is(button, .chip):not(.sub-back) {
   flex-shrink: 0;
@@ -78,7 +69,10 @@
     display: none;
   }
 }
-.panel {
+.panel,
+.child-pane,
+.changes,
+.all-changes {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -88,12 +82,11 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
 .panel-tools .name {
   flex: 1;
-  font-size: var(--text-sm);
 }
 /* A file tab's header (file-tabs.html A + E): the workspace's file tabs, then its icons */
 .file-row {
@@ -104,25 +97,19 @@
   flex: 1;
   align-self: stretch;
 }
-.file-row .tab.file > button[role="tab"] {
-  min-height: var(--h-md);
+.tab.file > button {
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
 }
 /* a preview tab: the next file without a tab takes it (acts/tabs.ts openFile) */
 .tab.preview > button {
   font-style: italic;
 }
-.file-row .seg button {
-  display: grid;
-  place-items: center;
-  padding: 0 var(--sp-2);
-}
-.panel .tabs .count {
+.tab .count {
+  margin-left: var(--sp-1);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }
-.panel .tabs .count.err {
+.tab .count.err {
   color: var(--err);
 }
 .panel-head {
@@ -130,24 +117,21 @@
   gap: var(--sp-2);
   align-items: center;
   min-height: var(--h-bar);
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 .panel-head .name {
   flex: 1;
 }
-.panel-head button {
-  gap: var(--sp-1);
-}
-.panel-head > :not(.name) {
+.panel-head > :not(.name),
+.panel .pr-check > :not(.grow),
+.diff-sum > :not(.grow) {
   flex: none;
 }
 /* the PR's status (look.ts PR_STATUS_ROLE); a draft has no tint */
 .panel-head[data-tone] {
   --tone: transparent;
-  gap: var(--sp-1);
-  padding-inline: var(--sp-2);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
 }
 .panel-head[data-tone="gh-success"] {
@@ -180,19 +164,12 @@
   gap: var(--sp-2);
   padding: 0 var(--sp-2);
 }
-.panel .pr-check > :not(.grow) {
-  flex: none;
-}
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
 .changes-tools {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
-}
-.changes-tools .x.on {
-  color: var(--fg);
-  background-color: var(--selected);
 }
 /* the panel's row: the turn's note under it; a wide base chip has its own line */
 .changes > .changes-tools {
@@ -211,16 +188,6 @@
   min-width: 0;
   white-space: nowrap;
 }
-.diff-sum > :not(.grow) {
-  flex: none;
-}
-.changes,
-.all-changes {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 .changes:focus-visible {
   outline-offset: -2px;
 }
@@ -228,8 +195,6 @@
   flex: 1;
   overflow: auto;
   padding: 0 0 var(--sp-1);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .diff-files .row {
   min-height: var(--h-sm);
@@ -272,9 +237,6 @@
   margin-left: auto;
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
-.diff-files .row.dir {
-  min-height: var(--h-sm);
-}
 .diff-files .row.dir .icon {
   color: var(--fg-muted);
 }
@@ -288,17 +250,13 @@
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   cursor: pointer;
-  font-size: var(--text-sm);
-  transition:
-    background var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
 }
 .diff-head:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
 .diff-head.sel {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--fg);
 }
 .diff-head:focus-visible {
   outline-offset: -2px;
@@ -314,15 +272,15 @@
   from,
   30% {
     box-shadow:
-      inset 2px 0 0 var(--accent),
-      inset 0 0 0 1px var(--accent);
+      inset 2px 0 0 var(--fg),
+      inset 0 0 0 1px var(--fg);
   }
 }
 .comment-box {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  margin: var(--sp-2) var(--sp-2);
+  margin: var(--sp-2);
   padding: var(--sp-2);
   border: 1px solid var(--border);
   background: var(--surface-1);
@@ -332,24 +290,18 @@
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
 .diff-body .art-thread,
 .code-file .art-thread {
-  margin: var(--sp-2) var(--sp-2);
+  margin: var(--sp-2);
   font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
 .comment-box textarea {
   width: 100%;
   resize: vertical;
-  font: inherit;
 }
 .comment-box .actions {
   display: flex;
   gap: var(--sp-2);
   justify-content: flex-end;
-}
-.main .tab .count {
-  margin-left: var(--sp-1);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
 }
 .md-view {
   flex: 1;
@@ -362,8 +314,6 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .files,
 .art-list {
@@ -456,7 +406,6 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: var(--sp-1) var(--sp-2);
   align-items: baseline;
-  padding: var(--sp-1) var(--sp-2);
 }
 .art-row .icon {
   grid-row: span 2;
@@ -475,7 +424,6 @@
 }
 .art-note {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .fileview > .art-note {
   padding: var(--sp-2) var(--sp-2) 0;
@@ -495,7 +443,7 @@
 }
 .status h4 {
   margin: var(--sp-2) 0 var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .status .row-btns {
@@ -503,9 +451,6 @@
   flex-wrap: wrap;
   gap: var(--sp-1);
   margin: 0 0 var(--sp-3);
-}
-.status .row-btns button {
-  gap: var(--sp-1);
 }
 .status .banner {
   display: flex;
@@ -545,18 +490,15 @@
 .script-head .title {
   flex: none;
   max-width: 40%;
+  color: var(--fg);
 }
 .script-head .time {
-  flex: none;
   font-variant-numeric: tabular-nums;
 }
-.script-head .title {
-  color: var(--fg);
-  font-weight: 500;
-}
-.script-head .exit {
+.script-head :is(.time, .exit, .port-link, .port) {
   flex: none;
 }
+
 .script-head .last {
   flex: 1;
 }
@@ -569,14 +511,8 @@
 .port-head {
   cursor: default;
 }
-.port-head .port {
-  flex: none;
-  color: var(--accent-text);
-  font-weight: 500;
-}
-/* a running script's port on its row, opened as a link is */
+.port-head .port,
 .script-head .port-link {
-  flex: none;
   color: var(--accent-text);
 }
 .script-cmd {
@@ -597,10 +533,9 @@
 }
 .scripts .group {
   margin: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
-
 .terms {
   flex: 1;
   min-height: 0;
@@ -637,9 +572,10 @@
   border: 1px solid var(--border);
   line-height: var(--font-extent);
 }
-.term .xterm-viewport {
+/* xterm.css paints it black, under the padding too; .term has --bg */
+:is(.term, .term-log) .xterm-viewport {
   background-color: transparent;
-} /* xterm.css paints it black, under the padding too; .term has --bg */
+}
 .term-find {
   position: absolute;
   right: var(--sp-3);
@@ -662,7 +598,6 @@
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-3);
   border-top: 1px solid var(--border);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .log.term-log {
@@ -676,9 +611,6 @@
 .term-log .xterm {
   padding: var(--sp-1) var(--sp-2);
 } /* on xterm's own element: FitAddon subtracts its padding */
-.term-log .xterm-viewport {
-  background-color: transparent;
-}
 /* the dock: a group of setup, run and terminal tabs (layout/main-area.tsx), a phone's under its panel (dock.tsx Dock) */
 .dock {
   position: relative;
@@ -689,9 +621,6 @@
 /* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
 :is(.dock, .pane-group).min > :not(.bar) {
   display: none;
-}
-:is(.dock, .pane-group) > .bar > .fold svg {
-  transition: transform var(--dur) var(--ease);
 }
 :is(.dock, .pane-group).min > .bar > .fold svg {
   transform: rotate(180deg);

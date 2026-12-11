@@ -8,10 +8,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  border: none;
   border-top: 2px solid var(--border-strong);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--r-0);
   background: var(--surface-1);
   padding: var(--sp-3) var(--sp-3) var(--sp-2);
   transition:
@@ -28,11 +26,8 @@
   pointer-events: none;
   transition: width var(--dur) var(--ease);
 }
-.dock-ctx-line.warn {
-  background: var(--warn);
-}
-.dock-ctx-line.err {
-  background: var(--err);
+.dock-ctx-line:is(.warn, .err) {
+  background: currentColor;
 }
 .dock-ctx-tick {
   position: absolute;
@@ -61,25 +56,12 @@
   padding: 0;
   display: inline-grid;
   place-items: center;
-  font: 600 13px/1 var(--font-mono);
-  color: var(--fg);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  cursor: pointer;
-  flex: none;
-}
-.prompt-glyph:hover:not(:disabled) {
-  border-color: var(--fg);
+  font: 600 var(--text-sm)/1 var(--font-mono);
   background: var(--surface-2);
 }
-.composer .box.plan .prompt-glyph {
-  color: var(--mode-plan);
-  border-color: var(--mode-plan);
-  background: transparent;
-}
-.composer .box.shell .prompt-glyph {
-  color: var(--mode-shell);
-  border-color: var(--mode-shell);
+.box:is(.plan, .shell) .prompt-glyph {
+  color: var(--mode);
+  border-color: var(--mode);
   background: transparent;
 }
 .composer > .agent-missing {
@@ -101,27 +83,20 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 24px;
-  padding: 0 var(--sp-2) 0 var(--sp-2);
-  font-size: var(--text-sm);
+  min-height: var(--h-sm);
+  padding: 0 var(--sp-2);
   color: var(--fg-muted);
   border-bottom: 1px solid var(--border);
 }
-.qm-head .qm-title {
-  font-weight: 500;
-  color: var(--fg-muted);
-}
 .qm-count {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  padding: var(--sp-1) var(--sp-1);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  padding: 0 var(--sp-1);
   background: var(--surface-2);
   color: var(--fg);
 }
 .qm-hint {
   margin-left: auto;
   font-size: var(--text-2xs);
-  color: var(--fg-muted);
 }
 .qm-list {
   display: flex;
@@ -134,18 +109,14 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   border-bottom: 1px solid var(--border);
-  transition: background var(--dur) var(--ease);
 }
 .qm-row:last-child {
   border-bottom: 0;
 }
 .qm-row:hover {
   background: var(--hover);
-}
-.qm-row.sending {
-  background: color-mix(in srgb, var(--fg) 2%, transparent);
 }
 .qm-mark {
   width: 16px;
@@ -154,21 +125,15 @@
   align-items: center;
   justify-content: center;
   color: var(--fg-muted);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .qm-body {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding-top: 1px;
 }
 .qm-text {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-  color: var(--fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -188,8 +153,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .qm-att {
@@ -197,67 +161,11 @@
   align-items: center;
   gap: var(--sp-1);
   padding: 0 var(--sp-1);
-  height: var(--h-2xs);
   background: var(--surface-2);
-  font-family: var(--font-mono);
-  color: var(--fg-muted);
-}
-.qm-state {
-  font-family: var(--font-mono);
-  color: var(--fg-muted);
-}
-.qm-more {
-  border: 0;
-  background: none;
-  padding: 0;
-  min-height: 0;
-  color: var(--fg-muted);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 2px;
-}
-.qm-more:hover {
-  color: var(--fg);
 }
 .qm-acts {
   display: flex;
-  align-items: center;
   gap: var(--sp-1);
-  flex-shrink: 0;
-}
-.qm-btn {
-  width: var(--h-sm);
-  height: var(--h-sm);
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--fg-muted);
-  display: inline-grid;
-  place-items: center;
-  cursor: pointer;
-}
-.qm-btn:hover:not(:disabled) {
-  background: var(--selected);
-  color: var(--fg);
-}
-.qm-btn.del:hover:not(:disabled) {
-  background: var(--err-soft);
-  color: var(--err);
-}
-.qm-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -1px;
-}
-.qm-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-html.phone .qm-btn {
-  width: var(--h-md);
-  height: var(--h-md);
 }
 html.phone .qm-hint:not(.important) {
   display: none;
@@ -275,7 +183,6 @@ html.phone .qm-hint:not(.important) {
 /* the @ and # popup: a group's head; a row's mark, name, then its detail */
 .mi-group {
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .ref-row {
@@ -304,13 +211,8 @@ html.phone .qm-hint:not(.important) {
     border-top-color: var(--border-strong);
   }
 }
-.composer button.primary.sending .spin {
-  color: inherit;
-  width: 12px;
-  height: 12px;
-}
-.composer button.primary.sending:disabled {
-  opacity: 0.92;
+.composer button.sending:disabled {
+  opacity: 1;
   cursor: progress;
 }
 /* Command Dock modes: Plan (blue --mode-plan) and ! Shell (rose --mode-shell + mono) */
@@ -320,15 +222,8 @@ html.phone .qm-hint:not(.important) {
 .composer .box.shell {
   --mode: var(--mode-shell);
 }
-.composer .box.plan,
-.composer .box.shell {
+.composer .box:is(.plan, .shell) {
   border-top-color: var(--mode);
-  background: color-mix(in srgb, var(--mode) 5%, var(--surface-1));
-}
-.composer .box.plan:focus-within,
-.composer .box.shell:focus-within {
-  border-top-color: var(--mode);
-  background: color-mix(in srgb, var(--mode) 4%, var(--bg));
 }
 .composer .box.shell .chip-text {
   font-family: var(--font-mono);
@@ -347,8 +242,6 @@ html.phone .qm-hint:not(.important) {
   outline: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg);
 }
 /* A chip fills one line of the field; on hover a cross over its icon removes it (chip-text.tsx) */
 .composer .chip-text .att-chip-at {
@@ -366,14 +259,11 @@ html.phone .qm-hint:not(.important) {
   left: calc(2px + var(--sp-2));
   display: none;
   align-items: center;
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
   color: var(--fg-muted);
-  cursor: pointer;
-}
-.composer .chip-text .att-chip-x:hover {
-  color: var(--fg);
 }
 .composer .chip-text .att-chip-at:hover .att-chip-x {
   display: flex;
@@ -405,11 +295,8 @@ html.phone .qm-hint:not(.important) {
   inset: 0;
   display: grid;
   place-items: center;
-  border: 1px solid var(--fg);
-  border-radius: var(--r-0);
-  background: color-mix(in srgb, var(--selected) 85%, var(--bg));
-  color: var(--fg);
-  font-weight: 600;
+  border: 1px dashed var(--fg);
+  background: var(--surface-1);
   pointer-events: none;
 }
 .box-row {

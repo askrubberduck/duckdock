@@ -111,7 +111,7 @@ export function QueueStrip({
                     {long && (
                       <button
                         type="button"
-                        className="qm-more"
+                        className="link dim"
                         onClick={() => toggle(item.id)}
                       >
                         {t(open ? 'queue.collapse' : 'queue.expand')}
@@ -124,7 +124,7 @@ export function QueueStrip({
                 {canSteer && (
                   <button
                     type="button"
-                    className="qm-btn"
+                    className="x"
                     disabled={off}
                     title={t('queue.steer')}
                     aria-label={t('queue.steer')}
@@ -138,7 +138,7 @@ export function QueueStrip({
                 )}
                 <button
                   type="button"
-                  className="qm-btn"
+                  className="x"
                   disabled={off}
                   title={t('queue.edit')}
                   aria-label={t('queue.edit')}
@@ -151,7 +151,7 @@ export function QueueStrip({
                 </button>
                 <button
                   type="button"
-                  className="qm-btn del"
+                  className="x rm"
                   disabled={off}
                   title={t('queue.delete')}
                   aria-label={t('queue.delete')}

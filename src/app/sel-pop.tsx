@@ -210,7 +210,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
       onMouseDown={(e) => e.preventDefault()} // the selection stays
     >
       {acts.add && (
-        <button onClick={add}>
+        <button
+          className="ghost sm"
+          onClick={add}
+        >
           <Icon
             name="plus"
             size={14}
@@ -219,7 +222,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
           <kbd>{MOD}L</kbd>
         </button>
       )}
-      <button onClick={() => setReplying('reply')}>
+      <button
+        className="ghost sm"
+        onClick={() => setReplying('reply')}
+      >
         <Icon
           name="reply"
           size={14}
@@ -227,7 +233,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
         {t('chat.reply')}
       </button>
       {acts.thread && (
-        <button onClick={() => setReplying('thread')}>
+        <button
+          className="ghost sm"
+          onClick={() => setReplying('thread')}
+        >
           <Icon
             name="quote"
             size={14}
@@ -236,7 +245,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
         </button>
       )}
       {acts.sub && (
-        <button onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}>
+        <button
+          className="ghost sm"
+          onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}
+        >
           <span aria-hidden>⑂</span>
           {t('sub.ask')}
         </button>
