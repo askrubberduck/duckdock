@@ -35,6 +35,8 @@
   flex-direction: column;
 }
 .feed-col > .topbar {
+  height: auto; /* style-work.css: a touch screen's 44px buttons */
+  min-height: var(--h-bar);
   padding: 0 var(--sp-6);
 }
 .feed-cols {

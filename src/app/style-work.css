@@ -56,6 +56,11 @@
 .lane > li:last-child::before {
   display: none;
 }
+/* the kit topbar is 42px high; a touch screen's 44px buttons need it to grow (a kit change asked for: min-height) */
+.work > .topbar {
+  height: auto;
+  min-height: var(--h-bar);
+}
 /* the bar of the screens that are not on the kit topbar yet (report.tsx, accounts.tsx, view.tsx) */
 .work-bar {
   justify-content: flex-start;
