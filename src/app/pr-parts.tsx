@@ -35,9 +35,9 @@ import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
 // Glyph + #N on GitHub's solid label, in its status's colour (look.ts prRole); running checks spin in place of the
-// glyph. The status in words only in the title and label, as the panel's head says it.
+// glyph. The status in words only in the title and label, as the panel's head says it. bare: #N alone (kit.html's).
 export const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
-export function PrBadge({ pr }: { pr: PullRequest }) {
+export function PrBadge({ pr, bare }: { pr: PullRequest; bare?: boolean }) {
   const label = `#${pr.number} · ${prWords(pr)}`
   return (
     <span
@@ -46,7 +46,7 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
       aria-label={label}
       title={`${label} · ${pr.title}`}
     >
-      {prStatus(pr) === 'pending' ? (
+      {bare ? null : prStatus(pr) === 'pending' ? (
         <Spin />
       ) : (
         <Icon

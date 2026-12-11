@@ -646,7 +646,12 @@ export function Work({
                         </div>
                         <div className="wcard-foot">
                           <span className="wcard-left">
-                            {pr && <PrBadge pr={pr} />}
+                            {pr && (
+                              <PrBadge
+                                pr={pr}
+                                bare
+                              />
+                            )}
                             {id
                               && (chat ? (
                                 <button
