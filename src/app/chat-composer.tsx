@@ -35,7 +35,7 @@ import { useSave } from './settings-kit.tsx'
 import { RuleEditor } from './settings-permissions.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { Fold } from './ui/ui.tsx'
+import { Decision, Fold } from './ui/ui.tsx'
 
 type Ask = Ev<'approval_request'>
 
@@ -308,53 +308,12 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
   )
 }
 
-// An open decision in the stream (the design's decision bar; ui.tsx Decision after the primitives merge): its role's
-// tag and title, aside right; the body; its actions, the hint after them. strip: the latest, over the composer.
-function Card({
-  role,
-  tag,
-  head,
-  aside,
-  strip,
-  actions,
-  hint,
-  children,
-}: {
-  role?: 'question' | 'plan'
-  tag: string
-  head?: React.ReactNode
-  aside?: React.ReactNode
-  strip?: boolean
-  actions?: React.ReactNode
-  hint?: string
-  children?: React.ReactNode
-}) {
-  return (
-    <div
-      className={`decision${role ? ` ${role}` : ''}${strip ? ' strip' : ''}`}
-      role="region"
-      aria-label={typeof head === 'string' ? head : tag}
-    >
-      <div className="decision-head">
-        <span className="decision-title">
-          <span className="decision-tag mono xs">{tag}</span>
-          {head && <b>{head}</b>}
-        </span>
-        {aside}
-      </div>
-      {children}
-      {actions && <div className="decision-actions">{actions}</div>}
-      {hint && <span className="meta">{hint}</span>}
-    </div>
-  )
-}
-
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return (
-    <Card
+    <Decision
       tag={t('ap.tagApproval')}
-      head={approvalQuestion(x.ask!)}
+      title={approvalQuestion(x.ask!)}
       actions={
         <AskButtons
           key={x.ask!.id}
@@ -365,7 +324,7 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
     >
       {x.ask!.review && <span className="xs muted">{reviewText(x.ask!.review)}</span>}
       <AskPreview ask={x.ask!} />
-    </Card>
+    </Decision>
   )
 }
 
@@ -395,11 +354,11 @@ export function ApprovalStrip({
   const isPlan = plan && planOf(ask) !== undefined,
     saveRule = useContext(SaveRule)
   return (
-    <Card
+    <Decision
       strip
       role={isPlan ? 'plan' : undefined}
       tag={t(isPlan ? 'ap.tagPlan' : 'ap.tagApproval')}
-      head={approvalQuestion(ask)}
+      title={approvalQuestion(ask)}
       aside={
         <span className="decision-aside">
           {waiting && (
@@ -430,7 +389,7 @@ export function ApprovalStrip({
       {stopped && <span className="xs warn">{t(`perm.stopped.${stopped}`)}</span>}
       {ask.review && <span className="xs muted">{reviewText(ask.review)}</span>}
       {!isPlan && <AskPreview ask={ask} />}
-    </Card>
+    </Decision>
   )
 }
 
@@ -513,7 +472,7 @@ export function QuestionCard({
           </div>
         ) : (
           <span className="decision-title">
-            <span className="decision-tag mono xs">{t('ap.tagQuestion')}</span>
+            <span className="decision-role">{t('ap.tagQuestion')}</span>
           </span>
         )}
         <span className="meta">{t(x.multi ? 'q.multiHint' : 'q.hint')}</span>

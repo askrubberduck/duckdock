@@ -412,33 +412,42 @@ export function ScopeControl({
   )
 }
 
-// An open human decision in the stream: one left rule in its role's colour, a head (tag, question, meta), the body,
-// then its buttons.
+// An open human decision in the stream: one left rule in its role's colour, a head (role word, title, aside right),
+// the body, its buttons, the hint after them. strip: the latest, over the composer.
 export const Decision = ({
   role,
   tag,
   title,
-  meta,
+  aside,
+  strip,
   actions,
+  hint,
   children,
 }: {
   role?: 'question' | 'plan' | 'aside' | 'settled' | 'denied'
   tag: string
-  title: ReactNode
-  meta?: ReactNode
+  title?: ReactNode
+  aside?: ReactNode
+  strip?: boolean
   actions?: ReactNode
+  hint?: string
   children?: ReactNode
 }) => (
-  <div className={role ? `decision ${role}` : 'decision'}>
+  <div
+    className={`decision${role ? ` ${role}` : ''}${strip ? ' strip' : ''}`}
+    role="region"
+    aria-label={typeof title === 'string' ? title : tag}
+  >
     <div className="decision-head">
       <span className="decision-title">
-        <span className="mono xs decision-tag">{tag}</span>
-        <b>{title}</b>
+        <span className="decision-role">{tag}</span>
+        {title && <b>{title}</b>}
       </span>
-      {meta && <span className="meta">{meta}</span>}
+      {aside}
     </div>
     {children}
     {actions && <div className="decision-actions">{actions}</div>}
+    {hint && <span className="meta">{hint}</span>}
   </div>
 )
 

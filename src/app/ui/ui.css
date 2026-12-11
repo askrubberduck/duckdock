@@ -882,14 +882,14 @@ kbd {
   align-items: baseline;
   gap: var(--sp-2);
 }
-.decision-tag {
+.decision-role {
+  font: 600 var(--t-xs) / var(--lh-xs) var(--font-mono);
   color: var(--accent);
-  font-weight: 600;
 }
-.decision.question .decision-tag {
+.decision.question .decision-role {
   color: var(--fg);
 }
-.decision.plan .decision-tag {
+.decision.plan .decision-role {
   color: var(--mode-plan);
 }
 
