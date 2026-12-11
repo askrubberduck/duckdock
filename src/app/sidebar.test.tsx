@@ -251,7 +251,7 @@ test("a new chat being written (no chat yet) is its project's first row, selecte
   expect(n.indexOf(row)).toBeGreaterThan(-1)
   expect(n.indexOf(row)).toBeLessThan(n.indexOf('Vacation plan'))
   expect(n).toContain(`<span class="name trunc">${t('cmd.newChat')}</span>`)
-  expect(n.match(/ sel"/g)).toHaveLength(1)
+  expect(n.match(/ on"/g)).toHaveLength(1)
   expect(block(html, 'dd')).not.toContain(row)
   const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== notes.id) }
   const e = block(render(empty, chatActs, { draft: 'local/f-notes' }), 'notes')

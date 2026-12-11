@@ -1076,7 +1076,7 @@ export function Sidebar({
                       {chats.length || drafting ? (
                         <>
                           {drafting && (
-                            <div className="row ws side-chat sel">
+                            <div className="row ws side-chat on">
                               <span className="name trunc">{t('cmd.newChat')}</span>
                             </div>
                           )}
@@ -1113,7 +1113,7 @@ export function Sidebar({
                   ) : live.length || newOn ? (
                     <>
                       {newOn && (
-                        <div className="row ws sel">
+                        <div className="row ws on">
                           <span className="name trunc">{t('newWs.crumb')}</span>
                         </div>
                       )}
