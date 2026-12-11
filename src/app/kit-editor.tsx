@@ -249,7 +249,7 @@ export function KitEditor(p: KitEditorProps) {
       </div>
       <div className="hf">
         <span className="lbl">{t('kits.newFor')}</span>
-        <span className="kit-pick">
+        <span className="hrow gap-3 flex-wrap">
           {KIT_AGENTS.map((g) => (
             <label
               key={g}
@@ -844,7 +844,7 @@ function PartsSec({
           )}
         </>,
       )}
-      <div className="kit-add">
+      <div className="hrow gap-2 flex-wrap">
         <button
           className="btn"
           type="button"

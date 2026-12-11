@@ -90,13 +90,13 @@ export function TextDialog({
       className="kit-edit wide"
       onClose={close}
     >
-      <div className="kit-editor">
-        <div className="kit-topbar">
+      <div className="frame">
+        <div className="topbar chrome">
           <span className="hstack gap-2">
             <b className="mono trunc">{path}</b>
             {v !== value && <span className="meta">{t('settings.unsaved')}</span>}
           </span>
-          <span className="kit-acts">
+          <span className="hstack">
             <button
               type="button"
               className="btn sm"

@@ -53,11 +53,6 @@
 .kit-tree .muted {
   padding-left: calc(var(--sp-4) + var(--sp-1));
 }
-.kit-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
 .kit-tree.sub {
   padding-left: calc(var(--sp-4) + var(--sp-1));
   margin-top: var(--sp-1);
@@ -77,32 +72,12 @@
   text-decoration: line-through;
   color: var(--fg-muted);
 }
-.kit-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-/* a part's text (kit-edit.tsx TextDialog): the top bar, the file's head, the text */
-.kit-editor {
+/* a part's text (kit-edit.tsx TextDialog, kits-editor.html .frame): the kit topbar over the text */
+.kit-edit .frame {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
   background: var(--bg);
-}
-.kit-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  height: var(--h-bar);
-  padding: 0 var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.kit-acts {
-  display: inline-flex;
-  gap: 6px;
-  flex: none;
 }
 .kit-text {
   min-height: 40vh;
