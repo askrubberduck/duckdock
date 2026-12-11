@@ -126,20 +126,21 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
       role="status"
     >
       <Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />
-      <div className="body">
-        <span className="title">
-          {t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}
-        </span>
+      <div className="vstack gap-1 grow">
+        <span>{t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}</span>
         {o.k === 'wait' ? (
-          <div className="chats">
+          <div className="vstack gap-1 muted">
             {chats.map((c) => (
-              <span key={`${c.host}/${c.session.id}`}>
+              <span
+                key={`${c.host}/${c.session.id}`}
+                className="trunc"
+              >
                 {checkTitle(c.session)} <span className="muted">· {workState(c.session)}</span>
               </span>
             ))}
           </div>
         ) : (
-          <span className="sub">
+          <span className="muted">
             {o.k === 'hand' ? (
               isRemote ? (
                 t('selfUpdate.toastRemote')
@@ -162,7 +163,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           </span>
         )}
         {o.k === 'hand' && !isRemote && (
-          <div className="acts">
+          <div className="hrow gap-2">
             <button
               className="btn"
               onClick={() => void copy(HAND_CMD)}
@@ -172,7 +173,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           </div>
         )}
         {now && (
-          <div className="acts">
+          <div className="hrow gap-2">
             {o.k === 'wait' ? (
               <>
                 <button
@@ -245,15 +246,13 @@ function selfRun(x: Install, current?: string) {
           aria-hidden
         />
       )}
-      <div className="body">
-        <span className="title">
-          {failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}
-        </span>
-        <span className="sub">
+      <div className="vstack gap-1 grow">
+        <span>{failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}</span>
+        <span className="muted">
           {failed ? t('selfUpdate.failNote', { version: current?.split('+')[0] ?? '' }) : t('selfUpdate.runNote')}
         </span>
         {failed && (
-          <div className="acts">
+          <div className="hrow gap-2">
             <button
               className="btn solid"
               onClick={() => void x.retry()}

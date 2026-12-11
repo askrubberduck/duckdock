@@ -84,39 +84,40 @@ export function ViewPane({
       style={{ display: active ? 'flex' : 'none' }}
     >
       <div
-        className="bar work-bar"
+        className="topbar"
         data-tauri-drag-region
       >
-        <span className="crumb">
-          <b className="mono">{v.name}</b>{' '}
-          <span className="muted">
+        <span className="hstack gap-2">
+          <b className="mono">{v.name}</b>
+          <span className="muted trunc">
             {v.target} · {v.host}
           </span>
+          <span className={`badge${tag === 'ready' ? ' ok' : tag === 'failed' ? ' err' : ''}`}>{t(`view.${tag}`)}</span>
         </span>
-        <span className={`badge${tag === 'ready' ? ' ok' : tag === 'failed' ? ' err' : ''}`}>{t(`view.${tag}`)}</span>
-        <span className="grow" />
-        <button
-          className="btn ghost sm"
-          title={t('view.rebuildTip')}
-          disabled={state === 'building'}
-          onClick={rebuild}
-        >
-          ↻ {t('view.rebuildBtn')}
-        </button>
-        <IconButton
-          icon="refresh"
-          label={t('view.reload')}
-          disabled={state === 'building' || (!local && state !== 'failed')}
-          onClick={reload}
-        />
-        <button
-          className="btn sm"
-          title={t('view.browserTip')}
-          disabled={port === null}
-          onClick={browser}
-        >
-          {t('view.browser')}
-        </button>
+        <span className="hstack gap-2">
+          <button
+            className="btn ghost sm"
+            title={t('view.rebuildTip')}
+            disabled={state === 'building'}
+            onClick={rebuild}
+          >
+            ↻ {t('view.rebuildBtn')}
+          </button>
+          <IconButton
+            icon="refresh"
+            label={t('view.reload')}
+            disabled={state === 'building' || (!local && state !== 'failed')}
+            onClick={reload}
+          />
+          <button
+            className="btn sm"
+            title={t('view.browserTip')}
+            disabled={port === null}
+            onClick={browser}
+          >
+            {t('view.browser')}
+          </button>
+        </span>
       </div>
       {err ? (
         <div className="view-err">

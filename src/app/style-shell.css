@@ -302,7 +302,7 @@ html:not(.tablet) .statusbar {
 .app.left-off > .side {
   display: none;
 }
-[data-tauri] .app.left-off > :is(.main, .work) > .bar {
+[data-tauri] .app.left-off > :is(.main, .work) > :is(.bar, .topbar) {
   padding-left: var(--titlebar-left);
 }
 /* the kit's crumb trigger (system.css .btn.ghost.crumb): the host switcher, the workspace crumb */
@@ -896,34 +896,6 @@ input.rename {
   margin-top: var(--sp-1);
   flex: none;
   color: var(--accent);
-}
-.uptoast .body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.uptoast .title {
-  font-size: var(--t-sm);
-  line-height: var(--lh-sm);
-}
-.uptoast :is(.sub, .chats) {
-  color: var(--fg-muted);
-}
-.uptoast .chats {
-  display: flex;
-  flex-direction: column;
-}
-.uptoast .chats > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.uptoast .acts {
-  display: flex;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
 }
 .uptoast .icon-btn {
   margin: calc(-1 * var(--sp-1)) 0;
