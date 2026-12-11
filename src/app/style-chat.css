@@ -681,12 +681,7 @@ button.link.omitted {
   padding: var(--sp-3) var(--sp-3);
 }
 .native-box {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
   margin: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
 }
 /* A subagent start that duckdock denied (chat-rows.tsx AgentRow): its reason under its row. */
 .deny-why {

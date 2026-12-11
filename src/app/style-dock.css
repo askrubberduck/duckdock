@@ -27,26 +27,9 @@
   border-left: 1px solid var(--border);
   background: var(--surface-1);
 }
-.subhead {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-2);
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-muted);
-}
-.subhead b {
-  color: var(--fg);
-}
-.subhead > :is(button, .chip):not(.sub-back) {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+/* the way back shows only where the parent is out of sight: a tab, or a narrow window's slot over the chat */
 .subhead .sub-back:not(.in-tab) {
   display: none;
-}
-.subhead .sub-back.in-tab {
-  min-width: 0;
 }
 @media (max-width: 900px) {
   .subpane {
@@ -60,9 +43,8 @@
   .subpane > .resizer {
     display: none;
   }
-  .subhead .sub-back {
-    display: inline;
-    min-width: 0; /* the parent's name gives way to the head's buttons */
+  .subhead .sub-back:not(.in-tab) {
+    display: inline-flex;
   }
   .subhead .sub-name {
     display: none;
