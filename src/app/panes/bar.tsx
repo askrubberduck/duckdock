@@ -26,7 +26,7 @@ import { PhoneChatSheet } from '../phone-chats.tsx'
 import { PrBadge } from '../pr-parts.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
 import { TrustIcon } from '../settings-project.tsx'
-import { MarkGlyph, Rename } from '../side.tsx'
+import { hostSt, MarkGlyph, Rename } from '../side.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
@@ -76,13 +76,105 @@ export type BarActions = {
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
   overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
   dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
+  phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: the right pane at Diff, Files or Run
+  back?: () => void // a phone's head: back to the chat from the right pane
 }
 
 const WIDTHS = ['narrow', 'medium', 'full'] as const
+export type PhoneTab = 'chat' | 'changes' | 'files' | 'run'
+// Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
+const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
+  const added = changes.sum('added'),
+    removed = changes.sum('removed')
+  return added || removed ? { added, removed } : wsRow?.ws.diff
+}
+
+// A phone's head (phone.html .phead): the menu, the host's dot, the workspace and its host, its PR, its menu; then one
+// tab row: Chat (its sheet), Diff with the +/− lines, Files, Run. The main area and the right pane share it.
+export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
+  const { nav, wsRow, chats, cur, composing, chatsView, thePr } = m
+  const { wsMenu, pickChat, newChat, phoneTab, back } = a
+  if (!wsRow) return null
+  const d = lines(m.changes, wsRow)
+  return (
+    <>
+      <div
+        className="bar phead"
+        data-tauri-drag-region
+      >
+        {nav}
+        <span className="phead-title">
+          <span className={`dot ${hostSt(wsRow.host).dot}`} />
+          <span className="trunc">{wsLabel(wsRow.ws)}</span>
+          <span className="meta">{wsRow.host.name}</span>
+        </span>
+        {thePr && <PrBadge pr={thePr} />}
+        <MenuButton
+          className="x ws-menu"
+          label={t('bar.wsActions')}
+          items={() => wsMenu(wsRow.host, wsRow.ws)}
+        >
+          <Icon name="more" />
+        </MenuButton>
+      </div>
+      <div className="phone-tabs">
+        <Tabs>
+          {chatsView ? (
+            <Tab
+              on={on === 'chat'}
+              onClick={back}
+            >
+              {t('tab.chat')}
+            </Tab>
+          ) : (
+            <PhoneChatSheet
+              wsLabelText={wsLabel(wsRow.ws)}
+              chats={chats}
+              cur={cur}
+              composing={composing}
+              pickChat={pickChat}
+              newChat={newChat}
+              on={on === 'chat'}
+              back={back}
+            />
+          )}
+          <Tab
+            on={on === 'changes'}
+            onClick={() => phoneTab?.('changes')}
+          >
+            {t('tab.diff')}
+            {d && (d.added || d.removed) ? (
+              <>
+                <span className="meta ok">+{d.added}</span>
+                <span className="meta err">−{d.removed}</span>
+              </>
+            ) : null}
+          </Tab>
+          <Tab
+            on={on === 'files'}
+            onClick={() => phoneTab?.('files')}
+          >
+            {t('panel.tab.files')}
+          </Tab>
+          <Tab
+            on={on === 'run'}
+            onClick={() => phoneTab?.('run')}
+          >
+            {wsRow.ws.running ? <span className="dot ok" /> : null}
+            {t('dock.run')}
+          </Tab>
+        </Tabs>
+      </div>
+    </>
+  )
+}
+
 // row: the tab row in the bar; null: the groups have their own (layout/main-area.tsx).
 export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a)) => {
   const { phone, nav, rightOpen, wsKey, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
   const { toggleSide, call, pickChat, projectSettings, menuOn, wsMenu } = a
+  if (phone && wsRow && !(activeTab && !activeTab.k && !activeTab.ws))
+    return phoneHead(m, a, activeTab?.changes ? 'changes' : activeTab?.file ? 'files' : 'chat')
   return (
     <>
       <div
@@ -184,7 +276,6 @@ export const tabRow = (
   {
     view,
     renaming,
-    phone,
     wsRow,
     chats,
     cur,
@@ -245,58 +336,11 @@ export const tabRow = (
   }
   let last = -1 // the sort key of the tab before (the order below)
   const file = files.find((x) => x === activeTab) ?? files.find((x) => x.id === lastFile) ?? files.at(-1)
+  const d = lines(changes, wsRow)
   return (
     <div className="tabrow">
       <Tabs>
         {[
-          // an icon and the file count, named by its tooltip
-          ...(all
-            ? [
-                [
-                  `t${all.id}`,
-                  <Tab
-                    key="all"
-                    on={all === activeTab}
-                    onClick={() => setView(`t${all.id}`)}
-                    close={() => closeTab(all.id)}
-                    {...more(`t${all.id}`)}
-                    aria-label={t('diff.allChanges')}
-                    title={t('diff.allChanges')}
-                  >
-                    <Icon
-                      name="diff"
-                      size={14}
-                    />
-                    {changes.count !== null && <span className="count">{changes.count}</span>}
-                  </Tab>,
-                ] as [string, ReactNode],
-              ]
-            : []),
-          // the workspace's files as one tab (file-tabs.html A): the last one shown; × closes them all; the files' own
-          // tabs are the row under the bar (panes/chat.tsx fileStrip)
-          ...(file
-            ? [
-                [
-                  `t${file.id}`,
-                  <Tab
-                    key="files"
-                    on={!!activeTab?.file}
-                    onClick={() => setView(`t${file.id}`)}
-                    {...more(`t${file.id}`)}
-                    close={() => closeTab(...files.map((x) => x.id))}
-                    aria-label={`${t('panel.tab.files')} ${files.length}`}
-                    closeLabel={t('tab.closeFiles')}
-                    title={t('panel.tab.files')}
-                  >
-                    <Icon
-                      name="file"
-                      size={14}
-                    />
-                    <span className="count">{files.length}</span>
-                  </Tab>,
-                ] as [string, ReactNode],
-              ]
-            : []),
           ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
             const m = chatMark(c.host.name, c.session)
             const tt = tabRole({
@@ -376,6 +420,54 @@ export const tabRow = (
               </Tab>,
             ]
           }),
+          // All changes (main.html): Diff and the workspace's +/− lines
+          ...(all
+            ? [
+                [
+                  `t${all.id}`,
+                  <Tab
+                    key="all"
+                    on={all === activeTab}
+                    onClick={() => setView(`t${all.id}`)}
+                    close={() => closeTab(all.id)}
+                    {...more(`t${all.id}`)}
+                    title={changes.count === null ? t('diff.allChanges') : `${t('diff.allChanges')} · ${changes.count}`}
+                  >
+                    <Icon
+                      name="diff"
+                      size={14}
+                    />
+                    <span>{t('tab.diff')}</span>
+                    {d && (d.added || d.removed) ? <span className="meta">{`+${d.added} −${d.removed}`}</span> : null}
+                  </Tab>,
+                ] as [string, ReactNode],
+              ]
+            : []),
+          // the workspace's files as one tab (file-tabs.html A): the last one shown, its name; × closes them all; the
+          // files' own tabs are the row under the bar (panes/chat.tsx fileStrip)
+          ...(file
+            ? [
+                [
+                  `t${file.id}`,
+                  <Tab
+                    key="files"
+                    on={!!activeTab?.file}
+                    onClick={() => setView(`t${file.id}`)}
+                    {...more(`t${file.id}`)}
+                    close={() => closeTab(...files.map((x) => x.id))}
+                    closeLabel={t('tab.closeFiles')}
+                    title={`${t('panel.tab.files')} · ${files.length}`}
+                  >
+                    <Icon
+                      name="file"
+                      size={14}
+                    />
+                    <span className="trunc">{t(...file.title)}</span>
+                    {files.length > 1 && <span className="meta">{files.length}</span>}
+                  </Tab>,
+                ] as [string, ReactNode],
+              ]
+            : []),
           ...wsTabs
             .filter((x) => !x.file && !x.changes)
             .map((x): [string, ReactNode] => [
@@ -431,16 +523,6 @@ export const tabRow = (
       </Tabs>
       {add}
       {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
-      {!chatsView && chatHere && phone && wsRow && chats.length > 0 && (
-        <PhoneChatSheet
-          wsLabelText={wsLabel(wsRow.ws)}
-          chats={chats}
-          cur={cur}
-          composing={composing}
-          pickChat={pickChat}
-          newChat={newChat}
-        />
-      )}
       {!chatsView && chatHere && (
         <button
           className={`new-chat${composing ? ' on' : ''}`}

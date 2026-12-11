@@ -319,7 +319,7 @@ async function render() {
           chats,
           cur: chats[0],
           composing: false,
-          changes: { count: 3 } as never,
+          changes: { count: 3, sum: () => 0 } as never,
           wsTabs: [],
           activeTab: undefined,
           chatsView: false,
@@ -359,7 +359,7 @@ async function render() {
   const status = html(
     statusBar(
       { curHost: 'local', behind: false, card: null },
-      { setCard() {}, cmd: () => ({ run() {} }) as never, hostCard: {} as never, selfUpdate() {} },
+      { setCard() {}, hostCard: {} as never, selfUpdate() {} },
     ),
   )
   asRemote(true)

@@ -57,8 +57,9 @@ import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
 import { FactoryMark, factoryRow } from './side-factory.tsx'
+import { HostSwitch } from './side-hosts.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
-import { MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
+import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, ProjectIcon, Resizer, Stat } from './ui/ui.tsx'
 
 // A host's dot class and status word: the host switcher and the status bar.
@@ -250,6 +251,8 @@ type Placed = { h: HostState; p: Project; w: Workspace }
 export interface SideActions {
   call: WsClient['call']
   hostItems: () => MenuItems
+  hostCard: (host: string, at: DOMRect) => void // a host's card (panes/host-card.tsx), at its switcher
+  help: () => void // the keyboard shortcuts
   hostBrowser: (h: HostState) => (() => unknown) | undefined // the host's Open a browser (items/host.tsx hostActs)
   settings: () => void
   palette: (q: string) => void
@@ -295,7 +298,8 @@ export interface SideActions {
   unpeek: () => void
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the usage report page
-  board: { on: string | null; open: (host: string, project: ProjectId) => void } // on: the open board's host/project key
+  // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
+  board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
   // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
   factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | 'settings') => void }
 }
@@ -347,8 +351,10 @@ export function Sidebar({
   const {
     call,
     hostItems,
+    hostCard,
     hostBrowser,
     settings,
+    help,
     palette,
     addProject,
     newWsIn,
@@ -390,6 +396,13 @@ export function Sidebar({
     board,
   } = a
   const browse = curH && hostBrowser(curH) // none: local, or a paired device (as the host menu)
+  // the feed of all projects: its row while the board's lab is on, its posts for you counted over every project
+  const first = side.flatMap((g) => g.on).find((x) => x.h.connected)
+  const feed = lab('board')
+    && first && {
+      n: side.reduce((n, g) => n + Math.max(0, ...g.on.map((x) => x.p.boardYou ?? 0)), 0),
+      open: () => board.open(first.h.name, first.p.id, true),
+    }
   const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = 'application/x-duckdock-ws'
@@ -684,22 +697,13 @@ export function Sidebar({
         className="rail-head"
         data-tauri-drag-region
       >
-        <MenuButton
-          className="ghost sm host-sw"
-          title={[
-            curH ? `${curHost} · ${hostSt(curH).word}` : curHost,
-            ...(otherN ? [tn('side.otherWaiting', otherN)] : []),
-          ].join('\n')}
+        <HostSwitch
+          curH={curH}
+          curHost={curHost}
+          otherN={otherN}
           items={hostItems}
-        >
-          {curH && <span className={`dot ${hostSt(curH).dot}`} />}
-          <span className="mono name trunc">{curHost}</span>
-          {otherN > 0 && <span className="badge solid">{otherN}</span>}
-          <Icon
-            name="chevronDown"
-            size={12}
-          />
-        </MenuButton>
+          card={hostCard}
+        />
         <span className="grow" />
         {curH && <ProcsButton h={curH} />}
         {browse && (
@@ -757,6 +761,29 @@ export function Sidebar({
             {work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>}
           </div>
           {factoryRow(factory)}
+          {feed && (
+            <div
+              className={`row work-row${board.all ? ' sel' : ''}`}
+              onClick={feed.open}
+              {...pressKeys(feed.open)}
+            >
+              <span className="glyph">
+                <Icon
+                  name="board"
+                  size={14}
+                />
+              </span>
+              <span className="name trunc">{t('board.title')}</span>
+              {feed.n > 0 && (
+                <span
+                  className="badge-need"
+                  title={tn('side.boardYou', feed.n)}
+                >
+                  {feed.n}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         {needs.length + others.length > 0 && (
           <div className="rail-group needs">
@@ -904,13 +931,11 @@ export function Sidebar({
         )}
         <div className="rail-group">
           <div className="sec-h">
-            <span className="rail-lbl">{t('side.projects')}</span>
-            <IconButton
-              icon="plus"
-              className="reveal"
-              label={`${t('side.addProjectTip')} (${kbd('O')})`}
-              onClick={() => addProject()}
-            />
+            <span className="rail-lbl">{t('side.workspaces')}</span>
+            {dots(() => [
+              { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
+              { label: t('menu.newGroup'), act: () => newGroup() },
+            ])}
           </div>
           {side.map((g) => {
             const live = projWss(g),
@@ -1003,6 +1028,7 @@ export function Sidebar({
                     />
                   )}
                   <span className="grow" />
+                  <span className="meta trunc proj-host">{g.on.map((x) => x.h.name).join(', ')}</span>
                   {!open && (
                     <Marks
                       on={g.on.map(({ h, p }) => ({
@@ -1136,6 +1162,11 @@ export function Sidebar({
           </span>
           <span className="grp">
             <IconButton
+              icon="quote"
+              label={`${t('cmd.keys')} (${kbd('/')})`}
+              onClick={help}
+            />
+            <IconButton
               icon="settings"
               label={`${t('cmd.settings')} (${kbd(',')})`}
               onClick={() => settings()}
@@ -1151,12 +1182,13 @@ export function Sidebar({
 function Limits({ curHost, openUsage }: { curHost: string; openUsage: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
   const meters = AGENTS.flatMap((agent) => {
-    const u = usage?.[agent]
-    return u
-      ? primaryWindows(u.windows)
-          .slice(0, 1)
-          .map((w) => ({ agent, w }))
-      : []
+    // an agent's most used primary window: the one that runs out first
+    const ws = usage?.[agent] ? primaryWindows(usage[agent].windows) : [],
+      w = ws.reduce<(typeof ws)[number] | undefined>(
+        (a, x) => (!a || (x.usedPercent ?? 0) > (a.usedPercent ?? 0) ? x : a),
+        undefined,
+      )
+    return w ? [{ agent, w }] : []
   })
   if (!meters.length) return null
   return (
@@ -1182,7 +1214,7 @@ function Limits({ curHost, openUsage }: { curHost: string; openUsage: () => void
               <i style={{ width: `${pct}%` }} />
             </span>
             <span className="mono">
-              {pct}% {windowLabel(w.label)}
+              {pct}% {windowLabel(w.label, true)}
             </span>
           </span>
         )

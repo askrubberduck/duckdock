@@ -79,7 +79,7 @@ import {
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
 import { usePanel } from './panel.tsx'
-import type { BarActions, BarModel } from './panes/bar.tsx'
+import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
   chatView,
   useChatPane,
@@ -603,6 +603,8 @@ function App({ client }: { client: WsClient }) {
   const sideActions: SideActions = {
     call,
     hostItems,
+    hostCard: (host, at) => setHostOpen({ host, at }),
+    help: () => setOverlay({ k: 'keys' }),
     hostBrowser: (h) => hostActsOf(h, hostActs).browser,
     settings: () => settings(),
     palette: (q) => setOverlay({ k: 'palette', q }),
@@ -647,7 +649,8 @@ function App({ client }: { client: WsClient }) {
     report: { on: overlay?.k === 'report' || overlay?.k === 'accounts', open: () => setOverlay({ k: 'report' }) },
     board: {
       on: overlay?.k === 'board' && !overlay.all ? key(overlay.host, overlay.project) : null,
-      open: (host, project) => setOverlay({ k: 'board', host, project }),
+      all: overlay?.k === 'board' && !!overlay.all,
+      open: (host, project, all) => setOverlay({ k: 'board', host, project, ...(all && { all }) }),
     },
     factory: {
       on: overlay?.k === 'factory',
@@ -764,6 +767,10 @@ function App({ client }: { client: WsClient }) {
     menuOn,
     wsMenu,
     chatMenu: chatTabMenu,
+    // Diff: All changes in the main area (phone.html screen 4); Files: the panel's list; Run: the dock
+    phoneTab: (x) =>
+      x === 'changes' ? showChanges() : x === 'run' ? (showRun(), panes.foldDock(false), unfoldSide()) : showPanel(x),
+    back: () => (drawers.close(), setView('chat')),
   }
   // Every chat pane's view: the selected chat's here, a child's in its pane (chatPanes).
   const chatViewModel: ChatViewModel = {
@@ -949,6 +956,17 @@ function App({ client }: { client: WsClient }) {
     column: area.side,
     strip: panes.strip,
     width: l.width,
+    phead:
+      phone
+      && phoneHead(
+        barModel,
+        barActs,
+        panes.shown.includes(panelPane('files'))
+          ? 'files'
+          : panes.shown.includes(panelPane('changes'))
+            ? 'changes'
+            : 'run',
+      ),
   }
   const sidePaneActs: SidePaneActions = {
     closeSide: drawers.close,
@@ -958,7 +976,6 @@ function App({ client }: { client: WsClient }) {
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {
     setCard: setHostOpen,
-    cmd,
     hostCard: { client, setOverlay, settings, pickChat, install },
     selfUpdate,
   }

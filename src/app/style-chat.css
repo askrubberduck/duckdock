@@ -742,10 +742,8 @@ button.run-line,
 .ask-path {
   color: var(--fg-muted);
 }
-.open-card .open-url {
+.decision .url {
   overflow-wrap: anywhere;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .q-step {
   min-height: 0;

@@ -281,8 +281,7 @@ html.phone.kb .chat-wrap {
 }
 html.phone .statusbar,
 html.phone .resizer,
-html.phone .app:not(.pane-side) > aside.right,
-html.phone .statusbar .hints {
+html.phone .app:not(.pane-side) > aside.right {
   display: none;
 }
 html.phone .app.phone > .main {
@@ -410,6 +409,14 @@ html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
 html.phone .run-strip {
   width: auto;
   margin: 0 var(--sp-3) var(--sp-1);
+}
+/* phone.html's status line: xs muted words, the time in mono, whole on 390 px */
+html.phone button.run-line {
+  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
+  color: var(--fg-muted);
+}
+html.phone .run-time {
+  font-family: var(--font-mono);
 }
 html.phone .run-total,
 html.phone :is(.ask-foot .actions, .decision-actions) > .ghost {
@@ -601,7 +608,7 @@ html.tablet {
 html.tablet .app .row.ws {
   min-height: 52px;
 }
-html.tablet :is(.resizer, .statusbar .hints) {
+html.tablet .resizer {
   display: none;
 }
 html.tablet.kb .statusbar {
@@ -651,14 +658,24 @@ html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
 }
 
-/* the phone's bottom sheets (phone-chats.tsx, usage.tsx; phone.html screens 2 and 6) */
-.phone-chats-btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-  align-items: center;
-  padding: 0 var(--sp-1);
+/* the phone's head (bar.tsx phoneHead, system.css .phead) and its one tab row */
+html.phone .phead {
+  height: auto;
+  min-height: var(--h-bar);
+} /* the kit's fixed height: the 44 px touch floor grows it */
+.phone-tabs {
+  flex: none;
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
 }
+.phone-tabs .tab {
+  gap: var(--sp-1);
+}
+/* the keyboard up: the tab row goes, so the composer keeps its room above the keyboard */
+html.phone.kb .phone-tabs {
+  display: none;
+}
+/* the phone's bottom sheets (phone-chats.tsx, usage.tsx; phone.html screens 2 and 6) */
 html.phone .modal-bg:has(> .modal.sheet) {
   align-items: flex-end;
 }

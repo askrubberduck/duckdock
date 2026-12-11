@@ -2,9 +2,13 @@
 
 .app {
   display: flex;
-  height: calc(100% - var(--h-md));
+  height: 100%;
 }
-/* full width under the columns; fixed so the columns' flex row stays as it was */
+/* a tablet's bottom band (style-phone.css): its hosts. A desktop has none (main.html): the rail's host switcher, its
+   help button and its search hold the same */
+html:not(.tablet) .statusbar {
+  display: none;
+}
 .statusbar {
   position: fixed;
   left: 0;
@@ -56,27 +60,10 @@
   text-decoration-color: var(--border-strong);
   text-underline-offset: 2px;
 }
-.statusbar .hints {
-  display: flex;
-  gap: var(--sp-3);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-/* long host or script names clip; Dock and the hints keep their place, the hints leave narrow windows */
+/* long host names clip */
 .statusbar > .sbtn {
   min-width: 0;
   overflow: hidden;
-}
-@media (max-width: 900px) {
-  .statusbar .hints {
-    display: none;
-  }
-}
-.statusbar .hints kbd {
-  margin: 0 var(--sp-1) 0 0;
-}
-.statusbar .hints {
-  gap: 0;
 }
 .statusbar .sbtn.cur .mono {
   color: var(--fg);
@@ -1198,6 +1185,38 @@ button.board-ic .icon {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+/* the rail's host switcher (main.html .host-pop, side-hosts.tsx): a filter, the counts, a row per host */
+.host-pop {
+  width: 264px;
+}
+.host-counts {
+  display: flex;
+  gap: 10px;
+  padding: 6px var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.mi-host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+}
+.host-marks,
+.host-marks > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.host-marks {
+  flex: none;
+  gap: var(--sp-2);
+}
+.proj-name .proj-host {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* a sticky head (system.css .sticky-head, .table.sticky th): its 1px hairline shows only after its list scrolls */

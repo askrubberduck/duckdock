@@ -418,7 +418,7 @@
   background: var(--bg);
   font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
-/* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
+/* one row per script (dock.tsx ScriptRow, main.html .run-row); expanded, its command and log follow */
 .scripts section {
   border-bottom: 1px solid var(--border);
   padding: 7px var(--sp-3);
@@ -433,37 +433,58 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
+  justify-content: space-between;
   white-space: nowrap;
   min-height: var(--h-xs);
   cursor: pointer;
 }
-.script-head .title {
-  flex: none;
-  max-width: 40%;
-  color: var(--fg);
-  font-weight: 600;
+.run-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
-.script-head .time {
+.run-name,
+.run-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.run-state > * + *::before {
+  content: "· ";
+}
+.run-state .time {
+  flex: none;
   font-variant-numeric: tabular-nums;
-}
-.script-head :is(.time, .exit, .port-link, .port) {
-  flex: none;
-}
-
-.script-head .last {
-  flex: 1;
 }
 .script-head .acts {
   display: flex;
+  align-items: center;
+  gap: var(--sp-1);
   flex: none;
-  margin-left: auto;
+}
+/* the setup's line (main.html .run-foot): its state, its action and log */
+.run-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.run-foot .grp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
 }
 /* the Ports tab's row (dock.tsx Ports): no details to unfold */
 .port-head {
   cursor: default;
 }
-.port-head .port,
-.script-head .port-link {
+.port-head .port {
   text-decoration: underline;
 }
 .script-cmd {
@@ -481,13 +502,6 @@
 .scripts .log {
   max-height: 260px;
   margin: 0;
-}
-.scripts .group {
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
-  color: var(--fg-muted);
 }
 .terms {
   flex: 1;

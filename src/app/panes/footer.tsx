@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The status bar (hosts, each opens its card), the toasts and the update's offer.
+// A tablet's status bar (hosts, each opens its card), the host card, the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { checkTitle } from '../../client/children.ts'
@@ -10,8 +10,6 @@ import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
-import type { Cmd } from '../items/palette.tsx'
-import { kbd } from '../keys.ts'
 import { Link } from '../markdown.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
 import { hostSt, MarkGlyph } from '../side.tsx'
@@ -29,14 +27,13 @@ export type FooterModel = {
 }
 export type FooterActions = {
   setCard: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
-  cmd: (id: string) => Cmd
   hostCard: HostCardActions
   selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
 }
 
 export const statusBar = (
   { curHost, behind, update, card }: FooterModel,
-  { setCard, cmd, hostCard, selfUpdate }: FooterActions,
+  { setCard, hostCard, selfUpdate }: FooterActions,
 ) => (
   <>
     <footer
@@ -100,25 +97,6 @@ export const statusBar = (
           {t('sbar.update', { version: update.latest })}
         </button>
       )}
-      <span
-        className="hints dim"
-        aria-label={t('cmd.keys')}
-      >
-        <button
-          className="ghost sbtn"
-          onClick={cmd('keys').run}
-        >
-          <kbd>{kbd('/')}</kbd>
-          {t('sbar.keys')}
-        </button>
-        <button
-          className="ghost sbtn"
-          onClick={cmd('palette').run}
-        >
-          <kbd>{kbd('k')}</kbd>
-          {t('sbar.commands')}
-        </button>
-      </span>
     </footer>
     {card && state.hosts.some((h) => h.name === card.host) && (
       <HostCard

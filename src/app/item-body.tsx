@@ -299,36 +299,50 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
             ? t('chat.openAskTunnel')
             : t('chat.openAskSystem')
   const said = t(e.by === 'cli' ? 'chat.openAskCli' : 'chat.openAsk')
+  // Decline settles the card in this view only: hostd keeps no answer to a link
+  const [declined, setDeclined] = useState(false)
   return (
-    <AskCard
-      done
-      className="open-card"
-      head={said}
-      label={said}
-      aside={host && <span className="dim small mono trunc">{host}</span>}
-      hint={hint}
-      foot={
-        <button
-          className="sm"
-          onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
-        >
-          {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
-        </button>
-      }
+    <div
+      className={declined ? 'decision settled' : 'decision'}
+      role="region"
+      aria-label={said}
     >
-      {stuck ? (
-        <span className="mono small open-url">{e.url}</span>
+      <div className="decision-head">
+        <b>{said}</b>
+        {host && <span className="meta">{host}</span>}
+      </div>
+      {stuck || declined ? (
+        <span className="url mono xs">{e.url}</span>
       ) : (
         <WebLink
           href={e.url}
           kind="host"
-          className="mono small open-url"
+          className="url mono xs"
         >
           {e.url}
         </WebLink>
       )}
       {e.note && <div className="art-note">{e.note}</div>}
-    </AskCard>
+      {declined ? (
+        <span className="xs muted">{t('chat.openAskDeclined')}</span>
+      ) : (
+        <div className="decision-actions">
+          <button
+            className="btn accent sm"
+            onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
+          >
+            {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => setDeclined(true)}
+          >
+            {t('chat.openAskDecline')}
+          </button>
+          <span className="xs muted">{hint}</span>
+        </div>
+      )}
+    </div>
   )
 }
 

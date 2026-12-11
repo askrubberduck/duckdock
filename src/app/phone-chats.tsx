@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The phone's chat list of a workspace (phone.html screen 2): a sheet from the bottom, opened by the bar's count. A row:
+// The phone's chat list of a workspace (phone.html screen 2): a sheet from the bottom, opened by the Chat tab. A row:
 // the chat's mark and title, its model, permission and last activity; a chat that waits for the human has its badge.
 import { useState } from 'react'
 
@@ -9,9 +9,9 @@ import { t } from '../i18n/index.ts'
 import type { Row } from './app-types.ts'
 import type { BarActions } from './panes/bar.tsx'
 import { MarkGlyph } from './side.tsx'
-import { Icon } from './ui/icons.tsx'
-import { Dialog, InBody } from './ui/ui.tsx'
+import { Dialog, InBody, Tab } from './ui/ui.tsx'
 
+// The trigger is the head's Chat tab (phone.html "Chat 3 ▾"): shown, a tap opens the sheet; else it goes back (back).
 export function PhoneChatSheet({
   wsLabelText,
   chats,
@@ -19,6 +19,8 @@ export function PhoneChatSheet({
   composing,
   pickChat,
   newChat,
+  on,
+  back,
 }: {
   wsLabelText: string
   chats: Row[]
@@ -26,24 +28,25 @@ export function PhoneChatSheet({
   composing: boolean
   pickChat: BarActions['pickChat']
   newChat: BarActions['newChat']
+  on: boolean
+  back?: () => void
 }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        type="button"
-        className="ghost phone-chats-btn"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={t('bar.chatList')}
-        onClick={() => setOpen(true)}
+      <Tab
+        on={on}
+        aria-haspopup={on ? 'dialog' : undefined}
+        aria-expanded={on ? open : undefined}
+        title={on ? t('bar.chatList') : undefined}
+        onClick={() => (on ? setOpen(true) : back?.())}
       >
-        <span className="meta">{chats.length}</span>
-        <Icon
-          name="chevronDown"
-          size={12}
-        />
-      </button>
+        {t('tab.chat')}
+        <span className="meta">
+          {chats.length}
+          {on && ' ▾'}
+        </span>
+      </Tab>
       {open && (
         <InBody>
           <Dialog

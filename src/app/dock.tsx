@@ -31,6 +31,7 @@ import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
+import { pressKeys } from './side.tsx'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -313,8 +314,8 @@ type RowProps = {
   actions?: ReactNode
   said?: ProgramStatus // its own word on its state (Workspace.scriptStatus)
 }
-// One script, terminal-like (all mono, never chat's look): status dot, name, exit code, time and last output line; a click
-// shows its command and log.
+// One script (main.html .run-row): a dot while it runs, its name bold and its ports; under them its state, time and last
+// output line; its action at the end. A click shows its command and log.
 export function ScriptRow({
   id,
   name,
@@ -338,28 +339,36 @@ export function ScriptRow({
       <div
         className="script-head"
         onClick={toggle}
+        {...pressKeys(toggle)}
+        aria-expanded={open}
+        title={t('script.details')}
       >
-        <IconButton
-          icon={open ? 'chevronDown' : 'chevronRight'}
-          label={t('script.details')}
-          aria-expanded={open}
-        />
-        <span
-          className={`dot ${dot}`}
-          role="img"
-          title={state}
-          aria-label={state}
-        />
-        <span className="title trunc">{name}</span>
-        <Said s={said} />
-        {note}
-        {code != null && <span className={`exit${code ? ' err' : ' dim'}`}>{t('script.exit', { code })}</span>}
-        {time && <span className="dim time">{time}</span>}
-        <span
-          className="mono dim last trunc"
-          title={last}
-        >
-          {last}
+        <span className="run-main">
+          <span className="run-name">
+            {dot && (
+              <span
+                className={`dot ${dot}`}
+                role="img"
+                title={state}
+                aria-label={state}
+              />
+            )}
+            <b className="trunc">{name}</b>
+            {note}
+          </span>
+          <span className="meta run-state">
+            <span className={code ? 'err' : undefined}>{state}</span>
+            {time && <span className="time">{time}</span>}
+            <Said s={said} />
+            {last && (
+              <span
+                className="last trunc"
+                title={last}
+              >
+                {last}
+              </span>
+            )}
+          </span>
         </span>
         {actions && (
           <span
@@ -487,7 +496,7 @@ export function Scripts({
   useEffect(() => {
     void readScripts(client.call, host, ws.id).catch(() => {})
   }, [host, ws.id, tick, ws.running]) // running: a script another client started
-  const names = list ? ['setup', 'teardown', ...list.map((r) => r.name)] : []
+  const names = list ? ['setup', ...list.map((r) => r.name)] : []
   useEffect(() => {
     let live = true
     for (const name of names) {
@@ -510,39 +519,12 @@ export function Scripts({
 
   if (err) return <div className="pad err">{err}</div>
   if (!list) return <Empty>{t('common.loading')}</Empty>
+  // the setup's state and its log (main.html .run-foot), under the run scripts; teardown runs as the workspace goes
+  const setupId = `${host}/${ws.id}/setup`,
+    setupOpen = opened.has(setupId),
+    setupLog = () => (setupOpen ? opened.delete(setupId) : opened.add(setupId), bump((n) => n + 1))
   return (
     <div className="scripts">
-      <h4 className="group">{t('dock.setup')}</h4>
-      <ScriptRow
-        {...row('setup')}
-        name="setup"
-        dot={dotOf(setup?.state)}
-        state={setupText(setup)}
-        actions={
-          <>
-            <IconButton
-              icon={setup?.state === 'running' ? 'refresh' : 'play'}
-              label={setup?.state === 'running' ? t('panel.restart') : t('panel.run')}
-              onClick={() => run('setup')}
-            />
-            {setup?.state === 'running' && (
-              <IconButton
-                icon="stop"
-                label={t('panel.stop')}
-                onClick={() => stop(['setup'])}
-              />
-            )}
-          </>
-        }
-      />
-      <ScriptRow
-        {...row('teardown')}
-        name="teardown"
-        dot=""
-        state={t('script.notRun')}
-        note={<span className="dim small note trunc">{t('panel.teardownNote')}</span>}
-      />
-      <h4 className="group">{t('dock.scripts')}</h4>
       {!list.length && <Empty>{t('panel.noRun')}</Empty>}
       {list.map((s) => (
         <ScriptRow
@@ -573,27 +555,70 @@ export function Scripts({
                   ))}
             </>
           }
-          actions={
-            <>
-              <IconButton
-                icon={s.running ? 'refresh' : 'play'}
-                label={s.running ? t('panel.restart') : t('panel.run')}
-                onClick={() => run(s.name)}
-              />
-              {s.running && (
-                <IconButton
-                  icon="stop"
-                  label={t('panel.stop')}
-                  onClick={() => stop([s.name])}
-                />
-              )}
-            </>
-          }
+          actions={<RunStop {...{ running: s.running, run: () => run(s.name), stop: () => stop([s.name]) }} />}
         />
       ))}
+      <div className="run-foot">
+        <span className="trunc">
+          {setup?.state === 'ok' ? (
+            <span className="ok">✓ </span>
+          ) : setup?.state === 'failed' ? (
+            <span className="err">✕ </span>
+          ) : null}
+          {`${t('dock.setup')}: ${setupText(setup)}`}
+        </span>
+        <span className="grp">
+          <RunStop
+            running={setup?.state === 'running'}
+            run={() => run('setup')}
+            stop={() => stop(['setup'])}
+          />
+          <button
+            type="button"
+            className="link xs"
+            aria-expanded={setupOpen}
+            onClick={setupLog}
+          >
+            {t('view.log')}
+          </button>
+        </span>
+      </div>
+      {setupOpen && (
+        <LogView
+          text={logs.setup ?? ''}
+          onLink={(url) => links.host(url, host)}
+        />
+      )}
     </div>
   )
 }
+
+// A script's action (main.html .run-row): Run, or while it runs restart and Stop.
+const RunStop = ({ running, run, stop }: { running: boolean; run: () => void; stop: () => void }) =>
+  running ? (
+    <>
+      <IconButton
+        icon="refresh"
+        label={t('panel.restart')}
+        onClick={run}
+      />
+      <button
+        type="button"
+        className="btn sm"
+        onClick={stop}
+      >
+        {t('panel.stop')}
+      </button>
+    </>
+  ) : (
+    <button
+      type="button"
+      className="btn ghost sm"
+      onClick={run}
+    >
+      {t('panel.run')}
+    </button>
+  )
 
 // A port's URL to copy: on a remote host, the forwarded one (client/loopback.ts).
 const copyPort = (client: Pick<WsClient, 'forwardPort'>, host: string, p: WorkspacePort) =>
