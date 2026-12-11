@@ -441,3 +441,114 @@ fieldset.p-remote {
   padding: var(--sp-2) 0;
   cursor: pointer;
 }
+/* Settings › Permissions (settings-permissions.tsx): the flow's four steps, the probe, the rules table */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.fstep {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px var(--sp-3);
+  border-right: 1px solid var(--border);
+}
+.fstep:last-child {
+  border-right: none;
+}
+.perm-probe {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.perm-probe input {
+  flex: 1;
+  min-width: 0;
+}
+.perm-f input,
+.perm-f textarea {
+  width: 420px;
+  max-width: 100%;
+}
+.perm-rules tr.hit {
+  background: var(--selected);
+}
+.perm-acts {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+.perm-word {
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
+  padding: 1px var(--sp-2);
+  background: var(--surface-2);
+  margin-left: var(--sp-1);
+}
+.perm-word.any {
+  color: var(--fg-muted);
+  background: none;
+  border: 1px dashed var(--border);
+}
+.perm-word.ok {
+  color: var(--ok);
+}
+.perm-word.bad {
+  color: var(--err);
+}
+.perm-edit {
+  border: 1px solid var(--fg);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0;
+}
+.perm-f {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+}
+.perm-f > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.perm-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.perm-live .perm-word {
+  margin-left: 0;
+}
+button.perm-word {
+  cursor: pointer;
+  border: 0;
+}
+button.perm-word.cut {
+  text-decoration: line-through;
+  color: var(--fg-muted);
+}
+.always {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.perm-matrix {
+  border-collapse: collapse;
+  margin: var(--sp-2) 0;
+}
+.perm-matrix th,
+.perm-matrix td {
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.perm-matrix th {
+  color: var(--fg-muted);
+}
+.perm-matrix td:first-child {
+  text-align: left;
+}

@@ -308,3 +308,62 @@ html.tablet .ff-drawer {
 html:is(.phone, .tablet) .ff-needs {
   max-height: none;
 }
+/* Factory › Metrics › Hosts: .fh-card is the frame around the shared .load-list */
+.ff-host {
+  display: grid;
+  gap: var(--sp-2);
+}
+.fh-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.fh-name {
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
+  color: var(--fg);
+}
+.fh-card.bad .fh-name {
+  color: var(--err);
+}
+.fh-check {
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+.fh-btn {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.fh-btn:hover,
+.fh-btn.on {
+  color: var(--fg);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.fh-procs {
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border);
+}
+.fh-procs table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.fh-procs td {
+  padding: var(--sp-1) var(--sp-1);
+}
+.fh-procs td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+.fh-procs td.num b {
+  color: var(--fg);
+}

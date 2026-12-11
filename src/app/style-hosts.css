@@ -651,3 +651,95 @@ button.alias[aria-selected="true"] {
 .group-hosts th:first-child {
   width: 28px;
 }
+/* Prepare server (prep-host.tsx): folding groups, row badges, the plan's glyphs and total */
+.prep-main .grp + .grp {
+  margin-top: var(--sp-2);
+}
+.prep-main .grp-h {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+}
+.prep-main .grp-h .chev {
+  display: inline-block;
+  width: 12px;
+  color: var(--fg-muted);
+  transition: transform var(--dur) var(--ease);
+}
+.prep-main .grp-h[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.prep-main .alias.na .nm {
+  color: var(--fg-faint);
+}
+.prep-main label.alias:hover {
+  background: var(--hover);
+}
+.prep-main label.alias {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+  font-weight: 400;
+}
+.prep-main label.alias.off {
+  cursor: default;
+}
+.prep-main label.alias input {
+  margin: 0;
+}
+.prep-main .alias .addr .w {
+  color: var(--warn);
+}
+.prep-main .alias .addr {
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+.prep-main .alias .tags {
+  display: flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 240px;
+}
+.prep-main .alias .badge.how {
+  font-family: var(--font-mono);
+}
+.prep-main .alias-sub {
+  padding: 0 var(--sp-2) var(--sp-3) var(--sp-8);
+}
+.prep-side .plan li.ok .g {
+  color: var(--ok);
+}
+.prep-side .plan li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--sp-2);
+}
+.prep-side .plan .g {
+  color: var(--fg-muted);
+  text-align: center;
+}
+.prep-side .plan-foot {
+  padding: 0 var(--sp-3) var(--sp-3);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.run-steps .step .ms {
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.prep-side .plan li.now .g {
+  color: var(--accent);
+}
+.prep-side .plan li.bad .g {
+  color: var(--err);
+}
+.prep-side .plan li.warn .g {
+  color: var(--warn);
+}

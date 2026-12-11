@@ -287,3 +287,122 @@
   font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
+/* the resources popover's process table (procs.tsx); a fold row opens its group */
+.procs table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.procs .procs-cpu {
+  width: 64px;
+}
+.procs .procs-mem {
+  width: 84px;
+}
+.procs th {
+  height: 24px;
+  padding: 0 var(--sp-2);
+  font-size: var(--t-xs);
+  text-align: left;
+  color: var(--fg-muted);
+}
+.procs th.on {
+  color: var(--fg);
+}
+.procs td {
+  height: 24px;
+  padding: 0 var(--sp-2);
+}
+.procs tbody tr:hover > td {
+  background: var(--hover);
+}
+.procs tr.kids {
+  cursor: pointer;
+}
+.procs th button,
+.procs .fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--h-md);
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+/* the row's hover is the only one: no button overlay (ui.css) */
+.procs :is(th button, .fold):is(:hover, :active) {
+  background-image: none;
+}
+.procs .fold {
+  flex: 1;
+  justify-content: flex-start;
+  min-height: 0;
+}
+.procs .fold .chev {
+  flex: none;
+}
+.procs-label {
+  flex: 1;
+  text-align: left;
+}
+.procs th.num {
+  text-align: right;
+}
+.procs td.num {
+  text-align: right;
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.procs td.num i {
+  font-style: normal;
+  color: var(--fg-muted);
+}
+/* a level a guide line, 12px apart */
+.procs-name {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-left: calc(var(--d) * 12px);
+  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 12px) 5px 0 /
+    calc(var(--d) * 12px) 100% no-repeat;
+}
+.procs .leaf {
+  padding-left: var(--sp-4); /* under a fold's chevron */
+}
+.procs-more {
+  width: 100%;
+  margin-top: var(--sp-2);
+}
+/* a tool's Install and Setup lines in the kit editor (kit-editor.tsx cmdField) */
+.ke-tool {
+  display: grid;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
+.ke-cmd-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 24px;
+}
+textarea.ke-cmd {
+  resize: vertical;
+  line-height: var(--lh-sm);
+  white-space: pre;
+}
+/* a kit's run that asks a question (kit-ask.tsx) */
+.ke-ask {
+  padding-left: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+.ke-ask .q {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0;
+}
