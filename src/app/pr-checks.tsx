@@ -99,7 +99,7 @@ export function Checks({
   const fail = checks.filter((c) => c.state === 'fail')
   // two or more failed: each act for all, above the list
   const bulk = (fail.filter((c) => c.actions).length > 1 || (send && fail.length > 1)) && (
-    <div className="chk-bulk">
+    <div className="hrow justify-end gap-1">
       {fail.filter((c) => c.actions).length > 1 && (
         <button
           type="button"
@@ -156,7 +156,7 @@ export function Checks({
   // a row: its dot and name; at the right its time and Log (an Actions check: its tail below; another: its page), or a
   // failed one's To chat and Run again
   return (
-    <div className="chk-list">
+    <>
       {bulk}
       {sorted.length === 0 && <Empty>{t('pr.noChecks')}</Empty>}
       {sorted.map((c) => {
@@ -164,13 +164,13 @@ export function Checks({
           timing = checkTiming(c)
         return (
           <Fragment key={c.name}>
-            <div className="line-row chk-row">
-              <span className="chk-name">
+            <div className="line-row">
+              <span className="hstack gap-2">
                 <span className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`} />
                 <span className="trunc">{c.name}</span>
               </span>
               {c.state === 'fail' ? (
-                <span className="chk-acts">
+                <span className="hstack gap-2 flex-none">
                   {toChat(c)}
                   {c.actions && c.url && (
                     <button
@@ -193,7 +193,7 @@ export function Checks({
                   )}
                 </span>
               ) : (
-                <span className="meta">
+                <span className="meta flex-none">
                   {timing && <Elapsed {...timing} />}
                   {timing && c.url && ' · '}
                   {c.url && (
@@ -217,7 +217,7 @@ export function Checks({
               <OutputBlock
                 head={`${c.name} · ${t(`pr.check.${c.state}`)}`}
                 acts={
-                  <span className="chk-acts">
+                  <span className="hstack gap-2">
                     {toChat(c)}
                     {c.url && (
                       <IconButton
@@ -240,6 +240,6 @@ export function Checks({
           </Fragment>
         )
       })}
-    </div>
+    </>
   )
 }

@@ -46,7 +46,7 @@ export function PrHead({
     openGh = (p: PullRequest) => links.git(p.url, host)
   return (
     <div className="topbar chrome">
-      <span className="panel-head-l">
+      <span className="hstack gap-2 grow">
         <SplitAction
           title={`${pr.title} · ${t('pr.openPr')}`}
           onClick={() => acts.openPr(pr.number)}

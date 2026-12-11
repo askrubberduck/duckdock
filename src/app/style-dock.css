@@ -77,6 +77,24 @@
   flex-direction: column;
   min-height: 0;
 }
+/* a panel tab's pane (pr-panel.html .pane): Checks, Status, Ticket; it scrolls inside the panel, never over the dock */
+.panel-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+.panel-pane > * {
+  flex-shrink: 0;
+}
+/* a pane's action row under its facts, on a hairline */
+.pane-acts {
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--border);
+}
 .panel-tools {
   display: flex;
   gap: var(--sp-2);
@@ -198,8 +216,7 @@
   margin-left: auto;
   font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
-.diff-files .row.dir .icon,
-.status dt {
+.diff-files .row.dir .icon {
   color: var(--fg-muted);
 }
 /* a file's head (diff.html .file-hdr): CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state:
@@ -262,7 +279,6 @@
   overflow: auto;
 }
 .files,
-.status,
 .fileview,
 .art-list {
   flex: 1;
@@ -368,40 +384,6 @@
 }
 .fileview > .art-note {
   padding: var(--sp-2) var(--sp-2) 0;
-}
-.status dl {
-  display: grid;
-  grid-template-columns: var(--label-w) 1fr;
-  gap: var(--sp-1) var(--sp-2);
-  margin: 0 0 var(--sp-3);
-}
-.status dd {
-  margin: 0;
-  word-break: break-all;
-}
-.status h4 {
-  margin: var(--sp-2) 0 var(--sp-1);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.status .row-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-3);
-}
-.status .banner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
-}
-.status .row {
-  padding: 0;
-  gap: var(--sp-2);
-  min-height: var(--h-xs);
-  cursor: default;
 }
 /* the Run tab (main.html .dock .run-row): a script a row, its name bold, its state as meta, its action at the end */
 .scripts {

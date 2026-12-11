@@ -212,14 +212,12 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
         ) : !thePr ? (
           <Empty>{t('pr.none', { branch })}</Empty>
         ) : (
-          <div className="pr-view">
+          <div className="panel-pane">
             {(vErr || v?.error) && (
-              <div className="pad">
-                <Err
-                  e={vErr || v?.error || ''}
-                  retry={again}
-                />
-              </div>
+              <Err
+                e={vErr || v?.error || ''}
+                retry={again}
+              />
             )}
             {!v && !vErr && <Empty>{t('common.loading')}</Empty>}
             {v && !v.error && (

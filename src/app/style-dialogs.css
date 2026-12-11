@@ -185,32 +185,6 @@
   width: 10px;
   height: 10px;
 }
-.pr-view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-} /* scrolls inside the panel, never over the dock */
-.pr-view > * {
-  flex-shrink: 0;
-} /* the view scrolls; its sections (the body has its own max-height) keep their size */
-.pr-view .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.pr-view section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.pr-view h4 {
-  margin: var(--sp-1) 0 0;
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
 .pr-body {
   max-height: 40vh;
   overflow: auto;
@@ -432,44 +406,10 @@ button.pr-file {
   font-weight: inherit;
   text-align: left;
 }
-/* a PR's checks (pr-checks.tsx, pr-panel.html): dot and name, the time and Log or a failed one's acts, its log below */
-.chk-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--sp-3);
-}
-.chk-name,
-.chk-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.chk-acts,
-.chk-row > .meta {
-  flex: none;
-}
-.chk-bulk {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--sp-1);
-  padding: var(--sp-2) 0;
-  border-bottom: 1px solid var(--border);
-}
-.chk-list > .output {
-  margin: var(--sp-2) 0;
-}
 /* the PR row on top of the side panel (panel-pr.tsx PrHead): the pane's topbar, inset as the panel's content */
 .panel > .topbar {
   padding: 0 var(--sp-3);
   white-space: nowrap;
-}
-.panel-head-l {
-  display: inline-flex;
-  flex: 1;
-  gap: var(--sp-2);
-  align-items: center;
-  min-width: 0;
 }
 /* the New workspace screen's place (new-place.tsx, new-chat-ws.html), in the composer's column */
 .new-place {

@@ -49,8 +49,8 @@ export function TicketView({
   if (!v) return <Empty>{t('common.loading')}</Empty>
   const x = v.ticket
   return (
-    <div className="pr-view pad">
-      <div className="spread">
+    <div className="panel-pane">
+      <div className="spread items-baseline">
         <SplitAction
           title={t('chat.copy')}
           onClick={() => void copy(x.key)}
@@ -74,7 +74,7 @@ export function TicketView({
 }
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
-// (markdown): the Ticket tab's, inside a .pr-view.
+// (markdown): the Ticket tab's, in its pane.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
 function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   const meta = [
@@ -93,8 +93,8 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   return (
     <>
       {(meta.length > 0 || v.labels) && (
-        <div className="pr-line chips">
-          <span className="muted">{meta.join(' · ')}</span>
+        <div className="hrow flex-wrap">
+          <span className="xs muted">{meta.join(' · ')}</span>
           {v.labels?.map((l) => (
             <span
               key={l}
@@ -109,9 +109,9 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
         rs?.length ? (
           <div
             key={k}
-            className="pr-line chips"
+            className="hrow flex-wrap"
           >
-            <span className="muted">{t(`ticket.${k}`)}</span>
+            <span className="xs muted">{t(`ticket.${k}`)}</span>
             {rs.map((r) =>
               'url' in r ? (
                 <button
@@ -131,25 +131,22 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
           </div>
         ) : null,
       )}
-      {v.body ? (
-        <div className="pr-body">
-          <Markdown text={v.body} />
-        </div>
-      ) : (
-        <div className="muted">{t('ticket.noBody')}</div>
-      )}
-      <section>
-        <h4>{t('ticket.comments')}</h4>
-        {!v.comments.length && <div className="muted">{t('ticket.noComments')}</div>}
+      {v.body ? <Markdown text={v.body} /> : <span className="xs muted">{t('ticket.noBody')}</span>}
+      <div className="section">
+        <span className="section-label">{t('ticket.comments')}</span>
+        {!v.comments.length && <span className="xs muted">{t('ticket.noComments')}</span>}
         {v.comments.map((c, i) => (
-          <div key={i}>
-            <div className="muted">
+          <div
+            key={i}
+            className="vstack gap-1"
+          >
+            <span className="xs muted">
               {c.author} · {new Date(c.createdAt).toLocaleString(locale())}
-            </div>
+            </span>
             <Markdown text={c.body} />
           </div>
         ))}
-      </section>
+      </div>
     </>
   )
 }
