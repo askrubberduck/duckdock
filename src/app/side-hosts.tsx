@@ -17,12 +17,15 @@ import { IconButton } from './ui/ui.tsx'
 const HostMarks = ({ h }: { h?: HostState }) =>
   h && (
     <span
-      className="meta host-marks"
+      className="meta hstack gap-2 flex-none"
       title={h.error}
     >
       {h.connected
         ? markCounts(h).map(({ m, n }) => (
-            <span key={m}>
+            <span
+              key={m}
+              className="hstack gap-1"
+            >
               <MarkGlyph m={m} />
               {n}
             </span>
@@ -88,7 +91,7 @@ export function HostSwitch({
           onClick={() => (close(), it!.act?.())}
           onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (close(), it!.act?.())}
         >
-          <span className="mi-host">
+          <span className="hstack gap-2 grow">
             {it!.glyph}
             <span className="mono trunc">{it!.label}</span>
           </span>
@@ -115,7 +118,7 @@ export function HostSwitch({
               }
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.click()}
             >
-              <span className="mi-host">
+              <span className="hstack gap-2 grow">
                 {it.glyph}
                 <span>{it.label}</span>
               </span>
@@ -137,7 +140,7 @@ export function HostSwitch({
     <>
       <button
         type="button"
-        className="btn ghost sm host-sw"
+        className="btn ghost sm crumb"
         title={[
           curH ? `${curHost} · ${hostSt(curH).word}` : curHost,
           ...(otherN ? [tn('side.otherWaiting', otherN)] : []),
@@ -148,7 +151,7 @@ export function HostSwitch({
         onClick={(e) => (at ? close() : setAt(e.currentTarget.getBoundingClientRect()))}
       >
         {curH && <span className={`dot ${hostSt(curH).dot}`} />}
-        <span className="mono name trunc">{curHost}</span>
+        <span className="mono strong trunc">{curHost}</span>
         {otherN > 0 && <span className="badge-need">{otherN}</span>}
         <Icon
           name="chevronDown"

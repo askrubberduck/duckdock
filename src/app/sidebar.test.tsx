@@ -115,11 +115,11 @@ test('a quiet project (an idle main only) is folded; a busy one open; the human 
   expect(block(html, 'web')).toContain('aria-expanded="true"')
   expect(block(html, 'web')).toContain('Brin prototype')
   expect(block(html, 'lib')).toContain('aria-expanded="false"')
-  expect(block(html, 'lib')).not.toContain('class="row ws')
+  expect(block(html, 'lib')).not.toContain('class="nav-it indent ws')
   setPrefs({ projOpen: { [groups([h])[0]!.key]: false, [groups([h])[1]!.key]: true } })
   html = render()
   expect(block(html, 'web')).not.toContain('Brin prototype')
-  expect(block(html, 'web')).toContain('<span class="count">2</span>') // folded: how many rows wait, as in the TUI
+  expect(block(html, 'web')).toContain('<span class="meta">2</span>') // folded: how many rows wait, as in the TUI
   expect(block(html, 'lib')).toContain('>main</span>')
 })
 
@@ -138,9 +138,9 @@ test('the archive: one folded section after every project, its rows with their p
   setPrefs({ archOpen: true })
   html = render()
   expect(arch()).toContain('hub flock')
-  expect(arch()).toContain('<span class="arch-p">web</span>')
+  expect(arch()).toContain('<span class="meta">web</span>')
   expect(arch()).toContain('esm build')
-  expect(arch()).toContain('<span class="arch-p">lib</span>')
+  expect(arch()).toContain('<span class="meta">lib</span>')
 })
 
 // The chats layout (Project.layout): a project's rows are its chats, its workspace a branch label (none in its folder).
@@ -189,15 +189,14 @@ test('a project of the chats layout lists its chats, a worktree one with its bra
   const n = block(html, 'notes'),
     d = block(html, 'dd'),
     a = block(html, 'app')
-  expect(n).toContain('class="row ws side-chat')
+  expect(n).toContain('class="nav-it indent ws')
   expect(n).toContain('Vacation plan')
-  expect(n).not.toContain('class="branch"') // its folder: no label
+  expect(n).not.toContain('<span class="meta trunc">main</span>') // its folder: no label
   expect(d.indexOf('Plan review')).toBeLessThan(d.indexOf('Brin prototype')) // the latest active first
-  expect(d).toContain('<span class="branch">dd/brin</span>')
-  expect(d).not.toContain('<span class="branch">main</span>')
+  expect(d).toContain('<span class="meta trunc">dd/brin</span>')
+  expect(d).not.toContain('<span class="meta trunc">main</span>')
   expect(d).not.toContain('no chats') // a workspace without chats has no row
-  expect(a).not.toContain('row ws side-chat')
-  expect(a).toContain('class="row ws')
+  expect(a).toContain('class="nav-it indent ws')
   expect(a).not.toContain('App fix')
 })
 
@@ -217,13 +216,13 @@ test('a factory chat carries ⚙ after its branch, named by its kind, in both la
   )
   const gear = (k: 'builder' | 'reviewer') => {
     const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
-    return `<span class="factory-mark" title="${tip}" aria-label="${tip}">⚙</span>`
+    return `<span class="muted" title="${tip}" aria-label="${tip}">⚙</span>`
   }
   const d = block(html, 'dd')
-  expect(d).toContain(`<span class="branch">dd/brin</span>${gear('builder')}`)
-  expect(d.match(/factory-mark/g)).toHaveLength(1) // Plan review: the human's
+  expect(d).toContain(`<span class="meta trunc">dd/brin</span>${gear('builder')}`)
+  expect(d.match(/⚙/g)).toHaveLength(1) // Plan review: the human's
   expect(block(html, 'app')).toContain(gear('reviewer'))
-  expect(block(render(hc, chatActs), 'app')).not.toContain('factory-mark')
+  expect(block(render(hc, chatActs), 'app')).not.toContain('⚙')
 })
 
 test('a chats-layout project without chats says so and offers a new chat', () => {
@@ -247,10 +246,10 @@ test("a chats-layout project's history is its last row, with or without chats; n
 test("a new chat being written (no chat yet) is its project's first row, selected; the open chat is not", () => {
   const html = render(hc, chatActs, { draft: 'local/f-notes' }),
     n = block(html, 'notes'),
-    row = `<div class="row ws side-chat on">`
+    row = `<div class="nav-it indent on">`
   expect(n.indexOf(row)).toBeGreaterThan(-1)
   expect(n.indexOf(row)).toBeLessThan(n.indexOf('Vacation plan'))
-  expect(n).toContain(`<span class="name trunc">${t('cmd.newChat')}</span>`)
+  expect(n).toContain(`<span class="trunc">${t('cmd.newChat')}</span>`)
   expect(n.match(/ on"/g)).toHaveLength(1)
   expect(block(html, 'dd')).not.toContain(row)
   const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== notes.id) }
@@ -290,7 +289,7 @@ test('DD-165: the Factory row shows its Needs you count, the Factory screen open
   setLinks({ labs: ['factory'] })
   const row = (on: boolean, needs: number) =>
     render(h, { factory: { on, fv: 'floor', n: { needs, gate: 3 }, open() {} } })
-      .split('class="row work-row')
+      .split('class="nav-it')
       .find((b) => b.includes(`>${t('factory.title')}</span>`))!
   expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge-need">2</span>'))).toEqual([
     true,

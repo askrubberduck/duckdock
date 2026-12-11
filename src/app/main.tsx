@@ -100,7 +100,6 @@ import type { SettingsTab } from './settings.tsx'
 import { shelf } from './shared.ts'
 import { type SideActions, Sidebar } from './side.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
-import { Icon } from './ui/icons.tsx'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -515,23 +514,21 @@ function App({ client }: { client: WsClient }) {
   const hostActs = { client, setOverlay, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
-  const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
+  const waitingLine = ({ h, w }: (typeof others)[number]) => {
     const failed = w.every((x) => x.m === 'error')
     return (
       <button
         key={h.name}
-        className={`btn ghost ${cls}`}
+        type="button"
+        className="nav-it"
         title={t(failed ? 'side.failedOnTip' : 'side.waitingOnTip', { host: h.name })}
         onClick={() => pickChat(h.name, w[0]!.s)}
       >
-        <span className="badge-need">{w.length}</span>
-        <span className="lnk">{tn(failed ? 'side.failedOn' : 'side.waitingOn', w.length, { host: h.name })}</span>
-        <span className="go">
-          <Icon
-            name="chevronRight"
-            size={12}
-          />
+        <span className="lead">
+          <span className="badge-need">{w.length}</span>
+          <span className="trunc">{tn(failed ? 'side.failedOn' : 'side.waitingOn', w.length, { host: h.name })}</span>
         </span>
+        <span className="meta">›</span>
       </button>
     )
   }

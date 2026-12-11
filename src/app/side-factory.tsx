@@ -10,22 +10,20 @@ import { Icon } from './ui/icons.tsx'
 export const factoryRow = (factory: SideActions['factory']) =>
   lab('factory') && (
     <div
-      className={`row work-row${factory.on ? ' on' : ''}`}
+      className={`nav-it${factory.on ? ' on' : ''}`}
       onClick={() => factory.open()}
       {...pressKeys(() => factory.open())}
     >
-      <span className="glyph">
-        <Icon
-          name="zap"
-          size={14}
-        />
-      </span>
-      <span className="name trunc">{t('factory.title')}</span>
-      {factory.n.needs > 0 && (
-        <span className="need-n">
-          <span className="badge-need">{factory.n.needs}</span>
+      <span className="lead">
+        <span className="ic-slot">
+          <Icon
+            name="zap"
+            size={14}
+          />
         </span>
-      )}
+        <span className="trunc">{t('factory.title')}</span>
+      </span>
+      {factory.n.needs > 0 && <span className="badge-need">{factory.n.needs}</span>}
     </div>
   )
 
@@ -35,7 +33,7 @@ export function FactoryMark({ k }: { k: ChatKind | null }) {
   const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
   return (
     <span
-      className="factory-mark"
+      className="muted"
       title={tip}
       aria-label={tip}
     >

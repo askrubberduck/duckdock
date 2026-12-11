@@ -22,6 +22,7 @@ import {
 import { openTodos, todoCount } from '../client/steps.ts'
 import {
   ago,
+  askOf,
   chatMark,
   factoryKind,
   key,
@@ -131,7 +132,7 @@ export function WsPeek({
         {pr && <PrBadge pr={pr} />}
         {d && (d.added || d.removed) ? (
           <Stat
-            className="ws-diff"
+            className="meta"
             add={d.added}
             del={d.removed}
           />
@@ -215,7 +216,7 @@ export interface SideActions {
   pickProject: (host: string, id: string) => void
   projectSettings: (host: string, p: Project) => void
   setRenaming: (k: string | null) => void
-  waitingLine: (x: Others[number], cls: string) => React.ReactNode
+  waitingLine: (x: Others[number]) => React.ReactNode
   menuOn: (items: () => MenuItems) => {
     onMouseDown: (e: React.MouseEvent) => void
     onContextMenu: (e: React.MouseEvent) => void
@@ -417,7 +418,7 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`row ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
+        className={`nav-it indent ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
         onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
@@ -434,28 +435,30 @@ export function Sidebar({
           e.target === e.currentTarget && (e.key === 'Escape' ? unpeek() : e.key === 'Enter' && pickWs(h.name, w.id))
         }
       >
-        <MarkGlyph
-          m={m}
-          n={unread}
-          released={allReleased}
-          ring={false}
-          ask={ask}
-        />
-        {renaming === rk ? (
-          <Rename
-            value={label}
-            label={t('rename.ws')}
-            done={() => setRenaming(null)}
-            save={(v) => call(h.name, 'workspace.rename', { id: w.id, label: v })}
+        <span className="lead grow">
+          <MarkGlyph
+            m={m}
+            n={unread}
+            released={allReleased}
+            ring={false}
+            ask={ask}
           />
-        ) : (
-          <span
-            className="name trunc"
-            onDoubleClick={() => h.connected && setRenaming(rk)}
-          >
-            {byBranch(p, w) ? <span className="branch">{w.branch}</span> : label}
-          </span>
-        )}
+          {renaming === rk ? (
+            <Rename
+              value={label}
+              label={t('rename.ws')}
+              done={() => setRenaming(null)}
+              save={(v) => call(h.name, 'workspace.rename', { id: w.id, label: v })}
+            />
+          ) : (
+            <span
+              className="trunc"
+              onDoubleClick={() => h.connected && setRenaming(rk)}
+            >
+              {byBranch(p, w) ? <span className="muted">{w.branch}</span> : label}
+            </span>
+          )}
+        </span>
         <FactoryMark k={factoryKind(ss)} />
         {todo && (
           <span
@@ -465,7 +468,7 @@ export function Sidebar({
         )}
         {h.name !== curHost && (
           <span
-            className="remote"
+            className="hstack muted"
             title={t('side.onHost', { host: h.name })}
             aria-label={t('side.onHost', { host: h.name })}
           >
@@ -499,7 +502,7 @@ export function Sidebar({
         )}
         {w.running ? (
           <span
-            className="runs"
+            className="ok"
             title={tn('side.scriptsRunning', w.running)}
             aria-label={tn('side.scriptsRunning', w.running)}
             {...pressKeys(showWsRun)}
@@ -520,13 +523,13 @@ export function Sidebar({
             <PrBadge pr={pr} />
           ) : d && (d.added || d.removed) ? (
             <Stat
-              className="ws-diff"
+              className="meta"
               add={d.added}
               del={d.removed}
             />
           ) : null}
           <span className="ws-acts">
-            {at ? <span className="age">{ago(Date.now() - at)}</span> : null}
+            {at ? <span className="meta">{ago(Date.now() - at)}</span> : null}
             <IconButton
               icon="pin"
               className={pin ? 'on' : ''}
@@ -562,36 +565,39 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`row ws side-chat${s.parent ? ' sub' : ''}${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' on' : ''}`}
+        className={`nav-it indent ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' on' : ''}`}
         onClick={open}
         {...pressKeys(open)}
         {...menuOn(() => chatRowMenu(r))}
         title={`${title}\n${AGENT_NAME[s.agent]} · ${t(`status.${s.status}`)}`}
       >
-        <MarkGlyph
-          m={m}
-          released={released}
-          ring={false}
-          ask={ask}
-        />
-        {renaming === rk ? (
-          <Rename
-            value={renameValue(s)}
-            label={t('rename.chat')}
-            done={() => setRenaming(null)}
-            save={(v) => renameChat(call, h.name, s, v)}
+        <span className="lead grow">
+          <MarkGlyph
+            m={m}
+            released={released}
+            ring={false}
+            ask={ask}
           />
-        ) : (
-          <span
-            className="name trunc"
-            onDoubleClick={() => h.connected && setRenaming(rk)}
-          >
-            {title}
-          </span>
-        )}
+          {renaming === rk ? (
+            <Rename
+              value={renameValue(s)}
+              label={t('rename.chat')}
+              done={() => setRenaming(null)}
+              save={(v) => renameChat(call, h.name, s, v)}
+            />
+          ) : (
+            <span
+              className="trunc"
+              onDoubleClick={() => h.connected && setRenaming(rk)}
+            >
+              {s.parent && <span className="muted">↳ </span>}
+              {title}
+            </span>
+          )}
+        </span>
         {h.name !== curHost && (
           <span
-            className="remote"
+            className="hstack muted"
             title={t('side.onHost', { host: h.name })}
             aria-label={t('side.onHost', { host: h.name })}
           >
@@ -602,11 +608,11 @@ export function Sidebar({
           </span>
         )}
         <span className="ws-end">
-          {!folder && <span className="branch">{w.branch ?? wsLabel(w)}</span>}
+          {!folder && <span className="meta trunc">{w.branch ?? wsLabel(w)}</span>}
           <FactoryMark k={factoryKind([s])} />
           {pr && <PrBadge pr={pr} />}
           <span className="ws-acts">
-            <span className="age">{ago(Date.now() - lastActive(h.name, s))}</span>
+            <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
             <IconButton
               icon="pin"
               className={pin ? 'on' : ''}
@@ -695,33 +701,37 @@ export function Sidebar({
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
           <div
-            className={`row work-row${work.on ? ' on' : ''}`}
+            className={`nav-it${work.on ? ' on' : ''}`}
             onClick={work.open}
             {...pressKeys(work.open)}
           >
-            <span className="glyph">
-              <Icon
-                name="columns2"
-                size={14}
-              />
+            <span className="lead">
+              <span className="ic-slot">
+                <Icon
+                  name="columns2"
+                  size={14}
+                />
+              </span>
+              <span className="trunc">{t('work.title')}</span>
             </span>
-            <span className="name trunc">{t('work.title')}</span>
             {work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>}
           </div>
           {factoryRow(factory)}
           {feed && (
             <div
-              className={`row work-row${board.all ? ' on' : ''}`}
+              className={`nav-it${board.all ? ' on' : ''}`}
               onClick={feed.open}
               {...pressKeys(feed.open)}
             >
-              <span className="glyph">
-                <Icon
-                  name="board"
-                  size={14}
-                />
+              <span className="lead">
+                <span className="ic-slot">
+                  <Icon
+                    name="board"
+                    size={14}
+                  />
+                </span>
+                <span className="trunc">{t('board.title')}</span>
               </span>
-              <span className="name trunc">{t('board.title')}</span>
               {feed.n > 0 && (
                 <span
                   className="badge-need"
@@ -734,7 +744,7 @@ export function Sidebar({
           )}
         </div>
         {needs.length + others.length > 0 && (
-          <div className="rail-group needs">
+          <div className="rail-group">
             <div className="rail-lbl">
               {t('side.needsYou')}
               {needs.length > 0 && ` · ${needs.length}`}
@@ -742,49 +752,48 @@ export function Sidebar({
             {needs.map(({ h, p, w, s, m }) => {
               const ask = m === 'input' && pendingApproval(key(h.name, s.id)),
                 q = m === 'input' && !ask && pendingQuestion(key(h.name, s.id))
+              const why = ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)
               return (
                 <div
                   key={key(h.name, s.id)}
-                  className={`row need mk-${m}`}
+                  className="nav-it"
                   onClick={() => pickChat(h.name, s)}
                   {...pressKeys(() => pickChat(h.name, s))}
-                  title={`${h.name} · ${s.title || s.id}`}
+                  title={`${h.name} · ${s.title || s.id}\n${why}`}
                 >
-                  {m === 'input' ? <span className="glyph" /> : <MarkGlyph m={m} />}
-                  <span className="name trunc">
+                  <span className="lead">
+                    <MarkGlyph
+                      m={m}
+                      ask={askOf(s)}
+                    />
                     <span className="trunc">
-                      {p.name} / {byBranch(p, w) ? <b className="mono">{w.branch}</b> : <b>{wsLabel(w)}</b>}
-                    </span>
-                    <span className="why trunc">
-                      {ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)}
+                      {p.name} / {byBranch(p, w) ? <span className="mono">{w.branch}</span> : wsLabel(w)}
                     </span>
                   </span>
                   <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
                 </div>
               )
             })}
-            {others.map((x) => waitingLine(x, 'need-other'))}
+            {others.map(waitingLine)}
           </div>
         )}
         {connecting && (
           <div
-            className="connecting"
             role="status"
             aria-busy="true"
           >
-            <div className="row muted">
-              <span className="glyph">
+            <div className="nav-it muted">
+              <span className="lead">
                 <span className="spin" />
+                <span className="trunc">{t('side.connectingTo', { host: curHost })}</span>
               </span>
-              <span className="name trunc">{t('side.connectingTo', { host: curHost })}</span>
             </div>
             {[70, 50, 60].map((w) => (
               <div
                 key={w}
-                className="row skel"
+                className="nav-it indent"
                 aria-hidden="true"
               >
-                <span className="glyph" />
                 <span
                   className="skel-bar"
                   style={{ width: `${w}%` }}
@@ -795,12 +804,12 @@ export function Sidebar({
         )}
         {(pinned.length > 0 || over !== null) && (
           <div
-            className={`rail-group pinned${over === 'pin' ? ' over' : ''}`}
+            className="rail-group"
             {...dropOn('pin', 'pin')}
           >
             <div className="rail-lbl">{t('side.pinned')}</div>
             {pinned.map(wsLine)}
-            {!pinned.length && <div className="dropzone">{t('side.dropPin')}</div>}
+            {over !== null && <div className={`drop-zone${over === 'pin' ? ' is-over' : ''}`}>{t('side.dropPin')}</div>}
           </div>
         )}
         {(ugs.length > 0 || over !== null) && (
@@ -813,12 +822,11 @@ export function Sidebar({
               return (
                 <div
                   key={g.id}
-                  className={`ugroup${over === gid ? ' over' : ''}`}
                   {...dropOn(gid, g.id)}
                 >
                   {/* the name's clicks are its double-click rename's: only the rest of the row collapses */}
                   <div
-                    className="proj-name grp-h"
+                    className={`nav-it strong${over === gid ? ' on' : ''}`}
                     role="button"
                     tabIndex={0}
                     aria-expanded={!g.collapsed}
@@ -830,41 +838,43 @@ export function Sidebar({
                       && (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
                     }
                   >
-                    <span className={`tag t-${g.color}`} />
-                    {renaming === gid ? (
-                      <Rename
-                        value={g.name}
-                        label={t('rename.group')}
-                        done={() => setRenaming(null)}
-                        save={async (v) => editGroup(g.id, { name: v })}
-                      />
-                    ) : (
-                      <span
-                        className="name trunc"
-                        onClick={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
-                      >
-                        {g.name}
-                      </span>
-                    )}
-                    <Chev />
-                    {mine.length > 0 && <span className="count">{mine.length}</span>}
+                    <span className="lead grow">
+                      <span className={`tag t-${g.color}`} />
+                      {renaming === gid ? (
+                        <Rename
+                          value={g.name}
+                          label={t('rename.group')}
+                          done={() => setRenaming(null)}
+                          save={async (v) => editGroup(g.id, { name: v })}
+                        />
+                      ) : (
+                        <span
+                          className="trunc"
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
+                        >
+                          {g.name}
+                        </span>
+                      )}
+                      <Chev />
+                    </span>
+                    {mine.length > 0 && <span className="meta">{mine.length}</span>}
                     {dots(() => userGroupMenu(g))}
                   </div>
                   {!g.collapsed && mine.map(wsLine)}
                   {!g.collapsed
                     && !mine.length
                     && (elsewhere ? (
-                      <div className="grp-elsewhere">{tn('side.otherHosts', elsewhere)}</div>
+                      <div className="nav-it indent meta">{tn('side.otherHosts', elsewhere)}</div>
                     ) : (
-                      <div className="dropzone">{t('side.dropHere')}</div>
+                      <div className={`drop-zone${over === gid ? ' is-over' : ''}`}>{t('side.dropHere')}</div>
                     ))}
                 </div>
               )
             })}
             <button
               type="button"
-              className={`btn ghost sm new-group${over === 'new' ? ' over' : ''}`}
+              className={`btn ghost sm${over === 'new' ? ' on' : ''}`}
               onClick={() => newGroup()}
               onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
               onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
@@ -878,7 +888,10 @@ export function Sidebar({
           </div>
         )}
         <div className="rail-group">
-          <div className="sec-h">
+          <div
+            className="spread"
+            style={{ paddingRight: 'var(--sp-2)' }}
+          >
             <span className="rail-lbl">{t('side.workspaces')}</span>
             {dots(() => [
               { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
@@ -921,10 +934,11 @@ export function Sidebar({
                 key={g.key}
                 data-key={g.key}
                 {...(dragP ? dropProj : dropOn(pid, null))}
-                className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
+                className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
               >
                 <div
-                  className={`proj-name${newOn && !open ? ' sel' : ''}`} // open: its New workspace row shows the selection
+                  // open: its New workspace row shows the selection
+                  className={`nav-it strong${(newOn && !open) || over === pid ? ' on' : ''}`}
                   title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
                   draggable={renaming !== pid}
                   onDragStart={(e) => (
@@ -938,45 +952,46 @@ export function Sidebar({
                   {...pressKeys(press)}
                   aria-expanded={open}
                 >
-                  <ProjectIcon name={g.name} />
-                  {renaming === pid ? (
-                    <Rename
-                      value={g.name}
-                      label={t('rename.project')}
-                      done={() => setRenaming(null)}
-                      save={(v) =>
-                        Promise.all(
-                          g.on
-                            .filter((x) => x.h.connected)
-                            .map(({ h, p }) => call(h.name, 'project.rename', { id: p.id, name: v })),
-                        )
-                      }
-                    />
-                  ) : (
-                    <span
-                      className="name trunc"
-                      onDoubleClick={(e) => (
-                        e.stopPropagation(),
-                        press(), // its first click folded or opened it: back as it was
-                        g.on.some((x) => x.h.connected) && setRenaming(pid)
-                      )}
-                    >
-                      {g.name}
-                    </span>
-                  )}
-                  {/* two clones under one name: each row shows its folder */}
-                  {side.some((x) => x !== g && x.name === g.name) && (
-                    <span className="muted trunc">{tilde(h0.name, p0.path)}</span>
-                  )}
-                  <Chev />
-                  {ask && (
-                    <TrustIcon
-                      p={ask.p}
-                      open={() => projectSettings(ask.h.name, ask.p)}
-                    />
-                  )}
-                  <span className="grow" />
-                  <span className="meta trunc proj-host">{g.on.map((x) => x.h.name).join(', ')}</span>
+                  <span className="lead grow">
+                    <ProjectIcon name={g.name} />
+                    {renaming === pid ? (
+                      <Rename
+                        value={g.name}
+                        label={t('rename.project')}
+                        done={() => setRenaming(null)}
+                        save={(v) =>
+                          Promise.all(
+                            g.on
+                              .filter((x) => x.h.connected)
+                              .map(({ h, p }) => call(h.name, 'project.rename', { id: p.id, name: v })),
+                          )
+                        }
+                      />
+                    ) : (
+                      <span
+                        className="trunc"
+                        onDoubleClick={(e) => (
+                          e.stopPropagation(),
+                          press(), // its first click folded or opened it: back as it was
+                          g.on.some((x) => x.h.connected) && setRenaming(pid)
+                        )}
+                      >
+                        {g.name}
+                      </span>
+                    )}
+                    {/* two clones under one name: each row shows its folder */}
+                    {side.some((x) => x !== g && x.name === g.name) && (
+                      <span className="muted trunc">{tilde(h0.name, p0.path)}</span>
+                    )}
+                    <Chev />
+                    {ask && (
+                      <TrustIcon
+                        p={ask.p}
+                        open={() => projectSettings(ask.h.name, ask.p)}
+                      />
+                    )}
+                  </span>
+                  <span className="meta trunc">{g.on.map((x) => x.h.name).join(', ')}</span>
                   {!open && (
                     <Marks
                       on={g.on.map(({ h, p }) => ({
@@ -985,11 +1000,11 @@ export function Sidebar({
                       }))}
                     />
                   )}
-                  {!open && n > 0 && <span className="count">{n}</span>}
+                  {!open && n > 0 && <span className="meta">{n}</span>}
                   {lab('board') && (
                     <button
                       type="button"
-                      className={`icon-btn board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
+                      className={`btn ghost sm${boardN ? ' accent' : ' reveal'}${boardOn ? ' on' : ''}`}
                       title={boardTip}
                       aria-label={boardTip}
                       aria-pressed={boardOn}
@@ -1003,7 +1018,7 @@ export function Sidebar({
                     ? g.on.some((x) => x.h.connected) && (
                         <IconButton
                           icon="plus"
-                          className="add-ws reveal"
+                          className="reveal"
                           label={`${t('cmd.newChat')} (${kbd('n')})`}
                           onClick={(e) => (e.stopPropagation(), newChat(g))}
                         />
@@ -1011,7 +1026,7 @@ export function Sidebar({
                     : addable(g).length > 0 && (
                         <IconButton
                           icon="plus"
-                          className="add-ws reveal"
+                          className="reveal"
                           label={t('side.newWsTip')}
                           onClick={(e) => (e.stopPropagation(), newWs(g))}
                         />
@@ -1024,14 +1039,14 @@ export function Sidebar({
                       {chats.length || drafting ? (
                         <>
                           {drafting && (
-                            <div className="row ws side-chat on">
-                              <span className="name trunc">{t('cmd.newChat')}</span>
+                            <div className="nav-it indent on">
+                              <span className="trunc">{t('cmd.newChat')}</span>
                             </div>
                           )}
                           {chats.map(chatLine)}
                         </>
                       ) : (
-                        <div className="proj-empty">
+                        <div className="nav-it indent meta">
                           {t('side.noChats')}
                           <button
                             type="button"
@@ -1061,8 +1076,8 @@ export function Sidebar({
                   ) : live.length || newOn ? (
                     <>
                       {newOn && (
-                        <div className="row ws on">
-                          <span className="name trunc">{t('newWs.crumb')}</span>
+                        <div className="nav-it indent on">
+                          <span className="trunc">{t('newWs.crumb')}</span>
                         </div>
                       )}
                       {live.map(wsLine)}
@@ -1071,7 +1086,7 @@ export function Sidebar({
                     // the project's page: its empty state offers a new workspace
                     <button
                       type="button"
-                      className="btn ghost proj-empty"
+                      className="nav-it indent meta"
                       onClick={() => pickProject(h0.name, p0.id)}
                     >
                       {t('side.noWs')}
@@ -1094,7 +1109,7 @@ export function Sidebar({
           openUsage={report.open}
         />
         <div className="util-bar">
-          <span className="grp">
+          <span className="icon-row">
             <IconButton
               icon="plus"
               label={`${t('side.addProjectTip')} (${kbd('O')})`}
@@ -1108,7 +1123,7 @@ export function Sidebar({
               onClick={report.open}
             />
           </span>
-          <span className="grp">
+          <span className="icon-row">
             <IconButton
               icon="quote"
               label={`${t('cmd.keys')} (${kbd('/')})`}
