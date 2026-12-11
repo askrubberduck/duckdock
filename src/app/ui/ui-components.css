@@ -1061,6 +1061,15 @@ html:is(.phone, .tablet) .topbar {
 .ink-shell {
   color: var(--mode-shell);
 }
+/* a mode's ink on a button too, hovered as well: a button's own colour rule is more specific than a utility */
+:is(.btn, button.link).ink-plan,
+:is(.btn, button.link).ink-plan:hover:not(:disabled) {
+  color: var(--mode-plan);
+}
+:is(.btn, button.link).ink-shell,
+:is(.btn, button.link).ink-shell:hover:not(:disabled) {
+  color: var(--mode-shell);
+}
 /* The usage figures (ui/gauge.tsx): tabular monospace digits with a muted unit. */
 .lcd {
   display: inline-flex;

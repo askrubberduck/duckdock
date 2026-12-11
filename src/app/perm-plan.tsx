@@ -122,12 +122,12 @@ export type PlanToggle = { on: boolean; set: (on: boolean) => void }
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
-      className="link mono"
+      className="link mono ink-plan"
       title={t('chat.planOff')}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => set(false)}
     >
-      <span className="ink-plan">{t('composer.readOnly')}</span>
+      {t('composer.readOnly')}
     </button>
   )
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>
