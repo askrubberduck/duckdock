@@ -107,12 +107,6 @@
 .modal.open-ask .actions {
   flex-wrap: wrap;
 }
-.modal.move .frow > button {
-  justify-self: start;
-}
-.modal.move .pick-list {
-  max-height: 30vh;
-}
 .modal.labs {
   width: min(440px, 92vw);
 }

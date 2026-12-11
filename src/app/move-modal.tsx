@@ -124,8 +124,8 @@ export function MoveModal({
   const ready = !!cur && (how === 'match' ? !!pick : how === 'clone' ? !!url && !!path : !!path)
   return (
     <Dialog
-      className="form-modal move"
       aria-busy={busy}
+      style={{ width: 'min(560px, 92vw)' }}
     >
       <div className="dialog-head">
         <h2 className="title">{t('move.title', { name: wsLabel(w) })}</h2>
@@ -136,8 +136,9 @@ export function MoveModal({
           onClick={close}
         />
       </div>
-      <div className="frow">
-        {t('move.host')}
+      <span className="xs muted">{t('move.note')}</span>
+      <div className="setting-row compact">
+        <span className="xs muted">{t('move.host')}</span>
         <Select
           value={to}
           onChange={setTo}
@@ -149,41 +150,43 @@ export function MoveModal({
         <div className="muted">{t('common.loading')}</div>
       ) : (
         <>
-          <div className="frow">
-            {t('move.project')}
-            <Seg
-              value={how}
-              onChange={setHow}
-              options={[
-                { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
-                { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
-                { value: 'add', label: t('move.how.add') },
-              ]}
-            />
-          </div>
-          {!cur.matches.length && (
-            <div className="muted">
-              {cur.origin ? t('move.noMatch', { host: to, origin: cur.origin }) : t('move.noOrigin', { host: to })}
+          <div className="setting-row compact">
+            <span className="xs muted">{t('move.project')}</span>
+            <div className="vstack">
+              <Seg
+                value={how}
+                onChange={setHow}
+                options={[
+                  { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
+                  { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
+                  { value: 'add', label: t('move.how.add') },
+                ]}
+              />
+              {!cur.matches.length && (
+                <span className="xs muted">
+                  {cur.origin ? t('move.noMatch', { host: to, origin: cur.origin }) : t('move.noOrigin', { host: to })}
+                </span>
+              )}
+              {how === 'match' && (
+                <span className="hrow flex-wrap">
+                  {cur.matches.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`chip${p.id === pick ? ' on' : ''}`}
+                      onClick={() => setPick(p.id)}
+                      title={p.path}
+                    >
+                      {p.name} <span className="muted">{tilde(to, p.path)}</span>
+                    </button>
+                  ))}
+                </span>
+              )}
             </div>
-          )}
-          {how === 'match' && (
-            <span className="chips">
-              {cur.matches.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`chip${p.id === pick ? ' on' : ''}`}
-                  onClick={() => setPick(p.id)}
-                  title={p.path}
-                >
-                  {p.name} <span className="muted">{tilde(to, p.path)}</span>
-                </button>
-              ))}
-            </span>
-          )}
+          </div>
           {how === 'clone' && (
-            <label>
-              {t('move.url')}{' '}
+            <label className="setting-row compact">
+              <span className="xs muted">{t('move.url')}</span>
               <input
                 className="input mono"
                 value={url}
@@ -192,49 +195,54 @@ export function MoveModal({
             </label>
           )}
           {how !== 'match' && (
-            <div className="frow">
-              {t('move.path', { host: to })}
-              <button
-                className="btn"
-                type="button"
-
-                aria-expanded={browse}
-                onClick={() => setBrowse(!browse)}
-              >
-                {t(browse ? 'move.browseHide' : 'move.browse')}
-              </button>
+            <div className="setting-row compact">
+              <span className="xs muted">{t('move.path', { host: to })}</span>
+              <div className="vstack">
+                <div className="hrow gap-2">
+                  {!browse && (
+                    <input
+                      className="input mono grow"
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                      placeholder="~/code/repo"
+                      aria-label={t('move.path', { host: to })}
+                    />
+                  )}
+                  <button
+                    className="btn"
+                    type="button"
+                    aria-expanded={browse}
+                    onClick={() => setBrowse(!browse)}
+                  >
+                    {t(browse ? 'move.browseHide' : 'move.browse')}
+                  </button>
+                </div>
+                {browse && (
+                  <FolderPick
+                    call={client.call}
+                    host={to}
+                    q={path}
+                    set={setPath}
+                  />
+                )}
+              </div>
             </div>
           )}
-          {how !== 'match'
-            && (browse ? (
-              <FolderPick
-                call={client.call}
-                host={to}
-                q={path}
-                set={setPath}
-              />
-            ) : (
+          <div className="setting-row compact">
+            <span className="xs muted">{t('history.title')}</span>
+            <label className="check xs">
               <input
-                className="input mono"
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-                placeholder="~/code/repo"
-                aria-label={t('move.path', { host: to })}
+                className="cb"
+                type="checkbox"
+                checked={chats}
+                onChange={(e) => setChats(e.target.checked)}
               />
-            ))}
-          <label className="check">
-            <input
-              className="cb"
-              type="checkbox"
-              checked={chats}
-              onChange={(e) => setChats(e.target.checked)}
-            />{' '}
-            {t('move.chats')}
-          </label>
+              {t('move.chats')}
+            </label>
+          </div>
           {cur.missing.length > 0 && (
             <div className="banner warn">{t('move.secrets', { host: to, names: cur.missing.join(', ') })}</div>
           )}
-          <p className="muted">{t('move.note')}</p>
         </>
       )}
       {diverged && (
@@ -242,7 +250,7 @@ export function MoveModal({
           {t('move.diverged', { branch: diverged, host: to })}
           <div className="dialog-foot">
             <button
-              className="btn"
+              className="btn sm"
               type="button"
               disabled={busy}
               onClick={() => go('rename')}
@@ -261,7 +269,7 @@ export function MoveModal({
       {err && <div className="banner err">{err}</div>}
       <div className="dialog-foot">
         <button
-          className="btn"
+          className="btn sm"
           type="button"
           disabled={busy}
           onClick={close}
@@ -270,7 +278,7 @@ export function MoveModal({
         </button>
         <button
           type="button"
-          className="btn solid"
+          className="btn solid sm"
           disabled={busy || !ready || !!diverged}
           onClick={() => go()}
         >
