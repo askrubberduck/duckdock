@@ -582,7 +582,7 @@ html:is(.phone, .tablet) .ff > * {
 html.phone .flow {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-html.phone .work-bar {
+html.phone .report > .topbar {
   flex-wrap: wrap;
   row-gap: var(--sp-1);
 }

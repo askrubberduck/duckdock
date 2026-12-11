@@ -30,12 +30,6 @@
 .lane > li:last-child::before {
   display: none;
 }
-/* the bar of the screens that are not on the kit topbar yet (report.tsx, accounts.tsx, view.tsx) */
-.work-bar {
-  justify-content: flex-start;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-4);
-}
 /* work.html .filters: the filter row (factory-enqueue.tsx's too), the board grid (its columns set in work.tsx: an empty
    one folds to a 36px strip), a column */
 .work-filters {

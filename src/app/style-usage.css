@@ -15,12 +15,16 @@
 .report.stale .report-table {
   opacity: 0.5;
 }
+/* usage.html .filters: the left and right groups of a filter row */
 .report-filters,
 .report-chart-bar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
+}
+.report-filters {
+  justify-content: space-between;
 }
 .kpi {
   min-width: 0;
@@ -48,10 +52,6 @@
   gap: var(--sp-3) var(--sp-6);
   margin-top: var(--sp-2);
 }
-.accounts-sum > span,
-.report-table tr.off td:first-child {
-  color: var(--fg-muted);
-}
 .plan-card .warn {
   color: var(--warn);
 }
@@ -75,12 +75,6 @@
   display: grid;
   gap: var(--sp-1);
   margin-top: var(--sp-4);
-}
-.accounts-sum {
-  display: inline-flex;
-  gap: var(--sp-3);
-  align-items: baseline;
-  color: var(--fg-muted);
 }
 .plan-card .meter-row {
   grid-template-columns: 96px 72px 52px 1fr;
@@ -121,8 +115,7 @@
   justify-content: space-between;
   gap: var(--sp-4);
 }
-.report-tip div > span:last-child,
-.report-table .num {
+.report-tip div > span:last-child {
   font-family: var(--font-mono);
 }
 .report-tip span {
@@ -154,25 +147,11 @@
   width: 100%;
   flex-shrink: 0;
 }
-.report-table td:first-child {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .report-table tbody tr {
   cursor: pointer;
 }
 .report-table tbody tr.sel {
   background: var(--selected);
-}
-.report-table tfoot td {
-  border-top: 1px solid var(--border-strong);
-  font-weight: 600;
-}
-.report-table .num,
-.report-table th:not(:first-child) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 /* a project's state: an icon before its name (none: live), the name dimmed */
 .report-st {

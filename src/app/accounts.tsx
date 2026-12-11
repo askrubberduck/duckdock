@@ -8,6 +8,7 @@ import { windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type UsageWindow } from '../protocol.ts'
+import { UsageBar } from './report.tsx'
 import { Lcd } from './ui/gauge.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { AccountCard, UsageReader } from './usage.tsx'
@@ -52,16 +53,12 @@ export function Accounts({
       className="work report"
       aria-label={t('usage.tab.accounts')}
     >
-      <div
-        className="bar work-bar"
-        data-tauri-drag-region
+      <UsageBar
+        nav={nav}
+        tabs={tabs}
+        close={close}
       >
-        {nav}
-        <span className="crumb">
-          <b>{t('usage.title')}</b> <span className="muted">{t('accounts.scope')}</span>
-        </span>
-        {tabs}
-        <span className="accounts-sum">
+        <span className="hrow gap-3 xs muted">
           {planSummary(entries).map(({ key, agent, w }) => (
             <span
               key={key}
@@ -71,18 +68,12 @@ export function Accounts({
             </span>
           ))}
         </span>
-        <span className="grow" />
         <IconButton
           icon="refresh"
           label={t('common.refresh')}
           onClick={() => gets.current.forEach((g) => g(true))}
         />
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
+      </UsageBar>
       <div className="report-body">
         {hosts.flatMap((h) =>
           AGENTS.map((a) => (
