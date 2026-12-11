@@ -572,7 +572,10 @@ export function PickList<T extends PickItem>({
   const i = Math.max(0, Math.min(idx, shown.length - 1))
   const sel = shown[i]
   useEffect(() => setIdx(start()), [f, items.length, cur])
-  useLayoutEffect(() => void list.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }), [i, f])
+  useLayoutEffect(
+    () => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+    [i, f],
+  )
   return (
     <div className="pick">
       <input
