@@ -241,7 +241,7 @@ export function ChangesList({
     return (
       <div
         key={`f${i}`}
-        className={`row${f === picked ? ' sel' : ''}`}
+        className={`row${f === picked ? ' on' : ''}`}
         style={depth ? { paddingLeft: `calc(${depth}em + var(--sp-2))` } : undefined}
         onClick={() => open(f.path)}
         title={f.prev ? `${f.prev} → ${f.path}` : f.path}

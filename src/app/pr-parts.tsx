@@ -150,7 +150,7 @@ export function StackMap({
             role="button"
             tabIndex={0}
             aria-current={p.number === pr.number || undefined}
-            className={`row stack-row${p.number === pr.number ? ' sel' : ''}`}
+            className={`row stack-row${p.number === pr.number ? ' on' : ''}`}
             title={t('pr.openPr')}
             onClick={() => acts.openPr(p.number)}
             onKeyDown={(e) =>

@@ -274,7 +274,7 @@ test('Changes: a file picked is scrolled to', async () => {
   v.done()
 })
 
-const sel = (html: string) => /class="row sel"[^>]*>.*?<span class="fname trunc">([^<]+)/.exec(html)?.[1]
+const sel = (html: string) => /class="row on"[^>]*>.*?<span class="fname trunc">([^<]+)/.exec(html)?.[1]
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
   act(async () =>
     v

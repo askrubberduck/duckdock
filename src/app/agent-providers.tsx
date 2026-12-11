@@ -354,7 +354,7 @@ function AddProvider({
     return (
       <div key={p.id}>
         <div
-          className={`row${opened ? ' sel' : ''}`}
+          className={`row${opened ? ' on' : ''}`}
           onClick={() => setOpen(opened ? null : p.id)}
         >
           <span className={`row-chev${opened ? ' open' : ''}`}>

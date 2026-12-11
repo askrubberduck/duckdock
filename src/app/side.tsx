@@ -469,7 +469,7 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`row ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' sel' : ''}${k === flash ? ' flash' : ''}`}
+        className={`row ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
         onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
@@ -614,7 +614,7 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`row ws side-chat${s.parent ? ' sub' : ''}${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' sel' : ''}`}
+        className={`row ws side-chat${s.parent ? ' sub' : ''}${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' on' : ''}`}
         onClick={open}
         {...pressKeys(open)}
         {...menuOn(() => chatRowMenu(r))}
@@ -747,7 +747,7 @@ export function Sidebar({
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
           <div
-            className={`row work-row${work.on ? ' sel' : ''}`}
+            className={`row work-row${work.on ? ' on' : ''}`}
             onClick={work.open}
             {...pressKeys(work.open)}
           >
@@ -763,7 +763,7 @@ export function Sidebar({
           {factoryRow(factory)}
           {feed && (
             <div
-              className={`row work-row${board.all ? ' sel' : ''}`}
+              className={`row work-row${board.all ? ' on' : ''}`}
               onClick={feed.open}
               {...pressKeys(feed.open)}
             >

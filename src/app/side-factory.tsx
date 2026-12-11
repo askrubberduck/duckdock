@@ -10,7 +10,7 @@ import { Icon } from './ui/icons.tsx'
 export const factoryRow = (factory: SideActions['factory']) =>
   lab('factory') && (
     <div
-      className={`row work-row${factory.on ? ' sel' : ''}`}
+      className={`row work-row${factory.on ? ' on' : ''}`}
       onClick={() => factory.open()}
       {...pressKeys(() => factory.open())}
     >

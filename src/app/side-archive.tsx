@@ -43,7 +43,7 @@ export function SideArchive({
           s ? (
             <div
               key={key(h.name, s.id)}
-              className={`row ws side-chat${key(h.name, s.id) === chatKey ? ' sel' : ''}`}
+              className={`row ws side-chat${key(h.name, s.id) === chatKey ? ' on' : ''}`}
               onClick={() => pickChat(h.name, s)}
               {...pressKeys(() => pickChat(h.name, s))}
               {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
@@ -68,7 +68,7 @@ export function SideArchive({
           ) : (
             <div
               key={key(h.name, w.id)}
-              className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
+              className={`row ws${key(h.name, w.id) === wsKey ? ' on' : ''}`}
               onClick={() => pickWs(h.name, w.id)}
               {...pressKeys(() => pickWs(h.name, w.id))}
               {...menuOn(() => wsMenu(h, w))}

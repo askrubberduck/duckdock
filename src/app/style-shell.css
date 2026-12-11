@@ -361,7 +361,6 @@ html:not(.tablet) .statusbar {
   display: inline-flex;
   color: var(--fg-muted);
 }
-.row.sel,
 .proj-name.sel {
   background: var(--selected);
 }
@@ -695,7 +694,7 @@ button.board-ic .icon {
   visibility: hidden;
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
-.row.ws.sel .ws-acts {
+.row.ws.on .ws-acts {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
 }
 .row.ws:hover .ws-acts,

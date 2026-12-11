@@ -1173,7 +1173,8 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
 :hover > .reveal,
 :focus-within > .reveal,
 .reveal:focus-visible,
-.sel > .reveal {
+.sel > .reveal,
+.row.on > .reveal {
   visibility: visible;
 }
 @media (hover: none) {
