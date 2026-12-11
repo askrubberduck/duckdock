@@ -507,7 +507,7 @@ export function Report({
                       <button
                         key={s}
                         type="button"
-                        className="btn ghost"
+                        className="btn ghost sm"
                         aria-pressed={iso === k}
                         title={t('report.isolate')}
                         onClick={() => setIso(iso === k ? null : k)}
@@ -651,7 +651,7 @@ export function Report({
                           aria-sort={sort.c === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
                         >
                           <button
-                            className="btn ghost"
+                            className="link"
                             onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
                           >
                             {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}

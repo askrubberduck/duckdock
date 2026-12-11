@@ -22,7 +22,7 @@ export function GroupRow({
   return (
     <div className="group steps-fold">
       <button
-        className="btn group-head ghost"
+        className="group-head"
         aria-expanded={open}
         onClick={toggle}
         title={foldCaption(g.steps)}

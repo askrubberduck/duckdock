@@ -318,17 +318,6 @@
   flex-direction: column;
   width: 100%;
 }
-.btn.run-line {
-  display: flex;
-  height: auto;
-  white-space: normal;
-  gap: var(--sp-2);
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  text-align: left;
-}
 .run-total {
   display: none;
 }

@@ -158,7 +158,7 @@ export function RunningStrip({
       {all.length > 0 && (
         <button
           type="button"
-          className="btn ghost run-line"
+          className="run-line"
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}

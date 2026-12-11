@@ -551,23 +551,34 @@ details.tool > .group-body {
 }
 /* the strips above the composer (todos, running, a notice): one look, borderless, one muted line each */
 .todo-strip > .btn,
-.btn.run-line,
+.run-line,
 .composer > .strip-note {
-  height: auto;
   min-height: var(--h-sm);
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
   font-size: var(--t-sm);
-}
-.tray .btn.run-line {
-  font-size: var(--t-xs);
 }
 .todo-strip > .btn {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
+  height: var(--h-sm);
   text-align: left;
+}
+/* the running line in the tray: one row, its time at the right end */
+.run-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  border: 1px solid transparent;
+  font: var(--t-xs) / var(--lh-sm) var(--font-mono);
+  text-align: left;
+}
+.run-line:hover {
+  color: var(--fg);
+  background: var(--hover);
 }
 .composer > .strip-note {
   max-width: var(--composer-max);
@@ -603,12 +614,9 @@ details.tool > .group-body {
 .group-head {
   display: flex;
   align-items: center;
-  height: auto;
-  font: inherit;
   min-height: var(--h-sm);
   max-width: 100%;
   min-width: 0;
-  justify-content: flex-start;
   gap: var(--sp-2);
   padding: 0;
   text-align: left;
@@ -649,13 +657,13 @@ details.tool > .group-body {
 /* a fold of back-to-back steps (chat-group.tsx GroupRow): a muted head */
 .steps-fold > .group-head {
   width: 100%;
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
   font-size: var(--t-xs);
-  color: var(--fg-muted);
-  background: none;
-} /* a .btn.ghost: its colour beats .group-head's */
+}
 .steps-fold > .group-head:hover {
   color: var(--fg);
-  background: none;
+  background: var(--hover);
 }
 .steps-fold > .group-head > .chev {
   width: 16px;
