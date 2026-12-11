@@ -291,32 +291,6 @@ details.adv[open] > summary {
   color: var(--agent-grok);
 }
 /* the model menu (models.tsx ModelMenu): the design's composer model picker */
-.prov-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  flex: none;
-  background: var(--fg-faint);
-}
-.prov-dot.lg {
-  width: 8px;
-  height: 8px;
-}
-.prov-dot.claude {
-  background: var(--agent-claude);
-}
-.prov-dot.codex {
-  background: var(--agent-codex);
-}
-.prov-dot.antigravity {
-  background: var(--agent-antigravity);
-}
-.prov-dot.opencode {
-  background: var(--agent-opencode);
-}
-.prov-dot.grok {
-  background: var(--agent-grok);
-}
 .btn.model-chip {
   padding: 0 var(--sp-1);
   max-width: 40ch;

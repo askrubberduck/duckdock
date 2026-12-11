@@ -1,21 +1,4 @@
 /* The usage report (report.tsx); its series colors are tokens (--series-*). */
-.fig {
-  font: 600 var(--t-lg) / var(--lh-lg) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-/* KPI strip */
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.kpi:first-child {
-  padding-left: 0;
-}
-.kpi:last-child {
-  border-right: none;
-}
 .report-body {
   flex: 1;
   min-height: 0;
@@ -40,11 +23,6 @@
   align-items: center;
 }
 .kpi {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4);
-  border-right: 1px solid var(--border);
   min-width: 0;
 }
 @media (max-width: 600px) {

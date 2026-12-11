@@ -34,6 +34,12 @@
   padding-left: var(--sp-1);
   gap: var(--sp-1);
 }
+/* Crumb: ghost trigger that names a place (host switcher, workspace crumb) */
+.btn.ghost.crumb {
+  padding: 0 6px 0 2px;
+  gap: 6px;
+  color: var(--fg);
+}
 /* Small select and input: the xs control height */
 .select.sm,
 .input.sm {
@@ -47,6 +53,25 @@
   grid-auto-columns: 1fr;
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
+}
+.step-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-4);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 400 var(--t-xs) / 1 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.step-btn.on {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--fg);
+  background: var(--bg);
 }
 
 /* NavItem: one row for chats, channels and settings pages: icon, label, its meta right */
@@ -184,6 +209,34 @@
   color: var(--fg);
 }
 
+/* prov-dot: an agent's colour square (ModelChip); grok has no kit colour, its token is the app's */
+.prov-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--fg-faint);
+}
+.prov-dot.lg {
+  width: 8px;
+  height: 8px;
+}
+.prov-dot.claude {
+  background: var(--agent-claude);
+}
+.prov-dot.codex {
+  background: var(--agent-codex);
+}
+.prov-dot.antigravity {
+  background: var(--agent-antigravity);
+}
+.prov-dot.opencode {
+  background: var(--agent-opencode);
+}
+.prov-dot.grok {
+  background: var(--agent-grok);
+}
+
 /* ---------- 11. Screen frame: Topbar, PanelHead, Inspector ---------- */
 /* Topbar: the 42px bar on top of a page, pane or dialog. Add .chrome for the --surface-1 fill. */
 .topbar {
@@ -300,6 +353,31 @@ html:is(.phone, .tablet) .topbar {
   background: var(--surface-1);
 }
 
+/* KPI strip; .fig a figure in it */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-3) var(--sp-4);
+  border-right: 1px solid var(--border);
+}
+.kpi:first-child {
+  padding-left: 0;
+}
+.kpi:last-child {
+  border-right: none;
+}
+.fig {
+  font: 600 var(--t-lg) / var(--lh-lg) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 12. Chat stream: user message, queue, folds, quote, transitions, review card, work tray ---------- */
 .user-wrap {
   display: flex;
@@ -321,6 +399,14 @@ html:is(.phone, .tablet) .topbar {
   border-color: var(--err);
   background: var(--bg);
 }
+.empty-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-6) 0;
+  border-top: 1px solid var(--border);
+}
 /* a row of icon buttons (a turn's copy, fork) */
 .icon-row {
   display: inline-flex;
@@ -328,6 +414,12 @@ html:is(.phone, .tablet) .topbar {
   gap: 2px;
 }
 /* the queue over the dock: its head, then a row a message */
+.queue {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
 .queue-head,
 .queue-item {
   display: flex;
@@ -393,7 +485,35 @@ html:is(.phone, .tablet) .topbar {
   height: 1px;
   background: var(--border);
 }
-/* review card: a finding's text beside its box */
+/* ReviewCard: framed, no coloured stripe, no tint */
+.rev-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+.rev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.rev-find {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.rev-find:has(+ .rev-foot) {
+  border-bottom: none;
+}
+.rev-find > .cb {
+  margin-top: 2px;
+}
 .rev-find-body {
   flex: 1;
   min-width: 0;
@@ -401,7 +521,32 @@ html:is(.phone, .tablet) .topbar {
   flex-direction: column;
   gap: 2px;
 }
-/* work tray body: steps and subagents side by side */
+.rev-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 14px;
+  background: var(--surface-1);
+}
+/* Work tray: subagents and tasks above the composer */
+.tray {
+  border: 1px solid var(--border-strong);
+  border-top: none;
+  background: var(--surface-1);
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 6px var(--sp-3);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.tray-head:hover {
+  background: var(--hover);
+}
 .tray-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -449,6 +594,91 @@ html:is(.phone, .tablet) .topbar {
   flex-direction: column;
   gap: 6px;
 }
+.plan-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.q-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.q-step.on {
+  border-color: var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+.q-step.done {
+  color: var(--fg);
+}
+/* OptionRow: one answer or one choice; number key on the left */
+.q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: var(--sp-2) 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-sm) / 18px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.q-opt:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.q-opt.on {
+  border-color: var(--fg);
+  background: var(--selected);
+}
+.q-key {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+  flex: none;
+}
+.q-opt.on .q-key {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+}
+.qa-done {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--t-xs);
+}
+.qa-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+}
 
 /* ---------- 13. Toolbar ---------- */
 /* Toolbar: a thin spread bar under a header or above a footer (file picker, sub-tabs) */
@@ -466,7 +696,75 @@ html:is(.phone, .tablet) .topbar {
   border-top: 1px solid var(--border);
 }
 
-/* ---------- Factory floor: a criterion row, a work card's title ---------- */
+/* ---------- Factory floor: stations and tokens, a criterion row, the work board's column head and card ---------- */
+.stn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding-top: var(--sp-2);
+  border-top: 2px solid var(--border);
+}
+.stn.active {
+  border-top-color: var(--fg);
+}
+.stn.gate {
+  border-top-color: var(--accent);
+}
+.stn-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.stn-h .nm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.tok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+.tok:hover {
+  border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok.need {
+  border-color: var(--accent);
+}
+.tok-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.col-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  font-weight: 600;
+}
+.wcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
 .crit {
   display: flex;
   align-items: baseline;
@@ -492,11 +790,30 @@ html:is(.phone, .tablet) .topbar {
 .post:last-child {
   border-bottom: none;
 }
+.post-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.post-author {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.post-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 .mention {
   font-family: var(--font-mono);
   font-size: var(--t-code);
   font-weight: 600;
   color: var(--fg);
+}
+.mention.me {
+  color: var(--accent-text);
 }
 .thread {
   display: flex;

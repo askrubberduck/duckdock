@@ -1,18 +1,5 @@
 /* The Work board and item page (work.tsx): in place of the main column and the right one, which stay mounted. */
-/* system.css's board column head and card foot (ui/ lacks them) */
-.col-h {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding-bottom: var(--sp-1);
-  font-weight: 600;
-}
 .wcard-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding-top: var(--sp-1);
   min-width: 0;
 }
 .app.on-work > .main,
