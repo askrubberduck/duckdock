@@ -411,6 +411,22 @@ kbd {
 .combo input::placeholder {
   color: var(--fg-faint);
 }
+.combo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.combo-btn:hover {
+  color: var(--fg);
+  background: var(--surface-2);
+}
+
 .input:hover:not(:disabled),
 .select:hover:not(:disabled),
 .textarea:hover:not(:disabled) {
@@ -638,9 +654,14 @@ kbd {
   padding: var(--sp-3) 0;
   border-top: 1px solid var(--border);
 }
-.setting-row:first-of-type {
+.setting-row:first-of-type,
+.setting-row.first {
   border-top: none;
   padding-top: 0;
+}
+.setting-row.compact {
+  grid-template-columns: 130px 1fr;
+  padding: 6px 0;
 }
 .setting-label {
   display: flex;
@@ -681,6 +702,12 @@ kbd {
 .dot.hollow {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--fg-faint);
+}
+.dot.gh-open {
+  background: var(--gh-open);
+}
+.dot.gh-merged {
+  background: var(--gh-merged);
 }
 
 .meta {
@@ -871,6 +898,11 @@ kbd {
   padding-top: var(--sp-1);
   flex-wrap: wrap;
 }
+.decision-actions.bottom {
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
 
 .decision-title {
   display: inline-flex;
@@ -920,6 +952,19 @@ kbd {
   background: var(--selected);
   color: var(--fg);
   font-weight: 600;
+}
+
+/* DropOverlay: the zone a drop would land in, over a pane */
+.drop-overlay {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--fg);
+  background: color-mix(in srgb, var(--selected) 72%, transparent);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  pointer-events: none;
 }
 
 /* ---------- 9. scroll containers, ListRow, Table ---------- */
@@ -1001,6 +1046,16 @@ kbd {
   color: var(--fg);
   overflow: hidden;
 }
+.proj-ic.tint-a {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  color: var(--fg);
+}
+.proj-ic.tint-b {
+  background: color-mix(in srgb, var(--mode-plan) 18%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--mode-plan) 45%, var(--border-strong));
+  color: var(--fg);
+}
 
 /* ---------- SplitAction: internal action (left) | external link or menu (right) with a 1px divider ---------- */
 .split-btn {
@@ -1046,7 +1101,8 @@ kbd {
 .setting-row:has(:focus-visible) {
   background: var(--hover);
 }
-.inspector {
+.inspector,
+.split-pane {
   container-type: inline-size;
 }
 @container (max-width: 360px) {

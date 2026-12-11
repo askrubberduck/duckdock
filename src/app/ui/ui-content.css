@@ -166,6 +166,87 @@
   white-space: pre-wrap;
 }
 
+/* Diff and code (system.css 13): syntax colours, a file's head, a hunk line, a diff line (narrow: the phone's), an
+   inline comment */
+.syn-kw {
+  color: var(--syn-kw);
+}
+.syn-ty {
+  color: var(--syn-ty);
+}
+.syn-str {
+  color: var(--syn-str);
+}
+.syn-cm {
+  color: var(--fg-faint);
+}
+.file-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.diff-hunk {
+  padding: 3px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg-faint);
+  font: 400 var(--t-xs) / 18px var(--font-mono);
+}
+.dline {
+  display: grid;
+  grid-template-columns: 44px 20px 1fr;
+  padding: 0 var(--sp-4);
+  font: 400 var(--t-code) / 21px var(--font-mono);
+}
+.dline.add {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+}
+.dline.del {
+  background: color-mix(in srgb, var(--err) 9%, transparent);
+}
+.dline .ln {
+  color: var(--fg-faint);
+  text-align: right;
+  padding-right: var(--sp-3);
+  user-select: none;
+}
+.dline.add .sg {
+  color: var(--ok);
+}
+.dline.del .sg {
+  color: var(--err);
+}
+.dline.narrow {
+  grid-template-columns: 26px 1fr;
+  padding: 0 var(--sp-2);
+  font: 400 11.5px / 19px var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.dline.narrow .ln {
+  text-align: left;
+  padding-right: 0;
+}
+.inline-cmt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 640px;
+  margin: var(--sp-2) var(--sp-4) var(--sp-2) 72px;
+  padding: var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
+}
+.inline-cmt.narrow {
+  gap: 6px;
+  margin: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) 10px;
+}
 /* Empty (ui.tsx) */
 .empty-note {
   padding: var(--sp-3);

@@ -376,7 +376,8 @@ a.inline-att {
   padding-top: var(--sp-2);
   border-top: 1px solid var(--border);
 }
-.ctx-sec:first-child {
+.ctx-sec:first-child,
+.ctx-sec.first {
   padding-top: 0;
   border-top: none;
 }

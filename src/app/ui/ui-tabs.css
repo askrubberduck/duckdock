@@ -11,6 +11,13 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+.tabs.bare {
+  border-bottom: none;
+}
+/* TabPane: only the open tab's pane shows */
+.tab-pane:not(.on) {
+  display: none;
+}
 .tabs::-webkit-scrollbar {
   display: none;
 }

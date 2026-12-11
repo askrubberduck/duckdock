@@ -4,6 +4,13 @@
 .chrome {
   background: var(--surface-1);
 }
+/* layout utilities (system.css "layout utilities"): .hstack an inline row, .vstack a column */
+.hstack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .hrow {
   display: flex;
   align-items: center;
@@ -13,6 +20,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-2);
+}
+.vstack {
+  display: flex;
+  flex-direction: column;
   gap: var(--sp-2);
 }
 
@@ -66,6 +78,111 @@
   gap: var(--sp-2);
   min-width: 0;
 }
+.nav-it.indent {
+  padding-left: 24px;
+}
+.nav-it .ic-slot {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.nav-it.on .ic-slot {
+  color: var(--fg);
+}
+
+/* ---------- 10. Command dock composer and its popovers ---------- */
+.dock-textarea {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 1px 0 0;
+  font: 400 var(--t-sm)/22px var(--font-sans);
+  color: var(--fg);
+  outline: none;
+  resize: none;
+  min-height: 44px;
+}
+.dock-textarea::placeholder {
+  color: var(--fg-faint);
+}
+.dock-comp.shell .dock-textarea {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+}
+.dock-quotes {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.dock-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.dock-quote:last-child {
+  border-bottom: none;
+}
+.dock-comp.touch .dock-main {
+  grid-template-columns: 28px 1fr;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-3) 6px;
+}
+.dock-comp.touch .prompt-glyph {
+  width: 28px;
+  height: 28px;
+}
+.dock-comp.touch .dock-text {
+  font-size: var(--t-md);
+  line-height: 22px;
+  min-height: 30px;
+}
+.dock-comp.touch .dock-foot {
+  padding: 4px var(--sp-3) 10px;
+}
+.dock-comp.touch .ctx-ring-btn,
+.dock-comp.touch .btn.send-btn {
+  width: 28px;
+  height: 28px;
+}
+.ctx-pop.perm-pop {
+  left: 0;
+  right: auto;
+  width: 288px;
+  padding: var(--sp-1) 0;
+  gap: 0;
+}
+.ctx-row.start {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.ctx-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.ws-pop-title {
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  font-weight: 600;
+}
+.open-split .open-more {
+  width: 26px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+.open-split .open-more:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 
 /* ---------- 11. Screen frame: Topbar, PanelHead, Inspector ---------- */
 /* Topbar: the 42px bar on top of a page, pane or dialog. Add .chrome for the --surface-1 fill. */
@@ -117,8 +234,140 @@
 .bulk-bar .btn:hover {
   background: color-mix(in srgb, var(--bg) 14%, transparent);
 }
+/* Inspector head and body; flush: rows edge to edge */
+.insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.insp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.insp-body.flush {
+  padding: var(--sp-2) 0;
+  gap: 0;
+}
+/* InfoStrip: a framed one-line note with its action */
+.info-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+}
+/* Accordion: an item whose head opens its body (the page sets the head's columns) */
+.acc-item {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.acc-item.open {
+  border-color: var(--border-strong);
+}
+.acc-head {
+  display: grid;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+.acc-head:hover {
+  background: var(--hover);
+}
+.acc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
 
-/* ---------- 12. Chat stream: quote, transitions ---------- */
+/* ---------- 12. Chat stream: user message, queue, folds, quote, transitions, review card, work tray ---------- */
+.user-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.user-msg {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.user-msg.sending {
+  opacity: 0.65;
+}
+.user-msg.failed {
+  border-color: var(--err);
+  background: var(--bg);
+}
+/* a row of icon buttons (a turn's copy, fork) */
+.icon-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+/* the queue over the dock: its head, then a row a message */
+.queue-head,
+.queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.queue-item {
+  padding: 6px 10px;
+  background: var(--bg);
+}
+.queue-item:last-child {
+  border-bottom: none;
+}
+.queue-num {
+  margin-right: 6px;
+}
+.queue-item .btn.sm {
+  height: 22px;
+  padding: 0 6px;
+}
+.fold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 4px 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.fold-row:hover {
+  color: var(--fg);
+}
+.tool-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 4px 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
 .quote {
   border-left: 2px solid var(--border-strong);
   padding-left: var(--sp-3);
@@ -139,6 +388,62 @@
   height: 1px;
   background: var(--border);
 }
+/* review card: a finding's text beside its box */
+.rev-find-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* work tray body: steps and subagents side by side */
+.tray-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.tray-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px var(--sp-3);
+}
+.tray-col:first-child {
+  border-right: 1px solid var(--border);
+}
+.step-it {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--t-xs);
+}
+.sub-it {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.sub-it:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+/* a plan's prose and its steps */
+.plan-prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.plan-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
 /* ---------- 13. Toolbar ---------- */
 /* Toolbar: a thin spread bar under a header or above a footer (file picker, sub-tabs) */
@@ -150,6 +455,24 @@
   padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--border);
   flex: none;
+}
+.toolbar.bottom {
+  border-bottom: none;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Factory floor: a criterion row, a work card's title ---------- */
+.crit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.wcard-title {
+  font-weight: 600;
+  line-height: 18px;
 }
 
 /* ---------- 14. Feed and threads ---------- */
@@ -207,6 +530,65 @@
   border-bottom: 1px solid var(--warn);
   cursor: pointer;
 }
+/* a ticket key in text */
+.ticket-ref {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  color: var(--fg-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* a permission rule as words: a bar of word chips, cut and any states */
+.word-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+}
+.pword {
+  padding: 3px var(--sp-2);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  font: 600 var(--t-code) / 1.4 var(--font-mono);
+  cursor: pointer;
+}
+.pword:hover {
+  border-color: var(--fg);
+}
+.pword.cut {
+  opacity: 0.35;
+  text-decoration: line-through;
+  background: transparent;
+  border-style: dashed;
+  font-weight: 400;
+}
+.pword.any {
+  border-style: dashed;
+  color: var(--fg-muted);
+  cursor: default;
+  font-weight: 400;
+}
+/* a PR comment card */
+.cm-card {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.cm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+}
+.cm-text {
+  padding: var(--sp-2) 10px;
+}
 
 /* ---------- 15. Touch: phone header, sheet ---------- */
 .phead {
@@ -236,11 +618,94 @@
   border-top: 1px solid var(--border-strong);
   box-shadow: var(--shadow-dialog);
 }
+/* a sheet over a scrim, its foot; the terminal's key bar and its caps */
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.sheet-scrim {
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-1);
+}
+.keybar {
+  display: flex;
+  gap: 4px;
+  padding: 6px var(--sp-2);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  overflow-x: auto;
+  flex: none;
+}
+.kcap {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  box-shadow: var(--shadow-cap);
+  cursor: pointer;
+}
 
-/* ---------- override utility: last, so it adjusts a component ---------- */
+/* ---------- override utilities: last, so they adjust a component (.line-row.px-4, .hrow.gap-3) ---------- */
+.items-baseline {
+  align-items: baseline;
+}
+.items-start {
+  align-items: flex-start;
+}
+.justify-end {
+  justify-content: flex-end;
+}
+.gap-1 {
+  gap: var(--sp-1);
+}
+.gap-snug {
+  gap: 6px;
+}
+.gap-2 {
+  gap: var(--sp-2);
+}
+.gap-3 {
+  gap: var(--sp-3);
+}
+.gap-4 {
+  gap: var(--sp-4);
+}
 .grow {
   flex: 1;
   min-width: 0;
+}
+.ml-auto {
+  margin-left: auto;
+}
+.w-full {
+  width: 100%;
+}
+.px-3 {
+  padding-left: var(--sp-3);
+  padding-right: var(--sp-3);
+}
+.px-4 {
+  padding-left: var(--sp-4);
+  padding-right: var(--sp-4);
+}
+.flex-none {
+  flex: none;
+}
+.flex-wrap {
+  flex-wrap: wrap;
 }
 
 /* ---------- weight and colour utilities: last, so .meta.warn or .nav-it.strong take the utility ---------- */
@@ -264,6 +729,15 @@
 }
 .accent {
   color: var(--accent-text);
+}
+.ink {
+  color: var(--fg);
+}
+.ink-plan {
+  color: var(--mode-plan);
+}
+.ink-shell {
+  color: var(--mode-shell);
 }
 /* The usage figures (ui/gauge.tsx): tabular monospace digits with a muted unit. */
 .lcd {
