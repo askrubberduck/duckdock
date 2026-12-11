@@ -40,7 +40,7 @@ export function boardSide(
       key={viewKey(x)}
       type="button"
       title={title}
-      className={`bd-it${current(x) ? ' sel' : ''}${n ? ' un' : ''}${cls}`}
+      className={`nav-it bd-it${current(x) ? ' on' : ''}${n ? ' un' : ''}${cls}`}
       aria-current={current(x)}
       onClick={() => pick(x)}
       onContextMenu={(e) => {

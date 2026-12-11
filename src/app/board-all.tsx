@@ -192,7 +192,7 @@ export function BoardAll({
       <button
         key={`${x.k}:${x.only ?? ''}`}
         type="button"
-        className={`bd-it${on ? ' sel' : ''}${n ? ' un' : ''}`}
+        className={`nav-it bd-it${on ? ' on' : ''}${n ? ' un' : ''}`}
         aria-current={on}
         onClick={() => (setV(x), openThread(null), x.only && setTo(x.only))}
       >

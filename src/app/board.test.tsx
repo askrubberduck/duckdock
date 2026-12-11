@@ -112,7 +112,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
   // the views beside the feed: For you with its open count, All, the labels by freshness, the chats
-  const views = () => els().filter((e) => e.type === 'button' && String(e.props.className).startsWith('bd-it'))
+  const views = () => els().filter((e) => e.type === 'button' && String(e.props.className).split(' ').includes('bd-it'))
   expect(views().map(text)).toEqual([
     `${t('board.you')} 2`,
     'All',
@@ -125,7 +125,11 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(youRow.props.className).toContain('un')
   expect(all(youRow).some((e) => e.props.className === 'b')).toBe(false)
   await press(t('board.noTicket'))
-  expect(views().find((e) => text(e) === 'All')!.props.className).toContain('sel')
+  expect(
+    views()
+      .find((e) => text(e) === 'All')!
+      .props.className.split(' '),
+  ).toContain('on')
   expect(shown()).toEqual(['b', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
   await press(t('board.noTicket'))
   expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
