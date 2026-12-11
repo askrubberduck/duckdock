@@ -283,7 +283,7 @@ html.phone .statusbar,
 html.phone .resizer,
 html.phone .app:not(.pane-side) > aside.right,
 html.phone .statusbar .hints {
-  display: none !important;
+  display: none;
 }
 html.phone .app.phone > .main {
   min-width: 0;
@@ -305,9 +305,9 @@ html.phone .phone-side-bar {
   gap: var(--sp-1);
   padding: 0 var(--sp-1);
   border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
 }
-html.phone .phone-side-bar > .tt {
+html.phone .phone-side-bar > .tt,
+html.phone .tabrow .tab > .tt {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -328,7 +328,7 @@ html.phone .term-keys {
   display: flex;
   flex: none;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   overflow-x: auto;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
@@ -337,10 +337,6 @@ html.phone .term-keys {
 html.phone .term-keys button {
   flex: none;
   font: var(--text-code)/var(--lh-code) var(--font-mono);
-}
-html.phone .term-keys button[aria-pressed="true"] {
-  background: var(--fg);
-  color: var(--bg);
 }
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
    own size goes under. A switch and a labelled or read-only tick keep their shape: the label (the row) is the target.
@@ -399,11 +395,6 @@ html.phone .run-kinds {
 } /* its name is in the ⋯ beside it */
 html.phone .tabrow .tab {
   max-width: 180px;
-}
-html.phone .tabrow .tab > .tt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 html.phone .ws-summary {
   width: calc(100vw - var(--sp-4));
@@ -475,15 +466,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item {
   width: auto;
   padding: 0 var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-full);
-  background: var(--surface-2);
-}
-html:is(.phone, .tablet.slim) .settings-nav .nav-item.on,
-html.phone .work-chips .chip[aria-pressed="true"],
-html.phone .work-chips .chip[aria-pressed="true"]:hover {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
 }
 html.phone .setting-row,
 html.phone .text-row.remote,
@@ -552,10 +534,6 @@ html.phone .work-chips::-webkit-scrollbar {
 }
 html.phone .work-chips .chip {
   flex: none;
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--fg);
 }
 html.phone .work-chips .chip .n {
   font-family: var(--font-mono);
@@ -563,12 +541,6 @@ html.phone .work-chips .chip .n {
 }
 html.phone .work-chips .chip.need {
   border-color: var(--accent);
-  color: var(--accent-text);
-}
-html.phone .work-chips .chip.need[aria-pressed="true"],
-html.phone .work-chips .chip.need[aria-pressed="true"]:hover {
-  background: var(--accent);
-  color: var(--accent-fg);
 }
 
 /* the factory's head, YOU strip and floor scroll as one (a tablet's too): on a short screen the head shrank and ran under
@@ -631,7 +603,7 @@ html.tablet .app .row.ws {
   min-height: 52px;
 }
 html.tablet :is(.resizer, .statusbar .hints) {
-  display: none !important;
+  display: none;
 }
 html.tablet.kb .statusbar {
   display: none;
@@ -698,7 +670,6 @@ html.phone .modal.sheet {
   gap: 0;
   padding: 0 0 max(var(--sp-3), var(--inset-b));
   border-top: 1px solid var(--border-strong);
-  border-radius: var(--r-float) var(--r-float) 0 0;
 }
 .phone-sheet-head {
   display: flex;
