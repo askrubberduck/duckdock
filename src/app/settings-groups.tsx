@@ -16,7 +16,7 @@ import { AutoField, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select, Toggles } from './ui/menu.tsx'
-import { ConfirmDialog } from './ui/ui.tsx'
+import { Checkbox, ConfirmDialog } from './ui/ui.tsx'
 
 const names = (xs: string[], mono = false) => (
   <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ') || '—'}</span>
@@ -169,12 +169,10 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
             <thead>
               <tr>
                 <th>
-                  <input
-                    type="checkbox"
-                    className="cb"
+                  <Checkbox
                     aria-label={t('groups.selectAll')}
                     checked={sel.length === state.hosts.length}
-                    ref={(e) => void (e && (e.indeterminate = sel.length > 0 && sel.length < state.hosts.length))}
+                    mixed={sel.length > 0 && sel.length < state.hosts.length}
                     onChange={(e) => setSel(e.target.checked ? state.hosts.map((h) => h.name) : [])}
                   />
                 </th>

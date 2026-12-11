@@ -21,7 +21,7 @@ import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Err, useSave } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Checkbox, Dialog } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call'>
 const GROUP_LABEL = {
@@ -43,11 +43,9 @@ function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; se
         return (
           <li key={g}>
             <label className="check">
-              <input
-                className="cb"
-                type="checkbox"
+              <Checkbox
                 checked={on.length === all.length}
-                ref={(el) => void (el && (el.indeterminate = !!on.length && on.length < all.length))}
+                mixed={!!on.length && on.length < all.length}
                 onChange={(e) => set({ ...sel, [g]: e.target.checked ? all : [] })}
               />{' '}
               {`${t(GROUP_LABEL[g])} · ${on.length}/${all.length}`}
