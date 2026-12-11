@@ -238,8 +238,8 @@ const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => 
 
 // A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {
-  const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <b className={m?.role ?? 'un'}>{(m ?? CRITERION_LOOK.none).glyph}</b>
+  const m = CRITERION_LOOK[pass === undefined ? 'none' : pass ? 'pass' : 'fail']
+  return <span className={m.role}>{m.glyph}</span>
 }
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
@@ -270,6 +270,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
             {task.criteria.map((c) => (
               <li
                 key={c.text}
+                className="crit"
                 data-pass={c.pass}
               >
                 <Mark pass={c.pass} />
@@ -632,7 +633,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       .at(-1)
   return (
     <div className="lane-side">
-      <div className="hd">
+      <div className="hrow gap-2">
         <b className="mono">{lane.pin.key}</b>
         {i && <span className="fac-kind">{i.kind}</span>}
         {i?.class && (
@@ -652,7 +653,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
         compact
       />
       {lane.pin.blockers.length > 0 && (
-        <div className="blk">
+        <div className="hrow gap-2 flex-wrap">
           {lane.pin.blockers.map((b) => (
             <span
               key={b}

@@ -74,26 +74,6 @@
   margin: var(--sp-2) 0 0;
   padding: 0;
 }
-.ecard .crit-list li {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-  color: var(--fg);
-}
-.ecard .crit-list b {
-  font-family: var(--font-mono);
-  text-align: center;
-}
-.ecard .crit-list .ok {
-  color: var(--ok);
-}
-.ecard .crit-list .err {
-  color: var(--err);
-}
-.ecard .crit-list .un {
-  color: var(--fg-muted);
-}
 .lane-brief {
   margin: var(--sp-1) 0;
 }
@@ -108,22 +88,12 @@
   padding: var(--sp-3);
   border-bottom: 1px solid var(--border);
 }
-.lane-side .hd {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .lane-side h3 {
   margin: 0;
   font: 600 var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
 .lane-side .ecard {
   margin: 0;
-}
-.lane-side .blk {
-  display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
 }
 .lane-side .rail {
   list-style: none;
