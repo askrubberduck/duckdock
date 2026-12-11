@@ -319,7 +319,7 @@ details.tool {
 .tool:not(details),
 .tool > summary {
   min-height: 26px;
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
   background: var(--surface-1);
   border: 1px solid var(--border);
   font-size: var(--t-xs);
@@ -800,7 +800,7 @@ details.tool > .group-body {
 .q-step {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   height: 22px;
   padding: 0 var(--sp-2);
   border: 1px solid var(--border);
@@ -817,7 +817,7 @@ details.tool > .group-body {
 .q-opts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 /* OptionRow: one answer or one choice; number key on the left */
 .q-opt {
@@ -879,7 +879,7 @@ details.tool > .group-body {
 .q-other {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   padding-top: 2px;
 }
 .q-other > input {
@@ -1182,7 +1182,7 @@ button.link.omitted {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 .rev-why {
   display: flex;
@@ -1200,7 +1200,7 @@ button.link.omitted {
   background: var(--surface-1);
   flex-direction: column;
   gap: 2px;
-  padding: 8px 14px;
+  padding: var(--sp-2) 14px;
 }
 /* an agent's usage limit hit: its status, its acts, its history (agents.tsx, chat.tsx) */
 .usage-limit {

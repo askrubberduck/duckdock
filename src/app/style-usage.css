@@ -42,7 +42,7 @@
 .kpi {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4);
   border-right: 1px solid var(--border);
   min-width: 0;

@@ -519,10 +519,10 @@ details.adv[open] > summary {
 .task-head {
   display: grid;
   grid-template-columns: 130px minmax(0, 1fr) auto auto;
-  gap: 12px;
+  gap: var(--sp-3);
   align-items: center;
   width: 100%;
-  padding: 8px 12px;
+  padding: var(--sp-2) var(--sp-3);
   text-align: left;
 }
 .task-head:hover {
@@ -535,14 +535,14 @@ details.adv[open] > summary {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--sp-3);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
 .task-line {
   display: grid;
   grid-template-columns: 130px minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--sp-3);
   align-items: center;
 }
 .task-flags {

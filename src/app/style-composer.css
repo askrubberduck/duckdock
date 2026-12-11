@@ -108,7 +108,7 @@
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
-  padding: 12px 14px 8px;
+  padding: var(--sp-3) 14px var(--sp-2);
 }
 .prompt-glyph {
   width: 24px;
@@ -258,8 +258,8 @@ a.inline-att {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 12px 8px 14px;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) var(--sp-2) 14px;
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }
@@ -362,7 +362,7 @@ a.inline-att {
   flex-direction: column;
   gap: 10px;
   width: 296px;
-  padding: 12px;
+  padding: var(--sp-3);
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
@@ -373,7 +373,7 @@ a.inline-att {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 8px;
+  padding-top: var(--sp-2);
   border-top: 1px solid var(--border);
 }
 .ctx-sec:first-child {
@@ -390,7 +390,7 @@ a.inline-att {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 .ctx-row.ctx-tok {
   justify-content: flex-start;
@@ -405,7 +405,7 @@ a.inline-att {
 .pace-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 .pace-head {
   display: flex;
@@ -476,7 +476,7 @@ html.phone .qm-hint:not(.important) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
-  gap: 6px 8px;
+  gap: 6px var(--sp-2);
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
