@@ -130,7 +130,7 @@
   margin-top: var(--sp-1);
 }
 .lab-tag {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
@@ -164,7 +164,7 @@
   color: var(--fg-muted);
 }
 .pick-list .row .sub mark {
-  color: var(--accent-text);
+  color: var(--fg);
   background: var(--selected);
 }
 .pick-list .row.off {
@@ -209,7 +209,7 @@
   gap: var(--sp-1);
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
 :is(.pr-badge, .pr-ic, .pr-st) > .spin {
@@ -247,7 +247,7 @@
 }
 .pr-view h4 {
   margin: var(--sp-1) 0 0;
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .pr-body {
@@ -312,7 +312,7 @@
 }
 .pr-head h3 {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 .pr-head input {
@@ -470,7 +470,6 @@ button.pr-commit:hover {
 .pr-label {
   padding: 0 var(--sp-2);
   border: 1px solid currentColor;
-  border-radius: var(--r-full);
 }
 .pr-check,
 .pr-file,

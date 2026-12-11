@@ -133,7 +133,6 @@
   max-width: 180px;
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-full);
   line-height: var(--font-extent);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
@@ -178,7 +177,7 @@
   overflow-wrap: anywhere;
 }
 .bd-call dd b {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 /* the all-projects feed (board-all.tsx): a project's colour, a post's project, the project switch */
@@ -282,11 +281,11 @@
 }
 .bd-it.un {
   color: var(--fg);
-  font-weight: 700;
+  font-weight: 600;
 }
 .bd-it.sel {
   background: var(--selected);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--fg);
   color: var(--fg);
 }
 .bd-it .ic {
@@ -300,13 +299,12 @@
 .bd-it .b,
 .bd-it .n {
   margin-left: auto;
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .bd-it .b {
   min-width: var(--h-2xs);
   height: var(--h-2xs);
   padding: 0 var(--sp-1);
-  border-radius: var(--r-full);
   background: var(--err);
   color: var(--bg); /* dark --err is a light pink; white on it fails APCA. Same pair as .an.FAIL */
   line-height: var(--lh-2xs);
@@ -460,7 +458,7 @@
   padding: 0 var(--sp-2);
   background: var(--selected);
   color: var(--accent-text);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 @media (max-width: 720px) {
   .bd-list {
@@ -503,7 +501,7 @@
 .col-h .n,
 .col-strip .n {
   color: var(--fg-muted);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .col-fold {
@@ -597,7 +595,6 @@
   border: 0;
   background: none;
   text-align: left;
-  font-weight: 500;
   color: var(--fg);
   white-space: normal;
   text-wrap: pretty;
@@ -650,9 +647,8 @@
 }
 /* drag and drop: the columns a drop would act in (their hint), the rest dimmed; the source card; one whose action is under way */
 .work .col.drop-ok {
-  outline: 1.5px dashed var(--accent);
+  outline: 1px dashed var(--fg);
   outline-offset: -1px;
-  background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 .work .col.over {
   background: var(--selected);
@@ -673,12 +669,10 @@
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-  border: 1px dashed var(--accent);
-  color: var(--accent-text);
+  border: 1px dashed var(--fg);
 }
 .work .col.over .drop-hint {
   background: var(--surface-2);
-  font-weight: 500;
 }
 .pj {
   display: inline-flex;
@@ -723,8 +717,8 @@
 }
 .wi-head h1 {
   margin: 0;
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
   font-weight: 600;
   max-width: 60ch;
   overflow-wrap: anywhere;
@@ -807,12 +801,12 @@
 }
 .wi-sum b {
   color: var(--fg);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
 }
 .work .tag {
   display: inline-flex;
   align-items: center;
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
   color: var(--fg-muted);
@@ -823,7 +817,7 @@
   color: var(--accent-text);
 }
 .work .lab {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .work .needs {
@@ -843,7 +837,6 @@
 }
 .work .needs .w b {
   color: var(--accent-text);
-  font-weight: 600;
 }
 .work .needs .w span,
 .work .needs pre {
@@ -1031,6 +1024,6 @@
   margin: 0;
   padding-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }

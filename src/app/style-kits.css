@@ -117,7 +117,6 @@
   color: var(--fg);
   text-transform: none;
   font-family: var(--font-mono);
-  font-weight: 500;
 }
 /* shared host load block (ui/host-load.tsx). The frame is for a list that stands alone.
    Factory › Hosts puts the same list in .fh-card, and that card is the frame. */
@@ -143,7 +142,6 @@
   padding-bottom: var(--sp-1);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   font-size: var(--text-2xs);
-  font-weight: 500;
   color: var(--fg-muted);
 }
 .lhead .c-own {
@@ -193,7 +191,7 @@
 }
 .lrow .c-own {
   text-align: right;
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
 }

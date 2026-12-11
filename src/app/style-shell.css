@@ -106,7 +106,7 @@
 }
 .host-card .name {
   min-width: 0;
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .host-card .ver,
@@ -160,8 +160,8 @@
   font-family: var(--font-mono);
 }
 .host-card .ports a {
-  color: var(--accent-text);
-  text-decoration: none;
+  color: var(--fg);
+  text-decoration: underline;
 }
 .host-card .err-line {
   font-family: var(--font-mono);
@@ -214,7 +214,7 @@
   content: "";
   position: absolute;
   inset: 0 calc((100% - 2px) / 2);
-  background: var(--accent);
+  background: var(--fg);
 }
 .resizer.at-top:hover::after,
 .resizer.at-top:focus-visible::after {
@@ -269,7 +269,7 @@
   min-width: 0;
   gap: var(--sp-2);
   padding: 0 var(--sp-2);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--text-sm)/var(--font-extent) var(--font-mono);
 }
 .host-sw .icon,
 .row .factory-mark {
@@ -354,7 +354,7 @@ button.board-ic.hot,
 }
 /* needs you, in a mark's slot: what it asks (look.ts ASK_GLYPH), bare, in the name's font, so both share a baseline */
 .glyph .ask {
-  font-weight: 800;
+  font-weight: 600;
   color: var(--accent);
 }
 /* needs you, in the transcript: an orange disc with "!" */
@@ -367,7 +367,7 @@ button.board-ic.hot,
   border-radius: var(--r-full);
   background: var(--accent);
   color: var(--accent-fg);
-  font: 800 8px/1 var(--font-sans);
+  font: 600 8px/1 var(--font-sans);
 }
 /* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
 .row.ws.unread :is(.name, .branch),
@@ -544,7 +544,6 @@ button.board-ic .icon {
 }
 .project.archived > .proj-name {
   color: var(--fg-faint);
-  font-weight: 500;
 }
 /* the name ellipsizes first: badges, PR and age keep their width */
 .row.ws > :not(.name, .rename) {
@@ -561,7 +560,7 @@ button.board-ic .icon {
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .needs-head .dim {
@@ -660,21 +659,6 @@ button.board-ic .icon {
 .row.ws.sel .ws-acts {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
 }
-/* what they cover fades out under their left edge instead of a cut */
-.ws-acts::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 100%;
-  width: var(--sp-4);
-  background:
-    linear-gradient(to right, transparent, var(--hover)), linear-gradient(to right, transparent, var(--surface-1));
-}
-.row.ws.sel .ws-acts::before {
-  background:
-    linear-gradient(to right, transparent, var(--selected)), linear-gradient(to right, transparent, var(--surface-1));
-}
 .row.ws:hover .ws-acts,
 .row.ws:focus-within .ws-acts {
   visibility: visible;
@@ -711,7 +695,7 @@ button.board-ic .icon {
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .cmd-field .prompt {
-  color: var(--accent-text);
+  color: var(--fg);
 }
 .cmd-field input {
   flex: 1;
@@ -740,7 +724,7 @@ button.board-ic .icon {
   min-height: var(--h-xs);
   margin-top: var(--sp-2);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .sec-h .reveal,
@@ -776,7 +760,7 @@ button.board-ic .icon {
 }
 .grp-h {
   gap: var(--sp-2);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
+  font: var(--text-sm)/var(--font-extent) var(--font-sans);
   cursor: pointer;
 }
 .grp-h .name {
@@ -958,7 +942,7 @@ button.board-ic .icon {
 /* one group: its row is the main bar's (panes/bar.tsx mainBar); it holds the focus unless the right column does
    (aside: WsLayout.side) */
 :is(.pane-group.focused, .main:not(.aside)) > .bar :is(.tab, .new-chat).on {
-  box-shadow: inset 0 -2px var(--accent);
+  box-shadow: inset 0 -2px var(--fg);
 }
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
    pointer where the pane would go, as the sidebar's drop target */
@@ -987,11 +971,11 @@ button.board-ic .icon {
   display: grid;
   place-items: center;
   background: var(--selected);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--fg);
   outline-offset: -1px;
   pointer-events: none;
-  font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
-  color: var(--accent-text);
+  font: var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  color: var(--fg);
 }
 .pane-zone.at-left {
   right: 50%;
@@ -1177,7 +1161,6 @@ button.board-ic .icon {
   flex: 1;
   min-width: 0;
   font-size: var(--text-md);
-  font-weight: var(--fw-bold);
   line-height: 1.3;
 }
 .ws-sum-grid {

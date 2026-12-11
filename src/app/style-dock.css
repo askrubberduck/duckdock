@@ -413,9 +413,6 @@
   color: var(--fg-muted);
   font-family: var(--font-mono);
 }
-.art-mark {
-  color: var(--accent-text);
-}
 .art-note {
   color: var(--fg-muted);
 }
@@ -504,7 +501,7 @@
 }
 .port-head .port,
 .script-head .port-link {
-  color: var(--accent-text);
+  text-decoration: underline;
 }
 .script-cmd {
   display: flex;
@@ -627,7 +624,6 @@
 .right.strip > .tabs {
   flex-direction: column;
   overflow: hidden;
-  mask-image: none;
 }
 .right.strip > .tabs + .tabs {
   border-top: 1px solid var(--border);

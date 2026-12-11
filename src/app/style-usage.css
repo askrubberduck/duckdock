@@ -35,9 +35,8 @@
   border: 1px solid var(--border);
 }
 .report-tiles .tile b {
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
-  font-weight: 500;
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
   font-variant-numeric: tabular-nums;
 }
 .report-tiles .tile:first-child b {

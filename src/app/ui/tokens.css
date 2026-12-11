@@ -103,8 +103,6 @@
   --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default */
   --text-md: 15px; /* Title 3: a dialog title, the settings title, prose h2 */
   --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2));
-  --text-xl: 17px; /* Title 2 */
-  --lh-xl: calc(var(--text-xl) * var(--font-extent) + var(--sp-2));
   --text-2xl: 20px; /* Large Title */
   --lh-2xl: calc(var(--text-2xl) * var(--font-extent));
   --text-code: 12px;

@@ -94,14 +94,14 @@
 .fac-lab {
   display: block;
   margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-kind {
   display: inline-block;
   padding: var(--sp-1) var(--sp-1);
   border: 1px solid var(--border-strong);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -116,7 +116,7 @@
 }
 .fac-vtag {
   padding: 1px var(--sp-1);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .fac-vtag.ok {
   background: var(--ok-soft);
@@ -199,7 +199,7 @@
   vertical-align: middle;
 }
 .fac-table th {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table th:first-child {
@@ -288,7 +288,7 @@
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
   background: var(--surface-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -315,7 +315,7 @@
 .fac-table .st {
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table .st.ok {
@@ -515,7 +515,6 @@
 }
 .fac-tag b {
   color: var(--fg);
-  font-weight: 500;
 }
 
 /* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
@@ -619,13 +618,13 @@
 .fac-untrusted {
   display: block;
   margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--warn);
 }
 .fac-own {
   display: block;
   margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--accent-text);
 }
 .fac-quote.own {

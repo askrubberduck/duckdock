@@ -252,7 +252,6 @@ html.phone {
   --text-2xs: 12px;
   --text-sm: 16px;
   --text-md: 16px;
-  --text-xl: 20px;
   --text-2xl: 28px;
   --touch: 44px;
 }
@@ -268,9 +267,6 @@ html:is(.phone, .tablet) .chip-text,
 html:is(.phone, .tablet) input {
   font-size: 16px !important;
 }
-html.phone .chat {
-  mask-image: none;
-} /* no bar over the text to fade under */
 /* a short screen (the keyboard up, on its side): the approval scrolls in what the composer leaves, the chat gives way */
 html.phone .ask.strip {
   flex-shrink: 1;
@@ -457,7 +453,6 @@ html:is(.phone, .tablet.slim) .settings-nav .found {
   display: contents;
 }
 html:is(.phone, .tablet.slim) .settings-nav .nav-group,
-html:is(.phone, .tablet) .ws-acts::before,
 html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
   display: none;
 }
@@ -696,7 +691,7 @@ html.phone .modal.sheet {
 }
 .phone-sheet-row.on {
   background: var(--selected);
-  font-weight: var(--fw-bold);
+  font-weight: 600;
 }
 .phone-sheet-foot {
   padding: var(--sp-2) var(--sp-3) 0;

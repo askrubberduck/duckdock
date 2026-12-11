@@ -192,7 +192,7 @@
 }
 .meter-row .lcd {
   justify-self: end;
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
 }
 .meter-reset,
 .ctx-row .lcd,
@@ -716,9 +716,6 @@ button.model-row.on > .icon:nth-last-child(2),
 }
 .att-chip.act {
   cursor: pointer;
-}
-.att-chip.comment .icon {
-  color: var(--accent);
 }
 .att-chip.img {
   cursor: zoom-in;

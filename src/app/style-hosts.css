@@ -122,7 +122,6 @@ button.alias[aria-selected="true"] {
 }
 .alias .badge.mono {
   font-family: var(--font-mono);
-  font-weight: 500;
   gap: var(--sp-1);
 }
 .alias .key {
@@ -145,7 +144,6 @@ button.alias[aria-selected="true"] {
 }
 .empty-box b {
   color: var(--fg);
-  font-weight: 600;
 }
 .empty-box button {
   gap: var(--sp-1);
@@ -161,7 +159,6 @@ button.alias[aria-selected="true"] {
 .modal .hf label,
 .settings .hf label {
   display: block;
-  font-weight: 500;
   color: var(--fg);
 }
 .hf .req {
@@ -277,7 +274,7 @@ button.alias[aria-selected="true"] {
 }
 .prep-side .sec,
 .prep-side .lbl {
-  font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
+  font: var(--text-2xs) / var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .prep-side .sec {
@@ -370,10 +367,6 @@ button.alias[aria-selected="true"] {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
-}
-.ex-h b,
-.check-head b {
-  font-weight: 600;
 }
 .editor {
   display: grid;
@@ -568,7 +561,7 @@ button.alias[aria-selected="true"] {
   cursor: pointer;
 }
 .root-pick label.on {
-  border-color: var(--accent);
+  border-color: var(--fg);
 }
 .root-pick label.on.danger {
   border-color: var(--err);
@@ -617,7 +610,7 @@ button.alias[aria-selected="true"] {
 }
 .prep-st.on {
   color: var(--fg);
-  font-weight: var(--fw-bold);
+  font-weight: 600;
 }
 .prep-st.done {
   color: var(--ok);

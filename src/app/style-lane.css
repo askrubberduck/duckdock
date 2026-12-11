@@ -29,7 +29,7 @@
   gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -50,7 +50,7 @@
   text-align: left;
 }
 .ecard .eh a {
-  color: var(--accent-text);
+  color: var(--fg);
   font-family: var(--font-mono);
 }
 .ecard .ic {
@@ -212,7 +212,7 @@
 }
 /* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
 .pair-card.on {
-  border-color: var(--accent);
+  border-color: var(--fg);
   background: var(--selected);
 }
 .pair {
@@ -273,7 +273,7 @@
 }
 .pair-hero h2 {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 .pair-hero p {
@@ -285,7 +285,6 @@
   place-items: center;
   width: 56px;
   height: 56px;
-  border-radius: var(--r-full);
 }
 .pair-badge.ok {
   color: var(--ok);
@@ -325,7 +324,7 @@
   font: 600 var(--text-2xl)/var(--font-extent) var(--font-mono);
 }
 .pair-cells b.cur {
-  border-color: var(--accent);
+  border-color: var(--fg);
   outline: 1px solid var(--fg);
 }
 .pair-cells i {

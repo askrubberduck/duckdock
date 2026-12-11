@@ -23,8 +23,8 @@
   text-wrap: balance;
 }
 .prose h1 {
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
 }
 .prose h2,
 .prose h3 {
@@ -34,9 +34,6 @@
 .prose :is(h4, h5, h6) {
   font-size: var(--text-sm);
   color: var(--fg-muted);
-}
-.prose strong {
-  font-weight: 600;
 }
 .prose :is(ul, ol) {
   padding-left: 1.4em;
@@ -58,7 +55,7 @@
 }
 .prose a,
 .file-ref {
-  color: var(--accent-text);
+  color: var(--fg);
   text-decoration: none;
 }
 .prose a:hover,
