@@ -739,6 +739,7 @@ export const en = {
   'prep.retry': 'Retry',
   'prep.addTitle': 'Add host',
   'prep.check': 'Check',
+  'prep.details': 'Details',
   'prep.next': 'Next',
   'prep.user.who': 'who the agents run as',
   'prep.item.dockerRisk': 'The docker group gives root rights.',

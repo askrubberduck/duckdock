@@ -329,7 +329,9 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   )
   // the group part: main, with the library's dev-tools and held ticked
   await act(async () =>
-    find((e) => e.type === 'button' && text(e.props.children) === t('prep.part.group'))!.props.onClick(),
+    find(
+      (e) => e.type === 'button' && e.props['aria-label'] === `${t('prep.details')}: ${t('prep.part.group')}`,
+    )!.props.onClick(),
   )
   await settle(r)
   for (const name of ['dev-tools', 'held']) {
@@ -347,8 +349,8 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   const order: string[] = [] // a row's key each time it shows running
   const toHost = () => find((e) => e.type === 'button' && text(e.props.children) === t('prep.toHost'))
   const sample = () => {
-    for (const e of all(el).filter((x) => (x.props?.className ?? '').startsWith('step sub '))) {
-      const st = e.props.className.slice('step sub '.length),
+    for (const e of all(el).filter((x) => x.props?.['data-sub'])) {
+      const st = e.props['data-st'],
         s = (seen[e.key!] ??= [])
       if (s.at(-1) !== st) (s.push(st), st === 'run' && order.push(e.key!))
     }
@@ -377,7 +379,8 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   expect(order).toEqual(['pkg:fd-find', 'pkg:jq', 'npm:@colbymchenry/codegraph', 'bin:rg'])
   const heldStep = find(
     (e) =>
-      e.props?.className === 'step skip'
+      e.props?.['data-st'] === 'skip'
+      && !e.props['data-sub']
       && all(e.props.children).some((x) => x.props?.title === t('kits.state.approve')),
   )
   expect(heldStep).toBeTruthy()

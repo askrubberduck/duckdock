@@ -746,6 +746,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.retry': 'Повторить',
   'prep.addTitle': 'Добавить хост',
   'prep.check': 'Проверка',
+  'prep.details': 'Настроить',
   'prep.next': 'Далее',
   'prep.user.who': 'под кем работают агенты',
   'prep.item.dockerRisk': 'Группа docker даёт права root.',

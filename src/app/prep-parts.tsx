@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Prepare server's parts (prep-host.tsx): the picks of each part, what they make the run do, and each part's screen.
 // The screens are render functions: the window calls them in its own render.
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
 import { groupList, groupName, kitSource, kitToolsLine } from '../client/kit-look.ts'
@@ -13,7 +13,6 @@ import { t } from '../i18n/index.ts'
 import { type GroupId, groupOf, type HostGroups, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
-import { Group } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 
@@ -24,7 +23,6 @@ export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
 const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
   .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || (SETUP_ITEMS[i].by === 'pkg' && !inScript(i)))] as const)
   .filter(([, ids]) => ids.length)
-const howBadge = (how: string) => <span className="badge how">{how}</span>
 
 const tog = <T,>(s: Set<T>, v: T) => {
   const n = new Set(s)
@@ -259,77 +257,103 @@ type GroupIn = Pick<Parts, 'lib' | 'mine' | 'setMine' | 'setFile' | 'mineOpen' |
   group: GroupId
 }
 
+// A choice of cards, one radio each
 const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts: [V, string, string][]) => (
   <div
-    className="root-pick"
+    className="vstack"
     role="radiogroup"
   >
     {opts.map(([o, b, d]) => (
       <label
         key={o}
-        className={cur === o ? 'on' : undefined}
+        className={cur === o ? 'card check on' : 'card check'}
       >
-        <input
-          type="radio"
-          name={name}
-          checked={cur === o}
-          onChange={() => set(o)}
-        />
-        <b>{b}</b>
-        <span className="d">{d}</span>
+        <span className="hrow gap-2">
+          <input
+            type="radio"
+            name={name}
+            checked={cur === o}
+            onChange={() => set(o)}
+          />
+          <b>{b}</b>
+        </span>
+        <span className="xs muted">{d}</span>
       </label>
     ))}
+  </div>
+)
+// A folding list (the kit's accordion): its head opens its rows
+const ACC_HEAD = { gridTemplateColumns: 'minmax(0, 1fr) auto', textAlign: 'left' } as const
+const acc = (name: string, count: string, shown: boolean, toggle: () => void, rows: ReactNode) => (
+  <div className={shown ? 'acc-item open' : 'acc-item'}>
+    <button
+      type="button"
+      className="acc-head w-full"
+      style={ACC_HEAD}
+      aria-expanded={shown}
+      onClick={toggle}
+    >
+      <b>{name}</b>
+      <span className="meta">{count}</span>
+    </button>
+    {shown && (
+      <div className="acc-body">
+        <div>{rows}</div>
+      </div>
+    )}
   </div>
 )
 
 const userScreen = (p: UserIn) => (
   <>
-    <h4>{t('prep.part.user')}</h4>
+    <h3>{t('prep.part.user')}</h3>
     <span className="muted">{t('prep.user.who')}</span>
     <div
-      className="root-pick"
+      className="vstack"
       role="radiogroup"
     >
       {p.add && (
-        <label className={p.user === 'create' ? 'on' : undefined}>
+        <label className={p.user === 'create' ? 'card check on' : 'card check'}>
+          <span className="hrow gap-2">
+            <input
+              type="radio"
+              name="u"
+              checked={p.user === 'create'}
+              onChange={() => p.setUser('create')}
+            />
+            <b>{t('prep.user.create')}</b>
+          </span>
+          <span className="xs muted">{t('prep.user.createNote')}</span>
+          <input
+            id="prep-uname"
+            className="input mono"
+            value={p.uname}
+            aria-label={t('prep.user.name')}
+            spellCheck={false}
+            autoComplete="off"
+            disabled={!p.created}
+            aria-invalid={p.unameBad || undefined}
+            onChange={(e) => p.setUname(e.target.value.trim())}
+          />
+        </label>
+      )}
+      <label className={p.user === 'keep' ? 'card check on' : 'card check'}>
+        <span className="hrow gap-2">
           <input
             type="radio"
             name="u"
-            checked={p.user === 'create'}
-            onChange={() => p.setUser('create')}
+            checked={p.user === 'keep'}
+            onChange={() => p.setUser('keep')}
           />
-          <b>{t('prep.user.create')}</b>
-          <span className="d">{t('prep.user.createNote')}</span>
-          <span className="hf">
-            <input
-              id="prep-uname"
-              className="input mono"
-              value={p.uname}
-              aria-label={t('prep.user.name')}
-              spellCheck={false}
-              autoComplete="off"
-              disabled={!p.created}
-              aria-invalid={p.unameBad || undefined}
-              onChange={(e) => p.setUname(e.target.value.trim())}
-            />
-          </span>
-        </label>
-      )}
-      <label className={p.user === 'keep' ? 'on' : undefined}>
-        <input
-          type="radio"
-          name="u"
-          checked={p.user === 'keep'}
-          onChange={() => p.setUser('keep')}
-        />
-        <b>{t('prep.user.keep')}</b>
-        <span className="d">{t('prep.user.keepNote', { user: p.login })}</span>
+          <b>{t('prep.user.keep')}</b>
+        </span>
+        <span className="xs muted">{t('prep.user.keepNote', { user: p.login })}</span>
       </label>
     </div>
-    {p.created && p.unameBad && <small className="err">{t('prep.user.nameBad')}</small>}
+    {p.created && p.unameBad && <span className="xs err">{t('prep.user.nameBad')}</span>}
     {p.rootStays && (
-      <div className="fix warn">
-        <span className="hint">{t('prep.user.rootHint')}</span>
+      <div className="vstack">
+        <span className="xs warn">{t('prep.user.rootHint')}</span>
         {radio('cm', p.claude, p.setClaude, [
           ['auto', t('host.root.auto'), t('host.root.autoNote')],
           ['bypass', t('host.root.bypass'), t('host.root.bypassNote')],
@@ -337,8 +361,13 @@ const userScreen = (p: UserIn) => (
       </div>
     )}
     {p.created && (
-      <div className="hf">
-        <label htmlFor="prep-wkey">{t('prep.user.key')}</label>
+      <div className="vstack gap-1">
+        <label
+          className="xs muted"
+          htmlFor="prep-wkey"
+        >
+          {t('prep.user.key')}
+        </label>
         <Select
           id="prep-wkey"
           className="mono"
@@ -351,12 +380,17 @@ const userScreen = (p: UserIn) => (
             { value: 'new', label: t('prep.user.keyNew', { path: `~/.ssh/${p.keyFile}` }) },
           ]}
         />
-        <small className="muted">{t('prep.user.keyNote')}</small>
+        <span className="xs muted">{t('prep.user.keyNote')}</span>
       </div>
     )}
     {p.created && p.wkey === 'new' && (
-      <div className="hf">
-        <label htmlFor="prep-wkf">{t('prep.user.keyFile')}</label>
+      <div className="vstack gap-1">
+        <label
+          className="xs muted"
+          htmlFor="prep-wkf"
+        >
+          {t('prep.user.keyFile')}
+        </label>
         <input
           id="prep-wkf"
           className="input mono"
@@ -366,9 +400,9 @@ const userScreen = (p: UserIn) => (
           aria-invalid={p.keyFileBad || undefined}
           onChange={(e) => p.setWkeyFile(e.target.value.trim())}
         />
-        <small className={p.keyFileBad ? 'err' : 'muted'}>
+        <span className={p.keyFileBad ? 'xs err' : 'xs muted'}>
           {t(p.keyFileBad ? 'prep.user.keyFileBad' : 'prep.user.keyFileNote')}
-        </small>
+        </span>
       </div>
     )}
     {p.noKey && <div className="banner warn">{t('prep.user.noKey')}</div>}
@@ -376,7 +410,7 @@ const userScreen = (p: UserIn) => (
 )
 const sudoScreen = (p: SudoIn) => (
   <>
-    <h4>{t('prep.sudo.title', { user: p.worker })}</h4>
+    <h3>{t('prep.sudo.title', { user: p.worker })}</h3>
     {radio('sd', p.sudo, p.setSudo, [
       ['nopass', t('prep.sudo.nopass'), t('prep.sudo.nopassNote')],
       [
@@ -399,11 +433,14 @@ const sudoScreen = (p: SudoIn) => (
 )
 const tsScreen = (p: TsIn) => (
   <>
-    <h4>{t('prep.part.tailscale')}</h4>
-    <p className="help">{t('prep.ts.help')}</p>
-    <div className="hf">
-      <label htmlFor="prep-ls">
-        {t('prep.ts.server')} <span className="req">{t('prep.optional')}</span>
+    <h3>{t('prep.part.tailscale')}</h3>
+    <p className="muted">{t('prep.ts.help')}</p>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="prep-ls"
+      >
+        {t('prep.ts.server')} <span className="faint">{t('prep.optional')}</span>
       </label>
       <input
         id="prep-ls"
@@ -414,11 +451,14 @@ const tsScreen = (p: TsIn) => (
         autoComplete="off"
         onChange={(e) => p.setServer(e.target.value)}
       />
-      <small className="muted">{t('prep.ts.serverNote')}</small>
+      <span className="xs muted">{t('prep.ts.serverNote')}</span>
     </div>
-    <div className="hf">
-      <label htmlFor="prep-ak">
-        {t('prep.ts.key')} <span className="req">{t('prep.optional')}</span>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="prep-ak"
+      >
+        {t('prep.ts.key')} <span className="faint">{t('prep.optional')}</span>
       </label>
       <input
         id="prep-ak"
@@ -429,7 +469,7 @@ const tsScreen = (p: TsIn) => (
         autoComplete="off"
         onChange={(e) => p.setAuthKey(e.target.value)}
       />
-      <small className="muted">{t('prep.ts.keyNote')}</small>
+      <span className="xs muted">{t('prep.ts.keyNote')}</span>
     </div>
   </>
 )
@@ -443,40 +483,45 @@ const pkgScreen = (p: PkgIn) => {
     return (
       <label
         key={i}
-        className={`alias${req || by ? ' off' : ''}`}
+        className="line-row check"
       >
-        <input
-          className="cb"
-          type="checkbox"
-          checked={req || on.has(i)}
-          disabled={req || !!by}
-          onChange={() => i !== 'hostd' && p.setPkgs((s) => tog(s, i))}
-        />
-        <span className="who">
-          <span className="nm trunc">{i}</span>
-          <span className="addr">{t(`prep.item.${i}`)}</span>
+        <span className="hrow gap-2">
+          <input
+            className="cb"
+            type="checkbox"
+            checked={req || on.has(i)}
+            disabled={req || !!by}
+            onChange={() => i !== 'hostd' && p.setPkgs((s) => tog(s, i))}
+          />
+          <span>
+            <b className="mono">{i}</b> <span className="xs muted">{t(`prep.item.${i}`)}</span>
+          </span>
         </span>
-        <span className="tags">
-          {req && <span className="badge">{t('prep.req')}</span>}
-          {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
-          {howBadge(t(i === 'hostd' ? 'prep.how.mac' : 'prep.how.system'))}
+        <span className="meta">
+          {[
+            req && t('prep.req'),
+            by && t('prep.kit.for', { list: by.join(', ') }),
+            t(i === 'hostd' ? 'prep.how.mac' : 'prep.how.system'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </label>
     )
   }
   return (
     <>
-      <h4>{t('prep.part.pkg')}</h4>
+      <h3>{t('prep.part.pkg')}</h3>
       {PKG_GROUPS.map(([g, ids]) => (
-        <Group
-          key={g}
-          name={t(`prep.grp.${g}`)}
-          count={t('prep.kit.count', { n: ids.filter((i) => i === 'hostd' || on.has(i)).length, m: ids.length })}
-          shown={p.pkgOpen.has(g)}
-          toggle={() => p.setPkgOpen((s) => tog(s, g))}
-        >
-          {ids.map(row)}
-        </Group>
+        <Fragment key={g}>
+          {acc(
+            t(`prep.grp.${g}`),
+            t('prep.kit.count', { n: ids.filter((i) => i === 'hostd' || on.has(i)).length, m: ids.length }),
+            p.pkgOpen.has(g),
+            () => p.setPkgOpen((s) => tog(s, g)),
+            ids.map(row),
+          )}
+        </Fragment>
       ))}
     </>
   )
@@ -489,7 +534,7 @@ const groupScreen = (p: GroupIn) => {
   const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || has(k)
   return (
     <>
-      <h4>{t('groups.col.group')}</h4>
+      <h3>{t('groups.col.group')}</h3>
       <Seg
         name="prep-group"
         label={t('groups.col.group')}
@@ -497,36 +542,43 @@ const groupScreen = (p: GroupIn) => {
         onChange={(id) => (p.setGroup(id), p.setMine(new Set()))}
         options={groupList(p.groups).map((x) => ({ value: x.id, label: x.name }))}
       />
-      <p className="help">{t('groups.hostHint')}</p>
-      <Group
-        name={t('prep.grp.mine')}
-        count={t('prep.kit.count', { n: offered.filter(mineOn).length, m: offered.length })}
-        shown={p.mineOpen}
-        toggle={() => p.setMineOpen(!p.mineOpen)}
-      >
-        {offered.map((k) => (
-          <label
-            key={k.name}
-            className="alias"
-          >
-            <input
-              className="cb"
-              type="checkbox"
-              checked={mineOn(k)}
-              disabled={has(k)}
-              onChange={() => p.setMine((s) => tog(s, k.name))}
-            />
-            <span className="who">
-              <span className="nm trunc">{k.name}</span>
-              <span className="addr">{k.title ?? k.description ?? ''}</span>
-              {k.tools && <span className="addr trunc">{kitToolsLine(k.tools)}</span>}
-            </span>
-          </label>
-        ))}
-        <div className="alias-sub">
-          <small className="muted">{t('prep.mine.note', { group: groupName(p.groups, p.group) })}</small>
-          <label className="sm button">
-            {t('prep.kit.import')}
+      <p className="muted">{t('groups.hostHint')}</p>
+      {acc(
+        t('prep.grp.mine'),
+        t('prep.kit.count', { n: offered.filter(mineOn).length, m: offered.length }),
+        p.mineOpen,
+        () => p.setMineOpen(!p.mineOpen),
+        <>
+          {offered.map((k) => (
+            <label
+              key={k.name}
+              className="line-row check"
+            >
+              <span className="hrow gap-2 items-start">
+                <input
+                  className="cb"
+                  type="checkbox"
+                  checked={mineOn(k)}
+                  disabled={has(k)}
+                  onChange={() => p.setMine((s) => tog(s, k.name))}
+                />
+                <span className="vstack gap-1">
+                  <b className="mono">{k.name}</b>
+                  <span className="xs muted">{k.title ?? k.description ?? ''}</span>
+                  {k.tools && <span className="meta trunc">{kitToolsLine(k.tools)}</span>}
+                </span>
+              </span>
+            </label>
+          ))}
+          <div className="spread">
+            <span className="xs muted">{t('prep.mine.note', { group: groupName(p.groups, p.group) })}</span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={(e) => e.currentTarget.parentElement?.querySelector('input')?.click()}
+            >
+              {t('prep.kit.import')}
+            </button>
             <input
               type="file"
               accept=".ddkit"
@@ -537,9 +589,9 @@ const groupScreen = (p: GroupIn) => {
                 e.target.value = ''
               }}
             />
-          </label>
-        </div>
-      </Group>
+          </div>
+        </>,
+      )}
     </>
   )
 }

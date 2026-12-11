@@ -209,10 +209,6 @@ button.alias[aria-selected="true"] {
   flex: 1;
   min-height: 260px;
 }
-/* Prepare server: parts | the part's screen | what duckdock does (prep-host.tsx) */
-.modal.add-host.prep {
-  width: min(1112px, 96vw);
-}
 .prep-grid {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 300px;
@@ -228,44 +224,6 @@ button.alias[aria-selected="true"] {
   gap: var(--sp-2);
   align-items: center;
 }
-.prep-nav {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--sp-2) 0;
-  border-right: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.prep-nav .nav-it:disabled {
-  opacity: 0.45;
-}
-.prep-nav .part {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--sp-1);
-  padding-left: var(--sp-3);
-}
-.prep-nav .part > .nav-it {
-  padding-left: var(--sp-1);
-}
-.prep-nav .part.off > .nav-it {
-  color: var(--fg-muted);
-}
-.prep-note {
-  padding: var(--sp-2) var(--sp-3);
-}
-.run-steps .step {
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: var(--sp-2);
-  min-height: 28px;
-}
-.run-steps .step.sub {
-  padding-left: var(--sp-6);
-  min-height: 24px;
-  color: var(--fg-muted);
-}
 .prep-main {
   overflow: auto;
   padding: var(--sp-4);
@@ -273,11 +231,6 @@ button.alias[aria-selected="true"] {
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
-}
-.prep-main > h4 {
-  margin: 0;
-  font-size: var(--t-md);
-  font-weight: 600;
 }
 .prep-side {
   border-left: 1px solid var(--border);
@@ -287,20 +240,9 @@ button.alias[aria-selected="true"] {
   min-height: 0;
   overflow: auto;
 }
-.prep-side .sec,
 .prep-side .lbl {
   font: var(--t-xs) / var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
-}
-.prep-side .sec {
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
-}
-.prep-side .plan {
-  list-style: none;
-  margin: 0 0 var(--sp-3);
-  padding: 0 var(--sp-3);
-  display: grid;
-  gap: var(--sp-2);
 }
 .prep-side .toml {
   display: grid;
@@ -603,47 +545,41 @@ button.alias[aria-selected="true"] {
   }
 }
 
-/* Prepare host (prep-host.tsx): the head, the three steps, the foot */
-.prep .w-head {
+/* Prepare host (prep-host.tsx, prep-host.html): the wizard's width, its body that scrolls, its foot, the terminal */
+.modal.prep {
+  width: min(760px, 96vw);
+  max-height: 84vh;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.prep-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.prep-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
-  height: var(--h-bar);
-  padding: 0 var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-.prep-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.step-btn.done {
-  color: var(--ok);
-}
-.prep .w-foot {
-  display: flex;
-  align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-6);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
-.prep-term-fold {
-  border: 1px solid var(--border);
-}
-.prep-term-fold > summary {
-  padding: var(--sp-1) var(--sp-2);
-  cursor: pointer;
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--border);
+.prep-term {
+  display: flex;
+  height: 260px;
 }
 /* Settings › Groups: every host with its group; the ticked ones move together (settings-groups.tsx) */
 .group-hosts th:first-child {
   width: 28px;
 }
-/* Prepare server (prep-host.tsx): folding groups, row badges, the plan's glyphs and total */
+/* the kit editor (kit-editor.tsx in kit-new.tsx KitEdit): folding groups, row badges */
 .prep-main .grp + .grp {
   margin-top: var(--sp-2);
 }
@@ -700,35 +636,4 @@ button.alias[aria-selected="true"] {
 }
 .prep-main .alias-sub {
   padding: 0 var(--sp-2) var(--sp-3) var(--sp-8);
-}
-.prep-side .plan li.ok .g {
-  color: var(--ok);
-}
-.prep-side .plan li {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: var(--sp-2);
-}
-.prep-side .plan .g {
-  color: var(--fg-muted);
-  text-align: center;
-}
-.prep-side .plan-foot {
-  padding: 0 var(--sp-3) var(--sp-3);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.run-steps .step .ms {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.prep-side .plan li.now .g {
-  color: var(--accent);
-}
-.prep-side .plan li.bad .g {
-  color: var(--err);
-}
-.prep-side .plan li.warn .g {
-  color: var(--warn);
 }
