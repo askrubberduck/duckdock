@@ -398,7 +398,7 @@ export function ScopeControl({
   children: ReactNode
 }) {
   return (
-    <span className="scope-ctl">
+    <span className={own ? 'scope-ctl scope-own' : 'scope-ctl'}>
       {own ? children : <span className="scope-src">{inherited}</span>}
       <button
         type="button"
