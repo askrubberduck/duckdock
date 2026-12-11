@@ -112,7 +112,6 @@
   min-height: 180px;
   padding: var(--sp-3) 0;
   border: 1px solid var(--border);
-  background: none;
   color: var(--fg-muted);
 }
 .col-strip:hover {
@@ -129,10 +128,7 @@
   min-height: 0;
   padding: 0;
   padding-right: var(--sp-6);
-  border: 0;
-  background: none;
   text-align: left;
-  color: var(--fg);
   font-weight: 600;
   line-height: 18px;
   white-space: normal;
@@ -194,8 +190,6 @@
   display: block;
   min-height: 0;
   padding: 0;
-  border: 0;
-  background: none;
   text-align: left;
 }
 .ws-line:hover {

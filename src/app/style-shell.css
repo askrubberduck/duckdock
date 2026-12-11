@@ -180,10 +180,6 @@ html:not(.tablet) .statusbar {
   gap: var(--sp-1);
   min-height: 0;
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fg);
-  font: inherit;
 }
 .host-card .ports {
   margin-left: auto;
@@ -989,7 +985,6 @@ button.board-ic .icon {
   flex-shrink: 0;
   min-height: var(--h-tab);
   padding: 0 var(--sp-2);
-  border: 0;
   background-color: transparent;
   color: var(--fg-muted);
 }
@@ -1199,8 +1194,6 @@ button.board-ic .icon {
 :where(.limits-bar) {
   width: 100%;
   min-height: var(--h-md);
-  border: 0;
-  background: transparent;
   font: var(--t-xs) / var(--lh-xs) var(--font-sans);
 }
 .lim-ag {

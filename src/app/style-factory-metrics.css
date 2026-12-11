@@ -215,7 +215,6 @@
   background: var(--surface-2);
   color: var(--fg-muted);
   font-size: var(--t-xs);
-  cursor: pointer;
 }
 .fh-btn:hover,
 .fh-btn.on {

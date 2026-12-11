@@ -309,9 +309,6 @@
 }
 .ff-tag {
   padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
 }
 .ff-tag.fresh {
   animation: ffStamp 700ms var(--ease) backwards;
@@ -333,7 +330,6 @@
 }
 .ff-box .keys button {
   padding: 0 var(--sp-1);
-  border: 0;
   background: var(--surface-2);
   color: var(--fg-muted);
   font: var(--t-xs)/var(--lh-xs) var(--font-mono);

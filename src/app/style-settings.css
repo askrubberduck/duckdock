@@ -524,10 +524,6 @@ fieldset.p-remote {
 .perm-live .perm-word {
   margin-left: 0;
 }
-button.perm-word {
-  cursor: pointer;
-  border: 0;
-}
 button.perm-word.cut {
   text-decoration: line-through;
   color: var(--fg-muted);
