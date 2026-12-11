@@ -89,12 +89,6 @@
 .add-batch .spin {
   color: var(--accent);
 }
-.add-gh {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  flex-wrap: wrap;
-}
 .add-steps {
   margin: 0;
   padding-left: var(--sp-4);
@@ -206,12 +200,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1);
-}
-.ticket-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
 }
 .pr-view section {
   display: flex;
@@ -513,12 +501,6 @@ button.pr-file {
   min-height: var(--h-lg);
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
-}
-.first-run-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
 }
 .new-place .check {
   display: flex;

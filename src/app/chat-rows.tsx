@@ -163,7 +163,7 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
   const ans = end?.answers
   return (
     <div className={`decision ${end ? 'settled' : 'question'} qa-done`}>
-      <div className="qa-h">
+      <div className="hrow gap-2">
         {!end ? (
           <>
             {tn('q.asked', e.questions.length)}

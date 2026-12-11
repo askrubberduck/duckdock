@@ -321,7 +321,7 @@ function Shared({
             </div>
           )}
           {!!rows.length && (
-            <div className="fleet-bar">
+            <div className="hrow flex-wrap">
               {chip('all', t('env.all'))}
               {chip('secrets', t('env.secretsOnly'))}
               {chip('missing', t('env.missingOn', { n: rows.filter((r) => missing(r) > 0).length }))}
@@ -372,7 +372,7 @@ function Shared({
                         : [
                             <span
                               key="n"
-                              className="env-key mono"
+                              className="hstack mono"
                             >
                               {r.kind === 'secret' && (
                                 <span

@@ -127,7 +127,7 @@ export function TasksSec({
                   )}
                   {line(
                     t('task.models'),
-                    <span className="spawn-agents">
+                    <span className="hrow flex-wrap">
                       {!models.length && <span className="muted">{t('spawn.agentsAll')}</span>}
                       {models.map((c, i) => (
                         <span

@@ -246,12 +246,6 @@ fieldset.host-page {
   padding: 0;
   min-width: 0;
 }
-.spawn-agents {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
 /* a task's model in its order, and the row that adds a task (settings-tasks.tsx) */
 .task-model,
 .task-add {
@@ -361,26 +355,7 @@ fieldset.p-remote {
 .fac-chain-note {
   margin-left: var(--sp-2);
 }
-/* an environment key: a secret's lock before its name (settings-vault.tsx) */
-.env-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-/* a host's archive actions in its row's action slot (settings-archive.tsx) */
-.archive-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 /* the fleet's tables (settings-fleet.tsx): filter chips, the filter, Add host */
-.fleet-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
 .fleet-filter {
   width: 240px;
 }
@@ -430,12 +405,6 @@ fieldset.p-remote {
 }
 .fac-row .setting-label > b::first-letter {
   text-transform: uppercase;
-}
-.fac-cell {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
 }
 .fac-adv > summary {
   width: fit-content;

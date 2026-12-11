@@ -115,7 +115,7 @@ export function SpawnSec({
         )}
       {row(
         'agents',
-        <span className="spawn-agents">
+        <span className="hrow flex-wrap">
           {!agents.length && <span className="muted">{t('spawn.agentsAll')}</span>}
           {agents.map((c, i) => (
             <span

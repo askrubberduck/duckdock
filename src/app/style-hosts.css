@@ -471,11 +471,6 @@ button.alias[aria-selected="true"] {
   display: grid;
   gap: var(--sp-1);
 }
-.check-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .check-done.ok,
 .step.ok .gl {
   color: var(--ok);

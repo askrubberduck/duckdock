@@ -641,7 +641,7 @@ export function AddProject({
           />
         </label>
         {rootField}
-        <div className="add-gh">
+        <div className="hrow gap-2 flex-wrap">
           <label className="check">
             <input
               className="cb"

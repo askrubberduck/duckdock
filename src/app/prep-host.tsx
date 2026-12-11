@@ -699,7 +699,7 @@ export function PrepHost({
               {ended && !err && (
                 <>
                   <div className="check-panel">
-                    <div className="check-head">
+                    <div className="hrow gap-2">
                       <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
                       <span className="grow" />
                       <span className="check-done ok">{t('prep.inList', { host: alias })}</span>

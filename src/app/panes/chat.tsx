@@ -589,7 +589,7 @@ export const chatBody = (
                 </button>
               </div>
             </div>
-            <div className="first-run-foot">
+            <div className="spread">
               <span className="xs muted">{t('empty.paletteHint')}</span>
               {!isRemote && (
                 <button

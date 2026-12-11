@@ -260,7 +260,7 @@ export function ArchivePage({
                     </span>,
                   ]}
                   action={
-                    <span className="archive-acts">
+                    <span className="hrow gap-2">
                       {look.state === 'failed' && canNow ? (
                         <button
                           className="btn sm"

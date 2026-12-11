@@ -363,7 +363,7 @@ export function BoardAll({
             </div>
             <div className="bd-row">
               <MenuButton
-                className="chip bd-sw"
+                className="chip hstack gap-1"
                 label={t('board.pickProject')}
                 disabled={!!reply}
                 items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}

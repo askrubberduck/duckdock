@@ -174,11 +174,6 @@
   color: var(--fg-muted);
   font-size: var(--t-xs);
 }
-.bd-sw {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
 .bd-compose {
   position: relative;
   display: flex;

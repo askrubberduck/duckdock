@@ -645,7 +645,7 @@ export function Work({
                           )}
                         </div>
                         <div className="wcard-foot">
-                          <span className="wcard-left">
+                          <span className="wcard-left hstack">
                             {pr && (
                               <PrBadge
                                 pr={pr}

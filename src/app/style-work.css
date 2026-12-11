@@ -171,12 +171,6 @@
   padding-top: var(--sp-1);
   min-width: 0;
 }
-.wcard-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
 .wcard-foot > .meta {
   flex: 0 1 auto;
   max-width: 50%;

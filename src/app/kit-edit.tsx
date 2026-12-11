@@ -92,7 +92,7 @@ export function TextDialog({
     >
       <div className="kit-editor">
         <div className="kit-topbar">
-          <span className="kit-name">
+          <span className="hstack gap-2">
             <b className="mono trunc">{path}</b>
             {v !== value && <span className="meta">{t('settings.unsaved')}</span>}
           </span>

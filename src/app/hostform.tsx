@@ -827,7 +827,7 @@ export function CheckList({
       className="check-panel"
       aria-live="polite"
     >
-      <div className="check-head">
+      <div className="hrow gap-2">
         {dialog && <b>{t('host.check.title')}</b>}
         <span className="grow" />
         {st === 'ok' ? (

@@ -890,11 +890,6 @@ details.tool > .group-body {
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
-.qa-h {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .qa-row {
   display: grid;
   gap: 10px;

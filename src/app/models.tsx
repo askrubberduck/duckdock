@@ -389,7 +389,7 @@ function MenuPanel({
               onMouseMove={() => n !== idx && setIdx(n)}
               onClick={() => pick(r)}
             >
-              <span className="mi-label model-row">
+              <span className="mi-label hstack gap-2">
                 {r.agent && (
                   <ProvDot
                     agent={r.agent}

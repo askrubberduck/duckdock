@@ -643,7 +643,7 @@ function WsSummaryCrumb({
                 <span className="muted">{t('work.project')}</span>
                 <button
                   type="button"
-                  className="link ws-pop-proj"
+                  className="link hstack"
                   onClick={() => (setOpen(false), projectSettings(wsRow.host.name, project))}
                 >
                   <ProjectIcon name={project.name} />

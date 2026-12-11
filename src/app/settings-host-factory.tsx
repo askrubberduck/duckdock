@@ -298,7 +298,7 @@ export function FactoryPage({
           <span className="xs muted mono">{k.path}</span>
         </div>
         <div className="setting-ctl">
-          <span className="fac-cell">
+          <span className="hstack gap-1 flex-wrap">
             {pid && k.scope !== 'project' && <span className="xs muted">{topWord}</span>}
             {text && plain(k.scope === 'project' ? undefined : (r[top] ?? top_))}
             {!text && k.scope !== 'project' && (
@@ -320,7 +320,7 @@ export function FactoryPage({
             {k.scope !== 'project' && warn(r[top])}
           </span>
           {pid && k.scope !== 'host' && (
-            <span className="fac-cell">
+            <span className="hstack gap-1 flex-wrap">
               <span className="xs muted">{t('factorySettings.project')}</span>
               {text || lock ? (
                 plain(edited === 'repo' && !fromFile && !lock ? (r.repo ?? r.eff) : r.eff)
@@ -359,10 +359,10 @@ export function FactoryPage({
               )}
             </span>
           )}
-          <span className="fac-cell">
+          <span className="hstack gap-1 flex-wrap">
             {chip(from)} {pid && r.struck && chip('file', true)}
           </span>
-          <span className="fac-cell">
+          <span className="hstack gap-1 flex-wrap">
             {copy && canEdit && (
               <button
                 type="button"
@@ -675,7 +675,7 @@ export function FactoryPage({
       void write(layer, rolePatch(r.name, { brief: base?.brief ?? '', model: null, effort: null, fast: null, ...c }))
     const lay = t(layer === 'local' ? 'factorySettings.project' : `factorySettings.from.${layer}`)
     return (
-      <span className="role-cell">
+      <span className="hrow gap-1">
         {menu(base ?? { agent: 'claude' }, pick, `${r.name} · ${t('factorySettings.role.model')} · ${lay}`, ['claude'])}
         <input
           key={`brief:${own?.brief ?? ''}`}

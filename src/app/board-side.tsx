@@ -172,7 +172,7 @@ export function ScopeSwitch({
     cur = all ? undefined : scopeOf(scopes, host, project)
   return (
     <MenuButton
-      className="chip bd-sw"
+      className="chip hstack gap-1"
       label={t('board.pickProject')}
       items={() =>
         scopeMenu(

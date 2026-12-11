@@ -50,7 +50,7 @@ export function TicketView({
   const x = v.ticket
   return (
     <div className="pr-view pad">
-      <div className="ticket-head">
+      <div className="spread">
         <SplitAction
           title={t('chat.copy')}
           onClick={() => void copy(x.key)}

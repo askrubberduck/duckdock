@@ -48,7 +48,7 @@ export function ProjectsPage({
   }
   return (
     <>
-      <div className="fleet-bar">
+      <div className="hrow flex-wrap">
         <Filter
           q={q}
           set={setQ}
@@ -139,7 +139,7 @@ export function HostsPage({
   )
   return (
     <>
-      <div className="fleet-bar">
+      <div className="hrow flex-wrap">
         {chip('all', t('fleet.all', { n: hosts.length }))}
         {chip('down', t('fleet.offline', { n: down.length }))}
         <span className="grow" />

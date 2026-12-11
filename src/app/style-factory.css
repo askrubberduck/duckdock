@@ -239,11 +239,6 @@
   line-height: var(--lh-xs);
   color: var(--fg-muted);
 }
-.role-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
 .pool-acts {
   white-space: nowrap;
 }

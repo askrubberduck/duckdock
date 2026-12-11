@@ -61,7 +61,7 @@ export const statusBar = (
               markCounts(h).map(({ m, n }) => (
                 <span
                   key={m}
-                  className="sb-mark"
+                  className="hstack gap-1"
                 >
                   <MarkGlyph m={m} />
                   {n}

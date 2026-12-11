@@ -115,11 +115,6 @@ html:not(.tablet) .statusbar {
   color: var(--fg);
   font-weight: 600;
 }
-.sb-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
 .statusbar .sbtn.open {
   background: var(--surface-2);
 }
@@ -1156,12 +1151,6 @@ button.board-ic .icon {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--sp-2);
-  min-width: 0;
-}
-.ws-pop-proj {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   min-width: 0;
 }
 .open-split {
