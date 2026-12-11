@@ -19,9 +19,9 @@ import {
   windowTicks,
 } from '../client/models.ts'
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
-import { ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
+import { ctxLevel, ctxPct, span, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { t } from '../i18n/index.ts'
+import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Link } from './markdown.tsx'
 import { Row } from './settings-kit.tsx'
@@ -259,12 +259,22 @@ export function ContextChip({
                       className="pace-row"
                     >
                       <div className="pace-head">
-                        <span>
-                          <span className="mono b">{windowLabel(w.label)}</span>{' '}
+                        <span title={paceText(w)}>
+                          <span className="mono b">{windowLabel(w.label, true)}</span>{' '}
                           <span className={`mono${l ? ` ${l}` : ''}`}>{w.usedPercent ?? '?'}%</span>{' '}
-                          <span className={l || 'muted'}>{paceText(w)}</span>
+                          <PaceWord
+                            w={w}
+                            p={p}
+                          />
                         </span>
-                        {w.resetsAt && <span className="meta">{resetText(w.resetsAt)}</span>}
+                        {w.resetsAt && (
+                          <span
+                            className="meta"
+                            title={resetText(w.resetsAt)}
+                          >
+                            {resetShort(w.resetsAt)}
+                          </span>
+                        )}
                       </div>
                       <PaceBar
                         pct={w.usedPercent ?? 0}
@@ -303,6 +313,24 @@ export function ContextChip({
       )}
     </span>
   )
+}
+
+// The popover's short pace (the design's): "+25%" in --warn where the use is ahead of the window's time, else "in pace";
+// the long words (paceText) on hover.
+function PaceWord({ w, p }: { w: UsageWindow; p: number | null }) {
+  if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return <span className="err">{t('usage.exhausted')}</span>
+  if (p === null) return null
+  const ahead = Math.round((w.usedPercent ?? 0) - p * 100)
+  return ahead > 0 ? <span className="warn">{`+${ahead}%`}</span> : <span className="muted">{t('ctx.inPace')}</span>
+}
+// When a window resets, short: "2h5m" under a day, else "Thu 14:00".
+const resetShort = (at: number) => {
+  const d = at - Date.now()
+  return d < 0
+    ? t('usage.resetsPast')
+    : d < 86_400_000
+      ? span(d)
+      : new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 // A pace bar: the fill is the use; the tick (0..1) where the window's time, or the auto-compact, is.

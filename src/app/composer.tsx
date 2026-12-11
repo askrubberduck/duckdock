@@ -155,6 +155,7 @@ export function Composer({
               <AddMenu
                 add={att.add}
                 plan={plan}
+                refs={slash.refs}
               />
             )}
             {model}

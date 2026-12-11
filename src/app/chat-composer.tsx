@@ -143,21 +143,19 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
       <button
         className="btn ghost sm"
         disabled={off}
-        title={t('ap.denyStopTip')}
+        title={keys ? `${t('ap.denyStopTip')} (s)` : t('ap.denyStopTip')}
         onClick={() => approve('stop', ask.id)}
       >
         {t('ev.denyStopBtn')}
-        {keys && <kbd>s</kbd>}
       </button>
       {ask.always && (
         <button
           className="btn ghost sm"
           disabled={off}
-          title={t('ap.neverTip')}
+          title={keys ? `${t('ap.neverTip')} (⇧N)` : t('ap.neverTip')}
           onClick={() => approve('never', ask.id)}
         >
           {t('ev.neverBtn')}
-          {keys && <kbd>⇧N</kbd>}
         </button>
       )}
     </>
@@ -170,8 +168,8 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
 function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => void; approve: Approve; keys?: boolean }) {
   const off = useContext(HostDown)
   const session = ask.always && (() => approve('always', ask.id))
-  const kbd = keys && <kbd>a</kbd>,
-    at = keys ? ask.id : undefined
+  const at = keys ? ask.id : undefined,
+    key = (s: string) => (keys ? `${s} (a)` : s)
   if (session && rule)
     return (
       <span
@@ -182,18 +180,14 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
           className="btn sm"
           disabled={off}
           first
-          title={t('ap.alwaysTip')}
+          title={key(t('ap.alwaysTip'))}
           items={() => [
             { label: t('ap.alwaysSession'), hint: ask.always, act: session },
             { label: t('ap.alwaysRule'), hint: t('ap.alwaysRuleHint'), act: rule },
           ]}
         >
           {t('ap.always')}
-          {kbd}
-          <Icon
-            name="chevronDown"
-            size={12}
-          />
+          {' ▾'}
         </MenuButton>
       </span>
     )
@@ -203,11 +197,10 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
       className="btn sm"
       disabled={off}
       data-always={at}
-      title={session ? t('ap.alwaysTip') : undefined}
+      title={session ? key(t('ap.alwaysTip')) : undefined}
       onClick={session || rule}
     >
       {session ? t('ap.alwaysScope', { scope: ask.always! }) : t('perm.always')}
-      {kbd}
     </button>
   )
 }
@@ -412,14 +405,17 @@ export function ApprovalStrip({
       tag={t(isPlan ? 'ap.tagPlan' : 'ap.tagApproval')}
       head={approvalQuestion(ask)}
       aside={
-        waiting && (
-          <button
-            className="link xs"
-            onClick={waiting.jump}
-          >
-            {tn('ap.waiting', waiting.n)}
-          </button>
-        )
+        <span className="decision-aside">
+          {waiting && (
+            <button
+              className="link xs"
+              onClick={waiting.jump}
+            >
+              {tn('ap.waiting', waiting.n)}
+            </button>
+          )}
+          {!isPlan && <span className="meta">{t('ap.keysHint', { keys: stripKeys(ask, !!saveRule) })}</span>}
+        </span>
       }
       actions={
         isPlan ? (
@@ -433,7 +429,7 @@ export function ApprovalStrip({
           />
         )
       }
-      hint={isPlan ? t('ap.planHint') : t('ap.keysHint', { keys: stripKeys(ask, !!saveRule) })}
+      hint={isPlan ? t('ap.planHint') : undefined}
     >
       {stopped && <span className="xs warn">{t(`perm.stopped.${stopped}`)}</span>}
       {ask.review && <span className="xs muted">{reviewText(ask.review)}</span>}

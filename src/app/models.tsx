@@ -169,7 +169,9 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
   ]
 }
 // An effort's word in the menu and the chip: "Med" for medium, else the agent's own word capitalised.
-const effortWord = (e: string) => (e === 'medium' ? 'Med' : e.charAt(0).toUpperCase() + e.slice(1))
+// '' (none set, and the model names no default): the agent picks, "Auto".
+const effortWord = (e: string) =>
+  !e ? t('models.effortAuto') : e === 'medium' ? 'Med' : e.charAt(0).toUpperCase() + e.slice(1)
 // The agent's colour square before a model's name (the design's prov-dot).
 const ProvDot = ({ agent }: { agent: AgentKind }) => (
   <span
@@ -242,7 +244,9 @@ export function ModelMenu({
             <span className="model-name trunc">
               {value.model ? nameOf(host, value, project) : (m?.name ?? t('common.default'))}
             </span>
-            {[effort && ` · ${effortWord(effort)}`, value.fast && ` · ${t('models.fast')}`].filter(Boolean).join('')}
+            {[m?.efforts.length && ` · ${effortWord(effort ?? '')}`, value.fast && ` · ${t('models.fast')}`]
+              .filter(Boolean)
+              .join('')}
           </>
         ) : (
           <span className="model-name trunc">{own}</span>
@@ -407,8 +411,8 @@ function MenuPanel({
             <Seg
               value={cur}
               label={t('models.effortLabel')}
-              options={efforts.map((e) => ({ value: e, label: effortWord(e) }))}
-              onChange={(e) => set({ ...value, effort: e === m?.defaultEffort && !value.effort ? undefined : e })}
+              options={[...(m?.defaultEffort ? [] : ['']), ...efforts].map((e) => ({ value: e, label: effortWord(e) }))}
+              onChange={(e) => set({ ...value, effort: e || undefined })}
             />
           </div>
         </>

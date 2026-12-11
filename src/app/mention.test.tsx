@@ -40,7 +40,7 @@ test('@ in a chat composer: grouped candidates, Enter inserts the tag and a spac
 
   await act(async () => type('ask @ma'))
   await draw()
-  expect(html(popup)).toContain(`<div class="mi-group">${t('mention.chats')}</div>`)
+  expect(html(popup)).toContain(`<div class="rail-lbl">${t('mention.chats')}</div>`)
   expect(options().map((e) => html(e.props.children))).toEqual([expect.stringContaining('@mallard')])
   const key_ = (k: string) => ({ key: k, shiftKey: false, nativeEvent: {}, preventDefault() {}, stopPropagation() {} })
   await act(async () => void onKey(key_('Enter') as never))
@@ -51,7 +51,7 @@ test('@ in a chat composer: grouped candidates, Enter inserts the tag and a spac
 
   await act(async () => type('@src/l'))
   await until(async () => (await draw(), options().length > 0))
-  expect(html(popup)).toContain(`<div class="mi-group">${t('mention.files')}</div>`)
+  expect(html(popup)).toContain(`<div class="rail-lbl">${t('mention.files')}</div>`)
   expect(options().map((e) => html(e.props.children))).toEqual([
     expect.stringContaining('@src/log.ts'),
     expect.stringContaining('@src/lib/util.ts'),

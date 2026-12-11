@@ -483,13 +483,20 @@ details.adv[open] > summary {
   color: var(--fg);
 }
 .model-menu {
-  width: 280px;
+  width: 360px;
   font-size: var(--t-sm); /* it opens inside the dock's xs foot */
   max-width: 92vw;
 }
 .model-list {
   max-height: 40vh;
   overflow-y: auto;
+}
+/* the kit's kbd box (ui-overlay's .mi kbd strips it until the kit draws it in menus) */
+.model-list kbd {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  box-shadow: inset 0 -1px 0 var(--border);
+  padding: 0 5px;
 }
 .model-row .prov-dot {
   width: 8px;
@@ -502,6 +509,7 @@ details.adv[open] > summary {
 }
 .model-effort {
   display: flex;
+  flex-wrap: wrap; /* five or six levels: the seg goes under its label */
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);

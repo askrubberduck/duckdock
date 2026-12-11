@@ -269,6 +269,16 @@
 .dock-comp.shell .dock-mode {
   color: var(--mode-shell);
 }
+/* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
+.perm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+.perm-btn.warn {
+  color: var(--warn);
+}
 .send-btn {
   min-height: 0;
 }
@@ -297,8 +307,13 @@
   background: transparent;
   cursor: pointer;
 }
-.ctx-ring-btn:hover {
+.ctx-ring-btn:hover,
+.ctx-ring-btn[aria-expanded="true"] {
   background: var(--hover);
+}
+.ctx-ring-btn:focus-visible {
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
 }
 .ring {
   width: 15px;
@@ -502,20 +517,19 @@ html.phone .qm-hint:not(.important) {
 .slash-note {
   padding: var(--sp-1) var(--sp-2) 0;
 }
-/* the @ and # popup: a group's head; a row's mark, name, then its detail */
-.mi-group {
-  padding: var(--sp-2) var(--sp-2) var(--sp-1);
-  color: var(--fg-muted);
-}
+/* the @ and # popup and the + menu (the design's insert menu): a row's kind icon and name, its detail right */
 .ref-row {
-  display: grid;
-  grid-template-columns: 16px auto 1fr;
-  gap: var(--sp-2);
-  align-items: baseline;
-  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 40%;
 }
-.ref-row .dot {
-  align-self: center;
+.ref-row + .meta {
+  max-width: 55%;
+}
+.add-menu {
+  width: 300px;
+  font-size: var(--t-sm); /* it opens inside the dock's xs foot */
 }
 /* Files dragged over the window: the composer takes them. */
 .drop-zone {

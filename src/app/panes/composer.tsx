@@ -8,7 +8,7 @@ import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
-import { canInterrupt, CTX_AT, ctxLevel, ctxPct, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
+import { canInterrupt, ctxLevel, ctxPct, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -28,7 +28,7 @@ import { kbd } from '../keys.ts'
 import type { OpenSettings } from '../main.tsx'
 import { ModelMenu, type Slot } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
-import { PermChip, planKey, type PlanPick } from '../perm-plan.tsx'
+import { PermChip, PermLabel, planKey, type PlanPick } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
 import { ContextChip } from '../usage.tsx'
@@ -183,7 +183,6 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           set={setPerm}
           def={defPerm}
           reviewer={reviewer}
-          prefix={t('common.permission')}
         />
       }
       hint={
@@ -229,27 +228,26 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status)
-  const pct = cur.session.context ? ctxPct(cur.session.context) : undefined
+  const ctx = cur.session.context,
+    pct = ctx ? ctxPct(ctx) : undefined
   return (
     <Composer
       {...composer}
       ctxPct={pct}
       ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
-      ctxAt={CTX_AT[0]}
+      ctxAt={ctx?.compactAt && ctx.compactAt < ctx.window ? (ctx.compactAt / ctx.window) * 100 : undefined}
       sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
       rows={phone ? 1 : 2}
       placeholder={
         phone
           ? t('chat.placeholderPhone')
-          : pending
-            ? t('chat.approvalPlaceholder')
-            : isBusy
-              ? t('queue.placeholder')
-              : cur.session.suggestion
-                ? t('chat.suggestion', { text: cur.session.suggestion })
-                : cur.session.plan
-                  ? t('chat.planPlaceholder', { agent: AGENT_NAME[cur.session.agent] })
-                  : t('chat.placeholder')
+          : isBusy
+            ? t('queue.placeholder')
+            : cur.session.suggestion
+              ? t('chat.suggestion', { text: cur.session.suggestion })
+              : cur.session.plan
+                ? t('chat.planPlaceholder', { agent: AGENT_NAME[cur.session.agent] })
+                : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
       plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
@@ -325,13 +323,15 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         histKey(e)
       }}
       chips={
-        bang && (
+        bang ? (
           <span
             className="dock-mode mono trunc"
             title={t('shell.mode')}
           >
             {m.wsRow ? `${cur.host.name} · ${m.wsRow.ws.dir}` : cur.host.name}
           </span>
+        ) : (
+          <PermLabel mode={cur.session.permission} />
         )
       }
       hint={

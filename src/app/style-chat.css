@@ -704,6 +704,12 @@ button.run-line,
 .decision.strip :is(.ask-what, .log) {
   max-height: 36vh;
 }
+.decision-aside {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex: none;
+}
 .decision-actions {
   flex-wrap: wrap;
 }
