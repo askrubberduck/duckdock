@@ -957,7 +957,7 @@ function RootWarn({ fix }: { fix?: { pick: RootPick; set: (p: RootPick) => void 
             {ROOT_PICKS.map((p) => (
               <label
                 key={p}
-                className={fix.pick === p ? 'card check on' : 'card check'}
+                className={fix.pick === p ? 'card on' : 'card'}
               >
                 <span className="hrow gap-2">
                   <input

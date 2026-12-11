@@ -203,19 +203,14 @@
   flex-direction: column;
   gap: var(--sp-2);
 }
-.modal label,
+/* a bare label: its text in the label column; a label with a class takes its class's layout (kit .check, .card) */
+.modal label:not([class]),
 .frow {
   display: grid;
   grid-template-columns: var(--label-w) 1fr;
   align-items: center;
   gap: var(--sp-2);
   color: var(--fg-muted);
-}
-.modal label.check {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-  color: var(--fg);
 }
 .modal .banner.stack {
   flex-direction: column;

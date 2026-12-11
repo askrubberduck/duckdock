@@ -266,7 +266,7 @@ const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts
     {opts.map(([o, b, d]) => (
       <label
         key={o}
-        className={cur === o ? 'card check on' : 'card check'}
+        className={cur === o ? 'card on' : 'card'}
       >
         <span className="hrow gap-2">
           <input
@@ -313,7 +313,7 @@ const userScreen = (p: UserIn) => (
       role="radiogroup"
     >
       {p.add && (
-        <label className={p.user === 'create' ? 'card check on' : 'card check'}>
+        <label className={p.user === 'create' ? 'card on' : 'card'}>
           <span className="hrow gap-2">
             <input
               type="radio"
@@ -337,7 +337,7 @@ const userScreen = (p: UserIn) => (
           />
         </label>
       )}
-      <label className={p.user === 'keep' ? 'card check on' : 'card check'}>
+      <label className={p.user === 'keep' ? 'card on' : 'card'}>
         <span className="hrow gap-2">
           <input
             type="radio"

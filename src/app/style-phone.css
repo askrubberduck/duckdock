@@ -506,7 +506,7 @@ html.tablet.slim .settings-nav .nav-it {
 html.phone .setting-row,
 html.phone .text-row.remote,
 html.phone .field,
-html.phone .modal label,
+html.phone .modal label:not([class]),
 html.phone .frow {
   grid-template-columns: minmax(0, 1fr);
 }
