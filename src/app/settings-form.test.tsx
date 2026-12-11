@@ -1237,43 +1237,45 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
 
 // A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it. Environment's
 // rows open nothing: each links to its host's own tab Environment.
-test("git opens with no host row open; Environment's host link opens that host's tab Environment", async () => {
+test("git opens with no host row open; Environment's Effective tab shows the picked host's own values", async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts()
   try {
-    // mcp shows its rows once dock.json reads
-    for (const tab of ['env', 'git'] as const) {
-      const r = await host(() =>
-        Settings({
-          client: { call: mock.call, ...noDock } as never,
-          tickets: mockTickets() as never,
-          init: { tab, host: 'local' },
-          close() {},
-          login() {},
-          logout() {},
-          install() {},
-          addHost() {},
-          reconnect() {},
-          openFile() {},
-          fileItems: () => [],
-        }),
-      )
-      if (tab === 'env') {
-        await act(async () => r.find((e) => e.type === EnvAll)[0]!.props.toHost('server-1'))
-        await r.settle()
-        expect(text(r.find((e) => e.type === 'h1')[0]!.props.children)).toBe('server-1')
-        expect(r.find((e) => e.type === Tab && e.props.on).map((e) => text(e.props.children))).toEqual([
-          t('settings.hostTab.env'),
-        ])
-        expect(r.find((e) => e.type === EnvTab)).toHaveLength(1)
-      } else {
-        const rows = r.find((e) => e.type === HostRows)
-        expect(rows.length).toBeGreaterThan(0)
-        expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
-      }
-      r.done()
-    }
+    const r = await host(() =>
+      Settings({
+        client: { call: mock.call, ...noDock } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'git', host: 'local' },
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const rows = r.find((e) => e.type === HostRows)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
+    r.done()
+    const env = await host(() => EnvAll({ client: { call: mock.call, ...noDock } as never, copy: false, files: false }))
+    const tab = (on?: true) => env.find((e) => e.type === Tab && (!on || e.props.on)).map((e) => text(e.props.children))
+    await act(async () =>
+      env
+        .find((e) => e.type === Tab)
+        .at(-1)!
+        .props.onClick(),
+    )
+    await env.settle()
+    expect(tab(true)).toEqual([`${t('env.effective')} local`])
+    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['local'])
+    await act(async () => env.find((e) => e.props.name === 'env-host')[0]!.props.onChange('server-1'))
+    await env.settle()
+    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['server-1'])
+    env.done()
   } finally {
     state.hosts = was
   }

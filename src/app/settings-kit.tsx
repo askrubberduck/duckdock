@@ -316,7 +316,7 @@ export function Sec({
   className = '',
 }: {
   id: string
-  title: ReactNode
+  title?: ReactNode // none: no header (a section a deep link scrolls to)
   note?: ReactNode
   head?: ReactNode
   children: ReactNode
@@ -329,11 +329,13 @@ export function Sec({
       id={`sec-${id}`}
       className={`section ${className}`}
     >
-      <header>
-        <b>{title}</b>
-        {note && <span className="dim">{note}</span>}
-        {head}
-      </header>
+      {(title || head) && (
+        <header>
+          <b>{title}</b>
+          {note && <span className="dim">{note}</span>}
+          {head}
+        </header>
+      )}
       {children}
     </section>
   )

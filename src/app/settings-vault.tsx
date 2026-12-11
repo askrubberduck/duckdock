@@ -1,8 +1,6 @@
 /** @jsxImportSource react */
-// Settings › Environment: the shared list (Shared: the groups' variables, the vault's secrets) with each one's state on
-// every host, a row for each host with a link to its own values (its tab Environment), and the vault's files last (the
-// vault lab). The rules of the
-// list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
+// Settings › Environment, in the design's three tabs: the shared list (the groups' variables, the vault's secrets) with
+// each one's sync on its hosts; the vault's files (the vault lab); a host's effective values. The rules of the list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
@@ -14,7 +12,6 @@ import {
   type EnvRow,
   type HostEnv,
   hostEnv,
-  hostSum,
   rowCan,
   sourceDown,
 } from '../client/env-list.ts'
@@ -31,7 +28,7 @@ import {
 } from '../client/kit-look.ts'
 import { useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { takeFile } from '../client/kit-sync.ts'
-import { dateText, hostLook } from '../client/look.ts'
+import { dateText } from '../client/look.ts'
 import { readGroups, readKits } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -46,11 +43,12 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { EnvTab } from './settings-host.tsx'
 import { Err, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Seg, Toggles } from './ui/menu.tsx'
+import { List, ListRow, ListStatus, StatusDot } from './ui/list.tsx'
+import { Select, Seg, Toggles } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch, Tab, Tabs } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call' | 'on'>
@@ -83,18 +81,9 @@ export function useVault(client: Call) {
   return { src, v, err, st, load, groups }
 }
 
-// The whole page. copy: a moved panel's copy, all of the shared list read-only. toHost: a host's own tab Environment.
-export function EnvAll({
-  client,
-  copy,
-  files,
-  toHost,
-}: {
-  client: WsClient
-  copy: boolean
-  files: boolean
-  toHost: (host: string) => void
-}) {
+// The whole page: the shared list, the vault's files, a host's effective values (its tab Environment's). copy: a moved
+// panel's copy, all of the shared list read-only.
+export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolean; files: boolean }) {
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -118,35 +107,79 @@ export function EnvAll({
     views,
   })
   const reload = () => (void vault.load(), loadViews())
-  const [sub, setSub] = useState<'vars' | 'files' | 'hosts'>('vars')
-  const fileCount = (vault.v?.entries ?? []).filter((e) => e.kind === 'file').length
+  const [sub, setSub] = useState<'vars' | 'files' | 'eff'>('vars')
+  const [adding, setAdding] = useState(false)
+  const [eff, setEff] = useState(() => state.hosts.find((h) => h.connected)?.name ?? state.hosts[0]?.name ?? '')
+  const effH = state.hosts.find((h) => h.name === eff) ?? state.hosts[0]
+  const files_ = (vault.v?.entries ?? []).filter((e) => e.kind === 'file')
+  const conflicts = files_.filter(
+    (e) =>
+      vaultRow(
+        e,
+        state.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, vault.st[h.name], group[h.name]) })),
+      ).state === 'conflict',
+  ).length
+  const can = envCan({ copy, remote: isRemote })
   return (
     <>
-      <Tabs>
-        <Tab
-          on={sub === 'vars'}
-          onClick={() => setSub('vars')}
-        >
-          {t('env.shared')}
-          {rows.length > 0 && <span className="meta">{rows.length}</span>}
-        </Tab>
-        {files && (
-          <Tab
-            on={sub === 'files'}
-            onClick={() => setSub('files')}
+      <div className="env-head">
+        <span className="xs muted">{t('env.intro')}</span>
+        {can.secrets && sub === 'vars' && (
+          <button
+            type="button"
+            className="btn solid sm"
+            aria-expanded={adding}
+            onClick={() => setAdding(!adding)}
           >
-            {t('vault.files')}
-            {fileCount > 0 && <span className="meta">{fileCount}</span>}
-          </Tab>
+            + {t('env.addVar')}
+          </button>
         )}
-        <Tab
-          on={sub === 'hosts'}
-          onClick={() => setSub('hosts')}
-        >
-          {t('settings.group.hosts')}
-          {state.hosts.length > 0 && <span className="meta">{state.hosts.length}</span>}
-        </Tab>
-      </Tabs>
+      </div>
+      <div className="env-tabs">
+        <Tabs>
+          <Tab
+            on={sub === 'vars'}
+            onClick={() => setSub('vars')}
+          >
+            {t('env.vars')}
+            {rows.length > 0 && <span className="meta">{rows.length}</span>}
+          </Tab>
+          {files && (
+            <Tab
+              on={sub === 'files'}
+              onClick={() => setSub('files')}
+            >
+              {t('vault.files')}
+              {files_.length > 0 && (
+                <span className="meta">
+                  {files_.length}
+                  {conflicts > 0 && ` · ${t('env.conflicts', { n: conflicts })}`}
+                </span>
+              )}
+            </Tab>
+          )}
+          {effH && (
+            <Tab
+              on={sub === 'eff'}
+              onClick={() => setSub('eff')}
+            >
+              {t('env.effective')} <span className="mono">{effH.name}</span>
+            </Tab>
+          )}
+        </Tabs>
+        {sub === 'eff' && state.hosts.length > 1 && (
+          <Select
+            label={t('agents.col.host')}
+            name="env-host"
+            value={effH!.name}
+            onChange={setEff}
+            options={state.hosts.map((h) => ({
+              value: h.name,
+              label: h.connected ? h.name : `${h.name} · ${t('settings.nav.offline')}`,
+            }))}
+          />
+        )}
+      </div>
       {sub === 'vars' && (
         <Shared
           client={client}
@@ -156,58 +189,21 @@ export function EnvAll({
           err={vault.err}
           copy={copy}
           reload={reload}
+          adding={adding}
         />
       )}
-      {sub === 'hosts' && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{t('agents.col.host')}</th>
-              <th>{t('agents.col.status')}</th>
-              <th>{t('settings.page.groups')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {state.hosts.map((h) => {
-              const look = hostLook(h)
-              return (
-                <tr key={h.name}>
-                  <td className="mono">
-                    <b>{h.name}</b>
-                  </td>
-                  <td className="xs">
-                    <ListStatus
-                      role={look.role}
-                      word={h.connected ? look.word : look.down}
-                      hollow={!h.connected}
-                      pulse={look.pulse}
-                    />
-                  </td>
-                  <td className="meta">
-                    {(h.connected
-                      && [
-                        vault.groups && group[h.name] && groupName(vault.groups, group[h.name]),
-                        hostSum(rows, h.name),
-                      ]
-                        .filter(Boolean)
-                        .join(' · '))
-                      || '—'}
-                  </td>
-                  <td className="num">
-                    <button
-                      type="button"
-                      className="btn ghost sm"
-                      onClick={() => toHost(h.name)}
-                    >
-                      {t('env.hostLink', { host: h.name })}
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      {sub === 'eff' && effH && (
+        <fieldset
+          className="host-page"
+          disabled={!effH.connected}
+          key={effH.name}
+        >
+          <EnvTab
+            client={client}
+            h={effH}
+            toEnv={() => setSub('vars')}
+          />
+        </fieldset>
       )}
       {sub === 'files' && files && (
         <fieldset
@@ -234,6 +230,7 @@ function Shared({
   err,
   copy,
   reload,
+  adding,
 }: {
   client: Client
   rows: EnvRow[]
@@ -242,6 +239,7 @@ function Shared({
   err: string
   copy: boolean
   reload: () => void
+  adding: boolean // the head's Add variable: the add form shown
 }) {
   const can = envCan({ copy, remote: isRemote })
   const w = envWrite(client.call)
@@ -260,6 +258,37 @@ function Shared({
     )
   }
   const host = (n: string) => state.hosts.find((h) => h.name === n)!
+  const [only, setOnly] = useState<'all' | 'secrets' | 'missing'>('all')
+  const [q, setQ] = useState('')
+  const missing = (r: EnvRow) => r.looks.filter((x) => x.l.k === 'missing').length
+  const ql = q.trim().toLowerCase()
+  const shown = rows.filter(
+    (r) =>
+      (only === 'all' || (only === 'secrets' ? r.kind === 'secret' : missing(r) > 0))
+      && (!ql || r.name.toLowerCase().includes(ql)),
+  )
+  // its sync: on how many of the hosts it goes to it is as shared or own; how many lack a secret it names
+  const sync = (r: EnvRow) => {
+    const to = r.looks.filter((x) => x.l.k !== 'none')
+    const ok = to.filter((x) => x.l.k === 'ok' || x.l.k === 'own').length,
+      miss = missing(r)
+    return (
+      <span className={`xs${miss ? ' warn' : ''}`}>
+        <StatusDot role={miss ? 'warn' : ok === to.length ? 'ok' : 'dim'} /> {ok} / {to.length}
+        {miss > 0 && ` · ${t('env.missingN', { n: miss })}`}
+      </span>
+    )
+  }
+  const chip = (k: typeof only, label: string) => (
+    <button
+      type="button"
+      className={`chip${only === k ? ' on' : ''}`}
+      aria-pressed={only === k}
+      onClick={() => setOnly(k)}
+    >
+      {label}
+    </button>
+  )
   const main = groups ? groupName(groups, groups.main) : '…'
   return (
     <>
@@ -269,11 +298,15 @@ function Shared({
         className="host-page"
         disabled={copy}
       >
-        <Sec
-          id="all"
-          title={t('env.shared')}
-        >
-          <span className="xs muted">{t('env.intro')}</span>
+        <Sec id="all">
+          {can.secrets && adding && (
+            <EnvAdd
+              vars={can.vars}
+              secrets={srcUp}
+              busy={s.busy}
+              add={add}
+            />
+          )}
           <Err e={err || s.err} />
           {held && (
             <div className="banner warn">
@@ -288,24 +321,39 @@ function Shared({
             </div>
           )}
           {!!rows.length && (
+            <div className="fleet-bar">
+              {chip('all', t('env.all'))}
+              {chip('secrets', t('env.secretsOnly'))}
+              {chip('missing', t('env.missingOn', { n: rows.filter((r) => missing(r) > 0).length }))}
+              <span className="grow" />
+              <input
+                type="search"
+                className="input fleet-filter"
+                placeholder={t('env.filter')}
+                aria-label={t('env.filter')}
+                value={q}
+                spellCheck={false}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+          )}
+          {!!rows.length && (
             <List
-              label={t('env.shared')}
+              label={t('env.vars')}
               className="kit-hosts"
               // a phone's: three columns, the value or the badge in the name's cell (the mockup's E)
               cols={
                 isRemote
-                  ? 'minmax(0, 1.3fr) minmax(0, 1fr) 44px'
-                  : 'minmax(150px, 1.2fr) minmax(150px, 1.4fr) minmax(130px, 1fr) 96px'
+                  ? 'minmax(0, 1.3fr) minmax(0, 1fr) 88px'
+                  : 'minmax(150px, 1.3fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr)'
               }
               head={
-                isRemote
-                  ? undefined
-                  : [t('env.col.name'), t('env.col.value'), t('settings.page.groups'), t('env.allChats')]
+                isRemote ? undefined : [t('env.col.key'), t('env.col.value'), t('env.col.scope'), t('env.col.sync')]
               }
               open={open ?? undefined}
               setOpen={(x) => setOpen(x ?? null)}
             >
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <ListRow
                   key={`${r.kind}/${r.name}`}
                   id={`${r.kind}/${r.name}`}
@@ -359,28 +407,24 @@ function Shared({
                         <span className="mono xs">{r.value}</span>
                       ),
                     ),
-                    <span key="groups">{groupsWord(groups, r.groups)}</span>,
-                    r.kind === 'secret' ? (
-                      <Switch
-                        key="all"
-                        aria-label={`${t('env.allChats')}: ${r.name}`}
-                        checked={r.allChats}
-                        // taken: a group of it has a variable of its own by the name, which it would replace
-                        disabled={!can.vars || s.busy || !rowCan(r).allChats}
-                        title={r.taken ? t('env.allChatsHint') : undefined}
-                        onChange={(e) => void go(() => w.allChats(r.name, e.target.checked, r.groups))}
-                      />
-                    ) : (
-                      <span
-                        key="all"
-                        className="dim"
-                      >
-                        —
-                      </span>
-                    ),
+                    ...(isRemote ? [] : [<span key="groups">{groupsWord(groups, r.groups)}</span>]),
+                    <span key="sync">{sync(r)}</span>,
                   ]}
                   body={
                     <>
+                      {r.kind === 'secret' && (
+                        <div className="ls-acts">
+                          <b>{t('env.allChats')}</b>
+                          <Switch
+                            aria-label={`${t('env.allChats')}: ${r.name}`}
+                            checked={r.allChats}
+                            // taken: a group of it has a variable of its own by the name, which it would replace
+                            disabled={!can.vars || s.busy || !rowCan(r).allChats}
+                            title={r.taken ? t('env.allChatsHint') : undefined}
+                            onChange={(e) => void go(() => w.allChats(r.name, e.target.checked, r.groups))}
+                          />
+                        </div>
+                      )}
                       {groups && can.vars && (
                         <div className="ls-acts">
                           <b>{t('settings.page.groups')}</b>
@@ -487,7 +531,8 @@ function Shared({
               ))}
             </List>
           )}
-          {can.secrets && (
+          {!!rows.length && !shown.length && <Empty>{t('settings.searchEmpty')}</Empty>}
+          {!rows.length && can.secrets && !adding && (
             <EnvAdd
               vars={can.vars}
               secrets={srcUp}

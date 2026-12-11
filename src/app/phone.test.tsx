@@ -235,16 +235,17 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
       client: { call: mock.call, on: mock.on } as never,
       copy: false,
       files: false,
-      toHost() {},
     }),
   )
   await r.settle()
+  // the head's Add variable opens the add form
+  await act(async () => r.find((e) => e.props.className === 'btn solid sm')[0]!.props.onClick())
+  await r.settle()
   const page = html(r.el())
-  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 44px') // the mockup's three columns
+  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 88px') // the mockup's three columns
   expect(page).not.toContain('ls-head')
-  // the masked value in the name's cell; «Into all chats» off: dock.json is the computer's
+  // the masked value in the name's cell
   expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="meta">/)
-  expect(page).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled)/)
   expect(page).not.toContain(t('vault.deleteGo'))
   expect(page).toContain(t('env.phone').replaceAll("'", '&#x27;'))
   expect(page).toContain(`disabled="">${t('env.kindVar')}</button>`) // a variable is the computer's to add

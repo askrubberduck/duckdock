@@ -415,3 +415,17 @@ fieldset.p-remote {
   display: block;
   margin-top: 2px;
 }
+/* Environment (settings-vault.tsx): its hint and Add variable; its tabs and the Effective tab's host */
+.env-head,
+.env-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+.env-tabs {
+  border-bottom: 1px solid var(--border);
+}
+.env-tabs > .tabs {
+  border-bottom: 0;
+}

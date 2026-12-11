@@ -889,7 +889,6 @@ export function Settings({
                   client={client}
                   copy={locked}
                   files={lab('vault')}
-                  toHost={hostEnv}
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
