@@ -10,7 +10,9 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
+import { groupList, kitSource } from '../client/kit-look.ts'
+import { useGroups } from '../client/kit-reads.ts'
+import { AGENT_NAME, fmtTime } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
 import { readSettings } from '../client/scope.ts'
@@ -31,6 +33,7 @@ import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settin
 import { ArchivePage } from './settings-archive.tsx'
 import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
+import { HostsPage, ProjectsPage } from './settings-fleet.tsx'
 import { GroupsPage } from './settings-groups.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
@@ -47,18 +50,15 @@ import { TasksSec } from './settings-tasks.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { StatusDot } from './ui/list.tsx'
 import { Seg, Select, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-// The nav's groups, in its order (the human, 2026-12-06); the repositories go after WORK, the host list before HOSTS.
+// The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
 const PERSONAL = ['general', 'appearance', 'notifications'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
 const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
-const HOSTS = ['hub'] as const // below the host list and Add host
-const HOST_GROUPS = ['groups', 'env', 'kits', 'archive'] as const
-const ACCESS = ['devices'] as const
-const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...HOSTS, ...HOST_GROUPS, ...ACCESS]
+const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'devices', 'archive'] as const
+const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
@@ -97,24 +97,26 @@ const copyName = (g: Group, o: Group['on'][number]) =>
   g.on.filter((x) => x.h === o.h).length > 1 ? `${o.h.name} · ${o.p.path}` : o.h.name
 const ICON = {
   general: 'settings',
+  projects: 'folder',
+  hosts: 'server',
   appearance: 'eye',
   notifications: 'bell',
-  models: 'listChecks',
+  models: 'layers',
   trackers: 'puzzle',
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
   groups: 'layers',
-  kits: 'layers',
-  archive: 'folder',
-  devices: 'phone',
+  kits: 'archive',
+  archive: 'trash',
+  devices: 'plug',
   agents: 'terminal',
-  env: 'key',
-  permissions: 'shieldCheck',
-  subchats: 'gitBranch',
+  env: 'lock',
+  permissions: 'lock',
+  subchats: 'messageSquare',
   mcp: 'plug',
-  git: 'file',
-  factory: 'layers',
+  git: 'gitBranch',
+  factory: 'zap',
 } as const
 const pageTitle = (k: PageK) => t(`settings.page.${k}`)
 type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
@@ -231,6 +233,7 @@ export function Settings({
 
   const h = state.hosts.find((x) => x.name === host)
   const repos = repoRows()
+  const kitGroups = useGroups(kitSource() ?? '')
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
@@ -383,29 +386,39 @@ export function Settings({
       {label}
     </button>
   )
+  // A nav item's meta: the fleet's counts, else a page in testing's tag.
+  const metaOf = (k: PageK) =>
+    k === 'projects'
+      ? String(repos.length)
+      : k === 'hosts'
+        ? String(state.hosts.length)
+        : k === 'groups'
+          ? kitGroups && String(groupList(kitGroups).length)
+          : BETA.includes(k)
+            ? t('settings.beta')
+            : EXPERIMENTAL.includes(k)
+              ? t('settings.experimental')
+              : null
   const items = (ks: readonly PageK[]) =>
-    shown(ks).map((k) =>
-      navBtn(
+    shown(ks).map((k) => {
+      const meta = metaOf(k)
+      return navBtn(
         k,
-        page.k === k,
+        page.k === k || (k === 'projects' && page.k === 'repo') || (k === 'hosts' && page.k === 'host'),
         { k },
         host,
         ICON[k],
-        BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
-          <>
-            <span
-              className="trunc"
-              title={pageTitle(k)}
-            >
-              {pageTitle(k)}
-            </span>
-            <span className="meta">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
-          </>
-        ) : (
-          <span className="trunc">{pageTitle(k)}</span>
-        ),
-      ),
-    )
+        <>
+          <span
+            className="trunc"
+            title={pageTitle(k)}
+          >
+            {pageTitle(k)}
+          </span>
+          {meta && <span className="meta">{meta}</span>}
+        </>,
+      )
+    })
   const group = (title: string, ks: readonly PageK[]) =>
     shown(ks).length > 0 && (
       <div
@@ -506,110 +519,7 @@ export function Settings({
               {group(t('settings.group.personal'), PERSONAL)}
               {group(t('settings.group.agents'), AGENTS_PAGES)}
               {group(t('settings.group.work'), WORK)}
-              {!!repos.length && (
-                <div className="rail-group">
-                  <div className="rail-lbl">{t('settings.group.repos')}</div>
-                  {repos.map((g) => {
-                    const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])]
-                    return navBtn(
-                      `r/${g.key}`,
-                      page.k === 'repo' && page.key === g.key,
-                      ...toRepo(g),
-                      'folder',
-                      <>
-                        <span className="mono trunc">{repoName(g)}</span>
-                        {!!on.length && (
-                          <span
-                            className="meta trunc"
-                            title={on.join(', ')}
-                          >
-                            {on.length > 2 ? `${on[0]} +${on.length - 1}` : on.join(', ')}
-                          </span>
-                        )}
-                      </>,
-                    )
-                  })}
-                </div>
-              )}
-              <div className="rail-group">
-                <div className="rail-lbl">{t('settings.group.hosts')}</div>
-                {state.hosts.map((x) => {
-                  const l = hostLook(x)
-                  return navBtn(
-                    `h/${x.name}`,
-                    page.k === 'host' && host === x.name,
-                    { k: 'host', tab: 'overview' },
-                    x.name,
-                    null,
-                    <>
-                      <StatusDot
-                        role={l.role}
-                        hollow={!x.connected}
-                        pulse={l.pulse}
-                      />
-                      <span className="mono trunc">{x.name}</span>
-                      {!!x.hub?.length && <span className="meta accent">{t('settings.page.hub')}</span>}
-                      <span className="meta">
-                        {x.name === cur
-                          ? t('settings.nav.current')
-                          : l.role === 'ok'
-                            ? ''
-                            : x.connected
-                              ? l.word
-                              : l.down}
-                      </span>
-                    </>,
-                    ' nav-host',
-                  )
-                })}
-                {/* the Mac's hosts: none turned on or removed from a phone */}
-                {(isRemote ? [] : offHosts()).map((x) => (
-                  <div
-                    key={`off/${x}`}
-                    className="nav-host host-off"
-                  >
-                    <span className="dot hollow" />
-                    <span className="mono muted trunc">{x}</span>
-                    <span className="meta">{t('settings.nav.off')}</span>
-                    <button
-                      className="btn sm"
-                      onClick={() => client.enableHost(x, true).catch(notifyError)}
-                    >
-                      {t('settings.hosts.enable')}
-                    </button>
-                    {x !== 'local' && (
-                      <button
-                        className="btn sm danger"
-                        onClick={() => setRmOff(x)}
-                      >
-                        {t('settings.hosts.remove')}
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {rmOff && (
-                  <ConfirmDialog
-                    text={t('confirm.removeHostOff', { name: rmOff })}
-                    act={() => client.removeHost(rmOff).catch(notifyError)}
-                    close={() => setRmOff(null)}
-                  />
-                )}
-                {!isRemote && (
-                  <button
-                    className="nav-it"
-                    onClick={() => guard(addHost)}
-                  >
-                    <Icon
-                      name="plus"
-                      size={14}
-                    />
-                    <span className="trunc">{t('cmd.addHost')}</span>
-                  </button>
-                )}
-                {items(HOSTS)}
-              </div>
-              {group(t('settings.group.hostGroups'), HOST_GROUPS)}
-              {group(t('settings.group.access'), ACCESS)}
+              {group(t('settings.group.fleet', { projects: repos.length, hosts: state.hosts.length }), FLEET)}
             </>
           )}
         </div>
@@ -730,6 +640,35 @@ export function Settings({
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
             {page.k === 'trackers' && <Trackers api={tickets} />}
+            {page.k === 'projects' && (
+              <ProjectsPage
+                repos={repos}
+                repoName={repoName}
+                layer={layer}
+                open={(g) => go(...toRepo(g))}
+              />
+            )}
+            {page.k === 'hosts' && (
+              <>
+                <HostsPage
+                  call={client.call}
+                  hosts={state.hosts}
+                  off={isRemote ? [] : offHosts()}
+                  cur={cur}
+                  open={(x) => go({ k: 'host', tab: 'overview' }, x)}
+                  add={isRemote ? undefined : () => guard(addHost)}
+                  enable={(x) => void client.enableHost(x, true).catch(notifyError)}
+                  remove={setRmOff}
+                />
+                {rmOff && (
+                  <ConfirmDialog
+                    text={t('confirm.removeHostOff', { name: rmOff })}
+                    act={() => client.removeHost(rmOff).catch(notifyError)}
+                    close={() => setRmOff(null)}
+                  />
+                )}
+              </>
+            )}
             {page.k === 'board' && (
               <>
                 <LabRow lab="board" />
@@ -788,7 +727,7 @@ export function Settings({
                 />
               </fieldset>
             )}
-            {page.k === 'devices' && shown(ACCESS).length > 0 && (
+            {page.k === 'devices' && shown(['devices']).length > 0 && (
               <DevicesPage
                 api={client.devices}
                 open={(u) => sysOpen(client, u)}

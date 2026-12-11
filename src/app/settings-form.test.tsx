@@ -17,6 +17,7 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
+import { ProjectsPage } from './settings-fleet.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
@@ -430,14 +431,11 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
   }
   try {
     const r = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
-    const repos = r.find((e) => e.props.className?.startsWith?.('nav-it') && e.key?.startsWith('r/'))
-    expect(repos.map((e) => text(e.props.children))).toEqual([
-      'demolocal, server-1',
-      'notes · local',
-      'legacylocal',
-      'appserver-1',
-    ])
-    expect(nav(r, 'r/').filter(([, on]) => on)).toEqual([['r/o:github.com/me/demo', true]])
+    // the nav's one Projects item stays on for a project's page; its table lists one row per origin
+    expect(nav(r, 'projects')).toEqual([['projects', true]])
+    const r2 = await at({ tab: 'projects' })
+    const page = r2.find((e) => e.type === ProjectsPage)[0]!.props
+    expect(page.repos.map(page.repoName)).toEqual(['demo', 'notes · local', 'legacy', 'app'])
     const copies = r.find((e) => e.props.name === 'copy')[0]!.props
     expect(copies.options.map((o: { label: string }) => o.label)).toEqual(['local', 'server-1'])
     expect(copies.value).toBe('server-1/p5')

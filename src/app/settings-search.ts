@@ -72,6 +72,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     lab('artifacts') ? t('settings.overrides') : '',
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  projects: () => ['project projects repo repository проект', t('fleet.overrides')],
+  hosts: () => ['host hosts server ssh хост', t('cmd.addHost'), t('settings.hosts.enable')],
   groups: () => ['group groups hosts kits variables env', t('groups.new')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [

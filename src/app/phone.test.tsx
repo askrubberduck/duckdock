@@ -144,17 +144,18 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
       .filter((e) => e.props.className?.startsWith?.('nav-it'))
       .map((e) => text(e.props.children))
   const d = await host(settings)
-  expect(nav(d.el())).toContain(t('cmd.addHost'))
+  expect(nav(d.el())).toContain(`${t('settings.page.hub')}`)
   d.done()
   ;(width(390), asRemote(true))
   const r = await host(settings)
   const pages = nav(r.el())
   expect(pages).not.toContain(t('cmd.addHost'))
   for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
-  // Remote access is the access group's one page: no empty heading over nothing (the 2026-12-06 regroup)
+  // the fleet's projects and hosts are one item each in its one group, not a list each (the design's settings-all)
   const heads = r.find((e) => e.props.className === 'rail-lbl').map((e) => text(e.props.children))
-  expect(heads).toContain(t('settings.group.hostGroups'))
-  expect(heads).not.toContain(t('settings.group.access'))
+  expect(
+    heads.filter((x) => x.startsWith(t('settings.group.fleet', { projects: 0, hosts: 0 }).split(' (')[0]!)),
+  ).toHaveLength(1)
   expect(pages).toContain(t('settings.page.agents'))
   expect(text(all(r.el()).find((e) => e.type === 'h1')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()

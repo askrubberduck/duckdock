@@ -339,6 +339,23 @@ export function Sec({
   )
 }
 
+// A row's hint is one short line (the design's setting-label): a text of more sentences shows its first, the rest in a
+// fold under it.
+const hintOf = (x: ReactNode) => {
+  const i = typeof x === 'string' ? x.search(/[.!?] \S/) : -1
+  if (i < 0) return <span className="xs muted">{x}</span>
+  const text = x as string
+  return (
+    <>
+      <span className="xs muted">{text.slice(0, i + 1)}</span>
+      <details className="setting-more">
+        <summary className="xs muted">{t('settings.more')}</summary>
+        <span className="xs muted">{text.slice(i + 2)}</span>
+      </details>
+    </>
+  )
+}
+
 // A settings row: its title, one grey line, an optional hint line, the control on one axis right, a hairline under it.
 // mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's);
 // wide: a long control (a form, a list) under the title.
@@ -383,8 +400,8 @@ export function Row({
           {title}
           {tag && <> {tag}</>}
         </b>
-        {desc && <span className="setting-desc muted">{desc}</span>}
-        {hint && <span className="setting-desc muted">{hint}</span>}
+        {desc && hintOf(desc)}
+        {hint && hintOf(hint)}
         {mark}
       </div>
       <div className="setting-ctl">{children}</div>

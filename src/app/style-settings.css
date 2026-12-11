@@ -391,3 +391,27 @@ fieldset.p-remote {
   align-items: center;
   gap: var(--sp-2);
 }
+/* the fleet's tables (settings-fleet.tsx): filter chips, the filter, Add host */
+.fleet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fleet-filter {
+  width: 240px;
+}
+/* a row's hint past its first sentence (settings-kit Row) */
+.setting-more > summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline dotted;
+}
+.setting-more > summary::-webkit-details-marker {
+  display: none;
+}
+.setting-more > span {
+  display: block;
+  margin-top: 2px;
+}

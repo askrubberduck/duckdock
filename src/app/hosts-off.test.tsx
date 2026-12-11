@@ -11,6 +11,7 @@ import { all } from './factory-harness.tsx'
 import { offHosts, syncLoadout } from './models.tsx'
 import { chatBody } from './panes/chat.tsx'
 import { host, html, noDock, text } from './phone-harness.tsx'
+import { HostsPage } from './settings-fleet.tsx'
 import { Settings } from './settings.tsx'
 
 let emit = (_: any) => {}
@@ -51,7 +52,7 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
         enableHost: async (n: string, on: boolean) => void did.push([n, on]),
       } as never,
       tickets: mockTickets() as never,
-      init: { tab: 'general' },
+      init: { tab: 'hosts' },
       close() {},
       login() {},
       logout() {},
@@ -62,17 +63,13 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
       fileItems: () => [],
     }),
   )
-  const rows = all(s.el()).filter((e) => e.props.className === 'nav-host host-off')
-  expect(
-    rows.map((r) =>
-      all(r.props.children)
-        .filter((e) => e.type === 'button')
-        .map((b) => text(b.props.children)),
-    ),
-  ).toEqual([[t('settings.hosts.enable')], [t('settings.hosts.enable'), t('settings.hosts.remove')]])
-  all(rows[1]!.props.children)
-    .find((e) => e.type === 'button')!
-    .props.onClick()
+  // the Hosts table lists the off hosts, each with Enable (and Remove, but not local)
+  const page = all(s.el()).find((e) => e.type === HostsPage)!
+  expect(page.props.off).toEqual(['local', 'box'])
+  const out = html(page)
+  expect(out.split(t('settings.hosts.enable')).length - 1).toBe(2)
+  expect(out.split(t('settings.hosts.remove')).length - 1).toBe(1)
+  page.props.enable('box')
   expect(did).toEqual([['box', true]])
   s.done()
   state.hosts = was
