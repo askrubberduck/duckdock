@@ -13,22 +13,6 @@
   white-space: normal;
   pointer-events: none;
 }
-.tk-pop b {
-  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
-  color: var(--accent-text);
-  margin-right: var(--sp-2);
-}
-.tk-pop .pill.started {
-  color: var(--warn);
-}
-.tk-pop .pill.done {
-  color: var(--ok);
-}
-.tk-pop .ti {
-  font-size: var(--t-sm);
-  font-weight: 600;
-  color: var(--fg);
-}
 .prose {
   font-size: var(--t-sm);
   line-height: var(--lh-sm);
@@ -37,11 +21,11 @@
 }
 .prose > *,
 .prose li > *,
-.prose blockquote > * {
+.prose .quote > * {
   margin: 0;
 }
 .prose > * + *,
-.prose blockquote > * + *,
+.prose .quote > * + *,
 .prose li > * + * {
   margin-top: var(--sp-3);
 }
@@ -97,11 +81,6 @@
   background: var(--surface-2);
   padding: 0.05em 0.35em;
 }
-.prose blockquote {
-  border-left: 2px solid var(--border-strong);
-  padding-left: var(--sp-3);
-  color: var(--fg-muted);
-}
 .prose hr {
   border: none;
   border-top: 1px solid var(--border);
@@ -112,84 +91,20 @@
   font-size: var(--t-code);
   color: var(--fg-muted);
 }
-.md-table {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.md-table table {
-  border-collapse: collapse;
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-.md-table th {
-  text-align: left;
-  font-weight: 600;
-}
-.md-table :is(th, td) {
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-.md-table tr:last-child td {
-  border-bottom: none;
-}
-/* a code block: no header bar; its language (when set) and copy sit in a corner that the code keeps clear of:
-   --corner is the language's length (markdown.tsx), measured in the code's own wider ch; --copy is the copy
-   button's size, a touch target on phone and tablet */
-.md-code {
-  --copy: var(--touch, var(--h-xs));
-  position: relative;
-  min-height: calc(var(--copy) + 2 * var(--sp-1));
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  overflow: hidden;
-}
-.md-code > .corner {
-  position: absolute;
-  top: var(--sp-1);
-  right: var(--sp-1);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
-  background: var(--surface-1); /* a first line wider than the block scrolls under it */
-}
-.md-code > .corner > button {
-  width: var(--copy);
-  height: var(--copy);
-  padding: 0;
-}
-/* copy shows on hover or focus, and stays in the Tab order */
-.md-code > .corner > .reveal {
-  visibility: visible;
-}
-@media (hover: hover) {
-  .md-code:not(:hover, :focus-within) > .corner > .reveal {
-    opacity: 0;
-  }
-}
-.md-code pre {
-  margin: 0;
-  padding: var(--sp-3) calc(var(--corner, 0ch) + var(--copy) + 2 * var(--sp-1) + var(--sp-2)) var(--sp-3) var(--sp-3);
-  overflow-x: auto;
-  white-space: pre;
-  word-break: normal;
-  font: var(--t-code)/var(--lh-code) var(--font-mono);
-}
-.md-code code span {
+/* code keeps its highlight's colours (shiki's variables: light and dark) */
+.output pre span[style] {
   color: var(--shiki-light);
   font-style: var(--shiki-light-font-style);
   font-weight: var(--shiki-light-font-weight);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .md-code code span {
+  :root:not([data-theme="light"]) .output pre span[style] {
     color: var(--shiki-dark);
     font-style: var(--shiki-dark-font-style);
     font-weight: var(--shiki-dark-font-weight);
   }
 }
-:root[data-theme="dark"] .md-code code span {
+:root[data-theme="dark"] .output pre span[style] {
   color: var(--shiki-dark);
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);

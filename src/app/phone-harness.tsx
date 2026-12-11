@@ -319,7 +319,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
       return { x: r.x, y: r.y, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, cols: c.gridTemplateColumns, gap: c.columnGap, display: c.display }; });
     // a scroller scrolling sideways, a code block's own aside
-    const wide = [...d.querySelectorAll("body *")].filter((e) => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(w.getComputedStyle(e).overflowX) && !e.closest("pre, .md-code, textarea"))
+    const wide = [...d.querySelectorAll("body *")].filter((e) => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(w.getComputedStyle(e).overflowX) && !e.closest("pre, .output, textarea"))
       .map((e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : ""));
     // every scroller at its start, then at its end
     const scrollers = [...d.querySelectorAll("body *")].filter((e) => scrolls(e) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1));

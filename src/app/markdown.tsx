@@ -86,12 +86,16 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
           role="tooltip"
           style={{ left: at.left, top: at.bottom + 4 }}
         >
-          <span>
-            <b>{r.key}</b>
-            {x && <span className={`pill ${x.category}`}>{x.state || t(`ticket.cat.${x.category}`)}</span>}
+          <span className="hstack gap-2">
+            <b className="mono">{r.key}</b>
+            {x && (
+              <span className={x.category === 'started' ? 'warn' : x.category === 'done' ? 'ok' : 'muted'}>
+                {x.state || t(`ticket.cat.${x.category}`)}
+              </span>
+            )}
             {x && <span className="muted">· {TRACKER_NAME[x.tracker]}</span>}
           </span>
-          {x && <span className="ti">{x.title}</span>}
+          {x && <span className="strong">{x.title}</span>}
           {item && (
             <span className="muted">{t('ticket.link.factory', { state: t(`factory.state.${item.state}`) })}</span>
           )}
@@ -364,7 +368,14 @@ function blocks(ts: Token[], d = 0): ReactNode {
           />
         )
       case 'blockquote':
-        return <blockquote key={i}>{blocks(x.tokens, d + 1)}</blockquote>
+        return (
+          <blockquote
+            key={i}
+            className="quote"
+          >
+            {blocks(x.tokens, d + 1)}
+          </blockquote>
+        )
       case 'hr':
         return <hr key={i} />
       case 'html':
@@ -398,9 +409,9 @@ function blocks(ts: Token[], d = 0): ReactNode {
         return (
           <div
             key={i}
-            className="md-table"
+            className="scroll-box"
           >
-            <table>
+            <table className="table">
               <thead>
                 <tr>
                   {x.header.map((c, j) => (
@@ -619,42 +630,38 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const lines = hl && code.startsWith(hl.code) ? hl.lines : null
   return (
     <div
-      className="md-code"
+      className="output"
       ref={el}
-      style={lang ? ({ '--corner': `${lang.length}ch` } as React.CSSProperties) : undefined}
     >
-      <div className="corner">
-        {lang && <span>{lang}</span>}
+      <div className="output-head">
+        <span>{lang}</span>
         <IconButton
           icon="copy"
-          className="reveal"
           label={t('chat.copy')}
           onClick={() => copy(code)}
         />
       </div>
       <pre>
-        <code>
-          {lines ? (
-            <>
-              {lines.map((l, i) => (
-                <span key={i}>
-                  {l.map((s, j) => (
-                    <span
-                      key={j}
-                      style={s.htmlStyle as React.CSSProperties}
-                    >
-                      {s.content}
-                    </span>
-                  ))}
-                  {i < lines.length - 1 && '\n'}
-                </span>
-              ))}
-              {code.slice(hl!.code.length)}
-            </>
-          ) : (
-            code
-          )}
-        </code>
+        {lines ? (
+          <>
+            {lines.map((l, i) => (
+              <span key={i}>
+                {l.map((s, j) => (
+                  <span
+                    key={j}
+                    style={s.htmlStyle as React.CSSProperties}
+                  >
+                    {s.content}
+                  </span>
+                ))}
+                {i < lines.length - 1 && '\n'}
+              </span>
+            ))}
+            {code.slice(hl!.code.length)}
+          </>
+        ) : (
+          code
+        )}
       </pre>
     </div>
   )
