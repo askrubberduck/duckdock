@@ -84,7 +84,8 @@ export function placePop(el: HTMLElement, a: Box, side: string, w: Window) {
 // A floating surface (position: fixed) at its anchor, flipped to stay on screen: below it (a dropdown), beside it (side
 // "right": a submenu) or above it (side "up"). anchor as a function: read from the popover's element once mounted (its
 // parent's box). It closes on Esc and, unless nested (a submenu, which its root covers), on a press outside it (an
-// opener's press toggles it instead) or the window losing focus. focus: it takes the focus (unless a child took it) and
+// opener's press toggles it instead; a press in another popover, such as a menu that it opened into body, is inside) or
+// the window losing focus. focus: it takes the focus (unless a child took it) and
 // gives it back on close; without, the focused field keeps it, and a press in that field leaves it open.
 // stretch: as wide as the anchor.
 export function Popover({
@@ -135,7 +136,7 @@ export function Popover({
       const el = e.target as Element
       if (
         !ref.current?.contains(el)
-        && !el.closest?.('[aria-haspopup][aria-expanded="true"]')
+        && !el.closest?.('.pop, [aria-haspopup][aria-expanded="true"]')
         && !(!focus && prev?.contains(el))
       )
         shut.current()
