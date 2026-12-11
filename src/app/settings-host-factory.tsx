@@ -618,7 +618,7 @@ export function FactoryPage({
               ))}
           </tbody>
         </table>
-        <div className="row-actions">
+        <div className="hrow gap-2">
           {menu(adds[k], (c) => setAdds((x) => ({ ...x, [k]: c })), t(`factorySettings.group.${k}`))}
           <button
             type="button"
@@ -732,7 +732,7 @@ export function FactoryPage({
       {copy ? (
         <Mark s={s} />
       ) : (
-        <div className="row-actions fac-pick">
+        <div className="hrow gap-2 fac-pick">
           {!app && <b>{t('factorySettings.project')}</b>}
           {!app && (
             <Select
@@ -882,7 +882,7 @@ export function FactoryPage({
                 <p className="muted">{t('factorySettings.auto.none')}</p>
               )}
               {nextAutoFrom(rules) && (
-                <div className="row-actions">
+                <div className="hrow gap-2">
                   <button
                     type="button"
                     className="btn sm"
@@ -940,7 +940,7 @@ export function FactoryPage({
                 </tbody>
               </table>
               {!roles.length && <small className="muted">{t('factorySettings.role.none')}</small>}
-              <div className="row-actions">
+              <div className="hrow gap-2">
                 <input
                   className="input mono"
                   value={role.name}

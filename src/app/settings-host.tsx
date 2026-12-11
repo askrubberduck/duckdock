@@ -364,7 +364,7 @@ export function OverviewTab({
         }
       >
         <Err e={rs.err} />
-        <div className="danger-row">
+        <div className="hrow gap-2">
           <span className="grow">
             <span className="mono">{h.version ?? '?'}</span>
             <br />
@@ -491,7 +491,7 @@ export function OverviewTab({
           title={t('settings.danger')}
           className="danger-zone"
         >
-          <div className="danger-row">
+          <div className="hrow gap-2">
             <span className="grow">
               {t(host === 'local' ? 'settings.disableLocalNote' : 'settings.disableHostNote')}
             </span>
@@ -503,7 +503,7 @@ export function OverviewTab({
             </button>
           </div>
           {host !== 'local' && (
-            <div className="danger-row">
+            <div className="hrow gap-2">
               <span className="grow">{t('settings.removeHostNote')}</span>
               <button
                 className="btn danger"

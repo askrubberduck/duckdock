@@ -110,23 +110,10 @@
   display: inline-flex;
 }
 .row-actions,
-.usage-pop-head,
-.danger-row,
-.prov-foot {
+.usage-pop-head {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-}
-.field-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.key-row > .mono {
-  min-width: var(--label-w);
-}
-.key-row input {
-  min-width: 0;
 }
 /* An agent's providers (agent-providers.tsx): a list in one frame, a row's menu on ⋯, its key form under it. */
 .prov-mark {
@@ -164,9 +151,6 @@
 }
 .prov-edit {
   padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
-}
-.prov-foot button {
-  flex-shrink: 0;
 }
 .modal.prov-modal {
   width: min(560px, 92vw);
@@ -483,16 +467,6 @@ details.adv[open] > summary {
   margin-bottom: var(--sp-2);
 }
 /* Task routing (settings-tasks.tsx): a row a task, its editor under it */
-.task-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.task-note {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-}
 /* a task's accordion head (the kit's acc-head): its columns */
 .task-head {
   grid-template-columns: 130px minmax(0, 1fr) auto auto;
@@ -507,9 +481,4 @@ details.adv[open] > summary {
   grid-template-columns: 130px minmax(0, 1fr);
   gap: var(--sp-3);
   align-items: center;
-}
-.task-flags {
-  display: flex;
-  align-items: center;
-  gap: 20px;
 }

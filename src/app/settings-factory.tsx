@@ -260,7 +260,7 @@ export function ViewsSec({
             set={(prompt) => edit({ prompt })}
             hint={t('settings.views.promptHint')}
           />
-          <div className="row-actions">
+          <div className="hrow gap-2">
             <button
               type="button"
               className="btn sm"

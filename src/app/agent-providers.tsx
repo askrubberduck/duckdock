@@ -102,7 +102,7 @@ export function KeyField({
     )
   if (set && used && !edit) {
     return (
-      <div className="key-row">
+      <div className="line-row">
         <span className="mono">{envVar}</span>
         <span className="muted grow">
           {`${t('agents.keySet', { date: dateText(set.updatedAt) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
@@ -121,7 +121,7 @@ export function KeyField({
   return (
     <>
       <form
-        className="key-row"
+        className="line-row"
         onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
       >
         <span className="mono">{envVar}</span>
@@ -181,7 +181,7 @@ function KeyForm({
   const scope = useKeyScope()
   return (
     <form
-      className="key-row"
+      className="line-row"
       onSubmit={(e) => (e.preventDefault(), void save(v, scope.all).then((ok) => ok && (setV(''), done?.())))}
     >
       <input
@@ -292,7 +292,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           })}
         </div>
       )}
-      <div className="prov-foot">
+      <div className="hrow gap-2">
         <button
           className="btn"
           type="button"

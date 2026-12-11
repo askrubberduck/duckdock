@@ -208,17 +208,6 @@ fieldset.host-page {
   padding: 0;
   min-width: 0;
 }
-/* a task's model in its order, and the row that adds a task (settings-tasks.tsx) */
-.task-model,
-.task-add {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.task-add {
-  display: flex;
-  gap: var(--sp-2);
-}
 /* a folded block with chips of its values (settings-kit ChipFold) */
 .arc-sub {
   border-top: 1px solid var(--border);
@@ -236,13 +225,6 @@ fieldset.host-page {
 }
 .arc-sub-body {
   padding-left: var(--sp-6);
-}
-.key-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-1) 0;
-  border-top: 1px solid var(--border);
 }
 .repo-row {
   display: grid;

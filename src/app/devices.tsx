@@ -240,7 +240,7 @@ export function DevicesPage({
                 {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
               </span>
               {code.login && <p className="muted">{t('devices.login', { login: code.login })}</p>}
-              <div className="row-actions">
+              <div className="hrow gap-2">
                 <label className="muted">
                   {t('devices.name')}{' '}
                   <input
@@ -286,7 +286,7 @@ export function DevicesPage({
                     + (d.push ? ` · ${t('devices.push')}` : ''),
                   <label
                     key="term"
-                    className="row-actions"
+                    className="hrow gap-2"
                   >
                     <Switch
                       name={`device-term-${d.id}`}

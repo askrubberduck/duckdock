@@ -63,16 +63,16 @@ export function TasksSec({
     <section
       ref={ref}
       id="sec-tasks"
-      className="task-list"
+      className="vstack gap-3"
     >
-      <div className="task-note">
+      <div className="hrow gap-2 items-baseline">
         <span className="xs muted">{t('task.note')}</span>
         <span className="meta">{t('settings.experimental')}</span>
         <Mark s={s} />
       </div>
       <Err e={s.err} />
       <fieldset
-        className="spawn-ctl task-list"
+        className="spawn-ctl vstack gap-3"
         disabled={off || s.busy}
       >
         {entries.map(([k, r]) => {
@@ -132,7 +132,7 @@ export function TasksSec({
                       {models.map((c, i) => (
                         <span
                           key={`${i}:${configText(c)}`}
-                          className="task-model"
+                          className="hstack gap-1"
                         >
                           <span className="meta">{i + 1}.</span>
                           {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
@@ -153,7 +153,7 @@ export function TasksSec({
                   )}
                   {line(
                     t('task.rights'),
-                    <span className="task-flags">
+                    <span className="hrow gap-4">
                       {(['write', 'other'] as const).map((f) => (
                         <label
                           key={f}
@@ -186,7 +186,7 @@ export function TasksSec({
             </div>
           )
         })}
-        <div className="task-add">
+        <div className="hrow gap-2">
           <input
             className="input mono"
             name="task-name"

@@ -182,7 +182,7 @@ export function GeneralPage({
             role="img"
             aria-label="duckdock"
           />
-          <div className="field-block">
+          <div className="vstack gap-1">
             <span>
               <b>duckdock</b> <span className="mono muted">{l.version ?? '…'}</span>
             </span>
@@ -215,7 +215,7 @@ export function GeneralPage({
         </div>
         {l.prefsFile
           && !isRemote && ( // the Mac's editor
-            <div className="row-actions">
+            <div className="hrow gap-2">
               <button
                 className="btn sm"
                 onClick={() => openFile(l.prefsFile!)}

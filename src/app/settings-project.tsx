@@ -491,7 +491,7 @@ export function ProjectPage({
             )}
             {v && (
               <>
-                <div className="row-actions trust-file">
+                <div className="hrow gap-2 trust-file">
                   <b>{t('settings.project.file')}</b>
                   <span className="muted mono">{v.source ? FILE[v.source] : t('settings.project.none')}</span>
                   {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
