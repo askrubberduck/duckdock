@@ -290,23 +290,10 @@ fieldset.p-remote {
   border: 0;
   padding-bottom: 0;
 }
-/* Factory layer inheritance chain (settings-host-factory.tsx) */
-.fac-chain,
-.fac-chain-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.fac-chain-step.cur > .src {
+/* Factory layer inheritance chain (settings-host-factory.tsx): the layer that the page edits */
+.fac-legend .cur > .src {
   outline: 1px solid var(--fg);
   outline-offset: 1px;
-}
-.fac-arrow {
-  color: var(--fg-faint);
-}
-.fac-chain-note {
-  margin-left: var(--sp-2);
 }
 /* a row's hint past its first sentence (settings-kit Row) */
 .setting-more > summary {
@@ -329,22 +316,7 @@ fieldset.p-remote {
 .env-tabs > .tabs {
   border-bottom: 0;
 }
-/* Factory settings (settings-host-factory.tsx): three blocks of key rows, each group under its heading */
-.fac-block {
-  gap: var(--sp-2);
-}
-.fac-group,
-.fac-adv {
-  display: flex;
-  flex-direction: column;
-}
-.fac-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2);
-  padding-top: var(--sp-3);
-}
+/* Factory settings (settings-host-factory.tsx): a key's lowercase label starts with a capital; the advanced fold */
 .fac-row .setting-label > b::first-letter {
   text-transform: uppercase;
 }

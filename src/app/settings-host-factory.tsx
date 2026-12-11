@@ -81,7 +81,7 @@ const GroupHead = ({ g }: { g: (typeof FACTORY_GROUPS)[number] }) => {
     <div
       ref={ref}
       id={`sec-factory-${g}`}
-      className="fac-sub"
+      className="hrow gap-2 items-baseline flex-wrap"
     >
       <b>{t(`factorySettings.group.${g}`)}</b>
       <span className="xs muted">{t(`factorySettings.groupHint.${g}`)}</span>
@@ -722,12 +722,7 @@ export function FactoryPage({
         {rows}
       </details>
     ) : (
-      <div
-        key={g}
-        className="fac-group"
-      >
-        {rows}
-      </div>
+      <div key={g}>{rows}</div>
     )
   }
   const untrusted = !!v?.file && !(v.trust?.state === 'trusted' && proj?.trustMode !== 'unsafe')
@@ -756,17 +751,17 @@ export function FactoryPage({
         </div>
       )}
       {!copy && (
-        <div className="fac-legend fac-chain muted">
+        <div className="fac-legend muted">
           {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f, i) => (
             <span
               key={f}
-              className={`fac-chain-step${f === edited ? ' cur' : ''}`}
+              className={`hstack gap-1${f === edited ? ' cur' : ''}`}
             >
-              {i > 0 && <span className="fac-arrow">→</span>}
+              {i > 0 && <span className="faint">→</span>}
               {chip(f)}
             </span>
           ))}
-          {pid && <span className="fac-chain-note">{t('factorySettings.legend')}</span>}
+          {pid && <span>{t('factorySettings.legend')}</span>}
         </div>
       )}
       {!h.connected && !copy && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
@@ -778,7 +773,7 @@ export function FactoryPage({
         retry={reload}
       />
       {v && (
-        <section className="section fac-block">
+        <section className="section">
           <span className="section-label">{t('factorySettings.block.run')}</span>
           {keyGroup('line')}
           {keyGroup('classes')}
@@ -786,7 +781,7 @@ export function FactoryPage({
         </section>
       )}
       {v && (
-        <section className="section fac-block">
+        <section className="section">
           <span className="section-label">{t('factorySettings.block.gate')}</span>
           {keyGroup('merge')}
           {keyGroup('decide')}
@@ -984,7 +979,7 @@ export function FactoryPage({
         </section>
       )}
       {v && (
-        <section className="section fac-block">
+        <section className="section">
           <span className="section-label">{t('factorySettings.block.capacity')}</span>
           {keyGroup('queue')}
           {app && <Slots client={client} />}
@@ -1022,7 +1017,7 @@ function Slots({ client }: { client: Pick<Client, 'call'> }) {
     )
   return (
     <>
-      <div className="fac-sub">
+      <div className="hrow gap-2 items-baseline flex-wrap">
         <b>{t('factorySettings.slots.title')}</b>
         <span className="xs muted">{t('factorySettings.slots.hint')}</span>
         <Mark s={s} />
