@@ -1,4 +1,34 @@
 /* assistant markdown (markdown.tsx) */
+.tk-pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: grid;
+  gap: var(--sp-1);
+  width: 340px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
+  color: var(--fg-muted);
+  white-space: normal;
+  pointer-events: none;
+}
+.tk-pop b {
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
+  color: var(--accent-text);
+  margin-right: var(--sp-2);
+}
+.tk-pop .pill.started {
+  color: var(--warn);
+}
+.tk-pop .pill.done {
+  color: var(--ok);
+}
+.tk-pop .ti {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--fg);
+}
 .prose {
   font-size: var(--t-sm);
   line-height: var(--lh-sm);

@@ -1,4 +1,26 @@
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
+.scroll-box {
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.slot-row.def {
+  border-color: var(--fg);
+}
+.slot-num {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: var(--surface-2);
+  font: 600 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+}
+.slot-row.def .slot-num {
+  background: var(--fg);
+  color: var(--bg);
+}
 .tab.off {
   opacity: 0.55;
 }
@@ -410,7 +432,15 @@ details.adv[open] > summary {
   gap: var(--sp-2);
   min-width: 0;
 }
+/* Model slots (fallback order) */
 .slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
   cursor: grab;
 }
 .slot-row.off {

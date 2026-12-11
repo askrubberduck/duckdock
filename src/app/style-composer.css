@@ -1,4 +1,22 @@
 /* Command Dock composer (composer.tsx; the design's section 10) and what sits above it: queue, @/# popup, modes, drop */
+.btn.perm-chip {
+  gap: var(--sp-1);
+}
+.btn.perm-chip.warn,
+.btn.perm-chip.warn .att-ic {
+  color: var(--warn);
+}
+/* Send: square solid sm button; turns solid when the textarea has text */
+.btn.send-btn {
+  width: var(--h-xs);
+  height: var(--h-xs);
+  padding: 0;
+}
+.dock-comp:has(textarea:not(:placeholder-shown)) .send-btn {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
 .composer {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
 }
@@ -232,8 +250,10 @@
   color: var(--fg);
   background: var(--hover);
 }
-/* under the text: a permission's warning */
+/* Note under the text (what auto permissions mean), in --warn */
 .dock-note {
+  padding: 0 14px 6px 48px;
+  font-size: var(--t-xs);
   color: var(--warn);
 }
 .dock-foot {

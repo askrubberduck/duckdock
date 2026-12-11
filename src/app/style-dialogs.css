@@ -1,4 +1,48 @@
 /* dialogs (ui.tsx Dialog) */
+/* PlacePicker: where a new chat runs */
+.place-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.place-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.place-row:first-child {
+  border-top: none;
+}
+.place-row:hover {
+  background: var(--hover);
+}
+.place-row.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.place-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.place-mark {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: var(--fg-muted);
+}
+.place-row.on .place-mark {
+  color: var(--fg);
+  font-weight: 600;
+}
 .modal > form {
   display: flex;
   flex-direction: column;

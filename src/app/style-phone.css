@@ -1,3 +1,15 @@
+/* Drawer: the rail over a scrim */
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.drawer-scrim > .rail {
+  width: 288px;
+  box-shadow: var(--shadow-dialog);
+}
 :root {
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -700,6 +712,9 @@ html.phone .modal.sheet {
   border-top: 1px solid var(--border-strong);
 }
 .sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
   padding: var(--sp-3);
   border-bottom: 1px solid var(--border);

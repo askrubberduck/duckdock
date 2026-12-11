@@ -1,9 +1,21 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
+.post-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
 .post-author {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
   flex-wrap: wrap;
   min-width: 0;
 }
 .post-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   opacity: 0;
 }
 .post:is(:hover, :focus-within) .post-acts {
