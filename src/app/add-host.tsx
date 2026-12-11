@@ -340,7 +340,7 @@ function AddHostForm({
         ) : !list ? (
           <Empty>{t('common.loading')}</Empty>
         ) : !aliases.length ? (
-          <div className="empty-box">
+          <div className="card dashed empty-box">
             <b>{t('host.noConfig')}</b>
             <span>{t('host.noConfigNote')}</span>
             <button
@@ -428,7 +428,7 @@ function AddHostForm({
                 ))}
               </div>
             ) : (
-              <div className="empty-box">
+              <div className="card dashed empty-box">
                 <b>{t('host.noMatch', { q: q.trim() })}</b>
                 <span>{t('host.noMatchNote')}</span>
               </div>

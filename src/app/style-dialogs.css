@@ -353,11 +353,6 @@
   gap: var(--sp-3);
   min-width: 0;
 }
-.pr-box,
-.pr-merge {
-  border: 1px solid var(--border);
-  overflow: clip;
-}
 .pr-box-head {
   display: flex;
   align-items: center;
@@ -540,12 +535,7 @@ button.pr-file {
 }
 /* the first run (panes/chat.tsx, onboarding.html): a framed card, three steps, the palette's hint */
 .first-run {
-  display: flex;
-  flex-direction: column;
   gap: var(--sp-3);
-  padding: var(--sp-4);
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
 }
 .first-run-head {
   display: flex;

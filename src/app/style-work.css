@@ -124,12 +124,6 @@
   font-weight: 600;
 }
 /* a card: its title covers it; the ⋯ and the branch above it stay pressable */
-.wcard {
-  position: relative;
-}
-.wcard.need {
-  border-color: var(--accent);
-}
 .wcard-open {
   display: block;
   min-height: 0;

@@ -229,7 +229,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           retry={reload}
         />
       )}
-      {list && !shown.length && <div className="prov-empty muted">{t('providers.none')}</div>}
+      {list && !shown.length && <div className="card dashed muted">{t('providers.none')}</div>}
       {shown.length > 0 && (
         <div className="prov-list">
           {shown.map((p) => {

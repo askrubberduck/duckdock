@@ -165,10 +165,6 @@
 .prov-edit {
   padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
 }
-.prov-empty {
-  padding: var(--sp-3);
-  border: 1px dashed var(--border-strong);
-}
 .prov-foot button {
   flex-shrink: 0;
 }

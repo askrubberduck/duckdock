@@ -343,7 +343,7 @@ export function Activity({
                 />
               ) : (
                 e.n.body && (
-                  <div className="pr-box pr-box-body">
+                  <div className="card">
                     <Markdown text={e.n.body} />
                   </div>
                 )

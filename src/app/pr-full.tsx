@@ -188,7 +188,7 @@ export function PrFull({
             />{' '}
             {tn('pr.filesN', v.files.length)}
           </div>
-          <div className="pr-box">
+          <div className="card flush pr-box">
             {v.files.map((f) => (
               <button
                 key={f.path}
@@ -335,7 +335,7 @@ function MergeBox({
 }) {
   const [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
   return (
-    <div className="pr-merge">
+    <div className="card flush pr-merge">
       <div className="pr-line">
         <span className={`pr-st ${role}`}>
           {icon === 'spin' ? (
@@ -365,7 +365,7 @@ function MergeBox({
 function Body({ v, act }: { v: PrDetail; act: Do }) {
   const [text, setText] = useState<string | null>(null)
   return (
-    <div className="pr-box">
+    <div className="card flush pr-box">
       <div className="pr-box-head muted">
         <b>{v.author}</b>
         <span className="grow">{t('pr.opened', { ago: ago(Date.now() - Date.parse(v.createdAt)) })}</span>

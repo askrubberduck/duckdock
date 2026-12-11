@@ -210,10 +210,6 @@
   color: var(--fg-muted);
 }
 /* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
-.pair-card.on {
-  border-color: var(--fg);
-  background: var(--selected);
-}
 .pair {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

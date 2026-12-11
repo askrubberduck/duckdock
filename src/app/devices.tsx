@@ -206,7 +206,7 @@ export function DevicesPage({
       <Sec
         id="paired"
         title={t('devices.paired')}
-        className={code ? 'pair-card on' : ''}
+        className={code ? 'card on pair-card' : ''}
         head={
           <>
             <span className="grow" />

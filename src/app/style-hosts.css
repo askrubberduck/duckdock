@@ -149,11 +149,7 @@ button.alias[aria-selected="true"] {
   line-height: var(--lh-sm);
 }
 .empty-box {
-  display: grid;
-  justify-items: start;
-  gap: var(--sp-2);
-  padding: var(--sp-6) var(--sp-4);
-  border: 1px dashed var(--border-strong);
+  align-items: flex-start;
   color: var(--fg-muted);
 }
 .empty-box b {

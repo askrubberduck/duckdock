@@ -542,7 +542,7 @@ export const chatBody = (
       ) : noProjects && !noHosts && !connecting ? (
         // first run (onboarding.html): the host, an agent signed in, a project
         <div className="empty">
-          <div className="first-run">
+          <div className="card first-run">
             <div className="first-run-head">
               <span className="mono">duckdock</span>
               <div>
