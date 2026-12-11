@@ -7,7 +7,20 @@
   border-bottom: 1px solid var(--border);
 }
 .place-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-top: 1px solid var(--border);
   cursor: pointer;
+}
+.place-row:first-child {
+  border-top: none;
+}
+.place-row:hover {
+  background: var(--hover);
 }
 .place-row.on {
   background: var(--selected);
@@ -177,11 +190,4 @@
   min-height: var(--h-lg);
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
-}
-.new-place .check {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  margin: var(--sp-2) var(--sp-2) 0;
-  color: var(--fg-muted);
 }

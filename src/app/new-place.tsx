@@ -94,7 +94,7 @@ export function NewPlace({
         role="option"
         tabIndex={-1}
         aria-selected={!!r.sel}
-        className={`line-row inset place-row${r.sel ? ' on' : ''}`}
+        className={`place-row${r.sel ? ' on' : ''}`}
         onClick={r.act}
       >
         <span className="place-left">
@@ -133,13 +133,13 @@ export function NewPlace({
             {list(rows)}
           </div>
           {value.spot === 'ticket' && ticket && (
-            <label className="check">
+            <label className="check xs muted">
               <input
                 className="cb"
                 type="checkbox"
                 checked={breakdown}
                 onChange={(e) => (setBreakdown(e.target.checked), fill(ticket, e.target.checked))}
-              />{' '}
+              />
               {t('modal.breakdown')}
             </label>
           )}
