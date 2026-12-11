@@ -374,10 +374,6 @@ a.inline-att {
   justify-content: space-between;
   gap: var(--sp-2);
 }
-.ctx-row.ctx-tok {
-  justify-content: flex-start;
-  gap: 6px;
-}
 /* Pacing bar: the fill is the use, the vertical tick the share of the window passed (or the auto-compact) */
 .pace-row {
   display: flex;

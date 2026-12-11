@@ -245,7 +245,7 @@ export function ContextChip({
                   title={t('ctx.spentTip')}
                 >
                   <span className="muted">{spentText(u.spent).foot}</span>
-                  <span className="mono b">{spentText(u.spent).month}</span>
+                  <span className="mono strong">{spentText(u.spent).month}</span>
                 </div>
               )
             ) : (
@@ -260,7 +260,7 @@ export function ContextChip({
                     >
                       <div className="pace-head">
                         <span title={paceText(w)}>
-                          <span className="mono b">{windowLabel(w.label, true)}</span>{' '}
+                          <span className="mono strong">{windowLabel(w.label, true)}</span>{' '}
                           <span className={`mono${l ? ` ${l}` : ''}`}>{w.usedPercent ?? '?'}%</span>{' '}
                           <PaceWord
                             w={w}
@@ -294,7 +294,7 @@ export function ContextChip({
               title={`${t('ctx.age', { d: age })} · ${t('ctx.reportTip')}`}
               go={report && (() => (setOpen(false), report()))}
             >
-              <div className="ctx-row ctx-tok">
+              <div className="ctx-row start">
                 <span
                   className="att-ic"
                   title={t('ctx.tokensTip')}
@@ -305,7 +305,7 @@ export function ContextChip({
                   />
                 </span>
                 <span className="mono muted grow">{used === undefined ? '—' : tokens(used)}</span>
-                {cost !== undefined && <span className="mono b">{usd(cost)}</span>}
+                {cost !== undefined && <span className="mono strong">{usd(cost)}</span>}
               </div>
             </Sec>
           )}
