@@ -113,7 +113,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
         wide
       >
         <form
-          className="secret-add"
+          className="hrow gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             const f = e.currentTarget
@@ -121,7 +121,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
           }}
         >
           <input
-            className="input"
+            className="input grow"
             type="password"
             name="apiKey"
             autoComplete="new-password"
@@ -148,7 +148,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
       >
         <form
           key={JSON.stringify(v?.jira)}
-          className="secret-add"
+          className="hrow gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             const f = new FormData(e.currentTarget),
@@ -159,7 +159,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
           }}
         >
           <input
-            className="input"
+            className="input grow"
             name="site"
             defaultValue={v?.jira?.site}
             placeholder="https://acme.atlassian.net"
@@ -167,7 +167,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             spellCheck={false}
           />
           <input
-            className="input"
+            className="input grow"
             name="email"
             type="email"
             defaultValue={v?.jira?.email}
@@ -175,7 +175,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
             required
           />
           <input
-            className="input"
+            className="input grow"
             type="password"
             name="token"
             autoComplete="new-password"
@@ -276,7 +276,7 @@ function RepoRow({
         <span className="muted">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
       </div>
       <form
-        className="secret-add"
+        className="hrow gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           save(
@@ -306,7 +306,7 @@ function RepoRow({
         />
         {tr && (
           <input
-            className="input"
+            className="input grow"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder={t(`trackers.${TRACKER_SCOPE[tr]}Key`)}

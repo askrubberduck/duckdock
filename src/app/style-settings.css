@@ -161,15 +161,6 @@ html.tablet.slim .settings-nav .rail-head {
 .settings-foot > * {
   max-width: 880px;
 }
-.dirty,
-.secret-add,
-.mcp-repo,
-.mcp-actions {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.dirty button,
 .settings .mark {
   white-space: nowrap;
 }
@@ -185,8 +176,7 @@ html.tablet.slim .settings-nav .rail-head {
   width: 100%;
   align-items: center;
 }
-.kv-row input:not([type]),
-.secret-add input {
+.kv-row input:not([type]) {
   flex: 1;
   min-width: 0;
 }
@@ -328,10 +318,6 @@ fieldset.p-remote {
 .fac-chain-note {
   margin-left: var(--sp-2);
 }
-/* the fleet's tables (settings-fleet.tsx): filter chips, the filter, Add host */
-.fleet-filter {
-  width: 240px;
-}
 /* a row's hint past its first sentence (settings-kit Row) */
 .setting-more > summary {
   width: fit-content;
@@ -346,14 +332,7 @@ fieldset.p-remote {
   display: block;
   margin-top: 2px;
 }
-/* Environment (settings-vault.tsx): its hint and Add variable; its tabs and the Effective tab's host */
-.env-head,
-.env-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-4);
-}
+/* Environment (settings-vault.tsx): one hairline under its tabs and the Effective tab's host */
 .env-tabs {
   border-bottom: 1px solid var(--border);
 }

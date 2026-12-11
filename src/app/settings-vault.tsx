@@ -122,7 +122,7 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
   const can = envCan({ copy, remote: isRemote })
   return (
     <>
-      <div className="env-head">
+      <div className="spread gap-4">
         <span className="xs muted">{t('env.intro')}</span>
         {can.secrets && sub === 'vars' && (
           <button
@@ -135,7 +135,7 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
           </button>
         )}
       </div>
-      <div className="env-tabs">
+      <div className="spread gap-4 env-tabs">
         <Tabs>
           <Tab
             on={sub === 'vars'}
@@ -328,7 +328,8 @@ function Shared({
               <span className="grow" />
               <input
                 type="search"
-                className="input fleet-filter"
+                className="input"
+                style={{ width: 220 }}
                 placeholder={t('env.filter')}
                 aria-label={t('env.filter')}
                 value={q}
@@ -576,7 +577,7 @@ export function EnvAdd({
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   return (
-    <div className="secret-add">
+    <div className="hrow gap-2">
       <Seg
         name="env-kind"
         value={kind}
@@ -587,7 +588,7 @@ export function EnvAdd({
         ]}
       />
       <input
-        className="input mono"
+        className="input mono grow"
         value={name}
         placeholder={t('vault.namePh')}
         aria-label={t('env.col.name')}
@@ -595,7 +596,7 @@ export function EnvAdd({
         onChange={(e) => setName(e.target.value)}
       />
       <input
-        className="input"
+        className="input grow"
         type={kind === 'secret' ? 'password' : 'text'}
         autoComplete={kind === 'secret' ? 'new-password' : 'off'}
         value={value}
@@ -629,11 +630,11 @@ export function SecretValue({
   const [value, setValue] = useState('')
   return (
     <form
-      className="secret-add"
+      className="hrow gap-2"
       onSubmit={(e) => (e.preventDefault(), void save(value).then((ok) => ok && setValue('')))}
     >
       <input
-        className="input"
+        className="input grow"
         type="password"
         autoComplete="new-password"
         aria-label={`${t('settings.secrets.newValue')}: ${name}`}
@@ -807,7 +808,7 @@ export function VaultPage({
           })}
         </List>
       )}
-      <div className="secret-add">
+      <div className="hrow gap-2">
         <button
           className="btn"
           onClick={() => pick.current?.click()}
@@ -830,7 +831,7 @@ export function VaultPage({
         />
         {file && <span className="mono muted">{`${file.name} · ${file.size} B`}</span>}
         <input
-          className="input mono"
+          className="input mono grow"
           value={name}
           placeholder="~/.netrc"
           aria-label={t('vault.path')}

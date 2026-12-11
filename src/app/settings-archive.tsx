@@ -342,9 +342,9 @@ export function ArchivePage({
                             </button>
                           </div>
                         ))}
-                        <div className="secret-add">
+                        <div className="hrow gap-2">
                           <input
-                            className="input mono"
+                            className="input mono grow"
                             value={add}
                             placeholder={t('archive.extraPlaceholder')}
                             aria-label={t('archive.extra')}

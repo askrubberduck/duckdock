@@ -407,7 +407,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           </label>
           <div className="mcp-field">
             <span>{t('mcp.repos')}</span>
-            <label className="mcp-repo">
+            <label className="hrow gap-2">
               <input
                 className="cb"
                 type="checkbox"
@@ -422,7 +422,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               return (
                 <label
                   key={o}
-                  className="mcp-repo"
+                  className="hrow gap-2"
                 >
                   <input
                     className="cb"
@@ -439,7 +439,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
             <small className="muted">{t(all ? 'mcp.allReposHint' : 'mcp.reposHint')}</small>
           </div>
           <Err e={s.err} />
-          <div className="mcp-actions">
+          <div className="hrow gap-2">
             {d.was && (
               <button
                 className="btn ghost"

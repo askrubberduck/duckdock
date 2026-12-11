@@ -646,7 +646,7 @@ export function Dirty({
     <>
       {s.err && <div className="banner err">{s.err}</div>}
       {c.leaving ? (
-        <div className="dirty">
+        <div className="hrow gap-2">
           <span className="grow">{t('settings.leaveQ')}</span>
           <button
             className="btn danger"
@@ -663,7 +663,7 @@ export function Dirty({
           </button>
         </div>
       ) : (
-        <div className="dirty">
+        <div className="hrow gap-2">
           <span className="grow">
             {t('settings.unsaved')}
             {blocked && ` · ${blocked}`}

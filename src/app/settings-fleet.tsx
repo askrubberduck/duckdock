@@ -17,7 +17,8 @@ import { Empty } from './ui/ui.tsx'
 const Filter = ({ q, set, ph }: { q: string; set: (q: string) => void; ph: string }) => (
   <input
     type="search"
-    className="input fleet-filter"
+    className="input"
+    style={{ width: 240 }}
     placeholder={ph}
     aria-label={ph}
     value={q}
