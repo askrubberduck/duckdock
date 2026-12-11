@@ -529,7 +529,7 @@ export function AttChip({
             />
           </span>
         )}
-        <span className="att-lbl mono">{name}</span>
+        <span className="trunc mono">{name}</span>
         {mime && x && <span className="meta">{kb(bytes)}</span>}
         {x}
       </span>

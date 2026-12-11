@@ -251,7 +251,7 @@ const QuoteChip = ({ text, x }: { text: string; x?: ReactNode }) => (
     onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
   >
     <Ic name="quote" />
-    <span className="att-lbl">«{first(text)}»</span>
+    <span className="trunc">«{first(text)}»</span>
     {x}
   </span>
 )
@@ -266,7 +266,7 @@ const PasteChip = ({ text, on, flip, x }: { text: string; on?: boolean; flip?: (
     onClick={flip}
   >
     <Ic name="braces" />
-    <span className="att-lbl mono">{tn('count.pasted', text.split('\n').length)}</span>
+    <span className="trunc mono">{tn('count.pasted', text.split('\n').length)}</span>
     {x}
   </span>
 )
@@ -284,8 +284,8 @@ function CommentChip({ c, x }: { c: Commented | (Commented & Chip); x?: ReactNod
       onClick={act}
     >
       <Ic name="pencil" />
-      <span className="att-lbl mono">{commentAt(c)}</span>
-      <span className="att-lbl muted">«{first(c.text)}»</span>
+      <span className="trunc mono">{commentAt(c)}</span>
+      <span className="trunc muted">«{first(c.text)}»</span>
       {x}
     </span>
   )
@@ -304,8 +304,8 @@ function ReplyChip({ c, x }: { c: Replied | (Replied & Chip); x?: ReactNode }) {
       onClick={act}
     >
       <Ic name="reply" />
-      <span className="att-lbl muted">«{first(c.quote)}»</span>
-      <span className="att-lbl">{first(c.text)}</span>
+      <span className="trunc muted">«{first(c.quote)}»</span>
+      <span className="trunc">{first(c.text)}</span>
       {x}
     </span>
   )

@@ -554,7 +554,7 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   // a workspace line opens its chat
   await act(async () =>
     all(cardOf('ENG-142').props.children)
-      .find((e) => e.props.className === 'meta ws-line')!
+      .find((e) => e.props.className === 'meta ws-line trunc')!
       .props.onClick(),
   )
   expect(chats.length).toBe(1)

@@ -655,7 +655,7 @@ export function Work({
                             {id
                               && (chat ? (
                                 <button
-                                  className="meta ws-line"
+                                  className="meta ws-line trunc"
                                   title={t('work.openChat')}
                                   onClick={() => openChat(ws.host.name, chat)}
                                 >

@@ -229,11 +229,6 @@ a.inline-att {
   flex: none;
   color: var(--fg-muted);
 }
-.att-lbl {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .att-x {
   display: inline-flex;
   align-items: center;
