@@ -86,16 +86,18 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
     return (
       <Row
         at={openKey(i)}
-        className="tool recv-line"
+        className="tool-step recv-line"
         style={tone}
         head={
           <>
-            {glyph}
-            <b className="trunc">{f.label}</b>
-            <span className="sum trunc">
-              {f.what}: {f.text.split('\n', 1)[0]}
+            <span className="hstack mono">
+              {glyph}
+              <span className="flex-none">{f.label}</span>
+              <b className="trunc">
+                {f.what}: {f.text.split('\n', 1)[0]}
+              </b>
             </span>
-            {time}
+            <span className="meta">{time}</span>
           </>
         }
       >
@@ -400,6 +402,7 @@ function CtxCard({
     <Row
       at={at}
       className="card tight ctx-card"
+      line=""
       head={
         <>
           <Chev />
@@ -650,39 +653,37 @@ function ItemBody({
       return (
         <Row
           at={openKey(i)}
-          className={`tool done${i.e.isError ? ' bad' : ''}`}
+          className="tool-step"
           tool={i.e.id}
           head={
             s ? (
               <>
-                <Mark l={stepLook(s, false, false)} />
-                <b className="trunc">{s.title}</b>
-                <span className="sum trunc">{s.preview}</span>
-                {s.error && (
-                  <span className="hint trunc">
-                    <span className="err">{s.error}</span>
-                  </span>
-                )}
+                <span className="hstack mono">
+                  <Mark l={stepLook(s, false, false)} />
+                  <span className="flex-none">{s.title}</span>
+                  <b className="trunc">{s.preview}</b>
+                </span>
+                {s.error && <span className="meta err trunc">{s.error}</span>}
               </>
             ) : (
               <>
-                <Mark
-                  l={stepLook(
-                    { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
-                    false,
-                    false,
+                <span className="hstack">
+                  <Mark
+                    l={stepLook(
+                      { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
+                      false,
+                      false,
+                    )}
+                  />
+                  <b className="flex-none">{doneTitle(i.call?.name ?? '')}</b>
+                  {i.call && (
+                    <span className="mono trunc">
+                      {agentWho(i.call.input) && `${agentWho(i.call.input)} · `}
+                      {`"${summary(i.call.input)}"`}
+                    </span>
                   )}
-                />
-                <b className="trunc">{doneTitle(i.call?.name ?? '')}</b>
-                {i.call && (
-                  <span className="sum trunc">
-                    {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
-                    {`"${summary(i.call.input)}"`}
-                  </span>
-                )}
-                <span className={`hint trunc${quietOut(i.e) ? ' out' : ''}`}>
-                  {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
                 </span>
+                <span className={`meta trunc${quietOut(i.e) ? ' out' : ' err'}`}>{out.split('\n')[0]}</span>
               </>
             )
           }
@@ -720,10 +721,12 @@ function ItemBody({
       )
     case 'todos':
       return i.fold ? (
-        <div className="tool">
-          <Icon name={STEP_ICON.todo} />
-          <b className="trunc">{t('todos.updated')}</b>
-          <span className="hint trunc">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
+        <div className="tool-line">
+          <span className="hstack mono">
+            <Icon name={STEP_ICON.todo} />
+            {t('todos.updated')}
+          </span>
+          <span className="meta">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>
       ) : (
         <TodoList items={i.e.items} />
@@ -775,6 +778,7 @@ function ItemBody({
             <Row
               at={openKey(i)}
               dflt={!i.decision}
+              line=""
               head={
                 <>
                   <Chev />
@@ -856,19 +860,16 @@ export function ThreadRow({
     go = link?.(r.chat.id).open
   return (
     <div
-      className="group chat-thread"
+      className="chat-thread"
       style={{ '--c': `var(--${FROM_LOOK.board.tone})` } as CSSProperties}
     >
-      <div className="group-head">
+      <div className="hrow xs">
         <button
-          className="btn ghost"
+          className="fold-row flex-none"
           aria-expanded={open}
           onClick={toggle}
         >
-          <Icon
-            name={open ? 'chevronDown' : 'chevronRight'}
-            size={12}
-          />
+          <Chev />
           <span className="g">{FROM_LOOK.board.glyph}</span>
           <b>{t('say.thread')}</b>
         </button>
@@ -883,13 +884,13 @@ export function ThreadRow({
           <span className="link trunc">{r.chat.title}</span>
         )}
         <span
-          className="sum trunc"
+          className="muted trunc"
           title={r.last}
         >
           · {tn('say.threadOf', r.seqs.length, { text: r.last })}
         </span>
         <span
-          className="t"
+          className="meta ml-auto flex-none"
           title={`${fullTime(r.from)} – ${fullTime(r.to)}`}
         >
           {fmtTime(r.from)}–{fmtTime(r.to)}

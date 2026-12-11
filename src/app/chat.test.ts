@@ -91,14 +91,14 @@ test("a plan from another host: the plan's mirror by the source's title, the hum
     return renderToString(createElement(ItemView, { i: u, running: false, link: () => ({ title: 'src' }) }))
   }
   const cut = html('Implement this plan:\n\n# Plan…')
-  expect(cut).toMatch(/class="bubble">use sqlite</)
+  expect(cut).toMatch(/class="user-msg">use sqlite</)
   expect(cut).toContain('decision plan')
   const whole = html('Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite')
   expect(whole).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
   expect(whole).toContain('<strong>do</strong>') // the plan as markdown
   expect(whole.match(/use sqlite/g)).toHaveLength(1)
-  expect(whole).toMatch(/class="bubble">use sqlite</)
-  expect(whole).not.toMatch(/class="bubble">[^<]*Implement this plan/)
+  expect(whole).toMatch(/class="user-msg">use sqlite</)
+  expect(whole).not.toMatch(/class="user-msg">[^<]*Implement this plan/)
 })
 
 // DD-180: its call trimmed out of the loaded events: a done line from its own text, never a "?" row; loaded, the full row.
@@ -125,10 +125,10 @@ test('a late result whose call is not loaded is a done line from its own text', 
       }),
     )
   const cut = html({ type: 'turn_start', turn: 1 }, late, { type: 'turn_end', turn: 1 })
-  expect(cut).toContain('<span class="hint trunc out">Background command finished</span>')
+  expect(cut).toContain('<span class="meta trunc out">Background command finished</span>')
   expect(cut).not.toContain('<b>?</b>')
   const full = html({ type: 'turn_start', turn: 1 }, call('b'), res('b'), late, { type: 'turn_end', turn: 1 })
-  expect(full).toContain('<b class="trunc">Bash</b>')
+  expect(full).toContain('<span class="flex-none">Bash</span>')
 })
 
 test("a chat's step groups follow serve's loadout (groupSteps)", () => {
@@ -156,7 +156,7 @@ test("a chat's step groups follow serve's loadout (groupSteps)", () => {
     expect(html()).toContain('2 tool uses')
     emit({ type: 'loadout', groupSteps: false })
     expect(html()).not.toContain('2 tool uses')
-    expect(html().match(/<b class="trunc">Bash<\/b>/g)).toHaveLength(2)
+    expect(html().match(/<span class="flex-none">Bash<\/span>/g)).toHaveLength(2)
     emit({ type: 'loadout' }) // absent: on
     expect(html()).toContain('2 tool uses')
   } finally {
@@ -420,23 +420,23 @@ test("steps: one row each with its kind icon, the agent's description as title, 
       ),
     }),
   )
-  const rows = [...html.matchAll(/<details class="tool[^"]*"><summary(?: title="[^"]*")?>(.*?)<\/summary>/g)].map((m) =>
-    m[1]!.replace(/<!-- -->/g, ''),
-  )
-  // icons by a path of theirs: brain, x (a failed step), pencil
-  const icon = (r: string, d: string) => r.startsWith('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
-  expect([icon(rows[0]!, 'M12 18V5'), icon(rows[1]!, 'M18 6 6 18'), icon(rows[2]!, 'M21.174')]).toEqual([
+  const rows = [
+    ...html.matchAll(/<details class="tool-step[^"]*"><summary class="[^"]*"(?: title="[^"]*")?>(.*?)<\/summary>/g),
+  ].map((m) => m[1]!.replace(/<!-- -->/g, '').replace(/^<span class="hstack mono">(<span class="hstack err">)?/, ''))
+  // icons by a path of theirs: the fold's chevron (thinking), x (a failed step), pencil
+  const icon = (r: string, d: string) => r.includes('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
+  expect([icon(rows[0]!, 'm9 18 6-6-6-6'), icon(rows[1]!, 'M18 6 6 18'), icon(rows[2]!, 'M21.174')]).toEqual([
     true,
     true,
     true,
   ])
-  const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ''))
+  const text = rows.map((r) => r.replace(/(<span class="chev">)?<svg.*?<\/svg>(<\/span>)?/, ''))
   expect(text).toEqual([
-    '<b class="trunc">Thought</b><span class="sum trunc">I should check the rules first.</span>',
-    '<b class="trunc">Check gh-stack</b><span class="sum trunc"></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
-    '<b class="trunc">Update</b><span class="sum trunc">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
+    '<span class="xs flex-none">Thought</span><span class="xs trunc">I should check the rules first.</span>',
+    '<span class="flex-none">Check gh-stack</span><b class="trunc"></b></span><span class="hstack meta"><span class="flex-none err">✕ exit 128 · 1.0s</span></span>',
+    '<span class="flex-none">Update</span><b class="trunc">a.ts</b></span><span class="hstack meta"><span class="flex-none" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span></span>',
   ])
-  expect(html).toContain('<summary title="1.0s">') // a step's duration, call to result
+  expect(html).toContain('<summary class="tool-line" title="1.0s">') // a step's duration, call to result
   expect(html).toContain('<div class="think-body">')
   // A closed step holds no body: its input, output or diff render once it opens (a hundred closed edits: none of them).
   expect(html).not.toContain('<pre class="log')
@@ -476,7 +476,7 @@ test('a turn an error ended says failed, not interrupted; a cut turn still says 
     ),
     'idle',
   )
-  expect(cut).toContain('<div class="foot muted">interrupted<!-- --> · ') // muted, not red: the user stopped it
+  expect(cut).toContain('<div class="meta hstack flex-wrap">interrupted<!-- --> · ') // muted, not red: the user stopped it
 })
 
 // The human's decision (design chat-quiet, section 2): the icon says how it ended, the row has no done or failed word.
@@ -499,9 +499,9 @@ test('a step done with no output and one an interrupt cut read apart', () => {
           turn: 1,
         }),
       }),
-    ).match(/<details class="tool[^"]*"><summary[^>]*>(.*?)<\/summary>/)![1]!
+    ).match(/<details class="tool-step[^"]*"><summary[^>]*>(.*?)<\/summary>/)![1]!
   expect(row({ type: 'tool_result', id: 'g', output: '', isError: false })).not.toContain('interrupted')
-  expect(row()).toContain('<span class="hint trunc">interrupted</span>')
+  expect(row()).toContain('<span class="trunc">interrupted</span>')
 })
 
 test("a background task's end: the chat's background mark or x, a title of its own, no done or failed word; never a dot", () => {
@@ -527,9 +527,14 @@ test("a background task's end: the chat's background mark or x, a title of its o
         ),
       }),
     )
-  const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
-  expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><b class="trunc">Background task<\/b>/) // MARK_LOOK.bg
-  expect(row(html(true))).toMatch(/^<svg[^>]*><path d="M18 6 6 18".*<b class="trunc">Background task<\/b>/)
+  const row = (h: string) =>
+    h
+      .match(/<details class="tool-step"[^>]*><summary class="tool-line">(.*?)<\/summary>/)![1]!
+      .replace(/^<span class="hstack mono">/, '')
+  expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><span class="flex-none">Background task<\/span>/) // MARK_LOOK.bg
+  expect(row(html(true))).toMatch(
+    /^<span class="hstack err"><svg[^>]*><path d="M18 6 6 18".*<span class="flex-none">Background task<\/span>/,
+  )
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')
 })
@@ -567,12 +572,20 @@ test('a step row: a refusal says so, an allow goes to its tooltip; its output on
     }),
   )
   const rows = [
-    ...html.matchAll(/<details class="tool[^"]*"[^>]*><summary(?: title="([^"]*)")?>(.*?)<\/summary>/g),
-  ].map((m) => [m[1], m[2]!.replace(/<!-- -->/g, '').replace(/<svg.*?<\/svg>/, '')])
+    ...html.matchAll(
+      /<details class="tool-step[^"]*"[^>]*><summary class="tool-line"(?: title="([^"]*)")?>(.*?)<\/summary>/g,
+    ),
+  ].map((m) => [
+    m[1],
+    m[2]!
+      .replace(/<!-- -->/g, '')
+      .replace(/^<span class="hstack( mono)?">/, '')
+      .replace(/<svg.*?<\/svg>/, ''),
+  ])
   expect(rows[0]).toEqual([expect.stringMatching(/^allowed · /), expect.not.stringContaining('allowed')])
-  expect(rows[0]![1]).toContain('<span class="hint trunc out">ok</span>') // the first output line: on hover or focus
-  expect(rows[1]![1]).toContain('<span class="err">never allowed this session</span>')
-  expect(rows[2]![1]).toMatch(/^<b class="trunc">Subagent<\/b>/)
+  expect(rows[0]![1]).toContain('<span class="trunc out">ok</span>') // the first output line: on hover or focus
+  expect(rows[1]![1]).toContain('<span class="err flex-none">never allowed this session</span>')
+  expect(rows[2]![1]).toMatch(/^<b class="flex-none">Subagent<\/b>/)
   expect(rows[2]![1]).not.toMatch(/\bdone\b/)
   expect(rows[2]![1]).toContain('<span class="out"> · ok</span>') // a success's report: on hover or focus
 })
@@ -599,8 +612,8 @@ test("an opened step reads its allow; a background task's failure is in err; a l
     ).replace(/<!-- -->/g, '')
   const [step, failed, late] = t1!.items
   expect(html(step!)).toContain('<div class="decided">always allowed</div>')
-  expect(html(failed!)).toContain('<span class="err">connection refused</span>')
-  expect(html(late!)).toContain('<b class="trunc">Background task</b>')
+  expect(html(failed!)).toContain('<span class="meta trunc err">connection refused</span>')
+  expect(html(late!)).toContain('<b class="flex-none">Background task</b>')
 })
 
 test('a step or message with a part not shown has a line to open it, which opens that event', () => {
@@ -754,8 +767,8 @@ test('a running command: its age and live lines, named by its row alone; ended, 
       'idle',
     )
     expect(done).not.toContain('log live')
-    expect(done).toContain('<span class="run-end err">✕ exit 2 · 1.0s</span>')
-    expect(done).toContain('<span class="run-end">1.0s</span>')
+    expect(done).toContain('<span class="flex-none err">✕ exit 2 · 1.0s</span>')
+    expect(done).toContain('<span class="flex-none">1.0s</span>')
   } finally {
     state.outputs.clear()
   }
@@ -895,9 +908,9 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/repo/a.ts' },
     locations: [{ path: '/repo/a.ts' }],
   })
-  expect(emptyRead).toContain('<b class="trunc">Read</b>')
+  expect(emptyRead).toContain('<span class="flex-none">Read</span>')
   expect(emptyRead).not.toContain('Read 0 lines')
-  expect(emptyRead).not.toContain('class="hint')
+  expect(emptyRead).toContain('<span class="hstack meta"></span>') // no line count, no output line
 
   const fullRead = render(
     {
@@ -909,7 +922,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→one\n     2→two\n',
   )
-  expect(fullRead).toContain('<span class="hint trunc">Read 2 lines</span>')
+  expect(fullRead).toContain('<span class="trunc">Read 2 lines</span>')
 
   const skill = render({
     type: 'tool_call',
@@ -918,7 +931,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
     locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
   })
-  expect(skill).toContain('<b class="trunc">caveman-help</b>')
+  expect(skill).toContain('<span class="flex-none">caveman-help</span>')
   expect(skill).not.toContain('Read 0 lines')
 
   const claudeSkillRead = render(
@@ -931,8 +944,8 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→---\n     2→name: caveman-help\n',
   )
-  expect(claudeSkillRead).toContain('<b class="trunc">caveman-help</b>')
-  expect(claudeSkillRead).toContain('<span class="hint trunc">Read 2 lines</span>')
+  expect(claudeSkillRead).toContain('<span class="flex-none">caveman-help</span>')
+  expect(claudeSkillRead).toContain('<span class="trunc">Read 2 lines</span>')
   expect(claudeSkillRead).not.toContain('1→---')
 
   const inst = render({
@@ -942,7 +955,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/repo/.agents/rules/frontends.md' },
     locations: [{ path: '/repo/.agents/rules/frontends.md' }],
   })
-  expect(inst).toContain('<b class="trunc">Instruction</b>')
+  expect(inst).toContain('<span class="flex-none">Instruction</span>')
   expect(inst).toContain('frontends.md')
   expect(inst).not.toContain('Read 0 lines')
 })
@@ -961,7 +974,7 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
       },
     }),
   ).replace(/<!-- -->/g, '')
-  expect(uploading).toContain('msg-user pending msg-in')
+  expect(uploading).toContain('user-wrap msg-in')
   expect(uploading).toContain('Uploading…')
   expect(uploading).toContain('50%')
   expect(uploading).toContain('width:50%')
@@ -990,7 +1003,7 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
   const before = renderToString(
     createElement(Chat, { ...baseProps, events: evs({ type: 'user', text: 'earlier' }) }),
   ).replace(/<!-- -->/g, '')
-  expect(before).toContain('msg-user pending msg-in')
+  expect(before).toContain('user-wrap msg-in')
   expect(before).toContain('hello agy')
   // Foreign user event (another client or board relay) never hides our pending bubble
   const foreign = renderToString(
@@ -999,7 +1012,7 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
       events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'from another client' }),
     }),
   ).replace(/<!-- -->/g, '')
-  expect(foreign).toContain('msg-user pending msg-in')
+  expect(foreign).toContain('user-wrap msg-in')
   expect(foreign).toContain('hello agy')
   // Even a matching text does not hide an attachment upload still in progress
   const stillUploading = renderToString(
@@ -1014,7 +1027,7 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
       events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'hello agy' }),
     }),
   ).replace(/<!-- -->/g, '')
-  expect(stillUploading).toContain('msg-user pending msg-in')
+  expect(stillUploading).toContain('user-wrap msg-in')
   expect(stillUploading).toContain('50%')
   const after = renderToString(
     createElement(Chat, {
@@ -1022,6 +1035,6 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
       events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'hello agy' }),
     }),
   ).replace(/<!-- -->/g, '')
-  expect(after).not.toContain('msg-user pending')
+  expect(after).not.toContain('user-msg sending')
   expect(after.match(/hello agy/g)?.length).toBe(1)
 })

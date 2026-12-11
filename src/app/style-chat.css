@@ -280,98 +280,26 @@
 .chat-col > .working {
   margin-top: calc(-1 * var(--sp-6));
 }
-.tool {
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
-}
-.tool,
-.tool > summary {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-width: 0;
-}
-details.tool {
-  display: block;
-}
-/* a step as the design's tool line: a framed mono row, its verb muted and its target bold, its result right */
-.tool:not(details),
-.tool > summary {
-  min-height: 26px;
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  font-size: var(--t-xs);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.tool > summary {
+/* a step (chat-rows.tsx Row): its tool line, a click opens its input, output or diff under it */
+summary.tool-line {
   cursor: pointer;
 }
-.tool:not(details):hover,
-.tool > summary:hover {
+summary.tool-line:hover {
   border-color: var(--border-strong);
 }
-.tool b {
-  color: var(--fg-muted);
-  font-weight: 400;
-  flex: 0 1 auto;
+/* the line's result side gives way to the step's target */
+.tool-line > .meta {
   max-width: 45%;
-} /* a step's title: cut before its target is */
-/* a duckdock act's mark (tools.ts duckGlyph), in the icon's slot */
-.tool .glyph {
+}
+/* a step's output: on hover or focus only; an error's reason stays */
+.tool-line:not(:hover, :focus-within) .out {
+  display: none;
+}
+/* a duckdock act's mark (tools.ts duckGlyph) and the running mark, in the icon's slot */
+.tool-line .glyph {
   flex: none;
   width: 16px;
   text-align: center;
-  color: inherit;
-}
-.tool .sum {
-  flex: 1;
-  color: var(--fg);
-  font-weight: 600;
-}
-.tool .hint {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  color: var(--fg-muted);
-  max-width: 40%;
-}
-/* a step's output: on hover or focus only; an error's reason stays */
-.tool > summary:not(:hover, :focus-within) .out {
-  display: none;
-}
-.tool.bad > .icon,
-.tool.bad > b,
-.tool.bad > summary > .icon,
-.tool.bad > summary > b {
-  color: var(--err);
-}
-.agent-name {
-  color: var(--fg);
-}
-details.tool > .group-body {
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg);
-} /* an Agent's steps and report */
-.tool .decided {
-  margin: var(--sp-1) 0 0 var(--indent);
-} /* an opened step's approval: allowed, always allowed (its head says only a refusal) */
-.tool .log {
-  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
-  max-height: 300px;
-  color: var(--fg-muted);
-  font: var(--t-code)/var(--lh-code) var(--font-mono);
-}
-:is(.tool, .decision) .diff .add {
-  background: var(--ok-soft);
-}
-:is(.tool, .decision) .diff .del {
-  background: var(--err-soft);
-}
-.tool.bad .log {
-  background: var(--err-soft);
-  color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 30%, transparent);
 }
 .mk-run {
   flex: none;
@@ -379,39 +307,33 @@ details.tool > .group-body {
   color: var(--ok);
   animation: pulse 1.2s ease-in-out infinite;
 }
-.tool .run-end {
-  flex: none;
-  padding-left: var(--sp-2);
-  font-variant-numeric: tabular-nums;
+.tool-step > :is(.decided, .log, .think-body) {
+  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
 }
-.tool .run-end.err {
-  color: var(--err);
-}
-.tool .hint + .run-end {
-  padding-left: 0;
-}
-.tool .run-age {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.log.live {
-  margin: 0 0 var(--sp-2) var(--indent);
+.tool-step > .log {
+  max-height: 300px;
   color: var(--fg-muted);
-  font: var(--t-code)/var(--lh-code) var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-} /* a running command's last lines */
-.working-step {
-  max-width: 60ch;
-  font-family: var(--font-mono);
+  font: var(--t-code) / var(--lh-code) var(--font-mono);
 }
-.tool .stat,
-.group-head .stat {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  flex: none;
-  font-variant-numeric: tabular-nums;
-} /* a step's +/-: opens its diff */
+.tool-step > .log.input {
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.tool-step > .group-body {
+  color: var(--fg);
+}
+.tool-step > .think-body {
+  color: var(--fg-muted);
+}
+.think[open] > summary > .trunc {
+  visibility: hidden;
+}
+:is(.tool-step, .decision) .diff .add {
+  background: var(--ok-soft);
+}
+:is(.tool-step, .decision) .diff .del {
+  background: var(--err-soft);
+}
 /* an open read's file as its tab shows it (viewer.tsx FilePreview) */
 .tool-view {
   display: flex;
@@ -424,37 +346,24 @@ details.tool > .group-body {
 .tool-view > .md-view {
   overflow: auto;
 }
-.tool .log.input,
-.tool.bad .log.input {
-  color: var(--fg);
-  background: var(--surface-1);
-  border-color: var(--border);
-  overflow-wrap: anywhere;
-} /* what the step ran, failed or not */
-.tool.think[open] > summary > .sum {
-  visibility: hidden;
+.recv .h > .link {
+  display: block;
+  text-align: left;
 }
-.tool.think > summary > .sum {
-  font-family: var(--font-sans);
-  font-weight: 400;
+.chat-thread .g {
+  color: var(--c);
+  font-family: var(--font-mono);
 }
-/* thinking folds as the design's fold row: no frame */
-.tool.think > summary {
-  padding-inline: 0;
-  background: none;
-  border-color: transparent;
-}
-.tool.think .think-body {
-  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
+.log.live {
+  margin: 0 0 var(--sp-2) var(--indent);
   color: var(--fg-muted);
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
-}
-/* back-to-back steps sit closer than the turn's other rows */
-:is(.turn, .group-body) > .tool + .tool {
-  margin-top: calc(-1 * var(--sp-1));
-}
-.tool .dot {
-  margin: 0 var(--sp-1);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+} /* a running command's last lines */
+.working-step {
+  max-width: 60ch;
+  font-family: var(--font-mono);
 }
 /* the agent's task list: in the transcript, and above the composer (its strip opens it) */
 .todos {
@@ -584,41 +493,9 @@ details.tool > .group-body {
   padding: var(--sp-1) var(--sp-1);
   background: var(--surface-2);
 }
-/* a fold's one-line head: its texts shrink and cut with …, so it never grows past its column. No clip: it would cut
-   a control's touch area (the phone's ::after). */
-.group-head {
-  display: flex;
-  align-items: center;
-  min-height: var(--h-sm);
-  max-width: 100%;
-  min-width: 0;
-  gap: var(--sp-2);
-  padding: 0;
-  text-align: left;
-  white-space: nowrap;
-  color: var(--fg-muted);
-}
-/* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
-:is(.chat-thread > .group-head, .recv .h) > .link {
-  display: block;
-  text-align: left;
-}
-.chat-thread > .group-head > .btn.ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0;
-  flex: none;
-}
 .chat-thread .g {
   color: var(--c);
   font-family: var(--font-mono);
-}
-.chat-thread > .group-head > .t {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  color: var(--fg-muted);
-  flex: none;
 }
 /* a fold's body: its line under the head's 16px chevron slot, its rows on the --indent column */
 .group-body {
@@ -628,52 +505,6 @@ details.tool > .group-body {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-}
-/* a fold of back-to-back steps (chat-group.tsx GroupRow): a muted head */
-.steps-fold > .group-head {
-  width: 100%;
-  padding: 0 var(--sp-2);
-  border: 1px solid transparent;
-  font-size: var(--t-xs);
-}
-.steps-fold > .group-head:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-.steps-fold > .group-head > .chev {
-  width: 16px;
-  flex: none;
-  display: inline-flex;
-  justify-content: center;
-}
-.steps-fold > .group-head > .kinds {
-  flex: none;
-  display: inline-flex;
-  gap: var(--sp-1);
-}
-.steps-fold > .group-head > .err {
-  color: var(--err);
-}
-.fold-preview {
-  gap: 0;
-}
-/* a click opens the group: the message in full */
-.fold-message {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-2);
-  height: var(--h-md);
-  min-width: 0;
-  width: 100%;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: normal;
-}
-.fold-message > .icon {
-  color: var(--fg-muted);
 }
 /* a folded /btw card (panes/aside.tsx): a settled decision's rule (ui.css .decision) */
 .aside-fold {
@@ -957,12 +788,6 @@ details.tool > .group-body {
   50% {
     opacity: 0;
   }
-}
-.tool.think.live {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  color: var(--fg-muted);
 }
 /* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
 .ev-notice {
