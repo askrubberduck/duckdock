@@ -253,7 +253,6 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
   const said = t(e.doc ? 'chat.artifactDoc' : 'chat.artifact')
   return (
     <AskCard
-      className="art-card"
       head={
         <>
           {said} <b>{artName(e)}</b>
@@ -614,8 +613,8 @@ function ItemBody({
     case 'notice': {
       const l = noticeLine(i.e)
       return (
-        <div className={`ev-notice${i.e.kind === 'warning' ? ' warn' : ''}`}>
-          <span className="g">{l.glyph}</span>
+        <div className={`trans-line${i.e.kind === 'warning' ? ' warn' : ''}`}>
+          <span className="mono">{l.glyph}</span>
           <span>{l.text}</span>
         </div>
       )

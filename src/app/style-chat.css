@@ -454,10 +454,6 @@ summary.tool-line:hover {
   padding: var(--sp-1) var(--sp-1);
   background: var(--surface-2);
 }
-.chat-thread .g {
-  color: var(--c);
-  font-family: var(--font-mono);
-}
 /* a fold's body: its line under the head's 16px chevron slot, its rows on the --indent column */
 .group-body {
   border-left: 1px solid var(--border);
@@ -512,21 +508,6 @@ summary.tool-line:hover {
   }
 }
 /* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
-.ev-notice {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-  color: var(--fg-muted);
-}
-.ev-notice > .g {
-  width: 16px;
-  flex: none;
-  text-align: center;
-  font-family: var(--font-mono);
-}
-.ev-notice.warn {
-  color: var(--warn);
-}
 
 .working {
   display: flex;
