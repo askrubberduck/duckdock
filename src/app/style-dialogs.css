@@ -171,10 +171,6 @@
   opacity: 0.5;
   cursor: default;
 }
-.pick-list .add-slot {
-  min-height: 0;
-  padding: var(--sp-1);
-}
 .modal.keymap,
 .modal.palette {
   overflow: hidden;

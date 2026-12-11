@@ -295,13 +295,6 @@ input[type="checkbox"]:not(.switch, .cb):indeterminate::after {
   color: var(--gh-on-emphasis);
 }
 
-/* .card.dragging → .card.is-source */
-.card.dragging {
-  opacity: 0.38;
-  border: 1px dashed var(--border-strong);
-  background: transparent;
-}
-
 /* .pick-list .row.sel → the highlighted row */
 .pick-list .row.sel {
   background: var(--hover);
