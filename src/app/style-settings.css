@@ -280,35 +280,6 @@ fieldset.p-remote {
 .perm-rules tr.hit {
   background: var(--selected);
 }
-/* the chat's "Always…" word cut (chat-composer.tsx, the chat's file) */
-.perm-word {
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  padding: 1px var(--sp-2);
-  background: var(--surface-2);
-  margin-left: var(--sp-1);
-}
-.perm-word.any {
-  color: var(--fg-muted);
-  background: none;
-  border: 1px dashed var(--border);
-}
-.perm-live {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.perm-live .perm-word {
-  margin-left: 0;
-}
-button.perm-word.cut {
-  text-decoration: line-through;
-  color: var(--fg-muted);
-}
-.always {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
 /* a vault secret's facts in its list body (settings-vault.tsx) */
 .ls-facts {
   display: grid;

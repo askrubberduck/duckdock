@@ -6,21 +6,8 @@
 .app.on-work > aside.right {
   display: none !important;
 }
-.row.work-row {
-  margin-bottom: var(--sp-1);
-}
-.row.work-row .glyph,
-.work-row .need-n.wait,
 .work-link > .icon:last-child {
   color: var(--fg-muted);
-}
-.work-row .need-n {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--accent-text);
-  white-space: nowrap;
 }
 /* Work's count: branches waiting on the board, not the Needs you queue: no accent */
 .work-link {
