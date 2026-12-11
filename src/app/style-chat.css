@@ -383,10 +383,10 @@ details.tool > .group-body {
   color: var(--fg-muted);
   font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
-:is(.tool, .ask) .diff .add {
+:is(.tool, .decision) .diff .add {
   background: var(--ok-soft);
 }
-:is(.tool, .ask) .diff .del {
+:is(.tool, .decision) .diff .del {
   background: var(--err-soft);
 }
 .tool.bad .log {
@@ -700,24 +700,12 @@ details.tool > .group-body {
 .fold-message > .icon {
   color: var(--fg-muted);
 }
-/* Open decisions in stream: no box, no fill, one 2px left rule.
-   Role color is carried by the left bar: APPROVAL (--accent), QUESTION (--fg), PLAN (--mode-plan), /btw & settled (--border-strong). */
-.ask,
+/* a folded /btw card (panes/aside.tsx): a settled decision's rule (ui.css .decision) */
 .aside-fold {
   border: 0;
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--border-strong);
   background: transparent;
   padding-left: var(--sp-3);
-}
-.ask {
-  padding-block: var(--sp-1);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.ask.aside,
-.aside-fold {
-  border-left-color: var(--border-strong);
 }
 .composer > .decision.plan .prose {
   max-height: 30vh;
@@ -748,7 +736,7 @@ details.tool > .group-body {
   max-height: 200px;
   overflow-wrap: anywhere;
 }
-.ask .actions {
+.decision .actions {
   margin: 0;
 }
 /* /btw cards (panes/aside.tsx): an approval card's rule, the newest open, the older a row each */
@@ -799,8 +787,7 @@ details.tool > .group-body {
 .decision-actions > .push {
   margin-left: auto;
 }
-.decision .log.diff,
-.ask .log.diff {
+.decision .log.diff {
   margin: 0;
   max-height: 300px;
 }
@@ -915,15 +902,10 @@ details.tool > .group-body {
 }
 /* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
    chat and on the Factory's screens alike; closed or only telling, muted */
-.ask.done {
-  border-color: var(--border);
-  border-top-width: 1px;
-  border-top-color: var(--border);
-}
-.ask.done .ask-q {
+.decision.settled .ask-q {
   color: var(--fg-muted);
 }
-.ask pre {
+.decision pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -947,7 +929,7 @@ details.tool > .group-body {
   flex: 1;
   min-width: 200px;
 }
-.ask .actions button {
+.decision .actions button {
   white-space: nowrap;
 }
 .ask-grant {

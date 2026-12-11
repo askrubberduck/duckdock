@@ -69,7 +69,7 @@ export function AskCard({
 }) {
   return (
     <div
-      className={['ask', className, done && 'done'].filter(Boolean).join(' ')}
+      className={['decision', className, done && 'settled'].filter(Boolean).join(' ')}
       role="region"
       aria-label={label ?? (typeof head === 'string' ? head : undefined)}
     >

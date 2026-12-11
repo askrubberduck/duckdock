@@ -205,7 +205,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       />
     )
   return (
-    <div className="ask">
+    <div className="decision">
       <div className="ask-q">{head}</div>
       <pre className="log ask-what">{e.text}</pre>
       <div className="actions">

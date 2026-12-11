@@ -677,7 +677,7 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
     await s.renderOnce()
   })
   const h = renderToStaticMarkup(el as ReactElement)
-  expect(h).toContain('class="ask fac-doc-card"')
+  expect(h).toContain('class="decision fac-doc-card"')
   expect(h).toContain(
     `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
   )

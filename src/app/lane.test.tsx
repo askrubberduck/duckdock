@@ -181,7 +181,7 @@ test("the lane's review card and dispute need are the Factory's Verdict and Disp
     },
   }
   const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"')
+  expect(d).toContain('class="decision fac-dispute" role="region" aria-label="disputes c2"')
   expect(d).toContain('⚖ The builder disputes c2: “under 1 s”')
   expect(d).toContain('another ticket')
   expect(d).toContain('1.8 s')
@@ -227,7 +227,7 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
     pin: { ...m.v.lane!.pin, need: { k: 'accept' as const } },
   }
   const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="ask fac-doc-card"')
+  expect(d).toContain('class="decision fac-doc-card"')
   expect(d).toContain(
     `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
   )

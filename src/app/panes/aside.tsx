@@ -68,7 +68,7 @@ export function AsideCard({
   }
   return (
     <div
-      className="ask aside"
+      className="decision aside"
       role="group"
       aria-label={t('btw.title')}
     >

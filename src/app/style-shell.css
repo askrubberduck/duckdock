@@ -416,7 +416,7 @@ button.board-ic.hot,
   color: var(--accent-text);
 }
 /* needs you, in a mark's slot: what it asks (look.ts ASK_GLYPH), bare, in the name's font, so both share a baseline */
-.glyph .ask {
+.glyph .ask-mark {
   font-weight: 600;
   color: var(--accent);
 }

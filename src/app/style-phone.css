@@ -284,7 +284,7 @@ html:is(.phone, .tablet) input {
   font-size: 16px !important;
 }
 /* a short screen (the keyboard up, on its side): the approval scrolls in what the composer leaves, the chat gives way */
-html.phone :is(.ask, .decision).strip {
+html.phone .decision.strip {
   flex-shrink: 1;
 }
 html.phone.kb .chat-wrap {
