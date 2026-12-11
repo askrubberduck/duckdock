@@ -249,3 +249,8 @@ button.tok {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* on touch a control is 44px high: the bar grows to hold it rather than push it over its top */
+html:is(.phone, .tablet) .ff > .topbar {
+  height: auto;
+  min-height: var(--h-bar);
+}
