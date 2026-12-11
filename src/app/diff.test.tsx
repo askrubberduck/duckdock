@@ -208,7 +208,7 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   expect(list()).toContain(
     '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname trunc">README.md</span>',
   )
-  expect(v.html()).toContain('2 files <span')
+  expect(v.html()).toContain('2 files · <span')
   expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([
     ['src/app/main.ts', false, 1],
     ['README.md', false, 1],

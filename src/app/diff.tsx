@@ -31,7 +31,7 @@ import { Empty } from './ui/ui.tsx'
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
 const BIG = 1500
 // The header's height (style-dock.css .diff-head): CodeView lays every file out from it before one is on screen.
-const HEAD = 24
+const HEAD = 36
 export type Box = { path: string; range: LineRange }
 // thread: a second send, to a thread on the file (an artifact's, code-file.tsx)
 export interface Acts {
@@ -289,12 +289,12 @@ export default function ChangesView({
   }, [focus?.n, ready, targetOpen])
   return (
     <div className="all-changes">
-      <div className="changes-tools">
+      <div className="subbar">
         <BaseChip c={c} />
         {c.res && files.length > 0 && (
-          <span className="dim small">
-            {tn('count.files', files.length)} <span className="add">+{c.sum('added')}</span>{' '}
-            <span className="del">−{c.sum('removed')}</span>
+          <span className="mono">
+            {tn('count.files', files.length)} · <span className="ok">+{c.sum('added')}</span>{' '}
+            <span className="err">−{c.sum('removed')}</span>
           </span>
         )}
         <span className="grow" />
@@ -363,7 +363,7 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
   const submit = () => text.trim() && acts.current.submit({ path, range }, text)
   return (
     <div className="comment-box">
-      <div className="dim small">{rangeLabel(range)}</div>
+      <span className="meta">{rangeLabel(range)}</span>
       <textarea
         ref={ref}
         rows={3}
@@ -377,14 +377,15 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
       />
       <div className="actions">
         <button
-          className="sm"
-          onClick={() => acts.current.close()}
+          className="btn solid sm"
+          disabled={!text.trim()}
+          onClick={submit}
         >
-          {t('common.cancel')}
+          {t('file.toChat')} <kbd>{MOD}↵</kbd>
         </button>
         {acts.current.thread && (
           <button
-            className="sm"
+            className="btn sm"
             disabled={!text.trim()}
             onClick={() => text.trim() && acts.current.thread!({ path, range }, text)}
           >
@@ -392,11 +393,10 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
           </button>
         )}
         <button
-          className="primary sm"
-          disabled={!text.trim()}
-          onClick={submit}
+          className="btn ghost sm"
+          onClick={() => acts.current.close()}
         >
-          {t('file.toChat')} <kbd>{MOD}↵</kbd>
+          {t('common.cancel')}
         </button>
       </div>
     </div>

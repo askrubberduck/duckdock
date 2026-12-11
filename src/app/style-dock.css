@@ -203,9 +203,18 @@
   gap: var(--sp-1);
   padding-inline: var(--sp-2);
 }
-.all-changes > .changes-tools {
-  padding: var(--sp-2) var(--sp-4);
+/* All changes' bar (diff.html .subbar): the count, the base and the view, 34px, small and muted */
+.subbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 var(--sp-4);
   border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  flex: none;
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
 }
 /* CodeView's scroll root (diff.tsx) */
 .diff-body,
@@ -243,15 +252,19 @@
 .status dt {
   color: var(--fg-muted);
 }
-/* CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state: the code scrolls under it. */
+/* a file's head (diff.html .file-hdr): CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state:
+   the code scrolls under it. */
 .diff-head {
   box-sizing: border-box;
-  height: var(--h-sm);
+  height: 36px;
   min-height: 0;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
   cursor: pointer;
+}
+.diff-head .fname {
+  font-weight: 600;
 }
 .diff-head:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
@@ -275,15 +288,17 @@
       inset 0 0 0 1px var(--fg);
   }
 }
+/* the comment under the lines (diff.html .inline-cmt) */
 .comment-box {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  margin: var(--sp-2);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
+  max-width: 640px;
+  margin: var(--sp-2) var(--sp-4) var(--sp-2) 72px;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
 }
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
@@ -300,7 +315,6 @@
 .comment-box .actions {
   display: flex;
   gap: var(--sp-2);
-  justify-content: flex-end;
 }
 .md-view {
   flex: 1;
