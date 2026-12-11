@@ -135,7 +135,6 @@ button.alias[aria-selected="true"] {
   align-items: center;
 }
 .alias .badge.mono {
-  font-family: var(--font-mono);
   gap: var(--sp-1);
 }
 .alias .key {
@@ -154,9 +153,6 @@ button.alias[aria-selected="true"] {
 }
 .empty-box b {
   color: var(--fg);
-}
-.empty-box button {
-  gap: var(--sp-1);
 }
 /* a field: its label over the control, help or the error under it (not .field: the settings page lays those out as rows) */
 .hf {
@@ -701,9 +697,6 @@ button.alias[aria-selected="true"] {
   flex-wrap: wrap;
   justify-content: flex-end;
   max-width: 240px;
-}
-.prep-main .alias .badge.how {
-  font-family: var(--font-mono);
 }
 .prep-main .alias-sub {
   padding: 0 var(--sp-2) var(--sp-3) var(--sp-8);

@@ -4,9 +4,6 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
 }
-.kit-parts .badge {
-  font-family: var(--font-mono);
-}
 .kit-host-list {
   margin: var(--sp-2) 0;
 }
