@@ -363,7 +363,7 @@ html:is(.phone, .tablet)
   ):not(:is(.chat, .composer) *),
 html:is(.phone, .tablet) :is(.menu, .pop) :is(button, [role="button"], [role="option"]),
 html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"]),
-html:is(.phone, .tablet) .app :is(.row, .tab) {
+html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
@@ -629,7 +629,7 @@ html.phone :is(.ask-foot .actions, .decision-actions) > :is(.solid, .accent, .pl
 html.tablet {
   --touch: 44px;
 }
-html.tablet .app .row.ws {
+html.tablet .app .nav-it.ws {
   min-height: 52px;
 }
 html.tablet .resizer {
