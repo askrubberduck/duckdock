@@ -523,6 +523,9 @@ details.adv[open] > summary {
   gap: var(--sp-6);
   align-items: start;
 }
+.slot-list {
+  position: relative;
+}
 .slot-list,
 .catalog {
   display: flex;
@@ -553,7 +556,7 @@ details.adv[open] > summary {
   flex: none;
   background: var(--surface-2);
   color: var(--fg-muted);
-  font: 600 var(--text-2xs) / 1 var(--font-mono);
+  font: 600 var(--t-xs) / 1 var(--font-mono);
 }
 .slot-row.def .slot-num {
   background: var(--fg);
@@ -577,7 +580,7 @@ details.adv[open] > summary {
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-3) 0 var(--sp-1);
-  font-size: var(--text-2xs);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .cat-provider {

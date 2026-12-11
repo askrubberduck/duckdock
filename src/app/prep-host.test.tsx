@@ -84,7 +84,7 @@ test('Prepare server, packages and a group: the packages, add, the host into the
       .find((e) => e.type === 'input')!
       .props.onChange(),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   expect(sent.find((x) => x[0] === 'prep')).toEqual([
     'prep',
@@ -160,7 +160,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   await act(async () =>
     find((e) => e.props['aria-label'] === t('prep.part.tailscale'))!.props.onChange({ target: { checked: true } }),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   // Stop: ^C to the session, which exits 130; the run ends stopped, with no group step after it
   const first = find((e) => e.type === Term)!
@@ -236,7 +236,7 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
   await act(async () =>
     find((e) => e.props['aria-label'] === t('prep.part.group'))!.props.onChange({ target: { checked: false } }),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   expect(made).toEqual(['box-duck_ed25519'])
   // the new user needs sudo: the packages take it too
@@ -340,7 +340,7 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
         .props.onChange(),
     )
   }
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   // each kit row's states as they show, by its key
   const seen: Record<string, string[]> = {}
@@ -442,7 +442,7 @@ test('Prepare server: Stop during the group step ends the run stopped, never don
       .find((e) => e.type === 'input')!
       .props.onChange(),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   await settle(r, 50)
   await act(async () => button(t('prep.stop'))!.props.onClick())

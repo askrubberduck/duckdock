@@ -4,7 +4,7 @@
 // (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
 // group, and the library kits picked go to that group. With Tailscale the HostName moves to the
 // tailnet name once this machine reaches the host by it.
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
 import { kitActs, setHostGroup, useKitReads } from '../client/kit-reads.ts'
@@ -562,40 +562,39 @@ export function PrepHost({
       aria-labelledby="prep-t"
       onClose={close}
     >
-      <div className="dlg-head">
-        <h3 id="prep-t">
-          {rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}
-          <span className="grow" />
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            onClick={close}
-          />
-        </h3>
-        <div className="dlg-row">
-          <span className="dlg-src">
+      <header className="w-head">
+        <span className="trunc">
+          <b id="prep-t">{rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}</b>{' '}
+          <span className="meta">
             {t('prep.src', { src: [who, check.platform?.detail].filter(Boolean).join(' · ') })}
           </span>
-        </div>
-      </div>
+        </span>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          onClick={close}
+        />
+      </header>
       <div className="prep-steps">
         {(['prep.parts', 'prep.what', 'prep.stepRun'] as const).map((k, i) => (
-          <Fragment key={k}>
-            {i > 0 && <span className="dim">→</span>}
-            <span className={`prep-st${i < stage ? ' done' : i === stage ? ' on' : ''}`}>
-              <span className="mono">0{i + 1}</span> {t(k)}
-            </span>
-          </Fragment>
+          <div
+            key={k}
+            className={`step-btn${i < stage ? ' done' : i === stage ? ' on' : ''}`}
+            aria-current={i === stage ? 'step' : undefined}
+          >
+            <span className="mono">0{i + 1}</span>
+            <span>{t(k)}</span>
+          </div>
         ))}
       </div>
       <div className="prep-grid">
         <nav
-          className="settings-nav"
+          className="prep-nav"
           aria-label={t('prep.title')}
         >
           {rows ? (
             <>
-              <div className="nav-group">{t('prep.runSteps')}</div>
+              <div className="rail-lbl">{t('prep.runSteps')}</div>
               <div className="steps run-steps">
                 {rows.map((r) => (
                   <div key={r.k}>
@@ -627,13 +626,13 @@ export function PrepHost({
           ) : (
             <>
               <button
-                className="ghost nav-item"
+                className="nav-it"
                 disabled
               >
-                <span className="grow">{t('prep.check')}</span>
+                <span className="trunc">{t('prep.check')}</span>
                 <span className="ok">✓</span>
               </button>
-              <div className="nav-group">{t('prep.parts')}</div>
+              <div className="rail-lbl">{t('prep.parts')}</div>
               {PARTS.map((x) => (
                 <div
                   key={x}
@@ -641,21 +640,22 @@ export function PrepHost({
                 >
                   <input
                     type="checkbox"
+                    className="cb"
                     checked={p.P(x)}
                     aria-label={t(`prep.part.${x}`)}
                     onChange={(e) => p.setPart(x, e.target.checked)}
                   />
                   <button
-                    className={`ghost nav-item${p.cur === x ? ' on' : ''}`}
+                    className={`nav-it${p.cur === x ? ' on' : ''}`}
                     disabled={!p.P(x)}
                     aria-current={p.cur === x ? 'step' : undefined}
                     onClick={() => p.setCur(x)}
                   >
-                    {t(`prep.part.${x}`)}
+                    <span className="trunc">{t(`prep.part.${x}`)}</span>
                   </button>
                 </div>
               ))}
-              <p className="help pad">{t('prep.partsNote')}</p>
+              <span className="xs muted prep-note">{t('prep.partsNote')}</span>
             </>
           )}
         </nav>
@@ -813,21 +813,28 @@ export function PrepHost({
           </div>
         </aside>
       </div>
-      <div className="actions">
+      <footer className="w-foot">
         {!rows && back && (
           <button
-            className="ghost"
+            className="btn ghost"
             onClick={back}
           >
             {t('prep.back')}
           </button>
         )}
-        {running && <span className="help">{t('prep.stopNote')}</span>}
+        {running && <span className="xs muted">{t('prep.stopNote')}</span>}
         <span className="grow" />
-        {!rows && next && <button onClick={() => p.setCur(next)}>{t('prep.next')}</button>}
+        {!rows && next && (
+          <button
+            className="btn"
+            onClick={() => p.setCur(next)}
+          >
+            {t('prep.next')}
+          </button>
+        )}
         {running && (
           <button
-            className="ghost"
+            className="btn ghost"
             onClick={stop}
           >
             {t('prep.stop')}
@@ -835,24 +842,38 @@ export function PrepHost({
         )}
         {ended && err && (
           <button
-            className="ghost"
+            className="btn ghost"
             onClick={again}
           >
             {t('prep.again')}
           </button>
         )}
-        {ended && err && <button onClick={() => void run(true)}>{t('prep.retry')}</button>}
-        {ended && !err && <button onClick={toAgents}>{t('prep.toAgents')}</button>}
+        {ended && err && (
+          <button
+            className="btn"
+            onClick={() => void run(true)}
+          >
+            {t('prep.retry')}
+          </button>
+        )}
+        {ended && !err && (
+          <button
+            className="btn"
+            onClick={toAgents}
+          >
+            {t('prep.toAgents')}
+          </button>
+        )}
         {ended && !err ? (
           <button
-            className="primary"
+            className="btn solid"
             onClick={toHost}
           >
             {t('prep.toHost')}
           </button>
         ) : rows ? (
           <button
-            className="primary"
+            className="btn solid"
             disabled={running}
             onClick={close}
           >
@@ -867,14 +888,14 @@ export function PrepHost({
           </button>
         ) : (
           <button
-            className="primary"
+            className="btn solid"
             disabled={p.bad}
             onClick={() => void run()}
           >
             {t(add ? 'prep.go' : 'prep.goAdded')}
           </button>
         )}
-      </div>
+      </footer>
       {p.file && (
         <KitImport
           client={client}

@@ -211,7 +211,6 @@ button.alias[aria-selected="true"] {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 300px;
   height: min(680px, 70vh);
-  border-top: 1px solid var(--border);
 }
 /* the kit editor in Settings (kit-new.tsx KitEdit): the editor and its preview, no parts column */
 .prep-grid.ke-grid {
@@ -223,23 +222,33 @@ button.alias[aria-selected="true"] {
   gap: var(--sp-2);
   align-items: center;
 }
-.prep-grid .settings-nav {
-  width: auto;
+.prep-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: auto;
-  padding: var(--sp-2);
+  padding: var(--sp-2) 0;
   border-right: 1px solid var(--border);
+  background: var(--surface-1);
 }
-.prep-grid .nav-item:disabled {
+.prep-nav .nav-it:disabled {
   opacity: 0.45;
 }
-.prep-grid .part {
+.prep-nav .part {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-1);
+  padding-left: var(--sp-3);
 }
-.prep-grid .part.off .nav-item {
+.prep-nav .part > .nav-it {
+  padding-left: var(--sp-1);
+}
+.prep-nav .part.off > .nav-it {
   color: var(--fg-muted);
+}
+.prep-note {
+  padding: var(--sp-2) var(--sp-3);
 }
 .run-steps .step {
   grid-template-columns: 16px minmax(0, 1fr) auto;
@@ -592,28 +601,47 @@ button.alias[aria-selected="true"] {
   }
 }
 
-/* 3-step Prep Host progress bar and collapsible terminal (prep-host.tsx) */
+/* Prepare host (prep-host.tsx): the head, the three steps, the foot */
+.prep .w-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: var(--h-bar);
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
 .prep-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.step-btn {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-  font-size: var(--t-xs);
-}
-.prep-st {
+  padding: 10px var(--sp-4);
+  border-bottom: 2px solid transparent;
   color: var(--fg-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
+  font: 400 var(--t-xs) / 1 var(--font-sans);
 }
-.prep-st.on {
+.step-btn.on {
   color: var(--fg);
   font-weight: 600;
+  border-bottom-color: var(--fg);
+  background: var(--bg);
 }
-.prep-st.done {
+.step-btn.done {
   color: var(--ok);
+}
+.prep .w-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-6);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
 }
 .prep-term-fold {
   border: 1px solid var(--border);
@@ -623,4 +651,17 @@ button.alias[aria-selected="true"] {
   cursor: pointer;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
+}
+/* Settings › Groups: every host with its group; the ticked ones move together (settings-groups.tsx) */
+.group-hosts th:first-child {
+  width: 28px;
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 14px;
+  background: var(--fg);
+  color: var(--bg);
 }

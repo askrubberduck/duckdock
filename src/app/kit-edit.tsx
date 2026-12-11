@@ -90,28 +90,36 @@ export function TextDialog({
       className="kit-edit wide"
       onClose={close}
     >
-      <h3 className="mono">{path}</h3>
-      <textarea
-        className="mono kit-text"
-        value={v}
-        aria-label={path}
-        onChange={(e) => setV(e.target.value)}
-      />
-      <div className="actions">
-        <button
-          type="button"
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        <span className="grow" />
-        <button
-          type="button"
-          className="primary"
-          onClick={() => done(v)}
-        >
-          {t('kits.done')}
-        </button>
+      <div className="kit-editor">
+        <div className="kit-topbar">
+          <span className="kit-name">
+            <b className="mono trunc">{path}</b>
+            {v !== value && <span className="meta">{t('settings.unsaved')}</span>}
+          </span>
+          <span className="kit-acts">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={close}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn solid sm"
+              onClick={() => done(v)}
+            >
+              {t('kits.done')}
+            </button>
+          </span>
+        </div>
+        <textarea
+          className="kit-text"
+          value={v}
+          aria-label={path}
+          spellCheck={false}
+          onChange={(e) => setV(e.target.value)}
+        />
       </div>
     </Dialog>
   )

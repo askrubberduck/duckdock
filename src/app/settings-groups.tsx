@@ -7,14 +7,15 @@ import { useState } from 'react'
 
 import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
 import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../client/kit-reads.ts'
+import { hostLook } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type GroupId, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { AutoField, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
-import { List, ListRow } from './ui/list.tsx'
-import { Toggles } from './ui/menu.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
+import { Select, Toggles } from './ui/menu.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
 const names = (xs: string[], mono = false) => (
@@ -30,6 +31,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
   const [open, setOpen] = useState<GroupId | null>(null)
   const [drop, setDrop] = useState<GroupId | null>(null)
   const [blank, setBlank] = useState(0) // a name cleared: its field again, showing the group's name
+  const [sel, setSel] = useState<string[]>([]) // the hosts ticked in the hosts table, for a move of them all
   const put = (id: GroupId, name: string) =>
     name
       ? s.go(() => client.call(vault.src, 'group.put', { id, name }).then(acts.reread))
@@ -59,7 +61,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
         <>
           <span className="grow" />
           <button
-            className="primary"
+            className="btn solid sm"
             disabled={!groups || s.busy}
             onClick={() => void add()}
           >
@@ -137,7 +139,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                     desc={tn('groups.varsCount', r.vars.length)}
                   >
                     <button
-                      className="ghost"
+                      className="btn ghost sm"
                       onClick={toEnv}
                     >
                       {t('groups.toEnv')}
@@ -147,7 +149,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                     <div className="ls-acts">
                       <span className="grow" />
                       <button
-                        className="danger"
+                        className="btn danger sm"
                         onClick={() => setDrop(r.id)}
                       >
                         {t('kits.removeGo')}
@@ -160,7 +162,83 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
           ))}
         </List>
       )}
-      {groups && <p className="dim small">{t('groups.newHost', { name: groupName(groups, groups.main) })}</p>}
+      {groups && <span className="xs muted">{t('groups.newHost', { name: groupName(groups, groups.main) })}</span>}
+      {groups && state.hosts.length > 1 && (
+        <>
+          <table className="table group-hosts">
+            <thead>
+              <tr>
+                <th>
+                  <input
+                    type="checkbox"
+                    className="cb"
+                    aria-label={t('groups.selectAll')}
+                    checked={sel.length === state.hosts.length}
+                    ref={(e) => void (e && (e.indeterminate = sel.length > 0 && sel.length < state.hosts.length))}
+                    onChange={(e) => setSel(e.target.checked ? state.hosts.map((h) => h.name) : [])}
+                  />
+                </th>
+                <th>{t('agents.col.host')}</th>
+                <th>{t('groups.col.group')}</th>
+                <th>{t('agents.col.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.hosts.map((h) => {
+                const look = hostLook(h),
+                  wait = moves[h.name]
+                return (
+                  <tr key={h.name}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        className="cb"
+                        aria-label={h.name}
+                        checked={sel.includes(h.name)}
+                        onChange={(e) =>
+                          setSel((xs) => (e.target.checked ? [...xs, h.name] : xs.filter((x) => x !== h.name)))
+                        }
+                      />
+                    </td>
+                    <td className={`mono${h.connected ? '' : ' muted'}`}>
+                      <b>{h.name}</b>
+                    </td>
+                    <td>
+                      {group[h.name] ? groupName(groups, group[h.name]!) : '—'}
+                      {wait && <span className="meta"> → {groupName(groups, wait.to)}</span>}
+                    </td>
+                    <td className="xs">
+                      <ListStatus
+                        role={look.role}
+                        word={h.connected ? look.word : look.down}
+                        hollow={!h.connected}
+                        pulse={look.pulse}
+                      />
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {sel.length > 0 && (
+            <div className="bulk-bar">
+              <span className="xs">
+                <b>{tn('groups.selected', sel.length)}</b>
+              </span>
+              <Select<GroupId | ''>
+                label={t('groups.assign')}
+                value=""
+                options={[
+                  { value: '', label: t('groups.assign') },
+                  ...groupRows(groups, { group, kits, entries: [] }).map((g) => ({ value: g.id, label: g.name })),
+                ]}
+                // a host already on its way there keeps its move (moveHost would cancel it)
+                onChange={(id) => id && (sel.forEach((h) => moves[h]?.to !== id && moveHost(h, id)), setSel([]))}
+              />
+            </div>
+          )}
+        </>
+      )}
       {drop && groups && (
         <ConfirmDialog
           text={t('groups.deleteAsk', { name: groupName(groups, drop), main: groupName(groups, groups.main) })}

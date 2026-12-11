@@ -42,7 +42,7 @@ html:is(.phone, .tablet.slim) .settings-nav .rail-head {
   border: 0;
   background: none;
   color: var(--fg);
-  font: 400 var(--text-sm) / 1 var(--font-sans);
+  font: 400 var(--t-sm) / 1 var(--font-sans);
   text-align: left;
   cursor: pointer;
   flex: none;
