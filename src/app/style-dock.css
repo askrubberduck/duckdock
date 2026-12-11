@@ -77,6 +77,66 @@
   flex-direction: column;
   min-height: 0;
 }
+/* the PR in the main area's tab (pr-full.tsx, pr-panel.html): its bar, the tabs, then the body that scrolls */
+.pr-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  container-type: inline-size;
+}
+/* the PR's bars (the panel's head, the tab's), inset as the frame (pr-panel.html .frame > .topbar) */
+:is(.panel, .pr-page) > .topbar {
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
+}
+.pr-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+/* the badge opens the PR's tab: the button is its badge alone */
+.pr-top-badge {
+  display: contents;
+}
+/* the activity and its side; a narrow tab: the side under the activity */
+.pr-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--sp-6);
+}
+@container (max-width: 760px) {
+  .pr-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* a file or a commit in a card: a list row, its text at the start */
+.cm-card > button.row {
+  text-align: left;
+}
+/* a Markdown box: Write / Preview, the text, its buttons; one line until it has the focus or text */
+.pr-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+}
+.pr-write textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.pr-write.folded {
+  padding: 0;
+  border: 0;
+}
+.pr-write.folded textarea {
+  min-height: 0;
+  resize: none;
+}
 /* a panel tab's pane (pr-panel.html .pane): Checks, Status, Ticket; it scrolls inside the panel, never over the dock */
 .panel-pane {
   flex: 1;

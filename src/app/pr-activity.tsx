@@ -120,13 +120,13 @@ export function Write({
           onChange={(e) => (setOpen(true), set(e.target.value))}
         />
       ) : (
-        <div className="pr-box-body">
+        <div className="cm-text">
           {text.trim() ? <Markdown text={text} /> : <span className="muted">{t('pr.nothing')}</span>}
         </div>
       )}
       {!folded && (
-        <div className="pr-line">
-          <span className="muted grow">{t('pr.markdown')}</span>
+        <div className="hrow gap-2">
+          <span className="xs muted grow">{t('pr.markdown')}</span>
           {cancel && (
             <button
               className="btn sm"
@@ -204,12 +204,12 @@ export function Activity({
   const toAgent = fix && ((s: string) => void fix(s).then(() => notify(t('pr.sentToAgent'), 'ok'), notifyError))
   const open = v.threads.filter((x) => !x.resolved).length
   return (
-    <section className="pr-activity">
-      <div className="pr-line">
-        <h4 className="grow">
+    <div className="vstack gap-3">
+      <div className="spread">
+        <b>
           {t('pr.activity')}
           {open > 0 && <span className="muted"> · {t('pr.unresolved', { n: open })}</span>}
-        </h4>
+        </b>
         <MenuButton
           className={filter === 'all' ? 'icon-btn' : 'icon-btn on'}
           label={filter === 'all' ? t('pr.filter') : `${t('pr.filter')}: ${t(`pr.filter.${filter}`)}`}
@@ -234,21 +234,18 @@ export function Activity({
         fold
       />
       {shown.length === 0 && <div className="muted">{t('pr.noActivity')}</div>}
-      <div className="pr-events">
+      <div className="vstack gap-3">
         {shown.map((e) =>
           e.k === 'commits' ? (
             <div
               key={`c${e.cs[0]!.sha}`}
-              className="pr-ev"
+              className="cm-card"
             >
-              <div className="pr-line muted">
-                <Icon
-                  name="circle"
-                  size={14}
-                />
-                <b>{e.cs[0]!.author}</b>
-                <span className="grow">{tn('pr.pushed', e.cs.length)}</span>
-                <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
+              <div className="cm-head">
+                <span>
+                  <b>{e.cs[0]!.author}</b> · {tn('pr.pushed', e.cs.length)} ·{' '}
+                  <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
+                </span>
               </div>
               {e.cs.map((c) => {
                 const row = (
@@ -260,7 +257,7 @@ export function Activity({
                 return openCommit ? (
                   <button
                     key={c.sha}
-                    className="pr-line pr-commit"
+                    className="row w-full"
                     title={t('pr.openDiff')}
                     onClick={() => openCommit(c.sha)}
                   >
@@ -269,7 +266,7 @@ export function Activity({
                 ) : (
                   <div
                     key={c.sha}
-                    className="pr-line pr-commit"
+                    className="row"
                   >
                     {row}
                   </div>
@@ -288,47 +285,45 @@ export function Activity({
           ) : (
             <div
               key={e.n.id}
-              className="pr-ev"
+              className="cm-card"
             >
-              <div className="pr-line muted">
-                <span className={NOTE_ROLE[e.n.review ?? 'commented']}>
-                  <Icon
-                    name={NOTE_ICON[e.n.review ?? 'commented']}
-                    size={14}
-                  />
+              <div className="cm-head">
+                <span>
+                  <b>{e.n.author}</b> ·{' '}
+                  <span className={NOTE_ROLE[e.n.review ?? 'commented']}>
+                    {t(`pr.note.${e.n.kind === 'comment' ? 'commented' : (e.n.review ?? 'commented')}`)}
+                  </span>{' '}
+                  · <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
                 </span>
-                <b>{e.n.author}</b>
-                <span className="grow">
-                  {t(`pr.note.${e.n.kind === 'comment' ? 'commented' : (e.n.review ?? 'commented')}`)}
+                <span className="hstack gap-2">
+                  {toAgent && e.n.review === 'changes' && (
+                    <button
+                      className="btn ghost sm"
+                      onClick={() => toAgent(t('pr.noteMsg', { n: pr.number, who: e.n.author, body: e.n.body }))}
+                    >
+                      {t('file.toChat')}
+                    </button>
+                  )}
+                  {e.n.kind === 'comment' && (
+                    <MenuButton
+                      className="icon-btn"
+                      label={t('menu.more')}
+                      items={() =>
+                        prNoteItems(mine(e.n.author), {
+                          quote: () => setText(`${e.n.body.replace(/^/gm, '> ')}\n\n${text}`),
+                          edit: () => setEditing({ id: e.n.id, text: e.n.body }),
+                          remove: () =>
+                            confirm(t('pr.deleteNoteConfirm', { forge: forgeName(pr) }), t('pr.deleteNote'), () =>
+                              act('pr.noteDelete', { id: e.n.id }),
+                            ),
+                        })
+                      }
+                      first
+                    >
+                      <Icon name="more" />
+                    </MenuButton>
+                  )}
                 </span>
-                <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
-                {toAgent && e.n.review === 'changes' && (
-                  <button
-                    className="btn sm"
-                    onClick={() => toAgent(t('pr.noteMsg', { n: pr.number, who: e.n.author, body: e.n.body }))}
-                  >
-                    {t('file.toChat')}
-                  </button>
-                )}
-                {e.n.kind === 'comment' && (
-                  <MenuButton
-                    className="icon-btn"
-                    label={t('menu.more')}
-                    items={() =>
-                      prNoteItems(mine(e.n.author), {
-                        quote: () => setText(`${e.n.body.replace(/^/gm, '> ')}\n\n${text}`),
-                        edit: () => setEditing({ id: e.n.id, text: e.n.body }),
-                        remove: () =>
-                          confirm(t('pr.deleteNoteConfirm', { forge: forgeName(pr) }), t('pr.deleteNote'), () =>
-                            act('pr.noteDelete', { id: e.n.id }),
-                          ),
-                      })
-                    }
-                    first
-                  >
-                    <Icon name="more" />
-                  </MenuButton>
-                )}
               </div>
               {editing?.id === e.n.id ? (
                 <Write
@@ -343,7 +338,7 @@ export function Activity({
                 />
               ) : (
                 e.n.body && (
-                  <div className="card">
+                  <div className="cm-text">
                     <Markdown text={e.n.body} />
                   </div>
                 )
@@ -352,10 +347,9 @@ export function Activity({
           ),
         )}
       </div>
-    </section>
+    </div>
   )
 }
-const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
 const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'muted' } as const
 
 // A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one

@@ -18,7 +18,7 @@ import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, useP
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
+import { IconButton, Stat, Tab } from './ui/ui.tsx'
 
 type Sub = 'activity' | 'files' | 'checks'
 
@@ -98,118 +98,128 @@ export function PrFull({
           )
         }
       />
-      <div className="pr-subtabs">
-        <Tabs>
-          {(['activity', 'files', 'checks'] as const).map((s) => (
-            <Tab
-              key={s}
-              on={sub === s}
-              onClick={() => setSub(s)}
-            >
-              {t(`pr.sub.${s}`)} {meta(s)}
-            </Tab>
-          ))}
-        </Tabs>
+      {/* the kit's tabs inset as the page (pr-panel.html .tabs.px-4); ui.tsx Tabs takes no class */}
+      <div
+        className="tabs px-4"
+        role="tablist"
+      >
+        {(['activity', 'files', 'checks'] as const).map((s) => (
+          <Tab
+            key={s}
+            on={sub === s}
+            onClick={() => setSub(s)}
+          >
+            {t(`pr.sub.${s}`)} {meta(s)}
+          </Tab>
+        ))}
       </div>
-      <div className="pr-meta xs muted">
-        <span className="mono trunc">
-          {pr.head} → {pr.base}
-        </span>
-        {approved.length > 0 && (
-          <span>
-            · {tn('pr.approvals', approved.length)} (
-            <span className="ok">{approved.map((r) => `@${r.login}`).join(', ')}</span>)
+      <div className="pr-body">
+        <div className="hrow gap-3 flex-wrap xs muted">
+          <span className="mono trunc">
+            {pr.head} → {pr.base}
           </span>
-        )}
-        {failed.length > 0 && (
-          <span className="err">
-            · {tn('pr.verdict.failed', failed.length)} ({failed.map((c) => c.name).join(', ')})
-          </span>
-        )}
-      </div>
-      <Err
-        e={err || v?.error || ''}
-        retry={() => again()}
-      />
-      {!v && !err && <div className="muted pad">{t('common.loading')}</div>}
-      {v && !v.error && sub === 'activity' && (
-        <div className="pr-cols">
-          <div className="pr-main">
-            <MergeBox
-              pr={pr}
+          {approved.length > 0 && (
+            <>
+              <span>·</span>
+              <span>
+                {tn('pr.approvals', approved.length)} (
+                <span className="ok">{approved.map((r) => `@${r.login}`).join(', ')}</span>)
+              </span>
+            </>
+          )}
+          {failed.length > 0 && (
+            <>
+              <span>·</span>
+              <span className="err">
+                {tn('pr.verdict.failed', failed.length)} ({failed.map((c) => c.name).join(', ')})
+              </span>
+            </>
+          )}
+        </div>
+        <Err
+          e={err || v?.error || ''}
+          retry={() => again()}
+        />
+        {!v && !err && <div className="muted">{t('common.loading')}</div>}
+        {v && !v.error && sub === 'activity' && (
+          <div className="pr-cols">
+            <div className="vstack gap-4">
+              <MergeBox
+                pr={pr}
+                v={v}
+                sum={sum}
+                acts={acts}
+                act={act}
+              />
+              <Body
+                v={v}
+                act={act}
+              />
+              <Activity
+                pr={pr}
+                v={v}
+                act={act}
+                fix={acts.fix}
+                confirm={acts.confirm}
+                forge={acts.forge}
+                openCommit={held ? openCommit : undefined}
+                text={draft}
+                setText={setDraft}
+              />
+            </div>
+            <Side
               v={v}
-              sum={sum}
+              host={host}
+              ws={ws}
+              pr={pr}
+              stack={stack}
+              others={others}
               acts={acts}
-              act={act}
-            />
-            <Body
-              v={v}
-              act={act}
-            />
-            <Activity
-              pr={pr}
-              v={v}
-              act={act}
-              fix={acts.fix}
-              confirm={acts.confirm}
-              forge={acts.forge}
-              openCommit={held ? openCommit : undefined}
-              text={draft}
-              setText={setDraft}
             />
           </div>
-          <Side
-            v={v}
+        )}
+        {v && !v.error && sub === 'checks' && (
+          <Checks
+            client={client}
             host={host}
-            ws={ws}
-            pr={pr}
-            stack={stack}
-            others={others}
+            project={ws.projectId}
+            n={pr.number}
+            checks={checks}
             acts={acts}
           />
-        </div>
-      )}
-      {v && !v.error && sub === 'checks' && (
-        <Checks
-          client={client}
-          host={host}
-          project={ws.projectId}
-          n={pr.number}
-          checks={checks}
-          acts={acts}
-        />
-      )}
-      {v && !v.error && sub === 'files' && (
-        <div className="pr-pane">
-          <div className="muted">
-            <Stat
-              add={v.files.reduce((a, f) => a + f.added, 0)}
-              del={v.files.reduce((a, f) => a + f.removed, 0)}
-            />{' '}
-            {tn('pr.filesN', v.files.length)}
-          </div>
-          <div className="card flush pr-box">
-            {v.files.map((f) => (
-              <button
-                key={f.path}
-                className="pr-file row"
-                title={held ? t('pr.openDiff') : t('pr.openFiles', { forge })}
-                onClick={() => (held ? acts.diff({ pr, path: f.path }) : links.git(prPage(pr), host))}
-              >
-                <Icon
-                  name="file"
-                  size={12}
-                />
-                <span className="mono grow trunc">{f.path}</span>
-                <Stat
-                  add={f.added}
-                  del={f.removed}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+        )}
+        {v && !v.error && sub === 'files' && (
+          <>
+            <div className="muted">
+              <Stat
+                add={v.files.reduce((a, f) => a + f.added, 0)}
+                del={v.files.reduce((a, f) => a + f.removed, 0)}
+              />{' '}
+              {tn('pr.filesN', v.files.length)}
+            </div>
+            <div className="cm-card">
+              {v.files.map((f) => (
+                <button
+                  key={f.path}
+                  className="row w-full"
+                  title={held ? t('pr.openDiff') : t('pr.openFiles', { forge })}
+                  onClick={() => (held ? acts.diff({ pr, path: f.path }) : links.git(prPage(pr), host))}
+                >
+                  <Icon
+                    name="file"
+                    size={12}
+                  />
+                  <span className="mono grow trunc">{f.path}</span>
+                  <Stat
+                    add={f.added}
+                    del={f.removed}
+                  />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -246,55 +256,58 @@ function Head({
       ? void act('pr.edit', { title: title.trim() }).then((ok) => ok && setTitle(null))
       : setTitle(null)
   return title === null ? (
-    <div className="pr-top">
-      <button
-        type="button"
-        className="pr-top-badge"
-        title={`${shown} · ${t('pr.openPr')}`}
-        onClick={openPr}
-      >
-        <PrBadge pr={pr} />
-      </button>
-      <b
-        className="trunc"
-        title={shown}
-      >
-        {shown}
-      </b>
-      <IconButton
-        icon="pencil"
-        label={t('pr.editTitle')}
-        onClick={() => setTitle(shown)}
-      />
-      <span className="grow" />
-      <PrAction
-        pr={pr}
-        m={prMain({ ...pr, checks: sum }, ws)}
-        sum={sum}
-        acts={acts}
-        long
-      />
-      <IconButton
-        icon="arrowUpRight"
-        label={t('pr.openOnGh', { forge: forgeName(pr) })}
-        onClick={() => links.git(pr.url, host)}
-      />
-      <MenuButton
-        className="icon-btn"
-        label={t('menu.more')}
-        items={() =>
-          prPageItems(
-            { state: prState(pr), forge: forgeName(pr) },
-            { openGh: () => links.git(pr.url, host), refresh, close },
-          )
-        }
-        first
-      >
-        <Icon name="more" />
-      </MenuButton>
+    <div className="topbar chrome">
+      <span className="hstack gap-2">
+        <button
+          type="button"
+          className="pr-top-badge"
+          title={`${shown} · ${t('pr.openPr')}`}
+          onClick={openPr}
+        >
+          <PrBadge pr={pr} />
+        </button>
+        <b
+          className="trunc"
+          title={shown}
+        >
+          {shown}
+        </b>
+        <IconButton
+          icon="pencil"
+          label={t('pr.editTitle')}
+          onClick={() => setTitle(shown)}
+        />
+      </span>
+      <span className="hstack flex-none">
+        <PrAction
+          pr={pr}
+          m={prMain({ ...pr, checks: sum }, ws)}
+          sum={sum}
+          acts={acts}
+          long
+        />
+        <IconButton
+          icon="arrowUpRight"
+          label={t('pr.openOnGh', { forge: forgeName(pr) })}
+          onClick={() => links.git(pr.url, host)}
+        />
+        <MenuButton
+          className="icon-btn"
+          label={t('menu.more')}
+          items={() =>
+            prPageItems(
+              { state: prState(pr), forge: forgeName(pr) },
+              { openGh: () => links.git(pr.url, host), refresh, close },
+            )
+          }
+          first
+        >
+          <Icon name="more" />
+        </MenuButton>
+      </span>
     </div>
   ) : (
-    <div className="pr-top">
+    <div className="topbar chrome">
       <input
         className="input grow"
         autoFocus
@@ -335,9 +348,9 @@ function MergeBox({
 }) {
   const [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
   return (
-    <div className="card flush pr-merge">
-      <div className="pr-line">
-        <span className={`pr-st ${role}`}>
+    <div className="info-strip">
+      <span className="hstack gap-2">
+        <span className={`hrow flex-none ${role}`}>
           {icon === 'spin' ? (
             <Spin />
           ) : (
@@ -347,16 +360,16 @@ function MergeBox({
             />
           )}
         </span>
-        <b className="grow">{words}</b>
-        {pr.behind && forgeCan(acts.forge, 'pr.updateBranch') && (
-          <button
-            className="btn sm"
-            onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}
-          >
-            {t('pr.updateBranch')}
-          </button>
-        )}
-      </div>
+        <b>{words}</b>
+      </span>
+      {pr.behind && forgeCan(acts.forge, 'pr.updateBranch') && (
+        <button
+          className="btn sm"
+          onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}
+        >
+          {t('pr.updateBranch')}
+        </button>
+      )}
     </div>
   )
 }
@@ -365,10 +378,11 @@ function MergeBox({
 function Body({ v, act }: { v: PrDetail; act: Do }) {
   const [text, setText] = useState<string | null>(null)
   return (
-    <div className="card flush pr-box">
-      <div className="pr-box-head muted">
-        <b>{v.author}</b>
-        <span className="grow">{t('pr.opened', { ago: ago(Date.now() - Date.parse(v.createdAt)) })}</span>
+    <div className="cm-card">
+      <div className="cm-head">
+        <span>
+          <b>{v.author}</b> · {t('pr.opened', { ago: ago(Date.now() - Date.parse(v.createdAt)) })}
+        </span>
         {text === null && (
           <IconButton
             icon="pencil"
@@ -378,7 +392,7 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
         )}
       </div>
       {text === null ? (
-        <div className="pr-box-body">
+        <div className="cm-text">
           {v.body ? <Markdown text={v.body} /> : <span className="muted">{t('pr.noBody')}</span>}
         </div>
       ) : (
@@ -421,17 +435,17 @@ function Side({
     requested: ['clock', 'muted'],
   } as const
   return (
-    <aside className="pr-side">
-      <section>
-        <h4 className="muted">{t('pr.reviewers')}</h4>
-        {v.reviewers.length === 0 && <span className="muted">{t('pr.noReviewers')}</span>}
+    <aside className="vstack gap-3">
+      <div className="section">
+        <span className="section-label">{t('pr.reviewers')}</span>
+        {v.reviewers.length === 0 && <span className="xs muted">{t('pr.noReviewers')}</span>}
         {v.reviewers.map((r) => (
           <div
             key={r.login}
-            className="pr-line"
+            className="ctx-row"
             title={t(`pr.reviewer.${r.state}`)}
           >
-            <span className="grow trunc">{r.login}</span>
+            <span className="trunc">{r.login}</span>
             <span className={REV[r.state][1]}>
               <Icon
                 name={REV[r.state][0]}
@@ -440,22 +454,22 @@ function Side({
             </span>
           </div>
         ))}
-      </section>
+      </div>
       {v.labels.length > 0 && (
-        <section>
-          <h4 className="muted">{t('pr.labels')}</h4>
-          <div className="pr-labels">
+        <div className="section">
+          <span className="section-label">{t('pr.labels')}</span>
+          <div className="hrow flex-wrap gap-1">
             {v.labels.map((l) => (
               <span
                 key={l.name}
-                className="pr-label"
+                className="badge"
                 style={{ color: `#${l.color}` }}
               >
                 {l.name}
               </span>
             ))}
           </div>
-        </section>
+        </div>
       )}
       {stack && (
         <StackMap

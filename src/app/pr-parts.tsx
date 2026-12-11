@@ -139,68 +139,72 @@ export function StackMap({
   acts: PrActs
 }) {
   return (
-    <section className="pr-stack">
-      <h4>{t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}</h4>
-      {stack.toReversed().map((p) => {
-        const w = holderOf(p, ws.projectId, others, ws.id),
-          other = w && w.id !== ws.id ? w : undefined
-        return (
-          <div
-            key={p.number}
-            role="button"
-            tabIndex={0}
-            aria-current={p.number === pr.number || undefined}
-            className={`row stack-row${p.number === pr.number ? ' on' : ''}`}
-            title={t('pr.openPr')}
-            onClick={() => acts.openPr(p.number)}
-            onKeyDown={(e) =>
-              e.target === e.currentTarget
-              && (e.key === 'Enter' || e.key === ' ')
-              && (e.preventDefault(), acts.openPr(p.number))
-            }
-          >
-            <PrBadge pr={p} />
-            <span className="name grow trunc">{p.title}</span>
-            {other ? (
-              <button
-                className="btn sm"
-                title={t('pr.toWs', { name: wsLabel(other) })}
-                onClick={(e) => (e.stopPropagation(), acts.jump(other))}
-              >
-                <span className="trunc">{wsLabel(other)}</span>
-                <Icon
-                  name="chevronRight"
-                  size={12}
-                />
-              </button>
-            ) : (
-              w && <span className="muted">{t('pr.here')}</span>
-            )}
-            <span onClick={(e) => e.stopPropagation()}>
-              <MenuButton
-                className="icon-btn"
-                label={t('menu.more')}
-                first
-                items={() =>
-                  stackRowItems(
-                    { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
-                    {
-                      openTab: () => acts.openPr(p.number),
-                      newWs: () => acts.newWs(p),
-                      switchTo: () => acts.switchTo(p),
-                      openGh: () => links.git(p.url, host),
-                    },
-                  )
-                }
-              >
-                <Icon name="more" />
-              </MenuButton>
-            </span>
-          </div>
-        )
-      })}
-      <div className="stack-trunk muted mono">{stack[0]!.base}</div>
-    </section>
+    <div className="section">
+      <span className="section-label">
+        {t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}
+      </span>
+      <div>
+        {stack.toReversed().map((p) => {
+          const w = holderOf(p, ws.projectId, others, ws.id),
+            other = w && w.id !== ws.id ? w : undefined
+          return (
+            <div
+              key={p.number}
+              role="button"
+              tabIndex={0}
+              aria-current={p.number === pr.number || undefined}
+              className={`row${p.number === pr.number ? ' on' : ''}`}
+              title={t('pr.openPr')}
+              onClick={() => acts.openPr(p.number)}
+              onKeyDown={(e) =>
+                e.target === e.currentTarget
+                && (e.key === 'Enter' || e.key === ' ')
+                && (e.preventDefault(), acts.openPr(p.number))
+              }
+            >
+              <PrBadge pr={p} />
+              <span className="grow trunc">{p.title}</span>
+              {other ? (
+                <button
+                  className="btn sm flex-none"
+                  title={t('pr.toWs', { name: wsLabel(other) })}
+                  onClick={(e) => (e.stopPropagation(), acts.jump(other))}
+                >
+                  <span className="trunc">{wsLabel(other)}</span>
+                  <Icon
+                    name="chevronRight"
+                    size={12}
+                  />
+                </button>
+              ) : (
+                w && <span className="muted">{t('pr.here')}</span>
+              )}
+              <span onClick={(e) => e.stopPropagation()}>
+                <MenuButton
+                  className="icon-btn"
+                  label={t('menu.more')}
+                  first
+                  items={() =>
+                    stackRowItems(
+                      { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
+                      {
+                        openTab: () => acts.openPr(p.number),
+                        newWs: () => acts.newWs(p),
+                        switchTo: () => acts.switchTo(p),
+                        openGh: () => links.git(p.url, host),
+                      },
+                    )
+                  }
+                >
+                  <Icon name="more" />
+                </MenuButton>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <span className="meta">{stack[0]!.base}</span>
+    </div>
   )
 }
 
