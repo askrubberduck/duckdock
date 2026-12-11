@@ -315,7 +315,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
       {d && (
         <div className="card">
           {adding && (
-            <label className="mcp-field">
+            <label className="vstack gap-1">
               <span>{t('mcp.fromAgent')}</span>
               <Select
                 label={t('mcp.fromAgent')}
@@ -332,7 +332,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               <small className="muted">{t('mcp.fromAgentHint')}</small>
             </label>
           )}
-          <label className="mcp-field">
+          <label className="vstack gap-1">
             <span>{t('mcp.name')}</span>
             <input
               className="input mono"
@@ -345,7 +345,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               <small className="muted">{t('mcp.overGroup', { host: d.at.host })}</small>
             )}
           </label>
-          <label className="mcp-field">
+          <label className="vstack gap-1">
             <span>{t('mcp.command')}</span>
             <input
               className="input mono"
@@ -354,7 +354,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               onChange={(e) => set({ command: e.target.value })}
             />
           </label>
-          <label className="mcp-field">
+          <label className="vstack gap-1">
             <span>{t('mcp.args')}</span>
             <input
               className="input mono"
@@ -365,7 +365,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
             <small className="muted">{t('mcp.argsHint')}</small>
             {plain?.line && <small className="err">{t('mcp.plainLine')}</small>}
           </label>
-          <div className="mcp-field">
+          <div className="vstack gap-1">
             <span>{t('mcp.env')}</span>
             <KV
               rows={d.env}
@@ -383,7 +383,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               </small>
             ))}
           </div>
-          <label className="mcp-field">
+          <label className="vstack gap-1">
             <span>{t('mcp.where')}</span>
             <Select
               label={t('mcp.where')}
@@ -405,7 +405,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
             />
             <small className="muted">{t('mcp.whereHint')}</small>
           </label>
-          <div className="mcp-field">
+          <div className="vstack gap-1">
             <span>{t('mcp.repos')}</span>
             <label className="hrow gap-2">
               <input

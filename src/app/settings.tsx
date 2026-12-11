@@ -573,31 +573,32 @@ export function Settings({
         >
           <div className="settings-body">
             {repo && page.k === 'repo' && (
-              <div className="layer-bar">
+              <div className="info-strip flex-wrap">
                 <span className="mono">
                   <b>{originOf(repo) ?? proj?.path}</b>
                   {originOf(repo) ? proj && ` · ${proj.path}` : ` · ${t('settings.repo.noOrigin')}`}
                 </span>
-                <span className="grow" />
-                {repo.on.length > 1 && <span className="muted">{t('settings.repo.copy')}</span>}
-                {repo.on.length > 3 ? (
-                  <Select
-                    label={t('settings.repo.copy')}
-                    value={copyKey}
-                    onChange={toCopy}
-                    options={[...(!proj ? [{ value: '', label: '' }] : []), ...copies]}
-                  />
-                ) : repo.on.length > 1 ? (
-                  <Seg
-                    name="copy"
-                    label={t('settings.repo.copy')}
-                    value={copyKey}
-                    onChange={toCopy}
-                    options={copies}
-                  />
-                ) : (
-                  <span className="muted mono">{copyName(repo, repo.on[0]!)}</span>
-                )}
+                <span className="hstack gap-2 ml-auto">
+                  {repo.on.length > 1 && <span className="muted">{t('settings.repo.copy')}</span>}
+                  {repo.on.length > 3 ? (
+                    <Select
+                      label={t('settings.repo.copy')}
+                      value={copyKey}
+                      onChange={toCopy}
+                      options={[...(!proj ? [{ value: '', label: '' }] : []), ...copies]}
+                    />
+                  ) : repo.on.length > 1 ? (
+                    <Seg
+                      name="copy"
+                      label={t('settings.repo.copy')}
+                      value={copyKey}
+                      onChange={toCopy}
+                      options={copies}
+                    />
+                  ) : (
+                    <span className="muted mono">{copyName(repo, repo.on[0]!)}</span>
+                  )}
+                </span>
               </div>
             )}
             {page.k === 'repo' && proj && (

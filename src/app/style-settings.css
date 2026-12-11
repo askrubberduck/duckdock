@@ -58,22 +58,10 @@ html.tablet.slim .settings-nav .rail-head {
   max-width: 820px;
   flex-shrink: 0;
 }
-/* a project's head: its origin and path, its copies */
-.layer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-.layer-bar > .mono {
+/* a project's head (the kit info strip): a long origin or path wraps */
+.info-strip > .mono {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.layer-bar > .dd-sel {
-  max-width: 100%;
 }
 /* a page's tabs: a rule under the whole strip */
 .settings-body > .tabs {
@@ -241,10 +229,6 @@ fieldset.host-page {
 .sys-stack {
   display: grid;
   gap: var(--sp-2);
-}
-.mcp-field {
-  display: grid;
-  gap: var(--sp-1);
 }
 .sys-tile {
   display: flex;
