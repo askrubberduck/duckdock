@@ -164,7 +164,7 @@ export function PermissionsPage({
         <td className="xs muted">{r.why || '—'}</td>
         <td className="num">
           {x && !app && x.at !== 'own' && (
-            <span className="perm-acts">
+            <span className="hstack gap-1">
               <button
                 type="button"
                 className="btn ghost sm"
@@ -186,7 +186,7 @@ export function PermissionsPage({
             </span>
           )}
           {k !== undefined && (app || x?.at === 'own') && (
-            <span className="perm-acts">
+            <span className="hstack gap-1">
               <button
                 type="button"
                 className="btn ghost sm"
@@ -222,6 +222,15 @@ export function PermissionsPage({
         {control}
       </Over>
     )
+  const addBtn = !edit && (
+    <button
+      type="button"
+      className="btn solid sm"
+      onClick={() => setEdit({ d: newDraft() })}
+    >
+      + {t('perm.add')}
+    </button>
+  )
   return (
     <>
       <Sec
@@ -243,9 +252,9 @@ export function PermissionsPage({
         {hs && (
           <>
             {!app && (
-              <div className="perm-probe">
+              <div className="hrow gap-2">
                 <input
-                  className="input mono"
+                  className="input mono grow"
                   name="probe"
                   value={probe}
                   placeholder={t('perm.probe')}
@@ -261,6 +270,7 @@ export function PermissionsPage({
                   ) : (
                     <span className="xs muted">{t('perm.probeNone')}</span>
                   ))}
+                {addBtn}
               </div>
             )}
             {(list.length > 0
@@ -310,17 +320,7 @@ export function PermissionsPage({
                 </tbody>
               </table>
             )}
-            {!edit && (
-              <div className="row">
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  onClick={() => setEdit({ d: newDraft() })}
-                >
-                  + {t('perm.add')}
-                </button>
-              </div>
-            )}
+            {app && <div className="hrow justify-end">{addBtn}</div>}
           </>
         )}
       </Sec>
@@ -330,7 +330,7 @@ export function PermissionsPage({
           title={t('perm.reviewer')}
           note={t('perm.reviewerNote')}
         >
-          <div className="row">
+          <div className="hrow gap-2">
             <span className="muted">{t('perm.reviewerModel')}</span>
             {over(
               own?.review?.model !== undefined,
@@ -349,7 +349,7 @@ export function PermissionsPage({
             )}
             {!(own?.review?.model ?? inh.review) && <span className="muted">{t('perm.reviewerOff')}</span>}
           </div>
-          <div className="row">
+          <div className="hrow gap-2">
             <span className="muted">{t('perm.agentRounds')}</span>
             {over(
               own?.review?.agentRounds !== undefined,
@@ -371,7 +371,7 @@ export function PermissionsPage({
           <p className="muted">{t('perm.agentRoundsNote')}</p>
           {(app || isRemote) && (
             <>
-              <table className="perm-matrix">
+              <table className="table">
                 <thead>
                   <tr>
                     <th>{t('perm.risk')}</th>
@@ -430,60 +430,61 @@ export function RuleEditor({
   const ex = examples(d),
     r = ruleOf(d)
   const lines = (k: 'match' | 'notMatch') => (
-    <label className="perm-f">
-      <span className="muted">{t(`perm.${k}`)}</span>
-      <span>
-        <textarea
-          className="input mono"
-          rows={2}
-          name={k}
-          value={d[k].join('\n')}
-          placeholder={t(`perm.${k}Hint`)}
-          onChange={(e) => set({ ...d, [k]: e.target.value.split('\n') })}
-        />
-        <span className="perm-live">
-          {ex[k].map((x) => (
-            <span
-              key={x.s}
-              className={`perm-word ${x.ok ? 'ok' : 'bad'}`}
-            >
-              {x.s} {x.ok ? '✓' : `✕ ${t(k === 'match' ? 'perm.misses' : 'perm.catches')}`}
-            </span>
-          ))}
+    <label className="vstack gap-1">
+      <span className="xs muted">{t(`perm.${k}`)}</span>
+      <textarea
+        className="textarea mono"
+        rows={2}
+        name={k}
+        value={d[k].join('\n')}
+        placeholder={t(`perm.${k}Hint`)}
+        onChange={(e) => set({ ...d, [k]: e.target.value.split('\n') })}
+      />
+      {ex[k].map((x) => (
+        <span
+          key={x.s}
+          className={`xs mono ${x.ok ? 'ok' : 'err'}`}
+        >
+          {x.ok ? '✓' : '✕'} {x.s}
+          {!x.ok && ` · ${t(k === 'match' ? 'perm.misses' : 'perm.catches')}`}
         </span>
-      </span>
+      ))}
     </label>
   )
   return (
-    <div className="perm-edit">
-      <div className="perm-f">
+    <div className="card">
+      <div className="setting-row compact first">
         <span className="muted">{t('perm.answer')}</span>
-        <Seg
-          value={d.decision}
-          name="decision"
-          label={t('perm.answer')}
-          options={DECISIONS.map((x) => ({ value: x, label: t(`perm.do.${x}`) }))}
-          onChange={(decision) => set({ ...d, decision })}
-        />
+        <span className="setting-ctl">
+          <Seg
+            value={d.decision}
+            name="decision"
+            label={t('perm.answer')}
+            options={DECISIONS.map((x) => ({ value: x, label: t(`perm.do.${x}`) }))}
+            onChange={(decision) => set({ ...d, decision })}
+          />
+        </span>
       </div>
       {!bare && (
-        <div className="perm-f">
+        <div className="setting-row compact">
           <span className="muted">{t('perm.what')}</span>
-          <Seg
-            value={d.kind}
-            name="kind"
-            label={t('perm.what')}
-            options={[
-              { value: 'command', label: t('perm.command') },
-              { value: 'tool', label: t('perm.tool') },
-            ]}
-            onChange={(kind) => set({ ...d, kind })}
-          />
+          <span className="setting-ctl">
+            <Seg
+              value={d.kind}
+              name="kind"
+              label={t('perm.what')}
+              options={[
+                { value: 'command', label: t('perm.command') },
+                { value: 'tool', label: t('perm.tool') },
+              ]}
+              onChange={(kind) => set({ ...d, kind })}
+            />
+          </span>
         </div>
       )}
-      <label className="perm-f">
+      <label className="setting-row compact">
         <span className="muted">{t(d.kind === 'tool' ? 'perm.tool' : 'perm.command')}</span>
-        <span>
+        <span className="vstack">
           <input
             className="input mono"
             name="line"
@@ -492,24 +493,24 @@ export function RuleEditor({
             onChange={(e) => set({ ...d, line: e.target.value })}
           />
           {r?.prefix && (
-            <span className="perm-live">
+            <span className="word-bar">
               {r.prefix.map((alts, i) => (
                 <span
                   key={i}
-                  className="perm-word"
+                  className="pword"
                 >
                   {alts.join(` ${t('perm.or')} `)}
                 </span>
               ))}
-              <span className="perm-word any">… {t('perm.anyAfter')}</span>
+              <span className="pword any">… {t('perm.anyAfter')}</span>
             </span>
           )}
         </span>
       </label>
       {d.decision === 'deny' && (
-        <label className="perm-f">
+        <label className="setting-row compact">
           <span className="muted">{t('perm.why')}</span>
-          <span>
+          <span className="vstack gap-1">
             <input
               className="input"
               name="why"
@@ -523,12 +524,13 @@ export function RuleEditor({
       {!bare && (
         <details open={d.match.length + d.notMatch.length > 0}>
           <summary className="muted">{t('perm.examples')}</summary>
-          {lines('match')}
-          {lines('notMatch')}
+          <div className="perm-ex">
+            {lines('match')}
+            {lines('notMatch')}
+          </div>
         </details>
       )}
-      <div className="row">
-        <span className="grow" />
+      <div className="hrow justify-end">
         <button
           type="button"
           className="btn ghost"
