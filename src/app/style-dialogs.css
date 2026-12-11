@@ -212,12 +212,6 @@
 }
 
 /* pull requests: sidebar badge, PR tab, archived workspaces */
-.pr-badge {
-  gap: var(--sp-1);
-  height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-}
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
 :is(.pr-badge, .pr-st) > .spin {
   color: inherit;
