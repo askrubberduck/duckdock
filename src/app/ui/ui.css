@@ -730,6 +730,8 @@ kbd {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .banner .grow {
   flex: 1;
@@ -760,6 +762,10 @@ kbd {
   padding: var(--sp-3);
   background: var(--bg);
   border: 1px solid var(--border);
+  position: relative;
+  min-width: 0;
+  color: var(--fg);
+  text-align: left;
 }
 .card:hover {
   border-color: var(--border-strong);
@@ -1238,12 +1244,6 @@ input[type="radio"] {
   padding: var(--sp-3) var(--sp-4);
 }
 /* Card states: tight on a board, flush when its parts pad themselves, the state on its edge */
-.card {
-  position: relative;
-  min-width: 0;
-  color: var(--fg);
-  text-align: left;
-}
 .card[draggable="true"] {
   cursor: grab;
 }
@@ -1272,10 +1272,6 @@ input[type="radio"] {
   background: transparent;
 }
 /* Banner tones and parts */
-.banner {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .banner > button {
   flex: none;
   white-space: nowrap;
