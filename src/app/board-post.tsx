@@ -12,7 +12,7 @@ import { Dispute, Verdict } from './chat-cards.tsx'
 import { AgentMark } from './chat.tsx'
 import { Markdown } from './markdown.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Fold, IconButton, Message } from './ui/ui.tsx'
+import { Fold, IconButton } from './ui/ui.tsx'
 
 // A chat's duck: its breed's 8×8 picture (client/ducks.ts) in its agent's frame; no handle, the agent's mark.
 export function DuckMark({ s, small }: { s: Pick<Session, 'agent' | 'handle'>; small?: boolean }) {
@@ -120,12 +120,25 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
         {clockOf}
       </div>
     )
+  const mark = s ? (
+    <DuckMark
+      s={s}
+      small
+    />
+  ) : p.author.kind === 'factory' || (p.author.kind === 'remote' && p.author.who === 'factory') ? (
+    <Icon
+      name="zap"
+      size={13}
+    />
+  ) : null
+  // its author, where it goes and its tickets; none when it goes on from the post above (its acts stay)
   const head = groupHead(prev, p) && (
-    <>
+    <div className="post-author">
       {d.where?.(p)}
+      {mark}
       <b>{who(p.author, d.chats)}</b>
-      {s?.muted && <span className="dim">{t('board.muted')}</span>}
-      {to.length > 0 && <span className="dim">→</span>}
+      {s?.muted && <span className="meta">{t('board.muted')}</span>}
+      {to.length > 0 && <span className="meta">→</span>}
       {to}
       {labelsOf(p).map((l) =>
         l.inherited ? (
@@ -140,36 +153,62 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           <span key={`t:${l.key}`}>{d.ticket(l.key)}</span>
         ),
       )}
-      {p.stopped && <span className="err">{t('board.stopped')}</span>}
-      {clockOf}
-    </>
+      {p.stopped && <span className="xs err">{t('board.stopped')}</span>}
+      <span className="meta">{clockOf}</span>
+    </div>
   )
-  const picked = p.options?.length ? d.picked(p) : undefined
+  const body =
+    v.kind === 'call' ? (
+      v.verdict ? (
+        <Verdict
+          criteria={v.verdict.criteria}
+          notes={v.verdict.notes}
+        />
+      ) : v.dispute ? (
+        <Dispute
+          criterion={v.dispute.criterion}
+          why={v.dispute.why}
+        />
+      ) : (
+        <dl className="bd-call">
+          <dt>{v.method}</dt>
+          {v.fields.map(([k, x]) => (
+            <dd key={k}>
+              <b>{k}</b> {x}
+            </dd>
+          ))}
+        </dl>
+      )
+    ) : v.kind === 'note' ? (
+      <details className="bd-note">
+        <summary>
+          {v.summary}
+          {(v.note === 'task' || v.note === 'review') && <span className="bd-brief"> · {t('board.openBrief')}</span>}
+        </summary>
+        <Markdown text={v.body} />
+      </details>
+    ) : (
+      <Fold>
+        <Markdown text={v.text} />
+      </Fold>
+    )
+  const picked = p.options?.length ? d.picked(p) : undefined,
+    join = d.join(p)
   return (
-    <Message
+    <article
       key={p.id}
       data-post={p.id}
-      className={cls}
-      mark={
-        s ? (
-          <DuckMark s={s} />
-        ) : p.author.kind === 'factory' || (p.author.kind === 'remote' && p.author.who === 'factory') ? (
-          <Icon
-            name="zap"
-            size={13}
-          />
-        ) : (
-          <span className="bd-me">{t('board.me').slice(0, 1)}</span>
-        )
-      }
-      head={head}
-      acts={
-        <>
-          <IconButton
-            icon="reply"
-            label={t('board.reply')}
+      className={`post${head ? '' : ' cont'} ${cls}`}
+    >
+      <div className="post-head">
+        {head || <span />}
+        <div className="post-acts">
+          <button
+            className="btn ghost sm"
             onClick={() => d.reply(p)}
-          />
+          >
+            {t('board.reply')}
+          </button>
           {top && (
             <IconButton
               icon="panelRight"
@@ -189,86 +228,57 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
               onClick={() => d.mute(s)}
             />
           )}
-        </>
-      }
-    >
-      {v.kind === 'call' ? (
-        v.verdict ? (
-          <Verdict
-            criteria={v.verdict.criteria}
-            notes={v.verdict.notes}
-          />
-        ) : v.dispute ? (
-          <Dispute
-            criterion={v.dispute.criterion}
-            why={v.dispute.why}
-          />
-        ) : (
-          <dl className="bd-call">
-            <dt>{v.method}</dt>
-            {v.fields.map(([k, x]) => (
-              <dd key={k}>
-                <b>{k}</b> {x}
-              </dd>
-            ))}
-          </dl>
-        )
-      ) : v.kind === 'note' ? (
-        <details className="bd-note">
-          <summary>
-            {v.summary}
-            {(v.note === 'task' || v.note === 'review') && <span className="bd-brief"> · {t('board.openBrief')}</span>}
-          </summary>
-          <Markdown text={v.body} />
-        </details>
-      ) : (
-        <Fold>
-          <Markdown text={v.text} />
-        </Fold>
-      )}
-      {!!p.options?.length && (
-        <div
-          className="q-opts bd-opts"
-          role="radiogroup"
-          aria-label={t('board.options')}
-          onKeyDown={(e) =>
-            picked === undefined
-            && !e.metaKey
-            && !e.ctrlKey
-            && !e.altKey
-            && /^[1-9]$/.test(e.key)
-            && p.options![+e.key - 1]
-            && (e.preventDefault(), d.answer(p, p.options![+e.key - 1]!.label))
-          }
-        >
-          {p.options.map((o, i) => (
-            <button
-              key={o.label}
-              role="radio"
-              className="q-opt"
-              aria-checked={picked === o.label}
-              disabled={picked !== undefined}
-              title={o.description}
-              onClick={() => d.answer(p, o.label)}
-            >
-              <kbd>{i + 1}</kbd>
-              <span>{o.label}</span>
-            </button>
-          ))}
-          {picked === undefined && <span className="dim small">{t('board.orText')}</span>}
         </div>
-      )}
-      {((j) =>
-        j && (
-          <div className="bd-opts">
-            <button
-              className="sm primary"
-              onClick={j}
+      </div>
+      {p.options?.length || join ? (
+        // it asks the human: the stream's one decision card, its options its buttons (1–9 too)
+        <div className="decision">
+          <div className="post-body">{body}</div>
+          {!!p.options?.length && (
+            <div
+              className="decision-actions"
+              role="radiogroup"
+              aria-label={t('board.options')}
+              onKeyDown={(e) =>
+                picked === undefined
+                && !e.metaKey
+                && !e.ctrlKey
+                && !e.altKey
+                && /^[1-9]$/.test(e.key)
+                && p.options![+e.key - 1]
+                && (e.preventDefault(), d.answer(p, p.options![+e.key - 1]!.label))
+              }
             >
-              {t('board.join')}
-            </button>
-          </div>
-        ))(d.join(p))}
-    </Message>
+              {p.options.map((o, i) => (
+                <button
+                  key={o.label}
+                  role="radio"
+                  className={`btn sm${i === 0 || picked === o.label ? ' accent' : ''}`}
+                  aria-checked={picked === o.label}
+                  disabled={picked !== undefined}
+                  title={[`${i + 1}`, o.description].filter(Boolean).join(' · ')}
+                  onClick={() => d.answer(p, o.label)}
+                >
+                  {o.label}
+                </button>
+              ))}
+              {picked === undefined && <span className="xs muted">{t('board.orText')}</span>}
+            </div>
+          )}
+          {join && (
+            <div className="decision-actions">
+              <button
+                className="btn accent sm"
+                onClick={join}
+              >
+                {t('board.join')}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="post-body">{body}</div>
+      )}
+    </article>
   )
 }

@@ -1,0 +1,77 @@
+/* An artifact and its review threads (artifacts-threads.html): the file at the left, its threads panel at the right */
+.fv-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.fv-split > .viewer-wrap {
+  min-width: 0;
+}
+.art-threads {
+  width: 330px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-1);
+  border-left: 1px solid var(--border);
+}
+.art-threads > .panel-head {
+  justify-content: space-between;
+}
+.th-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+/* a thread's card (system.css .th-card): its quote, its notes, the replies under a rule, its state and acts */
+.th-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.th-card.done {
+  opacity: 0.7;
+}
+.th-quote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-2);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.th-reply {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.th-card .spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.th-card .hrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* narrow: the threads under the file */
+@media (max-width: 720px) {
+  .fv-split {
+    flex-direction: column;
+  }
+  .art-threads {
+    width: auto;
+    max-height: 45%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}

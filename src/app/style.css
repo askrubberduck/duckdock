@@ -15,6 +15,8 @@
 @import "./style-agents.css";
 @import "./style-usage.css";
 @import "./style-work.css";
+@import "./style-feed.css";
+@import "./style-artifacts.css";
 @import "./style-factory.css";
 @import "./style-hosts.css";
 @import "./style-lane.css";

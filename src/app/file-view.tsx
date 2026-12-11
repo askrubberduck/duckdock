@@ -183,27 +183,29 @@ export function FileView({
       ) : (
         <>
           {file.truncated && <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>}
-          <div
-            ref={view}
-            className="viewer-wrap"
-          >
-            <Viewer
-              file={file}
-              source={source === 'source'}
-              lines={lines}
+          <div className="fv-split">
+            <div
+              ref={view}
+              className="viewer-wrap"
+            >
+              <Viewer
+                file={file}
+                source={source === 'source'}
+                lines={lines}
+              />
+            </div>
+            {sel && (
+              <SelPop
+                root={view}
+                acts={sel}
+                off={!active}
+              />
+            )}
+            <Threads
+              list={threadsOn(threads, path)}
+              acts={tActs}
             />
           </div>
-          {sel && (
-            <SelPop
-              root={view}
-              acts={sel}
-              off={!active}
-            />
-          )}
-          <Threads
-            list={threadsOn(threads, path)}
-            acts={tActs}
-          />
         </>
       )}
     </div>

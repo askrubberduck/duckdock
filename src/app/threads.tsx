@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// A file's comment threads under it (artifacts.html step 5): each an AskCard with its quote, its notes and Reply and
+// A file's comment threads beside it (artifacts-threads.html): a card each with its quote, its notes and Reply and
 // Resolve; the resolved ones folded below. A note goes to the thread's chat (artifact.comment); the agent answers with
 // artifact_reply. LineThreadCard is the one card of a thread on lines too (diff.tsx).
 import { type ReactNode, useState } from 'react'
@@ -9,7 +9,6 @@ import type { LineThread } from '../client/line-threads.ts'
 import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ArtifactThread } from '../protocol.ts'
-import { AskCard } from './chat-cards.tsx'
 import { Markdown } from './markdown.tsx'
 import { ReplyBox } from './sel-pop.tsx'
 
@@ -18,8 +17,9 @@ export type ThreadActs = {
   resolve: (thread: string, open: boolean) => unknown
 }
 
-// A thread's card: its notes and a button for each act that its source gives (Reply, Resolve or Reopen, Edit, Remove).
-// quote: the reply box's. An edit starts from the last note. editing: it opens with the edit box (a chip's click).
+// A thread's card (system.css .th-card): its quote, its first note, the replies under a rule, then its state and a
+// button for each act that its source gives (Reply, Resolve or Reopen, Edit, Remove). quote: the reply box's. An edit
+// starts from the last note. editing: it opens with the edit box (a chip's click).
 export function LineThreadCard({
   th,
   head,
@@ -37,65 +37,41 @@ export function LineThreadCard({
   const { reply, resolve, edit, drop } = th.acts
   const open = th.state !== 'resolved'
   const send = box === 'reply' ? reply : box === 'edit' && edit ? async (text: string) => (edit(text), true) : undefined
+  const note = (n: (typeof th.notes)[number]) => (
+    <>
+      <div className="xs">
+        <b>{n.by}</b>
+        {n.at !== undefined && (
+          <>
+            {' '}
+            <span className="meta">{ago(Date.now() - n.at)}</span>
+          </>
+        )}
+      </div>
+      <div className="xs">
+        <Markdown text={n.text} />
+      </div>
+    </>
+  )
   return (
-    <AskCard
-      className="art-thread"
-      done={!open}
-      head={head}
-      aside={aside}
-      foot={
-        <>
-          {reply && (
-            <button
-              className="sm"
-              onClick={() => setBox('reply')}
-            >
-              {t('chat.reply')}
-            </button>
-          )}
-          {resolve && (
-            <button
-              className="sm"
-              onClick={() => resolve(!open)}
-            >
-              {t(open ? 'thread.resolve' : 'thread.reopen')}
-            </button>
-          )}
-          {edit && (
-            <button
-              className="sm"
-              onClick={() => setBox('edit')}
-            >
-              {t('msg.edit')}
-            </button>
-          )}
-          {drop && (
-            <button
-              className="sm"
-              onClick={drop}
-            >
-              {t('common.remove')}
-            </button>
-          )}
-        </>
-      }
+    <div
+      className={`th-card art-thread${open ? '' : ' done'}`}
+      role="region"
+      aria-label={quote}
     >
-      {th.notes.map((n, i) => (
+      <div className="th-quote">{head}</div>
+      {th.notes.slice(0, 1).map((n, i) => (
+        <div key={i}>{note(n)}</div>
+      ))}
+      {th.notes.slice(1).map((n, i) => (
         <div
           key={i}
-          className="small"
+          className="th-reply"
         >
-          <b>{n.by}</b>
-          {n.at !== undefined && (
-            <>
-              {' '}
-              <span className="dim">{ago(Date.now() - n.at)}</span>
-            </>
-          )}
-          <Markdown text={n.text} />
+          {note(n)}
         </div>
       ))}
-      {send && (
+      {send ? (
         <ReplyBox
           key={box}
           quote={quote}
@@ -104,8 +80,46 @@ export function LineThreadCard({
           style={{ position: 'relative', width: 'auto' }}
           init={box === 'edit' ? th.notes.at(-1)?.text : undefined}
         />
+      ) : (
+        <div className="spread">
+          <span className="hrow">{aside}</span>
+          <span className="hrow">
+            {reply && (
+              <button
+                className="btn ghost sm"
+                onClick={() => setBox('reply')}
+              >
+                {t('chat.reply')}
+              </button>
+            )}
+            {edit && (
+              <button
+                className="btn ghost sm"
+                onClick={() => setBox('edit')}
+              >
+                {t('msg.edit')}
+              </button>
+            )}
+            {drop && (
+              <button
+                className="btn ghost sm"
+                onClick={drop}
+              >
+                {t('common.remove')}
+              </button>
+            )}
+            {resolve && (
+              <button
+                className="btn sm"
+                onClick={() => resolve(!open)}
+              >
+                {t(open ? 'thread.resolve' : 'thread.reopen')}
+              </button>
+            )}
+          </span>
+        </div>
       )}
-    </AskCard>
+    </div>
   )
 }
 
@@ -123,43 +137,48 @@ function Thread({ th, acts }: { th: ArtifactThread; acts: ThreadActs }) {
         })),
         acts: { reply: (text) => acts.note(th.id, text), resolve: (o) => acts.resolve(th.id, o) },
       }}
-      head={<span className="trunc">{th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile')}</span>}
+      head={th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile')}
       aside={
-        <span className="dim small">
-          {open ? t(waitsAgent(th) ? 'thread.waits' : 'thread.open') : t('thread.resolved')}
-        </span>
+        <span className="meta">{open ? t(waitsAgent(th) ? 'thread.waits' : 'thread.open') : t('thread.resolved')}</span>
       }
       quote={th.quote ?? th.path}
     />
   )
 }
 
+// The threads panel beside the file (artifacts-threads.html): its open count and resolved count, the open cards, the
+// resolved ones folded below.
 export function Threads({ list, acts }: { list: ArtifactThread[]; acts: ThreadActs }) {
   if (!list.length) return null
   const open = list.filter((x) => x.state === 'open'),
     done = list.filter((x) => x.state !== 'open')
   return (
-    <div className="art-threads">
-      <div className="dim small">{tn('thread.count', open.length)}</div>
-      {open.map((th) => (
-        <Thread
-          key={th.id}
-          th={th}
-          acts={acts}
-        />
-      ))}
-      {done.length > 0 && (
-        <details className="small">
-          <summary className="dim">{t('thread.resolvedN', { n: done.length })}</summary>
-          {done.map((th) => (
-            <Thread
-              key={th.id}
-              th={th}
-              acts={acts}
-            />
-          ))}
-        </details>
-      )}
-    </div>
+    <aside className="inspector art-threads">
+      <div className="panel-head">
+        <b className="xs">{tn('thread.count', open.length)}</b>
+        {done.length > 0 && <span className="meta">{t('thread.resolvedN', { n: done.length })}</span>}
+      </div>
+      <div className="th-list">
+        {open.map((th) => (
+          <Thread
+            key={th.id}
+            th={th}
+            acts={acts}
+          />
+        ))}
+        {done.length > 0 && (
+          <details>
+            <summary className="xs muted">{t('thread.resolvedN', { n: done.length })}</summary>
+            {done.map((th) => (
+              <Thread
+                key={th.id}
+                th={th}
+                acts={acts}
+              />
+            ))}
+          </details>
+        )}
+      </div>
+    </aside>
   )
 }

@@ -148,7 +148,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(text(post('f'))).toContain(t('board.me'))
   expect(text(post('f'))).toContain(t('board.stopped'))
   // a reply by the same author moments after goes on without its head
-  expect(post('z').props.head).toBe(false)
+  expect(post('z').props.className).toContain(' cont')
   // what a post is: a verdict its card, a factory brief one folded line, a reminder a grey line
   expect(all(post('v')).find((e) => e.props.criteria)?.props.criteria).toEqual(criteria)
   expect(text(post('d'))).toContain(t('board.factory'))

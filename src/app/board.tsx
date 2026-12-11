@@ -264,7 +264,7 @@ export function Board({
       >
         {postRow(p, prev, true, d)}
         {replies.length > 0 && (
-          <div className="bd-replies">
+          <div className="thread">
             {more > 0 && (
               <button
                 className="link small"
