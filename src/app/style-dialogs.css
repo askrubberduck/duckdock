@@ -7,20 +7,7 @@
   border-bottom: 1px solid var(--border);
 }
 .place-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  min-height: 36px;
-  padding: 0 var(--sp-2);
-  border-top: 1px solid var(--border);
   cursor: pointer;
-}
-.place-row:first-child {
-  border-top: none;
-}
-.place-row:hover {
-  background: var(--hover);
 }
 .place-row.on {
   background: var(--selected);
@@ -483,17 +470,6 @@ button.pr-file {
   display: flex;
   flex-direction: column;
   padding: 0 var(--sp-3);
-}
-.chk-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-height: var(--h-lg);
-  border-bottom: 1px solid var(--border);
-}
-.chk-row:last-child {
-  border-bottom: 0;
 }
 .chk-name,
 .chk-acts {

@@ -704,7 +704,7 @@ export function Loadout({
                           <div className="cat-provider meta">{m.provider}</div>
                         )}
                         <div
-                          className={`cat-row${inSlot ? ' on' : ''}`}
+                          className={`cat-row line-row${inSlot ? ' on' : ''}`}
                           draggable
                           title={one ? m.id : `${m.id}\n${on.join(', ')}`}
                           onDragStart={(e) => (

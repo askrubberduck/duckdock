@@ -164,7 +164,7 @@ export function Checks({
           timing = checkTiming(c)
         return (
           <Fragment key={c.name}>
-            <div className="chk-row">
+            <div className="line-row chk-row">
               <span className="chk-name">
                 <span className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`} />
                 <span className="trunc">{c.name}</span>

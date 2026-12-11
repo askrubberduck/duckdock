@@ -94,7 +94,7 @@ export function NewPlace({
         role="option"
         tabIndex={-1}
         aria-selected={!!r.sel}
-        className={`place-row${r.sel ? ' on' : ''}`}
+        className={`line-row inset place-row${r.sel ? ' on' : ''}`}
         onClick={r.act}
       >
         <span className="place-left">

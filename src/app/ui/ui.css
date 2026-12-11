@@ -946,6 +946,28 @@ kbd {
 .row.is-hover {
   background: var(--hover);
 }
+/* LineRow: a ruled row of a list or a card (system.css .line-row); dense in a tight list, inset inside a framed list */
+.line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.line-row.dense {
+  padding: var(--sp-1) 0;
+  font-size: var(--t-xs);
+}
+.line-row.inset {
+  padding: var(--sp-2) var(--sp-3);
+}
+.line-row.inset:hover {
+  background: var(--hover);
+}
+.line-row:last-child {
+  border-bottom: none;
+}
 
 .table {
   width: 100%;

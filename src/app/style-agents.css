@@ -306,12 +306,6 @@ details.adv[open] > summary {
   padding-top: var(--sp-1);
 }
 .cat-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-lg);
-  padding: var(--sp-1) 0;
-  border-bottom: 1px solid var(--border);
   cursor: grab;
 }
 .cat-row > .trunc:first-child {
