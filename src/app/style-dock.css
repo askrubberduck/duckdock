@@ -282,7 +282,11 @@
 .art-list {
   padding: var(--sp-1);
 }
-.files .row,
+.files .row {
+  width: 100%;
+  gap: var(--sp-1);
+  text-align: left;
+}
 .art-row {
   all: unset;
   box-sizing: border-box;
@@ -293,11 +297,9 @@
   padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
 }
-.files .row:hover,
 .art-row:hover {
   background: var(--hover);
 }
-.files .row:focus-visible,
 .art-row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
