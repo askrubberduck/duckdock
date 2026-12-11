@@ -113,8 +113,7 @@
 .kit-text {
   min-height: 40vh;
   padding: var(--sp-4);
-  border: none;
-  outline: none;
+  border-color: transparent;
   resize: vertical;
   background: var(--bg);
   color: var(--fg);
