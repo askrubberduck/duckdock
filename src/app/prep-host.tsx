@@ -698,7 +698,7 @@ export function PrepHost({
               )}
               {ended && !err && (
                 <>
-                  <div className="check">
+                  <div className="check-panel">
                     <div className="check-head">
                       <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
                       <span className="grow" />

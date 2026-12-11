@@ -329,6 +329,14 @@
   flex-direction: column;
   overflow: auto;
 }
+/* a text file before its highlighter loads (viewer.tsx) */
+.viewer-plain {
+  margin: 0;
+  padding: var(--sp-2);
+  flex: 1;
+  overflow: auto;
+  white-space: pre;
+}
 .viewer-frame {
   flex: 1;
   min-height: 0;

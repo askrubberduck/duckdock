@@ -471,6 +471,11 @@ button.pr-file {
 .chk-list > .output {
   margin: var(--sp-2) 0;
 }
+/* the PR row on top of the side panel (panel-pr.tsx PrHead): the pane's topbar, inset as the panel's content */
+.panel > .topbar {
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
+}
 .panel-head-l {
   display: inline-flex;
   flex: 1;

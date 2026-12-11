@@ -824,7 +824,7 @@ export function CheckList({
                   : x.detail || t('host.check.missing')
   return (
     <div
-      className="check"
+      className="check-panel"
       aria-live="polite"
     >
       <div className="check-head">

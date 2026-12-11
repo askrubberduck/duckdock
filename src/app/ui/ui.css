@@ -60,12 +60,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .code {
-  margin: 0;
-  padding: var(--sp-2);
-  flex: 1;
-  overflow: auto;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  white-space: pre;
+  font: 400 var(--t-code) / var(--lh-code) var(--font-mono);
 }
 .xs {
   font-size: var(--t-xs);
@@ -552,10 +547,10 @@ kbd {
 }
 
 .check {
+  display: inline-flex;
   align-items: center;
+  gap: var(--sp-2);
   cursor: pointer;
-  display: grid;
-  gap: var(--sp-1);
 }
 
 /* ScopeControl: the inherited value or the own control, and the one button that switches them */
@@ -930,14 +925,13 @@ kbd {
 /* ---------- 9. scroll containers, ListRow, Table ---------- */
 
 .row {
-  color: var(--fg);
   display: flex;
-  gap: var(--sp-2);
   align-items: center;
+  gap: var(--sp-2);
   min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
+  padding: 0 var(--sp-2);
+  color: var(--fg);
   cursor: pointer;
-  white-space: nowrap;
 }
 .row.on {
   background: var(--selected);

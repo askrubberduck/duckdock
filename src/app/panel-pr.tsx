@@ -37,7 +37,7 @@ export function PrHead({
 }) {
   if (!pr)
     return (
-      <div className="panel-head">
+      <div className="topbar chrome">
         <span className="xs muted mono trunc">{branch}</span>
       </div>
     )
@@ -45,7 +45,7 @@ export function PrHead({
     [, role, words] = prVerdict(pr, sum, failed),
     openGh = (p: PullRequest) => links.git(p.url, host)
   return (
-    <div className="panel-head">
+    <div className="topbar chrome">
       <span className="panel-head-l">
         <SplitAction
           title={`${pr.title} · ${t('pr.openPr')}`}

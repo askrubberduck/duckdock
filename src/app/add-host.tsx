@@ -227,7 +227,7 @@ function AddHostForm({
           </div>
         </div>
         <div className="dlg-body">
-          <div className="check">
+          <div className="check-panel">
             <div className="check-head">
               <b>{t('prep.added')}</b>
               <span className="grow" />

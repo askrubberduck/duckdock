@@ -46,13 +46,12 @@
   width: 100%;
   min-height: var(--h-md);
   padding: 0 var(--sp-3);
+  border: none;
   background: none;
   color: var(--fg);
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
   text-align: left;
   cursor: pointer;
-  border: 0;
-  font: 400 var(--t-sm) / 1 var(--font-sans);
-  flex: none;
 }
 .nav-it:hover {
   background: var(--hover);
@@ -68,19 +67,28 @@
   min-width: 0;
 }
 
-/* ---------- 11. Screen frame: PanelHead, Inspector ---------- */
-/* PanelHead: the bar-high head of a panel or dock inside a screen; the PR row (panel-pr.tsx PrHead) too */
+/* ---------- 11. Screen frame: Topbar, PanelHead, Inspector ---------- */
+/* Topbar: the 42px bar on top of a page, pane or dialog. Add .chrome for the --surface-1 fill. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: var(--h-bar);
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+/* PanelHead: the 36px head of a panel or dock inside a screen (tab height) */
 .panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  height: 36px;
   padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--border);
   flex: none;
-  height: var(--h-bar);
-  background: var(--surface-1);
-  white-space: nowrap;
 }
 /* Inspector: right side panel */
 .inspector {

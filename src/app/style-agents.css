@@ -550,8 +550,3 @@ details.adv[open] > summary {
   align-items: center;
   gap: 20px;
 }
-.task-flags > .check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
