@@ -119,29 +119,6 @@
   color: var(--fg-muted);
   font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
 }
-.prov-list {
-  border: 1px solid var(--border);
-}
-.prov-item + .prov-item {
-  border-top: 1px solid var(--border);
-}
-.prov-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-}
-.prov-row.click {
-  cursor: pointer;
-}
-.prov-row.click:hover {
-  background: var(--hover);
-}
-.prov-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
 .prov-edit {
   padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
 }

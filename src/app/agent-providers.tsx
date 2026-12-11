@@ -2,7 +2,7 @@
 // The providers an agent with providers (opencode) runs: the connected ones as a list, and a picker over its whole
 // catalog (agent.providers). A key is a hostd secret <AGENT>_<VAR> behind the agent's env reference, which the agent
 // reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
-import { useContext, useState } from 'react'
+import { Fragment, useContext, useState } from 'react'
 
 import { dateText } from '../client/look.ts'
 import type { Client } from '../client/types.ts'
@@ -231,7 +231,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
       )}
       {list && !shown.length && <div className="card dashed muted">{t('providers.none')}</div>}
       {shown.length > 0 && (
-        <div className="prov-list">
+        <div className="card flush">
           {shown.map((p) => {
             const key = ours(p)
             const how = key
@@ -251,20 +251,17 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                   ]
                 : null
             return (
-              <div
-                key={p.id}
-                className="prov-item"
-              >
+              <Fragment key={p.id}>
                 <div
-                  className={`prov-row${key ? ' click' : ''}`}
+                  className="line-row inset"
+                  style={key ? { cursor: 'pointer' } : undefined}
                   onClick={key ? () => setEdit(edit === p.id ? null : p.id) : undefined}
                 >
                   <Mark name={p.name} />
-                  <span className="prov-name">
+                  <span className="setting-label grow">
                     <b>{p.name}</b>
                     <small className="muted">{how}</small>
                   </span>
-                  <span className="grow" />
                   {items && (
                     <span onClick={(e) => e.stopPropagation()}>
                       <MenuButton
@@ -287,7 +284,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                     />
                   </div>
                 )}
-              </div>
+              </Fragment>
             )
           })}
         </div>
