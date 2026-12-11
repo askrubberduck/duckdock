@@ -49,9 +49,8 @@ const SELECTORS = [
   '.wi-tacts',
   '.wi-tacts textarea',
   '.wi-tacts .dd-sel',
-  '.ff-stn',
-  '.ff-stn .ff-col',
-  '.ff-needs .need',
+  '.stn',
+  '.ff-needs .decision',
   '.bcell',
   '.settings-nav',
   '.settings-main',
@@ -445,8 +444,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none') // display: none, as hidden
   // what the checks below measure is there to measure
   for (const [k, sel] of [
-    ['floor', '.ff-stn'],
-    ['floor', '.ff-needs .need'],
+    ['floor', '.stn'],
+    ['floor', '.ff-needs .decision'],
     ['board', '.bcell'],
     ['work', '.wcard'],
     ['ticket', '.wi-grid > *'],
@@ -485,9 +484,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   ])
   // the floor: the line runs down, a station a row across the phone, its chips readable; the YOU strip's entries
   // across it; the board one column at a time
-  for (const c of b('floor', '.ff-stn')) expect(c.w).toBeGreaterThan(340)
-  for (const c of b('floor', '.ff-stn .ff-col')) expect(c.w).toBeGreaterThan(200)
-  for (const c of b('floor', '.ff-needs .need')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.stn')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.ff-needs .decision')) expect(c.w).toBeGreaterThan(340)
   expect(new Set(b('board', '.bcell').map((c) => c.x)).size).toBe(1)
   for (const c of b('board', '.bcell')) expect(c.w).toBeGreaterThan(340)
   // settings: the nav over the page

@@ -20,6 +20,16 @@ import { InspectBody } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import { Stages } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
+
+// the project switch: All (''), or a project by its id
+const pick = (
+  m: { find: (f: (e: { props: Record<string, any> }) => boolean) => { props: Record<string, any> } | undefined },
+  id: string,
+) => {
+  const sel = m.find((e) => e.props.label === t('factory.projects'))!
+  const v = id ? sel.props.options.find((o: { value: string }) => o.value.endsWith(`/${id}`)).value : ''
+  return sel.props.onChange(v)
+}
 import { Link } from './markdown.tsx'
 import { Select } from './ui/menu.tsx'
 
@@ -247,9 +257,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
     }
     // each entry: its key, YOU and the action, a line of question, one button
     await step('the entries', async () => {
-      expect(entry('FP-1')).toMatch(
-        /<span class="an YOU">YOU<\/span><span>put on line\?<\/span>.*Put on the line<\/button>/,
-      )
+      expect(entry('FP-1')).toMatch(/FP-1<\/button> · put on line\?<\/b>.*Put on the line<\/button>/)
       expect(entry('ENG-161')).toContain('defect: no commits on the branch')
       expect(entry('ENG-161')).toContain('>Answer</button>')
       expect(entry('FP-2')).toContain('confirm')
@@ -656,12 +664,12 @@ test('the views: Floor and Board by their tabs and F; the board a column a phase
   await m.settle()
   expect(m.find((e) => e.props['data-cell'] === 'local/p1/WORK')).toBeUndefined()
   // one project: its row alone, no heads; the cells and the strip filtered to it
-  await act(async () => m.find((e) => e.props['data-project'] === 'p2')!.props.onClick())
+  await act(async () => pick(m, 'p2'))
   await m.settle()
   expect(lanes()).toEqual([])
   expect(await m.you()).toEqual([])
   expect(cells(m.v.el)[2]).toBe('YOU 0')
-  await act(async () => m.find((e) => e.props['data-project'] === '')!.props.onClick())
+  await act(async () => pick(m, ''))
   await m.settle()
   ;(await key('f'), await m.settle())
   expect(m.find((e) => e.props['data-floor'])).toBeDefined()
@@ -750,10 +758,10 @@ test('a broken settings file: its row under the bar opens the project settings; 
   expect(counts.at(-1)!.needs).toBe(needs + 1)
   await m.press(t('factory.settingsOpen'), rows()[0])
   expect(opened).toEqual(['local/p1'])
-  await act(async () => m.find((e) => e.props['data-project'] === 'p2')!.props.onClick())
+  await act(async () => pick(m, 'p2'))
   await m.settle()
   expect(rows()).toEqual([])
-  await act(async () => m.find((e) => e.props['data-project'] === 'p1')!.props.onClick())
+  await act(async () => pick(m, 'p1'))
   await m.settle()
   expect(rows()).toHaveLength(1)
   m.done()

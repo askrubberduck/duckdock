@@ -186,12 +186,8 @@
   }
 }
 @media (max-width: 1100px) {
-  .ff-floor {
+  .stations {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    row-gap: 40px;
-  }
-  .ff-stn:nth-child(5)::before {
-    right: 0;
   }
   .ff-drawer {
     width: 60vw;
@@ -202,30 +198,13 @@
   }
 }
 @media (max-width: 600px) {
-  .ff-top .annr {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .ff-top .projs {
-    order: 4;
-    flex-basis: 100%;
-  }
-  .ff-top .ff-tools {
-    order: 1;
-  }
-  .ff-top .tabs {
-    order: 2;
-    flex-basis: 100%;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
   .ff-needs {
     padding: var(--sp-2) var(--sp-3);
     flex-direction: column;
     flex-wrap: nowrap;
   }
-  .ff-needs .need.later,
-  .ff-stn.idle .ff-col,
+  .ff-needs .later,
+  .stn:not(.active) > .faint,
   .bgrid[data-col="BACKLOG"] .bcell:not([data-col="BACKLOG"]),
   .bgrid[data-col="GATE"] .bcell:not([data-col="GATE"]),
   .bgrid[data-col="QUEUE"] .bcell:not([data-col="QUEUE"]),
@@ -251,51 +230,25 @@
     align-self: stretch;
     height: var(--h-tab);
   }
-  .ff-needs .need {
-    min-width: 0;
+  .ff-needs .decision {
+    flex: none;
     max-width: none;
-    grid-template-columns: minmax(0, 1fr);
   }
-  .need button.go {
+  .ff-needs .decision .btn {
     width: 100%;
     height: var(--h-bar);
   }
-  .need .q small {
+  .ff-needs .trunc {
     white-space: normal;
   }
-  .ff-floor {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0;
-    padding: var(--sp-3) var(--sp-3);
-  }
-  .ff-stn {
-    display: flex;
-    gap: var(--sp-2);
-    padding: var(--sp-2) 0 var(--sp-2);
-  }
-  .ff-stn::before {
-    left: 4px;
-    right: auto;
-    top: 0;
-    bottom: 0;
-    width: 2px;
+  .ff-top {
+    flex-wrap: wrap;
     height: auto;
+    padding: var(--sp-1) var(--sp-3);
   }
-  .ff-stop {
-    align-self: flex-start;
-    width: 104px;
-    flex: none;
-    display: grid;
-    grid-template-columns: 12px 1fr;
-    column-gap: var(--sp-2);
-    align-items: center;
-  }
-  .ff-stop .nm {
-    margin-top: 0;
-  }
-  .ff-col {
-    flex: 1;
-    padding-top: 0;
+  .stations {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--sp-3);
   }
   .ptabs {
     display: flex;
@@ -341,4 +294,8 @@
   .ff-toast {
     max-width: none;
   }
+}
+/* the head, the strip and the floor scroll as one on touch: the strip needs no scroll of its own */
+html:is(.phone, .tablet) .ff-needs {
+  max-height: none;
 }

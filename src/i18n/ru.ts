@@ -3386,6 +3386,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.legend.keys': '? или esc закрыть',
   'factory.met.title': 'Фабрика',
   'factory.met.open': 'Цифры и настройки',
+  'factory.met.button': 'Метрики',
   'factory.met.keys': 'm или esc закрыть',
   'factory.met.out': 'ИТОГИ',
   'factory.met.usd': 'РАСХОДЫ',

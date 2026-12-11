@@ -5,7 +5,7 @@
 // place in its project's queue (factory.rank), a backlog ticket into a queue (factory.enqueue).
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 
-import { COLUMNS, columnOf, QUEUE_N, STATIONS, type Column, type Fmt } from '../client/fmt.ts'
+import { COLUMNS, columnOf, STATIONS, type Column, type Fmt } from '../client/fmt.ts'
 import { candidateOf, queueIn, titleOf } from '../client/lane.ts'
 import { ageOf, MOTION_MS } from '../client/motion.ts'
 import { t } from '../i18n/index.ts'
@@ -35,28 +35,32 @@ export const ann = (f: Fmt, phase?: boolean) => (
 const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 const tone = (f: Fmt) => (f.cond === 'YOU' ? ' need' : f.cond === 'FAIL' ? ' bad' : '')
 
-// A chip: its key with its project's stripe, its COND and DETAIL under it. A YOU just raised lifts (motion.ts flash).
+// A chip (the design's token): its key and COND, its title, its DETAIL and project. A YOU just raised lifts (motion.ts
+// flash). bare: the key alone (the failed tray).
 export function chip(x: Tok, open: Open, menu: Menu, bare?: boolean) {
   return (
-    <div
+    <button
       key={x.k}
-      className={`ff-tok${tone(x.f)}${x.f.cond === 'YOU' && ageOf('flash', x.k) < MOTION_MS ? ' lift' : ''}`}
+      className={`tok${tone(x.f)}${x.f.cond === 'YOU' && ageOf('flash', x.k) < MOTION_MS ? ' lift' : ''}`}
+      style={pcOf(x.pc)}
       data-tok={x.k}
       data-key={x.i.key}
       data-state={x.i.state}
+      title={`${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
+      onClick={() => open(x.k)}
+      onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
     >
-      <button
-        className="pill"
-        style={pcOf(x.pc)}
-        title={`${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
-        onClick={() => open(x.k)}
-        onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
-      >
-        <i className="mk" />
-        {x.i.key}
-      </button>
-      {!bare && <div className="ff-lab">{ann(x.f)}</div>}
-    </div>
+      <span className="tok-top">
+        <span className={`meta${x.f.cond === 'YOU' ? ' accent' : ''}`}>{x.i.key}</span>
+        {!bare && x.f.cond && <span className="meta">{[x.f.cond, x.f.obj].filter(Boolean).join(' ')}</span>}
+      </span>
+      {!bare && (
+        <>
+          <span className="xs trunc">{titleOf(x.i)}</span>
+          <span className="meta trunc">{[x.f.detail, x.p.name].filter(Boolean).join(' · ')}</span>
+        </>
+      )}
+    </button>
   )
 }
 
@@ -87,6 +91,9 @@ export function useMoves(box: RefObject<HTMLElement | null>) {
     last.current = next
   })
 }
+
+// A station's dot while it holds tickets: the queue hollow, the gate the human's, the release a PR's.
+const STN_DOT: Record<string, string> = { QUEUE: 'hollow', GATE: 'accent', HELD: 'warn', RELEASE: 'gh-success' }
 
 // The Floor: the stations in a row (two on a tablet, down on a phone), each its chips; the queue a stack of three and
 // "+N"; the release a box a project (its candidate's keys, else its last tag); under it the week's KEPT and FAILED, the
@@ -124,12 +131,12 @@ export function floor({
   return (
     <>
       <div
-        className="ff-floor fac-body"
+        className="stations fac-body"
         data-floor
       >
         {STATIONS.map((s) => {
           const xs = at(s),
-            stack = s === 'QUEUE' && !all && xs.length > 1, // its head, the next ones a stack under it
+            stack = s === 'QUEUE' && !all && xs.length > 1, // its head; the next ones under its "+N"
             q = stack ? xs.slice(0, 1) : s === 'RELEASE' ? [] : xs, // the release's: keys in its box
             boxes =
               s === 'RELEASE' ? projects.filter(({ p }) => candidateOf(p.items).length || p.releases?.tags.length) : [],
@@ -138,40 +145,39 @@ export function floor({
           return (
             <section
               key={s}
-              className={`ff-stn${on ? ' on' : ' idle'}${stopped && s !== 'GATE' ? ' halt' : ''}`}
+              className={`stn${on ? ' active' : ''}${s === 'GATE' && on ? ' gate' : ''}${stopped && s !== 'GATE' ? ' halt' : ''}`}
               aria-label={s}
               data-station={s}
             >
-              <div className="ff-stop">
-                <i className="dot" />
+              <div className="stn-h">
                 <span className="nm">
+                  <span className={`dot${on ? ` ${STN_DOT[s] ?? 'ok'}` : ''}`} />
                   {s}
                   {busy && !stopped && <i className={`lp lp-${s}`} />}
                 </span>
+                <span className="meta">{xs.length}</span>
               </div>
-              <div className={`ff-col${stack ? ` stack s${Math.min(QUEUE_N, xs.length)}` : ''}`}>
-                {!on && <span className="empty">{t('factory.floor.idle')}</span>}
-                {q.map((x) => chip(x, open, menu))}
-                {s === 'QUEUE' && xs.length > 1 && (
-                  <button
-                    className="link ff-more"
-                    aria-expanded={all}
-                    onClick={() => setUi({ all: !all })}
-                  >
-                    {all ? '−' : t('factory.floor.more', { n: xs.length - 1 })}
-                  </button>
-                )}
-                {boxes.map(({ p, pc }) =>
-                  releaseBox(
-                    p,
-                    pc,
-                    toks.find((x) => x.p === p && x.f.phase === 'RELEASE')?.f,
-                    () => openRelease(p),
-                    open,
-                    menu,
-                  ),
-                )}
-              </div>
+              {!on && <span className="xs faint">{t('factory.floor.idle')}</span>}
+              {q.map((x) => chip(x, open, menu))}
+              {s === 'QUEUE' && xs.length > 1 && (
+                <button
+                  className="link ff-more"
+                  aria-expanded={all}
+                  onClick={() => setUi({ all: !all })}
+                >
+                  {all ? '−' : t('factory.floor.more', { n: xs.length - 1 })}
+                </button>
+              )}
+              {boxes.map(({ p, pc }) =>
+                releaseBox(
+                  p,
+                  pc,
+                  toks.find((x) => x.p === p && x.f.phase === 'RELEASE')?.f,
+                  () => openRelease(p),
+                  open,
+                  menu,
+                ),
+              )}
             </section>
           )
         })}

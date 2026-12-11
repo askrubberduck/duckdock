@@ -61,7 +61,7 @@ import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
-import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
+import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 export interface Enqueue {
@@ -642,100 +642,45 @@ export function Factory({
       className="work factory ff"
       aria-label={t('factory.title')}
     >
-      <div
-        className="bar work-bar ff-top"
+      <header
+        className="bar ff-top"
         data-tauri-drag-region
       >
-        {nav}
-        <b className="ttl">{t('factory.title')}</b>
-        <div
-          className="annr"
-          data-board-cells
-        >
-          {cells.map((c, n) =>
-            c.agent ? (
-              // a provider out: its next probe as the tip; a click brings it back (factory.providerResume)
+        <div className="ff-grp">
+          {nav}
+          <h1 className="title">{t('factory.title')}</h1>
+          <Select
+            label={t('factory.projects')}
+            value={proj}
+            onChange={setProj}
+            options={[null, ...every].map((p) => {
+              const mine = p ? [p] : every,
+                n = mine.reduce((n, q) => n + q.items.filter((i) => i.state !== 'dropped').length, 0),
+                pk = p ? `${p.host}/${p.id}` : '',
+                you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
+              return { value: pk, label: `${p ? p.name : t('factory.projects.all')} ${n}${you ? ' ●' : ''}` }
+            })}
+          />
+          <div
+            className="tabs"
+            role="tablist"
+          >
+            {(['floor', 'board'] as const).map((v) => (
               <button
-                key={n}
-                className={`ac ${c.id} lit`}
-                data-cell={c.id}
-                title={outs
-                  .filter((p) => p.agent === c.agent)
-                  .map((p) => providerOut(p).text)
-                  .join('\n')}
-                onClick={() =>
-                  act(
-                    null,
-                    Promise.all(
-                      outs
-                        .filter((p) => p.agent === c.agent)
-                        .map((p) => client.call(p.host, 'factory.providerResume', { key: p.key })),
-                    ),
-                  )
-                }
+                key={v}
+                role="tab"
+                className={`tab${fv === v ? ' on' : ''}`}
+                aria-selected={fv === v}
+                onClick={() => go(v)}
               >
-                {c.text}
+                {t(`factory.tab.${v}`)}
               </button>
-            ) : (
-              <span
-                key={n}
-                className={`ac ${c.id}${c.lit ? ' lit' : ''}`}
-                data-cell={c.id}
-              >
-                {c.text}
-              </span>
-            ),
-          )}
+            ))}
+          </div>
         </div>
-        <nav
-          className="projs"
-          aria-label={t('factory.projects')}
-        >
-          {[null, ...every].map((p) => {
-            const pk = p ? `${p.host}/${p.id}` : '',
-              mine = p ? [p] : every,
-              n = mine.reduce((n, q) => n + q.items.filter((i) => i.state !== 'dropped').length, 0),
-              you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
-            return (
-              <button
-                key={pk}
-                className="ghost"
-                aria-pressed={proj === pk}
-                data-project={p?.id ?? ''}
-                onClick={() => setProj(pk)}
-              >
-                {p && (
-                  <i
-                    className="pc"
-                    style={{ ['--pc' as string]: pc.get(p) }}
-                  />
-                )}
-                {p ? p.name : t('factory.projects.all')}
-                <span className="n">{n}</span>
-                {you && <i className="nd" />}
-              </button>
-            )
-          })}
-        </nav>
-        <div
-          className="tabs"
-          role="tablist"
-        >
-          {(['floor', 'board'] as const).map((v) => (
-            <button
-              key={v}
-              role="tab"
-              className={`tab${fv === v ? ' on' : ''}`}
-              aria-selected={fv === v}
-              onClick={() => go(v)}
-            >
-              {t(`factory.tab.${v}`)}
-            </button>
-          ))}
-        </div>
-        <span className="ff-tools">
+        <div className="ff-grp">
           <button
-            className="sm ghost"
+            className="btn ghost sm"
             aria-label={t('factory.legend.open')}
             aria-haspopup="dialog"
             aria-expanded={legend}
@@ -744,6 +689,16 @@ export function Factory({
             ?
           </button>
           {legend && vocab(() => setLegend(false))}
+          <button
+            className="btn ghost sm"
+            title={t('factory.met.open')}
+            aria-haspopup="dialog"
+            aria-expanded={met}
+            data-met-open
+            onClick={() => setMet((v) => !v)}
+          >
+            {t('factory.met.button')}
+          </button>
           <IconButton
             icon="more"
             label={t('menu.more')}
@@ -751,21 +706,20 @@ export function Factory({
             data-line-menu
             onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: lineItems() })}
           />
-          <IconButton
-            icon="settings"
-            label={t('factory.met.open')}
-            aria-haspopup="dialog"
-            aria-expanded={met}
-            data-met-open
-            onClick={() => setMet((v) => !v)}
-          />
+          <button
+            className="btn solid sm"
+            aria-expanded={form}
+            onClick={() => setForm((f) => !f)}
+          >
+            {t('factory.enqueue')}…
+          </button>
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
             onClick={close}
           />
-        </span>
-      </div>
+        </div>
+      </header>
       {broken.map((b) => (
         <div
           key={`${b.host}/${b.id}`}
@@ -800,35 +754,35 @@ export function Factory({
           {(allYou ? yous : yous.slice(0, YOU_N)).map((y, n) => (
             <div
               key={y.k}
-              className={`need${n > 0 && !allYou ? ' later' : ''}`}
+              className={`decision${n > 0 && !allYou ? ' later' : ''}`}
               data-you={y.key}
             >
-              <div className="q">
-                <span className="hd">
+              <div className="decision-head">
+                <b>
                   <button
-                    className="pill"
-                    style={y.pc ? { ['--pc' as string]: y.pc } : undefined}
+                    className="link mono"
                     onClick={() => setOpen(y.k)}
                   >
-                    <i className="mk" />
                     {y.key}
                   </button>
-                  <span className="an YOU">YOU</span>
-                  <span>{y.action}</span>
-                </span>
-                <small
-                  className="trunc"
-                  title={y.q}
-                >
-                  {y.q}
-                </small>
+                  {' · '}
+                  {y.action}
+                </b>
               </div>
-              <button
-                className="go"
-                onClick={() => y.btn.act()}
+              <span
+                className="xs muted trunc"
+                title={y.q}
               >
-                {y.btn.label}
-              </button>
+                {y.q}
+              </span>
+              <div className="decision-actions">
+                <button
+                  className="btn accent sm"
+                  onClick={() => y.btn.act()}
+                >
+                  {y.btn.label}
+                </button>
+              </div>
             </div>
           ))}
           {yous.length > 1 && (
@@ -999,6 +953,47 @@ export function Factory({
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}
+      <footer className="ff-foot">
+        <div
+          className="annr"
+          data-board-cells
+        >
+          {cells.map((c, n) =>
+            c.agent ? (
+              // a provider out: its next probe as the tip; a click brings it back (factory.providerResume)
+              <button
+                key={n}
+                className={`ac ${c.id} lit`}
+                data-cell={c.id}
+                title={outs
+                  .filter((p) => p.agent === c.agent)
+                  .map((p) => providerOut(p).text)
+                  .join('\n')}
+                onClick={() =>
+                  act(
+                    null,
+                    Promise.all(
+                      outs
+                        .filter((p) => p.agent === c.agent)
+                        .map((p) => client.call(p.host, 'factory.providerResume', { key: p.key })),
+                    ),
+                  )
+                }
+              >
+                {c.text}
+              </button>
+            ) : (
+              <span
+                key={n}
+                className={`ac ${c.id}${c.lit ? ' lit' : ''}`}
+                data-cell={c.id}
+              >
+                {c.text}
+              </span>
+            ),
+          )}
+        </div>
+      </footer>
       {ctx && (
         <Menu
           anchor={ctx.at}

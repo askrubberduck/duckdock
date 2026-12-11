@@ -103,7 +103,7 @@ export async function mount(
     you: async (k?: string) => {
       await expand()
       if (k) {
-        const go = all(find((e) => e.props['data-you'] === k)).find((e) => e.props.className === 'go')!
+        const go = all(find((e) => e.props['data-you'] === k)).find((e) => e.props.className === 'btn accent sm')!
         await act(async () => go.props.onClick())
         await settle()
       }

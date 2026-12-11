@@ -3370,6 +3370,7 @@ export const en = {
   'factory.legend.keys': '? or esc close',
   'factory.met.title': 'Factory',
   'factory.met.open': 'Numbers and settings',
+  'factory.met.button': 'Metrics',
   'factory.met.keys': 'm or esc close',
   'factory.met.out': 'OUTCOMES',
   'factory.met.usd': 'SPEND',
