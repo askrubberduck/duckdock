@@ -486,12 +486,6 @@ html.phone .factory .fac-acts,
 html.phone .work .needs {
   flex-wrap: wrap;
 }
-html.phone .section:has(> .fac-table.grouped) {
-  overflow-x: auto;
-}
-html.phone .fac-table.grouped {
-  min-width: 640px;
-}
 /* menus and popovers: touch rows, no shortcuts, inside the screen; a dialog a full-width sheet from the top */
 html.phone .pop {
   max-width: calc(100vw - 16px);

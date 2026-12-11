@@ -5,7 +5,7 @@
 // app (All hosts) to the app layer (serve's dock.json, every host's), or on a repository's page to its layer (dock.json's
 // repos); ↺ writes null. A value the trusted project file sets is the file's to change. "host only" drops the project
 // column; the app layer has none, nor on or the host's wip.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   configPatch,
@@ -35,10 +35,13 @@ import {
   writeKey,
 } from '../client/factory-keys.ts'
 import { readFactory, useFactoryList } from '../client/factory-reads.ts'
+import { groupList, kitSource } from '../client/kit-look.ts'
+import { useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configName, configOf, slotOf } from '../client/models.ts'
-import { usePageRead } from '../client/scope.ts'
+import { readGroups, readKits, readSettings, usePageRead, useDomainValue } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
+import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -57,7 +60,7 @@ import {
 } from '../protocol.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
 import { Err, Mark, Sec, useSave, useSecRef } from './settings-kit.tsx'
-import { Select } from './ui/menu.tsx'
+import { Select, Seg } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'app' | 'host' | 'repo' | 'local'
@@ -71,18 +74,18 @@ export const chip = (f: From, struck = false) => (
     {t(`factorySettings.from.${f}`)}
   </span>
 )
-// A group's row in a project's one table, a deep link's target as its Sec is elsewhere.
-const GroupRow = ({ g, span }: { g: (typeof FACTORY_GROUPS)[number]; span: number }) => {
-  const ref = useSecRef<HTMLTableRowElement>(`factory-${g}`)
+// A group's heading in its block, a deep link's target.
+const GroupHead = ({ g }: { g: (typeof FACTORY_GROUPS)[number] }) => {
+  const ref = useSecRef<HTMLDivElement>(`factory-${g}`)
   return (
-    <tr
+    <div
       ref={ref}
       id={`sec-factory-${g}`}
-      className="fac-grp-row"
-      title={t(`factorySettings.groupHint.${g}`)}
+      className="fac-sub"
     >
-      <td colSpan={span}>{t(`factorySettings.group.${g}`)}</td>
-    </tr>
+      <b>{t(`factorySettings.group.${g}`)}</b>
+      <span className="xs muted">{t(`factorySettings.groupHint.${g}`)}</span>
+    </div>
   )
 }
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
@@ -284,119 +287,120 @@ export function FactoryPage({
     }
     const top_ = shownIn(r, k, top === 'app')
     return (
-      <tr
+      <div
         key={rowId(k)}
+        className="setting-row fac-row"
         data-row={rowId(k)}
         data-from={from}
       >
-        <td className="key">
-          {copy ? (
-            <>
-              <b>{t(`factorySettings.key.${k.label}`, k.vars)}</b>
-              <span className="d">{k.path}</span>
-            </>
-          ) : (
-            <>
-              {k.path}
-              <span className="d">{t(`factorySettings.key.${k.label}`, k.vars)}</span>
-            </>
-          )}
-        </td>
-        <td>
-          {text && plain(k.scope === 'project' ? undefined : (r[top] ?? top_))}
-          {!text && k.scope !== 'project' && (
-            <>
-              {editor(k, top, r[top], top_)}
-              {r[top] !== undefined && (
-                <button
-                  type="button"
-                  className="ghost sm"
-                  title={t('factorySettings.clearHost')}
-                  aria-label={t('factorySettings.clearHost')}
-                  onClick={() => save(k, top, null)}
-                >
-                  ↺
-                </button>
-              )}
-            </>
-          )}
-          {k.scope !== 'project' && warn(r[top])}
-        </td>
-        {pid && (
-          <td>
-            {k.scope === 'host' ? null : text || lock ? (
-              plain(edited === 'repo' && !fromFile && !lock ? (r.repo ?? r.eff) : r.eff)
-            ) : fromFile ? (
-              <span className="fileval mono">
-                {val(r.file)}
-                <span className="ovr">{t('factorySettings.inFile')}</span>
-              </span>
-            ) : (
+        <div className="setting-label">
+          <b>{t(`factorySettings.key.${k.label}`, k.vars)}</b>
+          <span className="xs muted mono">{k.path}</span>
+        </div>
+        <div className="setting-ctl">
+          <span className="fac-cell">
+            {pid && k.scope !== 'project' && <span className="xs muted">{topWord}</span>}
+            {text && plain(k.scope === 'project' ? undefined : (r[top] ?? top_))}
+            {!text && k.scope !== 'project' && (
               <>
-                {edited === 'repo'
-                  ? editor(k, 'repo', r.repo, shownIn(r, k, false))
-                  : editor(k, 'local', r.local, r.from === 'local' ? undefined : r.eff)}
-                {edited === 'repo' && r.repo !== undefined && (
+                {editor(k, top, r[top], top_)}
+                {r[top] !== undefined && (
                   <button
                     type="button"
                     className="ghost sm"
-                    title={t('factorySettings.clearRepo')}
-                    aria-label={t('factorySettings.clearRepo')}
-                    onClick={() => save(k, 'repo', null)}
+                    title={t('factorySettings.clearHost')}
+                    aria-label={t('factorySettings.clearHost')}
+                    onClick={() => save(k, top, null)}
                   >
                     ↺
                   </button>
                 )}
               </>
             )}
-            {k.scope !== 'host' && warn(r[edited], r.eff)}
-            {lock && <span className="ovr">{t(`factorySettings.${lock}`, { host, copy: copy?.label ?? host })}</span>}
-            {k.scope !== 'host' && !fromFile && edited === 'repo' && notApplied(r.repo, from) && (
-              <span className="ovr">{t('factorySettings.notApplied')}</span>
-            )}
-            {k.scope !== 'host' && !fromFile && r.struck && r.from !== 'local' && (
-              <span className="ovr">
-                {t('factorySettings.inFileIgnored')}: {val(r.file)}
-              </span>
-            )}
-          </td>
-        )}
-        <td>
-          {chip(from)} {pid && r.struck && chip('file', true)}
-        </td>
-        <td>
-          {copy && canEdit && (
-            <button
-              type="button"
-              className="sm ghost"
-              aria-label={`${t(text ? 'archive.own' : 'factorySettings.done')}: ${k.path}`}
-              onClick={() => setOpen(text ? rowId(k) : '')}
-            >
-              {t(text ? 'archive.own' : 'factorySettings.done')}
-            </button>
+            {k.scope !== 'project' && warn(r[top])}
+          </span>
+          {pid && k.scope !== 'host' && (
+            <span className="fac-cell">
+              <span className="xs muted">{t('factorySettings.project')}</span>
+              {text || lock ? (
+                plain(edited === 'repo' && !fromFile && !lock ? (r.repo ?? r.eff) : r.eff)
+              ) : fromFile ? (
+                <span className="fileval mono">
+                  {val(r.file)}
+                  <span className="ovr">{t('factorySettings.inFile')}</span>
+                </span>
+              ) : (
+                <>
+                  {edited === 'repo'
+                    ? editor(k, 'repo', r.repo, shownIn(r, k, false))
+                    : editor(k, 'local', r.local, r.from === 'local' ? undefined : r.eff)}
+                  {edited === 'repo' && r.repo !== undefined && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      title={t('factorySettings.clearRepo')}
+                      aria-label={t('factorySettings.clearRepo')}
+                      onClick={() => save(k, 'repo', null)}
+                    >
+                      ↺
+                    </button>
+                  )}
+                </>
+              )}
+              {warn(r[edited], r.eff)}
+              {lock && <span className="ovr">{t(`factorySettings.${lock}`, { host, copy: copy?.label ?? host })}</span>}
+              {!fromFile && edited === 'repo' && notApplied(r.repo, from) && (
+                <span className="ovr">{t('factorySettings.notApplied')}</span>
+              )}
+              {!fromFile && r.struck && r.from !== 'local' && (
+                <span className="ovr">
+                  {t('factorySettings.inFileIgnored')}: {val(r.file)}
+                </span>
+              )}
+            </span>
           )}
-          {text && canEdit ? null : fromFile ? (
-            <span className="dim small">{t('factorySettings.editFile')}</span>
-          ) : (
-            pid
-            && !lock
-            && r.from === 'local' && (
+          <span className="fac-cell">
+            {chip(from)} {pid && r.struck && chip('file', true)}
+          </span>
+          <span className="fac-cell">
+            {copy && canEdit && (
               <button
                 type="button"
-                className="sm"
-                title={t('factorySettings.resetTip')}
-                onClick={() => save(k, 'local', null)}
+                className="sm ghost"
+                aria-label={`${t(text ? 'archive.own' : 'factorySettings.done')}: ${k.path}`}
+                onClick={() => setOpen(text ? rowId(k) : '')}
               >
-                {t('factorySettings.reset')}
+                {t(text ? 'archive.own' : 'factorySettings.done')}
               </button>
-            )
-          )}
-          {stops && canEdit && !text && <div className="warn small">{t('factorySettings.resetStops')}</div>}
-        </td>
-      </tr>
+            )}
+            {text && canEdit ? null : fromFile ? (
+              <span className="dim small">{t('factorySettings.editFile')}</span>
+            ) : (
+              pid
+              && !lock
+              && r.from === 'local' && (
+                <button
+                  type="button"
+                  className="sm"
+                  title={t('factorySettings.resetTip')}
+                  onClick={() => save(k, 'local', null)}
+                >
+                  {t('factorySettings.reset')}
+                </button>
+              )
+            )}
+            {stops && canEdit && !text && <div className="warn small">{t('factorySettings.resetStops')}</div>}
+          </span>
+        </div>
+      </div>
     )
   }
 
+  const topWord = copy
+    ? t('factorySettings.col.hosts')
+    : app
+      ? t('settings.allHosts')
+      : t('factorySettings.col.host', { host })
   const head = (
     <thead>
       <tr>
@@ -694,6 +698,38 @@ export function FactoryPage({
     )
   }
 
+  // A group's key rows under its heading; classes and budgets folded (raw tuning, rarely changed).
+  const keyGroup = (g: (typeof FACTORY_GROUPS)[number]) => {
+    const ks = FACTORY_KEYS.filter(
+      (k) =>
+        k.group === g
+        && (copy || pid || k.scope !== 'project')
+        && (copy || !(app && (k.scope === 'host' || k.path === 'on'))),
+    )
+    if (!ks.length) return null
+    const rows = (
+      <>
+        <GroupHead g={g} />
+        {ks.map(keyRow)}
+      </>
+    )
+    return g === 'classes' ? (
+      <details
+        key={g}
+        className="fac-adv"
+      >
+        <summary className="xs muted">{t('factorySettings.advanced')}</summary>
+        {rows}
+      </details>
+    ) : (
+      <div
+        key={g}
+        className="fac-group"
+      >
+        {rows}
+      </div>
+    )
+  }
   const untrusted = !!v?.file && !(v.trust?.state === 'trusted' && proj?.trustMode !== 'unsafe')
 
   return (
@@ -742,220 +778,296 @@ export function FactoryPage({
         retry={reload}
       />
       {v && (
-        <section className="section">
-          <table className={`fac-table grouped${pid ? '' : ' host-only'}`}>
-            {head}
-            {FACTORY_GROUPS.map((g) => {
-              const ks = FACTORY_KEYS.filter(
-                (k) =>
-                  k.group === g
-                  && (copy || pid || k.scope !== 'project')
-                  && (copy || !(app && (k.scope === 'host' || k.path === 'on'))),
-              )
-              if (!ks.length) return null
-              return (
-                <tbody key={g}>
-                  <GroupRow
-                    g={g}
-                    span={pid ? 5 : 4}
-                  />
-                  {ks.map(keyRow)}
-                </tbody>
-              )
-            })}
-          </table>
+        <section className="section fac-block">
+          <span className="section-label">{t('factorySettings.block.run')}</span>
+          {keyGroup('line')}
+          {keyGroup('classes')}
+          {poolSec('code')}
         </section>
       )}
-      {v && (['code', 'review'] as const).map(poolSec)}
-      {v && auto && rules && (
-        <Sec
-          id="factory-auto"
-          title={t('factorySettings.group.auto')}
-          note={t('factorySettings.groupHint.auto')}
-          head={
-            <>
-              <span className="grow" />
-              {chip(auto.from)}
-              {edited === 'repo' && auto.repo && notApplied(auto.repo, auto.from) && (
-                <span className="ovr">{t('factorySettings.notApplied')}</span>
+      {v && (
+        <section className="section fac-block">
+          <span className="section-label">{t('factorySettings.block.gate')}</span>
+          {keyGroup('merge')}
+          {keyGroup('decide')}
+          {keyGroup('watch')}
+          {poolSec('review')}
+          {v && auto && rules && (
+            <Sec
+              id="factory-auto"
+              title={t('factorySettings.group.auto')}
+              note={t('factorySettings.groupHint.auto')}
+              head={
+                <>
+                  <span className="grow" />
+                  {chip(auto.from)}
+                  {edited === 'repo' && auto.repo && notApplied(auto.repo, auto.from) && (
+                    <span className="ovr">{t('factorySettings.notApplied')}</span>
+                  )}
+                  {edited === 'repo' && auto.repo && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      title={t('factorySettings.clearRepo')}
+                      aria-label={t('factorySettings.clearRepo')}
+                      onClick={() => void write('repo', autoPatch(null))}
+                    >
+                      ↺
+                    </button>
+                  )}
+                  {pid && auto.from === 'local' && (
+                    <button
+                      type="button"
+                      className="sm"
+                      title={t('factorySettings.resetTip')}
+                      onClick={() => void write('local', autoPatch(null))}
+                    >
+                      {t('factorySettings.reset')}
+                    </button>
+                  )}
+                </>
+              }
+            >
+              {rules.length ? (
+                <table className="fac-table pool">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>{t('factorySettings.auto.from')}</th>
+                      <th>{t('factorySettings.auto.maxUsd')}</th>
+                      <th>{t('factorySettings.auto.maxTurns')}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rules.map((r, i) => (
+                      <tr
+                        key={i} // not its source: a pick keeps the select (and its focus)
+                        data-rule={r.from}
+                      >
+                        <td className="mono">{i + 1}</td>
+                        <td>
+                          <Select
+                            label={`${i + 1} · ${t('factorySettings.auto.from')}`}
+                            className="fac-in"
+                            value={r.from}
+                            onChange={(v) => {
+                              const from = FACTORY_AUTO_FROM.find((f) => f === v)
+                              if (from) setRules(rules.map((x, j) => (j === i ? { ...x, from } : x)))
+                            }}
+                            options={FACTORY_AUTO_FROM.map((f) => ({ value: f, label: f }))}
+                          />
+                        </td>
+                        <td>{capCell(r, i, rules, 'maxUsd')}</td>
+                        <td>{capCell(r, i, rules, 'maxTurns')}</td>
+                        <td className="pool-acts">
+                          <IconButton
+                            icon="arrowUp"
+                            label={t('factorySettings.pool.up')}
+                            disabled={!i}
+                            onClick={() => setRules(moved(rules, i, -1))}
+                          />
+                          <IconButton
+                            icon="arrowDown"
+                            label={t('factorySettings.pool.down')}
+                            disabled={i === rules.length - 1}
+                            onClick={() => setRules(moved(rules, i, 1))}
+                          />
+                          <IconButton
+                            icon="trash"
+                            label={t('factorySettings.auto.remove')}
+                            onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="dim small">{t('factorySettings.auto.none')}</p>
               )}
-              {edited === 'repo' && auto.repo && (
-                <button
-                  type="button"
-                  className="ghost sm"
-                  title={t('factorySettings.clearRepo')}
-                  aria-label={t('factorySettings.clearRepo')}
-                  onClick={() => void write('repo', autoPatch(null))}
-                >
-                  ↺
-                </button>
+              {nextAutoFrom(rules) && (
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="sm"
+                    onClick={() => setRules([...rules, { from: nextAutoFrom(rules)! }])}
+                  >
+                    {t('factorySettings.auto.add')}
+                  </button>
+                </div>
               )}
-              {pid && auto.from === 'local' && (
+            </Sec>
+          )}
+          {v && (
+            <Sec
+              id="factory-roles"
+              title={t('factorySettings.group.roles')}
+              note={t('factorySettings.groupHint.roles')}
+            >
+              <table className={`fac-table roles${pid ? '' : ' host-only'}`}>
+                {head}
+                <tbody>
+                  {roles
+                    .filter((r) => pid || r.host || r.app)
+                    .map((r) => {
+                      const from = r.from
+                      return (
+                        <tr
+                          key={r.name}
+                          data-role={r.name}
+                        >
+                          <td className="key">{r.name}</td>
+                          <td>{roleCell(r, top)}</td>
+                          {pid && <td>{roleCell(r, edited)}</td>}
+                          <td>
+                            {chip(from)}
+                            {pid && r.file && r.from !== 'file' && chip('file', true)}
+                            {pid && (r.host || r.app || r.repo) && (r.local || r.file) && (
+                              <span className="ovr">{t('factorySettings.role.merged')}</span>
+                            )}
+                          </td>
+                          <td>
+                            {pid && r.from === 'local' && (r.host || r.app || r.repo) && (
+                              <button
+                                type="button"
+                                className="sm"
+                                title={t('factorySettings.resetTip')}
+                                onClick={() => void write('local', rolePatch(r.name, null))}
+                              >
+                                {t('factorySettings.reset')}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </table>
+              {!roles.length && <small className="dim">{t('factorySettings.role.none')}</small>}
+              <div className="row-actions">
+                <input
+                  className="mono"
+                  value={role.name}
+                  placeholder={t('factorySettings.role.name')}
+                  aria-label={t('factorySettings.role.name')}
+                  onChange={(e) => setRole({ ...role, name: e.target.value.toLowerCase() })}
+                />
+                {menu(role.c, (c) => setRole({ ...role, c }), t('factorySettings.role.model'), ['claude'])}
+                <input
+                  className="grow"
+                  value={role.brief}
+                  placeholder={t('factorySettings.role.brief')}
+                  aria-label={t('factorySettings.role.brief')}
+                  onChange={(e) => setRole({ ...role, brief: e.target.value })}
+                />
                 <button
                   type="button"
                   className="sm"
-                  title={t('factorySettings.resetTip')}
-                  onClick={() => void write('local', autoPatch(null))}
+                  disabled={!role.name.trim()}
+                  onClick={() =>
+                    void write(
+                      edited,
+                      rolePatch(role.name.trim(), {
+                        ...configOf(slotOf(role.c)),
+                        agent: 'claude',
+                        brief: role.brief.trim(),
+                      }),
+                    ).then((ok) => ok && setRole({ name: '', brief: '', c: { agent: 'claude' } }))
+                  }
                 >
-                  {t('factorySettings.reset')}
+                  {t('factorySettings.role.add')}
                 </button>
-              )}
-            </>
-          }
-        >
-          {rules.length ? (
-            <table className="fac-table pool">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>{t('factorySettings.auto.from')}</th>
-                  <th>{t('factorySettings.auto.maxUsd')}</th>
-                  <th>{t('factorySettings.auto.maxTurns')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rules.map((r, i) => (
-                  <tr
-                    key={i} // not its source: a pick keeps the select (and its focus)
-                    data-rule={r.from}
-                  >
-                    <td className="mono">{i + 1}</td>
-                    <td>
-                      <Select
-                        label={`${i + 1} · ${t('factorySettings.auto.from')}`}
-                        className="fac-in"
-                        value={r.from}
-                        onChange={(v) => {
-                          const from = FACTORY_AUTO_FROM.find((f) => f === v)
-                          if (from) setRules(rules.map((x, j) => (j === i ? { ...x, from } : x)))
-                        }}
-                        options={FACTORY_AUTO_FROM.map((f) => ({ value: f, label: f }))}
-                      />
-                    </td>
-                    <td>{capCell(r, i, rules, 'maxUsd')}</td>
-                    <td>{capCell(r, i, rules, 'maxTurns')}</td>
-                    <td className="pool-acts">
-                      <IconButton
-                        icon="arrowUp"
-                        label={t('factorySettings.pool.up')}
-                        disabled={!i}
-                        onClick={() => setRules(moved(rules, i, -1))}
-                      />
-                      <IconButton
-                        icon="arrowDown"
-                        label={t('factorySettings.pool.down')}
-                        disabled={i === rules.length - 1}
-                        onClick={() => setRules(moved(rules, i, 1))}
-                      />
-                      <IconButton
-                        icon="trash"
-                        label={t('factorySettings.auto.remove')}
-                        onClick={() => setRules(rules.filter((_, j) => j !== i))}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="dim small">{t('factorySettings.auto.none')}</p>
+              </div>
+            </Sec>
           )}
-          {nextAutoFrom(rules) && (
-            <div className="row-actions">
-              <button
-                type="button"
-                className="sm"
-                onClick={() => setRules([...rules, { from: nextAutoFrom(rules)! }])}
-              >
-                {t('factorySettings.auto.add')}
-              </button>
-            </div>
-          )}
-        </Sec>
+        </section>
       )}
       {v && (
-        <Sec
-          id="factory-roles"
-          title={t('factorySettings.group.roles')}
-          note={t('factorySettings.groupHint.roles')}
-        >
-          <table className={`fac-table roles${pid ? '' : ' host-only'}`}>
-            {head}
-            <tbody>
-              {roles
-                .filter((r) => pid || r.host || r.app)
-                .map((r) => {
-                  const from = r.from
-                  return (
-                    <tr
-                      key={r.name}
-                      data-role={r.name}
-                    >
-                      <td className="key">{r.name}</td>
-                      <td>{roleCell(r, top)}</td>
-                      {pid && <td>{roleCell(r, edited)}</td>}
-                      <td>
-                        {chip(from)}
-                        {pid && r.file && r.from !== 'file' && chip('file', true)}
-                        {pid && (r.host || r.app || r.repo) && (r.local || r.file) && (
-                          <span className="ovr">{t('factorySettings.role.merged')}</span>
-                        )}
-                      </td>
-                      <td>
-                        {pid && r.from === 'local' && (r.host || r.app || r.repo) && (
-                          <button
-                            type="button"
-                            className="sm"
-                            title={t('factorySettings.resetTip')}
-                            onClick={() => void write('local', rolePatch(r.name, null))}
-                          >
-                            {t('factorySettings.reset')}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-            </tbody>
-          </table>
-          {!roles.length && <small className="dim">{t('factorySettings.role.none')}</small>}
-          <div className="row-actions">
-            <input
-              className="mono"
-              value={role.name}
-              placeholder={t('factorySettings.role.name')}
-              aria-label={t('factorySettings.role.name')}
-              onChange={(e) => setRole({ ...role, name: e.target.value.toLowerCase() })}
-            />
-            {menu(role.c, (c) => setRole({ ...role, c }), t('factorySettings.role.model'), ['claude'])}
-            <input
-              className="grow"
-              value={role.brief}
-              placeholder={t('factorySettings.role.brief')}
-              aria-label={t('factorySettings.role.brief')}
-              onChange={(e) => setRole({ ...role, brief: e.target.value })}
-            />
-            <button
-              type="button"
-              className="sm"
-              disabled={!role.name.trim()}
-              onClick={() =>
-                void write(
-                  edited,
-                  rolePatch(role.name.trim(), {
-                    ...configOf(slotOf(role.c)),
-                    agent: 'claude',
-                    brief: role.brief.trim(),
-                  }),
-                ).then((ok) => ok && setRole({ name: '', brief: '', c: { agent: 'claude' } }))
-              }
-            >
-              {t('factorySettings.role.add')}
-            </button>
-          </div>
-        </Sec>
+        <section className="section fac-block">
+          <span className="section-label">{t('factorySettings.block.capacity')}</span>
+          {keyGroup('queue')}
+          {app && <Slots client={client} />}
+        </section>
       )}
+    </>
+  )
+}
+
+const SLOTS = ['1', '2', '3', '4'] as const
+// Capacity by host group (the design's slots table): each host's own wip (factory.wip, its slots), one value a group.
+// A pick writes it to each connected host of the group; hosts of mixed values pick none. Total: the slots of its hosts.
+function Slots({ client }: { client: Pick<Client, 'call'> }) {
+  const src = kitSource() ?? ''
+  const groups = useGroups(src)
+  const at = useHostGroups(src)
+  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const load = () => up.forEach((h) => void readSettings(client.call, h).catch(() => {}))
+  useEffect(() => up.forEach((h) => void readKits(client.call, h).catch(() => {})), [up.join()]) // each host's group
+  useEffect(() => {
+    if (src) void readGroups(client.call, src).catch(() => {})
+    load()
+  }, [src, up.join()])
+  // a string: a stable value between renders
+  const wip: Record<string, number | undefined> = JSON.parse(
+    useDomainValue('hosts', (st) =>
+      JSON.stringify(Object.fromEntries(up.map((h) => [h, st.by[h]?.reads.settings?.v?.host.factory?.wip]))),
+    ),
+  )
+  const s = useSave()
+  if (!groups) return null
+  const set = (hosts: string[], n: number) =>
+    s.go(() =>
+      Promise.all(hosts.map((h) => client.call(h, 'settings.setHost', { patch: { factory: { wip: n } } }))).then(load),
+    )
+  return (
+    <>
+      <div className="fac-sub">
+        <b>{t('factorySettings.slots.title')}</b>
+        <span className="xs muted">{t('factorySettings.slots.hint')}</span>
+        <Mark s={s} />
+      </div>
+      <Err e={s.err} />
+      <table className="table">
+        <thead>
+          <tr>
+            <th>{t('factorySettings.slots.group')}</th>
+            <th>{t('factorySettings.slots.perHost')}</th>
+            <th>{t('factorySettings.slots.total')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groupList(groups).map((g) => {
+            const hosts = up.filter((h) => at[h] === g.id)
+            const vals = [...new Set(hosts.map((h) => wip[h]))]
+            const one = vals.length === 1 ? vals[0] : undefined
+            const total = hosts.reduce((n, h) => n + (wip[h] ?? 0), 0)
+            return (
+              <tr key={g.id}>
+                <td>
+                  <b>{g.name}</b> <span className="meta">{t('factorySettings.slots.hosts', { n: hosts.length })}</span>
+                </td>
+                <td>
+                  {hosts.length ? (
+                    <Seg
+                      name={`slots-${g.id}`}
+                      label={`${g.name}: ${t('factorySettings.slots.perHost')}`}
+                      value={one === undefined ? '' : String(one)}
+                      onChange={(v) => void set(hosts, Number(v))}
+                      options={SLOTS.map((x) => ({ value: x, label: x }))}
+                    />
+                  ) : (
+                    <span className="meta">—</span>
+                  )}
+                </td>
+                <td className="xs">
+                  {hosts.some((h) => wip[h] === undefined) ? t('factorySettings.slots.noCap') : total}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </>
   )
 }

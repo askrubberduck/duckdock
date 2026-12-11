@@ -226,29 +226,6 @@
   font: var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
-/* a project's one table: values as text, a row's editors on its Change */
-.fac-table.grouped :is(th, td) {
-  padding: var(--sp-2) var(--sp-2);
-}
-.fac-table.grouped th {
-  background: var(--surface-1);
-}
-.fac-table.grouped td.key > b {
-  display: block;
-  font: 600 var(--t-sm)/var(--lh-sm) var(--font-sans);
-}
-.fac-table.grouped td.key .d {
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-}
-.fac-table.grouped td:nth-child(5) {
-  text-align: right;
-}
-.fac-table .fac-grp-row td {
-  padding-top: var(--sp-2);
-  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
-}
 .fac-in {
   width: 112px;
   height: var(--h-sm);
