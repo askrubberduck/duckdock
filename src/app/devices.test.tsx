@@ -238,7 +238,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   const input = () => p.find((e) => e.props.name === 'pair-code')[0]!
   const pairBtn = () => p.find(button(t('pair.pair')))[0]!
   expect(title(p)).toBe(t('pair.title'))
-  expect(text(p.find(by('pair-kv'))[0]!.props.children)).toBe(`${t('pair.mac')}mac${t('pair.login')}me@x ✓`)
+  expect(text(p.find(by('card flush'))[0]!.props.children)).toBe(`${t('pair.mac')}mac${t('pair.login')}me@x ✓`)
   await act(async () => input().props.onChange({ target: { value: 'kx7p-m0q' } })) // loose typing; 0 is not in the alphabet
   await p.settle()
   expect([input().props.value, pairBtn().props.disabled]).toEqual(['KX7PMQ', true])
@@ -282,7 +282,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   await p.settle()
   expect(title(p)).toBe(t('pair.okTitle'))
   expect(store.get(TOKEN)).toBe('f'.repeat(64))
-  expect(text(p.find(by('pair-kv'))[0]!.props.children)).toContain(`${t('pair.device')}iPhone`)
+  expect(text(p.find(by('card flush'))[0]!.props.children)).toContain(`${t('pair.device')}iPhone`)
   await act(async () => p.find(button(t('pair.open')))[0]!.props.onClick())
   expect(opened).toBe(1)
   p.done()

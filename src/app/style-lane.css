@@ -91,8 +91,7 @@
 .ecard .crit-list .err {
   color: var(--err);
 }
-.ecard .crit-list .un,
-.pair-kv dt {
+.ecard .crit-list .un {
   color: var(--fg-muted);
 }
 .lane-brief {
@@ -238,23 +237,6 @@
   align-content: start;
   gap: var(--sp-4);
 }
-.pair-hero {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding-bottom: var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-.pair-hero h1 {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  margin: 0;
-}
-.pair-brand {
-  flex: none;
-  font-weight: 600;
-}
 .pair-entry {
   position: relative;
   display: block;
@@ -290,20 +272,6 @@
 .pair-dim {
   opacity: 0.5;
 }
-.pair-kv {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0;
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-.pair-kv dd {
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
 .pair-dock {
   display: grid;
   gap: var(--sp-2);
@@ -319,7 +287,4 @@
 html.phone .pair-screen main {
   min-height: 0;
   overflow-y: auto;
-}
-html.phone.kb .pair-hero .logo {
-  display: none;
 }

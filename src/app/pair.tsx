@@ -112,17 +112,27 @@ export function Pair({
     </div>
   )
   const kv = (rows: [string, string | undefined][]) => (
-    <dl className="pair-kv">
-      {rows.filter(([, v]) => v).map(([k, v]) => [<dt key={`${k}t`}>{k}</dt>, <dd key={`${k}d`}>{v}</dd>])}
-    </dl>
+    <div className="card flush">
+      {rows
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <div
+            key={k}
+            className="line-row inset"
+          >
+            <span className="muted">{k}</span>
+            <span className="trunc">{v}</span>
+          </div>
+        ))}
+    </div>
   )
   const mac = w?.node ?? undefined
   // pair-tablet.html: the name, then the title with the state's glyph in its colour, the note under it
   const hero = (icon: 'check' | 'x' | 'key' | null, title: string, note: string) => (
-    <div className="pair-hero">
-      <span className="mono pair-brand">duckdock</span>
+    <div className="hrow gap-3">
+      <span className="mono strong">duckdock</span>
       <div>
-        <h1 className="title">
+        <h1 className="title hrow gap-2">
           {icon && (
             <span className={icon === 'check' ? 'ok' : 'err'}>
               <Icon name={icon} />
