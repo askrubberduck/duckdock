@@ -335,7 +335,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       chips={
         bang ? (
           <span
-            className="dock-mode mono trunc"
+            className="mono ink-shell trunc"
             title={t('shell.mode')}
           >
             {m.wsRow ? `${cur.host.name} · ${m.wsRow.ws.dir}` : cur.host.name}

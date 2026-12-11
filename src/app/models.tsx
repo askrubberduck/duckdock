@@ -238,7 +238,7 @@ export function ModelMenu({
         {own === undefined ? (
           <>
             <ProvDot agent={value.agent} />
-            <span className="model-name trunc">
+            <span className="ink trunc">
               {value.model ? nameOf(host, value, project) : (m?.name ?? t('common.default'))}
             </span>
             {[m?.efforts.length && ` · ${effortWord(effort ?? '')}`, value.fast && ` · ${t('models.fast')}`]
@@ -246,7 +246,7 @@ export function ModelMenu({
               .join('')}
           </>
         ) : (
-          <span className="model-name trunc">{own}</span>
+          <span className="ink trunc">{own}</span>
         )}
         {' ▾'}
       </button>
@@ -408,7 +408,7 @@ function MenuPanel({
       {efforts.length > 0 && (
         <>
           <div className="mi-sep" />
-          <div className="model-effort">
+          <div className="menu-row flex-wrap">
             <span className="xs muted">{t('models.effortLabel')}</span>
             <Seg
               value={cur}

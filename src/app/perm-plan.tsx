@@ -122,7 +122,7 @@ export type PlanToggle = { on: boolean; set: (on: boolean) => void }
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
-      className="dock-mode mono"
+      className="btn ghost sm mono ink-plan"
       title={t('chat.planOff')}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => set(false)}

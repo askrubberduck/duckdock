@@ -367,9 +367,6 @@ details.adv[open] > summary {
   padding: 0 var(--sp-1);
   max-width: 40ch;
 }
-.model-name {
-  color: var(--fg);
-}
 .model-menu {
   width: 360px;
   font-size: var(--t-sm); /* it opens inside the dock's xs foot */
@@ -385,14 +382,6 @@ details.adv[open] > summary {
   background: var(--surface-1);
   box-shadow: inset 0 -1px 0 var(--border);
   padding: 0 5px;
-}
-.model-effort {
-  display: flex;
-  flex-wrap: wrap; /* five or six levels: the seg goes under its label */
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
 }
 .settings .trust-file {
   margin-top: var(--sp-2);
