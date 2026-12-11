@@ -533,7 +533,7 @@ html.phone .qm-hint:not(.important) {
   font-size: var(--t-sm); /* it opens inside the dock's xs foot */
 }
 /* Files dragged over the window: the composer takes them. */
-.drop-zone {
+.file-drop {
   position: absolute;
   inset: 0;
   display: grid;

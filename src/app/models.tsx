@@ -29,8 +29,8 @@ import { ALT, imeKey, MAC } from './keys.ts'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
-import { Dialog, Switch } from './ui/ui.tsx'
+import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
+import { Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
 export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'

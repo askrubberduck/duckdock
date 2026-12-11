@@ -394,11 +394,6 @@ details.adv[open] > summary {
 .models-head > .tabs {
   border-bottom: 0;
 }
-.slot-list > .drop-zone {
-  position: static;
-  min-height: 40px;
-  pointer-events: auto;
-} /* style-composer.css's window-wide .drop-zone, scoped out here till it is the composer's own */
 .builder {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);

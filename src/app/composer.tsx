@@ -196,7 +196,7 @@ export function Composer({
             )}
           </span>
         </div>
-        {att.over && <div className="drop-zone">{t('attach.drop')}</div>}
+        {att.over && <div className="file-drop">{t('attach.drop')}</div>}
       </div>
       {why && (
         <div
