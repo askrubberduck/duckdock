@@ -52,18 +52,6 @@ html.tablet.slim .settings-nav .rail-head {
   flex: 0 1 auto;
   min-width: 0;
 }
-/* an off host: not a page; Enable (and Remove) beside its name */
-.host-off {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-md);
-  padding: 0 var(--sp-3);
-}
-.host-off > .trunc {
-  flex: 1;
-  min-width: 0;
-}
 .settings-main {
   flex: 1;
   min-width: 0;
