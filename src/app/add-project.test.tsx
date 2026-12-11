@@ -184,7 +184,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
     ['a', 'b', 'c'].map((n) => ['project.clone', { url: `git@github.com:me/${n}.git`, path: `~/code/${n}` }]),
   )
   const words = v
-    .find((e) => e.props.className === 'pick-list add-batch')!
+    .find((e) => e.props.className === 'pick-list')!
     .props.children.map(
       (row: ReactElement<any>) => all(row).find((e: ReactElement<any>) => typeof e.props.word === 'string')?.props.word,
     )

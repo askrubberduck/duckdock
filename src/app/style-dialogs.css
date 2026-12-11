@@ -39,60 +39,28 @@
   min-height: 0;
   flex: 1;
 }
-.modal.picker {
+/* Add project (add-project.tsx): the dialog's width; the folder list keeps one height, the clone list shrinks */
+.modal.add-project {
   width: min(600px, 92vw);
 }
-.modal.picker .pick-list {
+.modal.add-project .pick-list {
   height: 40vh;
 }
-/* Add project (add-project.tsx): its tabs, root field, new folder row, command preview, batch progress, New's steps */
-.modal.add .add-mode {
-  margin: var(--sp-1) 0 var(--sp-2);
-}
-.modal.add.clone .pick {
+.modal.add-project.clone .pick {
   flex: none;
 }
-.modal.add.clone .pick-list {
+.modal.add-project.clone .pick-list {
   height: auto;
   max-height: 30vh;
   flex: none; /* the repos list keeps its rows, the dialog scrolls */
 }
-.add-root,
-.add-new {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.add-root input,
-.add-new input {
-  flex: 1;
-  min-width: 0;
-}
-.add-new.bad input {
-  border-color: var(--err);
-}
 .add-preview {
   margin: 0;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
   overflow-wrap: anywhere;
-}
-.add-preview.bad {
-  color: var(--err);
-}
-.add-batch .row {
-  cursor: default;
-}
-.add-batch .ls-st {
-  margin-left: auto;
-}
-.add-batch .spin {
-  color: var(--accent);
 }
 .add-steps {
   margin: 0;
   padding-left: var(--sp-4);
-  color: var(--fg-muted);
 }
 .modal.open-ask {
   width: min(520px, 92vw);

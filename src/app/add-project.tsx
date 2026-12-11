@@ -226,28 +226,31 @@ export function AddProject({
 
   const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
   const hostChips = (
-    <div className="chips">
-      {state.hosts.map((x) => (
-        <button
-          key={x.name}
-          className={`chip${x.name === host ? ' on' : ''}`}
-          disabled={!x.connected || busy}
-          onMouseDown={keepFocus}
-          onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
-        >
-          {x.name}
-          {x.connected ? '' : ` · ${t('common.disconnected')}`}
-        </button>
-      ))}
+    <div className="vstack gap-1">
+      <span className="xs muted">{t('add.host')}</span>
+      <div className="chips">
+        {state.hosts.map((x) => (
+          <button
+            key={x.name}
+            className={`chip${x.name === host ? ' on' : ''}`}
+            disabled={!x.connected || busy}
+            onMouseDown={keepFocus}
+            onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
+          >
+            {x.name}
+            {x.connected ? '' : ` · ${t('common.disconnected')}`}
+          </button>
+        ))}
+      </div>
     </div>
   )
   const rootField = (
     <>
-      <div className="frow">
-        {t('add.root')}
-        <span className="add-root">
+      <div className="vstack gap-1">
+        <label className="xs muted">{t('add.root')}</label>
+        <span className="hrow gap-2">
           <input
-            className="input mono"
+            className="input mono grow"
             value={root}
             aria-label={t('add.root')}
             onChange={(e) => setRoot({ ...rootBy, [host]: e.target.value })}
@@ -305,11 +308,11 @@ export function AddProject({
         </div>
         {naming !== null ? (
           <div className="pick">
-            <div className={`add-new${taken ? ' bad' : ''}`}>
+            <div className="hrow gap-2">
               {'+ '}
               <input
                 autoFocus
-                className="input mono"
+                className="input mono grow"
                 value={naming}
                 spellCheck={false}
                 aria-label={t('add.newFolder')}
@@ -322,7 +325,7 @@ export function AddProject({
               />
               <span className="muted">{t('add.newFolderKeys')}</span>
             </div>
-            <p className={`add-preview${taken ? ' bad' : ''}`}>
+            <p className={`add-preview xs mono ${taken ? 'err' : 'muted'}`}>
               {taken
                 ? t('add.taken', { path: `${dir}${naming}` })
                 : t('add.creates', { path: `${dir.replace(/\/?$/, '/')}${naming}` })}
@@ -352,7 +355,10 @@ export function AddProject({
           />
         )}
         {cur?.r?.truncated && <div className="muted">{t('pick.truncated')}</div>}
-        <div className="dialog-foot">
+        <div className="dialog-foot items-center">
+          <span className="xs muted grow">
+            {git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}
+          </span>
           <button
             className={home ? 'btn' : 'btn solid'}
             disabled={busy || !valid || naming !== null}
@@ -360,9 +366,8 @@ export function AddProject({
           >
             {busy ? '…' : t('pick.add', { path: target })}
           </button>
-          <span className="muted">{git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}</span>
         </div>
-        <div className="muted">{t('pick.keys')}</div>
+        <span className="xs muted">{t('pick.keys')}</span>
       </>
     )
   }
@@ -444,19 +449,20 @@ export function AddProject({
         )}
         {err !== null && <div className="banner err">{msg(err)}</div>}
         {rootField}
-        <label>
-          {t('add.dir')}{' '}
+        <div className="vstack gap-1">
+          <label className="xs muted">{t('add.dir')}</label>
           <input
             className="input mono"
+            aria-label={t('add.dir')}
             value={name}
             aria-invalid={!!source && !dirName(name)}
             onChange={(e) => setNamed(e.target.value)}
           />
-        </label>
-        {source && <p className="add-preview">{`${cmd} → ${host}:${dest}`}</p>}
+        </div>
+        {source && <p className="add-preview xs mono muted">{`${cmd} → ${host}:${dest}`}</p>}
         <div className="dialog-foot">
           <button
-            className="btn"
+            className="btn ghost"
             type="button"
             disabled={busy}
             onClick={close}
@@ -528,10 +534,10 @@ export function AddProject({
           onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), go())}
         />
         {rootField}
-        {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
+        {sel.length > 0 && <p className="add-preview xs mono muted">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
         <div className="dialog-foot">
           <button
-            className="btn"
+            className="btn ghost"
             type="button"
             onClick={close}
           >
@@ -558,7 +564,7 @@ export function AddProject({
     return (
       <>
         <div className="muted">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
-        <div className="pick-list add-batch">
+        <div className="pick-list">
           {jobs.map((j) => (
             <div
               key={j.id}
@@ -569,17 +575,19 @@ export function AddProject({
                 {j.name}
                 <span className="sub trunc">{j.path}</span>
               </span>
-              {j.st === 'run' ? (
-                <span className="ls-st">
-                  <span className="spin" /> <span className="accent">{t('add.st.run')}</span>
-                </span>
-              ) : (
-                <ListStatus
-                  role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'muted'}
-                  hollow={j.st === 'wait'}
-                  word={t(`add.st.${j.st}`)}
-                />
-              )}
+              <span className="ml-auto">
+                {j.st === 'run' ? (
+                  <span className="ls-st accent">
+                    <span className="spin" /> {t('add.st.run')}
+                  </span>
+                ) : (
+                  <ListStatus
+                    role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'muted'}
+                    hollow={j.st === 'wait'}
+                    word={t(`add.st.${j.st}`)}
+                  />
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -627,10 +635,11 @@ export function AddProject({
     const go = () => ready && create(owner)
     return (
       <>
-        <label>
-          {t('add.name')}{' '}
+        <div className="vstack gap-1">
+          <label className="xs muted">{t('add.name')}</label>
           <input
             autoFocus
+            aria-label={t('add.name')}
             className="input mono"
             value={newName}
             spellCheck={false}
@@ -639,7 +648,7 @@ export function AddProject({
             onChange={(e) => (setNewName(e.target.value), setErr(null))}
             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())}
           />
-        </label>
+        </div>
         {rootField}
         <div className="hrow gap-2 flex-wrap">
           <label className="check">
@@ -677,7 +686,7 @@ export function AddProject({
         )}
         {err !== null && <div className="banner err">{msg(err)}</div>}
         {dirName(name) && (
-          <ol className="add-steps">
+          <ol className="add-steps xs muted">
             <li>{t('add.step.dir', { path })}</li>
             <li>{t('add.step.git')}</li>
             {owner && <li>{t('add.step.repo', { repo: `${owner}/${name}` })}</li>}
@@ -686,7 +695,7 @@ export function AddProject({
         )}
         <div className="dialog-foot">
           <button
-            className="btn"
+            className="btn ghost"
             type="button"
             disabled={busy}
             onClick={close}
@@ -709,7 +718,7 @@ export function AddProject({
 
   return (
     <Dialog
-      className={`picker add ${mode}`}
+      className={`add-project ${mode}`}
       onClose={busy ? undefined : collapse}
       onKeyDown={(e) => {
         if (batch || !isMod(e, MAC, false) || e.altKey || e.shiftKey) return
@@ -732,19 +741,17 @@ export function AddProject({
         batchView(batch)
       ) : (
         <>
+          <Seg
+            value={mode}
+            onChange={pick}
+            options={MODES.map((m, i) => ({
+              value: m,
+              label: t(`add.mode.${m}`),
+              title: `${MOD}${i + 1}`,
+              disabled: busy,
+            }))}
+          />
           {hostChips}
-          <div className="add-mode">
-            <Seg
-              value={mode}
-              onChange={pick}
-              options={MODES.map((m, i) => ({
-                value: m,
-                label: t(`add.mode.${m}`),
-                title: `${MOD}${i + 1}`,
-                disabled: busy,
-              }))}
-            />
-          </div>
           {mode === 'clone' ? cloneTab() : mode === 'new' ? newTab() : folderTab()}
         </>
       )}

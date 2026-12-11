@@ -1743,6 +1743,7 @@ export const ru: Record<keyof typeof en, string> = {
   'add.newFolderKeys': 'Enter — создать · Esc — отмена',
   'add.creates': 'Создаст {path}',
   'add.taken': '{path} уже есть',
+  'add.host': 'Хост',
   'add.root': 'Корневая папка',
   'add.browse': 'Выбрать',
   'add.dir': 'Папка проекта',

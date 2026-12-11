@@ -1732,6 +1732,7 @@ export const en = {
   'add.newFolderKeys': 'Enter create · Esc cancel',
   'add.creates': 'Creates {path}',
   'add.taken': '{path} exists already',
+  'add.host': 'Host',
   'add.root': 'Root folder',
   'add.browse': 'Pick',
   'add.dir': 'Project folder',
