@@ -3,16 +3,6 @@
   display: grid;
   gap: var(--sp-2);
 }
-.fh-card {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.fh-card.hot {
-  border-color: color-mix(in srgb, var(--err) 45%, var(--border));
-}
 .fh-top {
   display: flex;
   align-items: center;
@@ -25,7 +15,7 @@
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
-.fh-card.hot .fh-name {
+.fh-card.bad .fh-name {
   color: var(--err);
 }
 .fh-check {

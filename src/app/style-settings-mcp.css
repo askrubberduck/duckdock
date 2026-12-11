@@ -1,11 +1,4 @@
 /* Settings › host › MCP servers (settings-host-mcp.tsx) */
-.mcp-edit {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-1);
-}
 .mcp-field {
   display: grid;
   gap: var(--sp-1);

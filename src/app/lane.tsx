@@ -245,7 +245,7 @@ const Mark = ({ pass }: { pass?: boolean }) => {
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
   return (
     <div
-      className="ecard tick"
+      className="card flush ecard tick"
       data-task={task.key}
     >
       <div className="eh">
@@ -390,7 +390,7 @@ export function EventCard({ c }: { c: Card }) {
     ) : null
   return (
     <div
-      className="ecard"
+      className="card flush ecard"
       data-card={c.k}
     >
       <button

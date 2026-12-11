@@ -742,7 +742,7 @@ export function FactoryPage({
         retry={reload}
       />
       {v && (
-        <section className="card">
+        <section className="section">
           <table className={`fac-table grouped${pid ? '' : ' host-only'}`}>
             {head}
             {FACTORY_GROUPS.map((g) => {

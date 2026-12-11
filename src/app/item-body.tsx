@@ -385,7 +385,7 @@ function CtxCard({
   return (
     <Row
       at={at}
-      className="ctx-card"
+      className="card tight ctx-card"
       head={
         <>
           <Chev />

@@ -388,7 +388,7 @@ export function board({
                       {(wide.has(ck) ? back : back.slice(0, CELL_N)).map((b) => (
                         <button
                           key={b.x.key}
-                          className="ff-card dim"
+                          className="card tight dashed ff-card"
                           style={pcOf(b.pc)}
                           data-backlog={b.x.key}
                           draggable
@@ -471,7 +471,7 @@ function card(
   return (
     <button
       key={x.k}
-      className={`ff-card${tone(x.f)}`}
+      className={`card tight ff-card${tone(x.f)}`}
       style={pcOf(x.pc)}
       data-tok={x.k}
       data-key={x.i.key}

@@ -496,7 +496,7 @@ export function AccountCard({
   const charge = onCharge && a?.kind === 'subscription' && a.id ? onCharge : undefined
   const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
   return (
-    <div className="plan-card">
+    <div className="card plan-card">
       <div className="plan-card-head">
         <b>{AGENT_NAME[e.agent]}</b>
         {a?.plan && <span className="badge">{a.plan}</span>}

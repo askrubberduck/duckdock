@@ -118,7 +118,7 @@ export function KitApprove({
           )}
           <p className="dim small">{t('kits.approve.hint')}</p>
           <details
-            className="card adv"
+            className="section adv"
             open={![r.to, from].some((x) => x && (execLines(x).length || x.install || mcpLines(x).length))}
           >
             <summary>

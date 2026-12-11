@@ -84,24 +84,6 @@
 .bcell.takes {
   box-shadow: inset 0 0 0 1.5px var(--fg-muted);
 }
-.ff-card {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--sp-1);
-  width: 100%;
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  font: var(--text-sm) / var(--lh-sm) var(--font-sans);
-  text-align: left;
-}
-.ff-card:hover {
-  border-color: var(--border-strong);
-}
 .ff-card .k {
   display: flex;
   align-items: center;
@@ -125,15 +107,6 @@
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
   line-height: var(--lh-sm);
-}
-.ff-card.need {
-  border-color: var(--accent);
-}
-.ff-card.dim {
-  opacity: 0.75;
-}
-.ff-card[draggable="true"] {
-  cursor: grab;
 }
 .ptabs {
   display: none;

@@ -466,7 +466,7 @@ export function KitsPage({
           </List>
         )}
       </Sec>
-      <section className="card">
+      <section className="section">
         <ChipFold
           title={t('devices.advanced')}
           chips={[

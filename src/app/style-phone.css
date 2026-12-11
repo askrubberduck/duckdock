@@ -493,7 +493,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on {
   border-color: var(--fg);
 }
 html.phone .setting-row,
-html.phone .settings .card.text-row.remote,
+html.phone .text-row.remote,
 html.phone .field,
 html.phone .modal label,
 html.phone .frow {
@@ -502,7 +502,7 @@ html.phone .frow {
 html.phone .settings .trust-file {
   flex-wrap: wrap;
 }
-html.phone .settings .card:has(> .fac-table.grouped) {
+html.phone .section:has(> .fac-table.grouped) {
   overflow-x: auto;
 }
 html.phone .fac-table.grouped {

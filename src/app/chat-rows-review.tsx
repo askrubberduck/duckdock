@@ -32,7 +32,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
   const l = link?.(last.reviewer)
   const findings = v.rounds.flatMap((r) => r.findings)
   return (
-    <div className={`review-card${last.pass === false ? ' bad' : last.pass ? ' ok' : ''}`}>
+    <div className={`card tight review-card${last.pass === false ? ' bad' : last.pass ? ' ok' : ''}`}>
       <div className="review-head">
         <b>{verdictOf(last)}</b> · {t('review.by', { agent: AGENT_NAME[last.agent] })}
         {l?.open && (

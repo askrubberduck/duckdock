@@ -1117,11 +1117,6 @@ button.run-line,
   gap: var(--sp-2);
   align-items: center;
 }
-.ctx-card {
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  padding: var(--sp-2) var(--sp-3);
-}
 .ctx-card > summary {
   display: flex;
   gap: var(--sp-2);

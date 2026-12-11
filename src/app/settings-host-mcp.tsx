@@ -313,7 +313,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
         </List>
       )}
       {d && (
-        <div className="mcp-edit">
+        <div className="card">
           {adding && (
             <label className="mcp-field">
               <span>{t('mcp.fromAgent')}</span>

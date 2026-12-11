@@ -40,11 +40,7 @@
   background: transparent;
 }
 .ecard {
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  overflow: hidden;
   margin: var(--sp-1) 0; /* a run of them reads as one list */
-  font-size: var(--text-sm);
 }
 .ecard .eh {
   display: flex;
@@ -381,19 +377,6 @@ html.phone.kb .pair-hero .logo {
 }
 
 /* The chat's review card (DD-32) and its verdict by the workspace crumb */
-.review-card {
-  border: 1px solid var(--border);
-  border-left: 2px solid var(--border-strong);
-  padding: var(--sp-2) var(--sp-3);
-  display: grid;
-  gap: var(--sp-1);
-}
-.review-card.ok {
-  border-left-color: var(--ok);
-}
-.review-card.bad {
-  border-left-color: var(--err);
-}
 .review-card.ok .review-head b {
   color: var(--ok);
 }

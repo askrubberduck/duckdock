@@ -42,13 +42,6 @@
   padding-block: var(--sp-2);
   background: var(--surface-1);
 }
-.fac-ready {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-}
 .fac-ready .fac-lab {
   margin: var(--sp-1) 0 0;
 }

@@ -327,7 +327,7 @@ export function Sec({
     <section
       ref={ref}
       id={`sec-${id}`}
-      className={`card ${className}`}
+      className={`section ${className}`}
     >
       <header>
         <b>{title}</b>

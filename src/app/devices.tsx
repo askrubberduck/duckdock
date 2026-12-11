@@ -335,7 +335,7 @@ export function DevicesPage({
         )}
       </Sec>
       {st && (
-        <section className="card">
+        <section className="section">
           <ChipFold
             title={t('devices.advanced')}
             chips={[

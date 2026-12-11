@@ -569,7 +569,7 @@ export function Work({
                     return (
                       <article
                         key={c.key}
-                        className={`wcard${c.ticket ? '' : ' unlinked'}${drag?.key === c.key ? ' dragging' : ''}${pend ? ' pending' : ''}`}
+                        className={`card tight wcard${c.ticket ? '' : ' dashed'}${drag?.key === c.key ? ' dragging' : ''}${pend ? ' pending' : ''}`}
                         data-key={c.key}
                         data-pending={pend ? true : undefined}
                         aria-busy={pend ? true : undefined}

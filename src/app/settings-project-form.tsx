@@ -259,7 +259,7 @@ export function LocalForm({
   return (
     <>
       {sub === 'git' && (
-        <section className="card">
+        <section className="section">
           {git && (
             <TextRow
               id="baseBranch"
@@ -350,7 +350,7 @@ export function LocalForm({
       )}
       {sub === 'scripts' && (
         <>
-          <section className="card">
+          <section className="section">
             <TextRow
               id="scripts"
               title={t('settings.project.setup')}
@@ -507,7 +507,7 @@ export function LocalForm({
       )}
       {sub === 'chats' && (
         <>
-          <section className="card">
+          <section className="section">
             <TextRow
               id="prompt"
               title={t('settings.project.prompt')}
@@ -635,7 +635,7 @@ export function LocalForm({
               src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
             />
           )}
-          <details className="card">
+          <details className="section">
             <summary>
               <b>{t('settings.project.effective')}</b>{' '}
               <span className="dim small">{t('settings.project.effectiveNote')}</span>

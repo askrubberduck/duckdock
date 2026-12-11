@@ -477,7 +477,7 @@ export function OverviewTab({
         </Row>
       ) : (
         // a paired device (no Archive page) or a locked dock.json: the host's own history and checkpoints here
-        <section className="card">
+        <section className="section">
           <HostKeep
             client={client}
             h={h}
@@ -741,7 +741,7 @@ export function EnvTab({
         )}
       </Sec>
       {hs && (
-        <section className="card">
+        <section className="section">
           <ChipFold
             title={t('devices.advanced')}
             chips={[`${t('settings.adv.shellLabel')} ${hs.shell || '$SHELL'}`]}

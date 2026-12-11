@@ -436,7 +436,7 @@ export function ProjectPage({
           className={`host-page p-fields${v && ready ? ' p-remote' : ''}`}
           disabled={!up}
         >
-          <section className="card">{remote}</section>
+          <section className="section">{remote}</section>
         </fieldset>
       )}
       <fieldset
@@ -616,7 +616,7 @@ export function ProjectPage({
         )}
         {sub === 'overview' && (
           <>
-            <section className="card">
+            <section className="section">
               <Row
                 id="workspaces"
                 title={t('settings.project.workspaces')}

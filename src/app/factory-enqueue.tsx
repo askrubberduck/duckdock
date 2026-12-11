@@ -152,7 +152,7 @@ export function EnqueueForm({
       </div>
       {card && (
         <div
-          className="fac-ready"
+          className="card fac-ready"
           data-ready={card.key}
         >
           <div>

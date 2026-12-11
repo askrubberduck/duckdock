@@ -52,7 +52,7 @@ function HostMetricCard({
   const h = state.hosts.find((x) => x.name === host)
   const top = procs ? procRows(procs, 'chats', 'mem', new Set(['own']), procNames(h)).filter((r) => r.depth === 0) : []
   return (
-    <div className={`fh-card${hot ? ' hot' : ''}`}>
+    <div className={`card tight fh-card${hot ? ' bad' : ''}`}>
       <div className="fh-top">
         <span className="fh-name">{host}</span>
         {hot && <span className="an-hot">HOT</span>}

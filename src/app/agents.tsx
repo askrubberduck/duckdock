@@ -210,7 +210,7 @@ export function AgentBody({
       type="button"
       role="radio"
       aria-checked={on}
-      className={`auth-card${on ? ' on' : ''}`}
+      className={`card tight auth-card${on ? ' on' : ''}`}
       onClick={act}
       disabled={sign.busy}
     >
@@ -402,7 +402,7 @@ export function AgentBody({
             </>
           )}
           {file}
-          <details className="card adv agent-adv">
+          <details className="section adv agent-adv">
             <summary>
               <Chev />
               <b>{t('agents.advTitle')}</b>
@@ -460,7 +460,7 @@ export function AgentBody({
             <Err e={adv.err} />
           </details>
           <details
-            className="card adv"
+            className="section adv"
             open={!!draft}
           >
             <summary>

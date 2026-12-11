@@ -156,7 +156,7 @@ export function ArchivePage({
         </>
       )}
       {sub === 'retention' && (
-        <section className="card">
+        <section className="section">
           <ChipFold
             title={t('archive.keepAll')}
             chips={[

@@ -574,28 +574,84 @@ code {
   font-family: var(--font-mono);
 }
 
-.card {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-0);
-  padding: var(--sp-3) var(--sp-4);
+/* Section (settings-kit Sec): a titled block of a page, flat, a hairline under it */
+.section {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  padding: var(--sp-2) 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: var(--sp-2);
 }
-.card > header {
+.section > header {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   min-height: var(--h-xs);
 }
-.card > header > b {
+.section > header > b {
   font-weight: 600;
 }
-.card.danger-zone {
-  border: none;
-  border-top: 1px solid var(--border);
-  padding-inline: 0;
+.section p {
+  margin: 0;
+}
+.section.danger-zone {
+  border: 1px solid color-mix(in srgb, var(--err) 40%, transparent);
+  padding: var(--sp-3) var(--sp-4);
+}
+/* Card: a bordered box of content (a board's item, a report, a choice). tight: on a board; the state on its edge. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  text-align: left;
+}
+.card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.card[draggable="true"] {
+  cursor: grab;
+}
+.card.tight {
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+}
+/* flush: its parts set their own padding (a head and a body) */
+.card.flush {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.card.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.card.need {
+  border-color: var(--accent);
+}
+.card.ok {
+  box-shadow: inset 2px 0 var(--ok);
+}
+.card.bad {
+  box-shadow: inset 2px 0 var(--err);
+}
+/* not in line yet: a board's backlog, a card with no ticket */
+.card.dashed {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+}
+.card.dragging {
+  opacity: 0.35;
 }
 /* Settings row (settings-kit Row): the title and its notes left, the control on one axis right, a hairline under */
 .setting-row {

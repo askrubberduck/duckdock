@@ -727,7 +727,7 @@ export function Loadout({
   const hostOpts = [{ value: '', label: t('settings.allHosts') }, ...up.map((h) => ({ value: h, label: h }))]
   return (
     <>
-      <section className="card">
+      <section className="section">
         <header>
           <b>{t('loadout.title')}</b>
           <span className="dim">{t('loadout.note')}</span>
@@ -812,7 +812,7 @@ export function Loadout({
         </div>
         <small className="dim">{t('loadout.keys', { slot: SLOT_KEY })}</small>
       </section>
-      <section className="card">
+      <section className="section">
         <header className="models-head">
           <b>{t('loadout.models')}</b>
           {up.length > 1
