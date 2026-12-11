@@ -6,7 +6,7 @@
   display: flex;
   background: var(--bg);
 }
-/* the rail is a column whose list scrolls; on a phone its parts flow as one row of chips (style-phone.css) */
+/* the rail is a column whose list scrolls; on a slim tablet its parts flow as one row of chips (style-phone.css) */
 .settings-nav {
   display: flex;
   flex-direction: column;
@@ -17,11 +17,11 @@
   min-height: 0;
   overflow-y: auto;
 }
-html:is(.phone, .tablet.slim) .settings-nav :is(.rail-search, .rail-scroll, .rail-group) {
+html.tablet.slim .settings-nav :is(.rail-search, .rail-scroll, .rail-group) {
   display: contents;
   overflow: visible;
 }
-html:is(.phone, .tablet.slim) .settings-nav .rail-head {
+html.tablet.slim .settings-nav .rail-head {
   display: none;
 }
 [data-tauri] .settings-nav {

@@ -488,9 +488,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   for (const c of b('floor', '.ff-needs .decision')) expect(c.w).toBeGreaterThan(340)
   expect(new Set(b('board', '.bcell').map((c) => c.x)).size).toBe(1)
   for (const c of b('board', '.bcell')) expect(c.w).toBeGreaterThan(340)
-  // settings: the nav over the page
-  const [nav, page] = [b('settings', '.settings-nav')[0]!, b('settings', '.settings-main')[0]!]
-  expect([nav.w, page.w, nav.y + nav.h <= page.y]).toEqual([390, 390, true])
+  // settings: the nav list fills the phone; a pick shows its page alone (the back in its head returns)
+  expect([b('settings', '.settings-nav').map((x) => x.w), b('settings', '.settings-main')]).toEqual([[390], []])
   // a host's tab Environment: each row and its action inside the phone, nothing cut off at the right
   for (const sel of ['.ls-row', '.ls-row > *'])
     for (const x of b('hostEnv', sel)) expect(x.x + x.w).toBeLessThanOrEqual(390)
@@ -502,9 +501,9 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const pb = b('pair', '.pair-dock button')[0]!
   expect(pb.h).toBeGreaterThanOrEqual(44)
   expect(pb.w).toBeGreaterThan(340)
-  // the keyboard up: Pair and the settings page end above it
+  // the keyboard up: Pair and the settings list end above it
   expect(b('pairKb', '.pair-dock button')[0]!).toSatisfy((x) => x.y + x.h <= 380)
-  expect(b('settingsKb', '.settings-main')[0]!).toSatisfy((x) => x.y + x.h <= 380)
+  expect(b('settingsKb', '.settings-nav')[0]!).toSatisfy((x) => x.y + x.h <= 380)
 }, 30_000)
 
 // A tablet's screens: the sidebar and the chat, the status bar at the foot; below WIDE the sidebar a drawer, open over a

@@ -436,11 +436,30 @@ html.phone .phone-back {
   display: inline-flex;
   flex: none;
 }
-html:is(.phone, .tablet.slim) .settings-screen {
+html.tablet.slim .settings-screen {
   flex-direction: column;
 }
-/* settings: the nav a row of chips over the page; a setting's label and description over its control */
-html:is(.phone, .tablet.slim) .settings-nav {
+/* settings on a phone: the nav list fills the screen (.listing), a pick shows its page alone; a slim tablet: the nav a
+   row of chips over the page. A setting's label and description over its control. */
+html.phone .settings-screen.listing > .settings-main,
+html.phone .settings-screen:not(.listing) > .settings-nav {
+  display: none;
+}
+html.phone .settings-nav {
+  flex: 1;
+  width: auto;
+  border-right: 0;
+}
+html.phone .settings-nav .nav-it {
+  min-height: 44px;
+}
+html.phone .settings-head {
+  padding: 0 var(--sp-3);
+}
+html.phone .settings-body {
+  padding: var(--sp-4) var(--sp-3);
+}
+html.tablet.slim .settings-nav {
   width: auto;
   flex-direction: row;
   align-items: center;
@@ -452,22 +471,22 @@ html:is(.phone, .tablet.slim) .settings-nav {
   border-bottom: 1px solid var(--border);
   scrollbar-width: none;
 }
-html:is(.phone, .tablet.slim) .settings-main {
+html.tablet.slim .settings-main {
   min-height: 0;
 }
-html:is(.phone, .tablet.slim) .settings-nav .settings-search {
+html.tablet.slim .settings-nav .settings-search {
   flex: none;
   width: 140px;
   margin: 0;
 }
-html:is(.phone, .tablet.slim) .settings-nav .found {
+html.tablet.slim .settings-nav .found {
   display: contents;
 }
-html:is(.phone, .tablet.slim) .settings-nav .rail-lbl,
+html.tablet.slim .settings-nav .rail-lbl,
 html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
   display: none;
 }
-html:is(.phone, .tablet.slim) .settings-nav .nav-it {
+html.tablet.slim .settings-nav .nav-it {
   flex: none;
   width: auto;
   padding: 0 var(--sp-3);
@@ -726,4 +745,7 @@ html.phone .ctx-cell + .ctx-cell::before {
   bottom: auto;
   width: auto;
   height: 1px;
+}
+html.phone .setting-more > summary {
+  padding: var(--sp-2) 0;
 }

@@ -28,6 +28,7 @@ import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { sysOpen } from './menus/overlays.tsx'
 import { lab, Loadout, loadout, offHosts } from './models.tsx'
+import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
@@ -178,6 +179,9 @@ export function Settings({
   const dockFile = useDock(client),
     file = dockFile.file
   const [q, setQ] = useState('')
+  // a phone: the nav list fills the screen, a pick opens its page, the head's back goes to the list
+  const phone = usePhone()
+  const [listing, setListing] = useState(() => init.tab === 'general' && !pk)
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [rmOff, setRmOff] = useState<string | null>(null) // an off host's Remove, asked
@@ -362,6 +366,7 @@ export function Settings({
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
   // A found host's entry on a host-rows page opens that host's row.
   const pick = (x: (typeof all)[number]) => (
+    setListing(false),
     x.sec && (sec.current = x.sec),
     go(x.page, x.host, x.agent, !x.sec && HOST_ROWS.includes(x.page.k) ? x.host : undefined),
     setQ('')
@@ -379,7 +384,7 @@ export function Settings({
       key={key}
       className={`nav-it${cls}${on ? ' on' : ''}`}
       aria-current={on ? 'page' : undefined}
-      onClick={() => go(to, toHost)}
+      onClick={() => (go(to, toHost), setListing(false))}
     >
       {icon && (
         <Icon
@@ -469,7 +474,7 @@ export function Settings({
 
   return (
     <div
-      className="settings settings-screen"
+      className={`settings settings-screen${phone && listing ? ' listing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('settings.title')}
@@ -533,6 +538,13 @@ export function Settings({
           className="settings-head"
           data-tauri-drag-region
         >
+          {phone && (
+            <IconButton
+              icon="arrowLeft"
+              label={t('settings.title')}
+              onClick={() => setListing(true)}
+            />
+          )}
           <h1 className="title trunc">{title}</h1>
           {picker}
           <IconButton
