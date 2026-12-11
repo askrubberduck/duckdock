@@ -686,9 +686,3 @@
 .chat-row .name {
   flex: 1;
 }
-@media (max-width: 1180px) {
-  .wi-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "rail" "task";
-  }
-}

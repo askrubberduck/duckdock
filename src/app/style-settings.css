@@ -303,10 +303,6 @@ fieldset.host-page {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
 }
-.confirm {
-  display: inline-flex;
-  gap: var(--sp-1);
-}
 /* a host's system facts: a grid of tiles */
 .sys-grid {
   display: grid;
@@ -556,4 +552,18 @@ button.perm-word.cut {
 }
 .perm-matrix td:first-child {
   text-align: left;
+}
+/* a vault secret's facts in its list body (settings-vault.tsx) */
+.ls-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+}
+.ls-facts dt {
+  color: var(--fg-muted);
+}
+.ls-facts dd {
+  margin: 0;
+  min-width: 0;
 }

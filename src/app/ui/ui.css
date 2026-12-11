@@ -348,6 +348,12 @@ kbd {
   cursor: default;
 }
 
+/* Confirm (ui.tsx): the armed act beside its cancel */
+.confirm {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
 /* ---------- 2. inputs, styled select/combobox, tactile switch, tri-state checkbox ---------- */
 .input,
 .select,

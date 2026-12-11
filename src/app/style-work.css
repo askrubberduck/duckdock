@@ -577,3 +577,9 @@
   font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
+@media (max-width: 1180px) {
+  .wi-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "rail" "task";
+  }
+}

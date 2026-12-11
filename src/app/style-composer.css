@@ -691,3 +691,12 @@ button.task-fold {
   text-align: left;
   padding: var(--sp-1) var(--sp-2);
 }
+/* a child's own actions in the children list (items/children.tsx): shown on the highlighted row */
+@media (hover: hover) {
+  .mi:not(:hover, .is-hover) .mi-acts {
+    visibility: hidden;
+  }
+}
+.mi-acts {
+  display: inline-flex;
+}

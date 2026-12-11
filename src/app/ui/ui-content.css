@@ -134,21 +134,10 @@
   opacity: 0.5;
 }
 .ls-st .muted,
-.ls-st .ok,
-.ls-facts dt {
+.ls-st .ok {
   color: var(--fg-muted);
 }
-/* A body's parts: its facts (a dl), its notes, then its buttons, the last one apart (grow). */
-.ls-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  margin: 0 0 var(--sp-2);
-}
-.ls-facts dd {
-  margin: 0;
-  min-width: 0;
-}
+/* A body's parts: its notes, then its buttons, the last one apart (grow). */
 .ls-body .banner {
   margin-bottom: var(--sp-2);
 }
