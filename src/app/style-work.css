@@ -56,17 +56,23 @@
 .lane > li:last-child::before {
   display: none;
 }
-/* work.html: the filter row, the board grid (its columns set in work.tsx: an empty one folds to a 36px strip), a column */
-.work .filters {
+/* the bar of the screens that are not on the kit topbar yet (report.tsx, accounts.tsx, view.tsx, work-item.tsx) */
+.work-bar {
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
+}
+/* work.html .filters: the filter row (factory-enqueue.tsx's too), the board grid (its columns set in work.tsx: an empty
+   one folds to a 36px strip), a column */
+.work-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--border);
-  flex: none;
 }
-.work .filters > .input {
+.work-filters > .input {
   width: 240px;
 }
 .work .board {

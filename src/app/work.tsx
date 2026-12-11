@@ -453,7 +453,7 @@ export function Work({
           />
         </div>
       </header>
-      <div className="filters">
+      <div className="work-filters">
         <Select
           label={t('work.project')}
           value={proj}

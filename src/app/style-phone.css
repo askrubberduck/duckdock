@@ -547,7 +547,7 @@ html.phone .work .needs .w {
 html:is(.phone, .tablet) .work .card .reveal {
   visibility: visible;
 } /* no hover on touch: the card's ⋯ always shows */
-html.phone .work .filters input {
+html.phone .work-filters input {
   width: auto;
   flex: 1;
 }
@@ -590,7 +590,7 @@ html:is(.phone, .tablet) .fac-enqueue {
 html.phone .flow {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-html.phone .work > .topbar {
+html.phone .work-bar {
   flex-wrap: wrap;
   row-gap: var(--sp-1);
 }
