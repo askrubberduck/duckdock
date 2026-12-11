@@ -234,7 +234,7 @@ export const ru: Record<keyof typeof en, string> = {
   'side.search': 'поиск или команда',
   'side.pinned': 'Закреплённые',
   'side.groups': 'Группы',
-  'side.projects': 'проекты',
+  'side.projects': 'Проекты',
   'side.groupName': 'Новая группа',
   'side.dropHere': 'Перетащите сюда воркспейс',
   'side.noWs': 'Нет воркспейсов',

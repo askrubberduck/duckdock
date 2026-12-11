@@ -788,8 +788,14 @@ button.run-line,
 .ask-path {
   color: var(--fg-muted);
 }
+.open-card .ask-head {
+  gap: var(--sp-2);
+}
 .open-card .open-url {
   overflow-wrap: anywhere;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 /* the agent's questions: one at a time in the strip, its options as rows; the feed keeps each question and its answer */
 .q-steps {
@@ -800,7 +806,7 @@ button.run-line,
   min-height: var(--h-2xs);
   padding: 0 var(--sp-2);
   gap: var(--sp-1);
-  border-radius: var(--r-full);
+  border-radius: var(--r-0);
   border-color: var(--border);
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);

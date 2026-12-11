@@ -344,7 +344,7 @@ export function Tab({
       {extra}
       {close && (
         <IconButton
-          icon="trash"
+          icon="x"
           className="rm"
           label={closeLabel}
           onClick={close}

@@ -48,7 +48,7 @@
   font-size: var(--text-2xs);
   color: var(--fg-muted);
 }
-.report-filters select {
+.report-filters .dd-sel {
   max-width: 192px;
 }
 .report-plan-grid {

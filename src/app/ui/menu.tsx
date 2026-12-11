@@ -626,8 +626,8 @@ export function PickList<T extends PickItem>({
   )
 }
 
-// Custom non-jumping Select (4-7 options): uses Popover + Menu so the OS native <select> popup never appears,
-// and an invisible CSS Grid sizer (.dd-sel-sizer) holds the width of the widest option.
+// Custom non-jumping Select: uses Popover + Menu (<8 options) or searchable PickList (8+ options, e.g. 20+ projects /
+// 100+ hosts) so the OS native <select> popup never appears, while .dd-sel-sizer locks width to the widest option.
 export function Select<V extends string>({
   value,
   options,
@@ -648,8 +648,10 @@ export function Select<V extends string>({
   className?: string
 }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const [q, setQ] = useState('')
   const btn = useRef<HTMLButtonElement>(null)
   const cur = options.find((o) => o.value === value)
+  const searchable = options.length >= 8
   return (
     <>
       <button
@@ -658,11 +660,14 @@ export function Select<V extends string>({
         name={name}
         type="button"
         className={`dd-sel ${className}`.trim()}
-        aria-haspopup="menu"
+        aria-haspopup={searchable ? 'listbox' : 'menu'}
         aria-expanded={!!anchor}
         aria-label={label}
         disabled={disabled}
-        onClick={() => setAnchor(anchor ? null : (btn.current?.getBoundingClientRect() ?? null))}
+        onClick={() => {
+          setQ('')
+          setAnchor(anchor ? null : (btn.current?.getBoundingClientRect() ?? null))
+        }}
       >
         <span className="dd-sel-val">{cur?.label ?? value}</span>
         <span
@@ -674,82 +679,38 @@ export function Select<V extends string>({
           ))}
         </span>
       </button>
-      {anchor && (
-        <Menu
-          anchor={anchor}
-          close={() => setAnchor(null)}
-          items={options.map((o) => ({
-            label: o.label,
-            aside: o.aside,
-            checked: o.value === value,
-            disabled: o.disabled,
-            title: o.title,
-            act: () => onChange(o.value),
-          }))}
-        />
-      )}
-    </>
-  )
-}
-
-// Searchable Combobox (8+ options, e.g. 20+ projects or 100+ hosts): Popover + PickList.
-export function Combobox({
-  value,
-  items,
-  onPick,
-  placeholder,
-  label,
-  disabled,
-  className = '',
-}: {
-  value: string
-  items: PickItem[]
-  onPick: (item: PickItem) => void
-  placeholder?: string
-  label?: string
-  disabled?: boolean
-  className?: string
-}) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null)
-  const [q, setQ] = useState('')
-  const btn = useRef<HTMLButtonElement>(null)
-  const cur = items.find((x) => x.id === value)
-  return (
-    <>
-      <button
-        ref={btn}
-        type="button"
-        className={`dd-sel ${className}`.trim()}
-        aria-haspopup="listbox"
-        aria-expanded={!!anchor}
-        aria-label={label}
-        disabled={disabled}
-        onClick={() => {
-          setQ('')
-          setAnchor(anchor ? null : (btn.current?.getBoundingClientRect() ?? null))
-        }}
-      >
-        <span className="dd-sel-val">{cur?.label ?? value}</span>
-      </button>
-      {anchor && (
-        <Popover
-          anchor={anchor}
-          close={() => setAnchor(null)}
-          className="menu"
-        >
-          <PickList
-            items={items}
-            q={q}
-            setQ={setQ}
-            cur={value}
-            placeholder={placeholder}
-            onPick={(x) => {
-              onPick(x)
-              setAnchor(null)
-            }}
+      {anchor
+        && (searchable ? (
+          <Popover
+            anchor={anchor}
+            close={() => setAnchor(null)}
+            className="menu"
+          >
+            <PickList
+              items={options.filter((o) => !o.disabled).map((o) => ({ id: o.value, label: o.label, hint: o.aside }))}
+              q={q}
+              setQ={setQ}
+              cur={value}
+              onPick={(x) => {
+                onChange(x.id as V)
+                setAnchor(null)
+              }}
+            />
+          </Popover>
+        ) : (
+          <Menu
+            anchor={anchor}
+            close={() => setAnchor(null)}
+            items={options.map((o) => ({
+              label: o.label,
+              aside: o.aside,
+              checked: o.value === value,
+              disabled: o.disabled,
+              title: o.title,
+              act: () => onChange(o.value),
+            }))}
           />
-        </Popover>
-      )}
+        ))}
     </>
   )
 }

@@ -199,7 +199,7 @@
 /* a project's numbers, lessons and log, folded under the list */
 
 /* Settings › host › Factory (settings-host-factory.tsx): a key a row, the layer its value comes from as a chip */
-.fac-pick select {
+.fac-pick .dd-sel {
   max-width: 220px;
 }
 .fac-legend {

@@ -262,8 +262,7 @@ html.phone body {
 } /* phone.tsx phoneDoc: the document never scrolls */
 html:is(.phone, .tablet) textarea,
 html:is(.phone, .tablet) .chip-text,
-html:is(.phone, .tablet) input,
-html:is(.phone, .tablet) select {
+html:is(.phone, .tablet) input {
   font-size: 16px !important;
 }
 html.phone .chat {
@@ -354,7 +353,6 @@ html:is(.phone, .tablet)
   :is(
     button,
     a[href],
-    select,
     textarea,
     input:not([type="hidden"], .switch, :is([type="checkbox"], [type="radio"]):is(label *, :disabled, [readonly])),
     [role="button"],

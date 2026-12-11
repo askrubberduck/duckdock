@@ -349,7 +349,6 @@ button.ghost[aria-haspopup="menu"][aria-expanded="true"] {
 }
 
 input,
-select,
 textarea {
   font: inherit;
   color: var(--fg);
@@ -357,19 +356,9 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--r-0);
 }
-input:not([type="checkbox"]):not([type="radio"]),
-select {
+input:not([type="checkbox"]):not([type="radio"]) {
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-}
-select {
-  appearance: none;
-  padding-right: 28px;
-  background-image: var(--chev-svg);
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  box-shadow: var(--shadow-cap);
-  cursor: pointer;
 }
 textarea {
   padding: var(--sp-2) var(--sp-2);
@@ -379,7 +368,7 @@ textarea::placeholder {
   color: var(--fg-faint);
 }
 /* :where: no specificity, so a borderless field (the composer's) just sets its own */
-:where(input, select, textarea):focus {
+:where(input, textarea):focus {
   outline: none;
   border-color: var(--fg);
   box-shadow: none;

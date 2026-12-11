@@ -170,7 +170,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   color: var(--fg);
   box-shadow: inset 0 -2px var(--border-strong);
 }
-.settings .layer-bar > select {
+.settings .layer-bar > .dd-sel {
   max-width: 100%;
 }
 /* sections are flat: spacing and a faint divider instead of a box */
@@ -260,7 +260,7 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--sp-1) var(--sp-4);
 }
-.settings .card.text-row.remote > select {
+.settings .card.text-row.remote > .dd-sel {
   max-width: 300px;
 }
 .settings .card.text-row.remote > :is(small, .banner) {

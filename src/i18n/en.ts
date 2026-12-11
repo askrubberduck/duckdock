@@ -233,7 +233,7 @@ export const en = {
   'side.search': 'search or run',
   'side.pinned': 'Pinned',
   'side.groups': 'Groups',
-  'side.projects': 'projects',
+  'side.projects': 'Projects',
   'side.groupName': 'New group',
   'side.dropHere': 'Drag a workspace here',
   'side.noWs': 'No workspaces',
