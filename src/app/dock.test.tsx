@@ -540,7 +540,7 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   const row = () => <ScriptRow {...props} />
   const click = () =>
     all(ScriptRow(props))
-      .find((e) => e.props.className === 'script-head')!
+      .find((e) => e.props.className === 'line-row inset')!
       .props.onClick()
   let html = renderToStaticMarkup(row())
   expect(html).toContain('Dev server')
@@ -550,7 +550,7 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   click()
   expect(changed).toBe(1)
   html = renderToStaticMarkup(row())
-  expect(html).toContain('<code class="mono">bun run dev</code>')
+  expect(html).toContain('>bun run dev</code>')
   expect(html).toContain('class="log term-log"') // the log in the terminal's look (term.tsx LogView), its URLs linked
   expect(all(ScriptRow(props)).find((e) => e.type === LogView)!.props.text).toBe(props.log)
   click() // collapses again
@@ -602,8 +602,8 @@ test('a paired phone: no terminal until the Mac allows it; then a list, one over
     expect([add(), listed(), term()]).toEqual([true, true, true])
     await act(async () => m.d.show('terms'))
     await m.frame()
-    const row = phone().find((e) => e.props.className === 'script-head')!
-    expect(all(row).find((e) => e.props.className === 'title trunc')!.props.children).toBe('zsh')
+    const row = phone().find((e) => e.props.className === 'line-row inset')!
+    expect(all(row).find((e) => e.props.className === 'strong trunc')!.props.children).toBe('zsh')
     await act(async () => row.props.onClick())
     await m.frame()
     expect(m.d.tab).toBe(tid)

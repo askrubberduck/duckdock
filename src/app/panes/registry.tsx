@@ -384,29 +384,28 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
           <div className="scripts">
             {!d.mine.length && <Empty>{t('dock.noTerms')}</Empty>}
             {d.mine.map((x) => (
-              <section key={x.tid}>
-                <div
-                  className="script-head"
-                  role="button"
-                  onClick={() => d.show(x.tid)}
+              <div
+                key={x.tid}
+                className="line-row inset"
+                role="button"
+                onClick={() => d.show(x.tid)}
+              >
+                <span className="strong trunc">{d.nameOf(x)}</span>
+                <span className="muted trunc">
+                  {[x.host, wsLabel(ws)].join(' · ')}
+                  <TermState row={d.rowOf(x)} />
+                </span>
+                <span
+                  className="flex-none"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="title trunc">{d.nameOf(x)}</span>
-                  <span className="muted last trunc">
-                    {[x.host, wsLabel(ws)].join(' · ')}
-                    <TermState row={d.rowOf(x)} />
-                  </span>
-                  <span
-                    className="acts"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <IconButton
-                      icon="x"
-                      label={t('term.end')}
-                      onClick={() => d.close(x)}
-                    />
-                  </span>
-                </div>
-              </section>
+                  <IconButton
+                    icon="x"
+                    label={t('term.end')}
+                    onClick={() => d.close(x)}
+                  />
+                </span>
+              </div>
             ))}
           </div>
         ),

@@ -471,7 +471,7 @@ export function Term({
         />
       )}
       {other && active && (
-        <div className="term-size">
+        <div className="info-strip">
           <span>{t('term.theirs', { by: other.by, size: `${other.cols} × ${other.rows}` })}</span>
           <button
             className="btn ghost"

@@ -416,50 +416,17 @@
   background: var(--bg);
   font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
-/* one row per script (dock.tsx ScriptRow, main.html .run-row); expanded, its command and log follow */
-.scripts section {
-  border-bottom: 1px solid var(--border);
-  padding: 7px var(--sp-3);
-}
-.scripts section:hover {
-  background: var(--hover);
-}
-.scripts section.open {
-  padding-bottom: var(--sp-2);
-}
-.script-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  justify-content: space-between;
-  white-space: nowrap;
-  min-height: var(--h-xs);
-  cursor: pointer;
-}
-.run-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.run-name,
-.run-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
+/* a script's state words, each after a dot */
 .run-state > * + *::before {
   content: "· ";
 }
-.run-state .time {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.script-head .acts {
+/* an open script's command and log, under its row (dock.tsx ScriptRow) */
+.script-out {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--sp-1);
-  flex: none;
+  padding: 0 var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--border);
 }
 /* the setup's line (main.html .run-foot): its state, its action and log */
 .run-foot {
@@ -470,31 +437,6 @@
   padding: 6px var(--sp-3);
   background: var(--surface-1);
   font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
-.run-foot .grp {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-}
-/* the Ports tab's row (dock.tsx Ports): no details to unfold */
-.port-head {
-  cursor: default;
-}
-.port-head .port {
-  text-decoration: underline;
-}
-.script-cmd {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  margin-bottom: var(--sp-1);
-}
-.script-cmd code {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
   color: var(--fg-muted);
 }
 .scripts .log {
@@ -553,15 +495,6 @@
 }
 .term-find input {
   width: 140px;
-}
-.term-size {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  border-top: 1px solid var(--border);
-  color: var(--fg-muted);
 }
 .log.term-log {
   width: 100%;

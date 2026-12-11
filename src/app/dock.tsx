@@ -335,16 +335,16 @@ export function ScriptRow({
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed())
   const last = lastLine(log)
   return (
-    <section className={open ? 'open' : ''}>
+    <>
       <div
-        className="script-head"
+        className="line-row inset"
         onClick={toggle}
         {...pressKeys(toggle)}
         aria-expanded={open}
         title={t('script.details')}
       >
-        <span className="run-main">
-          <span className="run-name">
+        <div className="grow">
+          <div className="hrow">
             {dot && (
               <span
                 className={`dot ${dot}`}
@@ -355,24 +355,24 @@ export function ScriptRow({
             )}
             <b className="trunc">{name}</b>
             {note}
-          </span>
-          <span className="meta run-state">
+          </div>
+          <div className="meta hrow run-state">
             <span className={code ? 'err' : undefined}>{state}</span>
-            {time && <span className="time">{time}</span>}
+            {time && <span>{time}</span>}
             <Said s={said} />
             {last && (
               <span
-                className="last trunc"
+                className="trunc"
                 title={last}
               >
                 {last}
               </span>
             )}
-          </span>
-        </span>
+          </div>
+        </div>
         {actions && (
           <span
-            className="acts"
+            className="hrow gap-1 flex-none"
             onClick={(e) => e.stopPropagation()}
           >
             {actions}
@@ -380,10 +380,15 @@ export function ScriptRow({
         )}
       </div>
       {open && (
-        <>
+        <div className="script-out">
           {command && (
-            <div className="script-cmd">
-              <code className="mono">{command}</code>
+            <div className="hrow gap-1">
+              <code
+                className="mono muted grow trunc"
+                title={command}
+              >
+                {command}
+              </code>
               <IconButton
                 icon="copy"
                 label={t('script.copyCmd')}
@@ -400,9 +405,9 @@ export function ScriptRow({
           ) : (
             <div className="muted">{t('panel.noOutput')}</div>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </>
   )
 }
 
@@ -566,7 +571,7 @@ export function Scripts({
           ) : null}
           {`${t('dock.setup')}: ${setupText(setup)}`}
         </span>
-        <span className="grp">
+        <span className="hstack gap-2 flex-none">
           <RunStop
             running={setup?.state === 'running'}
             run={() => run('setup')}
@@ -629,10 +634,12 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
   return (
     <div className="scripts">
       {ports.map((p) => (
-        <section key={p.port}>
-          <div className="script-head port-head">
+        <div
+          key={p.port}
+          className="line-row inset"
+        >
+          <span className="hstack gap-2">
             <SplitAction
-              className="port"
               title={t('ports.copy')}
               onClick={() => copyPort(client, host, p)}
               extTitle={t('ports.open')}
@@ -643,8 +650,8 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
             <span className="muted trunc">
               {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
             </span>
-          </div>
-        </section>
+          </span>
+        </div>
       ))}
       {host !== 'local' && <div className="muted pad">{t('ports.viaHost', { host })}</div>}
     </div>
