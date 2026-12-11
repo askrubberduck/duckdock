@@ -407,14 +407,15 @@ export function LocalForm({
               }
               className="text-row p-runs"
             >
-              <div className="kv">
+              <div className="vstack gap-1 items-start">
                 {run.map((r, i) => (
                   <div
                     key={i}
-                    className="kv-row run-row"
+                    className="hrow gap-1 flex-wrap w-full"
                   >
                     <input
-                      className="input mono"
+                      className="input mono grow"
+                      style={{ maxWidth: 100 }}
                       value={r.name}
                       placeholder={t('common.name')}
                       aria-label={t('common.name')}
@@ -422,27 +423,32 @@ export function LocalForm({
                       onChange={(e) => editRun(i, { name: e.target.value })}
                     />
                     <input
-                      className="input"
+                      className="input grow"
+                      style={{ maxWidth: 168 }}
                       value={r.title}
                       placeholder={t('settings.project.runTitle')}
                       aria-label={t('settings.project.runTitle')}
                       onChange={(e) => editRun(i, { title: e.target.value })}
                     />
                     <input
-                      className="input mono"
+                      className="input mono grow"
                       value={r.command}
                       placeholder={t('common.command')}
                       aria-label={t('common.command')}
                       onChange={(e) => editRun(i, { command: e.target.value })}
                     />
                     <input
-                      className="input mono"
+                      className="input mono grow"
+                      style={{ maxWidth: 88 }}
                       value={r.cwd}
                       placeholder={t('settings.project.cwd')}
                       aria-label={t('settings.project.cwd')}
                       onChange={(e) => editRun(i, { cwd: e.target.value })}
                     />
-                    <label title={t('settings.project.defaultTip')}>
+                    <label
+                      className="hstack gap-1"
+                      title={t('settings.project.defaultTip')}
+                    >
                       <input
                         type="radio"
                         checked={!!r.default}

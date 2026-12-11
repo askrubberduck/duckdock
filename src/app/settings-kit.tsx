@@ -233,14 +233,15 @@ export function KV({
   const edit = (i: number, j: 0 | 1, v: string) => set(rows.map((r, n) => (n === i ? (j ? [r[0], v] : [v, r[1]]) : r)))
   const added = useRef(false) // a row "+ variable" adds takes the focus (autoFocus acts on mount only)
   return (
-    <div className="kv">
+    <div className="vstack gap-1 items-start">
       {rows.map(([k, v], i) => (
         <div
           key={i}
-          className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? ' bad' : ''}`}
+          className="hrow gap-1 w-full"
         >
           <input
-            className="input mono"
+            className="input mono grow"
+            aria-invalid={(at && k.trim() && err.includes(`${at}.${k.trim()} `)) || undefined}
             value={k}
             placeholder={t('settings.kvName')}
             spellCheck={false}
@@ -248,7 +249,7 @@ export function KV({
             onChange={(e) => edit(i, 0, e.target.value)}
           />
           <input
-            className="input mono"
+            className="input mono grow"
             value={v}
             placeholder={t('settings.kvValue')}
             spellCheck={false}

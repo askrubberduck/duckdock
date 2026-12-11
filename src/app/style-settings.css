@@ -106,7 +106,7 @@ html.tablet.slim .settings-nav .rail-head {
   justify-items: start;
   color: var(--fg-muted);
 }
-.field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]), .kv)) {
+.field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]))) {
   grid-template-columns: minmax(0, 1fr);
   justify-items: stretch;
 }
@@ -117,7 +117,8 @@ html.tablet.slim .settings-nav .rail-head {
 .field > input[type="number"] {
   width: 12ch;
 }
-.settings label {
+/* a bare label stacks its text over its control; a label with a class takes its class's layout (kit .check) */
+.settings label:not([class]) {
   display: grid;
 }
 .settings .modes {
@@ -150,43 +151,6 @@ html.tablet.slim .settings-nav .rail-head {
   max-width: 880px;
 }
 .settings .mark {
-  white-space: nowrap;
-}
-.kv {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  align-items: flex-start;
-}
-.kv-row {
-  display: flex;
-  gap: var(--sp-1);
-  width: 100%;
-  align-items: center;
-}
-.kv-row input:not([type]) {
-  flex: 1;
-  min-width: 0;
-}
-.kv-row.bad input {
-  border-color: var(--err);
-}
-.kv-row.run-row {
-  flex-wrap: wrap;
-}
-.kv-row.run-row input:nth-of-type(1) {
-  max-width: 100px;
-}
-.kv-row.run-row input:nth-of-type(2) {
-  max-width: 168px;
-}
-.kv-row.run-row input:nth-of-type(4) {
-  max-width: 88px;
-}
-.kv-row.run-row label {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
   white-space: nowrap;
 }
 .spawn-ctl,
