@@ -453,13 +453,13 @@ export function Usage({
       title={t('usage.title')}
       desc={desc}
     >
-      <span className="usage-inline">
+      <span className="hrow gap-4 flex-wrap">
         {!off
           && !perToken
           && u?.windows.map((w) => (
             <span
               key={w.label}
-              className="usage-win"
+              className="hstack gap-2 flex-none"
               title={w.resetsAt ? resetText(w.resetsAt) : undefined}
             >
               <span className="muted">{windowLabel(w.label)}</span>
@@ -477,7 +477,7 @@ export function Usage({
         {toAccounts && (
           <button
             type="button"
-            className="link"
+            className="link flex-none"
             onClick={toAccounts}
           >
             {t('usage.tab.accounts')}
@@ -531,7 +531,7 @@ export function AccountCard({
   const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
   return (
     <div className="card plan-card">
-      <div className="plan-card-head">
+      <div className="hrow gap-2">
         <b>{AGENT_NAME[e.agent]}</b>
         {a?.plan && <span className="badge">{a.plan}</span>}
         <span className="muted trunc">{a?.name ?? a?.email ?? ''}</span>
@@ -576,7 +576,7 @@ export function AccountCard({
           </>
         ))}
       {(bill || charge) && (
-        <div className="plan-card-foot">
+        <div className="hrow gap-2 plan-card-foot">
           <span className="muted">{bill?.label ?? t('accounts.charge')}</span>
           {edit && charge ? (
             <ChargeInput
@@ -657,7 +657,7 @@ function MiniUsage({ u }: { u: AgentUsage | null }) {
   if (!w) return null
   return (
     <span
-      className={`mini-meter level ${level(w)}`}
+      className={`hstack gap-2 level ${level(w)}`}
       title={`${windowLabel(w.label)} ${w.usedPercent ?? '?'}%`}
     >
       <WindowGauge w={w} />

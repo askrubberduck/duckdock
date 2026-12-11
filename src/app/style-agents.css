@@ -58,9 +58,6 @@
   .agent-host-list .setting-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .agent-host-list .usage-inline {
-    flex-wrap: wrap;
-  }
 }
 .agent-login-method {
   display: inline-block;
@@ -76,16 +73,6 @@
 .agent-host-effect {
   margin: var(--sp-1) 0 var(--sp-2);
   text-align: end;
-}
-.usage-inline,
-.usage-win,
-.mini-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.usage-inline {
-  gap: var(--sp-4);
 }
 .auth-cards {
   display: grid;

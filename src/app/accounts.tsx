@@ -106,7 +106,7 @@ export function Accounts({
           </div>
         )}
         {(offline.length > 0 || none.length > 0) && (
-          <div className="muted report-notes">
+          <div className="vstack gap-1 muted">
             {offline.length > 0 && <div>{t('accounts.offline', { hosts: offline.join(', ') })}</div>}
             {none.length > 0 && (
               <div>

@@ -55,13 +55,6 @@
 .plan-card .warn {
   color: var(--warn);
 }
-.plan-card-head,
-.plan-card-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
 /* the billing fact and its date edit, under a rule */
 .plan-card-foot .mono {
   white-space: nowrap;
@@ -70,11 +63,6 @@
   margin-top: auto;
   padding-top: var(--sp-2);
   border-top: 1px solid var(--border);
-}
-.report-notes {
-  display: grid;
-  gap: var(--sp-1);
-  margin-top: var(--sp-4);
 }
 .plan-card .meter-row {
   grid-template-columns: 96px 72px 52px 1fr;
