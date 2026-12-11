@@ -73,13 +73,6 @@
 .agent-host-controls {
   margin-top: 0;
 }
-.agent-host-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-inline-start: auto;
-}
 .agent-host-effect {
   margin: var(--sp-1) 0 var(--sp-2);
   text-align: end;

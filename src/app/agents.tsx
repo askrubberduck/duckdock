@@ -610,7 +610,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
               <span className="muted">{t('agents.checkedAt', { ago: ago(Date.now() - known.at) })}</span>
             )}
             {auth && setOn && (
-              <div className="agent-host-switch">
+              <div className="hrow gap-2 flex-wrap ml-auto">
                 <span>{t(on ? 'agents.on' : 'agents.off')}</span>
                 <button
                   className="btn"
