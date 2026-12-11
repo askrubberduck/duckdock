@@ -196,6 +196,11 @@
   border-bottom: 1px solid var(--border);
   flex: none;
 }
+/* on touch (phone.tsx: html.phone, html.tablet) a control is 44px high: the bar grows to hold it */
+html:is(.phone, .tablet) .topbar {
+  height: auto;
+  min-height: var(--h-bar);
+}
 /* PanelHead: the 36px head of a panel or dock inside a screen (tab height) */
 .panel-head {
   display: flex;
