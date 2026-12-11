@@ -92,7 +92,7 @@ test("a plan from another host: the plan's mirror by the source's title, the hum
   }
   const cut = html('Implement this plan:\n\n# Plan…')
   expect(cut).toMatch(/class="bubble">use sqlite</)
-  expect(cut).toContain('plan-block')
+  expect(cut).toContain('decision plan')
   const whole = html('Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite')
   expect(whole).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
   expect(whole).toContain('<strong>do</strong>') // the plan as markdown
@@ -316,7 +316,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   expect(chat()).toContain('<strong>edit</strong>')
   expect(chat()).not.toContain('&quot;plan&quot;')
   expect(chat()).toContain('Plan · 1 step')
-  expect(chat()).toMatch(/<div class="plan-block"><details open/)
+  expect(chat()).toMatch(/<div class="decision plan"><details open/)
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('Plan · 1 step · denied')
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
     /<details><summary><span class="chev">.*?<\/span>Plan · 1 step · approved</,

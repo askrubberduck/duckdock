@@ -317,27 +317,27 @@ export function LineQuestion({
               disabled={shut || !answer}
               onClick={() => pick(k)}
             >
-              <span className="q-mark" />
+              <span className="q-key">{answer && k < 9 && k + 1}</span>
               <span className="q-body">
                 <b>
                   <PathText s={o.label} />
                 </b>
                 {o.description && (
-                  <span>
+                  <span className="xs muted">
                     <PathText s={o.description} />
                   </span>
                 )}
               </span>
-              {answer && k < 9 && <kbd>{k + 1}</kbd>}
             </button>
           ))}
           {answer && (
             <label
-              className="q-opt q-other"
+              className="q-other"
               aria-checked={options.length > 0 ? !!text.trim() : undefined}
             >
-              <span className="q-mark" />
+              <span className="q-key">{options.length < 9 && options.length + 1}</span>
               <input
+                className="input"
                 aria-label={t('factory.answerField')}
                 placeholder={t('factory.answerField')}
                 value={text}

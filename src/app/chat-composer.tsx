@@ -25,7 +25,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
-import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
+import { DiffLines, HostDown, SaveRule } from './chat-cards.tsx'
 import type { ForkAt } from './chat.tsx'
 import { placeMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
@@ -117,31 +117,14 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
       />
     )
   return (
-    <div className="actions">
+    <>
       <button
-        className="primary accent sm"
+        className="btn accent sm"
         disabled={off}
         onClick={() => approve('allow', ask.id)}
       >
         {t('ev.allowBtn')}
         {keys && <kbd>y</kbd>}
-      </button>
-      <button
-        className="sm"
-        disabled={off}
-        onClick={() => approve('deny', ask.id)}
-      >
-        {t('ev.denyBtn')}
-        {keys && <kbd>n</kbd>}
-      </button>
-      <button
-        className="sm"
-        disabled={off}
-        title={t('ap.denyStopTip')}
-        onClick={() => approve('stop', ask.id)}
-      >
-        {t('ev.denyStopBtn')}
-        {keys && <kbd>s</kbd>}
       </button>
       <AlwaysButton
         ask={ask}
@@ -149,9 +132,26 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         approve={approve}
         keys={keys}
       />
+      <button
+        className="btn sm"
+        disabled={off}
+        onClick={() => approve('deny', ask.id)}
+      >
+        {t('ev.denyBtn')}
+        {keys && <kbd>n</kbd>}
+      </button>
+      <button
+        className="btn ghost sm"
+        disabled={off}
+        title={t('ap.denyStopTip')}
+        onClick={() => approve('stop', ask.id)}
+      >
+        {t('ev.denyStopBtn')}
+        {keys && <kbd>s</kbd>}
+      </button>
       {ask.always && (
         <button
-          className="ghost sm"
+          className="btn ghost sm"
           disabled={off}
           title={t('ap.neverTip')}
           onClick={() => approve('never', ask.id)}
@@ -160,7 +160,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
           {keys && <kbd>⇧N</kbd>}
         </button>
       )}
-    </div>
+    </>
   )
 }
 
@@ -179,7 +179,7 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
         data-always={at}
       >
         <MenuButton
-          className="ghost sm"
+          className="btn sm"
           disabled={off}
           first
           title={t('ap.alwaysTip')}
@@ -200,7 +200,7 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
   if (!session && !rule) return null
   return (
     <button
-      className="ghost sm"
+      className="btn sm"
       disabled={off}
       data-always={at}
       title={session ? t('ap.alwaysTip') : undefined}
@@ -287,25 +287,17 @@ type PlanOf = { act: (a: PlanAct) => void; handOff: (at: HandoffAt) => void; hos
 function PlanButtons({ act, handOff, hosts }: PlanOf) {
   const off = useContext(HostDown)
   return (
-    <div className="actions">
+    <>
       <button
-        className="primary plan sm"
+        className="btn plan sm"
         disabled={off}
         onClick={() => act('approve')}
       >
         {t('ap.approve')}
         <kbd>y</kbd>
       </button>
-      <button
-        className="sm"
-        disabled={off}
-        onClick={() => act('deny')}
-      >
-        {t('ap.deny')}
-        <kbd>n</kbd>
-      </button>
       <MenuButton
-        className="ghost sm"
+        className="btn sm"
         disabled={off}
         items={() => placeMenu(handOff, hosts)}
       >
@@ -315,6 +307,55 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
           size={12}
         />
       </MenuButton>
+      <button
+        className="btn ghost sm push"
+        disabled={off}
+        onClick={() => act('deny')}
+      >
+        {t('ap.deny')}
+        <kbd>n</kbd>
+      </button>
+    </>
+  )
+}
+
+// An open decision in the stream (the design's decision bar; ui.tsx Decision after the primitives merge): its role's
+// tag and title, aside right; the body; its actions, the hint after them. strip: the latest, over the composer.
+function Card({
+  role,
+  tag,
+  head,
+  aside,
+  strip,
+  actions,
+  hint,
+  children,
+}: {
+  role?: 'question' | 'plan'
+  tag: string
+  head?: React.ReactNode
+  aside?: React.ReactNode
+  strip?: boolean
+  actions?: React.ReactNode
+  hint?: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div
+      className={`decision${role ? ` ${role}` : ''}${strip ? ' strip' : ''}`}
+      role="region"
+      aria-label={typeof head === 'string' ? head : tag}
+    >
+      <div className="decision-head">
+        <span className="decision-title">
+          <span className="decision-tag mono xs">{tag}</span>
+          {head && <b>{head}</b>}
+        </span>
+        {aside}
+      </div>
+      {children}
+      {actions && <div className="decision-actions">{actions}</div>}
+      {hint && <span className="meta">{hint}</span>}
     </div>
   )
 }
@@ -322,9 +363,10 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return (
-    <AskCard
+    <Card
+      tag={t('ap.tagApproval')}
       head={approvalQuestion(x.ask!)}
-      foot={
+      actions={
         <AskButtons
           key={x.ask!.id}
           ask={x.ask!}
@@ -332,9 +374,9 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
         />
       }
     >
-      {x.ask!.review && <small className="dim">{reviewText(x.ask!.review)}</small>}
+      {x.ask!.review && <span className="xs muted">{reviewText(x.ask!.review)}</span>}
       <AskPreview ask={x.ask!} />
-    </AskCard>
+    </Card>
   )
 }
 
@@ -364,20 +406,22 @@ export function ApprovalStrip({
   const isPlan = plan && planOf(ask) !== undefined,
     saveRule = useContext(SaveRule)
   return (
-    <AskCard
-      className={isPlan ? 'strip plan' : 'strip'}
+    <Card
+      strip
+      role={isPlan ? 'plan' : undefined}
+      tag={t(isPlan ? 'ap.tagPlan' : 'ap.tagApproval')}
       head={approvalQuestion(ask)}
       aside={
         waiting && (
           <button
-            className="link small"
+            className="link xs"
             onClick={waiting.jump}
           >
             {tn('ap.waiting', waiting.n)}
           </button>
         )
       }
-      foot={
+      actions={
         isPlan ? (
           <PlanButtons {...plan} />
         ) : (
@@ -391,10 +435,10 @@ export function ApprovalStrip({
       }
       hint={isPlan ? t('ap.planHint') : t('ap.keysHint', { keys: stripKeys(ask, !!saveRule) })}
     >
-      {stopped && <small className="warn">{t(`perm.stopped.${stopped}`)}</small>}
-      {ask.review && <small className="dim">{reviewText(ask.review)}</small>}
+      {stopped && <span className="xs warn">{t(`perm.stopped.${stopped}`)}</span>}
+      {ask.review && <span className="xs muted">{reviewText(ask.review)}</span>}
       {!isPlan && <AskPreview ask={ask} />}
-    </AskCard>
+    </Card>
   )
 }
 
@@ -455,42 +499,40 @@ export function QuestionCard({
   return (
     <div
       ref={card}
-      className="ask strip q-card"
+      className="decision question strip q-card"
       role="region"
       aria-label={x.text}
       onKeyDown={onKey}
     >
-      <div className="ask-q">
-        <span className="grow">{tn('q.asked', q.questions.length)}</span>
-        {q.questions.length > 1 && (
-          <span className="q-steps">
+      <div className="decision-head">
+        {q.questions.length > 1 ? (
+          <div className="q-steps">
             {q.questions.map((y, j) => (
               <button
                 key={j}
-                className={`q-step${answers[j]!.length ? ' done' : ''}`}
+                className={`q-step${j === i ? ' on' : ''}${answers[j]!.length ? ' done' : ''}`}
                 aria-current={j === i ? 'step' : undefined}
                 onClick={() => setI(j)}
               >
-                {answers[j]!.length > 0 && j !== i && (
-                  <Icon
-                    name="check"
-                    size={10}
-                  />
-                )}
-                {y.header || j + 1}
+                {answers[j]!.length > 0 && <span className="ok">✓</span>}
+                {y.header ? `${j + 1}. ${y.header}` : j + 1}
               </button>
             ))}
+          </div>
+        ) : (
+          <span className="decision-title">
+            <span className="decision-tag mono xs">{t('ap.tagQuestion')}</span>
           </span>
         )}
+        <span className="meta">{t(x.multi ? 'q.multiHint' : 'q.hint')}</span>
       </div>
-      <div className="q-text">
+      <b className="q-text">
         <PathText s={x.text} />
-      </div>
+      </b>
       <div
         className="q-opts"
         role={x.multi ? 'group' : 'radiogroup'}
         aria-label={x.text}
-        data-multi={x.multi || undefined}
       >
         {x.options.map((o, k) => {
           const on = picked[i]!.includes(k) && (x.multi || !own(i))
@@ -503,43 +545,29 @@ export function QuestionCard({
               disabled={off}
               onClick={() => pick(k)}
             >
-              <span className="q-mark">
-                {x.multi && on && (
-                  <Icon
-                    name="check"
-                    size={10}
-                  />
-                )}
-              </span>
+              <span className="q-key">{x.multi ? on && '✓' : k < 9 && k + 1}</span>
               <span className="q-body">
                 <b>
                   <PathText s={o.label} />
                 </b>
                 {o.description && (
-                  <span>
+                  <span className="xs muted">
                     <PathText s={o.description} />
                   </span>
                 )}
               </span>
-              {k < 9 && <kbd>{k + 1}</kbd>}
             </button>
           )
         })}
         {x.custom && (
           <label
-            className="q-opt q-other"
+            className="q-other"
             aria-checked={!!own(i)}
           >
-            <span className="q-mark">
-              {x.multi && own(i) && (
-                <Icon
-                  name="check"
-                  size={10}
-                />
-              )}
-            </span>
+            <span className="q-key">{x.multi ? own(i) && '✓' : x.options.length < 9 && x.options.length + 1}</span>
             <input
               key={i}
+              className="input mono"
               type={x.secret ? 'password' : 'text'}
               placeholder={t('q.otherPlaceholder')}
               value={typed[i]}
@@ -550,34 +578,32 @@ export function QuestionCard({
           </label>
         )}
       </div>
-      <div className="ask-foot">
-        <div className="actions">
+      <div className="decision-actions q-acts">
+        <button
+          className="btn ghost sm"
+          disabled={off}
+          onClick={() => answer(null)}
+        >
+          {t('q.decline')}
+          <kbd>esc</kbd>
+        </button>
+        <span className="grow" />
+        {i > 0 && (
           <button
-            className="primary sm"
-            disabled={off || !ready}
-            onClick={next}
+            className="btn sm"
+            onClick={() => setI(i - 1)}
           >
-            {t(last ? 'q.submit' : 'q.next')}
-            <kbd>↵</kbd>
+            {t('q.back')}
           </button>
-          {i > 0 && (
-            <button
-              className="sm"
-              onClick={() => setI(i - 1)}
-            >
-              {t('q.back')}
-            </button>
-          )}
-          <button
-            className="ghost sm"
-            disabled={off}
-            onClick={() => answer(null)}
-          >
-            {t('q.decline')}
-            <kbd>esc</kbd>
-          </button>
-        </div>
-        <span className="dim small">{t(x.multi ? 'q.multiHint' : 'q.hint')}</span>
+        )}
+        <button
+          className="btn solid sm"
+          disabled={off || !ready}
+          onClick={next}
+        >
+          {t(last ? 'q.submit' : 'q.next')}
+          <kbd>↵</kbd>
+        </button>
       </div>
     </div>
   )

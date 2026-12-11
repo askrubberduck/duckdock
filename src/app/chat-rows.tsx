@@ -162,34 +162,36 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
 export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
   const ans = end?.answers
   return (
-    <div className={`qa${end ? ' done' : ''}`}>
+    <div className={`decision ${end ? 'settled' : 'question'} qa-done`}>
       <div className="qa-h">
         {!end ? (
           <>
             {tn('q.asked', e.questions.length)}
-            <span className="dim small">{t('q.below')}</span>
+            <span className="meta">{t('q.below')}</span>
           </>
         ) : (
           <>
-            <Icon
-              name={ans ? 'check' : 'x'}
-              size={12}
-            />
+            <span className={ans ? 'ok' : 'muted'}>{ans ? '✓' : '✕'}</span>
             {t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
           </>
         )}
       </div>
-      <dl>
-        {e.questions.map((x, j) => (
-          <div key={j}>
-            <dt>
-              {x.header && <span className="badge">{x.header}</span>}
-              <span>{x.text}</span>
-            </dt>
-            {ans && <dd>{x.secret ? '••••••' : ans[j]?.join(', ')}</dd>}
-          </div>
-        ))}
-      </dl>
+      {e.questions.map((x, j) => (
+        <div
+          key={j}
+          className="qa-row"
+        >
+          <span
+            className="muted trunc"
+            title={x.text}
+          >{`${j + 1}. ${x.header || x.text}`}</span>
+          {ans ? (
+            <b>{x.secret ? '••••••' : ans[j]?.join(', ')}</b>
+          ) : (
+            <span className="muted">{x.header ? x.text : ''}</span>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -612,7 +614,7 @@ export function PlanFrom({
   cancel?: () => void
 }) {
   return (
-    <div className="plan-block">
+    <div className="decision plan">
       <Row
         at={at}
         head={

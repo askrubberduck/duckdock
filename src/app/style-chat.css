@@ -616,8 +616,6 @@ button.run-line,
 /* Open decisions in stream: no box, no fill, one 2px left rule.
    Role color is carried by the left bar: APPROVAL (--accent), QUESTION (--fg), PLAN (--mode-plan), /btw & settled (--border-strong). */
 .ask,
-.plan-block,
-.qa,
 .aside-fold {
   border: 0;
   border-left: 2px solid var(--accent);
@@ -630,19 +628,28 @@ button.run-line,
   flex-direction: column;
   gap: var(--sp-2);
 }
-.ask.q-card {
-  border-left-color: var(--fg);
-}
-.ask.plan,
-.plan-block {
-  border-left-color: var(--mode-plan);
-}
 .ask.aside,
-.qa,
-.aside-fold,
-.plan-block:has(details:not([open])),
-.qa.done {
+.aside-fold {
   border-left-color: var(--border-strong);
+}
+/* a plan (item-body.tsx): open it is the plan bar; answered it folds to its head, its outcome under it */
+.decision.plan:has(details:not([open])) {
+  border-left-color: var(--border-strong);
+}
+.composer > .decision.plan .prose {
+  max-height: 30vh;
+  overflow: auto;
+}
+.plan-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
+}
+.plan-cancel {
+  margin-left: auto;
 }
 .ask-q,
 .aside-head b,
@@ -695,30 +702,31 @@ button.run-line,
 .aside-f input {
   min-width: 160px;
 }
-.ask.strip {
+/* the latest open decision (chat-composer.tsx): over the composer, as wide as it */
+.decision.strip {
   max-width: var(--composer-max);
-  margin: 0 auto var(--sp-1);
+  margin: 0 auto var(--sp-2);
   width: calc(100% - 2 * var(--sp-4));
   box-sizing: border-box;
   max-height: 50vh;
   overflow: auto;
   flex-shrink: 0;
 }
-.ask.strip .ask-what,
-.ask.strip .log {
+.decision.strip :is(.ask-what, .log) {
   max-height: 36vh;
 }
-.ask.strip .ask-q {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
+.decision-actions {
+  flex-wrap: wrap;
 }
+.decision-actions > .push {
+  margin-left: auto;
+}
+.decision .log.diff,
 .ask .log.diff {
   margin: 0;
   max-height: 300px;
 }
-.ask-path,
-.q-body span {
+.ask-path {
   color: var(--fg-muted);
 }
 .open-card .open-url {
@@ -726,137 +734,117 @@ button.run-line,
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* the agent's questions: one at a time in the strip, its options as rows; the feed keeps each question and its answer */
+/* The agent's questions (plan-questions.html): one at a time over the composer under its steps, its options as rows
+   with their key; the feed keeps each question and its answer */
 .q-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.q-step {
   display: inline-flex;
-  gap: var(--sp-1);
-}
-.q-steps .q-step {
-  min-height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  gap: var(--sp-1);
-  border-color: var(--border);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  min-height: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font: 400 var(--text-2xs) / 1 var(--font-sans);
   color: var(--fg-muted);
-  background-color: transparent;
+  cursor: pointer;
 }
-.q-steps .q-step.done {
+.q-step.done {
   color: var(--fg);
 }
-.q-steps .q-step[aria-current="step"] {
-  color: var(--accent-fg);
-  background-color: var(--accent);
-  border-color: transparent;
+.q-step.on {
+  border-color: var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
 }
 .q-text {
   font-weight: 600;
 }
 .q-opts {
-  display: grid;
-  gap: var(--sp-1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.q-opts .q-opt {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--sp-2);
+.q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   width: 100%;
   min-height: 0;
-  padding: var(--sp-2) var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
   text-align: left;
   white-space: normal;
-  font-weight: 400;
-  border-color: var(--border);
-  background-color: var(--surface-2);
-  color: var(--fg);
+  font: 400 var(--text-sm) / 18px var(--font-sans);
   cursor: pointer;
 }
-.q-opts .q-opt:hover:not(:disabled) {
+.q-opt:hover:not(:disabled) {
   border-color: var(--border-strong);
+  background: var(--hover);
 }
-.q-opts .q-opt[aria-checked="true"] {
-  border-color: var(--accent);
-  background-color: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
+.q-opt[aria-checked="true"] {
+  border-color: var(--fg);
+  background: var(--selected);
 }
-.q-opts .q-other {
-  border-width: 1px;
-  border-style: solid;
-  align-items: center;
-}
-.q-mark {
-  width: 16px;
-  height: 16px;
-  margin-top: var(--sp-1);
-  border-radius: var(--r-full);
-  box-shadow: inset 0 0 0 1.5px var(--border-strong);
-  display: grid;
+.q-key {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-grid;
   place-items: center;
-  color: var(--accent-fg);
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  font: 400 11px/1 var(--font-mono);
+  color: var(--fg-muted);
 }
-.q-opts[data-multi] .q-mark {
-  border-radius: 0;
-}
-.q-opt[aria-checked="true"] .q-mark {
-  background: var(--accent);
-  box-shadow: none;
-}
-.q-opts:not([data-multi]) .q-opt[aria-checked="true"] .q-mark::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-full);
-  background: var(--accent-fg);
+.q-opt[aria-checked="true"] .q-key {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
 }
 .q-body {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
-.q-opt kbd {
-  margin: 1px 0 0;
-}
-.q-other input {
-  width: 100%;
-  min-height: 0;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  outline: none;
-}
-.qa {
+.q-other {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.q-other > input {
+  flex: 1;
+  min-width: 0;
+}
+.q-acts {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+/* the questions in the feed: a row each, its answer once given (plan-questions.html settled Q&A) */
+.qa-done {
+  font-size: var(--text-2xs);
 }
 .qa-h {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  color: var(--accent-text);
 }
-.qa.done .qa-h {
-  color: var(--fg-muted);
-}
-.qa-h .dim {
-  font-weight: 400;
-}
-.qa dl {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.qa dt {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
-}
-.qa dd {
-  margin: 0;
-  padding-left: var(--sp-3);
+.qa-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
 }
 /* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
    chat and on the Factory's screens alike; closed or only telling, muted */

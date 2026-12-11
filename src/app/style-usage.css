@@ -66,37 +66,6 @@
   gap: var(--sp-3) var(--sp-6);
   margin-top: var(--sp-2);
 }
-/* a plan asked for approval: the shared accent rule; answered, it folds to its head, its hand-off or reason under */
-.composer > .plan-block {
-  max-width: var(--composer-max);
-  margin: 0 auto var(--sp-2);
-}
-.composer > .plan-block .prose {
-  max-height: 30vh;
-  overflow: auto;
-}
-.plan-block .plan-cancel {
-  margin-left: auto;
-}
-.plan-block.denied {
-  border-left-color: var(--border);
-}
-.plan-note {
-  margin-top: var(--sp-1);
-}
-.plan-block details > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
-  color: var(--mode-plan);
-}
-.plan-block details > summary::-webkit-details-marker {
-  display: none;
-}
-.plan-block details:not([open]) > summary,
 .accounts-sum > span,
 .report-table tr.off td:first-child {
   color: var(--fg-muted);

@@ -60,8 +60,8 @@ const SELECTORS = [
   '.panel',
   '.dock',
   '.pair-dock button',
-  '.ask.strip:not(.q-card) .ask-foot .actions > *',
-  '.ask.strip:not(.q-card) .ask-foot .actions > .primary',
+  '.decision.strip:not(.q-card) .decision-actions > *',
+  '.decision.strip:not(.q-card) .decision-actions > .accent',
 ]
 afterAll(() => (asRemote(false), width(1280)))
 
@@ -458,8 +458,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // chat is the primary screen at full width (the left drawer off-screen); opening the menu slides the 320 px drawer in
   expect([b('chat', '.main').map((x) => x.w), b('chat', '.side')[0]!.x < 0]).toEqual([[390], true])
   expect([b('left', '.side')[0]!.x, b('left', '.side')[0]!.w]).toEqual([0, 320])
-  const answers = b('chat', '.ask.strip:not(.q-card) .ask-foot .actions > *'),
-    allow = b('chat', '.ask.strip:not(.q-card) .ask-foot .actions > .primary')[0]!
+  const answers = b('chat', '.decision.strip:not(.q-card) .decision-actions > *'),
+    allow = b('chat', '.decision.strip:not(.q-card) .decision-actions > .accent')[0]!
   expect(allow.w).toBeGreaterThan(300)
   expect(allow.h).toBeGreaterThanOrEqual(44)
   expect(answers.length).toBe(5) // Allow once, Deny, Deny and stop, Always, Never

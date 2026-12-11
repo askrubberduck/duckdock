@@ -76,7 +76,7 @@ test("the verdict in the reviewer's chat (its factory_verdict): criteria marked;
     'needs-approval',
   )
   expect(asking).not.toContain('fac-verdict')
-  expect(asking).toContain('<div class="ask" role="region"')
+  expect(asking).toContain('<div class="decision" role="region"')
 })
 
 test("the dispute in the builder's chat: its words to the factory (DD-172), not a card", () => {
@@ -89,7 +89,7 @@ test("the dispute in the builder's chat: its words to the factory (DD-172), not 
   expect(c).toContain('speed is another ticket')
 })
 
-test("an approval request in the chat: AskCard's strip, a long command under the fold", () => {
+test('an approval request in the chat: the decision strip, a long command under the fold', () => {
   const ask = {
     type: 'approval_request',
     id: 'a1',
@@ -101,9 +101,9 @@ test("an approval request in the chat: AskCard's strip, a long command under the
   } as Extract<SessionEvent, { type: 'approval_request' }>
   const strip = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} })).replaceAll('<!-- -->', '')
   expect(strip).toMatch(
-    /^<div class="ask strip" role="region" aria-label="[^"]+"><div class="ask-q"><span class="grow">/,
+    /^<div class="decision strip" role="region" aria-label="[^"]+"><div class="decision-head"><span class="decision-title">/,
   )
-  expect(strip).toContain('<div class="ask-foot"><div class="actions">')
+  expect(strip).toContain('<div class="decision-actions">')
   // a long command or diff stays under the fold's cap until a click opens it (Fold)
   expect(strip).toContain('<div class="fold-box shut"><pre class="log ask-what">')
 })
@@ -131,7 +131,7 @@ test('an approval strip has one Always: a menu with both, a plain button with on
       ),
     ).replaceAll('<!-- -->', '')
   const both = strip(ask('rm -rf build'), true)
-  expect(both).toContain('data-always="a1"><button type="button" class="ghost sm"')
+  expect(both).toContain('data-always="a1"><button type="button" class="btn sm"')
   expect(both).toContain('aria-haspopup="menu"')
   expect(both).toContain(`>${t('ap.always')}<kbd>a</kbd>`)
   expect(both).not.toContain(t('perm.always')) // no second Always

@@ -236,12 +236,12 @@ test("options: the question card's q-opt rows, in the chat from the call and rea
   ]
   const h = chat(evs(...ev()), open('human', { options: OPTS }))
   expect(h.match(/class="q-opt"/g)?.length).toBe(2)
-  expect(h).toContain('<b>Keep them</b><span>v1 readers go on</span>')
-  expect(h).toContain('<kbd>2</kbd>')
+  expect(h).toContain('<b>Keep them</b><span class="xs muted">v1 readers go on</span>')
+  expect(h).toContain('<span class="q-key">2</span>')
   expect(h).toContain('<input')
   const done = chat(evs(...ev(), ...reply('Drop legacy_id')))
   expect(done.match(/class="q-opt"/g)?.length).toBe(2)
-  expect(done).not.toContain('<kbd>1</kbd>')
+  expect(done).not.toContain('<span class="q-key">1</span>')
   expect(done).not.toContain('<input')
 })
 

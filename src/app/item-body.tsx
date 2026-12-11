@@ -758,7 +758,7 @@ function ItemBody({
           l: ReturnType<Link> | undefined | '' =
             to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
-          <div className={`plan-block${i.decision === 'deny' && !to ? ' denied' : ''}`}>
+          <div className={`decision ${!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'settled'}`}>
             <Row
               at={openKey(i)}
               dflt={!i.decision}
@@ -787,7 +787,7 @@ function ItemBody({
               </div>
             </Row>
             {to && (
-              <div className="plan-note small">
+              <div className="plan-note">
                 {`${t('ap.planRunBy')} `}
                 {l && l.open ? (
                   <button
@@ -802,7 +802,7 @@ function ItemBody({
                 {l && l.status && <span className="dim">{` · ${t(`status.${l.status}`)}`}</span>}
               </div>
             )}
-            {i.ans?.message && <div className="plan-note small dim">{`«${i.ans.message}»`}</div>}
+            {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}
           </div>
         )
       }
