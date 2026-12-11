@@ -29,7 +29,7 @@ export function lessonActs(
         onChange={(e) => setText(e.target.value)}
       />
       <button
-        className="sm primary"
+        className="btn solid sm"
         disabled={!text.trim()}
         onClick={prim(
           () =>
@@ -47,7 +47,7 @@ export function lessonActs(
         {t('factory.approve')}
       </button>
       <button
-        className="sm"
+        className="btn sm"
         onClick={() => act(client.call(host, 'factory.lesson', { project: l.project, id: l.id, verdict: 'reject' }))}
       >
         {t('factory.reject')}
@@ -63,14 +63,16 @@ export function Lessons({
   project,
   tick,
   act,
+  shown = false,
 }: {
   client: WsClient
   host: string
   project: ProjectId
   tick: number
   act: Act
+  shown?: boolean // open from the start: the screen's Lessons tab
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(shown)
   const [ls, setLs] = useState<FactoryLesson[]>([])
   const [texts, setTexts] = useState<Record<number, string>>({})
   useEffect(() => {
@@ -85,6 +87,7 @@ export function Lessons({
   return (
     <details
       className="fac-lessons"
+      open={shown || undefined}
       onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
     >
       <summary className="dim small">{t('factory.lessons')}</summary>
@@ -96,7 +99,7 @@ export function Lessons({
               key={st}
               data-lessons={st}
             >
-              <div className="dim small">{t(`factory.lessonState.${st}`)}</div>
+              <div className="section-label">{t(`factory.lessonState.${st}`)}</div>
               {ls
                 .filter((l) => l.state === st)
                 .map((l) => (
@@ -109,7 +112,7 @@ export function Lessons({
                     <span className="dim">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
                     {st === 'active' && (
                       <button
-                        className="sm"
+                        className="btn ghost sm"
                         onClick={() =>
                           act(client.call(host, 'factory.lesson', { project, id: l.id, verdict: 'retire' }))
                         }

@@ -141,6 +141,13 @@ export async function mount(
       }
       return items
     },
+    // The bar's Pause (Resume once all halt): its label, pressed.
+    pause: async () => {
+      const b = find((e) => e.props['data-pause'])!
+      await act(async () => b.props.onClick())
+      await settle()
+      return b.props.children as string
+    },
     // A ticket card's acts (opened first): their labels, or the one named run.
     acts: async (k: string, pick?: string) => {
       if (find((e) => e.props.className === 'ff-drawer')?.props['data-card'] !== k) await open(k)

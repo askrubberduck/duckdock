@@ -1,4 +1,4 @@
-// The Factory's menu (⋯ in its bar): the line's acts by their keys, then a submenu a project (Halt or Resume, autopass,
+// The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume, autopass,
 // the Watch and Decide models, its settings).
 import { haltText } from '../../client/lane.ts'
 import { configLabel } from '../../client/models.ts'
@@ -34,8 +34,6 @@ export const lineMenu = (
   { projects, form }: LineMenuModel,
   { toggleForm, halt, resumeAuto, setUp, models, setModel }: LineMenuActions,
 ): MenuItems => {
-  const running = projects.filter((p) => !p.halted),
-    halted = projects.filter((p) => p.halted)
   const model = (p: FactoryProject, k: ModelKind) => {
     const opts = models(p, k),
       cur = configLabel(p.config?.[k]?.model), // as a key: the host's TypeSafe model left out on both sides
@@ -48,8 +46,6 @@ export const lineMenu = (
   }
   return [
     { label: t('factory.putOnGate'), kbd: 'G', checked: form, act: toggleForm },
-    { label: t('factory.haltAll'), disabled: !running.length, act: () => halt(running, true) },
-    { label: t('factory.resumeAll'), disabled: !halted.length, act: () => halt(halted, false) },
     ...(projects.length ? [null] : []),
     ...projects.map((p) => {
       return {

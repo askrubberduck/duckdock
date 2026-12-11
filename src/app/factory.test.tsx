@@ -33,16 +33,12 @@ const pick = (
 import { Link } from './markdown.tsx'
 import { Select } from './ui/menu.tsx'
 
-// The station a ticket's chip stands at on the Floor; the header's cells (* lit).
+// The station a ticket's chip stands at on the Floor.
 const stationOf = (el: unknown, k: string) =>
   all(el as never).find(
     (e) =>
       e.props['data-station'] && all(e.props.children).some((x) => x.props['data-key'] === k && x.props['data-tok']),
   )?.props['data-station']
-const cells = (el: unknown) =>
-  all(el as never)
-    .filter((e) => e.props['data-cell'] && !e.props['data-cell'].includes('/'))
-    .map((e) => `${[e.props.children].flat().join('')}${/\blit\b/.test(e.props.className) ? '*' : ''}`)
 
 // A walk's step: a failure names it.
 async function step(name: string, f: () => Promise<void>) {
@@ -77,8 +73,10 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
     'INSPECT',
     'GATE',
   ])
-  // the cells in their order, a zero dim; the release's run in its box, the failed one in the red tray
-  expect(cells(m.v.el)).toEqual(['LINE RUN', 'WORK 4/–*', expect.stringMatching(/^YOU \d+\*$/), 'WAIT 1*', 'FAIL 1*'])
+  // the foot: the week's numbers and the build slots; the release's run in its box, the failed one in the foot
+  const foot = () => html(m.find((e) => e.type === 'footer')!)
+  expect(foot().replaceAll('<!-- -->', '')).toMatch(/Kept this week: <b[^>]*>1<\/b>/)
+  expect(foot()).toContain('4/– build slots')
   expect(all(m.find((e) => e.props['data-release'] === 'p1')).some((e) => e.props['data-key'] === 'ENG-158')).toBe(true)
   expect(all(m.find((e) => e.props['data-tray'])).some((e) => e.props['data-key'] === 'ENG-159')).toBe(true)
   expect(html(m.card('ENG-162'))).toContain('#1 in queue')
@@ -86,16 +84,15 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the line
 
-  await m.lineMenu('Halt all')
-  expect(cells(m.v.el)[0]).toBe('LINE STOP*')
+  expect(await m.pause()).toBe('Pause')
+  expect(m.find((e) => e.props['data-pause'])!.props.children).toBe('Resume')
   expect(m.find((e) => e.props['data-station'] === 'QUEUE')!.props.className).toContain('halt')
   expect(html(m.card('ENG-162'))).toContain('STOP')
   expect((await m.lineMenu()).at(-1)!.sub![0]).toMatchObject({
     label: 'Resume',
     hint: expect.stringMatching(/^you · \d{1,2}:\d\d\s[AP]M$/),
   })
-  await m.lineMenu('Resume all')
-  expect(cells(m.v.el)[0]).toBe('LINE RUN')
+  expect(await m.pause()).toBe('Resume')
   expect(m.find((e) => e.props['data-station'] === 'QUEUE')!.props.className).not.toContain('halt')
 
   // pre: the card read ENG-142 by its host: its facts, the brief the builder gets, the line; Put on the line sends the key
@@ -668,7 +665,7 @@ test('the views: Floor and Board by their tabs and F; the board a column a phase
   await m.settle()
   expect(lanes()).toEqual([])
   expect(await m.you()).toEqual([])
-  expect(cells(m.v.el)[2]).toBe('YOU 0')
+  expect(m.find((e) => e.props['data-you-more'])).toBeUndefined()
   await act(async () => pick(m, ''))
   await m.settle()
   ;(await key('f'), await m.settle())
@@ -981,7 +978,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
     )
   state.hosts = mock.hosts()
   const t2 = await mount({ tickets: mockTickets(), call } as never)
-  await t2.lineMenu('Halt all') // any act reads the list again
+  await t2.pause() // any act reads the list again
   expect(html(t2.find((e) => e.props.role === 'status')!)).toContain('ENG-162 done in the tracker: off the line')
   t2.done()
 })
@@ -1085,7 +1082,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
   }
 })
 
-test('the YOU strip capped: its first three (a failure first, then the oldest), then +N more expanding it in place and back', async () => {
+test('the gate banner: its first entry (a failure first, then the oldest), its count expanding the rest in place and back', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
@@ -1094,7 +1091,7 @@ test('the YOU strip capped: its first three (a failure first, then the oldest), 
       .filter((e) => e.props['data-you'])
       .map((e) => e.props['data-you'])
   const more = () => m.find((e) => e.props['data-you-more'])!
-  expect(shown()).toHaveLength(3)
+  expect(shown()).toHaveLength(1)
   expect(shown()[0]).toBe('ENG-161') // waiting on a failed review
   const n = (await m.you()).length // opened
   expect(shown()).toHaveLength(n)
@@ -1102,9 +1099,8 @@ test('the YOU strip capped: its first three (a failure first, then the oldest), 
   expect(html(more())).toContain('fewer')
   await act(async () => more().props.onClick())
   await m.settle()
-  expect(shown()).toHaveLength(3)
-  expect(html(more())).toContain(`+${n - 3} more ›`)
-  expect(html(more())).toContain(`+${n - 1} more ›`) // a phone's: one entry, the rest under it
+  expect(shown()).toHaveLength(1)
+  expect(html(more())).toContain(`${n} waiting ›`)
   m.done()
 })
 
@@ -1182,7 +1178,7 @@ test("DD-165: a proposal decide was unsure of is the human's go, counted for the
 
 // The YOU cell and the count the page sends are needsYou's (lane.ts), as the badge's and the TUI's: a lost admission
 // and a chat awaiting an approval count beside the waiting item, whatever rows the strip shows.
-test("the page's YOU cell and its count: needsYou's number", async () => {
+test("the page's count for the sidebar: needsYou's number", async () => {
   const mock = createMockClient()
   const p1 = asProjectId('p1')
   state.hosts = mock
@@ -1208,6 +1204,5 @@ test("the page's YOU cell and its count: needsYou's number", async () => {
   const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
   await m.you()
   expect(counts.at(-1)).toMatchObject({ needs: 3 })
-  expect(cells(m.v.el)[2]).toMatch(/^YOU 3\b/)
   m.done()
 })

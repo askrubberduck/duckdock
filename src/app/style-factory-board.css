@@ -104,51 +104,38 @@
 .ptabs {
   display: none;
 }
-/* the ticket card: a drawer at the right */
+/* the ticket card: the inspector, the body's right column (factory.html) */
 .ff-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-pop);
-  width: 460px;
-  max-width: 100vw;
+  width: 340px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface-2);
-  box-shadow: var(--shadow-dialog);
-  animation: ffSlide 260ms var(--ease);
-}
-@keyframes ffSlide {
-  from {
-    transform: translateX(40px);
-    opacity: 0;
-  }
+  background: var(--surface-1);
+  border-left: 1px solid var(--border);
 }
 .ff-drawer .dh {
-  padding: var(--sp-3) var(--sp-4) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.ff-drawer .dh .row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
+  flex: none;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
-.ff-drawer .dh .close {
-  margin-left: auto;
+.ff-drawer .dt {
+  flex: 1;
+  min-width: 0;
 }
-.ff-drawer .dh .back {
+.ff-drawer .back {
   display: none;
 }
 .ff-drawer .db {
   flex: 1;
   overflow-y: auto;
-  padding: var(--sp-3) var(--sp-4) var(--sp-6);
+  padding: var(--sp-4);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
 }
 /* the card's Diff tab: the rest of the drawer, CodeView's scroll root its own */
 .ff-drawer .all-changes {
@@ -156,10 +143,6 @@
 }
 .ff-drawer .tabs {
   align-self: flex-start;
-}
-.ff-drawer h2 {
-  margin: 0;
-  font: 600 var(--t-md)/var(--lh-md) var(--font-sans);
 }
 .ff-drawer .ans {
   padding: var(--sp-3);

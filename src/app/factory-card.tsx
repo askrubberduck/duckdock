@@ -3,8 +3,8 @@
 // and title, then PHASE COND DETAIL; the answer form on top while it waits for the human; its acts; its limits; Log and,
 // with a workspace, Diff (its branch against its base, the workspace's diff view); the Log its history, a step each
 // (time, who, what, its verdict, open chat ›, a rework indented ↺) and its facts and prompt under details ›.
-// A drawer at the right (60% on a tablet, the whole screen with a back arrow on a phone); Esc closes it (the screen's
-// keys). Render functions, as factory-floor.tsx's.
+// The floor's inspector column at the right (a drawer on a tablet, the whole screen with a back arrow on a phone); Esc
+// closes it (the screen's keys). Render functions, as factory-floor.tsx's.
 import { lazy, Suspense, type ReactNode } from 'react'
 
 import type { Fmt } from '../client/fmt.ts'
@@ -18,11 +18,18 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import { Empty, IconButton, InBody } from './ui/ui.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
 
-// The drawer, in body (InBody).
-export function drawer(label: string, close: () => void, head: ReactNode, card: string, children: ReactNode) {
-  const box = (
+// The inspector (factory.html): the floor's right column; head its mono line, title its name in bold.
+export function drawer(
+  label: string,
+  close: () => void,
+  head: ReactNode,
+  card: string,
+  children: ReactNode,
+  title?: string,
+) {
+  return (
     <aside
       className="ff-drawer"
       role="dialog"
@@ -30,26 +37,26 @@ export function drawer(label: string, close: () => void, head: ReactNode, card: 
       data-card={card}
     >
       <div className="dh">
-        <div className="row">
-          <IconButton
-            icon="arrowLeft"
-            className="back"
-            label={t('factory.card.back')}
-            onClick={close}
-          />
-          {head}
-          <IconButton
-            icon="x"
-            className="close"
-            label={t('settings.close')}
-            onClick={close}
-          />
+        <IconButton
+          icon="arrowLeft"
+          className="back"
+          label={t('factory.card.back')}
+          onClick={close}
+        />
+        <div className="dt">
+          <div className="mono xs muted trunc">{head}</div>
+          {title && <b>{title}</b>}
         </div>
+        <IconButton
+          icon="x"
+          className="close"
+          label={t('settings.close')}
+          onClick={close}
+        />
       </div>
       <div className="db">{children}</div>
     </aside>
   )
-  return <InBody>{box}</InBody>
 }
 
 // The Diff tab: its workspace's branch against its base, read-only (no revert, no comment).
@@ -120,12 +127,9 @@ export function ticketCard({
   return drawer(
     `${i.key} ${titleOf(i)}`,
     close,
-    <span className="mono">
-      {i.key} · {p.name} · {kindName(i.kind)}
-    </span>,
+    `${i.key} · ${p.name} · ${kindName(i.kind)}`,
     i.key,
     <>
-      <h2>{titleOf(i)}</h2>
       <div className="flh">{ann(f, true)}</div>
       {form && <div className={`ans${f.cond === 'YOU' ? ' you' : ''}`}>{form}</div>}
       {acts.length > 0 && (
@@ -138,7 +142,7 @@ export function ticketCard({
           {acts.map((x) => (
             <button
               key={x.label}
-              className={`sm${x.primary ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+              className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
               title={x.title}
               disabled={x.disabled}
               onClick={() => x.act()}
@@ -150,8 +154,8 @@ export function ticketCard({
       )}
       {!i.writes && (
         <div data-limits>
-          <span className="fac-lab">{t('factory.card.limits')}</span>
-          <div className="dim small">{limitsOf(i, p.config).join(' · ')}</div>
+          <div className="section-label">{t('factory.card.limits')}</div>
+          <div className="meta">{limitsOf(i, p.config).join(' · ')}</div>
         </div>
       )}
       {ws && (
@@ -259,5 +263,6 @@ export function ticketCard({
         </>
       )}
     </>,
+    titleOf(i),
   )
 }

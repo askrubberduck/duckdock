@@ -17,16 +17,40 @@
 .ff-grp > h1 {
   margin: 0;
 }
-/* the line's cells, in the foot */
+/* the body: the floor and its inspector at the right */
+.ff-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ff-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+/* the week's numbers and the build slots, in the foot */
 .ff-foot {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  justify-content: space-between;
+  gap: var(--sp-3);
   flex: none;
   min-height: 28px;
   padding: 0 var(--sp-4);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.ff-foot b {
+  color: var(--fg);
+}
+.ff-foot [data-tray] {
+  display: inline-flex;
+  gap: var(--sp-2);
+  margin-left: var(--sp-2);
 }
 .an {
   display: inline-flex;
@@ -72,53 +96,6 @@
   font-family: var(--font-mono);
   min-width: 0;
   overflow-wrap: anywhere;
-}
-/* the header's cells: always the same, in order; a zero dim */
-.annr {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  align-items: center;
-  min-width: 0;
-}
-.ac {
-  white-space: nowrap;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--h-2xs);
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--border);
-  background: none;
-  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
-.ac.lit {
-  color: var(--fg);
-  border-color: var(--border-strong);
-}
-.ac.you.lit {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-.ac.fail.lit {
-  background: var(--err);
-  border-color: var(--err);
-  color: var(--bg);
-}
-.ac.line.lit {
-  border: 1.5px solid var(--err);
-  color: var(--err);
-}
-.ac.wait.lit,
-.ac.out {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-button.ac {
-  cursor: pointer;
 }
 .lane-h .pc,
 .ff-broken .pc {
@@ -166,34 +143,17 @@ button.ac {
 .fac-empty p {
   margin: 0;
 }
-/* the YOU strip: an entry a thing the human owes, one line of question, one button */
-.ff-you-more {
-  align-self: center;
-  min-height: 0;
-  height: var(--h-md);
-  padding: 0 var(--sp-2);
-  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-  background: none;
-  color: var(--accent-text);
-  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
-}
-.ff-you-more .narrow,
-.ff-you-more.phone-only {
-  display: none;
-}
+/* the gate: the first thing the human owes, its count opening the rest */
 .ff-needs {
   max-height: 40vh;
   overflow-y: auto;
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
+  flex-direction: column;
+  gap: var(--sp-2);
   padding: var(--sp-4) var(--sp-4) 0;
 }
 .ff-needs .decision {
-  flex: 1 1 300px;
-  max-width: 560px;
-  min-width: 0;
   animation: ffIn 420ms var(--ease) backwards;
 }
 @keyframes ffIn {
@@ -218,9 +178,17 @@ button.ac {
   text-align: left;
   font-weight: 400;
   white-space: normal;
+  cursor: pointer;
 }
 .tok:hover {
   border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok.on > .xs {
+  font-weight: 600;
 }
 .tok.need {
   border-color: var(--accent);
@@ -248,15 +216,13 @@ button.ac {
     transform: translateY(-16px);
   }
 }
-/* the Floor: the stations in a row (fewer on a tablet, down on a phone) */
+/* the Floor: the six columns in a row (fewer on a tablet, down on a phone) */
 .stations {
-  flex: 1;
-  overflow: auto;
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(150px, 1fr));
   gap: var(--sp-3);
   align-items: start;
-  align-content: start;
   padding: var(--sp-4);
 }
 .stn {
@@ -276,10 +242,6 @@ button.ac {
 .stn.halt {
   border-top-color: var(--err);
 }
-.stn.halt > :not(.stn-h) {
-  filter: grayscale(1);
-  opacity: 0.6;
-}
 .stn-h {
   display: flex;
   align-items: center;
@@ -294,6 +256,19 @@ button.ac {
   gap: 6px;
   font-weight: 600;
   color: var(--fg);
+}
+/* a station inside its column: its name over its tickets where the column holds several */
+.stn-grp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.stn-grp:empty {
+  display: none;
+}
+.stn-grp.halt {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 .ff-more,
 .bmore {
@@ -328,34 +303,17 @@ button.ac {
     transform: none;
   }
 }
-/* the release: a box a project, its candidate's keys dropping in, else its last tag */
+/* the release: a token a project, its next tag (a click its steps), its candidate's keys dropping in */
 .ff-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 72px;
-  padding: var(--sp-2);
-  border: 1.5px solid var(--border-strong);
-  border-top: 4px solid var(--pc, var(--border-strong));
-  background: var(--surface-1);
-  color: var(--fg);
-  text-align: left;
+  cursor: default;
 }
-.ff-box.tagged {
-  border-color: var(--ok);
-}
-.ff-box button {
-  min-height: 0;
+.ff-tag {
+  padding: 0;
   border: 0;
   background: none;
-  padding: 0;
+  cursor: pointer;
 }
-.ff-box .ff-tag {
-  font: 600 var(--t-md)/var(--font-extent) var(--font-mono);
-}
-.ff-box .ff-tag.fresh {
+.ff-tag.fresh {
   animation: ffStamp 700ms var(--ease) backwards;
 }
 @keyframes ffStamp {
@@ -374,10 +332,11 @@ button.ac {
   gap: var(--sp-1);
 }
 .ff-box .keys button {
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   padding: 0 var(--sp-1);
+  border: 0;
   background: var(--surface-2);
   color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
 .ff-box .keys button.in {
   animation: ffDrop 500ms var(--ease) backwards;
@@ -388,29 +347,24 @@ button.ac {
     opacity: 0;
   }
 }
-/* the week: KEPT, FAILED and the red tray; the one toast */
-.ff-week {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 48px;
-  padding: var(--sp-2) var(--sp-4);
-  border-top: 1px solid var(--border);
-}
-.ff-tray {
-  display: flex;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--err-soft);
-}
+/* the one toast, in the foot */
 .ff-toast {
-  margin-left: auto;
-  max-width: 55%;
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-mono);
-  color: var(--fg-muted);
   opacity: 0;
   transition: opacity 300ms var(--ease);
 }
 .ff-toast.on {
   opacity: 1;
+}
+/* the Lessons tab: a project's lessons, its name over them in All */
+.ff-lessons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+.ff-lessons summary {
+  display: none;
 }

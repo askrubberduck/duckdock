@@ -141,18 +141,11 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
   }
   const items = lineMenu({ projects: [p], form: true }, acts)
-  expect(labels(items)).toEqual([
-    t('factory.putOnGate'),
-    t('factory.haltAll'),
-    t('factory.resumeAll'),
-    null,
-    'demo · local',
-  ])
-  expect(items.slice(0, 3).map((x) => x!.disabled ?? false)).toEqual([false, false, true]) // none halted
+  expect(labels(items)).toEqual([t('factory.putOnGate'), null, 'demo · local'])
   expect(items[0]!.checked).toBe(true) // the form open
   press(items, t('factory.putOnGate'))
-  press(items, t('factory.haltAll'))
   const sub = items.at(-1)!.sub!
+  press(sub, t('factory.halt'))
   expect(labels(sub)).toEqual([
     t('factory.halt'),
     t('factory.resumeAuto'),
