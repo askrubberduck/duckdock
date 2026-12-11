@@ -81,7 +81,7 @@ export function Dialog({
           if (e.defaultPrevented) return
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             const b = ref.current!.querySelector<HTMLButtonElement>(
-              '.dialog-foot .solid:not(:disabled), .actions .primary:not(:disabled)',
+              '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',
             )
             if (b) (e.preventDefault(), b.click())
             return
