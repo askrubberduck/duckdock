@@ -40,19 +40,22 @@ const mcpLines = (x: KitExec | null) =>
         ]
       : []),
   ])
-function Diff({ a, b }: { a: string[]; b: string[] }) {
+function Diff({ head, a, b }: { head: string; a: string[]; b: string[] }) {
   const d = lineDiff(a.join('\n'), b.join('\n'))
   return (
-    <pre className="kit-diff">
-      {d.map((x, i) => (
-        <span
-          key={i}
-          className={x.op === '+' ? 'add' : x.op === '-' ? 'del' : ''}
-        >
-          {`${x.op} ${x.line}\n`}
-        </span>
-      ))}
-    </pre>
+    <div className="output">
+      <div className="output-head">{head}</div>
+      <pre>
+        {d.map((x, i) => (
+          <span
+            key={i}
+            className={x.op === '+' ? 'add' : x.op === '-' ? 'del' : ''}
+          >
+            {`${x.op} ${x.line}\n`}
+          </span>
+        ))}
+      </pre>
+    </div>
   )
 }
 
@@ -75,77 +78,68 @@ export function KitApprove({
   const from = r?.from ?? null
   return (
     <Dialog
-      className="kit-approve"
+      style={{ width: 'min(640px, 92vw)' }}
       onClose={close}
     >
-      <h3>
+      <h2 className="title">
         {t('kits.approve.title', {
           name: kit.name,
           from: from ? short(from.version) : '—',
           to: short(r?.to.version ?? kit.version),
         })}
-      </h3>
+      </h2>
       <p className="muted">{t('kits.approve.scope', { n: hosts })}</p>
       <Err e={s.err} />
       {r && (
         <>
           {(!!execLines(r.to).length || !!execLines(from).length) && (
-            <>
-              <b>{t('kits.approve.tools')}</b>
-              <Diff
-                a={execLines(from)}
-                b={execLines(r.to)}
-              />
-            </>
+            <Diff
+              head={t('kits.approve.tools')}
+              a={execLines(from)}
+              b={execLines(r.to)}
+            />
           )}
           {(r.to.install !== null || from?.install) && (
-            <>
-              <b>install.sh</b>
-              <Diff
-                a={(from?.install ?? '').split('\n')}
-                b={(r.to.install ?? '').split('\n')}
-              />
-            </>
+            <Diff
+              head="install.sh"
+              a={(from?.install ?? '').split('\n')}
+              b={(r.to.install ?? '').split('\n')}
+            />
           )}
           {(!!mcpLines(r.to).length || !!mcpLines(from).length) && (
-            <>
-              <b>MCP</b>
-              <Diff
-                a={mcpLines(from)}
-                b={mcpLines(r.to)}
-              />
-            </>
+            <Diff
+              head="MCP"
+              a={mcpLines(from)}
+              b={mcpLines(r.to)}
+            />
           )}
           <p className="muted">{t('kits.approve.hint')}</p>
           <details
-            className="section adv"
+            className="output"
             open={![r.to, from].some((x) => x && (execLines(x).length || x.install || mcpLines(x).length))}
           >
-            <summary>
-              <b>
-                {t('kits.approve.files', {
-                  added: r.files.added.length,
-                  changed: r.files.changed.length,
-                  removed: r.files.removed.length,
-                })}
-              </b>
+            <summary className="output-head">
+              {t('kits.approve.files', {
+                added: r.files.added.length,
+                changed: r.files.changed.length,
+                removed: r.files.removed.length,
+              })}
             </summary>
-            <pre className="kit-diff">{reviewFiles(r).join('\n')}</pre>
+            <pre>{reviewFiles(r).join('\n')}</pre>
           </details>
           <p className="muted">
             {from ? t('kits.approve.holds', { v: short(from.version) }) : t('kits.approve.holdsNone')}
           </p>
         </>
       )}
-      <div className="actions">
+      <div className="dialog-foot">
         <button
-          className="btn"
+          className="btn ghost"
           type="button"
           onClick={close}
         >
           {t('kits.approve.later')}
         </button>
-        <span className="grow" />
         <button
           type="button"
           className="btn solid"
@@ -182,17 +176,13 @@ export function KitLog({
 }) {
   const { text, err } = useKitLog(client.call, host, name, live, rev)
   return (
-    <Dialog
-      className="notices install-log"
-      onClose={close}
-    >
-      <h3>{t('kits.logTitle', { name, host })}</h3>
+    <Dialog onClose={close}>
+      <h2 className="title">{t('kits.logTitle', { name, host })}</h2>
       <Err e={err} />
       {text ? <LogView text={text} /> : text === '' && <p className="muted">{t('kits.logNone')}</p>}
-      <div className="actions">
-        <span className="grow" />
+      <div className="dialog-foot">
         <button
-          className="btn"
+          className="btn ghost"
           type="button"
           onClick={close}
         >
