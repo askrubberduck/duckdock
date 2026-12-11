@@ -7,17 +7,10 @@
 .fv-split > .viewer-wrap {
   min-width: 0;
 }
+/* the kit inspector at the mockup's 330px */
 .art-threads {
   width: 330px;
   flex: none;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--surface-1);
-  border-left: 1px solid var(--border);
-}
-.art-threads > .panel-head {
-  justify-content: space-between;
 }
 .th-list {
   flex: 1;
