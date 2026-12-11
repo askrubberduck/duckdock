@@ -267,7 +267,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('ENG-161')
       expect(card()).toContain('ENG-161 · demo · code')
       expect(card()).toMatch(
-        /<span class="an ph INSPECT">INSPECT<\/span><span class="an YOU">YOU<\/span><span class="dt">resolve<\/span>/,
+        /<span class="badge">INSPECT<\/span><span class="badge-need">YOU<\/span><span class="meta">resolve<\/span>/,
       )
       expect(html(need('ENG-161'))).toContain('defect: no commits on the branch')
       expect(html(need('ENG-161'))).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')

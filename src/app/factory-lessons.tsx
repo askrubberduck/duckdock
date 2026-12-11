@@ -21,9 +21,9 @@ export function lessonActs(
 ) {
   const edited = text.trim() !== l.text && text.trim()
   return (
-    <div className="fac-acts">
+    <div className="hrow flex-wrap gap-1">
       <input
-        className="input"
+        className="input grow"
         aria-label={t('factory.lessonText')}
         value={text}
         maxLength={MAX_LESSON}
@@ -85,19 +85,15 @@ export function Lessons({
     )
     return () => void (live = false)
   }, [open, tick, host, project])
-  return (
-    <details
-      className="fac-lessons"
-      open={shown || undefined}
-      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
-    >
-      <summary className="muted">{t('factory.lessons')}</summary>
+  const body = (
+    <>
       {open && !ls.length && <Empty>{t('factory.noLessons')}</Empty>}
       {(['active', 'proposed', 'retired'] as const).map(
         (st) =>
           ls.some((l) => l.state === st) && (
             <div
               key={st}
+              className="vstack"
               data-lessons={st}
             >
               <div className="section-label">{t(`factory.lessonState.${st}`)}</div>
@@ -107,7 +103,7 @@ export function Lessons({
                   <div
                     key={l.id}
                     data-lesson={l.id}
-                    className={st === 'retired' ? 'muted' : ''}
+                    className={`hrow flex-wrap${st === 'retired' ? ' muted' : ''}`}
                   >
                     <b className="mono">L{l.id}</b> {st !== 'proposed' && l.text}{' '}
                     <span className="muted">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
@@ -130,6 +126,18 @@ export function Lessons({
             </div>
           ),
       )}
+    </>
+  )
+  // the screen's Lessons tab: open, no fold
+  return shown ? (
+    <div className="vstack gap-3">{body}</div>
+  ) : (
+    <details
+      className="vstack"
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="muted">{t('factory.lessons')}</summary>
+      {body}
     </details>
   )
 }

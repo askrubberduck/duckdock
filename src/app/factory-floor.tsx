@@ -26,12 +26,15 @@ export type Menu = (k: string, at: { x: number; y: number }) => void
 
 // PHASE, COND (its object) and DETAIL as board codes; phase: shown (the board's cards, the card's head).
 export const ann = (f: Fmt, phase?: boolean) => (
-  <span className="ff-fl">
-    {phase && <span className={`an ph ${f.phase}`}>{f.phase}</span>}
-    {f.cond && <span className={`an ${f.cond}`}>{[f.cond, f.obj].filter(Boolean).join(' ')}</span>}
-    <span className="dt">{f.detail}</span>
+  <span className="hstack flex-wrap gap-1">
+    {phase && <span className={`badge${f.phase === 'FAILED' ? ' err' : ''}`}>{f.phase}</span>}
+    {f.cond && <span className={condClass(f.cond)}>{[f.cond, f.obj].filter(Boolean).join(' ')}</span>}
+    <span className="meta">{f.detail}</span>
   </span>
 )
+// A COND as a kit badge: YOU the human's accent, FAIL and STOP an error, WAIT a warning.
+export const condClass = (c: string) =>
+  c === 'YOU' ? 'badge-need' : c === 'WAIT' ? 'badge warn' : c === 'FAIL' || c === 'STOP' ? 'badge err line' : 'badge'
 const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 const tone = (f: Fmt) => (f.cond === 'YOU' ? ' need' : f.cond === 'FAIL' ? ' bad' : '')
 
@@ -128,7 +131,7 @@ export function floor({
   const boxes = projects.filter(({ p }) => candidateOf(p.items).length || p.releases?.tags.length)
   return (
     <div
-      className="stations fac-body"
+      className="stations"
       data-floor
     >
       {FLOOR.map(([name, ss, dot]) => {
@@ -159,7 +162,7 @@ export function floor({
               return (
                 <div
                   key={s}
-                  className={`stn-grp${stopped && s !== 'GATE' ? ' halt' : ''}`}
+                  className={`vstack${stopped && s !== 'GATE' ? ' halt' : ''}`}
                   data-station={s}
                 >
                   {ss.length > 1 && (xs.length > 0 || bs.length > 0) && (
@@ -168,7 +171,7 @@ export function floor({
                   {q.map((x) => chip(x, open, menu, x.k === sel))}
                   {s === 'QUEUE' && xs.length > 1 && (
                     <button
-                      className="link ff-more"
+                      className="btn ghost sm"
                       aria-expanded={all}
                       onClick={() => setUi({ all: !all })}
                     >
@@ -212,14 +215,14 @@ function releaseBox(p: FactoryProject, pc: string, f: Fmt | undefined, open: () 
   return (
     <div
       key={`${p.host}/${p.id}`}
-      className={`tok ff-box${f ? tone(f) : ''}`}
+      className={`tok${f ? tone(f) : ''}`}
       style={pcOf(pc)}
       data-release={p.id}
     >
       <span className="tok-top">
         <span className="meta">{p.name}</span>
         <button
-          className={`meta ff-tag${last && ageOf('tag', `${p.host}/${p.id}/${last.tag}`) < MOTION_MS ? ' fresh' : ''}`}
+          className={`link meta${last && ageOf('tag', `${p.host}/${p.id}/${last.tag}`) < MOTION_MS ? ' fresh' : ''}`}
           aria-haspopup="dialog"
           onClick={open}
         >
@@ -227,11 +230,11 @@ function releaseBox(p: FactoryProject, pc: string, f: Fmt | undefined, open: () 
         </button>
       </span>
       {runs.length > 0 ? (
-        <span className="keys">
+        <span className="hstack flex-wrap gap-1">
           {runs.map((i) => (
             <button
               key={i.key}
-              className={ageOf('join', `${p.host}/${p.id}/${i.key}`) < MOTION_MS ? 'in' : undefined}
+              className={`chip${ageOf('join', `${p.host}/${p.id}/${i.key}`) < MOTION_MS ? ' in' : ''}`}
               data-tok={`${p.host}/${p.id}/${i.key}`}
               data-key={i.key}
               data-state={i.state}

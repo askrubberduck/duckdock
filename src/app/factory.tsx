@@ -656,10 +656,10 @@ export function Factory({
       aria-label={t('factory.title')}
     >
       <header
-        className="bar ff-top"
+        className="topbar gap-3"
         data-tauri-drag-region
       >
-        <div className="ff-grp">
+        <div className="hrow gap-2">
           {nav}
           <h1 className="title">{t('factory.title')}</h1>
           <Select
@@ -675,7 +675,8 @@ export function Factory({
             })}
           />
           <div
-            className="tabs"
+            className="tabs bare"
+            style={{ marginLeft: 'var(--sp-2)' }}
             role="tablist"
           >
             {(['floor', 'board', 'lessons'] as const).map((v) => (
@@ -691,7 +692,7 @@ export function Factory({
             ))}
           </div>
         </div>
-        <div className="ff-grp">
+        <div className="hrow gap-2">
           <button
             className="btn ghost sm"
             aria-label={t('factory.legend.open')}
@@ -751,15 +752,15 @@ export function Factory({
         </div>
       </header>
       <div className="ff-body">
-        <div className="ff-wrap">
+        <div className="floor-wrap">
           {broken.map((b) => (
             <div
               key={`${b.host}/${b.id}`}
-              className="banner err flat ff-broken"
+              className="banner err"
               role="alert"
               data-broken={b.id}
             >
-              <b>
+              <b className="hstack flex-none">
                 {b.pc && (
                   <i
                     className="pc"
@@ -768,7 +769,7 @@ export function Factory({
                 )}
                 {b.name}
               </b>
-              <span>{t('factory.settingsBroken', { error: b.error })}</span>
+              <span className="grow">{t('factory.settingsBroken', { error: b.error })}</span>
               <button
                 className="btn sm"
                 onClick={() => openProject(b.host, b.id)}
@@ -779,7 +780,7 @@ export function Factory({
           ))}
           {yous.length > 0 && (
             <div
-              className="ff-needs"
+              className="vstack"
               role="region"
               aria-label={t('factory.you.title')}
             >
@@ -841,7 +842,7 @@ export function Factory({
           )}
           {err && (
             <div
-              className="err ff-err"
+              className="err"
               role="alert"
             >
               {err}
@@ -849,8 +850,8 @@ export function Factory({
           )}
           {unset.length > 0 && (
             // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
-            <div className="fac-empty">
-              <p>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</p>
+            <div className="vstack items-start">
+              <span>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</span>
               <button
                 className="btn sm"
                 onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
@@ -861,9 +862,9 @@ export function Factory({
           )}
           {none ? (
             // hostd's lists are in: no project has the factory on, nor anything on a line
-            <div className="fac-empty">
+            <div className="vstack items-start">
               <b>{t('factory.empty')}</b>
-              <p className="muted">{t('factory.emptyHow')}</p>
+              <span className="muted">{t('factory.emptyHow')}</span>
               <button
                 className="btn sm"
                 onClick={() => setUp(up[0]!)}
@@ -885,7 +886,7 @@ export function Factory({
             })
           ) : fv === 'lessons' ? (
             // each project's lessons on the line, its name over them in All
-            <div className="ff-lessons fac-body">
+            <div className="vstack gap-4">
               {projects
                 .filter((p) => p.config)
                 .map((p) => (
@@ -1001,16 +1002,20 @@ export function Factory({
         })}
       <footer className="ff-foot">
         <span>
-          {t('factory.week.kept')}: <b className="mono">{s.kept}</b> · {t('factory.week.failed')}:{' '}
+          {t('factory.week.kept')}: <b className="mono ink">{s.kept}</b> · {t('factory.week.failed')}:{' '}
           <button
             className={`link mono${failed.length ? ' err' : ''}`}
             onClick={() => go('board')}
           >
             {failed.length}
           </button>
+          {failed.length > 0 && ' '}
           {failed.length > 0 && (
             // the failed tickets: a click opens a card
-            <span data-tray>
+            <span
+              className="hstack gap-2"
+              data-tray
+            >
               {failed.map((x) => (
                 <button
                   key={x.k}
@@ -1028,7 +1033,7 @@ export function Factory({
           )}
         </span>
         {toastOf(toast.text)}
-        <span className="ff-grp">
+        <span className="hrow gap-2">
           {cells
             .filter((c) => c.agent)
             .map((c) => (

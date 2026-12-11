@@ -580,9 +580,6 @@ html:is(.phone, .tablet) .ff {
 html:is(.phone, .tablet) .ff > * {
   flex-shrink: 0;
 }
-html:is(.phone, .tablet) .ff > .fac-body {
-  flex: 1 0 auto;
-}
 html:is(.phone, .tablet) .fac-enqueue {
   max-height: none;
   overflow: visible;

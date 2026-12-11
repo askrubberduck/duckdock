@@ -50,7 +50,7 @@ const SELECTORS = [
   '.wi-tacts textarea',
   '.wi-tacts .dd-sel',
   '.stn',
-  '.ff-needs .decision',
+  '.floor-wrap .decision',
   '.bcell',
   '.settings-nav',
   '.settings-main',
@@ -445,7 +445,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // what the checks below measure is there to measure
   for (const [k, sel] of [
     ['floor', '.stn'],
-    ['floor', '.ff-needs .decision'],
+    ['floor', '.floor-wrap .decision'],
     ['board', '.bcell'],
     ['work', '.work .card'],
     ['ticket', '.wi-grid > *'],
@@ -485,7 +485,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // the floor: the line runs down, a station a row across the phone, its chips readable; the YOU strip's entries
   // across it; the board one column at a time
   for (const c of b('floor', '.stn')) expect(c.w).toBeGreaterThan(340)
-  for (const c of b('floor', '.ff-needs .decision')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.floor-wrap .decision')) expect(c.w).toBeGreaterThan(340)
   expect(new Set(b('board', '.bcell').map((c) => c.x)).size).toBe(1)
   for (const c of b('board', '.bcell')) expect(c.w).toBeGreaterThan(340)
   // settings: the nav list fills the phone; a pick shows its page alone (the back in its head returns)

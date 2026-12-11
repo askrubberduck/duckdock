@@ -1,3 +1,5 @@
+/* Kit section 14 (system.css: factory floor stations and tokens, board column head and card). The kit port in
+   src/app/ui/ lacks it, so it stays here until it moves there. */
 .stn {
   display: flex;
   flex-direction: column;
@@ -27,39 +29,95 @@
   font-weight: 600;
   color: var(--fg);
 }
+.tok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+.tok:hover {
+  border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok.need {
+  border-color: var(--accent);
+}
+.tok-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.col-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  font-weight: 600;
+}
+.wcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
+
+/* A token here is a button: undo the button's own box and text */
+button.tok {
+  align-items: stretch;
+  height: auto;
+  min-width: 0;
+  color: var(--fg);
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+/* the open token's title in bold (factory.html) */
+.tok.on > .xs {
+  font-weight: 600;
+}
+/* a failed ticket: the kit draws only the human's need */
+.tok.bad {
+  border-color: var(--err);
+}
+.tok-top > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The screen (factory.html): the bar, the floor with its inspector at the right, the status foot */
 .ff {
   min-height: 0;
   overflow: hidden;
 }
-/* the header (factory.html): title, project, views left; the tools right; one row */
-.ff-top {
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-4);
-}
-.ff-grp {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.ff-grp > h1 {
-  margin: 0;
-}
-/* the body: the floor and its inspector at the right */
 .ff-body {
   flex: 1;
   min-height: 0;
   display: flex;
 }
-.ff-wrap {
+.floor-wrap {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
   overflow: auto;
 }
-/* the week's numbers and the build slots, in the foot */
+.stations {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(150px, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
 .ff-foot {
   display: flex;
   align-items: center;
@@ -73,210 +131,26 @@
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }
-.ff-foot b {
-  color: var(--fg);
+/* the bar is the title bar while the sidebar is hidden: the shell pads only a .bar */
+[data-tauri] .app.left-off > .ff > .topbar {
+  padding-left: var(--titlebar-left);
 }
-.ff-foot [data-tray] {
-  display: inline-flex;
-  gap: var(--sp-2);
-  margin-left: var(--sp-2);
-}
-.an {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: var(--h-2xs);
-  padding: 0 var(--sp-1);
-  font: 600 var(--t-xs)/var(--font-extent) var(--font-mono);
-  white-space: nowrap;
-}
-.an.ph {
-  min-width: 8.4ch;
-  color: var(--fg-muted);
-  background: var(--surface-2);
-}
-.an.ph.FAILED {
-  color: var(--err);
-}
-.an.FAIL {
-  background: var(--err);
-  color: var(--bg);
-}
-.an.YOU {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-.an.STOP {
-  box-shadow: inset 0 0 0 1.5px var(--err);
-  color: var(--err);
-}
-.an.WAIT {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.ff-fl {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-.ff-fl .dt {
-  font-family: var(--font-mono);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.lane-h .pc,
-.ff-broken .pc {
+/* a project's colour stripe */
+.pc {
   width: 4px;
   height: 12px;
   background: var(--pc);
 }
-/* a project whose settings do not read: its row under the bar (factory.tsx broken) */
-.ff-broken {
-  flex: none;
-  padding: var(--sp-2) var(--sp-4);
-}
-.ff-broken > b {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-}
-.ff-broken > span {
-  flex: 1;
-}
-.lane-h small {
-  color: var(--fg-muted);
-  font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
-}
-.lane-h .nd {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.ff-err {
-  padding: var(--sp-1) var(--sp-3);
-}
-/* nothing on the line: what hostd says, how to turn it on, the settings */
-.fac-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  max-width: 60ch;
-  padding: var(--sp-3);
-}
-.fac-empty p {
-  margin: 0;
-}
-/* the gate: the first thing the human owes, its count opening the rest */
-.ff-needs {
-  max-height: 40vh;
-  overflow-y: auto;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-4) var(--sp-4) 0;
-}
-.ff-needs .decision {
-  animation: ffIn 420ms var(--ease) backwards;
-}
-@keyframes ffIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-/* a token (factory.html): key and COND, title, DETAIL and project */
-.tok {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-  align-items: stretch;
-  min-width: 0;
-  min-height: 0;
-  height: auto;
-  color: var(--fg);
-  text-align: left;
-  font-weight: 400;
-  white-space: normal;
-}
-.tok:hover {
-  border-color: var(--border-strong);
-}
-.tok.on {
-  background: var(--selected);
-  border-color: var(--fg);
-}
-.tok.need {
-  border-color: var(--accent);
-}
-.tok.on > .xs {
-  font-weight: 600;
-}
-.tok.bad {
-  border-color: var(--err);
-}
-.tok-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-1);
-  min-width: 0;
-  white-space: nowrap;
-}
-.tok-top > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tok.lift {
-  animation: ffLift 900ms var(--ease) 1;
-}
-@keyframes ffLift {
-  40% {
-    transform: translateY(-16px);
-  }
-}
-/* the Floor: the six columns in a row (fewer on a tablet, down on a phone) */
-.stations {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(150px, 1fr));
-  gap: var(--sp-3);
-  align-items: start;
-  padding: var(--sp-4);
-}
+
+/* The line paused: its stations red, their tickets grey */
 .stn.halt {
   border-top-color: var(--err);
 }
-/* a station inside its column: its name over its tickets where the column holds several */
-.stn-grp {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.stn-grp:empty {
-  display: none;
-}
-.stn-grp.halt {
+.vstack.halt {
   filter: grayscale(1);
   opacity: 0.6;
 }
-.ff-more,
-.bmore {
-  align-self: flex-start;
-  padding: var(--sp-1) 0;
-  text-decoration: underline;
-}
-/* a station's quiet loop while it works (none with reduced motion) */
+/* A station's quiet loop while it works (none with reduced motion) */
 .lp {
   display: inline-block;
   position: relative;
@@ -303,14 +177,16 @@
     transform: none;
   }
 }
-/* the release: a token a project, its next tag (a click its steps), its candidate's keys dropping in */
-.ff-box {
-  cursor: default;
+/* motion.ts: a YOU just raised lifts, a new tag stamps, a key joins its release */
+.tok.lift {
+  animation: ffLift 900ms var(--ease) 1;
 }
-.ff-tag {
-  padding: 0;
+@keyframes ffLift {
+  40% {
+    transform: translateY(-16px);
+  }
 }
-.ff-tag.fresh {
+.fresh {
   animation: ffStamp 700ms var(--ease) backwards;
 }
 @keyframes ffStamp {
@@ -323,18 +199,7 @@
     opacity: 1;
   }
 }
-.ff-box .keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.ff-box .keys button {
-  padding: 0 var(--sp-1);
-  background: var(--surface-2);
-  color: var(--fg-muted);
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-}
-.ff-box .keys button.in {
+.chip.in {
   animation: ffDrop 500ms var(--ease) backwards;
 }
 @keyframes ffDrop {
@@ -354,55 +219,28 @@
 .ff-toast.on {
   opacity: 1;
 }
-/* the Lessons tab: a project's lessons, its name over them in All */
-.ff-lessons {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-}
-.ff-lessons summary {
-  display: none;
-}
 @media (max-width: 1100px) {
   .stations {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
-  .ff-needs {
-    padding: var(--sp-2) var(--sp-3);
-    flex-direction: column;
-    flex-wrap: nowrap;
-  }
   .stn:not(.active) > .faint {
     display: none;
   }
-  .ff-needs .decision .btn {
-    width: 100%;
-    height: var(--h-bar);
-  }
-  .ff-needs .trunc {
-    white-space: normal;
-  }
-  .ff-top {
+  /* the bar's tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
+  .ff > .topbar {
     flex-wrap: wrap;
     height: auto;
     padding: var(--sp-1) var(--sp-3);
   }
-  /* the tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
-  .ff-grp {
+  .ff > .topbar > .hrow {
     flex-wrap: wrap;
+  }
+  .floor-wrap {
+    padding: var(--sp-3);
   }
   .stations {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--sp-3);
   }
-  .ff-toast {
-    max-width: none;
-  }
-}
-/* the head, the strip and the floor scroll as one on touch: the strip needs no scroll of its own */
-html:is(.phone, .tablet) .ff-needs {
-  max-height: none;
 }
