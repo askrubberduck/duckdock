@@ -48,7 +48,6 @@
   margin-inline-end: var(--sp-1);
   padding: 0 var(--sp-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   font-size: var(--text-sm);
 }
 .agent-host-controls {
@@ -140,14 +139,12 @@ button.auth-card b {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  border-radius: var(--r-sm);
   background: var(--hover);
   color: var(--fg-muted);
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
 }
 .prov-list {
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 .prov-item + .prov-item {
   border-top: 1px solid var(--border);
@@ -178,7 +175,6 @@ button.auth-card b {
 .prov-empty {
   padding: var(--sp-3);
   border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
 }
 .prov-foot {
   display: flex;
@@ -316,7 +312,7 @@ button.ctx-ring {
   stroke-width: 2.5;
 }
 .ctx-track {
-  stroke: var(--surface-3);
+  stroke: var(--surface-2);
 }
 button.ctx-ring:hover .ctx-track {
   stroke: var(--border);
@@ -353,7 +349,6 @@ html.phone .ctx-strip {
   gap: var(--sp-1);
   min-width: 0;
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
 }
 .ctx-cell.ctx-context {
   flex-grow: 1.5;
@@ -523,7 +518,7 @@ button.run-line {
   visibility: visible;
 }
 .task-row[aria-pressed="true"] {
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 .task-row.ended {
   color: var(--fg-muted);
@@ -604,7 +599,6 @@ details.card.adv[open] > summary {
   min-height: 112px;
   padding: var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   cursor: grab;
   outline: none;
@@ -854,7 +848,6 @@ button.model-chip.inh .chip-val {
   width: 288px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   pointer-events: none;
@@ -885,7 +878,6 @@ button.model-chip.inh .chip-val {
   margin: 0 var(--sp-2) var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   overflow: hidden;
-  border-radius: var(--r-sm);
   background: var(--surface-1);
   color: var(--fg-muted);
   font: var(--text-sm)/var(--lh-sm) var(--font-mono);

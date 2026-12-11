@@ -147,7 +147,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-2);
 }
 .settings .layer-bar > .mono {
@@ -184,7 +183,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
 }
 .settings .card.danger-zone {
   border: 1px solid color-mix(in srgb, var(--err) 40%, transparent);
-  border-radius: var(--r-lg);
   padding: var(--sp-3) var(--sp-4);
 }
 .settings .card p {
@@ -305,7 +303,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
 }
 .settings .mode {
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-md);
 }
 .settings .mode.on {
   background: var(--selected);
@@ -389,7 +386,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   min-height: var(--h-md);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
 }
 .unit-in:focus-within {
   border-color: var(--ring);

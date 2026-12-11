@@ -127,7 +127,6 @@
 .sys-stack > .load-list {
   padding: var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
 }
 .procs .load-list {

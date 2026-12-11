@@ -33,7 +33,6 @@
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 .report-tiles .tile b {
   font-size: var(--text-xl);
@@ -188,7 +187,6 @@
 .report-tip i {
   width: 8px;
   height: 8px;
-  border-radius: var(--r-sm);
 }
 .report-tip-total {
   border-top: 1px solid var(--border);
@@ -217,7 +215,6 @@
 .report-legend i {
   width: 8px;
   height: 8px;
-  border-radius: var(--r-sm);
 }
 .report-table {
   width: 100%;

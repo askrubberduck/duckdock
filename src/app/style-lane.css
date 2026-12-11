@@ -29,8 +29,7 @@
   align-items: center;
   gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+  background: var(--surface-2);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
@@ -42,7 +41,6 @@
 }
 .ecard {
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   overflow: hidden;
   margin: var(--sp-1) 0; /* a run of them reads as one list */
@@ -70,7 +68,7 @@
   display: inline-grid;
   place-items: center;
   font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--fg);
 }
 .ecard .ic.ok {
@@ -332,7 +330,6 @@
   width: 36px;
   height: 48px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   font: 600 var(--text-2xl)/var(--font-extent) var(--font-mono);
 }
@@ -353,7 +350,6 @@
   margin: 0;
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
   background: var(--surface-2);
 }
 .pair-kv dt {
@@ -388,7 +384,6 @@ html.phone.kb .pair-hero .logo {
 .review-card {
   border: 1px solid var(--border);
   border-left: 2px solid var(--border-strong);
-  border-radius: var(--r-md);
   padding: var(--sp-2) var(--sp-3);
   display: grid;
   gap: var(--sp-1);

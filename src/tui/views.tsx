@@ -67,7 +67,7 @@ export const C = {
   'gh-attention': tok('--gh-attention'),
   'gh-attention-emphasis': tok('--gh-attention-emphasis'),
   ghOn: tok('--gh-on-emphasis'),
-  userBg: tok('--surface-3'),
+  userBg: tok('--surface-2'),
   panel: tok('--surface-2'), // a panel over the screen (/factory's inspector)
   selBg: mix(tok('--fg'), 0.08, tok('--bg')),
   diffAdd: mix(tok('--ok'), 0.12, tok('--bg')),

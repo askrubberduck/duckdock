@@ -22,14 +22,13 @@
   flex: none;
   height: var(--h-2xs);
   padding: 0 var(--sp-1);
-  border-radius: var(--r-sm);
   font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
   white-space: nowrap;
 }
 .an.ph {
   min-width: 8.4ch;
   color: var(--fg-muted);
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 .an.ph.FAILED {
   color: var(--err);
@@ -127,7 +126,6 @@ button.ac {
   height: var(--h-md);
   padding: 0 var(--sp-2);
   border: 0;
-  border-radius: var(--r-md);
   background: transparent;
   color: var(--fg-muted);
   font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
@@ -178,14 +176,12 @@ button.ac {
 :is(.ff, .ff-drawer) .tabs {
   display: inline-flex;
   padding: var(--sp-1);
-  border-radius: var(--r-md);
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 :is(.ff, .ff-drawer) .tabs button {
   height: var(--h-sm);
   padding: 0 var(--sp-3);
   border: 0;
-  border-radius: var(--r-sm);
   background: transparent;
   color: var(--fg-muted);
   font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
@@ -243,7 +239,6 @@ button.ac {
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);
   max-width: 560px;
   min-width: 300px;
-  border-radius: var(--r-lg);
   background: var(--selected);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   animation: ffIn 420ms var(--ease) backwards;
@@ -273,7 +268,6 @@ button.ac {
 .need button.go {
   height: var(--h-md);
   padding: 0 var(--sp-3);
-  border-radius: var(--r-md);
   border: 0;
   background: var(--accent);
   color: var(--accent-fg);
@@ -288,7 +282,6 @@ button.ac {
   gap: var(--sp-2);
   height: var(--h-sm);
   padding: 0 var(--sp-2) 0 var(--sp-2);
-  border-radius: var(--r-md);
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--fg);
@@ -439,7 +432,7 @@ button.ac {
   width: 24px;
   height: 4px;
   border-radius: var(--r-0);
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 .lp::after {
@@ -511,8 +504,7 @@ button.ac {
   font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   padding: 0 var(--sp-1);
   min-height: 0;
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--fg-muted);
 }
 .ff-box .keys button.in {
@@ -537,7 +529,6 @@ button.ac {
   display: flex;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-md);
   background: var(--err-soft);
 }
 .ff-toast {

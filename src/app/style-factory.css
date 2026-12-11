@@ -47,7 +47,6 @@
   gap: var(--sp-2);
   padding: var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
   background: var(--surface-1);
 }
 .fac-ready .fac-lab {
@@ -111,7 +110,6 @@
 .fac-kind {
   display: inline-block;
   padding: var(--sp-1) var(--sp-1);
-  border-radius: var(--r-sm);
   border: 1px solid var(--border-strong);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
@@ -128,7 +126,6 @@
 }
 .fac-vtag {
   padding: 1px var(--sp-1);
-  border-radius: var(--r-sm);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 .fac-vtag.ok {
@@ -265,8 +262,6 @@
   display: block;
   font: 600 var(--text-sm)/var(--lh-sm) var(--font-sans);
 }
-.fac-table.grouped td.key > b::first-letter {
-}
 .fac-table.grouped td.key .d {
   font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
 }
@@ -283,7 +278,6 @@
   width: 112px;
   height: var(--h-sm);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
   font-size: var(--text-sm);
 }
 .fac-in:is(textarea) {
@@ -322,8 +316,7 @@
   align-items: center;
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+  background: var(--surface-2);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
@@ -350,8 +343,7 @@
 }
 .fac-table .st {
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+  background: var(--surface-2);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
@@ -473,7 +465,6 @@
   max-height: calc(var(--frame-h) - 112px);
   overflow: auto;
   padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--r-lg);
   background: var(--surface-2);
   box-shadow: var(--shadow-dialog);
   font-size: var(--text-sm);
@@ -556,7 +547,7 @@
   position: relative;
   height: 4px;
   border-radius: var(--r-0);
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 .fac-lb i {
@@ -682,7 +673,6 @@
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
   border-left: 4px solid var(--border-strong);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
   background: var(--surface-1);
 }
 .fac-quote pre {

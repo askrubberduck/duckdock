@@ -293,7 +293,6 @@ button.x {
   min-height: var(--h-xs);
   min-width: var(--h-xs);
   padding: 0 var(--sp-1);
-  border-radius: var(--r-sm);
   color: var(--fg-muted);
   font-weight: 400;
 }
@@ -504,7 +503,6 @@ kbd {
   font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
   color: var(--fg-muted);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
   padding: 0 var(--sp-1);
   margin-left: var(--sp-1);
 }
@@ -782,7 +780,6 @@ button.x.trust:hover:not(:disabled) {
   border-collapse: separate;
   border-spacing: 0;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   font-variant-numeric: tabular-nums;
 }
 .table th {
@@ -806,7 +803,6 @@ button.x.trust:hover:not(:disabled) {
 /* List (list.tsx): rows on one grid (--cols), the open one's body under it */
 .ls {
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   font-variant-numeric: tabular-nums;
 }
 .ls-head,
@@ -823,24 +819,12 @@ button.x.trust:hover:not(:disabled) {
   color: var(--fg-muted);
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--r-md) var(--r-md) 0 0;
 }
 .ls-item {
   border-bottom: 1px solid var(--border);
 }
 .ls-item:last-child {
   border-bottom: none;
-}
-/* The rows' backgrounds keep the list's round corners (no overflow: a body's menus must not clip). */
-.ls > .ls-item:first-child > .ls-row {
-  border-radius: var(--r-md) var(--r-md) 0 0;
-}
-.ls > .ls-item:last-child:not(.open) > .ls-row,
-.ls > .ls-item:last-child > .ls-body {
-  border-radius: 0 0 var(--r-md) var(--r-md);
-}
-.ls > .ls-item:only-child:not(.open) > .ls-row {
-  border-radius: var(--r-md);
 }
 .ls-row {
   min-height: var(--h-lg);
@@ -860,7 +844,6 @@ button.x.trust:hover:not(:disabled) {
   place-items: center;
   width: var(--h-2xs);
   height: var(--h-2xs);
-  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .ls-open:focus-visible,
@@ -924,7 +907,6 @@ button.x.trust:hover:not(:disabled) {
   font: var(--text-code)/var(--lh-code) var(--font-mono);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   padding: var(--sp-2);
   max-height: 240px;
   overflow: auto;

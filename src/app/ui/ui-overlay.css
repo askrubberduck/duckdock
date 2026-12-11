@@ -186,7 +186,6 @@
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
   cursor: default;
   white-space: nowrap;
 }
@@ -309,11 +308,7 @@ button.chip[aria-expanded="true"] {
 .split {
   display: inline-flex;
 }
-.split > button:first-child {
-  border-radius: var(--r-md) 0 0 var(--r-md);
-}
 .split > button:last-child {
-  border-radius: 0 var(--r-md) var(--r-md) 0;
   margin-left: -1px;
   padding: 0 var(--sp-1);
 }
@@ -338,7 +333,6 @@ button.chip[aria-expanded="true"] {
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
   cursor: pointer;
   white-space: nowrap;
 }

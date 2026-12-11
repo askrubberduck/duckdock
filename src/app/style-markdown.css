@@ -70,8 +70,7 @@
 }
 .prose :not(pre) > code {
   font-size: 1em;
-  background: var(--surface-3);
-  border-radius: var(--r-sm);
+  background: var(--surface-2);
   padding: 0.05em 0.35em;
 }
 .prose blockquote {
@@ -92,7 +91,6 @@
 .md-table {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
 }
 .md-table table {
@@ -119,7 +117,6 @@
   position: relative;
   min-height: calc(var(--copy) + 2 * var(--sp-1));
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   overflow: hidden;
 }

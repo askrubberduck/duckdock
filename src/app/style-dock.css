@@ -235,7 +235,6 @@
   min-height: var(--h-sm);
   gap: var(--sp-1);
   padding-inline: var(--sp-2);
-  border-radius: var(--r-sm);
 }
 .all-changes > .changes-tools {
   padding: var(--sp-2) var(--sp-4);
@@ -326,7 +325,6 @@
   margin: var(--sp-2) var(--sp-2);
   padding: var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   font: var(--text-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
@@ -383,7 +381,6 @@
   align-items: center;
   width: 100%;
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .files .row:hover,
@@ -636,7 +633,6 @@
 .term-preview {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-lg);
   background: var(--bg);
   border: 1px solid var(--border);
   line-height: var(--font-extent);
@@ -654,7 +650,6 @@
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-2);
 }
 .term-find input {

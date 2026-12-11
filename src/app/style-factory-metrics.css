@@ -14,7 +14,6 @@
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
   box-shadow: var(--shadow-dialog);
   animation: metIn 160ms var(--ease);
 }
@@ -61,7 +60,6 @@
   width: var(--h-md);
   height: var(--h-md);
   border: 0;
-  border-radius: var(--r-md);
   background: none;
   color: var(--fg-muted);
   font-size: var(--text-xl);
@@ -156,7 +154,7 @@
   width: 44px;
   height: 4px;
   border-radius: var(--r-0);
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 .ff-met .meter s {
@@ -340,7 +338,7 @@
     padding: 0 var(--sp-3);
     border: 0;
     border-radius: var(--r-0);
-    background: var(--surface-3);
+    background: var(--surface-2);
     color: var(--fg-muted);
     font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
   }

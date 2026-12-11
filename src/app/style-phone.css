@@ -524,7 +524,7 @@ html.phone .mi kbd {
 html.phone .modal {
   width: 100% !important;
   max-width: none;
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  border-radius: 0;
 }
 /* the sidebar: no hover, so a row's ⋯ always there (pin and archive are in it), the hover-only buttons too */
 html:is(.phone, .tablet) .ws-acts {

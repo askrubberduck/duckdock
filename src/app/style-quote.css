@@ -6,7 +6,6 @@
   gap: var(--sp-1);
   padding: var(--sp-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   font-size: var(--text-code);
@@ -18,12 +17,11 @@
   height: var(--h-sm);
   padding: 0 var(--sp-2);
   border: 0;
-  border-radius: var(--r-sm);
   background: none;
   color: var(--fg);
 }
 .sel-pop > button:hover {
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 .sel-pop kbd {
   color: var(--fg-muted);

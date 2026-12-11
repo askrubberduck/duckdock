@@ -140,7 +140,6 @@
 .lab-tag {
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
 }
@@ -165,7 +164,6 @@
   gap: var(--sp-2);
   align-items: center;
   padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--r-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
@@ -219,7 +217,6 @@
   gap: var(--sp-1);
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
   font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
 }
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
@@ -266,7 +263,6 @@
   overflow: auto;
   padding: var(--sp-2) var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   font-size: var(--text-sm);
 }
 .pr-body .prose {
@@ -372,7 +368,6 @@
 .pr-box,
 .pr-merge {
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   overflow: clip;
 }
 .pr-box-head {
@@ -415,7 +410,6 @@ button.go {
   gap: var(--sp-2);
   padding: var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 .pr-write textarea {
   min-height: 88px;
@@ -534,5 +528,4 @@ button.pr-commit-row {
 .pr-sha {
   padding: 1px var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
 }

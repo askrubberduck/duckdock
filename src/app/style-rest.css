@@ -8,7 +8,6 @@
   gap: var(--sp-2);
   padding: var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
 }
 .fh-card.hot {
@@ -36,7 +35,6 @@
 .fh-btn {
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--fg-muted);
   font-size: var(--text-2xs);
@@ -46,7 +44,7 @@
 .fh-btn.on {
   color: var(--fg);
   border-color: var(--border-strong);
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 .fh-procs {
   margin-top: var(--sp-1);
@@ -97,12 +95,6 @@
 .procs td {
   height: 24px;
   padding: 0 var(--sp-2);
-}
-.procs td:first-child {
-  border-radius: var(--r-md) 0 0 var(--r-md);
-}
-.procs td:last-child {
-  border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 .procs tbody tr:hover > td {
   background: var(--hover);
@@ -186,7 +178,6 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   padding: var(--sp-1) var(--sp-3);
 }
 .perm-chip {
@@ -239,7 +230,7 @@
   font: var(--text-sm)/var(--lh-sm) var(--font-mono);
   padding: 1px var(--sp-2);
   border-radius: var(--r-0);
-  background: var(--surface-3);
+  background: var(--surface-2);
   margin-left: var(--sp-1);
 }
 .perm-word.any {
@@ -255,7 +246,6 @@
 }
 .perm-edit {
   border: 1px solid var(--accent);
-  border-radius: var(--r-md);
   padding: var(--sp-3);
   display: flex;
   flex-direction: column;
@@ -327,7 +317,6 @@ button.perm-word.cut {
   padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   min-height: 40px;
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
   background: var(--surface-1);
 }
 .usage-limit-status > span,
@@ -367,7 +356,6 @@ button.perm-word.cut {
   justify-content: flex-start;
   border: 0;
   background: transparent;
-  border-radius: var(--r-md);
 }
 .prep-main .grp-h .chev {
   display: inline-block;
@@ -391,7 +379,6 @@ button.perm-word.cut {
   gap: var(--sp-2);
   min-height: 44px;
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
   cursor: pointer;
   font-weight: 400;
 }
@@ -492,7 +479,6 @@ textarea.ke-cmd {
   margin: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   font-size: var(--text-sm);
 }
 /* A subagent start that duckdock denied (chat-rows.tsx AgentRow): its reason under its row. */

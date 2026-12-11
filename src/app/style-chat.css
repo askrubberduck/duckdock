@@ -106,9 +106,8 @@
   }
 }
 .bubble {
-  background: var(--surface-3);
+  background: var(--surface-2);
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -201,7 +200,6 @@
   align-self: flex-end;
   max-width: 80%;
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
   padding: var(--sp-2) var(--sp-3);
   display: flex;
   flex-direction: column;
@@ -265,7 +263,6 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: var(--r-sm);
   transform: rotate(45deg);
   background: var(--fg-muted);
 }
@@ -307,7 +304,6 @@ details.tool {
   height: var(--h-sm);
   padding: 0 var(--sp-2);
   margin: 0 calc(-1 * var(--sp-2));
-  border-radius: var(--r-sm);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -433,7 +429,6 @@ details.tool > .group-body {
   height: min(60vh, 480px);
   margin-top: var(--sp-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   overflow: hidden;
 }
 .tool-view > .md-view {
@@ -470,7 +465,6 @@ details.tool > .group-body {
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
 }
 .todos .hd {
@@ -579,8 +573,7 @@ button.run-line,
   font: var(--text-2xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   padding: var(--sp-1) var(--sp-1);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 /* a fold's one-line head: its texts shrink and cut with …, so it never grows past its column. No clip: it would cut
    a control's touch area (the phone's ::after). */
@@ -788,9 +781,6 @@ button.run-line,
 .ask-path {
   color: var(--fg-muted);
 }
-.open-card .ask-head {
-  gap: var(--sp-2);
-}
 .open-card .open-url {
   overflow-wrap: anywhere;
   color: var(--accent-text);
@@ -846,7 +836,6 @@ button.run-line,
   text-align: left;
   white-space: normal;
   font-weight: 400;
-  border-radius: var(--r-md);
   border-color: var(--border);
   background-color: var(--surface-2);
   color: var(--fg);
@@ -876,7 +865,7 @@ button.run-line,
   color: var(--accent-fg);
 }
 .q-opts[data-multi] .q-mark {
-  border-radius: var(--r-sm);
+  border-radius: 0;
 }
 .q-opt[aria-checked="true"] .q-mark {
   background: var(--accent);
@@ -1028,7 +1017,6 @@ button.run-line,
   text-align: center;
   padding: var(--sp-3);
   border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
   user-select: all;
 }
 /* a block the agent is still writing (chat-rows.tsx LiveRows) */
@@ -1131,7 +1119,6 @@ button.run-line,
 }
 .ctx-card {
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
   padding: var(--sp-2) var(--sp-3);
 }

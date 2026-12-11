@@ -66,8 +66,8 @@ test('the two dark blocks are identical', () => {
 })
 
 for (const [scheme, t, grounds] of [
-  ['light', light, ['--bg', '--surface-1', '--surface-3']],
-  ['dark', dark, ['--bg', '--surface-1', '--surface-2', '--surface-3']],
+  ['light', light, ['--bg', '--surface-1', '--surface-2']],
+  ['dark', dark, ['--bg', '--surface-1', '--surface-2']],
 ] as const) {
   test(`${scheme}: every text token clears its APCA Lc over every ground`, () => {
     const low: string[] = []
@@ -89,7 +89,7 @@ for (const [scheme, t, grounds] of [
     // Terminal steps are in the dark block only, so the light key list never names them.
     // dim is non-body text (45). faint is a rule: it stays under 30, darker than --fg-faint.
     if (scheme === 'dark') {
-      const term = ['--bg', '--surface-1', '--surface-3']
+      const term = ['--bg', '--surface-1', '--surface-2']
       check('--tui-dim', 45, term)
       check('--tui-faint', 15, term)
     }

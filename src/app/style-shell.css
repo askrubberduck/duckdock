@@ -26,7 +26,6 @@
   gap: var(--sp-2);
   min-height: var(--h-xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
   font-size: inherit;
   white-space: nowrap;
 }
@@ -48,7 +47,6 @@
   width: 100%;
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
   font-size: var(--text-sm);
 }
 .need-other .go {
@@ -91,7 +89,7 @@
   gap: var(--sp-1);
 }
 .statusbar .sbtn.open {
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 /* the status bar's host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
    host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
@@ -301,7 +299,6 @@
   align-items: center;
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -332,7 +329,6 @@
 }
 .skel-bar {
   height: 8px;
-  border-radius: var(--r-sm);
   background: var(--selected);
   animation: pulse 1.6s ease-in-out infinite;
 }
@@ -473,7 +469,6 @@ input.rename {
   gap: var(--sp-1);
   min-height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
   font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
   cursor: pointer;
 }
@@ -740,7 +735,6 @@ button.board-ic .icon {
   gap: var(--sp-2);
   height: var(--h-md);
   padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--fg-faint);
@@ -771,7 +765,6 @@ button.board-ic .icon {
   min-width: var(--h-md);
   min-height: var(--h-md);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 /* section labels (pinned, groups, projects) like Needs you's; the user's groups */
 .sec-h {
@@ -791,7 +784,6 @@ button.board-ic .icon {
   width: 8px;
   height: 8px;
   flex: none;
-  border-radius: var(--r-sm);
   background: var(--t);
 }
 .t-1 {
@@ -877,7 +869,6 @@ button.board-ic .icon {
   margin: var(--sp-1) 0;
   padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
   color: var(--fg-muted);
   font-size: var(--text-sm);
 }
@@ -1289,7 +1280,7 @@ button.board-ic .icon {
 .side-dock-bar {
   width: 34px;
   height: 4px;
-  background: var(--surface-3);
+  background: var(--surface-2);
   display: inline-block;
   overflow: hidden;
 }
