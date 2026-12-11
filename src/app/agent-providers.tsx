@@ -103,7 +103,7 @@ export function KeyField({
     return (
       <div className="key-row">
         <span className="mono">{envVar}</span>
-        <span className="dim small grow">
+        <span className="muted grow">
           {`${t('agents.keySet', { date: dateText(set.updatedAt) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
         </span>
         {set.over && <span className="badge accent">{t('env.over')}</span>}
@@ -153,7 +153,7 @@ export function KeyField({
           </button>
         )}
       </form>
-      <p className="dim small">{t('env.keyHint')}</p>
+      <p className="muted">{t('env.keyHint')}</p>
     </>
   )
 }
@@ -222,7 +222,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           retry={reload}
         />
       )}
-      {list && !shown.length && <div className="prov-empty dim">{t('providers.none')}</div>}
+      {list && !shown.length && <div className="prov-empty muted">{t('providers.none')}</div>}
       {shown.length > 0 && (
         <div className="prov-list">
           {shown.map((p) => {
@@ -255,7 +255,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                   <Mark name={p.name} />
                   <span className="prov-name">
                     <b>{p.name}</b>
-                    <small className="dim">{how}</small>
+                    <small className="muted">{how}</small>
                   </span>
                   <span className="grow" />
                   {items && (
@@ -297,7 +297,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           />{' '}
           {t('providers.add')}
         </button>
-        <small className="dim">{t('providers.models')}</small>
+        <small className="muted">{t('providers.models')}</small>
       </div>
       {adding && list && (
         <AddProvider
@@ -357,7 +357,7 @@ function AddProvider({
           </span>
           <Mark name={p.name} />
           <b>{p.name}</b>
-          <span className="dim mono small">{p.id}</span>
+          <span className="muted mono">{p.id}</span>
           <span className="grow" />
           {on(p) && (
             <span className="prov-tick">
@@ -379,7 +379,7 @@ function AddProvider({
                   save={(v, all) => keep(p.env[0]!)(v, true, all)}
                   done={close}
                 />
-                <small className="dim">{t('providers.keyNote', { host, env: p.env[0] })}</small>
+                <small className="muted">{t('providers.keyNote', { host, env: p.env[0] })}</small>
               </>
             )}
             {p.login && (
@@ -396,7 +396,7 @@ function AddProvider({
                     {t('providers.login')}
                   </button>
                 </div>
-                <small className="dim">{t('providers.loginNote')}</small>
+                <small className="muted">{t('providers.loginNote')}</small>
               </>
             )}
           </div>
@@ -427,9 +427,9 @@ function AddProvider({
               {xs.map(row)}
             </div>
           ))}
-        {s && !hits.length && <div className="dim small">{t('providers.noHits')}</div>}
+        {s && !hits.length && <div className="muted">{t('providers.noHits')}</div>}
       </div>
-      <small className="dim">{t('providers.found', { n: hits.length, all: list.length })}</small>
+      <small className="muted">{t('providers.found', { n: hits.length, all: list.length })}</small>
     </Dialog>
   )
 }

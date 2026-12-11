@@ -127,8 +127,8 @@ export const inboxOf = (
         }
       >
         <div>{d.reason}</div>
-        {d.text && <pre className="small">{d.text}</pre>}
-        {d.watch && <div className="dim small">{watchLine(d)}</div>}
+        {d.text && <pre>{d.text}</pre>}
+        {d.watch && <div className="muted">{watchLine(d)}</div>}
       </AskCard>
     ),
   })),
@@ -148,7 +148,7 @@ export const inboxOf = (
       return (
         <>
           <div
-            className="dim small"
+            className="muted"
             data-chain
           >
             {t('factory.chain', { chain: chainOf(i, p.config?.product?.goal) })}
@@ -295,7 +295,7 @@ export const inboxOf = (
           )}
           <div className="fac-acts">
             {n?.k === 'busy' ? (
-              <span className="dim small">{t('page.need.busy')}</span>
+              <span className="muted">{t('page.need.busy')}</span>
             ) : (
               // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
               i.state === 'waiting-human' && (

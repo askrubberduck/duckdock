@@ -193,7 +193,7 @@ html:is(.phone, .tablet) .msg-acts {
 .ls-item.off > .ls-row .ls-cell {
   opacity: 0.5;
 }
-.ls-st .dim,
+.ls-st .muted,
 .ls-st .ok,
 .ls-facts dt {
   color: var(--fg-muted);

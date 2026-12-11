@@ -223,7 +223,7 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
       .props.onClick(),
   )
   await v.frame()
-  expect(list()).toMatch(/class="row dir dim"[^>]*>.*src\/app<\/div>/)
+  expect(list()).toMatch(/class="row dir muted"[^>]*>.*src\/app<\/div>/)
   expect(list().indexOf('main.ts')).toBeLessThan(list().indexOf('README.md')) // folders first
 
   const before = view(v).items[0].version

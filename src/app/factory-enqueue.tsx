@@ -161,7 +161,7 @@ export function EnqueueForm({
               <>
                 {' '}
                 <Link
-                  className="link small"
+                  className="link"
                   href={card.rows[0].url}
                   kind="git"
                   host={o?.h}
@@ -174,7 +174,7 @@ export function EnqueueForm({
           <div className="fac-lab">{t('factory.ready.title')}</div>
           {card.epic ? (
             <div className="fac-kids">
-              <div className="small">
+              <div>
                 {card.rows.length ? t('factory.ready.epic', { n: card.rows.length }) : t('factory.ready.noKids')}
               </div>
               {card.rows.map((r) => (
@@ -186,7 +186,7 @@ export function EnqueueForm({
                   <summary>
                     <b className="mono">{r.key}</b> {r.title}{' '}
                     {r.kind && <span className="fac-kind">{kindName(r.kind)}</span>}
-                    {!r.ready && <span className="err small"> · {fixesOf(r)}</span>}
+                    {!r.ready && <span className="err"> · {fixesOf(r)}</span>}
                   </summary>
                   {facts(r)}
                   {brief(r)}
@@ -212,7 +212,7 @@ export function EnqueueForm({
                 >
                   <b>?</b>
                   <span>{x.label}</span>
-                  <span className="dim">{x.text}</span>
+                  <span className="muted">{x.text}</span>
                 </li>
               )
             })}
@@ -227,18 +227,18 @@ export function EnqueueForm({
                 {x.text}
               </span>
             ))}
-            <span className="dim small">{t('factory.ready.settings')}</span>
+            <span className="muted">{t('factory.ready.settings')}</span>
           </div>
           {!card.epic && card.rows[0] && !card.rows[0].ready && (
             <div
-              className="err small"
+              className="err"
               role="status"
             >
               {fixLine(card.rows[0])}
             </div>
           )}
           <div className="fac-acts">
-            <span className="dim small">{position(card)}</span>
+            <span className="muted">{position(card)}</span>
             <button
               type="button"
               className="primary sm"
@@ -252,7 +252,7 @@ export function EnqueueForm({
       )}
       {err && (
         <div
-          className="err small"
+          className="err"
           role="alert"
         >
           {err}
@@ -294,16 +294,14 @@ export function WriteRows({
             data-changed={w.changed ? '' : undefined}
           >
             <span className="fac-lab">{n + 1}</span>
-            <b className="mono small">{w.op}</b>
+            <b className="mono">{w.op}</b>
             <div>
               <span className="mono">{x.target}</span>
               {ed ? (
                 <>
-                  {ed.title !== undefined && (
-                    <div className="small">{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>
-                  )}
+                  {ed.title !== undefined && <div>{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>}
                   {ed.body && <DiffLines ch={ed.body} />}
-                  {ed.folded > 0 && <div className="dim small">{tn('ap.ticketFolded', ed.folded)}</div>}
+                  {ed.folded > 0 && <div className="muted">{tn('ap.ticketFolded', ed.folded)}</div>}
                 </>
               ) : (
                 x.text && (
@@ -313,7 +311,7 @@ export function WriteRows({
                   </div>
                 )
               )}
-              <div className="dim small">{w.changed ? t('factory.writes.changed') : w.why}</div>
+              <div className="muted">{w.changed ? t('factory.writes.changed') : w.why}</div>
             </div>
             <input
               type="checkbox"

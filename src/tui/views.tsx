@@ -40,6 +40,7 @@ export const SERIES = Array.from({ length: 8 }, (_, i) => tok(`--series-${i + 1}
 export const C = {
   text: tok('--fg'),
   dim: tok('--tui-dim'),
+  muted: tok('--tui-dim'), // look.ts Role 'muted'
   faint: tok('--tui-faint'),
   accent: tok('--accent'),
   accentText: tok('--accent-text'),

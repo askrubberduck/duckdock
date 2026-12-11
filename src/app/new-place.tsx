@@ -133,7 +133,7 @@ export function NewPlace({
             {list(rows)}
           </div>
           {value.spot === 'ticket' && ticket && (
-            <label className="check small">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={breakdown}

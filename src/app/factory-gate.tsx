@@ -63,7 +63,7 @@ export const gateForm = (
           <div>
             {kindName(g.i.kind)}{' '}
             <Link
-              className="link small"
+              className="link"
               href={g.i.url}
               kind="git"
               host={g.p.host}
@@ -132,9 +132,7 @@ export const gateForm = (
         />
         <span className="grow" />
         {g.i.writes && (
-          <span className="dim small">
-            {t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}
-          </span>
+          <span className="muted">{t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}</span>
         )}
         <button
           className="sm primary"
@@ -145,15 +143,15 @@ export const gateForm = (
           <kbd>{kbd('↵')}</kbd>
         </button>
       </div>
-      {!g.i.writes && <div className="dim small">{t('factory.researchHint', { key: g.i.key })}</div>}
+      {!g.i.writes && <div className="muted">{t('factory.researchHint', { key: g.i.key })}</div>}
     </div>
     <div className="fac-gr">
       <div>
         <span className="fac-lab">{t('factory.whyHere')}</span>
         <div>{g.i.writes ? [...new Set(g.i.writes.map((w) => w.why))].join('; ') : whyLine(g.i.why) || '—'}</div>
-        {g.i.writes && g.i.why && <div className="dim small">{whyLine(g.i.why)}</div>}
+        {g.i.writes && g.i.why && <div className="muted">{whyLine(g.i.why)}</div>}
       </div>
-      {g.i.writes && <div className="dim small">{t('factory.writes.after')}</div>}
+      {g.i.writes && <div className="muted">{t('factory.writes.after')}</div>}
       {g.i.spawnedFrom && (
         <div>
           <span
@@ -164,7 +162,7 @@ export const gateForm = (
           </span>
         </div>
       )}
-      <div className="dim small">{where(g.p)}</div>
+      <div className="muted">{where(g.p)}</div>
     </div>
   </div>
 )

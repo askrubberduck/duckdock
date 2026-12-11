@@ -103,7 +103,7 @@ export function KitChat({
               options={projects.map((x) => ({ value: x.id, label: x.name, hint: x.path }))}
             />
           </div>
-          <div className="dim small">
+          <div className="muted">
             {[src === 'local' ? t('kits.agentHere') : src, p.path, t('newChat.folderNote')].join(' · ')}
           </div>
           <div className="frow">
@@ -117,7 +117,7 @@ export function KitChat({
               editLoadout={toModels}
             />
           </div>
-          <div className="dim small">{t('kits.agentNote')}</div>
+          <div className="muted">{t('kits.agentNote')}</div>
         </>
       ) : (
         <div className="banner warn">
@@ -131,7 +131,7 @@ export function KitChat({
         </div>
       )}
       <div className="actions">
-        <span className="dim small grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
+        <span className="muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
         <button
           type="button"
           disabled={busy}

@@ -116,10 +116,10 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
     {
       id: 'why',
       rows: [
-        { text: epicOf(i) || t('factory.noInitiative'), tone: i.parent ? undefined : 'dim' },
+        { text: epicOf(i) || t('factory.noInitiative'), tone: i.parent ? undefined : 'muted' },
         { text: st.text, tone: st.tone === 'need' ? 'accent' : st.tone === 'blocked' ? 'err' : undefined },
         ...(i.why && !st.text.includes(whyLine(i.why))
-          ? [{ text: whyLine(i.why), tone: i.notReady ? ('warn' as const) : ('dim' as const) }]
+          ? [{ text: whyLine(i.why), tone: i.notReady ? ('warn' as const) : ('muted' as const) }]
           : []),
       ],
     },
@@ -140,7 +140,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: [
         i.class
           ? { text: classTip(i), ...(i.classBy === 'protected' && { tone: 'warn' as const }) }
-          : { text: t('factory.insp.noClass'), tone: 'dim' },
+          : { text: t('factory.insp.noClass'), tone: 'muted' },
       ],
     },
     {
@@ -264,7 +264,7 @@ export function inspectHead(
     {
       label: t('factory.insp.class'),
       text: i.class ? classTip(i) : t('factory.insp.noClass'),
-      ...(!i.class && { tone: 'dim' }),
+      ...(!i.class && { tone: 'muted' }),
     },
     !!i.agent && { label: t('factory.insp.agent'), text: d.model ?? '', agent: i.agent },
     !!i.reviewerAgent && {

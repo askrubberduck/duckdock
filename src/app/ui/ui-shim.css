@@ -180,15 +180,6 @@ button.ghost[aria-haspopup="menu"][aria-expanded="true"] {
   color: var(--fg);
 }
 
-/* .dim → .muted; .small → the body size */
-.dim {
-  color: var(--fg-muted);
-}
-.small {
-  font-size: var(--t-sm);
-  line-height: var(--lh-sm);
-}
-
 /* bare <input>, <textarea> → .input, .textarea (zero weight; the composer's field sets its own) */
 :where(input:not([type="checkbox"], [type="radio"], [type="hidden"], .input, .switch, .cb), textarea:not(.textarea)) {
   font: inherit;

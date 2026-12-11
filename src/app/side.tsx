@@ -543,7 +543,7 @@ export function Sidebar({
         )}
         {w.setup?.state === 'running' && (
           <span
-            className="dim small"
+            className="muted"
             title={t('side.setupRunningTip')}
           >
             {t('side.setupRunning')}
@@ -551,7 +551,7 @@ export function Sidebar({
         )}
         {w.running ? (
           <span
-            className="runs small"
+            className="runs"
             title={tn('side.scriptsRunning', w.running)}
             aria-label={tn('side.scriptsRunning', w.running)}
             {...pressKeys(showWsRun)}
@@ -578,7 +578,7 @@ export function Sidebar({
             />
           ) : null}
           <span className="ws-acts">
-            {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+            {at ? <span className="age">{ago(Date.now() - at)}</span> : null}
             <IconButton
               icon="pin"
               className={pin ? 'on' : ''}
@@ -658,7 +658,7 @@ export function Sidebar({
           <FactoryMark k={factoryKind([s])} />
           {pr && <PrBadge pr={pr} />}
           <span className="ws-acts">
-            <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
+            <span className="age">{ago(Date.now() - lastActive(h.name, s))}</span>
             <IconButton
               icon="pin"
               className={pin ? 'on' : ''}
@@ -824,7 +824,7 @@ export function Sidebar({
             role="status"
             aria-busy="true"
           >
-            <div className="row dim">
+            <div className="row muted">
               <span className="glyph">
                 <span className="spin" />
               </span>
@@ -1018,7 +1018,7 @@ export function Sidebar({
                   )}
                   {/* two clones under one name: each row shows its folder */}
                   {side.some((x) => x !== g && x.name === g.name) && (
-                    <span className="dim small trunc">{tilde(h0.name, p0.path)}</span>
+                    <span className="muted trunc">{tilde(h0.name, p0.path)}</span>
                   )}
                   <Chev />
                   {ask && (

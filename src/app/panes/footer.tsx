@@ -68,7 +68,7 @@ export const statusBar = (
                 </span>
               ))
             ) : (
-              <span className="dim">{word}</span>
+              <span className="muted">{word}</span>
             )}
           </button>
         )
@@ -134,7 +134,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           <div className="chats">
             {chats.map((c) => (
               <span key={`${c.host}/${c.session.id}`}>
-                {checkTitle(c.session)} <span className="dim">· {workState(c.session)}</span>
+                {checkTitle(c.session)} <span className="muted">· {workState(c.session)}</span>
               </span>
             ))}
           </div>

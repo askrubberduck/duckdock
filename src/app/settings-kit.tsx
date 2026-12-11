@@ -111,7 +111,7 @@ export type Save = ReturnType<typeof useSave>
 
 export const Mark = ({ s }: { s: Save }) =>
   s.st === 'busy' ? (
-    <span className="mark dim">{t('settings.saving')}</span>
+    <span className="mark muted">{t('settings.saving')}</span>
   ) : s.st === 'ok' ? (
     <span className="mark ok">
       <Icon
@@ -154,7 +154,7 @@ export const Field = ({
         {...rest}
       />
     )}
-    {hint && <small className="dim">{hint}</small>}
+    {hint && <small className="muted">{hint}</small>}
   </label>
 )
 
@@ -332,7 +332,7 @@ export function Sec({
       {(title || head) && (
         <header>
           <b>{title}</b>
-          {note && <span className="dim">{note}</span>}
+          {note && <span className="muted">{note}</span>}
           {head}
         </header>
       )}
@@ -437,7 +437,7 @@ export const TextRow = ({
     className={`text-row ${className}`}
   >
     {children}
-    <small className="dim">{hint}</small>
+    <small className="muted">{hint}</small>
   </Sec>
 )
 
@@ -591,7 +591,7 @@ export function ChipFold({
             ))}
           </span>
         ) : (
-          none && <span className="dim small">{none}</span>
+          none && <span className="muted">{none}</span>
         )}
         <span className="grow" />
         {mark}
@@ -726,7 +726,7 @@ export function HostRows({
                     hollow={!h.connected}
                     pulse={look.pulse}
                   />
-                  {sum && <span className="dim">{` · ${sum}`}</span>}
+                  {sum && <span className="muted">{` · ${sum}`}</span>}
                 </Fragment>,
               ]}
               action={link?.(h)}

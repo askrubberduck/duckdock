@@ -393,7 +393,7 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
                   onClick={() => d.show(x.tid)}
                 >
                   <span className="title trunc">{d.nameOf(x)}</span>
-                  <span className="dim small last trunc">
+                  <span className="muted last trunc">
                     {[x.host, wsLabel(ws)].join(' · ')}
                     <TermState row={d.rowOf(x)} />
                   </span>

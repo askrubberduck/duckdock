@@ -83,7 +83,7 @@ export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObj
             head={<span className="trunc">{rangeLabel(th.range)}</span>}
             aside={
               th.state !== 'draft' && (
-                <span className="dim small">{t(th.state === 'open' ? 'thread.open' : 'thread.resolved')}</span>
+                <span className="muted">{t(th.state === 'open' ? 'thread.open' : 'thread.resolved')}</span>
               )
             }
             quote={th.path}
@@ -342,7 +342,7 @@ export default function ChangesView({
                   f={f}
                   dir
                 />
-                {why && <span className="note dim small trunc">{why}</span>}
+                {why && <span className="note muted trunc">{why}</span>}
                 {menu.dots(items)}
               </div>
             )

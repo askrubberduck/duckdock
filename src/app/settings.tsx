@@ -570,12 +570,12 @@ export function Settings({
           <div className="settings-body">
             {repo && page.k === 'repo' && (
               <div className="layer-bar">
-                <span className="mono small">
+                <span className="mono">
                   <b>{originOf(repo) ?? proj?.path}</b>
                   {originOf(repo) ? proj && ` · ${proj.path}` : ` · ${t('settings.repo.noOrigin')}`}
                 </span>
                 <span className="grow" />
-                {repo.on.length > 1 && <span className="dim small">{t('settings.repo.copy')}</span>}
+                {repo.on.length > 1 && <span className="muted">{t('settings.repo.copy')}</span>}
                 {repo.on.length > 3 ? (
                   <Select
                     label={t('settings.repo.copy')}
@@ -592,7 +592,7 @@ export function Settings({
                     options={copies}
                   />
                 ) : (
-                  <span className="dim small mono">{copyName(repo, repo.on[0]!)}</span>
+                  <span className="muted mono">{copyName(repo, repo.on[0]!)}</span>
                 )}
               </div>
             )}
@@ -812,7 +812,7 @@ export function Settings({
             )}
             {hostPage
               && (gone ? (
-                <div className="dim">{t('settings.gone')}</div>
+                <div className="muted">{t('settings.gone')}</div>
               ) : page.k === 'host' ? (
                 <>
                   <Tabs>

@@ -840,7 +840,7 @@ export function Factory({
           )}
           {err && (
             <div
-              className="err small ff-err"
+              className="err ff-err"
               role="alert"
             >
               {err}
@@ -862,7 +862,7 @@ export function Factory({
             // hostd's lists are in: no project has the factory on, nor anything on a line
             <div className="fac-empty">
               <b>{t('factory.empty')}</b>
-              <p className="dim">{t('factory.emptyHow')}</p>
+              <p className="muted">{t('factory.emptyHow')}</p>
               <button
                 className="sm"
                 onClick={() => setUp(up[0]!)}

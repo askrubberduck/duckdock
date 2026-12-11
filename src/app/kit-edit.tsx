@@ -34,7 +34,7 @@ const GROUP_LABEL = {
 // A check per name, under a check per group (all or none): a capture's (kit.capturable) or another kit's parts.
 function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; set: (p: Picks) => void }) {
   const groups = (Object.keys(GROUP_LABEL) as PartGroup[]).filter((g) => names[g]?.length)
-  if (!groups.length) return <p className="dim small">{t('kits.nothingThere')}</p>
+  if (!groups.length) return <p className="muted">{t('kits.nothingThere')}</p>
   return (
     <ul className="kit-tree">
       {groups.map((g) => {
@@ -175,7 +175,7 @@ export function FromHost({
           options={KIT_AGENTS.map((a) => ({ value: a, label: AGENT_NAME[a] }))}
         />
       </div>
-      {what && <p className="dim small mono">{what.dir}</p>}
+      {what && <p className="muted mono">{what.dir}</p>}
       {what && (
         <PartPicker
           names={{ skills: what.skills, agents: what.agents, commands: what.commands, mcp: what.mcp }}
@@ -233,7 +233,7 @@ export function FromKit({
     >
       <h3>{t('kits.addKitTitle')}</h3>
       {!kits.length ? (
-        <p className="dim">{t('kits.noOther')}</p>
+        <p className="muted">{t('kits.noOther')}</p>
       ) : (
         <>
           <div className="field">

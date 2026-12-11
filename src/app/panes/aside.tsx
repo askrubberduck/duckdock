@@ -43,7 +43,7 @@ export function AsideCard({
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />
   if (fold)
     return (
-      <div className="aside-fold small">
+      <div className="aside-fold">
         <button
           className="link grow trunc"
           onClick={unfold}
@@ -72,9 +72,9 @@ export function AsideCard({
       role="group"
       aria-label={t('btw.title')}
     >
-      <div className="aside-head small">
+      <div className="aside-head">
         ⑂ <b>{t('btw.title')}</b>
-        <span className="dim">· {AGENT_NAME[s.agent]}</span>
+        <span className="muted">· {AGENT_NAME[s.agent]}</span>
         <span className="grow" />
         {time}
         <IconButton
@@ -84,9 +84,9 @@ export function AsideCard({
           onClick={dismiss}
         />
       </div>
-      <div className="dim">{q}</div>
+      <div className="muted">{q}</div>
       {s.reply && <Markdown text={s.reply.text} />}
-      <div className="dim small">{t('btw.tip')}</div>
+      <div className="muted">{t('btw.tip')}</div>
       {!on && (
         <div className="aside-f">
           <input

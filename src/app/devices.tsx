@@ -131,7 +131,7 @@ export function DevicesPage({
   const term = (d: Device, on: boolean) => s.go(() => api.term(d.id, on).then(reload))
   return (
     <>
-      <p className="dim">{t('devices.intro')}</p>
+      <p className="muted">{t('devices.intro')}</p>
       <Sec
         id="access"
         title={t('devices.access')}
@@ -150,12 +150,12 @@ export function DevicesPage({
         }
       >
         {st?.on && (
-          <p className="small">
+          <p>
             {t('devices.runsOn', { host: deviceWhere(at) })}
             {at === 'local' && api.move && (
               <>
                 {' '}
-                <span className="dim">· {t('devices.sleeps')}</span>{' '}
+                <span className="muted">· {t('devices.sleeps')}</span>{' '}
                 <button
                   className="link"
                   onClick={toWhere}
@@ -169,8 +169,8 @@ export function DevicesPage({
         {down && (
           <>
             <Err e={down.text} />
-            {down.note && <p className="small">{down.note}</p>}
-            {down.detail && <p className="dim small mono">{down.detail}</p>}
+            {down.note && <p>{down.note}</p>}
+            {down.detail && <p className="muted mono">{down.detail}</p>}
             {act?.kind === 'qr' && (
               <div className="pair">
                 <Qr text={act.url} />
@@ -180,7 +180,7 @@ export function DevicesPage({
               </div>
             )}
             {act?.kind === 'link' && (
-              <p className="small">
+              <p>
                 <button
                   className="link"
                   onClick={() => open(act.url)}
@@ -220,16 +220,16 @@ export function DevicesPage({
           </>
         }
       >
-        {st && !st.on && <p className="dim small">{t('devices.access.pairOff')}</p>}
-        {down && <p className="dim small">{t('devices.pairWait')}</p>}
+        {st && !st.on && <p className="muted">{t('devices.access.pairOff')}</p>}
+        {down && <p className="muted">{t('devices.pairWait')}</p>}
         {code && (
           <div className="pair">
             {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
             <div className="pair-text">
-              <p className="dim small">
+              <p className="muted">
                 {code.origin ? t('devices.step', { origin: code.origin }) : t('devices.noAddress')}
               </p>
-              <div className="dim small mono">{t('devices.code')}</div>
+              <div className="muted mono">{t('devices.code')}</div>
               <div
                 className="mono pair-code"
                 aria-label={t('devices.code')}
@@ -239,9 +239,9 @@ export function DevicesPage({
               <span className={`badge ${left > 0 ? 'warn' : 'err'}`}>
                 {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
               </span>
-              {code.login && <p className="dim small">{t('devices.login', { login: code.login })}</p>}
+              {code.login && <p className="muted">{t('devices.login', { login: code.login })}</p>}
               <div className="row-actions">
-                <label className="dim small">
+                <label className="muted">
                   {t('devices.name')}{' '}
                   <input
                     name="device-name"
@@ -284,7 +284,7 @@ export function DevicesPage({
                     + (d.push ? ` · ${t('devices.push')}` : ''),
                   <label
                     key="term"
-                    className="row-actions small"
+                    className="row-actions"
                   >
                     <Switch
                       name={`device-term-${d.id}`}
@@ -310,7 +310,7 @@ export function DevicesPage({
             ))}
           </List>
         )}
-        {!!list?.length && <p className="dim small">{t('devices.termNote')}</p>}
+        {!!list?.length && <p className="muted">{t('devices.termNote')}</p>}
         {del && (
           <ConfirmDialog
             text={t('devices.revokeQ', { name: del.name })}
@@ -347,7 +347,7 @@ export function DevicesPage({
           >
             {api.move && (
               <div ref={whereRef}>
-                <p className="small">
+                <p>
                   <b>{t('devices.where')}</b>
                 </p>
                 <Seg
@@ -358,14 +358,14 @@ export function DevicesPage({
                   onChange={(h) => h !== at && move(h)}
                 />
                 {mv.busy && moving && (
-                  <p className="dim small">
+                  <p className="muted">
                     <span className="spin" />
                     {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
                   </p>
                 )}
                 {moving?.missing && (
                   <div
-                    className="err small"
+                    className="err"
                     role="alert"
                   >
                     <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
@@ -376,7 +376,7 @@ export function DevicesPage({
                     </ul>
                   </div>
                 )}
-                <p className="dim small">{t('devices.where.note')}</p>
+                <p className="muted">{t('devices.where.note')}</p>
                 <Err e={mv.err} />
               </div>
             )}
@@ -403,8 +403,8 @@ export function DevicesPage({
               }
             />
             <Err e={ad.err} />
-            <p className="dim small">{t('devices.access.note')}</p>
-            <p className="dim small">{t('devices.connection.note')}</p>
+            <p className="muted">{t('devices.access.note')}</p>
+            <p className="muted">{t('devices.connection.note')}</p>
           </ChipFold>
         </section>
       )}

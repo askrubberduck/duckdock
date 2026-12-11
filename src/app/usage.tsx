@@ -79,8 +79,8 @@ function Meters({ u }: { u: AgentUsage }) {
           <span className="meter-label">{windowLabel(w.label)}</span>
           <WindowGauge w={w} />
           <Lcd pct={w.usedPercent} />
-          <span className="meter-reset dim small">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
-          <span className="meter-under dim small">{paceText(w)}</span>
+          <span className="meter-reset muted">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
+          <span className="meter-under muted">{paceText(w)}</span>
         </div>
       ))}
       {c && (
@@ -97,7 +97,7 @@ function Meters({ u }: { u: AgentUsage }) {
           ) : (
             <span />
           )}
-          <span className="meter-under dim small">{creditsText(c)}</span>
+          <span className="meter-under muted">{creditsText(c)}</span>
         </div>
       )}
     </>
@@ -462,7 +462,7 @@ export function Usage({
               className="usage-win"
               title={w.resetsAt ? resetText(w.resetsAt) : undefined}
             >
-              <span className="dim">{windowLabel(w.label)}</span>
+              <span className="muted">{windowLabel(w.label)}</span>
               <MiniUsage u={{ ...u, windows: [w] }} />
             </span>
           ))}
@@ -534,7 +534,7 @@ export function AccountCard({
       <div className="plan-card-head">
         <b>{AGENT_NAME[e.agent]}</b>
         {a?.plan && <span className="badge">{a.plan}</span>}
-        <span className="dim trunc">{a?.name ?? a?.email ?? ''}</span>
+        <span className="muted trunc">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
         {refresh && (
           <IconButton
@@ -544,7 +544,7 @@ export function AccountCard({
           />
         )}
       </div>
-      <div className="dim small">
+      <div className="muted">
         {who && `${who} · `}
         {before}
         {e.hosts.map((h, i) => (
@@ -565,19 +565,19 @@ export function AccountCard({
       </div>
       {u
         && (a?.kind === 'apiKey' ? (
-          <p className="dim">
+          <p className="muted">
             {e.spent && `${spentText(e.spent).line} · `}
             {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
           </p>
         ) : (
           <>
             <Meters u={u} />
-            {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
+            {u.error && !u.windows.length && <p className="muted">{usageNote(u)}</p>}
           </>
         ))}
       {(bill || charge) && (
         <div className="plan-card-foot">
-          <span className="dim">{bill?.label ?? t('accounts.charge')}</span>
+          <span className="muted">{bill?.label ?? t('accounts.charge')}</span>
           {edit && charge ? (
             <ChargeInput
               value={a?.billing?.next !== undefined ? ymd(a.billing.next) : ''}
@@ -603,7 +603,7 @@ export function AccountCard({
               {set && (
                 <button
                   type="button"
-                  className="link dim"
+                  className="link muted"
                   onClick={() => charge('')}
                 >
                   {t('accounts.reset')}

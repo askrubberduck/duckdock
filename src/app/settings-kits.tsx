@@ -109,7 +109,7 @@ export function KitsPage({
   const kitOf = (host: string, name: string) => have[host]?.find((x) => x.name === name)
   return (
     <>
-      <p className="dim">{t('kits.intro')}</p>
+      <p className="muted">{t('kits.intro')}</p>
       <Err e={libErr && t('kits.sourceOff', { host: src, error: libErr })} />
       {banner.text && (
         <div
@@ -208,7 +208,7 @@ export function KitsPage({
                       title={k.description}
                     >
                       {k.title ?? k.name}
-                      {k.title && <small className="dim mono">{` ${k.name}.ddkit`}</small>}
+                      {k.title && <small className="muted mono">{` ${k.name}.ddkit`}</small>}
                     </span>,
                     <ListStatus
                       key="st"
@@ -246,7 +246,7 @@ export function KitsPage({
                       {row.state === 'approve' && (
                         <div className="banner warn">{t('kits.waits', { name: k.name, v: short(k.version) })}</div>
                       )}
-                      {k.description && <p className="dim small">{k.description}</p>}
+                      {k.description && <p className="muted">{k.description}</p>}
                       <div className="kit-parts">
                         {!!k.parts.skills && <span className="badge">{t('kits.skills', { n: k.parts.skills })}</span>}
                         {!!k.parts.agents && <span className="badge">{t('kits.agents', { n: k.parts.agents })}</span>}
@@ -262,11 +262,11 @@ export function KitsPage({
                         {!!k.secrets.length && (
                           <span className="badge">{t('kits.secrets', { names: k.secrets.join(', ') })}</span>
                         )}
-                        <span className="dim small">{k.agents.join(', ')}</span>
+                        <span className="muted">{k.agents.join(', ')}</span>
                       </div>
-                      {k.tools && <p className="dim small mono">{kitToolsLine(k.tools)}</p>}
-                      {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
-                      {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
+                      {k.tools && <p className="muted mono">{kitToolsLine(k.tools)}</p>}
+                      {!!k.parts.instructions && <p className="muted">{t('kits.instructionsHint')}</p>}
+                      {!!k.exec && <p className="muted">{t('kits.execHint')}</p>}
                       {groups && (
                         <Row
                           id="kit-groups"
@@ -333,7 +333,7 @@ export function KitsPage({
                                   {t('kits.rerun')}
                                 </button>
                               ) : shown.k === 'running' && shown.from !== undefined ? (
-                                <span className="dim small mono">
+                                <span className="muted mono">
                                   <Elapsed from={shown.from} />
                                 </span>
                               ) : undefined
@@ -371,8 +371,8 @@ export function KitsPage({
                                     className="kit-conflict"
                                     data-conflict={c.path}
                                   >
-                                    <span className="mono small">{c.path}</span>
-                                    <span className="dim small">{t(`kits.why.${c.reason}`)}</span>
+                                    <span className="mono">{c.path}</span>
+                                    <span className="muted">{t(`kits.why.${c.reason}`)}</span>
                                     <div className="ls-acts">
                                       <button
                                         className="sm"
@@ -392,7 +392,7 @@ export function KitsPage({
                                   </div>
                                 ))}
                                 {skipped && (
-                                  <p className="dim small">
+                                  <p className="muted">
                                     {t('kits.skipped', {
                                       agents: mine!.skipped.map((a) => AGENT_NAME[a]).join(', '),
                                     })}
@@ -621,14 +621,14 @@ function HostTools({ mine, tail }: { mine: HostKit; tail: ReactNode }) {
   const split = kitToolSplit(mine.tools),
     sh = kitScriptLook(mine.script)
   const time = (l: { time?: string; from?: number }) => (
-    <span className="dim small mono">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
+    <span className="muted mono">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
   )
   const row = (x: KitTool) => {
     const tl = kitToolLook(x)
     return (
       <div key={`${x.kind}:${x.agent ?? ''}:${x.name}`}>
         <div className="kit-tool">
-          <span className="mono small">
+          <span className="mono">
             {x.kind === 'plugin' && (
               <span className="badge">
                 {t('ke.plugin')}
@@ -643,7 +643,7 @@ function HostTools({ mine, tail }: { mine: HostKit; tail: ReactNode }) {
           />
           {time(tl)}
         </div>
-        {x.state === 'failed' && x.why && <div className="kit-why mono small">{x.why}</div>}
+        {x.state === 'failed' && x.why && <div className="kit-why mono">{x.why}</div>}
       </div>
     )
   }
@@ -653,28 +653,28 @@ function HostTools({ mine, tail }: { mine: HostKit; tail: ReactNode }) {
       {sh && (
         <>
           <div className="kit-tool">
-            <span className="mono small">{sh.name}</span>
+            <span className="mono">{sh.name}</span>
             <ListStatus
               role={sh.role}
               word={sh.word}
             />
             {time(sh)}
           </div>
-          {sh.why && <div className="kit-why mono small">{sh.why}</div>}
+          {sh.why && <div className="kit-why mono">{sh.why}</div>}
         </>
       )}
       {tail}
       {mine.shared.map((x) => (
         <p
           key={x.kit}
-          className="dim small"
+          className="muted"
         >
           {tn('kits.shared', x.files, { kit: x.kit })}
         </p>
       ))}
       {split.installed && (
         <details className="kit-installed">
-          <summary className="dim small">{split.installed}</summary>
+          <summary className="muted">{split.installed}</summary>
           {split.ok.map(row)}
         </details>
       )}

@@ -289,7 +289,7 @@ export function ArchivePage({
                   }
                   body={
                     <>
-                      {st?.error && <div className="banner err mono small">{st.error}</div>}
+                      {st?.error && <div className="banner err mono">{st.error}</div>}
                       {h.trees && <div className="banner warn">{t('archive.trees')}</div>}
                       {a?.on && !own && <span className="xs muted">{t('archive.offNote')}</span>}
                       {!h.connected && !viaHub && look.state !== 'off' && (

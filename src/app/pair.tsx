@@ -187,7 +187,7 @@ export function Pair({
       <div className="pair-dock">
         {st === 'code' && (
           <>
-            <div className="dim small">{t('pair.hint')}</div>
+            <div className="muted">{t('pair.hint')}</div>
             <button
               className="btn solid"
               disabled={code.length !== 8 || busy}

@@ -181,8 +181,8 @@ export function NativeBody({
           >
             {n ? (
               <div className="group-body">
-                <div className="dim small">{n.line}</div>
-                {n.why && <div className="dim small">{n.why}</div>}
+                <div className="muted">{n.line}</div>
+                {n.why && <div className="muted">{n.why}</div>}
                 {n.sub.map((i) => (
                   <ItemView
                     key={i.seq}
@@ -198,13 +198,13 @@ export function NativeBody({
                 )}
               </div>
             ) : (
-              <p className="dim small">{t('sub.notLoaded')}</p>
+              <p className="muted">{t('sub.notLoaded')}</p>
             )}
           </Opens.Provider>
         </ChatKey.Provider>
       </div>
       <div className="native-box">
-        <span className="dim">{t('sub.nativeNote')}</span>
+        <span className="muted">{t('sub.nativeNote')}</span>
         <span className="grow" />
         {task && (
           <Confirm

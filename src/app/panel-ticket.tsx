@@ -93,8 +93,8 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   return (
     <>
       {(meta.length > 0 || v.labels) && (
-        <div className="pr-line small chips">
-          <span className="dim">{meta.join(' · ')}</span>
+        <div className="pr-line chips">
+          <span className="muted">{meta.join(' · ')}</span>
           {v.labels?.map((l) => (
             <span
               key={l}
@@ -109,9 +109,9 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
         rs?.length ? (
           <div
             key={k}
-            className="pr-line small chips"
+            className="pr-line chips"
           >
-            <span className="dim">{t(`ticket.${k}`)}</span>
+            <span className="muted">{t(`ticket.${k}`)}</span>
             {rs.map((r) =>
               'url' in r ? (
                 <button
@@ -136,14 +136,14 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
           <Markdown text={v.body} />
         </div>
       ) : (
-        <div className="dim small">{t('ticket.noBody')}</div>
+        <div className="muted">{t('ticket.noBody')}</div>
       )}
       <section>
         <h4>{t('ticket.comments')}</h4>
-        {!v.comments.length && <div className="dim small">{t('ticket.noComments')}</div>}
+        {!v.comments.length && <div className="muted">{t('ticket.noComments')}</div>}
         {v.comments.map((c, i) => (
           <div key={i}>
-            <div className="dim small">
+            <div className="muted">
               {c.author} · {new Date(c.createdAt).toLocaleString(locale())}
             </div>
             <Markdown text={c.body} />

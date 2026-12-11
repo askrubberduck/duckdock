@@ -53,7 +53,7 @@ export function SideArchive({
               <span className="ws-end">
                 <span className="arch-p">{p.name}</span>
                 <span className="ws-acts">
-                  <span className="small age">{ago(Date.now() - at)}</span>
+                  <span className="age">{ago(Date.now() - at)}</span>
                   {h.connected && (
                     <IconButton
                       icon="undo"
@@ -76,12 +76,12 @@ export function SideArchive({
             >
               <span className="name trunc">
                 {wsLabel(w)}
-                {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
+                {w.movedTo && <span className="muted"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
               </span>
               <span className="ws-end">
                 <span className="arch-p">{p.name}</span>
                 <span className="ws-acts">
-                  <span className="small age">{ago(Date.now() - at)}</span>
+                  <span className="age">{ago(Date.now() - at)}</span>
                   {h.connected && (
                     <IconButton
                       icon="undo"

@@ -283,7 +283,7 @@ export function KeyFileField({
           {err}
         </small>
       ) : (
-        <small className="dim">{t('host.f.keyFileHelp')}</small>
+        <small className="muted">{t('host.f.keyFileHelp')}</small>
       )}
     </div>
   )
@@ -402,7 +402,7 @@ export function HostForm({
             {e}
           </small>
         ) : (
-          o.help && <small className="dim">{o.help}</small>
+          o.help && <small className="muted">{o.help}</small>
         )}
       </div>
     )
@@ -468,7 +468,9 @@ export function HostForm({
           />
         </MenuButton>
       </div>
-      <small className="dim">{t(f.agent ? 'host.f.agentHelp' : isFresh ? 'host.f.freshHelp' : 'host.f.keyHelp')}</small>
+      <small className="muted">
+        {t(f.agent ? 'host.f.agentHelp' : isFresh ? 'host.f.freshHelp' : 'host.f.keyHelp')}
+      </small>
     </div>
   )
   const jump = (
@@ -485,7 +487,7 @@ export function HostForm({
         autoComplete="off"
         onChange={(e) => set(put(raw, 'proxyjump', e.target.value.trim()))}
       />
-      <small className="dim">{t('host.f.jumpHelp')}</small>
+      <small className="muted">{t('host.f.jumpHelp')}</small>
     </div>
   )
   const c = cmdParts(raw)
@@ -522,7 +524,7 @@ export function HostForm({
       <div className="hf">
         <div className="ex-h">
           <b>{t('host.ex.block')}</b>
-          <span className="dim small">{t('host.ex.blockNote')}</span>
+          <span className="muted">{t('host.ex.blockNote')}</span>
         </div>
         <RawEditor
           raw={raw}
@@ -556,7 +558,7 @@ export function HostForm({
           autoComplete="off"
           onChange={(e) => set(setBin(raw, e.target.value.trim()))}
         />
-        <small className="dim">{t('host.ex.binHelp')}</small>
+        <small className="muted">{t('host.ex.binHelp')}</small>
       </div>
     </div>
   )
@@ -592,7 +594,7 @@ export function HostForm({
           t('host.sec.expert'),
           ex || null,
           <>
-            <span className="dim small grow">{t('host.ex.secNote')}</span>
+            <span className="muted grow">{t('host.ex.secNote')}</span>
             <Switch
               checked={expert}
               aria-label={t('host.sec.expert')}
@@ -832,11 +834,11 @@ export function CheckList({
             {dialog ? t(c.hostd?.detail ? 'host.check.readyNothing' : 'host.check.readyDeploy') : t('host.check.ready')}
           </span>
         ) : waits ? (
-          <span className="dim small">{t('host.key.waitHead')}</span>
+          <span className="muted">{t('host.key.waitHead')}</span>
         ) : st === 'fail' ? (
           <span className="check-done fail">{t('host.check.failed', { n: failed + 1 })}</span>
         ) : (
-          <span className="dim small">{t('host.checking')}</span>
+          <span className="muted">{t('host.checking')}</span>
         )}
       </div>
       <div className="check-steps">
@@ -996,7 +998,7 @@ function Fix({
       )}
       {x.detail && (
         <details>
-          <summary className="dim small">
+          <summary className="muted">
             <Chev />
             {t('modal.details')}
           </summary>

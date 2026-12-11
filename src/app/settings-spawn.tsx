@@ -116,7 +116,7 @@ export function SpawnSec({
       {row(
         'agents',
         <span className="spawn-agents">
-          {!agents.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+          {!agents.length && <span className="muted">{t('spawn.agentsAll')}</span>}
           {agents.map((c, i) => (
             <span
               key={`${i}:${configText(c)}`}

@@ -66,7 +66,7 @@ export function KitAsk({
           </button>
         )}
       </div>
-      <span className="hint dim">
+      <span className="hint muted">
         {before}
         <Elapsed from={q.ask.at} />
         {after}

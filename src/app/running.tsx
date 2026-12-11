@@ -84,7 +84,7 @@ export function RunningStrip({
               )}
             </span>
             <span className="task-desc trunc">{x.text}</span>
-            <span className="dim mono">
+            <span className="muted mono">
               {from !== undefined && (
                 <Elapsed
                   from={from}
@@ -108,7 +108,7 @@ export function RunningStrip({
           <div className="task-detail">
             {tk?.command && (
               <div
-                className="task-cmd mono dim trunc"
+                className="task-cmd mono muted trunc"
                 title={tk.command}
               >
                 $ {tk.command}
@@ -121,13 +121,13 @@ export function RunningStrip({
                   rows={10}
                 />
               ) : (
-                <p className="dim small">{text === undefined ? t('common.loading') : t('panel.noOutput')}</p>
+                <p className="muted">{text === undefined ? t('common.loading') : t('panel.noOutput')}</p>
               ))}
             <div className="usage-pop-head">
               {tk && (
                 <button
                   type="button"
-                  className="ghost small"
+                  className="ghost"
                   disabled={!text}
                   onClick={() => text && copy(text)}
                 >
@@ -188,7 +188,7 @@ export function RunningStrip({
         >
           <div className="usage-pop-head">
             <b>{t('tasks.title')}</b>
-            <span className="dim">{head}</span>
+            <span className="muted">{head}</span>
             <span className="grow" />
             <IconButton
               icon="x"
@@ -196,7 +196,7 @@ export function RunningStrip({
               onClick={close}
             />
           </div>
-          {!groups.length && !done.length && <div className="dim">{t('tasks.none')}</div>}
+          {!groups.length && !done.length && <div className="muted">{t('tasks.none')}</div>}
           {groups.map((g) => (
             <Fragment key={g.kind}>
               <div className="task-group">{t(GROUP[g.kind])}</div>

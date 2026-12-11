@@ -86,7 +86,7 @@ export function GeneralPage({
             options={l.browsers.map((b) => ({ value: b.id, label: b.name }))}
           />
         ) : (
-          <small className="dim">{t('settings.app.noHostBrowser')}</small>
+          <small className="muted">{t('settings.app.noHostBrowser')}</small>
         )}
       </Row>
       <Row
@@ -184,7 +184,7 @@ export function GeneralPage({
           />
           <div className="field-block">
             <span>
-              <b>duckdock</b> <span className="mono dim">{l.version ?? '…'}</span>
+              <b>duckdock</b> <span className="mono muted">{l.version ?? '…'}</span>
             </span>
             {!isRemote && ( // the Mac's own update (selfUpdate.check)
               <button
@@ -227,7 +227,7 @@ export function GeneralPage({
                 {t('settings.openFile')}
               </button>
               <span
-                className="dim small mono"
+                className="muted mono"
                 title={t('settings.openFileTip')}
               >
                 {l.prefsFile}
@@ -317,7 +317,7 @@ function PushSec({ api }: { api: WsClient['push'] }) {
         </>
       }
     >
-      <p className="dim">{can ? t('settings.app.pushNote') : t('settings.app.pushInstall')}</p>
+      <p className="muted">{can ? t('settings.app.pushNote') : t('settings.app.pushInstall')}</p>
       <Err e={err} />
     </Sec>
   )
@@ -348,7 +348,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
   return (
     <>
       {push && <PushSec api={push} />}
-      <p className="dim">{t('settings.app.notificationsNote')}</p>
+      <p className="muted">{t('settings.app.notificationsNote')}</p>
       {(
         [
           ['approval', t('settings.app.notifyApproval')],

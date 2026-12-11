@@ -53,7 +53,7 @@ function Panel({ label, close, children, ...rest }: { label: string; close: () =
 }
 const Row = ({ r }: { r: InspectRow }) => (
   <>
-    <span className="dim">{r.label}</span>
+    <span className="muted">{r.label}</span>
     <span className={r.tone}>
       {r.mark && <b>{r.mark} </b>}
       {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${AGENT_NAME[r.agent]} `}</span>}
@@ -114,8 +114,8 @@ export function InspectBody({
     secs = inspectOf(i, d).filter((s) => !IN_HEAD.has(s.id))
   return (
     <div data-insp={i.key}>
-      <div className="mono dim small">{head.line}</div>
-      <div className="dim small">{head.why}</div>
+      <div className="mono muted">{head.line}</div>
+      <div className="muted">{head.why}</div>
       <div
         className="fac-insp-kv"
         data-kv
@@ -133,7 +133,7 @@ export function InspectBody({
           className="fac-insp-sec"
           data-sec={s.id}
         >
-          <div className="fac-insp-l dim">{t(`factory.insp.${s.id}`)}</div>
+          <div className="fac-insp-l muted">{t(`factory.insp.${s.id}`)}</div>
           <div className="fac-insp-v">
             {s.note && <div>{s.note}</div>}
             {s.inline ? (
@@ -154,7 +154,7 @@ export function InspectBody({
                   className={`fac-insp-r ${r.tone ?? ''}`}
                 >
                   {r.mark && <b>{r.mark}</b>}
-                  {r.label && <span className="dim">{r.label}</span>}
+                  {r.label && <span className="muted">{r.label}</span>}
                   <span>
                     {r.text}
                     {r.agent && <span className={`agent-glyph a-${r.agent}`}>{` ${AGENT_NAME[r.agent]}`}</span>}
@@ -188,20 +188,20 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
       close={close}
       data-insp-rel={p.id}
     >
-      <div className="mono dim small">
+      <div className="mono muted">
         [factory.release] · {p.name} · {p.host}
       </div>
       <h3>
         {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
         {sha && ` · ${short(sha)}`}
       </h3>
-      {line && <div className="dim small">{line === 'hold' ? t('factory.rel.hold') : line}</div>}
+      {line && <div className="muted">{line === 'hold' ? t('factory.rel.hold') : line}</div>}
       <Acts acts={acts} />
       <div
         className="fac-insp-sec"
         data-sec="facts"
       >
-        <div className="fac-insp-l dim">{t('factory.rel.facts')}</div>
+        <div className="fac-insp-l muted">{t('factory.rel.facts')}</div>
         <div className="fac-insp-v">
           {candidateFacts(runs, p.signoff).map((f) => (
             <div
@@ -218,14 +218,14 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
         className="fac-insp-sec"
         data-sec="runs"
       >
-        <div className="fac-insp-l dim">{t('factory.rel.runs')}</div>
+        <div className="fac-insp-l muted">{t('factory.rel.runs')}</div>
         <div className="fac-insp-v">
           {runs.map((i) => (
             <div
               key={i.key}
               className="fac-insp-r"
             >
-              <span className="dim">{i.key}</span>
+              <span className="muted">{i.key}</span>
               <span>
                 {titleOf(i)} · {t(`factory.state.${i.state}`)}
               </span>

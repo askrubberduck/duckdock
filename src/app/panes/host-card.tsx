@@ -74,7 +74,7 @@ export function HostCard({
             </span>
           )
         ) : (
-          <span className="dim">{h.downSince ? <Elapsed from={h.downSince} /> : hostSt(h).word}</span>
+          <span className="muted">{h.downSince ? <Elapsed from={h.downSince} /> : hostSt(h).word}</span>
         )}
         <span className="acts">
           {newer.length > 0 && (

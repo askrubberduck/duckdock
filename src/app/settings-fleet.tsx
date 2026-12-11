@@ -208,7 +208,7 @@ export function HostsPage({
                   <td>—</td>
                   <td className="xs">
                     <ListStatus
-                      role="dim"
+                      role="muted"
                       word={t('settings.nav.off')}
                       hollow
                     />

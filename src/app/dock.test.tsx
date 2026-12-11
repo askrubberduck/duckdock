@@ -563,8 +563,8 @@ test("a run script's row shows its title and last line, collapsed; a click expan
         {...runRow(dev, 182_000, st)}
       />,
     )
-  expect(said({ state: 'blocked', kind: 'auth' })).toContain('<span class="small warn">waits for you (login)</span>')
-  expect(said({ state: 'idle' })).not.toContain('class="small')
+  expect(said({ state: 'blocked', kind: 'auth' })).toContain('<span class="warn">waits for you (login)</span>')
+  expect(said({ state: 'idle' })).not.toContain('class="warn')
 })
 
 test('a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off', () => {

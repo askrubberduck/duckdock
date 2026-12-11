@@ -205,7 +205,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
               onChange={(m) => save(sa, { agents: m })}
               options={AGENTS_MODES.map((m) => ({ value: m, label: t(`trackers.mode.${m}`), disabled: sa.busy }))}
             />
-            <small className="dim">{t(`trackers.modeNote.${v.agents}`)}</small>
+            <small className="muted">{t(`trackers.modeNote.${v.agents}`)}</small>
           </>
         )}
         <Err e={sa.err} />
@@ -235,7 +235,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
                 save={saveRepo}
               />
             ))}
-        <small className="dim">{t('trackers.reposAll')}</small>
+        <small className="muted">{t('trackers.reposAll')}</small>
         <Err e={sr.err} />
       </Sec>
     </>
@@ -267,7 +267,7 @@ function RepoRow({
     <div className="repo-row">
       <div>
         <span className="mono">{k}</span>{' '}
-        <span className="dim">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
+        <span className="muted">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
       </div>
       <form
         className="secret-add"
@@ -334,9 +334,9 @@ function RepoRow({
           </button>
         )}
       </form>
-      {tr && !set[tr] && <small className="dim">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
+      {tr && !set[tr] && <small className="muted">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
       {jql && (
-        <small className="dim">
+        <small className="muted">
           <code>{jql}</code> · {t('trackers.jqlNote')}
         </small>
       )}

@@ -185,7 +185,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
         {!wsRow && bare && (
           <span className="crumb">
             <b>{t('newWs.crumb')}</b>{' '}
-            <span className="mono dim trunc">
+            <span className="mono muted trunc">
               {bare.h.name} › {bare.p.name}
             </span>
           </span>
@@ -598,7 +598,7 @@ function WsSummaryCrumb({
             <b>{pname}</b>
           ) : (
             <>
-              <span className="dim">{chatsView ? `${pname} ›` : `${pname} /`}</span> <b>{title}</b>
+              <span className="muted">{chatsView ? `${pname} ›` : `${pname} /`}</span> <b>{title}</b>
             </>
           )}
           {!chatsView && ws.branch && ws.branch !== title && <span className="meta"> {ws.branch}</span>}
@@ -639,7 +639,7 @@ function WsSummaryCrumb({
           <div className="ctx-sec">
             {project && (
               <div className="ctx-row">
-                <span className="dim">{t('work.project')}</span>
+                <span className="muted">{t('work.project')}</span>
                 <button
                   type="button"
                   className="link ws-pop-proj"
@@ -651,12 +651,12 @@ function WsSummaryCrumb({
               </div>
             )}
             <div className="ctx-row">
-              <span className="dim">{t('host.f.host')}</span>
+              <span className="muted">{t('host.f.host')}</span>
               <span className="mono">{wsRow.host.name}</span>
             </div>
             {ws.createdAt !== undefined && (
               <div className="ctx-row">
-                <span className="dim">{t('ticket.created')}</span>
+                <span className="muted">{t('ticket.created')}</span>
                 <span className="meta">{ago(Date.now() - ws.createdAt)}</span>
               </div>
             )}
@@ -664,7 +664,7 @@ function WsSummaryCrumb({
           {ws.branch && (
             <div className="ctx-sec">
               <div className="ctx-row">
-                <span className="dim">{t('modal.src.branch')}</span>
+                <span className="muted">{t('modal.src.branch')}</span>
                 <button
                   type="button"
                   className="link mono trunc"

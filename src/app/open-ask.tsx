@@ -41,7 +41,7 @@ export function OpenAsk({
     >
       <b>{t(pty === undefined ? 'open.title' : 'open.loginTitle')}</b>
       <p className="mono url">{url}</p>
-      {host && <small className="dim">{t(pty === undefined ? 'open.hostNote' : 'open.loginNote', { host })}</small>}
+      {host && <small className="muted">{t(pty === undefined ? 'open.hostNote' : 'open.loginNote', { host })}</small>}
       <div className="actions">
         <button onClick={close}>{t('common.cancel')}</button>
         {opts.map(([how, k, label], i) => (

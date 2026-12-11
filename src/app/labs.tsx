@@ -15,7 +15,7 @@ export function Labs({ close }: { close: () => void }) {
       onClose={close}
     >
       <h3>{t('labs.title')}</h3>
-      <p className="dim">{t('labs.note')}</p>
+      <p className="muted">{t('labs.note')}</p>
       <div className="labs-list">
         {LABS.filter((id) => id !== 'board' && id !== 'artifacts').map((id) => (
           <div
@@ -24,7 +24,7 @@ export function Labs({ close }: { close: () => void }) {
           >
             <div className="grow">
               <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
-              <small className="dim">{locked(id) ? t('settings.dockCopy') : t(`labs.${id}.note`)}</small>
+              <small className="muted">{locked(id) ? t('settings.dockCopy') : t(`labs.${id}.note`)}</small>
             </div>
             <Switch
               name={`lab-${id}`}

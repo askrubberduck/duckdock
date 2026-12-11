@@ -270,7 +270,7 @@ export function TicketEdit({
         >
           <span className="tag need">{t('ticket.changedTitle')}</span>
           <div className="w">
-            <ul className="small">
+            <ul>
               {changed.map((x) => (
                 <li key={x.field}>
                   <b>{t(`ticket.f.${x.field}`)}</b>
@@ -279,13 +279,13 @@ export function TicketEdit({
                   ) : (
                     <>
                       {' '}
-                      <span className="dim">{x.was || '—'}</span> → {x.now || '—'}
+                      <span className="muted">{x.was || '—'}</span> → {x.now || '—'}
                     </>
                   )}
                 </li>
               ))}
             </ul>
-            <span className="dim small">{t('ticket.changedNote')}</span>
+            <span className="muted">{t('ticket.changedNote')}</span>
           </div>
         </div>
       )}
@@ -314,7 +314,7 @@ export function TicketEdit({
             className="crow"
             data-crow={j}
           >
-            <span className="dim mono">{j + 1}</span>
+            <span className="muted mono">{j + 1}</span>
             <input
               value={c}
               aria-label={t('ticket.criterion', { n: j + 1 })}
@@ -342,7 +342,7 @@ export function TicketEdit({
           aria-label={t('ticket.newBody')}
           onChange={(e) => setRest(e.target.value)}
         />
-        <span className="dim small">{t('ticket.bodyNote')}</span>
+        <span className="muted">{t('ticket.bodyNote')}</span>
       </label>
       <label className="f">
         <span className="lab">{t('ticket.status')}</span>

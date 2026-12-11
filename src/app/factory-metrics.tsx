@@ -158,7 +158,7 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
         </button>
       </div>
       <div className="mb">
-        {!ps.length && <p className="dim">{t('factory.met.none')}</p>}
+        {!ps.length && <p className="muted">{t('factory.met.none')}</p>}
         {sections.map(
           (s) =>
             (s.rows.length > 0 || s.notes.length > 0) && (

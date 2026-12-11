@@ -208,7 +208,7 @@ async function render() {
           className="mi"
         >
           <span className="mono">/command-{i}</span>
-          <span className="mi-label dim">what it does</span>
+          <span className="mi-label muted">what it does</span>
         </div>
       ))}
     </Popover>,

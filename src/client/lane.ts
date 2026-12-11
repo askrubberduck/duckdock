@@ -88,7 +88,7 @@ export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '
 // As the design's (factory-motion PIPC): done green, the current the foreground (bold: PIP_BOLD), waiting for you accent
 // (bold), failed red, held muted; ahead muted too, not the design's faint: the TUI's faint is under the glyphs' contrast
 // floor on its grounds (APCA Lc 30).
-export const PIP_ROLE: Record<Pip, Role> = { d: 'ok', c: 'text', w: 'accent', x: 'err', h: 'dim', '': 'dim' }
+export const PIP_ROLE: Record<Pip, Role> = { d: 'ok', c: 'text', w: 'accent', x: 'err', h: 'muted', '': 'muted' }
 export const PIP_BOLD: Record<Pip, boolean> = { d: false, c: true, w: true, x: false, h: false, '': false }
 const pipLook = (p: Pip) => ({ glyph: PIP_GLYPH[p], role: PIP_ROLE[p] })
 // A station's look by its mark: its pip's, or f, ahead of the path: ◌ (dashed).
@@ -1143,7 +1143,7 @@ export function factsOf(
 export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✕') : '·'
 export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
-  f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'dim'
+  f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'muted'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWhy)
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.

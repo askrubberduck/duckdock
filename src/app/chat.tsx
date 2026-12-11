@@ -489,7 +489,7 @@ export function Chat({
               <div className="chat-col">
                 {hasOlder && !cleared.hidden && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={loadOlder}
                   >
                     {t('chat.loadOlder')}
@@ -497,7 +497,7 @@ export function Chat({
                 )}
                 {cleared.hidden > 0 && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={cleared.show}
                   >
                     {tn('chat.earlier', cleared.hidden)}
@@ -505,7 +505,7 @@ export function Chat({
                 )}
                 {cleared.rewound > 0 && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={cleared.toggleRewound}
                   >
                     {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
@@ -531,7 +531,7 @@ export function Chat({
                     <h2>
                       {AGENT_NAME[agent]} · {ws}
                     </h2>
-                    <p className="dim">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</p>
+                    <p className="muted">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</p>
                   </div>
                 )}
                 {lane?.head}
@@ -682,7 +682,7 @@ export function Chat({
             </div>
             {target && !target.ready && (
               <div
-                className="finding small"
+                className="finding"
                 role="status"
               >
                 <span className="spin" />

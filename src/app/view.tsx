@@ -89,7 +89,7 @@ export function ViewPane({
       >
         <span className="crumb">
           <b className="mono">{v.name}</b>{' '}
-          <span className="dim">
+          <span className="muted">
             {v.target} · {v.host}
           </span>
         </span>

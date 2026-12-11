@@ -233,18 +233,18 @@ function SystemSec({ h }: { h: HostState }) {
                 key={f.key}
                 className="sys-tile"
               >
-                <span className="dim small">{f.label}</span>
+                <span className="muted">{f.label}</span>
                 {f.lines ? (
                   f.lines.map((l, j) => (
                     <b
                       key={j}
-                      className="mono small"
+                      className="mono"
                     >
                       {l}
                     </b>
                   ))
                 ) : (
-                  <b className="mono small">{f.value}</b>
+                  <b className="mono">{f.value}</b>
                 )}
               </div>
             ))}
@@ -290,7 +290,7 @@ function GroupSec({ client, h }: { client: Pick<Client, 'call'>; h: HostState })
       }
     >
       <Err e={s.err} />
-      <p className="dim">{t('groups.hostHint')}</p>
+      <p className="muted">{t('groups.hostHint')}</p>
     </Sec>
   )
 }
@@ -342,7 +342,7 @@ export function OverviewTab({
             </>
           }
         >
-          <p className="dim">{t('prep.secNote')}</p>
+          <p className="muted">{t('prep.secNote')}</p>
         </Sec>
       )}
       {prep && (
@@ -368,7 +368,7 @@ export function OverviewTab({
           <span className="grow">
             <span className="mono">{h.version ?? '?'}</span>
             <br />
-            <small className="dim">{t('settings.adv.restartHint')}</small>
+            <small className="muted">{t('settings.adv.restartHint')}</small>
           </span>
           <button
             disabled={!h.connected || rs.busy}
@@ -412,7 +412,7 @@ export function OverviewTab({
           retry={recheck}
         />
         <Loading on={!st && !stErr && h.connected} />
-        {!h.connected && !st && <p className="dim">{t('settings.host.noData')}</p>}
+        {!h.connected && !st && <p className="muted">{t('settings.host.noData')}</p>}
         {st && (
           <List
             label={t('settings.adv.tools')}
@@ -548,7 +548,7 @@ export function EnvTab({
     sh = useSave()
   const [typing, setTyping] = useState<string | null>(null) // a secret whose own value is typed in
   const [del, setDel] = useState<HostRow | null>(null) // an own value, its Remove asked
-  if (!h.connected && !v) return <p className="dim">{t('settings.host.noData')}</p>
+  if (!h.connected && !v) return <p className="muted">{t('settings.host.noData')}</p>
   const shared = envList({ entries: vault.v?.entries ?? [], groups: vault.groups })
   // its own values as soon as its settings are known (offline: the kept ones); its group's join when the group is
   const rows = hs ? hostRows(shared, group, hs.env ?? {}, secrets ?? []) : null
@@ -582,7 +582,7 @@ export function EnvTab({
           </>
         }
       >
-        <p className="dim">{t('env.hostHint', { host })}</p>
+        <p className="muted">{t('env.hostHint', { host })}</p>
         <Err
           e={err || s.err || vault.err || secretsErr}
           retry={err ? reload : secretsErr && !s.err && !vault.err ? reSecrets : undefined}
@@ -615,7 +615,7 @@ export function EnvTab({
                       <>
                         <span className="mono">{r.name}</span>
                         <br />
-                        <span className="small dim">{fromWord(r)}</span>
+                        <span className="muted">{fromWord(r)}</span>
                       </>
                     ) : (
                       r.name
@@ -661,16 +661,7 @@ export function EnvTab({
                       save={(x) => env(r.name, r.from === 'over' ? x || null : x)}
                     />
                   ),
-                  ...(isRemote
-                    ? []
-                    : [
-                        <span
-                          key="from"
-                          className="small"
-                        >
-                          {fromWord(r)}
-                        </span>,
-                      ]),
+                  ...(isRemote ? [] : [<span key="from">{fromWord(r)}</span>]),
                 ]}
                 action={
                   r.from === 'group' ? (
@@ -714,7 +705,7 @@ export function EnvTab({
             kind === 'var' ? env(name, x) : secret(() => client.call(host, 'secret.set', { name, value: x }))
           }
         />
-        <small className="dim">
+        <small className="muted">
           {t('env.sharedNote')}{' '}
           <button
             type="button"
@@ -1014,7 +1005,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
               trust={(key) => client.trustSsh(dirty ? { raw } : { alias: host }, key).then(runCheck, notifyError)}
             />
           ) : (
-            <small className="dim">{t('host.check.idle')}</small>
+            <small className="muted">{t('host.check.idle')}</small>
           )}
         </Sec>
       )}

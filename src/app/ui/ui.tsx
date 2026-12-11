@@ -489,7 +489,7 @@ export class Boundary extends Component<
         hidden={this.props.hidden}
       >
         <p className="err">{t('common.crashed')}</p>
-        <pre className="small">{msg(e)}</pre>
+        <pre>{msg(e)}</pre>
         <div className="actions">
           <button
             className="btn sm"

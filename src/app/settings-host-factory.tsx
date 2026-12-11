@@ -283,7 +283,7 @@ export function FactoryPage({
     const plain = (x: unknown) => <span className="mono">{x === undefined ? '—' : val(x)}</span>
     const warn = (...xs: unknown[]) => {
       const w = xs.map((x) => valueWarn(v!, k, x)).find(Boolean)
-      return w && <div className="warn small">{t(...w)}</div>
+      return w && <div className="warn">{t(...w)}</div>
     }
     const top_ = shownIn(r, k, top === 'app')
     return (
@@ -374,7 +374,7 @@ export function FactoryPage({
               </button>
             )}
             {text && canEdit ? null : fromFile ? (
-              <span className="dim small">{t('factorySettings.editFile')}</span>
+              <span className="muted">{t('factorySettings.editFile')}</span>
             ) : (
               pid
               && !lock
@@ -389,7 +389,7 @@ export function FactoryPage({
                 </button>
               )
             )}
-            {stops && canEdit && !text && <div className="warn small">{t('factorySettings.resetStops')}</div>}
+            {stops && canEdit && !text && <div className="warn">{t('factorySettings.resetStops')}</div>}
           </span>
         </div>
       </div>
@@ -479,7 +479,7 @@ export function FactoryPage({
             <span className="st ok">{t('factorySettings.pool.ok')}</span>
           )}
         </td>
-        <td className="dim small">
+        <td className="muted">
           {t(
             i
               ? 'factorySettings.pool.next'
@@ -530,7 +530,7 @@ export function FactoryPage({
         head={
           <>
             <span className="grow" />
-            {pool.from === 'default' && pool.row ? <span className="dim">{t('task.title')}</span> : chip(pool.from)}
+            {pool.from === 'default' && pool.row ? <span className="muted">{t('task.title')}</span> : chip(pool.from)}
             {(edited === 'app' || edited === 'host') && pool[edited] && (
               <button
                 type="button"
@@ -568,7 +568,7 @@ export function FactoryPage({
         }
       >
         {pid && edited === 'local' && pool.from === 'local' && (
-          <small className="dim">
+          <small className="muted">
             {t('factorySettings.pool.hostList', {
               list: pool.under.map(configName).join(', '),
             })}
@@ -590,7 +590,7 @@ export function FactoryPage({
               <tr>
                 <td />
                 <td
-                  className="dim"
+                  className="muted"
                   colSpan={5}
                 >
                   {t('spawn.agentsAll')}
@@ -657,7 +657,7 @@ export function FactoryPage({
   const roleCell = (r: (typeof roles)[number], layer: Layer) => {
     const own = r[layer],
       inh = layer === 'local' ? (r.file ?? r.repo ?? r.host ?? r.app) : layer === 'repo' ? (r.host ?? r.app) : undefined
-    if (layer === top && !own) return <span className="dim">—</span>
+    if (layer === top && !own) return <span className="muted">—</span>
     if (layer !== top && !own && r.from === 'file')
       return (
         <span className="fileval">
@@ -756,7 +756,7 @@ export function FactoryPage({
         </div>
       )}
       {!copy && (
-        <div className="fac-legend fac-chain dim small">
+        <div className="fac-legend fac-chain muted">
           {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f, i) => (
             <span
               key={f}
@@ -884,7 +884,7 @@ export function FactoryPage({
                   </tbody>
                 </table>
               ) : (
-                <p className="dim small">{t('factorySettings.auto.none')}</p>
+                <p className="muted">{t('factorySettings.auto.none')}</p>
               )}
               {nextAutoFrom(rules) && (
                 <div className="row-actions">
@@ -944,7 +944,7 @@ export function FactoryPage({
                     })}
                 </tbody>
               </table>
-              {!roles.length && <small className="dim">{t('factorySettings.role.none')}</small>}
+              {!roles.length && <small className="muted">{t('factorySettings.role.none')}</small>}
               <div className="row-actions">
                 <input
                   className="mono"

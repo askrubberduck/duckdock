@@ -146,7 +146,7 @@ export function MoveModal({
         />
       </div>
       {!cur ? (
-        <div className="dim">{t('common.loading')}</div>
+        <div className="muted">{t('common.loading')}</div>
       ) : (
         <>
           <div className="frow">
@@ -162,7 +162,7 @@ export function MoveModal({
             />
           </div>
           {!cur.matches.length && (
-            <div className="dim small">
+            <div className="muted">
               {cur.origin ? t('move.noMatch', { host: to, origin: cur.origin }) : t('move.noOrigin', { host: to })}
             </div>
           )}
@@ -176,7 +176,7 @@ export function MoveModal({
                   onClick={() => setPick(p.id)}
                   title={p.path}
                 >
-                  {p.name} <span className="dim">{tilde(to, p.path)}</span>
+                  {p.name} <span className="muted">{tilde(to, p.path)}</span>
                 </button>
               ))}
             </span>
@@ -196,7 +196,7 @@ export function MoveModal({
               {t('move.path', { host: to })}
               <button
                 type="button"
-                className="small"
+
                 aria-expanded={browse}
                 onClick={() => setBrowse(!browse)}
               >
@@ -232,7 +232,7 @@ export function MoveModal({
           {cur.missing.length > 0 && (
             <div className="banner warn">{t('move.secrets', { host: to, names: cur.missing.join(', ') })}</div>
           )}
-          <p className="dim small">{t('move.note')}</p>
+          <p className="muted">{t('move.note')}</p>
         </>
       )}
       {diverged && (

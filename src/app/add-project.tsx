@@ -254,7 +254,7 @@ export function AddProject({
           />
           <button
             type="button"
-            className="small"
+
             aria-expanded={browse}
             onClick={() => setBrowse(!browse)}
           >
@@ -290,7 +290,7 @@ export function AddProject({
     const rows = folderRows({ valid, tail, dirs: items })
     return (
       <>
-        <div className="chips small">
+        <div className="chips">
           {shortcuts.map((s) => (
             <button
               key={s}
@@ -319,7 +319,7 @@ export function AddProject({
                   else if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) (e.preventDefault(), nameOk && mkdir(naming))
                 }}
               />
-              <span className="dim small">{t('add.newFolderKeys')}</span>
+              <span className="muted">{t('add.newFolderKeys')}</span>
             </div>
             <p className={`add-preview${taken ? ' bad' : ''}`}>
               {taken
@@ -350,7 +350,7 @@ export function AddProject({
             }}
           />
         )}
-        {cur?.r?.truncated && <div className="dim small">{t('pick.truncated')}</div>}
+        {cur?.r?.truncated && <div className="muted">{t('pick.truncated')}</div>}
         <div className="dialog-foot">
           <button
             className={home ? 'btn' : 'btn solid'}
@@ -359,9 +359,9 @@ export function AddProject({
           >
             {busy ? '…' : t('pick.add', { path: target })}
           </button>
-          <span className="dim small">{git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}</span>
+          <span className="muted">{git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}</span>
         </div>
-        <div className="dim small">{t('pick.keys')}</div>
+        <div className="muted">{t('pick.keys')}</div>
       </>
     )
   }
@@ -379,7 +379,7 @@ export function AddProject({
     const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
     const others = state.hosts.filter((x) => x.connected && x.name !== host)
     const chips = (gh.owners.length > 0 || others.length > 0 || REPO_FORGES.length > 1) && (
-      <div className="chips small">
+      <div className="chips">
         {REPO_FORGES.length > 1
           && REPO_FORGES.map((k) => (
             <button
@@ -391,7 +391,7 @@ export function AddProject({
               {FORGES[k].name}
             </button>
           ))}
-        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="dim small">·</span>}
+        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="muted">·</span>}
         {gh.owners.map((o) => (
           <button
             key={o}
@@ -402,7 +402,7 @@ export function AddProject({
             {o}
           </button>
         ))}
-        {gh.owners.length > 0 && others.length > 0 && <span className="dim small">·</span>}
+        {gh.owners.length > 0 && others.length > 0 && <span className="muted">·</span>}
         {others.map((x) => (
           <button
             key={x.name}
@@ -555,7 +555,7 @@ export function AddProject({
     const done = jobs.filter((j) => j.st === 'ok' || j.st === 'err').length
     return (
       <>
-        <div className="dim small">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
+        <div className="muted">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
         <div className="pick-list add-batch">
           {jobs.map((j) => (
             <div
@@ -565,7 +565,7 @@ export function AddProject({
             >
               <span className="name trunc">
                 {j.name}
-                <span className="sub small trunc">{j.path}</span>
+                <span className="sub trunc">{j.path}</span>
               </span>
               {j.st === 'run' ? (
                 <span className="ls-st">
@@ -573,7 +573,7 @@ export function AddProject({
                 </span>
               ) : (
                 <ListStatus
-                  role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'dim'}
+                  role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'muted'}
                   hollow={j.st === 'wait'}
                   word={t(`add.st.${j.st}`)}
                 />
@@ -665,7 +665,7 @@ export function AddProject({
               options={gh.owners.map((o) => ({ value: o, label: o }))}
             />
           )}
-          {on && !owner && <span className="dim small">{t('common.loading')}</span>}
+          {on && !owner && <span className="muted">{t('common.loading')}</span>}
         </div>
         {ghErr && (
           <div className={`banner ${isKind(gh.err, 'gh') || isKind(gh.err, 'forge') ? 'warn' : 'err'}`}>

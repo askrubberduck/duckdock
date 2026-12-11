@@ -120,12 +120,12 @@ export function Write({
         />
       ) : (
         <div className="pr-box-body">
-          {text.trim() ? <Markdown text={text} /> : <span className="dim">{t('pr.nothing')}</span>}
+          {text.trim() ? <Markdown text={text} /> : <span className="muted">{t('pr.nothing')}</span>}
         </div>
       )}
       {!folded && (
         <div className="pr-line">
-          <span className="dim small grow">{t('pr.markdown')}</span>
+          <span className="muted grow">{t('pr.markdown')}</span>
           {cancel && (
             <button
               className="sm"
@@ -207,7 +207,7 @@ export function Activity({
       <div className="pr-line">
         <h4 className="grow">
           {t('pr.activity')}
-          {open > 0 && <span className="dim small"> · {t('pr.unresolved', { n: open })}</span>}
+          {open > 0 && <span className="muted"> · {t('pr.unresolved', { n: open })}</span>}
         </h4>
         <MenuButton
           className={filter === 'all' ? 'x' : 'x on'}
@@ -221,7 +221,7 @@ export function Activity({
           first
         >
           <Icon name="listFilter" />
-          {filter !== 'all' && <span className="small">{t(`pr.filter.${filter}`)}</span>}
+          {filter !== 'all' && <span>{t(`pr.filter.${filter}`)}</span>}
         </MenuButton>
       </div>
       <Write
@@ -232,7 +232,7 @@ export function Activity({
         send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(''))}
         fold
       />
-      {shown.length === 0 && <div className="dim small">{t('pr.noActivity')}</div>}
+      {shown.length === 0 && <div className="muted">{t('pr.noActivity')}</div>}
       <div className="pr-events">
         {shown.map((e) =>
           e.k === 'commits' ? (
@@ -240,7 +240,7 @@ export function Activity({
               key={`c${e.cs[0]!.sha}`}
               className="pr-ev"
             >
-              <div className="pr-line dim small">
+              <div className="pr-line muted">
                 <Icon
                   name="circle"
                   size={14}
@@ -253,7 +253,7 @@ export function Activity({
                 const row = (
                   <>
                     <span className="grow trunc">{c.headline}</span>
-                    <span className="mono dim small">{c.sha.slice(0, 7)}</span>
+                    <span className="mono muted">{c.sha.slice(0, 7)}</span>
                   </>
                 )
                 return openCommit ? (
@@ -289,7 +289,7 @@ export function Activity({
               key={e.n.id}
               className="pr-ev"
             >
-              <div className="pr-line dim small">
+              <div className="pr-line muted">
                 <span className={NOTE_ROLE[e.n.review ?? 'commented']}>
                   <Icon
                     name={NOTE_ICON[e.n.review ?? 'commented']}
@@ -355,7 +355,7 @@ export function Activity({
   )
 }
 const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
-const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'dim' } as const
+const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'muted' } as const
 
 // A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one
 // to the agent. Reply and Resolve go to the forge, when it has them.
@@ -384,10 +384,10 @@ function Thread({
         },
         forge,
       )}
-      head={<span className="mono small trunc">{at}</span>}
+      head={<span className="mono trunc">{at}</span>}
       aside={
         <>
-          {x.outdated && <span className="dim small">{t('pr.outdated')}</span>}
+          {x.outdated && <span className="muted">{t('pr.outdated')}</span>}
           {toAgent && first && !x.resolved && (
             <button
               className="sm"
@@ -396,7 +396,7 @@ function Thread({
               {t('file.toChat')}
             </button>
           )}
-          <span className="dim small">{t(x.resolved ? 'thread.resolved' : 'thread.open')}</span>
+          <span className="muted">{t(x.resolved ? 'thread.resolved' : 'thread.open')}</span>
         </>
       }
       quote={at}

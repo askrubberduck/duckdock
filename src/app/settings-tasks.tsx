@@ -128,7 +128,7 @@ export function TasksSec({
                   {line(
                     t('task.models'),
                     <span className="spawn-agents">
-                      {!models.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+                      {!models.length && <span className="muted">{t('spawn.agentsAll')}</span>}
                       {models.map((c, i) => (
                         <span
                           key={`${i}:${configText(c)}`}

@@ -82,14 +82,14 @@ export function KitImport({
               <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
             )}
           </div>
-          <p className="dim small">
+          <p className="muted">
             {t('kits.importMeta', {
               name: k.name,
               v: short(k.version),
               agents: k.agents.map((a) => AGENT_NAME[a]).join(', '),
             })}
           </p>
-          {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
+          {!!k.exec && <p className="muted">{t('kits.execHint')}</p>}
           {k.replaces && (
             <div className="banner">
               {t('kits.replaces', {
@@ -107,7 +107,7 @@ export function KitImport({
               {t('kits.keyWarn', { at: w })}
             </div>
           ))}
-          <p className="dim small">{t('kits.importHint')}</p>
+          <p className="muted">{t('kits.importHint')}</p>
         </>
       )}
       {as !== null && (
@@ -222,7 +222,7 @@ export function KitEdit({
           setD((x) => x && { ...x, title: v })
         }}
       />
-      <small className="dim mono">
+      <small className="muted mono">
         {kit
           ? t('kits.editFile', { file: `${kit.name}.ddkit` })
           : slug

@@ -151,12 +151,12 @@ export function useSlash(
           >
             <span className="mono">
               /{c.name}
-              {c.argumentHint && <span className="dim"> {c.argumentHint}</span>}
+              {c.argumentHint && <span className="muted"> {c.argumentHint}</span>}
             </span>
-            <span className="mi-label dim">{c.description}</span>
+            <span className="mi-label muted">{c.description}</span>
           </div>
         ))}
-        {err && <div className="dim small slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
+        {err && <div className="muted slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
       </Popover>
     ) : (
       refs.length > 0 && (

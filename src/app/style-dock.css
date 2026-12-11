@@ -126,7 +126,7 @@
 .changes > .changes-tools {
   flex-wrap: wrap;
 }
-.changes > .changes-tools > .chip + .small {
+.changes > .changes-tools > .chip + .muted {
   order: 1;
   flex-basis: 100%;
 }

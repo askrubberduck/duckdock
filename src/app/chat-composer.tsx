@@ -52,19 +52,17 @@ function AskPreview({ ask }: { ask: Ask }) {
     return (
       // a ticket_edit: its title before and after, its description's diff
       <>
-        {ed.title !== undefined && <div className="small">{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>}
+        {ed.title !== undefined && <div>{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>}
         {ed.body && (
           <>
-            <div className="ask-path mono small">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div>
+            <div className="ask-path mono">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div>
             <Fold>
               <DiffLines ch={ed.body} />
             </Fold>
-            {ed.folded > 0 && <div className="dim small">{tn('ap.ticketFolded', ed.folded)}</div>}
+            {ed.folded > 0 && <div className="muted">{tn('ap.ticketFolded', ed.folded)}</div>}
           </>
         )}
-        {ed.title === undefined && !ed.body && (
-          <div className="ask-grant small">{t('ap.ticketSame', { key: ed.key })}</div>
-        )}
+        {ed.title === undefined && !ed.body && <div className="ask-grant">{t('ap.ticketSame', { key: ed.key })}</div>}
       </>
     )
   return (
@@ -74,11 +72,11 @@ function AskPreview({ ask }: { ask: Ask }) {
           chs.map((ch, i) => (
             <Fragment key={i}>
               {ch.path && (
-                <div className="ask-path mono small">
+                <div className="ask-path mono">
                   <FileLink path={ch.path}>{ch.path}</FileLink>
                 </div>
               )}
-              {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t('ap.noDiff')}</div>}
+              {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant">{t('ap.noDiff')}</div>}
             </Fragment>
           ))
         ) : (
@@ -87,17 +85,15 @@ function AskPreview({ ask }: { ask: Ask }) {
           </pre>
         )}
       </Fold>
-      {str(o.cwd) && !chs.length && <div className="dim small mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
+      {str(o.cwd) && !chs.length && <div className="muted mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
       {str(o.reason) && (
-        <div className="dim small">
+        <div className="muted">
           <PathText s={str(o.reason)!} />
         </div>
       )}
-      {str(o.grantRoot) && <div className="ask-grant small">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
-      {askNetwork(ask.input) && (
-        <div className="ask-grant small">{t('ap.network', { url: askNetwork(ask.input)! })}</div>
-      )}
-      {!!ask.hidden && <div className="ask-grant small">{tn('ap.hidden', ask.hidden)}</div>}
+      {str(o.grantRoot) && <div className="ask-grant">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
+      {askNetwork(ask.input) && <div className="ask-grant">{t('ap.network', { url: askNetwork(ask.input)! })}</div>}
+      {!!ask.hidden && <div className="ask-grant">{tn('ap.hidden', ask.hidden)}</div>}
     </>
   )
 }
@@ -252,7 +248,7 @@ function AlwaysForm({
             </button>
           ))}
           <span className="perm-word any">… {t('perm.anyAfter')}</span>
-          <small className="dim">
+          <small className="muted">
             {first < w.words.length && keep === first && `${t('perm.alwaysProposed')} `}
             {t('perm.alwaysCut')}
           </small>
@@ -268,7 +264,7 @@ function AlwaysForm({
         saveLabel={t('perm.alwaysSave')}
         bare
       />
-      {s.err && <div className="err small">{s.err}</div>}
+      {s.err && <div className="err">{s.err}</div>}
     </div>
   )
 }

@@ -31,8 +31,8 @@ test('kitToolLook: a role for each tool state, a live time while it runs, a fixe
     pluginNoCli: row({ state: 'missing', kind: 'plugin', agent: 'codex' }),
     pluginOk: row({ state: 'ok', kind: 'plugin', agent: 'codex', at, ms: 10 }),
   }).toEqual({
-    missing: ['dim', null, null],
-    queued: ['dim', null, null],
+    missing: ['muted', null, null],
+    queued: ['muted', null, null],
     running: ['accent', at, null],
     ok: ['ok', null, timer(65_000, false)],
     okPresent: ['ok', null, null],

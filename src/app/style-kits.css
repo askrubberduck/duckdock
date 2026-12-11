@@ -53,7 +53,7 @@
   flex-direction: column;
   gap: var(--sp-1);
 }
-.kit-tree .dim {
+.kit-tree .muted {
   padding-left: calc(var(--sp-4) + var(--sp-1));
 }
 .kit-pick {

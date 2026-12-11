@@ -55,7 +55,7 @@ function Sync({
           {conflicts.map((f) => (
             <div
               key={f}
-              className="mono small"
+              className="mono"
             >
               {f}
             </div>
@@ -73,7 +73,7 @@ function Sync({
         <dt>{t('common.branch')}</dt>
         <dd>
           {st.branch ?? t('git.detached')}
-          {up && <span className="dim"> → {up}</span>}
+          {up && <span className="muted"> → {up}</span>}
         </dd>
         {st.branch !== null && st.upstream !== undefined && (
           <>
@@ -92,8 +92,8 @@ function Sync({
           <>
             <dt>{t('git.head')}</dt>
             <dd>
-              <span className="mono dim">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
-              <span className="dim">· {ago(Date.now() - st.head.at)}</span>
+              <span className="mono muted">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
+              <span className="muted">· {ago(Date.now() - st.head.at)}</span>
             </dd>
           </>
         )}
@@ -190,7 +190,7 @@ export function Status({
           <>
             <dt>{t('panel.base')}</dt>
             <dd>
-              {st.baseBranch ?? '—'} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span>
+              {st.baseBranch ?? '—'} <span className="muted mono">{st.baseSha?.slice(0, 8)}</span>
             </dd>
             <dt>{t('panel.aheadBehind')}</dt>
             <dd className="mono">
@@ -213,7 +213,7 @@ export function Status({
         </dd>
       </dl>
       <h4>{t('panel.chats')}</h4>
-      {!ss.length && <div className="dim">{t('panel.none')}</div>}
+      {!ss.length && <div className="muted">{t('panel.none')}</div>}
       {ss.map((s) => (
         <div
           key={s.id}
@@ -222,7 +222,7 @@ export function Status({
           <span className="name trunc">
             <span className="sid">{s.id}</span> {s.title}
           </span>
-          <span className="dim small">
+          <span className="muted">
             {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
             {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
           </span>

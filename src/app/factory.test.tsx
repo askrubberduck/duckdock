@@ -179,7 +179,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
     'epic true',
   ])
   expect(html(form())).toContain(
-    `data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="dim">waits for ENG-142: it goes on the line and starts once they close`,
+    `data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="muted">waits for ENG-142: it goes on the line and starts once they close`,
   ) // waited for, not a red fact to fix
   expect(html(form())).not.toContain('Fix in the ticket')
   expect(put().props.disabled).toBe(false) // taken in: it waits for them, queued
@@ -289,7 +289,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
       await act(() => Bun.sleep(50))
       expect(html(tree)).toMatch(/ENG-161 · code → needs you · /)
-      expect(html(tree)).toContain('<span class="dim">attempts</span><span>2 attempts</span>') // its $ and turns: Limits'
+      expect(html(tree)).toContain('<span class="muted">attempts</span><span>2 attempts</span>') // its $ and turns: Limits'
       expect(html(tree)).not.toContain('$3.1')
       s.renderer.destroy()
       await m.press('Queue again', m.drawer())
@@ -542,7 +542,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.settle()
       const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
       expect(group('active')).toContain(
-        'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="dim">helped 3 · harmed 0</span>',
+        'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="muted">helped 3 · harmed 0</span>',
       )
       expect(group('active')).toContain('L3</b> Keep an old route as a 301 for one release.')
       expect(group('retired')).toContain('L2</b> Mock the session store in router tests.')
@@ -586,7 +586,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       )
       await m.settle()
       expect(html(form())).toMatch(
-        /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/,
+        /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="muted">code<\/span>/,
       )
       await m.press('Put on the line', form())
       expect(sent('factory.enqueue')).toEqual([{ project: 'p1', key: 'ENG-142' }])

@@ -16,7 +16,7 @@ export const factRows = (facts: FactoryFact[]) => (
         >
           <b>{factMark(f)}</b>
           <span>{x.label}</span>
-          <span className="dim">{x.text}</span>
+          <span className="muted">{x.text}</span>
         </li>
       )
     })}

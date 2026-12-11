@@ -14,29 +14,32 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
   const by = byText(l.by, l.p),
     r = l.reason === 'by the human' && by ? '' : (l.reason ?? '') // the human's move: its by says it
   const tail = (why = r): Seg[] => [
-    ...(why ? [[`  ${why}`, 'dim'] satisfies Seg] : []),
-    ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'dim'] satisfies Seg] : []),
+    ...(why ? [[`  ${why}`, 'muted'] satisfies Seg] : []),
+    ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'muted'] satisfies Seg] : []),
   ]
   const segs = ((): Seg[] => {
     let m: RegExpExecArray | null
     // an agent's follow-up, proposed from its run
     if (!l.from && (m = /^from (\S+) run \d+$/.exec(r)))
-      return [[`└ ${t('factory.journal.followUp', { key: m[1]! })}`, 'dim']]
+      return [[`└ ${t('factory.journal.followUp', { key: m[1]! })}`, 'muted']]
     // put on by the human: you → its state
     if (!l.from && l.by === 'the human')
       return [
-        [`${t('factory.by.human')} → `, 'dim'],
+        [`${t('factory.by.human')} → `, 'muted'],
         [word(l.to), FACTORY_LOOK[l.to].role],
-        ...(r ? [[`  ${r}`, 'dim'] satisfies Seg] : []),
+        ...(r ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
-    if (!l.from) return [[`${t('factory.journal.in')} → `, 'dim'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
     if ((m = /^provider (.+) out$/.exec(r)))
       return [[`⚠ ${t('factory.journal.out', { who: m[1]! })}`, 'warn'], ...tail('')]
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
       return [[`${WAIT_GLYPH} ${t('factory.journal.wait')}`, 'warn'], ...tail(m[1]!.replace(/\s+/g, ' '))]
     if (r === 'question asked') return [[`? ${t('factory.journal.asked')}`, 'warn'], ...tail('')]
     if ((m = /^question (answered|declined|withdrawn) after (\d+)m$/.exec(r)))
-      return [[t(`factory.journal.${m[1] as 'answered' | 'declined' | 'withdrawn'}`, { m: m[2]! }), 'dim'], ...tail('')]
+      return [
+        [t(`factory.journal.${m[1] as 'answered' | 'declined' | 'withdrawn'}`, { m: m[2]! }), 'muted'],
+        ...tail(''),
+      ]
     // a merge wait (factory-release mergeStep): its fact, gh's merge failed, or its facts unread (a ticket, reviews)
     if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
       return m[1] !== undefined
@@ -77,7 +80,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
         [rule ? `» ${t('factory.ways.auto')} · ` : `${glyph} `, role],
         [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }, () => t('factory.term.st.gate')), role],
         // pathText says who; a rule's reason (go by rule N) says it again
-        ...(r && !r.startsWith('go by rule ') ? [[`  ${r}`, 'dim'] satisfies Seg] : []),
+        ...(r && !r.startsWith('go by rule ') ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
     }
     if (l.to === 'pr' && l.from !== 'pr' && /^https?:\/\//.test(r))
@@ -89,8 +92,8 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
         ...(r ? [[r, 'accent'] satisfies Seg] : []),
       ]
     if (l.from === l.to)
-      return [[`${word(l.to)} ·`, 'dim'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
-    return [[`${word(l.from)} → `, 'dim'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+      return [[`${word(l.to)} ·`, 'muted'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
+    return [[`${word(l.from)} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }
@@ -112,7 +115,7 @@ function eventLine(e: FactoryEvent): Line {
         return [
           [
             `${WAIT_GLYPH} ${w ? t('factory.journal.waitsFor', { what: w }) : x}`,
-            w?.startsWith('R5') ? 'gh-attention' : 'dim',
+            w?.startsWith('R5') ? 'gh-attention' : 'muted',
           ],
         ]
       }
@@ -125,7 +128,7 @@ function eventLine(e: FactoryEvent): Line {
       case 'back':
         return [
           [`● ${t('factory.journal.back', { who: x })}`, 'ok'],
-          ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'dim'] satisfies Seg] : []),
+          ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'muted'] satisfies Seg] : []),
         ]
     }
   })()

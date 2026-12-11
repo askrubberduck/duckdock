@@ -362,7 +362,7 @@ test("a plan's three outcomes: approved, handed off (one block naming the chat t
   ]
   const handed = plan(...handOff)
   expect(handed).toContain('Plan · 1 step · handed off')
-  expect(handed).toMatch(/run by <button class="link">Hosts archive<\/button><span class="dim"> · working/)
+  expect(handed).toMatch(/run by <button class="link">Hosts archive<\/button><span class="muted"> · working/)
   expect(handed).not.toContain('Continued in') // no row of its own
   expect(handed).not.toContain('denied')
   expect(handed).toMatch(/<details><summary>/) // folded
@@ -626,11 +626,11 @@ test('a step or message with a part not shown has a line to open it, which opens
     events,
   })
   const html = renderToString(createElement(OpenEvent.Provider, { value: () => {} }, chat)).replace(/<!-- -->/g, '') // main.tsx's: the host's pager
-  expect(html).toMatch(/<\/details><button class="link small omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/)
+  expect(html).toMatch(/<\/details><button class="link omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/)
   expect(html).toContain('⋯ text (5.1 MB) not shown — open')
   // none (a paired device: no terminal to page it in): only that it is not shown
   expect(renderToString(chat).replace(/<!-- -->/g, '')).toContain(
-    '<span class="dim small omitted">⋯ patch (6.0 MB) not shown</span>',
+    '<span class="muted omitted">⋯ patch (6.0 MB) not shown</span>',
   )
   const opened: number[] = []
   const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[]

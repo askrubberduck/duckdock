@@ -60,8 +60,8 @@ export function HubPage({
   const set = !!hub && pick === hub && !changing // the hub as it is: its name, Change… and Stop hub
   return (
     <>
-      <p className="dim">{t('hub.intro')}</p>
-      {!!hub && <p className="dim small">{t('hub.kits')}</p>}
+      <p className="muted">{t('hub.intro')}</p>
+      {!!hub && <p className="muted">{t('hub.kits')}</p>}
       <Row
         id="hub-host"
         title={t('hub.host')}
@@ -124,7 +124,7 @@ export function HubPage({
           note={t('hub.membersOf', { host: pick })}
         >
           <Err e={checkErr} />
-          {!check && !checkErr && <p className="dim small">{t('hub.checking')}</p>}
+          {!check && !checkErr && <p className="muted">{t('hub.checking')}</p>}
           {!!check?.members.length && (
             <List
               label={t('hub.members')}
@@ -147,8 +147,8 @@ export function HubPage({
               ))}
             </List>
           )}
-          {check && !check.members.length && <p className="dim small">{t('hub.noMembers')}</p>}
-          <p className="dim small">{t('hub.key')}</p>
+          {check && !check.members.length && <p className="muted">{t('hub.noMembers')}</p>}
+          <p className="muted">{t('hub.key')}</p>
           <div>
             <button
               className="primary"
@@ -202,7 +202,7 @@ export function HubPage({
               ))}
             </List>
           )}
-          <p className="dim small">{t('hub.fallback')}</p>
+          <p className="muted">{t('hub.fallback')}</p>
         </Sec>
       )}
       {hub && pick === hub && (
@@ -212,7 +212,7 @@ export function HubPage({
         >
           <div className="secret-row">
             <b>{t('hub.trackers')}</b>
-            <span className="dim small grow">{t('hub.trackersNote', { host: hub })}</span>
+            <span className="muted grow">{t('hub.trackersNote', { host: hub })}</span>
             <button
               className="link"
               onClick={toTrackers}
@@ -223,7 +223,7 @@ export function HubPage({
           {toMcp && (
             <div className="secret-row">
               <b>{t('settings.page.mcp')}</b>
-              <span className="dim small grow">
+              <span className="muted grow">
                 {servers && `${servers} · `}
                 {t('hub.mcpNote', { host: hub })}
               </span>

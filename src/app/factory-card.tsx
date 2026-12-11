@@ -222,7 +222,7 @@ export function ticketCard({
                   {s.reason && !url && <div className="sub">{s.reason}</div>}
                   {url && (
                     <button
-                      className="link dim chatl"
+                      className="link muted chatl"
                       onClick={() => links.git(url, p.host)}
                     >
                       {url}
@@ -230,7 +230,7 @@ export function ticketCard({
                   )}
                   {c && (
                     <button
-                      className="link dim chatl"
+                      className="link muted chatl"
                       onClick={() => openChat(c)}
                     >
                       {t('factory.card.openChat')} ›

@@ -90,7 +90,7 @@ export function Lessons({
       open={shown || undefined}
       onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
     >
-      <summary className="dim small">{t('factory.lessons')}</summary>
+      <summary className="muted">{t('factory.lessons')}</summary>
       {open && !ls.length && <Empty>{t('factory.noLessons')}</Empty>}
       {(['active', 'proposed', 'retired'] as const).map(
         (st) =>
@@ -106,10 +106,10 @@ export function Lessons({
                   <div
                     key={l.id}
                     data-lesson={l.id}
-                    className={st === 'retired' ? 'dim small' : 'small'}
+                    className={st === 'retired' ? 'muted' : ''}
                   >
                     <b className="mono">L{l.id}</b> {st !== 'proposed' && l.text}{' '}
-                    <span className="dim">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
+                    <span className="muted">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
                     {st === 'active' && (
                       <button
                         className="btn ghost sm"

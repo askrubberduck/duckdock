@@ -85,7 +85,7 @@ export function KitApprove({
           to: short(r?.to.version ?? kit.version),
         })}
       </h3>
-      <p className="dim">{t('kits.approve.scope', { n: hosts })}</p>
+      <p className="muted">{t('kits.approve.scope', { n: hosts })}</p>
       <Err e={s.err} />
       {r && (
         <>
@@ -116,7 +116,7 @@ export function KitApprove({
               />
             </>
           )}
-          <p className="dim small">{t('kits.approve.hint')}</p>
+          <p className="muted">{t('kits.approve.hint')}</p>
           <details
             className="section adv"
             open={![r.to, from].some((x) => x && (execLines(x).length || x.install || mcpLines(x).length))}
@@ -132,7 +132,7 @@ export function KitApprove({
             </summary>
             <pre className="kit-diff">{reviewFiles(r).join('\n')}</pre>
           </details>
-          <p className="dim small">
+          <p className="muted">
             {from ? t('kits.approve.holds', { v: short(from.version) }) : t('kits.approve.holdsNone')}
           </p>
         </>
@@ -187,7 +187,7 @@ export function KitLog({
     >
       <h3>{t('kits.logTitle', { name, host })}</h3>
       <Err e={err} />
-      {text ? <LogView text={text} /> : text === '' && <p className="dim small">{t('kits.logNone')}</p>}
+      {text ? <LogView text={text} /> : text === '' && <p className="muted">{t('kits.logNone')}</p>}
       <div className="actions">
         <span className="grow" />
         <button

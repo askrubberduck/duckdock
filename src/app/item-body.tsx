@@ -139,7 +139,7 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
       </div>
       <button
         type="button"
-        className="link small more"
+        className="link more"
         aria-expanded={raw}
         onClick={() => o.toggle(ctxKey(i), raw)}
       >
@@ -167,7 +167,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     { text: said, role } = msgState(i.end)
   if (e.type === 'message_sent') {
     const go = link?.(e.to).open,
-      tone = role === 'dim' ? '' : ` ${role}`
+      tone = role === 'muted' ? '' : ` ${role}`
     return (
       <div className="msg-out">
         <div className="msg-head">
@@ -254,7 +254,7 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
         </>
       }
       label={said}
-      aside={<span className="dim small mono trunc">{e.doc ? 'claude.ai' : e.path}</span>}
+      aside={<span className="muted mono trunc">{e.doc ? 'claude.ai' : e.path}</span>}
       foot={
         (open || e.url) && (
           <>
@@ -406,7 +406,7 @@ function CtxCard({
           <span className="ctx-title">
             {title ? t('handoff.ctxFrom', { title }) : refs ? t('mention.ctx') : t('handoff.ctx')}
           </span>
-          <span className="dim">
+          <span className="muted">
             {[...(ctx?.turns && !refs ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
           </span>
           <CopyBtn text={text} />
@@ -782,7 +782,7 @@ function ItemBody({
               }
             >
               <Markdown text={plan} />
-              <div className="who dim small">
+              <div className="who muted">
                 <CopyBtn text={plan} />
                 {fork && i.call && (
                   <ForkBtn
@@ -811,7 +811,7 @@ function ItemBody({
                 ) : (
                   (l && l.title) || to
                 )}
-                {l && l.status && <span className="dim">{` · ${t(`status.${l.status}`)}`}</span>}
+                {l && l.status && <span className="muted">{` · ${t(`status.${l.status}`)}`}</span>}
               </div>
             )}
             {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}

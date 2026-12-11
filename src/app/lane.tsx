@@ -172,7 +172,7 @@ export function KindPin({
         />
       )}
       {!!line.by.length && (
-        <span className="dim">
+        <span className="muted">
           {t('check.by')}{' '}
           {line.by.map((c, n) => (
             <Fragment key={c.id}>
@@ -201,7 +201,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       <b className="mono">{pin.key}</b>
       <span className="tt trunc">{pin.title}</span>
       {pin.pips && <Pips ps={pin.pips} />}
-      {pin.criteria && <span className="dim">{t('lane.criteria', pin.criteria)}</span>}
+      {pin.criteria && <span className="muted">{t('lane.criteria', pin.criteria)}</span>}
       {pin.blockers.map((b) => (
         <span
           key={b}
@@ -252,7 +252,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
         <span className="ic">#</span>
         <b>{t('lane.task')}</b>
         <span
-          className="dim"
+          className="muted"
           title={fullTime(task.read)}
         >
           {t('lane.read', { key: task.key, at: fmtTime(task.read) })}
@@ -279,7 +279,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
           </ul>
         )}
         {task.left.length > 0 && item && (
-          <div className="dim">{t('lane.left', { run: item.run - 1, what: task.left.join('; ') })}</div>
+          <div className="muted">{t('lane.left', { run: item.run - 1, what: task.left.join('; ') })}</div>
         )}
       </div>
     </div>
@@ -297,7 +297,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         <>
           {t('lane.card.reviewers')}
           {c.v && (
-            <span className="dim">
+            <span className="muted">
               {' '}
               · {t('lane.criteria', { pass: c.v.criteria.filter((x) => x.pass).length, n: c.v.criteria.length })}
               {c.v.sha ? ` · ${c.v.sha.slice(0, 7)}` : ''}
@@ -315,7 +315,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         '✓',
         <>
           {t('lane.card.merged')}
-          {c.sha && <span className="dim mono"> · {c.sha.slice(0, 7)}</span>}
+          {c.sha && <span className="muted mono"> · {c.sha.slice(0, 7)}</span>}
         </>,
       ]
     case 'closed':
@@ -328,7 +328,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         `r${c.r.round}`,
         <>
           {t('lane.card.review', { round: c.r.round })}
-          <span className="dim"> · {reviewLine(c.r)}</span>
+          <span className="muted"> · {reviewLine(c.r)}</span>
         </>,
       ]
     default:
@@ -358,7 +358,6 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
     ))}
     {r.url && (
       <Link
-        className="small"
         href={r.url}
         kind="git"
         host={host}
@@ -384,7 +383,7 @@ export function EventCard({ c }: { c: Card }) {
         c.why
       )
     ) : c.k === 'check' || c.k === 'parked' ? (
-      <pre className="small">{c.why}</pre>
+      <pre>{c.why}</pre>
     ) : c.k === 'review' ? (
       <Findings r={c.r} />
     ) : null
@@ -426,7 +425,7 @@ export function EventCard({ c }: { c: Card }) {
         )}
         {Number.isFinite(c.ts) && ( // the round under way has no time of its own
           <span
-            className="dim"
+            className="muted"
             title={fullTime(c.ts)}
           >
             {fmtTime(c.ts)}
@@ -602,7 +601,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
                   onClick={() => setText(o.label)}
                 >{`${k + 1}. ${o.label}`}</button>
               ))}
-              {n.unanswered && <div className="dim">{t('factory.unanswered', { role: n.unanswered })}</div>}
+              {n.unanswered && <div className="muted">{t('factory.unanswered', { role: n.unanswered })}</div>}
             </div>
           )}
         </AskCard>
@@ -669,7 +668,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
                 data-run={r}
               >
                 <b>{t('lane.run', { n: r })}</b>{' '}
-                <span className="dim">
+                <span className="muted">
                   {t(`factory.state.${l.to}`)}
                   {cur && lane.mine ? ` · ${t('lane.thisChat')}` : ''}
                 </span>
@@ -688,7 +687,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
                             data-review={c.r.round}
                           >
                             <b>{t('lane.card.review', { round: c.r.round })}</b>{' '}
-                            <span className="dim">
+                            <span className="muted">
                               {t(`lane.verdict.${c.r.verdict}`)} · {reviewLine(c.r)}
                             </span>
                           </li>,
@@ -702,11 +701,11 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       )}
       {lane.subtasks.length > 0 && (
         <>
-          <span className="dim">{t('lane.subtasks')}</span>
+          <span className="muted">{t('lane.subtasks')}</span>
           <ul className="subs">
             {lane.subtasks.map((x) => (
               <li key={x.key}>
-                <b className="mono">{x.key}</b> <span>{x.title}</span> <span className="dim">{x.state}</span>
+                <b className="mono">{x.key}</b> <span>{x.title}</span> <span className="muted">{x.state}</span>
               </li>
             ))}
           </ul>
@@ -714,7 +713,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       )}
       {page && (
         <button
-          className="link small"
+          className="link"
           onClick={page}
         >
           {t('lane.page')}
@@ -730,7 +729,7 @@ function Brief({ text }: { text: string }) {
   return (
     <div className="lane-brief">
       <button
-        className="link small"
+        className="link"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -740,7 +739,7 @@ function Brief({ text }: { text: string }) {
         />
         {t('lane.brief')}
       </button>
-      {open && <pre className="small">{text}</pre>}
+      {open && <pre>{text}</pre>}
     </div>
   )
 }

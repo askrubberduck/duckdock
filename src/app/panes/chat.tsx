@@ -607,9 +607,9 @@ export const chatBody = (
           {noHosts ? (
             <p>{t('empty.noHosts')}</p>
           ) : connecting ? (
-            <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
+            <p className="muted">{t('side.connectingTo', { host: curHost })}</p>
           ) : (
-            <p className="dim">{t('chat.pick')}</p>
+            <p className="muted">{t('chat.pick')}</p>
           )}
           <div className="actions">
             {noHosts ? (
@@ -630,7 +630,7 @@ export const chatBody = (
             )}
             {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
           </div>
-          <p className="dim">{t('empty.paletteHint')}</p>
+          <p className="muted">{t('empty.paletteHint')}</p>
         </div>
       )}
     </>
@@ -665,7 +665,7 @@ export function fileStrip(
             title={f.path}
           >
             {n}
-            {dir && <span className="dim"> {dir}</span>}
+            {dir && <span className="muted"> {dir}</span>}
           </Tab>
         )
       })}

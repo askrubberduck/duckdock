@@ -267,7 +267,7 @@ export function Board({
           <div className="thread">
             {more > 0 && (
               <button
-                className="link small"
+                className="link"
                 onClick={() => openThread(p)}
               >
                 {t('board.replies', { n: more })}
@@ -342,7 +342,7 @@ export function Board({
       <>
         <b>{viewed?.title || f.id}</b>
         {viewed && (
-          <span className="dim">
+          <span className="muted">
             {f.id} · {AGENT_NAME[viewed.agent]} · {t(`status.${viewed.status}`)}
           </span>
         )}
@@ -512,7 +512,7 @@ export function Board({
                   >
                     <div className="bar">
                       <b>{t('board.thread')}</b>
-                      <span className="dim">{who(thread.post.author, chats)}</span>
+                      <span className="muted">{who(thread.post.author, chats)}</span>
                       <span className="grow" />
                       <IconButton
                         icon="x"
@@ -592,7 +592,7 @@ export function Board({
                         onClick={() => pick(c)}
                       >
                         {c.label}
-                        {c.detail && <span className="dim"> {c.detail}</span>}
+                        {c.detail && <span className="muted"> {c.detail}</span>}
                       </button>
                     ))}
                   </div>

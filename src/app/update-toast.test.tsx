@@ -83,7 +83,7 @@ test('working chats: When they go quiet waits, listing them; Cancel calls it off
   expect(r.html).toContain('Обновлю до 0.9.3, когда затихнут чаты')
   // each with its state: its turn so far
   expect(r.html).toContain(
-    '<span>DD-181 <span class="dim">· ход 1м</span></span><span>тосты <span class="dim">· ход 1м</span></span>',
+    '<span>DD-181 <span class="muted">· ход 1м</span></span><span>тосты <span class="muted">· ход 1м</span></span>',
   )
   expect(Object.keys(r.press)).toEqual(['Обновить сейчас', 'Отменить'])
   r.press['Отменить']!()

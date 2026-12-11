@@ -175,7 +175,7 @@ function RemoteRow({
         }
         options={names.map((n) => ({ value: n, label: n }))}
       />
-      <small className="dim">{t('settings.project.remoteHint')}</small>
+      <small className="muted">{t('settings.project.remoteHint')}</small>
       <Err e={s.err} />
     </Sec>
   )
@@ -468,7 +468,7 @@ export function ProjectPage({
                     disabled={mode.busy}
                     onChange={() => (m === 'trusted' ? setAsk('trusted') : setMode(m))}
                   />
-                  <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
+                  <b>{t(`trust.mode.${m}`)}</b> <span className="muted">{t(`settings.project.${m}`)}</span>
                 </label>
               ))}
             </div>
@@ -493,7 +493,7 @@ export function ProjectPage({
               <>
                 <div className="row-actions trust-file">
                   <b>{t('settings.project.file')}</b>
-                  <span className="dim mono small">{v.source ? FILE[v.source] : t('settings.project.none')}</span>
+                  <span className="muted mono">{v.source ? FILE[v.source] : t('settings.project.none')}</span>
                   {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
                   <span className="grow" />
                   <Mark s={file} />
@@ -519,7 +519,7 @@ export function ProjectPage({
                   )}
                 </div>
                 {tr?.hash && (
-                  <div className="dim small mono hash">
+                  <div className="muted mono hash">
                     {t('settings.hash')} {tr.hash}
                   </div>
                 )}
@@ -531,14 +531,14 @@ export function ProjectPage({
                 {v.fileText !== undefined ? (
                   <pre className="log">{v.fileText}</pre>
                 ) : (
-                  <div className="dim">{t('settings.project.noFile')}</div>
+                  <div className="muted">{t('settings.project.noFile')}</div>
                 )}
               </>
             )}
           </Sec>
         )}
         <Loading on={formTab && up && !err && !old && !ready} />
-        {formTab && !up && !ready && <div className="dim small">{t('settings.repo.noData', { host })}</div>}
+        {formTab && !up && !ready && <div className="muted">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
           <LocalForm
             key={`${gen}${onHost}`}

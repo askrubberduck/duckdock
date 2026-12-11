@@ -223,7 +223,7 @@ export function LocalForm({
         tag={src(k)}
       >
         {off && !(mine && k === 'subchats') ? (
-          <span className="dim">{word(labsOff ? false : (own[k] ?? inherited))}</span>
+          <span className="muted">{word(labsOff ? false : (own[k] ?? inherited))}</span>
         ) : (
           <Over
             own={mine}
@@ -237,7 +237,7 @@ export function LocalForm({
             }}
           >
             {off ? (
-              <span className="dim">{word(own[k])}</span>
+              <span className="muted">{word(own[k])}</span>
             ) : (
               <Seg
                 name={k}
@@ -474,7 +474,7 @@ export function LocalForm({
                 </button>
               </div>
             </Sec>
-            <small className="dim">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
+            <small className="muted">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
           </section>
           <Sec
             id="variables"
@@ -492,7 +492,7 @@ export function LocalForm({
               err={sv.err}
               at="local.env"
             />
-            <small className="dim">
+            <small className="muted">
               {t('settings.project.envOverrides')}{' '}
               <button
                 type="button"
@@ -638,7 +638,7 @@ export function LocalForm({
           <details className="section">
             <summary>
               <b>{t('settings.project.effective')}</b>{' '}
-              <span className="dim small">{t('settings.project.effectiveNote')}</span>
+              <span className="muted">{t('settings.project.effectiveNote')}</span>
             </summary>
             <pre className="log">{JSON.stringify(eff, null, 2)}</pre>
           </details>

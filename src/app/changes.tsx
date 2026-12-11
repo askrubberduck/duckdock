@@ -204,7 +204,7 @@ export const BaseChip = ({ c }: { c: Changes }) => (
       prefix={c.known && c.branchView ? t('diff.vs') : undefined}
       title={t('diff.baseTip')}
     />
-    {c.pick.startsWith('t:') && <span className="dim small">{t('diff.turnNote')}</span>}
+    {c.pick.startsWith('t:') && <span className="muted">{t('diff.turnNote')}</span>}
   </>
 )
 
@@ -274,9 +274,8 @@ export function ChangesList({
         <div className="diff-sum">
           {c.res && files.length > 0 && (
             <>
-              <span className="dim small grow trunc">{tn('count.files', files.length)}</span>
+              <span className="muted grow trunc">{tn('count.files', files.length)}</span>
               <Stat
-                className="small"
                 add={c.sum('added')}
                 del={c.sum('removed')}
               />
@@ -302,7 +301,7 @@ export function ChangesList({
               r.kind === 'dir' ? (
                 <div
                   key={`d${r.path}`}
-                  className="row dir dim"
+                  className="row dir muted"
                   style={r.depth ? { paddingLeft: `calc(${r.depth}em + var(--sp-2))` } : undefined}
                 >
                   <Icon

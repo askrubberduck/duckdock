@@ -305,7 +305,7 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
     return (
       <div data-tool={x.id}>
         <div className={className}>{head}</div>
-        <div className="err small deny-why">{no}</div>
+        <div className="err deny-why">{no}</div>
       </div>
     )
   return (
@@ -379,7 +379,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         <TicketText s={s.preview} />
       </span>
       {denied(x.decision) && <span className="err">{decision}</span>}
-      {!compact && x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
+      {!compact && x.ans?.by && x.ans.message && <span className="muted">· {x.ans.message}</span>}
       {live.age
         ?? (l.state === 'cut' ? (
           <span className="hint trunc">{t('chat.interrupted')}</span>
@@ -586,7 +586,7 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     open ? (
       <button
         key={e.seq}
-        className="link small omitted"
+        className="link omitted"
         onClick={() => open(e.seq)}
       >
         {t('ev.omitted', { what: e.omitted! })}
@@ -594,7 +594,7 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ) : (
       <span
         key={e.seq}
-        className="dim small omitted"
+        className="muted omitted"
       >
         {t('ev.notShown', { what: e.omitted! })}
       </span>

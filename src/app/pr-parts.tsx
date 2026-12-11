@@ -174,7 +174,7 @@ export function StackMap({
                 />
               </button>
             ) : (
-              w && <span className="dim small">{t('pr.here')}</span>
+              w && <span className="muted">{t('pr.here')}</span>
             )}
             <span onClick={(e) => e.stopPropagation()}>
               <MenuButton
@@ -199,7 +199,7 @@ export function StackMap({
           </div>
         )
       })}
-      <div className="stack-trunk dim small mono">{stack[0]!.base}</div>
+      <div className="stack-trunk muted mono">{stack[0]!.base}</div>
     </section>
   )
 }

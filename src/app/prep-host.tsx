@@ -761,7 +761,7 @@ export function PrepHost({
                   className="prep-term-fold"
                   open
                 >
-                  <summary className="dim small">{t('prep.runHead')}</summary>
+                  <summary className="muted">{t('prep.runHead')}</summary>
                   <div className="dlg-term tall">
                     <Term
                       key={term.n}

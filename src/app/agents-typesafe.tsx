@@ -72,7 +72,7 @@ export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
         </span>,
         <span
           key="model"
-          className="dim mono"
+          className="muted mono"
         >
           {hs ? (hs.typesafe?.model ?? TYPESAFE_MODEL) : '—'}
         </span>,
@@ -188,11 +188,11 @@ function TypeSafe({
       ) : (
         <>
           {field('model', TYPESAFE_MODEL)}
-          {listFail && <small className="dim">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
+          {listFail && <small className="muted">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
         </>
       )}
       {field('url', TYPESAFE_URL)}
-      <small className="dim">{t('agents.typesafe.note')}</small>
+      <small className="muted">{t('agents.typesafe.note')}</small>
       <Err e={sign.err || s.err} />
     </Sec>
   )

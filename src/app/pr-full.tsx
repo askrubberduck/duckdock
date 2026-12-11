@@ -131,7 +131,7 @@ export function PrFull({
         e={err || v?.error || ''}
         retry={() => again()}
       />
-      {!v && !err && <div className="dim small pad">{t('common.loading')}</div>}
+      {!v && !err && <div className="muted pad">{t('common.loading')}</div>}
       {v && !v.error && sub === 'activity' && (
         <div className="pr-cols">
           <div className="pr-main">
@@ -181,7 +181,7 @@ export function PrFull({
       )}
       {v && !v.error && sub === 'files' && (
         <div className="pr-pane">
-          <div className="dim small">
+          <div className="muted">
             <Stat
               add={v.files.reduce((a, f) => a + f.added, 0)}
               del={v.files.reduce((a, f) => a + f.removed, 0)}
@@ -366,7 +366,7 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
   const [text, setText] = useState<string | null>(null)
   return (
     <div className="pr-box">
-      <div className="pr-box-head dim small">
+      <div className="pr-box-head muted">
         <b>{v.author}</b>
         <span className="grow">{t('pr.opened', { ago: ago(Date.now() - Date.parse(v.createdAt)) })}</span>
         {text === null && (
@@ -379,7 +379,7 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
       </div>
       {text === null ? (
         <div className="pr-box-body">
-          {v.body ? <Markdown text={v.body} /> : <span className="dim">{t('pr.noBody')}</span>}
+          {v.body ? <Markdown text={v.body} /> : <span className="muted">{t('pr.noBody')}</span>}
         </div>
       ) : (
         <Write
@@ -417,14 +417,14 @@ function Side({
   const REV = {
     approved: ['check', 'ok'],
     changes: ['circleX', 'warn'],
-    commented: ['reply', 'dim'],
-    requested: ['clock', 'dim'],
+    commented: ['reply', 'muted'],
+    requested: ['clock', 'muted'],
   } as const
   return (
-    <aside className="pr-side small">
+    <aside className="pr-side">
       <section>
-        <h4 className="dim">{t('pr.reviewers')}</h4>
-        {v.reviewers.length === 0 && <span className="dim">{t('pr.noReviewers')}</span>}
+        <h4 className="muted">{t('pr.reviewers')}</h4>
+        {v.reviewers.length === 0 && <span className="muted">{t('pr.noReviewers')}</span>}
         {v.reviewers.map((r) => (
           <div
             key={r.login}
@@ -443,7 +443,7 @@ function Side({
       </section>
       {v.labels.length > 0 && (
         <section>
-          <h4 className="dim">{t('pr.labels')}</h4>
+          <h4 className="muted">{t('pr.labels')}</h4>
           <div className="pr-labels">
             {v.labels.map((l) => (
               <span

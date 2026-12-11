@@ -172,7 +172,7 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
           e.stopPropagation()
         }}
       />
-      {at.i >= 0 && <span className="dim small">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
+      {at.i >= 0 && <span className="muted">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
     </div>
   )
 }
@@ -474,7 +474,7 @@ export function Term({
         <div className="term-size">
           <span>{t('term.theirs', { by: other.by, size: `${other.cols} × ${other.rows}` })}</span>
           <button
-            className="ghost small"
+            className="ghost"
             onClick={() => (ref.current?.claim(), ref.current?.term.focus())}
           >
             {t('term.claim')}

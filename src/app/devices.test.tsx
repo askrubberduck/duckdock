@@ -103,7 +103,7 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   await p.settle()
   expect(pairs).toEqual(['iPhone'])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
-  expect(text(p.find(by('dim small')).map((e) => e.props.children))).toContain(ORIGIN)
+  expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
   expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one try · expires in [45]:\d\d$/)
   const q = p.find((e) => e.type === Qr)[0]!
   expect(q.props.text).toBe(`${ORIGIN}/#pair=KX7PM3QD`)

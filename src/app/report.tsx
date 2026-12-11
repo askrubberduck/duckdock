@@ -278,7 +278,7 @@ export function Report({
       >
         {nav}
         <span className="crumb">
-          <b>{t('usage.title')}</b> <span className="dim">{t('accounts.scope')}</span>
+          <b>{t('usage.title')}</b> <span className="muted">{t('accounts.scope')}</span>
         </span>
         {tabs}
         <span className="grow" />
@@ -382,7 +382,7 @@ export function Report({
           />
           {stale && (
             <span
-              className="dim small"
+              className="muted"
               role="status"
             >
               {t('common.loading')}
@@ -409,7 +409,7 @@ export function Report({
             {chips.length > 1 && (
               <button
                 type="button"
-                className="link dim"
+                className="link muted"
                 onClick={() => setF({ project: '', account: '', host: '', state: '' })}
               >
                 {t('report.clearAll')}
@@ -423,13 +423,13 @@ export function Report({
         {m?.offline.length ? (
           <div className="banner warn">
             {t('report.offline', { hosts: m.offline.join(', ') })}
-            <div className="dim small">{t('report.offlineHint')}</div>
+            <div className="muted">{t('report.offlineHint')}</div>
           </div>
         ) : null}
         {m?.scanning.length ? (
           <div className="banner">
             {t('report.scanning', { hosts: m.scanning.join(', ') })}
-            <div className="dim small">{t('report.scanningHint')}</div>
+            <div className="muted">{t('report.scanningHint')}</div>
           </div>
         ) : null}
         {m?.missing ? <div className="banner warn">{tn('report.missing', m.missing)}</div> : null}
@@ -469,7 +469,7 @@ export function Report({
             {!rows.length ? (
               <Empty>
                 {t('report.empty')}
-                <div className="dim small">{t('report.emptyHint')}</div>
+                <div className="muted">{t('report.emptyHint')}</div>
               </Empty>
             ) : (
               <>
@@ -627,7 +627,7 @@ export function Report({
                 <div className="report-chart-bar">
                   <b>{t('report.breakdown')}</b>
                   <span className="grow" />
-                  <span className="dim small">{t('report.groupByShort')}</span>
+                  <span className="muted">{t('report.groupByShort')}</span>
                   <Seg
                     label={t('report.groupBy')}
                     value={group}
@@ -655,7 +655,7 @@ export function Report({
                             {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
                             {c === 'cost' && rows.some((r) => r.estimated) && (
                               <span
-                                className="dim"
+                                className="muted"
                                 title={t('report.estimated')}
                               >
                                 {' ≈'}
@@ -722,7 +722,7 @@ export function Report({
                             )}
                             {group === 'account' && g.rows.some((r) => r.assumed) && (
                               <span
-                                className="dim"
+                                className="muted"
                                 title={t('report.assumedHint')}
                                 aria-label={t('report.assumedHint')}
                               >
@@ -755,7 +755,7 @@ export function Report({
                         <td colSpan={COLS.length}>
                           <button
                             type="button"
-                            className="link dim"
+                            className="link muted"
                             onClick={() => setMore(view)}
                           >
                             {tn('report.more', groups.length - ROWS, {
@@ -787,7 +787,7 @@ export function Report({
                   </tfoot>
                 </table>
                 {group === 'project' && groups.some((g) => projectState(g.rows) !== 'live') && (
-                  <div className="report-keys dim small">
+                  <div className="report-keys muted">
                     {(['removed', 'external'] as const).map((x) => (
                       <span key={x}>
                         <Icon
@@ -800,7 +800,7 @@ export function Report({
                   </div>
                 )}
                 {group !== 'account' && rows.some((r) => r.assumed) && (
-                  <div className="dim small">{t('report.assumedNote')}</div>
+                  <div className="muted">{t('report.assumedNote')}</div>
                 )}
               </>
             )}

@@ -218,7 +218,7 @@ export const kitRole = (l: KitHostLook): Role =>
         ? 'warn'
         : l.k === 'secrets' || l.k === 'failed'
           ? 'err'
-          : 'dim'
+          : 'muted'
 // A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
 // host's other trouble, then where it is (on n of its hosts, left on its hosts by an older build: kept, or nowhere).
 // host: the host the word names.
@@ -262,7 +262,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         : x
           ? kitRole(x.l)
           : state === 'nowhere' || state === 'kept'
-            ? 'dim'
+            ? 'muted'
             : on.every((y) => y.l.k === 'ok')
               ? 'ok'
               : 'text'
@@ -339,7 +339,7 @@ export function kitToolLook(x: {
           ? 'err'
           : x.state === 'password' || x.state === 'asks' || x.state === 'unknown'
             ? 'warn'
-            : 'dim'
+            : 'muted'
   const word = t(`kits.tool.${x.state}`)
   if (x.ms !== undefined) return { role, word, time: timer(x.ms, false) }
   return x.state === 'running' && x.at ? { role, word, from: x.at } : { role, word }
@@ -463,7 +463,7 @@ export const vaultRole = (l: VaultLook): Role =>
       ? 'warn'
       : l.k === 'pending'
         ? 'text'
-        : 'dim'
+        : 'muted'
 // A vault entry's row: a host's conflict first (host: its name), then where it is (kept: an older build's, left on its
 // hosts).
 export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
@@ -471,8 +471,8 @@ export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[])
   const c = on.find((x) => x.l.k === 'conflict')
   if (c)
     return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
-  if (e.kept) return { state: 'kept' as const, word: t('kits.kept'), role: 'dim' as Role }
-  if (!e.groups.length) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
+  if (e.kept) return { state: 'kept' as const, word: t('kits.kept'), role: 'muted' as Role }
+  if (!e.groups.length) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'muted' as Role }
   const ok = on.filter((x) => x.l.k === 'ok').length
   return {
     state: 'placed' as const,

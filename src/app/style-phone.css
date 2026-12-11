@@ -596,7 +596,7 @@ html.phone .work-bar {
   row-gap: var(--sp-1);
 }
 html.phone .app.phone kbd,
-html.phone .app.phone .ask-foot > .dim.small,
+html.phone .app.phone .ask-foot > .muted,
 html.phone .decision > .meta,
 html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {

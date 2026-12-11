@@ -360,7 +360,7 @@ export function Work({
     ) : c.rule === 'suggested' ? (
       <>
         <span className="pj sugg">{c.projects[0]!.name}</span>
-        <span className="dim">{t('work.suggested')}</span>
+        <span className="muted">{t('work.suggested')}</span>
       </>
     ) : c.rule === 'ambiguous' ? (
       <span
@@ -384,7 +384,7 @@ export function Work({
     c.ticket ? (
       <TicketBadge x={c.ticket} />
     ) : c.key.includes(':') ? (
-      <span className="dim">{t(c.workspaces.length ? 'work.noTicket' : 'work.noWorkspace')}</span>
+      <span className="muted">{t(c.workspaces.length ? 'work.noTicket' : 'work.noWorkspace')}</span>
     ) : (
       <b className="mono">{c.key}</b>
     )

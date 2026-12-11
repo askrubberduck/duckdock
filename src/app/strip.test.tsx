@@ -76,7 +76,7 @@ test('the running line counts what runs in the chat, no children, no run scripts
   await press((e) => e.props.className === 'ghost run-line')
   await frame()
   expect(html()).toContain('role="dialog"')
-  expect(html()).toContain('<b>Background tasks</b><span class="dim">1 command</span>')
+  expect(html()).toContain('<b>Background tasks</b><span class="muted">1 command</span>')
   expect(html()).toMatch(/Commands<\/div>.*dev server/)
   expect(html()).not.toContain('Check handlers')
   expect(html()).not.toContain('$ bun run dev') // nothing opened yet
@@ -84,7 +84,7 @@ test('the running line counts what runs in the chat, no children, no run scripts
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toMatch(
-    /dev server.*<div class="task-detail"><div class="task-cmd mono dim trunc".*\$ bun run dev.*class="log term-log"/,
+    /dev server.*<div class="task-detail"><div class="task-cmd mono muted trunc".*\$ bun run dev.*class="log term-log"/,
   ) // under its row
   expect(all(el).find((e) => e.type === LogView)!.props.text).toContain('listening on :3000')
   expect(html()).toContain('Copy output')

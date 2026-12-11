@@ -149,7 +149,7 @@ export function Item({
       onClick={() => setItem(x.key)}
     >
       <b className="mono">{x.key}</b>
-      <span className="dim trunc">{x.title}</span>
+      <span className="muted trunc">{x.title}</span>
     </button>
   )
   const chats = (w: WorkWs) =>
@@ -165,7 +165,7 @@ export function Item({
           ask={askOf(s)}
         />
         <span className="name trunc">{s.title || s.id}</span>
-        <span className="dim small">
+        <span className="muted">
           {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
         </span>
         <Icon
@@ -243,7 +243,7 @@ export function Item({
             onClick={() => setItem()}
           />
           <span className="crumb">
-            <span className="dim">{t('work.title')}</span> ›{' '}
+            <span className="muted">{t('work.title')}</span> ›{' '}
             <b>{c.ticket?.key ?? (c.key.includes(':') ? title : c.key)}</b>
           </span>
           <span className="grow" />
@@ -481,11 +481,11 @@ export function Item({
                 >
                   <b className="mono">{b.key}</b>
                   <span>{b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}</span>
-                  {b.ticket && <span className="dim trunc">{b.ticket.title}</span>}
+                  {b.ticket && <span className="muted trunc">{b.ticket.title}</span>}
                 </button>
               ))}
               {bl.holds && (
-                <span className="dim">
+                <span className="muted">
                   ·{' '}
                   {t(`page.holds.${bl.holds}`, {
                     keys: bl.list
@@ -500,7 +500,7 @@ export function Item({
           <div className="wi-grid">
             <div className="sec wi-rail">
               <h4>{t('page.execution')}</h4>
-              {!rail.length && <div className="dim small">{t('work.noWorkspaces')}</div>}
+              {!rail.length && <div className="muted">{t('work.noWorkspaces')}</div>}
               <ul className="lane">
                 {rail.map((s, j) => (
                   <li
@@ -518,7 +518,7 @@ export function Item({
                       >
                         {label(s)}
                       </b>
-                      <span className="dim">{detail(s)}</span>
+                      <span className="muted">{detail(s)}</span>
                       {s.kind === 'run' && s.item && need && <span className="tag need">{t('page.needsYou')}</span>}
                       <span className="tm">{when(s.ts)}</span>
                     </div>
@@ -576,7 +576,7 @@ export function Item({
                       </div>
                       {(v.body.split('\n').length > 6 || v.body.length > 480) && (
                         <button
-                          className="link small"
+                          className="link"
                           onClick={() => setMore(!more)}
                         >
                           {t(more ? 'page.less' : 'page.more')}
@@ -584,14 +584,14 @@ export function Item({
                       )}
                     </>
                   ) : tracked ? (
-                    <div className="dim small">{t('common.loading')}</div>
+                    <div className="muted">{t('common.loading')}</div>
                   ) : null}
                   {crits.length > 0 && (
                     <>
                       <h4>
                         {t('page.criteriaTitle')}
                         {i?.verdict && (
-                          <span className="dim">
+                          <span className="muted">
                             {' '}
                             · {t('page.verdictsFrom', { run: i.verdict.run, round: i.verdict.round })}
                           </span>
@@ -610,7 +610,7 @@ export function Item({
                             </span>
                             {x.mark !== 'none' && reviewer ? (
                               <button
-                                className="link small"
+                                className="link"
                                 title={x.evidence}
                                 onClick={() => openChat(host, reviewer)}
                               >
@@ -621,7 +621,7 @@ export function Item({
                                 />
                               </button>
                             ) : (
-                              <span className="dim small">{x.mark === 'none' ? t('page.notYet') : ''}</span>
+                              <span className="muted">{x.mark === 'none' ? t('page.notYet') : ''}</span>
                             )}
                           </li>
                         ))}
@@ -633,7 +633,7 @@ export function Item({
                       <h4>
                         {t('page.subtasks')}
                         {v?.children?.length ? (
-                          <span className="dim">
+                          <span className="muted">
                             {' '}
                             ·{' '}
                             {t('page.nDone', {
@@ -670,7 +670,7 @@ export function Item({
                             <span className="prog">
                               <i style={{ width: `${(100 * checks.filter((x) => x.done).length) / checks.length}%` }} />
                             </span>
-                            <span className="dim">
+                            <span className="muted">
                               {checks.filter((x) => x.done).length}/{checks.length}
                             </span>
                           </div>
@@ -713,11 +713,8 @@ export function Item({
                         {t('ticket.comments')} ({v.comments.length})
                       </summary>
                       {v.comments.map((x, j) => (
-                        <div
-                          key={j}
-                          className="small"
-                        >
-                          <b>{x.author}</b> <span className="dim">{when(Date.parse(x.createdAt))}</span>
+                        <div key={j}>
+                          <b>{x.author}</b> <span className="muted">{when(Date.parse(x.createdAt))}</span>
                           <Markdown text={x.body} />
                         </div>
                       ))}

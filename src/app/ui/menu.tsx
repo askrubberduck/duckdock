@@ -245,7 +245,7 @@ export function Menu({
             {!it.bare && (
               <span className="mi-label">
                 {it.label}
-                {it.hint && <span className="dim"> {it.hint}</span>}
+                {it.hint && <span className="muted"> {it.hint}</span>}
                 {it.note && <span className="mi-note">{it.note}</span>}
               </span>
             )}
@@ -257,7 +257,7 @@ export function Menu({
               </span>
             )}
             {it.sub && (
-              <span className="dim">
+              <span className="muted">
                 <Icon name="chevronRight" />
               </span>
             )}
@@ -393,7 +393,7 @@ export function Chip<V extends string>({
           ])
         }
       >
-        {prefix && <span className="dim">{prefix}</span>}
+        {prefix && <span className="muted">{prefix}</span>}
         {label}
         <Icon
           name="chevronDown"
@@ -622,8 +622,8 @@ export function PickList<T extends PickItem>({
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
               <span className="name trunc">
                 {hl(x.label, f)}
-                {x.hint && <span className="dim small"> {x.hint}</span>}
-                {x.sub && <span className="sub small trunc">{x.sub}</span>}
+                {x.hint && <span className="muted"> {x.hint}</span>}
+                {x.sub && <span className="sub trunc">{x.sub}</span>}
               </span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}

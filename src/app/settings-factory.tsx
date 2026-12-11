@@ -147,7 +147,7 @@ export function ViewsSec({
         </>
       }
     >
-      {!!file.length && <small className="dim">{t('settings.views.readOnly')}</small>}
+      {!!file.length && <small className="muted">{t('settings.views.readOnly')}</small>}
       {file.map(([name, x]) => (
         <div
           key={name}
@@ -209,7 +209,7 @@ export function ViewsSec({
                 </label>
               ))}
             </div>
-            <small className="dim">{t('settings.views.whenHint')}</small>
+            <small className="muted">{t('settings.views.whenHint')}</small>
           </div>
           <div className="field">
             <span>{t('settings.views.agent')}</span>
@@ -246,7 +246,7 @@ export function ViewsSec({
           />
           {!v.serve.includes('$PORT') && (
             <div
-              className="err small"
+              className="err"
               role="alert"
             >
               {t('settings.views.serveBad')}

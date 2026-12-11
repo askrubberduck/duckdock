@@ -16,7 +16,7 @@ export function Notices({ close }: { close: () => void }) {
     >
       <h3>{t('cmd.notices')}</h3>
       {!notices().length ? (
-        <p className="dim">{t('notices.empty')}</p>
+        <p className="muted">{t('notices.empty')}</p>
       ) : (
         <ul className="notice-log">
           {notices()
@@ -26,7 +26,7 @@ export function Notices({ close }: { close: () => void }) {
                 key={x.id}
                 className={x.level}
               >
-                <span className="dim small mono">{new Date(x.ts).toLocaleTimeString()}</span> {x.text}
+                <span className="muted mono">{new Date(x.ts).toLocaleTimeString()}</span> {x.text}
                 {x.count > 1 && <span className="badge">×{x.count}</span>}
               </li>
             ))}
@@ -48,8 +48,8 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
       onClose={close}
     >
       <h3>{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h3>
-      <p className="dim small">{t('install.exit', { code: x.code })}</p>
-      {x.log ? <LogView text={x.log} /> : <p className="dim small">{t('panel.noOutput')}</p>}
+      <p className="muted">{t('install.exit', { code: x.code })}</p>
+      {x.log ? <LogView text={x.log} /> : <p className="muted">{t('panel.noOutput')}</p>}
       {x.sudo && (
         <div
           className="banner warn"

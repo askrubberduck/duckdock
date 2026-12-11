@@ -58,7 +58,7 @@ export function Accounts({
       >
         {nav}
         <span className="crumb">
-          <b>{t('usage.title')}</b> <span className="dim">{t('accounts.scope')}</span>
+          <b>{t('usage.title')}</b> <span className="muted">{t('accounts.scope')}</span>
         </span>
         {tabs}
         <span className="accounts-sum">
@@ -100,7 +100,7 @@ export function Accounts({
           )),
         )}
         {!entries.length ? (
-          <p className="dim">{t(loading ? 'common.loading' : 'accounts.empty')}</p>
+          <p className="muted">{t(loading ? 'common.loading' : 'accounts.empty')}</p>
         ) : (
           <div className="report-plan-grid">
             {entries.map((e) => (
@@ -115,7 +115,7 @@ export function Accounts({
           </div>
         )}
         {(offline.length > 0 || none.length > 0) && (
-          <div className="dim small report-notes">
+          <div className="muted report-notes">
             {offline.length > 0 && <div>{t('accounts.offline', { hosts: offline.join(', ') })}</div>}
             {none.length > 0 && (
               <div>

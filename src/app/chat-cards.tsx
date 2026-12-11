@@ -24,7 +24,7 @@ export const DiffLines = ({ ch }: { ch: Change }) => {
           {l.n ? String(l.n).padStart(w) : ' '.repeat(w)} {l.k} {l.s}
         </div>
       ))}
-      {ch.capped && <div className="dim">… {t('tool.capped')}</div>}
+      {ch.capped && <div className="muted">… {t('tool.capped')}</div>}
     </pre>
   )
 }
@@ -35,7 +35,7 @@ export const FileDiffs = ({ ch }: { ch: Change }) =>
     <>
       {ch.files.map((f, i) => (
         <Fragment key={i}>
-          <div className="ask-path mono small">{changeAt(f)}</div>
+          <div className="ask-path mono">{changeAt(f)}</div>
           <DiffLines ch={f} />
         </Fragment>
       ))}
@@ -81,7 +81,7 @@ export function AskCard({
       {(foot || hint) && (
         <div className="ask-foot">
           {foot}
-          {hint && <span className="dim small">{hint}</span>}
+          {hint && <span className="muted">{hint}</span>}
         </div>
       )}
     </div>
@@ -109,7 +109,7 @@ export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | n
 )
 
 // An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
-export const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'dim' ? '' : r)
+export const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'muted' ? '' : r)
 
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span
@@ -151,7 +151,7 @@ export function Verdict({
     >
       <summary>
         <b className={mark.role}>{mark.glyph}</b> {t('factory.verdict', { k, n: criteria.length })}
-        {by && <span className="dim"> · {t('factory.reviewedBy', { who: by })}</span>}
+        {by && <span className="muted"> · {t('factory.reviewedBy', { who: by })}</span>}
       </summary>
       <ul>
         {criteria.map((c) => {
@@ -275,7 +275,7 @@ export function LineQuestion({
       done={!live}
       label={question}
       head={t(answer ? 'factory.asksTo' : 'factory.asked', { to: who })}
-      aside={unanswered && <span className="dim small">{t('factory.unanswered', { role: unanswered })}</span>}
+      aside={unanswered && <span className="muted">{t('factory.unanswered', { role: unanswered })}</span>}
       foot={
         answer && (
           <div className="actions">
@@ -350,11 +350,11 @@ export function LineQuestion({
           )}
         </div>
       )}
-      {sent && <span className="dim small">{t('factory.answerSent')}</span>}
+      {sent && <span className="muted">{t('factory.answerSent')}</span>}
       {reply && (
         <div>
           {reply.by === 'human' ? (
-            <span className="dim small">{t('factory.yourAnswer')}</span>
+            <span className="muted">{t('factory.yourAnswer')}</span>
           ) : (
             <span className="fac-untrusted">
               {t('factory.answerOf', { by: reply.product ? `${reply.by} (${t('factory.theProduct')})` : reply.by })}

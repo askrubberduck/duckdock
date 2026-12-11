@@ -75,7 +75,7 @@ html:not(.tablet) .statusbar {
   font-size: inherit;
   white-space: nowrap;
 }
-.statusbar button.sbtn:not(.dim, .err) {
+.statusbar button.sbtn:not(.muted, .err) {
   color: var(--fg);
 }
 /* a newer duckdock (footer.tsx): never clipped */
@@ -555,7 +555,7 @@ button.board-ic.hot,
   }
 }
 /* the name's own muted parts keep their colour and take no glint */
-.row.ws:is(.mk-working, .mk-bg):not(.off) > .name :is(.branch, .dim),
+.row.ws:is(.mk-working, .mk-bg):not(.off) > .name :is(.branch, .muted),
 .row.ws.side-chat.sub:is(.mk-working, .mk-bg):not(.off) > .name::before {
   -webkit-text-fill-color: currentColor;
 }
@@ -1091,7 +1091,7 @@ button.board-ic .icon {
 .acts {
   flex-shrink: 0;
 }
-.crumb > .tt.dim {
+.crumb > .tt.muted {
   max-width: 20ch;
 }
 .crumb > .icon {

@@ -331,7 +331,7 @@ function AddHostForm({
                     />
                     <span>{t('host.toSsh')}</span>
                   </label>
-                  <small className="dim">{t('host.toSshHelp', { name: name || 'server-1' })}</small>
+                  <small className="muted">{t('host.toSshHelp', { name: name || 'server-1' })}</small>
                 </div>
               </>
             }
@@ -341,7 +341,7 @@ function AddHostForm({
         ) : !aliases.length ? (
           <div className="empty-box">
             <b>{t('host.noConfig')}</b>
-            <span className="small">{t('host.noConfigNote')}</span>
+            <span>{t('host.noConfigNote')}</span>
             <button
               className="sm"
               onClick={() => setMode('new')}
@@ -428,7 +428,7 @@ function AddHostForm({
             ) : (
               <div className="empty-box">
                 <b>{t('host.noMatch', { q: q.trim() })}</b>
-                <span className="small">{t('host.noMatchNote')}</span>
+                <span>{t('host.noMatchNote')}</span>
               </div>
             )}
             <p className="foot-note">{t('host.footNote')}</p>
@@ -457,7 +457,7 @@ function AddHostForm({
         {err && <div className="banner warn">{t('modal.addHostFailed', { host: name, why: sshReason(err) })}</div>}
         {(log || (err && busy)) && (
           <details open={busy}>
-            <summary className="dim small">
+            <summary className="muted">
               <Chev />
               {t('modal.details')}
             </summary>

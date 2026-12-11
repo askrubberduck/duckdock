@@ -398,7 +398,7 @@ export function ScriptRow({
               onLink={(url) => links.host(url, host)}
             />
           ) : (
-            <div className="dim small">{t('panel.noOutput')}</div>
+            <div className="muted">{t('panel.noOutput')}</div>
           )}
         </>
       )}
@@ -428,7 +428,7 @@ export function scriptDone(
 // A program's own word on its state (OSC 7501) in its role's colour, a script's or a terminal's; idle says nothing.
 function Said({ s, lead = '' }: { s?: ProgramStatus; lead?: string }) {
   const word = programWord(s)
-  return s && word ? <span className={`small ${PROGRAM_ROLE[s.state]}`}>{lead + word}</span> : null
+  return s && word ? <span className={PROGRAM_ROLE[s.state]}>{lead + word}</span> : null
 }
 
 // The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
@@ -533,7 +533,7 @@ export function Scripts({
           {...runRow(s, now, ws.scriptStatus?.[s.name])}
           note={
             <>
-              {s.default && <span className="dim small">{t('common.default')}</span>}
+              {s.default && <span className="muted">{t('common.default')}</span>}
               {s.running
                 && ports
                   .filter((p) => p.script === s.name)
@@ -641,13 +641,13 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
             >
               :{p.port}
             </SplitAction>
-            <span className="dim trunc">
+            <span className="muted trunc">
               {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
             </span>
           </div>
         </section>
       ))}
-      {host !== 'local' && <div className="dim small pad">{t('ports.viaHost', { host })}</div>}
+      {host !== 'local' && <div className="muted pad">{t('ports.viaHost', { host })}</div>}
     </div>
   )
 }

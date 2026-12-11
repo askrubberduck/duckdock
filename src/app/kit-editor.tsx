@@ -390,7 +390,7 @@ function toolsSec(
           <div className="alias-sub ke-tool">
             {cmdField(p, i, 'install')}
             {cmdField(p, i, 'setup')}
-            <small className="dim">{t('ke.t.askNote')}</small>
+            <small className="muted">{t('ke.t.askNote')}</small>
           </div>
         )}
       </div>
@@ -409,7 +409,7 @@ function toolsSec(
           />
         </div>
       </div>
-      {own && <small className="dim">{t('ke.ownInstall')}</small>}
+      {own && <small className="muted">{t('ke.ownInstall')}</small>}
       {GROUPS.map(([g, ids]) => {
         const hit = ids.filter((i) => !ql || i.includes(ql))
         if (!hit.length) return null
@@ -475,7 +475,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
           onChange={(e) => set(e.target.value)}
         />
       )}
-      <small className="dim">{help}</small>
+      <small className="muted">{help}</small>
     </div>
   )
 }
@@ -574,7 +574,7 @@ function PlugSec({
         name={
           <>
             {m.name}
-            <span className="dim small mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[a] })}</span>
+            <span className="muted mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[a] })}</span>
             {mk.added(m.name) && <span className="badge ok">{t('ke.mp.added')}</span>}
           </>
         }
@@ -587,12 +587,12 @@ function PlugSec({
           ? pls.map((x) => (plug ? plRow(m, x) : mSkills(m, x, false)))
           : !m.error && (
               <div className="alias-sub">
-                <small className="dim">{t('ke.mp.readLater')}</small>
+                <small className="muted">{t('ke.mp.readLater')}</small>
               </div>
             )}
         {!m.connected && plug && (
           <div className="alias-sub">
-            <small className="dim">{t('ke.mp.offNote')}</small>
+            <small className="muted">{t('ke.mp.offNote')}</small>
           </div>
         )}
       </Group>
@@ -606,7 +606,7 @@ function PlugSec({
         name={
           <>
             {t('ke.onHost', { host })}
-            {what && <span className="dim small mono trunc">{what.dir}</span>}
+            {what && <span className="muted mono trunc">{what.dir}</span>}
           </>
         }
         count={t('prep.kit.count', { n: d.hostSkills[a]?.length ?? 0, m: skills.length })}
@@ -615,7 +615,7 @@ function PlugSec({
       >
         {skills.map((s) => skRow(s, !!d.hostSkills[a]?.includes(s), false, () => set((x) => toggleHostSkill(x, a, s))))}
         <div className="alias-sub">
-          <small className="dim">{t('ke.hostNote')}</small>
+          <small className="muted">{t('ke.hostNote')}</small>
         </div>
       </Group>
     </>
@@ -649,7 +649,7 @@ function PlugSec({
         <span className="grow" />
         {p.hosts ? (
           <>
-            <span className="dim small">{t('ke.readOn')}</span>
+            <span className="muted">{t('ke.readOn')}</span>
             <Seg
               name="ke-host"
               value={host}
@@ -658,10 +658,10 @@ function PlugSec({
             />
           </>
         ) : (
-          <span className="dim small">{t('ke.readOnFixed', { host })}</span>
+          <span className="muted">{t('ke.readOnFixed', { host })}</span>
         )}
       </div>
-      <p className="dim small">{t('ke.legend')}</p>
+      <p className="muted">{t('ke.legend')}</p>
       {mk.err && <small className="err">{mk.err}</small>}
       {tr.kitNote && <p className="help">{t(tr.kitNote)}</p>}
       {duck.map(mGroup)}
@@ -697,7 +697,7 @@ function PlugSec({
                 {t('kits.add')}
               </button>
             </div>
-            <small className={mpErr ? 'err' : 'dim'}>{mpErr || t('ke.mp.addHint')}</small>
+            <small className={mpErr ? 'err' : 'muted'}>{mpErr || t('ke.mp.addHint')}</small>
           </div>
         </>
       )}
@@ -770,7 +770,7 @@ function PartsSec({
   )
   const none = (
     <div className="alias-sub">
-      <small className="dim">{t('ke.part.none')}</small>
+      <small className="muted">{t('ke.part.none')}</small>
     </div>
   )
   const grp = (id: string, name: string, n: number, body: ReactNode) => (
@@ -814,7 +814,7 @@ function PartsSec({
           {rec && (
             <div className="kit-part">
               <span className="mono name">codegraph</span>
-              <span className="dim small grow">{t('prep.item.codegraph')}</span>
+              <span className="muted grow">{t('prep.item.codegraph')}</span>
               {recBadge()}
               <button
                 type="button"

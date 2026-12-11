@@ -173,7 +173,7 @@ export function BoardAll({
           <div className="thread">
             {more > 0 && (
               <button
-                className="link small"
+                className="link"
                 onClick={() => openThread(p)}
               >
                 {t('board.replies', { n: more })}
@@ -293,7 +293,7 @@ export function BoardAll({
               >
                 <div className="bar">
                   <b>{t('board.thread')}</b>
-                  <span className="dim">{who(thread.post.author, td.chats)}</span>
+                  <span className="muted">{who(thread.post.author, td.chats)}</span>
                   <span className="grow" />
                   <IconButton
                     icon="x"
@@ -339,7 +339,7 @@ export function BoardAll({
                     onClick={() => pick(c)}
                   >
                     {c.label}
-                    {c.detail && <span className="dim"> {c.detail}</span>}
+                    {c.detail && <span className="muted"> {c.detail}</span>}
                   </button>
                 ))}
               </div>

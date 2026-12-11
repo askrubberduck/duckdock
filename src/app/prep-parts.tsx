@@ -285,7 +285,7 @@ const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts
 const userScreen = (p: UserIn) => (
   <>
     <h4>{t('prep.part.user')}</h4>
-    <span className="dim small">{t('prep.user.who')}</span>
+    <span className="muted">{t('prep.user.who')}</span>
     <div
       className="root-pick"
       role="radiogroup"
@@ -351,7 +351,7 @@ const userScreen = (p: UserIn) => (
             { value: 'new', label: t('prep.user.keyNew', { path: `~/.ssh/${p.keyFile}` }) },
           ]}
         />
-        <small className="dim">{t('prep.user.keyNote')}</small>
+        <small className="muted">{t('prep.user.keyNote')}</small>
       </div>
     )}
     {p.created && p.wkey === 'new' && (
@@ -366,7 +366,7 @@ const userScreen = (p: UserIn) => (
           aria-invalid={p.keyFileBad || undefined}
           onChange={(e) => p.setWkeyFile(e.target.value.trim())}
         />
-        <small className={p.keyFileBad ? 'err' : 'dim'}>
+        <small className={p.keyFileBad ? 'err' : 'muted'}>
           {t(p.keyFileBad ? 'prep.user.keyFileBad' : 'prep.user.keyFileNote')}
         </small>
       </div>
@@ -414,7 +414,7 @@ const tsScreen = (p: TsIn) => (
         autoComplete="off"
         onChange={(e) => p.setServer(e.target.value)}
       />
-      <small className="dim">{t('prep.ts.serverNote')}</small>
+      <small className="muted">{t('prep.ts.serverNote')}</small>
     </div>
     <div className="hf">
       <label htmlFor="prep-ak">
@@ -429,7 +429,7 @@ const tsScreen = (p: TsIn) => (
         autoComplete="off"
         onChange={(e) => p.setAuthKey(e.target.value)}
       />
-      <small className="dim">{t('prep.ts.keyNote')}</small>
+      <small className="muted">{t('prep.ts.keyNote')}</small>
     </div>
   </>
 )
@@ -522,7 +522,7 @@ const groupScreen = (p: GroupIn) => {
           </label>
         ))}
         <div className="alias-sub">
-          <small className="dim">{t('prep.mine.note', { group: groupName(p.groups, p.group) })}</small>
+          <small className="muted">{t('prep.mine.note', { group: groupName(p.groups, p.group) })}</small>
           <label className="sm button">
             {t('prep.kit.import')}
             <input

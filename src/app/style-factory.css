@@ -61,11 +61,11 @@
   color: var(--ok);
 }
 .fac-dor li[data-ok="false"] b,
-.fac-dor li[data-ok="false"] .dim {
+.fac-dor li[data-ok="false"] .muted {
   color: var(--err);
 }
 .fac-dor li[data-wait] b,
-.fac-dor li[data-wait] .dim,
+.fac-dor li[data-wait] .muted,
 .fac-dor li[data-fact="judgment"] b {
   color: var(--warn);
 }

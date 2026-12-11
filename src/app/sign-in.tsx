@@ -91,11 +91,11 @@ export function SignInDialog({
               </span>
             </label>
           )}
-          {offers.console && <p className="dim small">{t('signin.consoleHint')}</p>}
+          {offers.console && <p className="muted">{t('signin.consoleHint')}</p>}
         </>
       )}
-      {started && s.state === 'asking' && <p className="dim">{t('signin.start')}</p>}
-      {s.state === 'checking' && <p className="dim">{t('signin.checking')}</p>}
+      {started && s.state === 'asking' && <p className="muted">{t('signin.start')}</p>}
+      {s.state === 'checking' && <p className="muted">{t('signin.checking')}</p>}
       {s.state === 'waiting' && (
         <>
           <p>{t(s.send ? 'signin.paste' : s.code ? 'signin.device' : 'signin.browser')}</p>
@@ -149,11 +149,11 @@ export function SignInDialog({
               </button>
             </form>
           )}
-          <p className="dim small">{t('signin.wait')}</p>
+          <p className="muted">{t('signin.wait')}</p>
         </>
       )}
       {s.state === 'done' && <p className="ok">{t('signin.ok')}</p>}
-      {s.state === 'done' && s.account && <p className="small">{accountLine(s.account)}</p>}
+      {s.state === 'done' && s.account && <p>{accountLine(s.account)}</p>}
       {s.state === 'failed' && (
         <p className="warn">
           {t('signin.failed')}

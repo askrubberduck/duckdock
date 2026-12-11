@@ -159,7 +159,7 @@ export function Artifacts({
                 size={14}
               />
               <span className="name trunc">{artName(a)}</span>
-              <span className="dim">{ago(Date.now() - a.at)}</span>
+              <span className="muted">{ago(Date.now() - a.at)}</span>
               <span className="sub">
                 <span className="art-mark">{t('panel.artifact.doc')}</span>
                 <span>·</span>
@@ -179,7 +179,7 @@ export function Artifacts({
                 size={14}
               />
               <span className="name trunc">{artName(a)}</span>
-              <span className="dim">{ago(Date.now() - a.at)}</span>
+              <span className="muted">{ago(Date.now() - a.at)}</span>
               <span className="sub">
                 <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
                 <span>·</span>

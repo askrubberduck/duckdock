@@ -109,7 +109,7 @@ export function QueueStrip({
                     {long && (
                       <button
                         type="button"
-                        className="link dim"
+                        className="link muted"
                         onClick={() => toggle(item.id)}
                       >
                         {t(open ? 'queue.collapse' : 'queue.expand')}

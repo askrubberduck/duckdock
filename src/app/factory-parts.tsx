@@ -45,14 +45,14 @@ export function Stages({
   )
   return (
     <div
-      className="fac-stages-in small"
+      className="fac-stages-in"
       data-fresh={fresh || undefined}
       data-stages
     >
       {rungsOf(s).map((r) =>
         r.kind === 'decide' ? (
           <Fragment key="decide">
-            <span className="dim">{t('factory.by.decide')}</span>
+            <span className="muted">{t('factory.by.decide')}</span>
             {s.fast.map((x, n) => (
               <span
                 key={x.question}
@@ -67,7 +67,7 @@ export function Stages({
                 />
                 <span className="mono">{fp(x.p ?? 0)}</span>
                 {answerWord(x.verdict) && <span>{x.verdict}</span>}
-                {x.outcome === 'shadow' && <span className="dim">{t('factory.outcome.shadow')}</span>}
+                {x.outcome === 'shadow' && <span className="muted">{t('factory.outcome.shadow')}</span>}
               </span>
             ))}
           </Fragment>
@@ -80,19 +80,19 @@ export function Stages({
               className="fac-stage-product trunc"
               title={r.d.reason ?? undefined}
             >
-              <span className="dim">
+              <span className="muted">
                 {s.fast.length > 0 && '→ '}
                 {t('factory.stage.product')}
               </span>{' '}
               {r.d.verdict ? `«${r.d.verdict}»` : t(`factory.outcome.${r.d.outcome}`)}
-              {r.d.reason && <span className="dim"> {r.d.reason}</span>}
+              {r.d.reason && <span className="muted"> {r.d.reason}</span>}
             </span>
           )
         ) : r.kind === 'watch' ? (
           <Fragment key="watch">
             {r.w && (
               <span className={`fac-stage ${r.w.answer === 'ok' ? 'applied' : 'unsure'}`}>
-                <span className="dim">→ {t('factory.stage.watch')}</span>
+                <span className="muted">→ {t('factory.stage.watch')}</span>
                 <span>{r.w.answer}</span>
                 <PBar
                   p={r.w.p}
@@ -100,7 +100,7 @@ export function Stages({
                   n={s.fast.length}
                 />
                 <span className="mono">{fp(r.w.p)}</span>
-                {!r.now && <span className="dim">→ {t(`factory.outcome.${r.d.outcome}`)}</span>}
+                {!r.now && <span className="muted">→ {t(`factory.outcome.${r.d.outcome}`)}</span>}
               </span>
             )}
             {r.now && tail('watch')}

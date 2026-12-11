@@ -331,7 +331,7 @@ export function PermissionsPage({
           note={t('perm.reviewerNote')}
         >
           <div className="row">
-            <span className="dim">{t('perm.reviewerModel')}</span>
+            <span className="muted">{t('perm.reviewerModel')}</span>
             {over(
               own?.review?.model !== undefined,
               configLabel(inh.review, hs.typesafe?.model),
@@ -347,10 +347,10 @@ export function PermissionsPage({
                 note: t('perm.reviewerModel'),
               }),
             )}
-            {!(own?.review?.model ?? inh.review) && <span className="dim small">{t('perm.reviewerOff')}</span>}
+            {!(own?.review?.model ?? inh.review) && <span className="muted">{t('perm.reviewerOff')}</span>}
           </div>
           <div className="row">
-            <span className="dim">{t('perm.agentRounds')}</span>
+            <span className="muted">{t('perm.agentRounds')}</span>
             {over(
               own?.review?.agentRounds !== undefined,
               String(inh.agentRounds),
@@ -368,7 +368,7 @@ export function PermissionsPage({
               />,
             )}
           </div>
-          <p className="dim small">{t('perm.agentRoundsNote')}</p>
+          <p className="muted">{t('perm.agentRoundsNote')}</p>
           {(app || isRemote) && (
             <>
               <table className="perm-matrix">
@@ -392,7 +392,7 @@ export function PermissionsPage({
                   ))}
                 </tbody>
               </table>
-              <p className="dim small">
+              <p className="muted">
                 {t('perm.reviewerStop', {
                   row: REVIEW_STOP.row,
                   of: REVIEW_STOP.of,
@@ -431,7 +431,7 @@ export function RuleEditor({
     r = ruleOf(d)
   const lines = (k: 'match' | 'notMatch') => (
     <label className="perm-f">
-      <span className="dim">{t(`perm.${k}`)}</span>
+      <span className="muted">{t(`perm.${k}`)}</span>
       <span>
         <textarea
           className="input mono"
@@ -457,7 +457,7 @@ export function RuleEditor({
   return (
     <div className="perm-edit">
       <div className="perm-f">
-        <span className="dim">{t('perm.answer')}</span>
+        <span className="muted">{t('perm.answer')}</span>
         <Seg
           value={d.decision}
           name="decision"
@@ -468,7 +468,7 @@ export function RuleEditor({
       </div>
       {!bare && (
         <div className="perm-f">
-          <span className="dim">{t('perm.what')}</span>
+          <span className="muted">{t('perm.what')}</span>
           <Seg
             value={d.kind}
             name="kind"
@@ -482,7 +482,7 @@ export function RuleEditor({
         </div>
       )}
       <label className="perm-f">
-        <span className="dim">{t(d.kind === 'tool' ? 'perm.tool' : 'perm.command')}</span>
+        <span className="muted">{t(d.kind === 'tool' ? 'perm.tool' : 'perm.command')}</span>
         <span>
           <input
             className="input mono"
@@ -508,7 +508,7 @@ export function RuleEditor({
       </label>
       {d.decision === 'deny' && (
         <label className="perm-f">
-          <span className="dim">{t('perm.why')}</span>
+          <span className="muted">{t('perm.why')}</span>
           <span>
             <input
               className="input"
@@ -516,13 +516,13 @@ export function RuleEditor({
               value={d.why}
               onChange={(e) => set({ ...d, why: e.target.value })}
             />
-            <small className="dim">{t('perm.whyHint')}</small>
+            <small className="muted">{t('perm.whyHint')}</small>
           </span>
         </label>
       )}
       {!bare && (
         <details open={d.match.length + d.notMatch.length > 0}>
-          <summary className="dim small">{t('perm.examples')}</summary>
+          <summary className="muted">{t('perm.examples')}</summary>
           {lines('match')}
           {lines('notMatch')}
         </details>

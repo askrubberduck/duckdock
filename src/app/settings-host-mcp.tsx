@@ -222,13 +222,13 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
         </>
       }
     >
-      <p className="dim">{t('mcp.introApp')}</p>
+      <p className="muted">{t('mcp.introApp')}</p>
       <Err
         e={err}
         retry={reload}
       />
       {!rows.length ? (
-        <p className="dim small">{t('mcp.none')}</p>
+        <p className="muted">{t('mcp.none')}</p>
       ) : (
         <List
           label={t('settings.page.mcp')}
@@ -269,7 +269,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   ),
                   <span
                     key="repos"
-                    className="mono small"
+                    className="mono"
                   >
                     {r.def.repos.includes(ALL)
                       ? t('mcp.allShort')
@@ -277,7 +277,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   </span>,
                   <span
                     key="hosts"
-                    className="mono small"
+                    className="mono"
                   >
                     {[...r.hosts, ...r.via.map((v) => t('mcp.viaHub', v))].join(', ')}
                   </span>,
@@ -329,7 +329,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   })),
                 ]}
               />
-              <small className="dim">{t('mcp.fromAgentHint')}</small>
+              <small className="muted">{t('mcp.fromAgentHint')}</small>
             </label>
           )}
           <label className="mcp-field">
@@ -340,9 +340,9 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               spellCheck={false}
               onChange={(e) => set({ name: e.target.value })}
             />
-            <small className="dim">{t('mcp.nameHint')}</small>
+            <small className="muted">{t('mcp.nameHint')}</small>
             {d.at.k === 'host' && gs?.has(d.name.trim()) && (
-              <small className="dim">{t('mcp.overGroup', { host: d.at.host })}</small>
+              <small className="muted">{t('mcp.overGroup', { host: d.at.host })}</small>
             )}
           </label>
           <label className="mcp-field">
@@ -362,7 +362,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               spellCheck={false}
               onChange={(e) => set({ args: e.target.value })}
             />
-            <small className="dim">{t('mcp.argsHint')}</small>
+            <small className="muted">{t('mcp.argsHint')}</small>
             {plain?.line && <small className="err">{t('mcp.plainLine')}</small>}
           </label>
           <div className="mcp-field">
@@ -373,7 +373,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               err={s.err}
               at={`${d.at.k === 'host' ? 'host.' : ''}mcp.${d.name.trim()}.env`}
             />
-            <small className="dim">{t('mcp.envHintApp')}</small>
+            <small className="muted">{t('mcp.envHintApp')}</small>
             {plain?.env.map((k) => (
               <small
                 key={k}
@@ -403,7 +403,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   })),
               )}
             />
-            <small className="dim">{t('mcp.whereHint')}</small>
+            <small className="muted">{t('mcp.whereHint')}</small>
           </label>
           <div className="mcp-field">
             <span>{t('mcp.repos')}</span>
@@ -428,13 +428,13 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                     checked={on}
                     onChange={() => set({ repos: on ? d.repos.filter((r) => r !== o) : [...d.repos, o] })}
                   />
-                  <span className="mono small grow">{originKey(o) ?? o}</span>
-                  {at && <span className="dim small mono">{at}</span>}
+                  <span className="mono grow">{originKey(o) ?? o}</span>
+                  {at && <span className="muted mono">{at}</span>}
                 </label>
               )
             })}
-            {!all && !picks.length && <small className="dim">{t('mcp.noRepos')}</small>}
-            <small className="dim">{t(all ? 'mcp.allReposHint' : 'mcp.reposHint')}</small>
+            {!all && !picks.length && <small className="muted">{t('mcp.noRepos')}</small>}
+            <small className="muted">{t(all ? 'mcp.allReposHint' : 'mcp.reposHint')}</small>
           </div>
           <Err e={s.err} />
           <div className="mcp-actions">
@@ -459,7 +459,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           </div>
         </div>
       )}
-      <small className="dim">{t('mcp.how')}</small>
+      <small className="muted">{t('mcp.how')}</small>
     </Sec>
   )
 }

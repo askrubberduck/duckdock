@@ -543,7 +543,7 @@
   flex-wrap: wrap;
 }
 /* a long branch alone on its line, cut short */
-.lane .ev > .dim {
+.lane .ev > .muted {
   min-width: 0;
   overflow-wrap: anywhere;
 } /* a failure's reason wraps */

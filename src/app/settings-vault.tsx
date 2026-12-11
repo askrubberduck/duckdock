@@ -274,7 +274,7 @@ function Shared({
       miss = missing(r)
     return (
       <span className={`xs${miss ? ' warn' : ''}`}>
-        <StatusDot role={miss ? 'warn' : ok === to.length ? 'ok' : 'dim'} /> {ok} / {to.length}
+        <StatusDot role={miss ? 'warn' : ok === to.length ? 'ok' : 'muted'} /> {ok} / {to.length}
         {miss > 0 && ` · ${t('env.missingN', { n: miss })}`}
       </span>
     )
@@ -446,7 +446,7 @@ function Shared({
                               <dd data-host={hn}>
                                 <span className={`badge ${vaultRole(l)}`}>{vaultWord(l)}</span>
                                 {l.k === 'missing' && (
-                                  <span className="small dim">
+                                  <span className="muted">
                                     {' '}
                                     {t('settings.repo.secretMissing', {
                                       names: (lacks ?? []).join(', '),
@@ -484,7 +484,7 @@ function Shared({
                         />
                       ) : (
                         <div className="ls-acts">
-                          <span className="dim small grow">{r.kind === 'secret' && t('env.allChatsHint')}</span>
+                          <span className="muted grow">{r.kind === 'secret' && t('env.allChatsHint')}</span>
                           {r.kind === 'secret' && rowCan(r).send && can.vars && (
                             <button
                               disabled={!srcUp}
@@ -722,7 +722,7 @@ export function VaultPage({
                 cells={[
                   <span key="name">
                     <span className="mono">{e.name}</span>{' '}
-                    <span className="dim small mono">{(e.mode ?? 0o600).toString(8).padStart(4, '0')}</span>
+                    <span className="muted mono">{(e.mode ?? 0o600).toString(8).padStart(4, '0')}</span>
                   </span>,
                   <ListStatus
                     key="st"
@@ -766,7 +766,7 @@ export function VaultPage({
                               {l.k === 'conflict' && (
                                 <span data-conflict={`${e.name}@${h.name}`}>
                                   {' '}
-                                  <span className="small">{t('vault.own', { host: h.name, name: e.name })}</span>{' '}
+                                  <span>{t('vault.own', { host: h.name, name: e.name })}</span>{' '}
                                   <button
                                     className="sm"
                                     onClick={() => void keep(e, h.name)}
@@ -819,7 +819,7 @@ export function VaultPage({
             if (!name) setName(`~/${f.name}`)
           }}
         />
-        {file && <span className="mono dim">{`${file.name} · ${file.size} B`}</span>}
+        {file && <span className="mono muted">{`${file.name} · ${file.size} B`}</span>}
         <input
           className="mono"
           value={name}
@@ -852,7 +852,7 @@ export function VaultPage({
           {t('vault.addGo')}
         </button>
       </div>
-      <p className="dim small">{t('vault.fileHint')}</p>
+      <p className="muted">{t('vault.fileHint')}</p>
       {drop && (
         <ConfirmDialog
           text={t('vault.deleteAsk', { name: drop.name })}
