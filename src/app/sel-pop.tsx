@@ -291,14 +291,14 @@ export function ReplyBox({
       style={style}
     >
       <div
-        className="q trunc"
+        className="quote trunc"
         title={quote}
       >
         {quote.split('\n').find((l) => l.trim()) ?? quote}
       </div>
-      <div className="row">
+      <div className="hrow">
         <textarea
-          className="textarea"
+          className="textarea grow"
           autoFocus
           rows={2}
           value={reply}
