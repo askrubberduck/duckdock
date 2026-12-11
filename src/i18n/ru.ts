@@ -2247,6 +2247,10 @@ export const ru: Record<keyof typeof en, string> = {
   'task.types': 'Типы субагентов',
   'task.typesHint':
     'Типы встроенных субагентов, которые берёт эта задача, через запятую. Пример: Explore. Оставьте пустым, чтобы взять значение по умолчанию.',
+  'task.readOnly': 'только чтение',
+  'task.rights': 'Права и семейство',
+  'task.routing': 'Модели для задач',
+  'loadout.tab': 'Рабочий набор ({n}/{max})',
   'task.reset': 'Сбросить',
   'task.delete': 'Удалить',
   'task.search': 'Поиск',

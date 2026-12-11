@@ -383,13 +383,22 @@ details.adv > summary {
 details.adv[open] > summary {
   margin-bottom: var(--sp-1);
 }
-/* loadout (models.tsx Loadout): the slots left, the models to add right */
+/* Settings › Models: the tabs and the host select on one line (settings.tsx); the loadout (models.tsx Loadout): the
+   slots left, the models to add right */
 .models-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
 }
+.models-head > .tabs {
+  border-bottom: 0;
+}
+.slot-list > .drop-zone {
+  position: static;
+  min-height: 40px;
+  pointer-events: auto;
+} /* style-composer.css's window-wide .drop-zone, scoped out here till it is the composer's own */
 .builder {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -637,4 +646,66 @@ details.adv[open] > summary {
 .chat-col > .older {
   align-self: center;
   margin-bottom: var(--sp-2);
+}
+/* Task routing (settings-tasks.tsx): a row a task, its editor under it */
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.task-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.task-item {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.task-item.open {
+  border-color: var(--border-strong);
+}
+.task-head {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-head:hover {
+  background: var(--hover);
+}
+.task-item.open .chev {
+  transform: rotate(90deg);
+}
+.task-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.task-line {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.task-flags {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.task-flags > .check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
 }

@@ -3,8 +3,6 @@
 // opens that host; a picked host shows its own models alone; a slot pales only where no shown host has its model.
 import { afterAll, expect, test } from 'bun:test'
 
-import { act } from 'react'
-
 import { loadStatus } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -34,19 +32,20 @@ test('models of two hosts: merged, filtered, the gaps named, a slot pale on no s
   for (const h of state.hosts) await loadStatus(call, h.name, true)
   setLoadout([{ agent: 'codex', model: 'far' }])
   const setup: unknown[] = []
-  const s = await host(() => Loadout({ call, hosts: state.hosts, setup: (a, h) => void setup.push([a, h]) }))
+  let only = '' // the page's host select (settings.tsx)
+  const s = await host(() => Loadout({ call, hosts: state.hosts, only, setup: (a, h) => void setup.push([a, h]) }))
   await s.settle()
   const rows = () => s.find((e) => String(e.props.className).startsWith('cat-row')).map((e) => text(e.props.children))
   const slot = () => s.find((e) => String(e.props.className).startsWith('slot-row'))[0]!.props
-  expect(rows()).toEqual([`shared${t('accounts.scope')}${t('loadout.addShort')}`, `farserver-1`])
+  expect(rows()).toEqual([`shared${t('accounts.scope')}+ ${t('loadout.addShort')}`, `farserver-1`])
   expect(slot().className).toBe('slot-row def')
   expect(slot().title).toBe('server-1')
   const btn = s.find((e) => e.props['aria-label'] === t('loadout.setupOn', { agent: 'Claude Code', host: 'local' }))[0]!
   btn.props.onClick()
   expect(setup).toEqual([['claude', 'local']])
-  await act(async () => s.find((e) => e.props.name === 'models-host')[0]!.props.onChange('local'))
+  only = 'local'
   await s.settle()
-  expect(rows()).toEqual([`shared${t('loadout.addShort')}`])
+  expect(rows()).toEqual([`shared+ ${t('loadout.addShort')}`])
   expect(slot().className).toBe('slot-row def off')
   s.done()
 })

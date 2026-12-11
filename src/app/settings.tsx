@@ -173,6 +173,7 @@ export function Settings({
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
   const [modelsTab, setModelsTab] = useState<'working' | 'tasks'>('working')
+  const [modelsHost, setModelsHost] = useState('') // the Models page's host select; '': all
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -253,6 +254,9 @@ export function Settings({
   const bad = !!file && 'error' in file
   const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
+  const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
+  // Models' Task routing tab: the app layer's tasks (dock.json), not on a phone
+  const routing = !!h && !!layer && !isRemote && (lab('tasks') || lab('factory'))
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone =
     hostPage
@@ -739,41 +743,54 @@ export function Settings({
             )}
             {page.k === 'models' && (
               <>
-                {h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
-                  <Tabs>
-                    <Tab
-                      on={modelsTab === 'working'}
-                      onClick={() => setModelsTab('working')}
-                    >
-                      {t('settings.page.models')}
-                      <span className="meta">
-                        {loadout().length}/{MAX_SLOTS}
-                      </span>
-                    </Tab>
-                    <Tab
-                      on={modelsTab === 'tasks'}
-                      onClick={() => setModelsTab('tasks')}
-                    >
-                      {t('task.title')}
-                      {Object.keys(layer.tasks ?? {}).length > 0 && (
-                        <span className="meta">{Object.keys(layer.tasks ?? {}).length}</span>
-                      )}
-                    </Tab>
-                  </Tabs>
-                )}
-                {(modelsTab === 'working' || !(h && layer && !isRemote && (lab('tasks') || lab('factory'))))
-                  && state.hosts.length > 0 && (
-                    <Loadout
-                      call={(...x) => client.call(...x)}
-                      hosts={state.hosts}
-                      setup={(a, host) => go({ k: 'agents' }, host, a, host)}
+                <div className="models-head">
+                  {routing ? (
+                    <Tabs>
+                      <Tab
+                        on={modelsTab === 'working'}
+                        onClick={() => setModelsTab('working')}
+                      >
+                        {t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}
+                      </Tab>
+                      <Tab
+                        on={modelsTab === 'tasks'}
+                        onClick={() => setModelsTab('tasks')}
+                      >
+                        {t('task.routing')}
+                        <span className="meta">
+                          {Object.keys(tasksUnder([tasksUnder([]), layer?.tasks ?? {}])).length}
+                        </span>
+                      </Tab>
+                    </Tabs>
+                  ) : (
+                    <b>{t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}</b>
+                  )}
+                  {upHosts.length > 1 && (
+                    <Select
+                      label={t('agents.col.host')}
+                      name="models-host"
+                      value={modelsHost}
+                      onChange={setModelsHost}
+                      options={[
+                        { value: '', label: t('settings.allHosts') },
+                        ...upHosts.map((x) => ({ value: x, label: x })),
+                      ]}
                     />
                   )}
-                {modelsTab === 'tasks' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
+                </div>
+                {(modelsTab === 'working' || !routing) && state.hosts.length > 0 && (
+                  <Loadout
+                    call={(...x) => client.call(...x)}
+                    hosts={state.hosts}
+                    only={modelsHost}
+                    setup={(a, host) => go({ k: 'agents' }, host, a, host)}
+                  />
+                )}
+                {modelsTab === 'tasks' && routing && (
                   <TasksSec
                     call={(...x) => client.call(...x)}
-                    host={host}
-                    own={layer.tasks}
+                    host={upHosts.includes(modelsHost) ? modelsHost : host}
+                    own={layer?.tasks}
                     under={tasksUnder([])}
                     write={saveDock}
                     off={locked}

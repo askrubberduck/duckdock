@@ -29,8 +29,8 @@ import { ALT, imeKey, MAC } from './keys.ts'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, Popover, Seg, Select, type MenuItems } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
+import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
+import { Dialog, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
 export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
@@ -469,15 +469,16 @@ export function mergeModels(on: { host: string; models: ModelInfo[] }[]): { m: M
 export function Loadout({
   call,
   hosts,
+  only,
   setup,
 }: {
   call: Call
   hosts: HostState[]
+  only: string // the one host shown (the page's host select); '': all
   setup: (a: AgentKind, host: string) => void
 }) {
   const slots = loadout()
   const [q, setQ] = useState('')
-  const [only, setOnly] = useState('') // the one host shown; '': all
   const [drag, setDrag] = useState(false)
   const left = useRef(false) // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
@@ -570,21 +571,9 @@ export function Loadout({
     return { slot: slot === '' ? null : Number(slot), model: model ? (JSON.parse(model) as Slot) : null }
   }
   const ql = q.trim().toLowerCase()
-  const hostOpts = [{ value: '', label: t('settings.allHosts') }, ...up.map((h) => ({ value: h, label: h }))]
   return (
     <>
-      <div className="models-head">
-        <span className="xs muted">{t('loadout.note')}</span>
-        {up.length > 1 && (
-          <Select
-            label={t('agents.col.host')}
-            name="models-host"
-            value={one}
-            onChange={setOnly}
-            options={hostOpts}
-          />
-        )}
-      </div>
+      <span className="xs muted">{t('loadout.note')}</span>
       <div className="builder">
         <div
           className="slot-list"
@@ -743,7 +732,7 @@ export function Loadout({
                               aria-label={`${t('loadout.add')}: ${m.name}`}
                               onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
                             >
-                              {t('loadout.addShort')}
+                              + {t('loadout.addShort')}
                             </button>
                           )}
                         </div>

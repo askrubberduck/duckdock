@@ -2235,6 +2235,10 @@ export const en = {
   'task.types': 'Subagent types',
   'task.typesHint':
     'Built-in subagent types that this task takes, comma-separated. Example: Explore. Leave it empty to use the default.',
+  'task.readOnly': 'read-only',
+  'task.rights': 'Rights and family',
+  'task.routing': 'Task routing',
+  'loadout.tab': 'Working set ({n}/{max})',
   'task.reset': 'Reset',
   'task.delete': 'Delete',
   'task.search': 'Search',
