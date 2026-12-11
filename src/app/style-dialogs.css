@@ -126,13 +126,6 @@
   border-top: 1px solid var(--border);
   margin-top: var(--sp-2);
 }
-.lab-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--border);
-}
 .lab-row small {
   display: block;
   margin-top: var(--sp-1);
@@ -187,15 +180,6 @@
 .km-list {
   min-height: 0;
   overflow: auto;
-}
-.km-row {
-  display: flex;
-  gap: var(--sp-3);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--sp-1) 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--t-xs);
 }
 
 /* pull requests: sidebar badge, PR tab, archived workspaces */

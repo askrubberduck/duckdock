@@ -52,7 +52,7 @@ export function Keymap({
             {rows.map(([id, k, label]) => (
               <div
                 key={id}
-                className="km-row"
+                className="line-row dense"
               >
                 <span>{label}</span>
                 <kbd>{k}</kbd>

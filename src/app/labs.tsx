@@ -20,7 +20,7 @@ export function Labs({ close }: { close: () => void }) {
         {LABS.filter((id) => id !== 'board' && id !== 'artifacts').map((id) => (
           <div
             key={id}
-            className="lab-row"
+            className="line-row lab-row"
           >
             <div className="grow">
               <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
