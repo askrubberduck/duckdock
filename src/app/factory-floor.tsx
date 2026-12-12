@@ -38,7 +38,8 @@ export const ann = (f: Fmt, phase?: boolean) => (
 export const condClass = (c: string) =>
   c === 'YOU' ? 'badge-need' : c === 'WAIT' ? 'badge warn' : c === 'FAIL' || c === 'STOP' ? 'badge err line' : 'badge'
 const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
-const tone = (f: Fmt) => (f.cond === 'YOU' ? ' need' : f.cond === 'FAIL' ? ' bad' : '')
+// YOU keeps a neutral border: its key and tag carry the accent, so the floor's many YOUs do not all frame
+const tone = (f: Fmt) => (f.cond === 'FAIL' ? ' bad' : '')
 // A queued chip's or card's drag (factory.rank): drop on its top half before it, else after it.
 type Drag = { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void }
 const half = (e: { clientY: number; currentTarget: Element }) => {
@@ -554,7 +555,7 @@ function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
     >
       <span className="hstack meta">
         <i className="pc" />
-        {x.i.key}
+        <span className={x.f.cond === 'YOU' ? 'accent' : undefined}>{x.i.key}</span>
       </span>
       <span className="wcard-title">{titleOf(x.i)}</span>
       {ann(x.f, true)}

@@ -195,6 +195,7 @@
 }
 .src {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   height: var(--h-2xs);
   padding: 0 var(--sp-2);

@@ -22,6 +22,7 @@ export type InspectAct = {
   danger?: boolean
   disabled?: boolean
   primary?: boolean // the act the row is waiting for
+  cls?: string // the class it sets: the card shows these acts as one select
 }
 
 // the sections the head's facts already say

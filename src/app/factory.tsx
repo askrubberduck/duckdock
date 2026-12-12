@@ -386,7 +386,11 @@ export function Factory({
       class: () =>
         classNames(p.config)
           .filter((c) => c !== i.class)
-          .map((c) => ({ label: t('factory.classSet', { cls: c }), act: call(x, 'factory.class', { class: c }) })),
+          .map((c) => ({
+            label: t('factory.classSet', { cls: c }),
+            act: call(x, 'factory.class', { class: c }),
+            cls: c,
+          })),
     }
     // a To PR under way here is busy before its list says so
     const acts = actsFor(
@@ -409,7 +413,8 @@ export function Factory({
         }
       }),
       ...(openTicket && i.url ? [{ label: t('work.menu.openTicket'), act: () => openTicket(i.key) }] : []),
-      ...(chat ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
+      // the card has its own in its head
+      ...(chat && !own ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
       {
         label: t(p.halted ? 'factory.resume' : 'factory.halt'),
         act: () => halt([p], !p.halted),

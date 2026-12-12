@@ -742,9 +742,6 @@ html:is(.phone, .tablet) .topbar {
   background: var(--selected);
   border-color: var(--fg);
 }
-.tok.need {
-  border-color: var(--accent);
-}
 .tok-top {
   display: flex;
   align-items: center;

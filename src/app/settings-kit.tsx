@@ -138,8 +138,8 @@ export const Field = ({
   hint?: string
   area?: boolean
 } & React.InputHTMLAttributes<HTMLInputElement>) => (
-  <label className="field">
-    <span>{label}</span>
+  <label className={label ? 'field' : 'field bare'}>
+    {label && <span>{label}</span>}
     {area ? (
       <textarea
         className="textarea"
@@ -559,7 +559,7 @@ export function DaysField({
   )
 }
 
-// A folded block: chevron, title and a chip for each value; the head or a chip opens it. empty: the text with no chip.
+// A folded block: chevron, title and its values as one meta line; the head opens it. empty: the text with no value.
 // fold: its open state when the page opens it too (a link elsewhere), else its own.
 export function ChipFold({
   title,
@@ -591,17 +591,7 @@ export function ChipFold({
         <Chev />
         <b>{title}</b>
         {chips.length ? (
-          <span className="chips">
-            {chips.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="chip"
-              >
-                {c}
-              </button>
-            ))}
-          </span>
+          <span className="meta trunc">{chips.join(' · ')}</span>
         ) : (
           none && <span className="muted">{none}</span>
         )}
