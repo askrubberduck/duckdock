@@ -317,6 +317,7 @@ export const en = {
   'chat.suggestion': '{text}  (Tab takes it)',
   'chat.placeholderPhone': 'Message',
   'chat.pick': 'Pick a workspace, or',
+  'md.showAll': 'Show all',
   'chat.copy': 'Copy',
   'signin.title': 'Sign in to {agent} on {host}',
   'signin.start': 'Starting the sign-in…',

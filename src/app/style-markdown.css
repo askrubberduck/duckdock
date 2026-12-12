@@ -91,6 +91,17 @@
   font-size: var(--t-code);
   color: var(--fg-muted);
 }
+/* a long block in a reply: cut at the kit's height with no scroll inside, then open in full */
+.output.cut pre {
+  overflow-y: hidden;
+}
+.output.full pre {
+  max-height: none;
+}
+.output > .output-all {
+  width: 100%;
+  border-top: 1px solid var(--border);
+}
 /* code keeps its highlight's colours (shiki's variables: light and dark) */
 .output pre span[style] {
   color: var(--shiki-light);

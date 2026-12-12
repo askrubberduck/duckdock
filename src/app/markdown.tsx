@@ -606,8 +606,13 @@ export function queueHighlight(job: () => Promise<unknown>) {
 // Plain at once; highlighted once on screen (not in a folded row or far up the transcript) when the lazy chunk and the
 // language load (skipped for no/unknown lang or a huge block). While the code streams in, highlighting waits for a
 // 300 ms pause and the last highlight stays, with the newer tail plain.
+// A long block shows its first lines, cut, and a button opens it in full: the chat reads on without a scroll inside a
+// scroll.
+const CUT_LINES = 12
 function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [hl, setHl] = useState<{ code: string; lines: Line[] } | null>(null)
+  const [full, setFull] = useState(false)
+  const long = code.split('\n').length > CUT_LINES
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!lang || code.length > MAX.bytes || code.split('\n').length > MAX.lines) return
@@ -630,7 +635,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const lines = hl && code.startsWith(hl.code) ? hl.lines : null
   return (
     <div
-      className="output"
+      className={`output${long ? (full ? ' full' : ' cut') : ''}`}
       ref={el}
     >
       <div className="output-head">
@@ -663,6 +668,15 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
           code
         )}
       </pre>
+      {long && !full && (
+        <button
+          type="button"
+          className="btn ghost sm output-all"
+          onClick={() => setFull(true)}
+        >
+          {t('md.showAll')}
+        </button>
+      )}
     </div>
   )
 }

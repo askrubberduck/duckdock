@@ -320,6 +320,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.suggestion': '{text}  (Tab — взять)',
   'chat.placeholderPhone': 'Сообщение',
   'chat.pick': 'Выберите воркспейс или',
+  'md.showAll': 'Показать всё',
   'chat.copy': 'Копировать',
   'signin.title': 'Вход в {agent} на {host}',
   'signin.start': 'Запускаем вход…',
