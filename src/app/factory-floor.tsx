@@ -14,6 +14,8 @@ import type { Ticket } from '../tickets-shared.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { chipDrag, chipOf } from './factory-pool.ts'
 import { reduced } from './prefs.ts'
+import { Elapsed } from './ui/elapsed.tsx'
+import { Icon } from './ui/icons.tsx'
 
 // Render functions, not components: the screen's tests read their elements (factory-harness.tsx); their state is the
 // screen's (FloorUi, BoardUi).
@@ -37,10 +39,20 @@ export const condClass = (c: string) =>
   c === 'YOU' ? 'badge-need' : c === 'WAIT' ? 'badge warn' : c === 'FAIL' || c === 'STOP' ? 'badge err line' : 'badge'
 const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 const tone = (f: Fmt) => (f.cond === 'YOU' ? ' need' : f.cond === 'FAIL' ? ' bad' : '')
+// A queued chip's or card's drag (factory.rank): drop on its top half before it, else after it.
+type Drag = { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void }
+const half = (e: { clientY: number; currentTarget: Element }) => {
+  const r = e.currentTarget.getBoundingClientRect()
+  return e.clientY > r.top + r.height / 2
+}
 
-// A chip (the design's token): its key and COND, its title, its DETAIL and project. A YOU just raised lifts (motion.ts
-// flash). on: open in the inspector.
-function chip(x: Tok, open: Open, menu: Menu, on: boolean) {
+// A chip (the design's token): its key and its token (its COND, else a queued one's place or a running one's time;
+// the accent already says YOU), its title, its DETAIL and project. A YOU just raised lifts (motion.ts flash). on: open in
+// the inspector. A queued one drags to a new place (drag).
+function chip(x: Tok, open: Open, menu: Menu, on: boolean, drag?: Drag) {
+  const n =
+      x.f.phase === 'QUEUE' && (!x.f.cond || x.f.cond === 'YOU') ? queueIn(x.p.items, x.p.id).indexOf(x.i) + 1 : 0,
+    word = [x.f.cond !== 'YOU' && x.f.cond?.toLowerCase(), x.f.obj].filter(Boolean).join(' ')
   return (
     <button
       key={x.k}
@@ -49,16 +61,42 @@ function chip(x: Tok, open: Open, menu: Menu, on: boolean) {
       data-tok={x.k}
       data-key={x.i.key}
       data-state={x.i.state}
-      title={`${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
+      title={drag ? t('factory.dragHint') : `${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
+      draggable={!!drag}
       onClick={() => open(x.k)}
       onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
+      onDragStart={
+        drag
+        && ((e) => (
+          (e.dataTransfer.effectAllowed = 'move'),
+          e.dataTransfer.setData('text/x-dd-rank', x.k),
+          drag.start()
+        ))
+      }
+      onDragEnd={drag?.end}
+      onDragOver={drag && ((e) => drag.over && e.preventDefault())}
+      onDrop={drag && ((e) => drag.over && (e.preventDefault(), drag.drop(half(e))))}
     >
       <span className="tok-top">
-        <span className={`meta${x.f.cond === 'YOU' ? ' accent' : ''}`}>{x.i.key}</span>
-        {x.f.cond && <span className="meta">{[x.f.cond, x.f.obj].filter(Boolean).join(' ')}</span>}
+        <span className="hstack gap-1">
+          {drag && (
+            <span className="drag-handle">
+              <Icon
+                name="grip"
+                size={12}
+              />
+            </span>
+          )}
+          <span className={`meta${x.f.cond === 'YOU' ? ' accent' : ''}`}>{x.i.key}</span>
+        </span>
+        <span className="meta">
+          {n > 0 ? `#${n}` : columnOf(x.f.phase) === 'WORK' && !x.f.cond ? <Elapsed from={x.i.updatedAt} /> : word}
+        </span>
       </span>
-      <span className="xs trunc">{titleOf(x.i)}</span>
-      <span className="meta trunc">{[x.f.detail, x.p.name].filter(Boolean).join(' · ')}</span>
+      <span className={`xs trunc${on ? ' strong' : ''}`}>{titleOf(x.i)}</span>
+      <span className="meta trunc">
+        {[x.f.detail === `#${n} in queue` ? '' : x.f.detail, x.p.name].filter(Boolean).join(' · ')}
+      </span>
     </button>
   )
 }
@@ -104,7 +142,7 @@ const FLOOR = [
 
 // The Floor: the columns in a row (fewer on a tablet, down on a phone), each its chips; the queue a stack of one and
 // "+N"; the release a box a project (its candidate's keys, else its last tag). sel: the ticket open in the inspector.
-type FloorUi = { all: boolean } // the queue's stack opened
+type FloorUi = { all: boolean; drag?: string } // the queue's stack opened; a queued chip's k while it drags
 export function floor({
   ui,
   setUi,
@@ -114,6 +152,7 @@ export function floor({
   open,
   menu,
   openRelease,
+  rank,
   stopped,
 }: {
   ui: FloorUi
@@ -124,9 +163,26 @@ export function floor({
   open: Open
   menu: Menu
   openRelease: (p: FactoryProject) => void
+  rank: (p: FactoryProject, key: string, before: string | null) => void
   stopped: boolean
 }) {
-  const { all } = ui
+  const { all, drag = '' } = ui,
+    dragged = toks.find((x) => x.k === drag)
+  // a queued chip drops onto another of its project's queue: before it or after it
+  const dragOf = (x: Tok): Drag | undefined =>
+    rankable(x.i)
+      ? {
+          start: () => setTimeout(() => setUi({ all, drag: x.k })),
+          end: () => setUi({ all }),
+          over: !!dragged && dragged.p === x.p && dragged !== x,
+          drop: (after) => {
+            const q = queueIn(x.p.items, x.p.id).filter((y) => y !== dragged!.i),
+              at = q.indexOf(x.i)
+            rank(x.p, dragged!.i.key, after ? (q[at + 1]?.key ?? null) : x.i.key)
+            setUi({ all })
+          },
+        }
+      : undefined
   const at = (s: string) => toks.filter((x) => x.f.phase === s) // the queue in its order: the screen's
   const boxes = projects.filter(({ p }) => candidateOf(p.items).length || p.releases?.tags.length)
   return (
@@ -137,7 +193,8 @@ export function floor({
       {FLOOR.map(([name, ss, dot]) => {
         const n = ss.reduce((n, s) => n + at(s).length, 0),
           on = n > 0 || (name === 'Release' && boxes.length > 0),
-          busy = ss.some((s) => ['BUILD', 'CHECK', 'INSPECT'].includes(s) && at(s).some((x) => !x.f.cond))
+          busy = ss.some((s) => columnOf(s) === 'WORK' && at(s).some((x) => !x.f.cond)),
+          groups = ss.filter((s) => at(s).length > 0 || (s === 'RELEASE' && boxes.length > 0)).length // a label each when 2+
         return (
           <section
             key={name}
@@ -165,10 +222,10 @@ export function floor({
                   className={`vstack${stopped && s !== 'GATE' ? ' halt' : ''}`}
                   data-station={s}
                 >
-                  {ss.length > 1 && (xs.length > 0 || bs.length > 0) && (
+                  {groups > 1 && (xs.length > 0 || bs.length > 0) && (
                     <span className="section-label">{s.toLowerCase()}</span>
                   )}
-                  {q.map((x) => chip(x, open, menu, x.k === sel))}
+                  {q.map((x) => chip(x, open, menu, x.k === sel, s === 'QUEUE' ? dragOf(x) : undefined))}
                   {s === 'QUEUE' && xs.length > 1 && (
                     <button
                       className="btn ghost sm"
@@ -461,16 +518,7 @@ export function board({
 }
 
 // A board card: key, title, PHASE COND DETAIL; a queued one drags (drop: on its top half before it, else after it).
-function card(
-  x: Tok,
-  open: Open,
-  menu: Menu,
-  drag?: { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void },
-) {
-  const half = (e: { clientY: number; currentTarget: Element }) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return e.clientY > r.top + r.height / 2
-  }
+function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
   return (
     <button
       key={x.k}

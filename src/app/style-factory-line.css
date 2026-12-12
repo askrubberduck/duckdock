@@ -8,10 +8,6 @@ button.tok {
   font-weight: 400;
   white-space: normal;
 }
-/* the open token's title in bold (factory.html) */
-.tok.on > .xs {
-  font-weight: 600;
-}
 /* a failed ticket: the kit draws only the human's need */
 .tok.bad {
   border-color: var(--err);

@@ -79,7 +79,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   expect(foot()).toContain('4/– build slots')
   expect(all(m.find((e) => e.props['data-release'] === 'p1')).some((e) => e.props['data-key'] === 'ENG-158')).toBe(true)
   expect(all(m.find((e) => e.props['data-tray'])).some((e) => e.props['data-key'] === 'ENG-159')).toBe(true)
-  expect(html(m.card('ENG-162'))).toContain('#1 in queue')
+  expect(html(m.card('ENG-162'))).toContain('>#1<')
 
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the line
@@ -87,7 +87,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   expect(await m.pause()).toBe('Pause')
   expect(m.find((e) => e.props['data-pause'])!.props.children).toBe('Resume')
   expect(m.find((e) => e.props['data-station'] === 'QUEUE')!.props.className).toContain('halt')
-  expect(html(m.card('ENG-162'))).toContain('STOP')
+  expect(html(m.card('ENG-162'))).toContain('stop')
   expect((await m.lineMenu()).at(-1)!.sub![0]).toMatchObject({
     label: 'Resume',
     hint: expect.stringMatching(/^you · \d{1,2}:\d\d\s[AP]M$/),
@@ -1130,9 +1130,9 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   const m = await mount({ tickets: mockTickets(), call } as never)
   const yous = await m.you()
   expect(yous).not.toContain('FP-1')
-  expect(html(m.card('FP-1'))).toContain('WAIT author')
+  expect(html(m.card('FP-1'))).toContain('wait author')
   expect(yous).not.toContain('ENG-161')
-  expect(html(m.card('ENG-161'))).toContain('WAIT PR')
+  expect(html(m.card('ENG-161'))).toContain('wait PR')
   await m.open('ENG-161')
   const labels = all(m.drawer())
     .filter((e) => e.type === 'button')

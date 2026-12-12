@@ -103,6 +103,7 @@ type You = {
   action: string
   q: string
   btn: { label: string; act: () => unknown }
+  where?: string // project · host
   fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
   ts?: number // since when
 }
@@ -549,6 +550,7 @@ export function Factory({
         pc: x.pc,
         action: x.f.detail,
         q: question(x),
+        where: where(p),
         btn,
         fail: failing(i),
         ts: i.updatedAt,
@@ -561,10 +563,14 @@ export function Factory({
         key: e.key,
         action: e.row.split(':')[0]!,
         q: e.why,
+        where: e.where,
         btn: answer(e.k),
         ...(e.ts && { ts: e.ts }),
       })),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
+
+  const rank = (p: FactoryProject, key: string, before: string | null) =>
+    act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before }))
 
   // The board's cells, the providers out, the broken settings, the counts: the screen's.
   const { cells, outs, stopped, counts } = s,
@@ -808,17 +814,7 @@ export function Factory({
                       {' · '}
                       {y.action}
                     </b>
-                    {n === 0 && yous.length > 1 && (
-                      // the count: the rest in place, and back
-                      <button
-                        className="link meta"
-                        aria-expanded={allYou}
-                        data-you-more
-                        onClick={() => setAllYou((v) => !v)}
-                      >
-                        {t(allYou ? 'factory.you.less' : 'factory.you.count', { n: yous.length })}
-                      </button>
-                    )}
+                    {y.where && <span className="meta">{y.where}</span>}
                   </div>
                   <span
                     className="xs muted trunc"
@@ -833,6 +829,17 @@ export function Factory({
                     >
                       {y.btn.label}
                     </button>
+                    {n === 0 && yous.length > 1 && (
+                      // the count: the rest in place, and back
+                      <button
+                        className="btn ghost sm"
+                        aria-expanded={allYou}
+                        data-you-more
+                        onClick={() => setAllYou((v) => !v)}
+                      >
+                        {t(allYou ? 'factory.you.less' : 'factory.you.count', { n: yous.length })}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -889,6 +896,7 @@ export function Factory({
               sel: open,
               menu,
               openRelease: (p) => setRel(`${p.host}/${p.id}`),
+              rank,
               stopped,
             })
           ) : fv === 'lessons' ? (
@@ -926,8 +934,7 @@ export function Factory({
               })),
               open: openUsageChat,
               menu,
-              rank: (p, key, before) =>
-                act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before })),
+              rank,
               enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
               backMenu: (b, at) =>
                 setCtx({
