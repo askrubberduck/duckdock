@@ -101,7 +101,7 @@ test('the running line above the composer opens the tasks popup with ↓', async
   await h.keys('C-s')
   await h.until(
     "the scripts' list, loaded as it shows",
-    (s) => s.includes('space run/stop') && /│ › setup\s/.test(s) && s.includes('Dev server'),
+    (s) => s.includes('space run/stop') && /│ › Setup\s/.test(s) && s.includes('Dev server'),
   )
   await h.keys('Down', 'Space') // run dev: it says it works (OSC 7501), and its row says so after its state
   await h.until("dev's own word", (s) => /Dev server.*running · busy/.test(s))

@@ -36,7 +36,7 @@ test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes
   await h.keys('C-s')
   await h.until(
     "the scripts' list and log",
-    (s) => s.includes('space run/stop') && /│ › setup\s+ok │/.test(s) && s.includes('no output'),
+    (s) => s.includes('space run/stop') && /│ › Setup\s+ok │/.test(s) && s.includes('no output'),
   )
 
   await h.keys('C-k')
@@ -54,7 +54,7 @@ test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes
   await h.keys('Enter')
   await h.until("its workspace's tabs", (s) => / 1 ! clean build dir │ \+ │ changes( \d+)? │ scripts ✕ /.test(s))
   await h.keys('C-s')
-  await h.until('the failed setup in the list', (s) => /│ › setup\s+failed/.test(s))
+  await h.until('the failed setup in the list', (s) => /│ › Setup\s+failed/.test(s))
 })
 
 // Mid-turn (at 1x; at 10x the open chat's turn ends about 1.6 s in): the lists' hint, then the composer's keys.
