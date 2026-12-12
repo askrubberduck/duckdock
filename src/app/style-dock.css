@@ -137,14 +137,19 @@
   padding-top: var(--sp-1);
   border-top: 1px solid var(--border);
 }
-/* a file tab's bar (file-tabs.html A + E): the workspace's file tabs, then its icons */
+/* a phone's file view bar: the workspace's file tabs, then its icons */
 .subbar > .tabs {
   flex: 1;
   align-self: stretch;
 }
+/* a file's tab: its name in mono */
 .tab.file > button,
 .files {
   font-family: var(--font-mono);
+}
+/* a long name is cut, as a chat tab's title, so it does not push the other tabs out of the row */
+.tab.file > button > .trunc {
+  max-width: 28ch;
 }
 /* a preview tab: the next file without a tab takes it (acts/tabs.ts openFile) */
 .tab.preview > button {

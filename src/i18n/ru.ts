@@ -188,7 +188,6 @@ export const ru: Record<keyof typeof en, string> = {
   'history.kind.role': 'роль',
   'history.kind.product': 'продукт',
   'tab.close': 'Закрыть вкладку',
-  'tab.closeFiles': 'Закрыть все файлы',
   'tab.diff': 'Дифф',
   'tab.chat': 'Чат',
   'pane.splitRight': 'Разделить вправо',

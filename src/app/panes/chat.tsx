@@ -2,7 +2,6 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
-import { artName } from '../../client/artifacts.ts'
 import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
@@ -41,7 +40,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
-import type { AddProject, MenuOn, OpenSettings, ShowChanges } from '../main.tsx'
+import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
 import type { Overlay } from '../overlay.ts'
 import type { PrActs } from '../pr-parts.tsx'
@@ -50,7 +49,7 @@ import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { Boundary, Tab, Tabs } from '../ui/ui.tsx'
+import { Boundary } from '../ui/ui.tsx'
 import { NativePane } from './native-pane.tsx'
 import { mainPane, type PanelTab } from './registry.tsx'
 function UsageLimitStrip({
@@ -178,7 +177,6 @@ export type ChangesAndTermsModel = {
   wsRow: WsRow | undefined
   changes: ReturnType<typeof useChanges>
   on: (x: TermTab) => boolean // its group shows it
-  strip?: (x: TermTab) => ReactNode // the file row of its group (fileStrip)
   composerEl: ReactNode
   tick: number
   prActs: PrActs | undefined
@@ -667,42 +665,6 @@ export const chatBody = (
   )
 }
 
-// The workspace's file tabs (file-tabs.html A): the row under the bar's one Files tab, in their open order (the preview
-// tab last, openFile's), the shown one's header. A name two files share gets its folder.
-export function fileStrip(
-  files: TermTab[],
-  activeTab: TermTab | undefined,
-  { setView, closeTab, pinTab }: Pick<ChangesAndTermsActions, 'setView' | 'closeTab' | 'pinTab'>,
-  more?: (pane: string) => ReturnType<MenuOn>, // a file tab's right click: split, move (items/panes.ts)
-) {
-  const name = (f: TabFile) => artName(f) ?? f.path
-  const dup = new Set(files.map((x) => name(x.file!)).filter((n, i, ns) => ns.indexOf(n) !== i))
-  return (
-    <Tabs>
-      {files.map((x) => {
-        const f = x.file!,
-          n = name(f),
-          dir = dup.has(n) ? (f.path.split('/').slice(-2, -1)[0] ?? '.') : undefined
-        return (
-          <Tab
-            key={x.id}
-            on={x === activeTab}
-            onClick={() => setView(`t${x.id}`)}
-            onDoubleClick={() => x.preview && pinTab(x.id)}
-            close={() => closeTab(x.id)}
-            {...more?.(`t${x.id}`)}
-            className={`file${x.preview ? ' preview' : ''}`}
-            title={f.path}
-          >
-            {n}
-            {dir && <span className="muted"> {dir}</span>}
-          </Tab>
-        )
-      })}
-    </Tabs>
-  )
-}
-
 // Each tab's body, by its pane key ("t<id>"), every workspace's: layout/main-area.tsx keeps them mounted in their groups.
 export const tabBodies = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions) =>
   m.tabs.map((x): [string, ReactNode] => [
@@ -713,7 +675,7 @@ export const tabBodies = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions)
       close={() => acts.closeTab(x.id)}
       hidden={!m.on(x)}
     >
-      {mainPane(x, m, acts, x.ws === m.wsKey ? m.wsRow : undefined, m.on(x), m.strip?.(x))}
+      {mainPane(x, m, acts, x.ws === m.wsKey ? m.wsRow : undefined, m.on(x))}
     </Boundary>,
   ])
 

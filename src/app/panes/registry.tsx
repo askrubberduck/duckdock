@@ -23,8 +23,9 @@ import type { usePrView } from '../pr-parts.tsx'
 import { Err } from '../settings-kit.tsx'
 import { Term } from '../term.tsx'
 import { Icon } from '../ui/icons.tsx'
-import { Empty, IconButton } from '../ui/ui.tsx'
+import { Empty, IconButton, Tabs } from '../ui/ui.tsx'
 import { ViewPane } from '../view.tsx'
+import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
 
 export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
@@ -52,14 +53,13 @@ export const diffPane = (
 )
 
 // A main-area tab's body but All changes (diffPane). here: its workspace when it is the shown one; on: its group shows
-// it; strip: the file row of its group, when shown.
+// it.
 export function mainPane(
   x: TermTab,
-  { client, tick, prActs, drafts, focus }: ChangesAndTermsModel,
+  { client, tabs, phone, tick, prActs, drafts, focus }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
   here: WsRow | undefined,
   on: boolean,
-  strip: ReactNode,
 ): ReactNode {
   const { comment, artComment, openEditor, patchTab, closeTab } = acts
   if (x.file) {
@@ -81,7 +81,19 @@ export function mainPane(
           comment={f.art && artComment(f.art)}
           artifact={!!f.art}
           active={on}
-          strip={on && strip}
+          // a phone has no bar's tab row: its workspace's file tabs head the file
+          tabs={
+            phone
+            && on && (
+              <Tabs>
+                {fileTabs(
+                  tabs.filter((y) => y.file && y.ws === x.ws),
+                  x,
+                  acts,
+                ).map(([, el]) => el)}
+              </Tabs>
+            )
+          }
           // an artifact's goes to its own chat or nowhere
           lineComment={f.art ? undefined : (path, r, text) => comment(path, r, text, true)}
           drafts={f.art ? undefined : drafts.file}
