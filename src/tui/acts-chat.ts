@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 
+import { readBack, takenBack } from '../client/attach.ts'
 import { chatFile, exportChat } from '../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
@@ -48,7 +49,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'next'>
   & HandoffDeps
-  & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
+  & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'putBack' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
     pane: Pick<TermPane, 'native' | 'open'>
@@ -293,14 +294,14 @@ export function chatActs(m: ChatActsModel) {
       host = cur.host.name,
       session = cur.session.id
     void run(
-      call(host, 'session.queue', { session, id, action }).then((r) => {
+      call(host, 'session.queue', { session, id, action }).then(async (r) => {
         if (action !== 'edit' || r.text === undefined) return
         setPop((p) => (p?.k === 'menu' && p.kind === 'queue' ? null : p))
-        const was = m.drafts.current.get(k) ?? ''
-        const next = was.trim() ? `${was.trimEnd()}\n\n${r.text}` : r.text
-        setDraft(k, next)
+        if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
+        const b = takenBack({ ...r, text: r.text })
+        const lost = m.putBack(k, b, (got) => readBack(call, host, session, b.refs, got))
         focusOn('composer')
-        if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments))
+        if (await lost) notify(tn('queue.droppedAtts', await lost))
       }),
     )
   }

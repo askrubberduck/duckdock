@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { readBack, takenBack } from '../client/attach.ts'
+import type { Client } from '../client/types.ts'
 import { MAX_QUEUED, type AdapterEvent, type AdapterFactory, type Session, type SessionEvent } from '../protocol.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -321,6 +323,30 @@ test('antigravity takes a steer only between turns', async () => {
   await waitStatus(c, s.id, 'idle')
   await c.call('session.queue', { session: s.id, id: qa!.id, action: 'steer' })
   await until(() => a.sends.length === 2, 5000, 'A')
+  a.end()
+  await waitStatus(c, s.id, 'idle')
+})
+
+test('Edit takes a queued message back with its image and file, read again from the host', async () => {
+  const { a, c, s } = await working()
+  const doc = Buffer.from('notes').toBase64()
+  await c.call('session.send', {
+    session: s.id,
+    text: 'see [Image #1] and [File #2]',
+    images: [{ mime: 'image/png', data: PNG, name: 'shot.png', n: 1 }],
+    files: [{ name: 'notes.txt', data: doc, n: 2 }],
+  })
+  const [q] = (await rowOf(c, s.id)).queue!
+  const r = await c.call<{ text: string }>('session.queue', { session: s.id, id: q!.id, action: 'edit' })
+  const call = ((_h: string, m: string, p: unknown) => c.call(m, p)) as Client['call']
+  const b = takenBack(r)
+  expect(b.text([3, 4])).toBe('see [Image #3] and [File #4]')
+  const got: unknown[] = []
+  expect(await readBack(call, 'local', s.id, b.refs, (i, x) => (got[i] = x))).toBe(0)
+  expect(got).toEqual([
+    { mime: 'image/png', data: PNG, bytes: expect.any(Number), name: 'shot.png' },
+    { name: 'notes.txt', data: doc, bytes: 5 },
+  ])
   a.end()
   await waitStatus(c, s.id, 'idle')
 })

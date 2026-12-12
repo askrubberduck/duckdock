@@ -3,7 +3,7 @@ import type { SessionId } from '../params-schema.ts'
 import type { SlashCommand, SubagentAnswer } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Peer, SpawnBounds } from './board.ts'
-import type { DiffStat, ImageMime, MessageHit, Review, Session, SessionEvent } from './session.ts'
+import type { DiffStat, FileRef, ImageMime, ImageRef, MessageHit, Review, Session, SessionEvent } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
 export interface SessionMethods {
@@ -64,12 +64,14 @@ export interface SessionMethods {
   // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
   // has the text alone.
   'session.send': {}
-  // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text to the composer,
-  // steer sends it now (mid-turn where steersMidTurn, or starts a new turn when idle).
-  'session.queue': { text?: string; droppedAttachments?: number }
-  // A user event's image (ImageRef.id), read on the host.
+  // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text, images and files
+  // to the composer (they stay on the host: session.image and session.file read them), steer sends it now (mid-turn
+  // where steersMidTurn, or starts a new turn when idle).
+  // droppedAttachments: before 0.9.0, a 0.8.x hostd's count of the ones an edit dropped
+  'session.queue': { text?: string; images?: ImageRef[]; files?: FileRef[]; droppedAttachments?: number }
+  // A user event's or an edited queued message's image (ImageRef.id), read on the host.
   'session.image': { mime: ImageMime; data: string }
-  // A user event's file (FileRef.id), copied into a blob the client reads (blob.read).
+  // A user event's or an edited queued message's file (FileRef.id), copied into a blob the client reads (blob.read).
   'session.file': { name: string; token: string }
   // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
   // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's

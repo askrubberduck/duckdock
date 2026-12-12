@@ -4,6 +4,7 @@
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { ClipboardFiles } from '../client-schema.ts'
+import type { takenBack } from '../client/attach.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
 import type { Att } from '../client/composer-domain.ts'
 import { newId } from '../client/journal.ts'
@@ -255,6 +256,22 @@ export function useAttachments(
     byTag: (s: string) => mine.find((a) => tag(a) === s),
     tags: mine.map(tag),
     clear: (to = k) => to && putComposer(to, (s) => (s.atts ? { ...s, atts: undefined } : s)),
+    // A queued message taken back (client/attach.ts takenBack): write puts its text at once, its tags numbered free;
+    // each file joins as read gives it. read's answer: how many did not come.
+    putBack: (
+      to: string,
+      b: ReturnType<typeof takenBack>,
+      write: (text: string) => void,
+      read: (got: (i: number, a: LocalAtt) => void) => Promise<number>,
+    ) => {
+      let n = Math.max(0, ...(composerOf(to).atts ?? []).map((a) => a.n))
+      const draft = readDraft(to)
+      const ns = b.refs.map(() => (n = freeN(n + 1, draft)))
+      write(b.text(ns))
+      return read((i, a) =>
+        putComposer(to, (s) => ({ ...s, atts: [...(s.atts ?? []), { ...fromLocal(a), n: ns[i]! }] })),
+      )
+    },
     restore: (xs: Att[], to = k) => {
       if (!to) return
       const draft = readDraft(to)

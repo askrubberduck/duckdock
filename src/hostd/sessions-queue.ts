@@ -13,6 +13,7 @@ import {
   type AgentEvent,
   type Params,
   type QueuedMessage,
+  type Result,
   type Session,
   type SessionId,
   type SessionStatus,
@@ -238,7 +239,7 @@ export function createMessageQueue({
 
   // delete and edit are sync: once.ts writes their done in the same transaction. A row on its way goes too: its commit
   // finds it gone and sends nothing.
-  function queue(p: Params<'session.queue'>): { text?: string; droppedAttachments?: number } | Promise<{}> {
+  function queue(p: Params<'session.queue'>): Result<'session.queue'> | Promise<{}> {
     const s = liveSession(p.session)
     const row = db.queued(s.id).find((x) => x.id === p.id)
     if (!row) throw new HostError('stale', 'the queued message is gone')
@@ -257,10 +258,15 @@ export function createMessageQueue({
       })
     }
     db.dequeue(s.id, row.id)
-    drop(s.id, [row])
+    // ponytail: an edit keeps its files for the composer to read back; one never sent again stays till the chat goes
+    if (p.action === 'delete') drop(s.id, [row])
     notify(s.id)
-    const n = (row.images?.length ?? 0) + (row.files?.length ?? 0)
-    return p.action === 'edit' ? { text: row.text, ...(n && { droppedAttachments: n }) } : {}
+    if (p.action === 'delete') return {}
+    return {
+      text: row.text,
+      ...(row.images?.length && { images: row.images }),
+      ...(row.files?.length && { files: row.files }),
+    }
   }
 
   return {
