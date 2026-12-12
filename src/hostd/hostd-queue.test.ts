@@ -7,10 +7,13 @@ import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './h
 
 type Emit = (e: AdapterEvent) => void
 // A real adapter's shape: what it says about a message (turn_started, usage_limit, its text, a failure) comes
-// before its send() settles. scripts: by the message's text; none: the turn runs on till end().
+// before its send() settles. scripts: by the message's text; none: the turn runs on till end(). held: texts the agent
+// takes only at the turn's end, as claude takes a steer after its running tool.
 function rig() {
   const sends: string[] = []
   const scripts = new Map<string, (emit: Emit) => void>()
+  const held = new Set<string>(),
+    taking: (() => void)[] = []
   let emit: Emit = () => {}
   const factory: AdapterFactory = async (o) => {
     emit = o.emit
@@ -19,6 +22,7 @@ function rig() {
       async send(text) {
         sends.push(text)
         scripts.get(text)?.(o.emit)
+        if (held.has(text)) await new Promise<void>((r) => taking.push(r))
       },
       async interrupt() {
         o.emit({ type: 'error', message: 'interrupted by user' })
@@ -28,7 +32,9 @@ function rig() {
       async stop() {},
     }
   }
-  return { factory, sends, scripts, end: () => emit({ type: 'turn_complete' }) }
+  const take = () => taking.splice(0).forEach((r) => r()),
+    finish = () => emit({ type: 'turn_complete' })
+  return { factory, sends, scripts, held, take, finish, end: () => (take(), finish()) }
 }
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -118,6 +124,88 @@ test('a turn that ends with a mid-turn steer lets the rest of the queue go (R2-4
   a.end()
   await waitStatus(c, s.id, 'idle')
   expect(await users(c, s.id)).toEqual(['T1', 'A', 'B'])
+})
+
+test('Send now works while an earlier steer waits for the running tool; steer on steers each send', async () => {
+  const { a, c, s } = await working()
+  a.held.add('A')
+  await c.call('session.send', { session: s.id, text: 'A' })
+  await c.call('session.send', { session: s.id, text: 'B' })
+  const [qa, qb] = (await rowOf(c, s.id)).queue!
+  await c.call('session.queue', { session: s.id, id: qa!.id, action: 'steer' })
+  await c.call('session.queue', { session: s.id, id: qb!.id, action: 'steer' })
+  await until(() => a.sends.length === 3, 5000, 'B steered')
+  await c.call('settings.dock', { dock: { steer: true } })
+  await c.call('session.send', { session: s.id, text: 'C' })
+  await until(() => a.sends.length === 4, 5000, 'C steered')
+  expect(await texts(c, s.id)).toBeUndefined()
+  expect((await rowOf(c, s.id)).status).toBe('working') // the same turn
+  a.end()
+  await waitStatus(c, s.id, 'idle')
+  expect(await users(c, s.id)).toEqual(['T1', 'A', 'B', 'C'])
+})
+
+test("a turn's end before the agent takes a steer drains nothing till it does (codex's turn/steer)", async () => {
+  const { a, c, s } = await working()
+  a.held.add('A')
+  await c.call('session.send', { session: s.id, text: 'A' })
+  await c.call('session.send', { session: s.id, text: 'B' })
+  const [qa] = (await rowOf(c, s.id)).queue!
+  await c.call('session.queue', { session: s.id, id: qa!.id, action: 'steer' })
+  await until(() => a.sends.length === 2, 5000, 'A sent')
+  a.finish()
+  await waitStatus(c, s.id, 'idle')
+  await Bun.sleep(100)
+  expect(a.sends).toEqual(['T1', 'A'])
+  expect(await texts(c, s.id)).toEqual(['B'])
+  a.take()
+  await until(() => a.sends.length === 3, 5000, 'B after A was taken')
+  a.end()
+  await waitStatus(c, s.id, 'idle')
+  expect(await users(c, s.id)).toEqual(['T1', 'A', 'B'])
+})
+
+test('steer on: a send behind a steer before its commit goes into the turn too, in order', async () => {
+  const { a, c, s } = await working()
+  await c.call('settings.dock', { dock: { steer: true } })
+  await Promise.all(['A', 'B'].map((text) => c.call('session.send', { session: s.id, text })))
+  await until(() => a.sends.length === 3, 5000, 'A and B steered')
+  expect(a.sends).toEqual(['T1', 'A', 'B'])
+  expect(await texts(c, s.id)).toBeUndefined()
+  a.end()
+  await waitStatus(c, s.id, 'idle')
+})
+
+test("a stop before a steer's commit drops what rode it: a later steer's commit sends no row that waits", async () => {
+  const { a, c, s } = await working()
+  await c.call('settings.dock', { dock: { steer: true } })
+  // A on its way, B behind it, a stop before A's commit
+  await Promise.all([
+    c.call('session.send', { session: s.id, text: 'A' }),
+    c.call('session.send', { session: s.id, text: 'B' }),
+    c.call('session.interrupt', { session: s.id }),
+  ])
+  await waitStatus(c, s.id, 'idle')
+  expect(a.sends).toEqual(['T1'])
+  for (const q of (await rowOf(c, s.id)).queue!)
+    await c.call('session.queue', { session: s.id, id: q.id, action: 'delete' })
+  // a new turn; E and C queued with steer off (C waits for the turn's end), then Send now on E with steer on
+  await c.call('session.send', { session: s.id, text: 'T2' })
+  await until(() => a.sends.length === 2, 5000, 'T2')
+  await c.call('settings.dock', { dock: { steer: false } })
+  await c.call('session.send', { session: s.id, text: 'E' })
+  await c.call('session.send', { session: s.id, text: 'C' })
+  await c.call('settings.dock', { dock: { steer: true } })
+  const [qe] = (await rowOf(c, s.id)).queue!
+  await c.call('session.queue', { session: s.id, id: qe!.id, action: 'steer' })
+  await until(() => a.sends.length >= 3, 5000, 'E steered')
+  await Bun.sleep(100)
+  expect(a.sends).toEqual(['T1', 'T2', 'E'])
+  expect(await texts(c, s.id)).toEqual(['C'])
+  a.end()
+  await until(() => a.sends.length === 4, 5000, 'C after the turn')
+  a.end()
+  await waitStatus(c, s.id, 'idle')
 })
 
 test("steer on: the human's send mid-turn goes into the running turn, no queue row", async () => {
