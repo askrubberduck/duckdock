@@ -92,10 +92,10 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
   const style = 'Answer style: '
   const steer = 'Messages mid-turn: '
   expect(await press(`${style}askrubberduck (STE)`)).toEqual({ style: 'none' })
-  expect(await press(steer)).toEqual({ steer: true })
-  dock = { style: 'none', steer: true }
+  expect(await press(steer)).toEqual({ steer: false }) // steer by default: the press queues
+  dock = { style: 'none', steer: false }
   expect(await press(style)).toEqual({ style: null })
-  expect(await press(steer)).toEqual({ steer: null })
+  expect(await press(steer)).toEqual({ steer: true }) // explicit: a 0.8.x hostd reads none as the queue
   expect(d.calls).toEqual([]) // none is this host's own
   // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
   const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])
