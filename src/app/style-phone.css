@@ -364,6 +364,11 @@ html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
+/* send and interrupt: a thumb's size, the one control of the composer used at every turn */
+html.phone .composer .send-btn {
+  width: 36px;
+  height: 36px;
+}
 /* its halves grow to the floor: a fixed height would let them spill */
 html:is(.phone, .tablet) .split-btn {
   height: auto;

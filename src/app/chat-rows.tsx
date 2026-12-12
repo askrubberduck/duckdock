@@ -153,7 +153,7 @@ export function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : l.state === 'err' ? (
-    <span className="hstack err">
+    <span className="hstack err flex-none">
       <Icon name="x" />
     </span>
   ) : (
@@ -395,7 +395,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
     <>
       <span className="hstack mono">
         <Mark l={l} />
-        <span className="flex-none">{s.title}</span>
+        {/* a shell step's description is its title and has no preview: it is the part that gives way */}
+        <span className={s.preview ? 'flex-none' : 'trunc'}>{s.title}</span>
         <b className="trunc">
           <TicketText s={s.preview} />
         </b>

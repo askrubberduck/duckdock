@@ -31,6 +31,7 @@ import type { Overlay } from '../overlay.ts'
 import { PermChip, PermLabel, planKey, type PlanPick } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
+import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
   host: HostState | undefined
@@ -390,11 +391,15 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         && !text.trim()
         && !att.atts.length && (
           <button
-            className="btn sm"
+            className="btn sm send-btn"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}
+            aria-label={t('cmd.interrupt')}
             onClick={() => interrupt()}
           >
-            {t('cmd.interrupt')}
+            <Icon
+              name="stop"
+              size={14}
+            />
           </button>
         )
       }

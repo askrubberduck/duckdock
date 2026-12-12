@@ -253,6 +253,13 @@ summary.tool-line:hover {
   flex-shrink: 4;
   max-width: 35%;
 }
+/* an exit code and its time stay whole: the step's text gives way */
+.tool-line > .meta:not(.trunc) {
+  min-width: min-content;
+}
+.tool-line > .meta > .flex-none {
+  white-space: nowrap;
+}
 /* a step's output: on hover or focus only; an error's reason stays */
 .tool-line:not(:hover, :focus-within) .out {
   display: none;
