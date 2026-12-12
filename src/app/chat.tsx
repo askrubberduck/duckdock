@@ -144,10 +144,10 @@ function TurnFooter({
   if (!end) {
     const failed = turn.items.some((i) => i.k === 'error') // an error ended it (the agent did not start): not a cut
     return !live && (turn.cut || failed) ? (
-      <div className={`foot${failed ? ' err' : ' muted'}`}>
+      <div className={`meta hstack flex-wrap${failed ? ' err' : ''}`}>
         {failed && retry && (
           <button
-            className="primary sm"
+            className="btn solid sm"
             disabled={off}
             onClick={retry}
           >
@@ -169,62 +169,71 @@ function TurnFooter({
   const final = turn.items.findLast((i) => i.k === 'text')
   return (
     <div
-      className="foot"
+      className="spread"
       title={t('chat.turnTip', { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}
     >
-      {f.took} · {f.at}
-      {f.model && ` · ${f.model}`}
-      {prefs().showCost && f.cost !== undefined && ` · ${f.cost}`}
-      {f.files > 0 && (
-        <>
-          {' '}
-          ·{' '}
-          <button
-            className="link"
-            title={f.paths.join('\n')}
-            onClick={() => changes(end.turn)}
-          >
-            {tn('count.files', f.files)}{' '}
-            <Stat
-              add={f.add}
-              del={f.del}
-            />
-          </button>
-        </>
-      )}
-      {final?.k === 'text' && fork?.back && final.seq > since && (
-        <>
-          {' '}
-          ·{' '}
-          <button
-            className="link"
-            disabled={off}
-            onClick={() => fork.back!(final.seq)}
-          >
-            {t('sub.back')}
-          </button>
-        </>
-      )}
-      {final?.k === 'text' && <CopyBtn text={final.e.text} />}
-      {fork && (
-        <ForkBtn
-          seq={end.seq}
-          fork={fork}
+      <span className="meta">
+        {f.took} · {f.at}
+        {f.model && ` · ${f.model}`}
+        {prefs().showCost && f.cost !== undefined && ` · ${f.cost}`}
+        {f.files > 0 && (
+          <>
+            {' '}
+            ·{' '}
+            <button
+              className="link"
+              title={f.paths.join('\n')}
+              onClick={() => changes(end.turn)}
+            >
+              {tn('count.files', f.files)}{' '}
+              <Stat
+                add={f.add}
+                del={f.del}
+              />
+            </button>
+          </>
+        )}
+        {final?.k === 'text' && fork?.back && final.seq > since && (
+          <>
+            {' '}
+            ·{' '}
+            <button
+              className="link"
+              disabled={off}
+              onClick={() => fork.back!(final.seq)}
+            >
+              {t('sub.back')}
+            </button>
+          </>
+        )}
+        <Omitted
+          evs={omittedOf(end)}
+          open={open}
         />
-      )}
-      {fork && (
-        <MenuButton
-          className="x copy reveal"
-          label={t('menu.more')}
-          items={() => turnMenu({ seq: end.seq, busy, end: { turn: end.turn, last: end.seq >= last } }, fork)}
-        >
-          <Icon name="more" />
-        </MenuButton>
-      )}
-      <Omitted
-        evs={omittedOf(end)}
-        open={open}
-      />
+      </span>
+      <span className="icon-row reveal">
+        {final?.k === 'text' && (
+          <CopyBtn
+            className=""
+            text={final.e.text}
+          />
+        )}
+        {fork && (
+          <ForkBtn
+            seq={end.seq}
+            fork={fork}
+          />
+        )}
+        {fork && (
+          <MenuButton
+            className="icon-btn"
+            label={t('menu.more')}
+            items={() => turnMenu({ seq: end.seq, busy, end: { turn: end.turn, last: end.seq >= last } }, fork)}
+          >
+            <Icon name="more" />
+          </MenuButton>
+        )}
+      </span>
     </div>
   )
 }
@@ -488,7 +497,7 @@ export function Chat({
               <div className="chat-col">
                 {hasOlder && !cleared.hidden && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={loadOlder}
                   >
                     {t('chat.loadOlder')}
@@ -496,7 +505,7 @@ export function Chat({
                 )}
                 {cleared.hidden > 0 && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={cleared.show}
                   >
                     {tn('chat.earlier', cleared.hidden)}
@@ -504,7 +513,7 @@ export function Chat({
                 )}
                 {cleared.rewound > 0 && (
                   <button
-                    className="link small older"
+                    className="link older"
                     onClick={cleared.toggleRewound}
                   >
                     {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
@@ -527,15 +536,10 @@ export function Chat({
                 )}
                 {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
-                    <span
-                      className="logo"
-                      role="img"
-                      aria-label="duckdock"
-                    />
-                    <h2>
-                      {AGENT_NAME[agent]} · {ws}
-                    </h2>
-                    <p className="dim">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</p>
+                    <b>
+                      {AGENT_NAME[agent]} · <span className="mono">{ws}</span>
+                    </b>
+                    <span className="xs muted">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</span>
                   </div>
                 )}
                 {lane?.head}
@@ -553,7 +557,7 @@ export function Chat({
                       <Fragment key={turn.seq}>
                         {before}
                         <div
-                          className="foot"
+                          className="meta hstack"
                           title={fullTime(turn.end.ts)}
                         >
                           <Icon
@@ -686,7 +690,7 @@ export function Chat({
             </div>
             {target && !target.ready && (
               <div
-                className="finding small"
+                className="finding"
                 role="status"
               >
                 <span className="spin" />
@@ -701,7 +705,7 @@ export function Chat({
             )}
             {!stuck && (
               <button
-                className="jump sm"
+                className="btn jump sm"
                 onClick={() => ((el.current!.scrollTop = el.current!.scrollHeight), setStuck(true))}
               >
                 {t('chat.jump')}

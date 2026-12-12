@@ -21,15 +21,16 @@ export function lessonActs(
 ) {
   const edited = text.trim() !== l.text && text.trim()
   return (
-    <div className="fac-acts">
+    <div className="hrow flex-wrap gap-1">
       <input
+        className="input grow"
         aria-label={t('factory.lessonText')}
         value={text}
         maxLength={MAX_LESSON}
         onChange={(e) => setText(e.target.value)}
       />
       <button
-        className="sm primary"
+        className="btn solid sm"
         disabled={!text.trim()}
         onClick={prim(
           () =>
@@ -47,7 +48,7 @@ export function lessonActs(
         {t('factory.approve')}
       </button>
       <button
-        className="sm"
+        className="btn sm"
         onClick={() => act(client.call(host, 'factory.lesson', { project: l.project, id: l.id, verdict: 'reject' }))}
       >
         {t('factory.reject')}
@@ -63,14 +64,16 @@ export function Lessons({
   project,
   tick,
   act,
+  shown = false,
 }: {
   client: WsClient
   host: string
   project: ProjectId
   tick: number
   act: Act
+  shown?: boolean // open from the start: the screen's Lessons tab
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(shown)
   const [ls, setLs] = useState<FactoryLesson[]>([])
   const [texts, setTexts] = useState<Record<number, string>>({})
   useEffect(() => {
@@ -82,34 +85,31 @@ export function Lessons({
     )
     return () => void (live = false)
   }, [open, tick, host, project])
-  return (
-    <details
-      className="fac-lessons"
-      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
-    >
-      <summary className="dim small">{t('factory.lessons')}</summary>
+  const body = (
+    <>
       {open && !ls.length && <Empty>{t('factory.noLessons')}</Empty>}
       {(['active', 'proposed', 'retired'] as const).map(
         (st) =>
           ls.some((l) => l.state === st) && (
             <div
               key={st}
+              className="vstack"
               data-lessons={st}
             >
-              <div className="dim small">{t(`factory.lessonState.${st}`)}</div>
+              <div className="section-label">{t(`factory.lessonState.${st}`)}</div>
               {ls
                 .filter((l) => l.state === st)
                 .map((l) => (
                   <div
                     key={l.id}
                     data-lesson={l.id}
-                    className={st === 'retired' ? 'dim small' : 'small'}
+                    className={`hrow flex-wrap${st === 'retired' ? ' muted' : ''}`}
                   >
                     <b className="mono">L{l.id}</b> {st !== 'proposed' && l.text}{' '}
-                    <span className="dim">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
+                    <span className="muted">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
                     {st === 'active' && (
                       <button
-                        className="sm"
+                        className="btn ghost sm"
                         onClick={() =>
                           act(client.call(host, 'factory.lesson', { project, id: l.id, verdict: 'retire' }))
                         }
@@ -126,6 +126,18 @@ export function Lessons({
             </div>
           ),
       )}
+    </>
+  )
+  // the screen's Lessons tab: open, no fold
+  return shown ? (
+    <div className="vstack gap-3">{body}</div>
+  ) : (
+    <details
+      className="vstack"
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="muted">{t('factory.lessons')}</summary>
+      {body}
     </details>
   )
 }

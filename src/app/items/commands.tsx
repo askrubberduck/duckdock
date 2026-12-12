@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import { wsFeedOff } from '../../client/board.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
@@ -29,6 +30,7 @@ import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { EDITORS } from './files.tsx'
 import { canAddWs, type Cmd } from './palette.tsx'
+import type { SidebarMenuDeps } from './sidebar.tsx'
 type CommandItemsModel = {
   view: string
   remoteBusy: Set<string>
@@ -86,6 +88,7 @@ type CommandItemsActions = {
   checkUpdate: ToolActs['checkUpdate']
   hostCard: () => void
   putWs: WorkspaceActs['putWs']
+  setFeed: SidebarMenuDeps['setFeed']
   split: (dir: 'row' | 'col') => void // the focused tab into a new group beside its own
 }
 
@@ -147,6 +150,7 @@ export const commandItems = (
     checkUpdate,
     hostCard,
     putWs,
+    setFeed,
     split,
   }: CommandItemsActions,
 ): Cmd[] =>
@@ -183,6 +187,14 @@ export const commandItems = (
       run: () => wsKey && setRenaming(`w${wsKey}`),
       off: !wsRow?.host.connected || !!wsRow.ws.archivedAt,
     },
+    // the open workspace's chats out of the feed or back; off by its project, it waits for that
+    ((off) => ({
+      id: 'feed',
+      label: t(off ? 'menu.feedOn.workspace' : 'menu.feedOff.workspace'),
+      run: () => wsRow && void setFeed(wsRow.host.name, { id: wsRow.ws.id }, !off),
+      off: !wsRow?.host.connected || !!wsRow.ws.archivedAt || (!!off && off !== 'workspace'),
+      keywords: 'feed board mute',
+    }))(wsRow && wsFeedOff(wsRow.host, wsRow.ws)),
     { id: 'exportMd', label: t('export.cmd'), run: () => cur && exportMd(cur), off: !cur?.host.connected },
     {
       id: 'hosts',

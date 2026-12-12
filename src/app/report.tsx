@@ -24,7 +24,7 @@ import { t, tn } from '../i18n/index.ts'
 import { periodOf, type UsageState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
-import { Popover, Seg } from './ui/menu.tsx'
+import { Popover, Seg, Select } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 type Metric = 'cost' | 'tokens' | 'messages'
@@ -101,6 +101,41 @@ function cell(rs: HostRow[], c: Exclude<Col, 'key'>): number {
             ? x.tokens.cacheRead + x.tokens.cacheWrite
             : x.costUsd
 }
+
+// The Usage page's head (usage.html .head) on the kit topbar: its title and scope, the tabs, the tab's own acts, Close.
+export const UsageBar = ({
+  nav,
+  tabs,
+  close,
+  children,
+}: {
+  nav?: ReactNode
+  tabs?: ReactNode
+  close: () => void
+  children?: ReactNode
+}) => (
+  <header
+    className="topbar"
+    data-tauri-drag-region
+  >
+    <div className="hrow gap-2">
+      {nav}
+      <div className="hrow gap-3 items-baseline">
+        <h1 className="title">{t('usage.title')}</h1>
+        <span className="xs muted">{t('report.allHosts')}</span>
+      </div>
+      {children}
+    </div>
+    <div className="hrow gap-3">
+      {tabs}
+      <IconButton
+        icon="x"
+        label={`${t('settings.close')} (esc)`}
+        onClick={close}
+      />
+    </div>
+  </header>
+)
 
 export function Report({
   client,
@@ -272,134 +307,116 @@ export function Report({
       hidden={hidden}
       aria-busy={stale}
     >
-      <div
-        className="bar work-bar"
-        data-tauri-drag-region
-      >
-        {nav}
-        <span className="crumb">
-          <b>{t('usage.title')}</b> <span className="dim">{t('accounts.scope')}</span>
-        </span>
-        {tabs}
-        <span className="grow" />
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
+      <UsageBar
+        nav={nav}
+        tabs={tabs}
+        close={close}
+      />
       <div className="report-body">
         <div className="report-filters">
-          <select
-            aria-label={t('report.range')}
-            value={range}
-            onChange={(e) => setRange(e.target.value as typeof range)}
-          >
-            <option value="7">{t('report.days', { n: 7 })}</option>
-            <option value="30">{t('report.days', { n: 30 })}</option>
-            <option value="90">{t('report.days', { n: 90 })}</option>
-            <option value="custom">{t('report.custom')}</option>
-          </select>
-          {range === 'custom' && (
-            <>
-              <input
-                type="date"
-                aria-label={t('report.from')}
-                value={custom.from}
-                max={custom.to}
-                onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })}
-              />
-              <input
-                type="date"
-                aria-label={t('report.to')}
-                value={custom.to}
-                min={custom.from}
-                onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })}
-              />
-            </>
-          )}
-          <Seg
-            label={t('report.period')}
-            value={by}
-            onChange={setBy}
-            options={[
-              { value: 'day', label: t('report.byDay') },
-              { value: 'week', label: t('report.byWeek') },
-            ]}
-          />
-          <span className="grow" />
-          <select
-            aria-label={t('report.project')}
-            value={f.project}
-            onChange={(e) => setF({ ...f, project: e.target.value })}
-          >
-            <option value="">{t('report.allProjects')}</option>
-            {uniq(all.map((r) => r.project.name)).map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label={t('report.account')}
-            value={f.account}
-            onChange={(e) => setF({ ...f, account: e.target.value })}
-          >
-            <option value="">{t('report.allAccounts')}</option>
-            {/* by agent: all its accounts (value: the agent alone), then each (value: accountKey) */}
-            {uniq((m?.accounts ?? []).map((a) => a.agent)).map((ag) => (
-              <optgroup
-                key={ag}
-                label={ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]}
+          <div className="hrow gap-2 flex-wrap">
+            <Select
+              label={t('report.range')}
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: '7' as const, label: t('report.days', { n: 7 }) },
+                { value: '30' as const, label: t('report.days', { n: 30 }) },
+                { value: '90' as const, label: t('report.days', { n: 90 }) },
+                { value: 'custom' as const, label: t('report.custom') },
+              ]}
+            />
+            {range === 'custom' && (
+              <>
+                <input
+                  className="input"
+                  type="date"
+                  aria-label={t('report.from')}
+                  value={custom.from}
+                  max={custom.to}
+                  onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })}
+                />
+                <input
+                  className="input"
+                  type="date"
+                  aria-label={t('report.to')}
+                  value={custom.to}
+                  min={custom.from}
+                  onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })}
+                />
+              </>
+            )}
+            <Seg
+              label={t('report.period')}
+              value={by}
+              onChange={setBy}
+              options={[
+                { value: 'day', label: t('report.byDay') },
+                { value: 'week', label: t('report.byWeek') },
+              ]}
+            />
+          </div>
+          <div className="hrow gap-2 flex-wrap">
+            <Select
+              label={t('report.project')}
+              value={f.project}
+              onChange={(project) => setF({ ...f, project })}
+              options={[
+                { value: '', label: t('report.allProjects') },
+                ...uniq(all.map((r) => r.project.name)).map((x) => ({ value: x, label: x })),
+              ]}
+            />
+            <Select
+              label={t('report.account')}
+              value={f.account}
+              onChange={(account) => setF({ ...f, account })}
+              options={[
+                { value: '', label: t('report.allAccounts') },
+                ...uniq((m?.accounts ?? []).map((a) => a.agent)).flatMap((ag) => {
+                  const agName = ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]
+                  return [
+                    { value: ag, label: t('report.allOf', { agent: agName }), aside: agName },
+                    ...m!.accounts
+                      .filter((a) => a.agent === ag)
+                      .map((a) => ({
+                        value: accountKey(a.agent, a.id),
+                        label: `${accountName(a, a.id)}${a.label ? ` · ${a.label}` : ''} · ${t(`report.kind.${a.kind}`)}`,
+                        aside: agName,
+                      })),
+                  ]
+                }),
+              ]}
+            />
+            <Select
+              label={t('common.host')}
+              value={f.host}
+              onChange={(host) => setF({ ...f, host })}
+              options={[
+                { value: '', label: t('report.allHosts') },
+                ...uniq(all.map((r) => r.host)).map((x) => ({ value: x, label: x })),
+              ]}
+            />
+            <Select
+              label={t('report.state')}
+              value={f.state}
+              onChange={(state) => setF({ ...f, state })}
+              options={[
+                { value: '', label: t('report.allStates') },
+                ...(['live', 'archived', 'removed', 'external'] as UsageState[]).map((s) => ({
+                  value: s,
+                  label: t(`report.state.${s}`),
+                })),
+              ]}
+            />
+            {stale && (
+              <span
+                className="muted"
+                role="status"
               >
-                <option value={ag}>
-                  {t('report.allOf', { agent: ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag] })}
-                </option>
-                {m!.accounts
-                  .filter((a) => a.agent === ag)
-                  .map((a) => (
-                    <option
-                      key={accountKey(a.agent, a.id)}
-                      value={accountKey(a.agent, a.id)}
-                    >
-                      {accountName(a, a.id)}
-                      {a.label ? ` · ${a.label}` : ''} · {t(`report.kind.${a.kind}`)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-          <select
-            aria-label={t('common.host')}
-            value={f.host}
-            onChange={(e) => setF({ ...f, host: e.target.value })}
-          >
-            <option value="">{t('report.allHosts')}</option>
-            {uniq(all.map((r) => r.host)).map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label={t('report.state')}
-            value={f.state}
-            onChange={(e) => setF({ ...f, state: e.target.value })}
-          >
-            <option value="">{t('report.allStates')}</option>
-            {(['live', 'archived', 'removed', 'external'] as UsageState[]).map((s) => (
-              <option
-                key={s}
-                value={s}
-              >
-                {t(`report.state.${s}`)}
-              </option>
-            ))}
-          </select>
-          {stale && (
-            <span
-              className="dim small"
-              role="status"
-            >
-              {t('common.loading')}
-            </span>
-          )}
+                {t('common.loading')}
+              </span>
+            )}
+          </div>
         </div>
         {chips.length > 0 && (
           <div className="chips">
@@ -421,7 +438,7 @@ export function Report({
             {chips.length > 1 && (
               <button
                 type="button"
-                className="link dim"
+                className="link muted"
                 onClick={() => setF({ project: '', account: '', host: '', state: '' })}
               >
                 {t('report.clearAll')}
@@ -433,42 +450,52 @@ export function Report({
         {err && <div className="banner err">{err}</div>}
         {renameErr && <div className="banner err">{renameErr}</div>}
         {m?.offline.length ? (
-          <div className="banner warn">
-            {t('report.offline', { hosts: m.offline.join(', ') })}
-            <div className="dim small">{t('report.offlineHint')}</div>
+          <div className="banner">
+            <span className="warn">!</span>
+            <span className="grow">
+              {t('report.offline', { hosts: m.offline.join(', ') })}
+              <span className="muted"> {t('report.offlineHint')}</span>
+            </span>
           </div>
         ) : null}
         {m?.scanning.length ? (
           <div className="banner">
-            {t('report.scanning', { hosts: m.scanning.join(', ') })}
-            <div className="dim small">{t('report.scanningHint')}</div>
+            <span className="grow">
+              {t('report.scanning', { hosts: m.scanning.join(', ') })}
+              <span className="muted"> {t('report.scanningHint')}</span>
+            </span>
           </div>
         ) : null}
-        {m?.missing ? <div className="banner warn">{tn('report.missing', m.missing)}</div> : null}
+        {m?.missing ? (
+          <div className="banner">
+            <span className="warn">!</span>
+            <span className="grow">{tn('report.missing', m.missing)}</span>
+          </div>
+        ) : null}
 
         {!m ? (
           <Empty>{t('common.loading')}</Empty>
         ) : (
           <>
-            <div className="report-tiles">
-              <div className="tile">
-                <span className="tile-k">{t('report.cost')}</span>
-                <b className="mono">{usd(sum.costUsd)}</b>
-                {rows.some((r) => r.estimated) && <span className="dim small">{t('report.estimated')}</span>}
-                {sum.unpriced && <span className="dim small">{t('report.unpriced')}</span>}
+            <div className="kpis">
+              <div className="kpi">
+                <span className="xs muted">{t('report.cost')}</span>
+                <span className="fig">{usd(sum.costUsd)}</span>
+                {rows.some((r) => r.estimated) && <span className="xs muted">{t('report.estimated')}</span>}
+                {sum.unpriced && <span className="xs muted">{t('report.unpriced')}</span>}
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.sessions')}</span>
-                <b className="mono">{sum.sessions}</b>
+              <div className="kpi">
+                <span className="xs muted">{t('report.sessions')}</span>
+                <span className="fig">{sum.sessions}</span>
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.messages')}</span>
-                <b className="mono">{sum.messages}</b>
+              <div className="kpi">
+                <span className="xs muted">{t('report.messages')}</span>
+                <span className="fig">{sum.messages}</span>
               </div>
-              <div className="tile">
-                <span className="tile-k">{t('report.tokens')}</span>
-                <b className="mono">{short(allTokens(sum.tokens))}</b>
-                <span className="dim small">
+              <div className="kpi">
+                <span className="xs muted">{t('report.tokens')}</span>
+                <span className="fig">{short(allTokens(sum.tokens))}</span>
+                <span className="xs muted">
                   {t('report.tokenSplit', {
                     in: short(sum.tokens.in),
                     out: short(sum.tokens.out),
@@ -481,7 +508,7 @@ export function Report({
             {!rows.length ? (
               <Empty>
                 {t('report.empty')}
-                <div className="dim small">{t('report.emptyHint')}</div>
+                <div className="muted">{t('report.emptyHint')}</div>
               </Empty>
             ) : (
               <>
@@ -507,6 +534,26 @@ export function Report({
                       { value: 'messages', label: t('report.messages') },
                     ]}
                   />
+                  <div className="report-legend">
+                    {[
+                      ...top
+                        .slice(0, SERIES)
+                        .flatMap((k, i) => (shown.has(k) ? [{ k, s: i + 1, label: name(k) }] : [])),
+                      ...(other ? [{ k: '', s: 0, label: t('report.other') }] : []),
+                    ].map(({ k, s, label }) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="btn ghost sm"
+                        aria-pressed={iso === k}
+                        title={t('report.isolate')}
+                        onClick={() => setIso(iso === k ? null : k)}
+                      >
+                        <i style={{ background: `var(--series-${s || 'other'})` }} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <svg
                   ref={sized}
@@ -572,7 +619,7 @@ export function Report({
                               y={at}
                               width={bw * 0.7}
                               height={Math.max(0, h - 2)}
-                              rx={2}
+                              rx={0}
                               className={lit !== null && p.s !== lit ? 'faded' : undefined}
                               style={{ fill: `var(--series-${p.s || 'other'})` }}
                             />
@@ -616,29 +663,10 @@ export function Report({
                     </div>
                   </Popover>
                 )}
-                <div className="report-legend">
-                  {[
-                    ...top.slice(0, SERIES).flatMap((k, i) => (shown.has(k) ? [{ k, s: i + 1, label: name(k) }] : [])),
-                    ...(other ? [{ k: '', s: 0, label: t('report.other') }] : []),
-                  ].map(({ k, s, label }) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className="ghost"
-                      aria-pressed={iso === k}
-                      title={t('report.isolate')}
-                      onClick={() => setIso(iso === k ? null : k)}
-                    >
-                      <i style={{ background: `var(--series-${s || 'other'})` }} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
                 <div className="report-chart-bar">
                   <b>{t('report.breakdown')}</b>
                   <span className="grow" />
-                  <span className="dim small">{t('report.groupByShort')}</span>
+                  <span className="muted">{t('report.groupByShort')}</span>
                   <Seg
                     label={t('report.groupBy')}
                     value={group}
@@ -657,16 +685,17 @@ export function Report({
                       {COLS.map((c) => (
                         <th
                           key={c}
+                          className={c === 'key' ? undefined : 'num'}
                           aria-sort={sort.c === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
                         >
                           <button
-                            className="ghost"
+                            className="link"
                             onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
                           >
                             {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
                             {c === 'cost' && rows.some((r) => r.estimated) && (
                               <span
-                                className="dim"
+                                className="muted"
                                 title={t('report.estimated')}
                               >
                                 {' ≈'}
@@ -690,9 +719,7 @@ export function Report({
                           key={g.key}
                           tabIndex={0}
                           aria-selected={sel === g.key}
-                          className={
-                            [sel === g.key && 'sel', ps !== 'live' && 'off'].filter(Boolean).join(' ') || undefined
-                          }
+                          className={sel === g.key ? 'sel' : undefined}
                           title={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
                           onClick={(e) => (e.target as Element).closest('input, button') || pick()}
                           onKeyDown={(e) =>
@@ -701,53 +728,56 @@ export function Report({
                             && (e.preventDefault(), pick())
                           }
                         >
-                          <td>
-                            {group === 'project' && (
-                              <span
-                                className="report-st"
-                                role={ps !== 'live' ? 'img' : undefined}
-                                aria-label={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
-                              >
-                                {ps !== 'live' && (
-                                  <Icon
-                                    name={STATE_ICON[ps]}
-                                    size={14}
-                                  />
-                                )}
-                              </span>
-                            )}
-                            {naming?.key === g.key ? (
-                              <input
-                                autoFocus
-                                value={naming.name}
-                                aria-label={t('report.rename')}
-                                onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
-                                onBlur={() => setNaming(null)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') void rename(g.rows, naming.name)
-                                  if (e.key === 'Escape') setNaming(null) // main.tsx's overlay Esc skips this field
-                                }}
-                              />
-                            ) : (
-                              <span className={group === 'account' ? 'mono' : undefined}>{g.name}</span>
-                            )}
-                            {group === 'account' && g.rows.some((r) => r.assumed) && (
-                              <span
-                                className="dim"
-                                title={t('report.assumedHint')}
-                                aria-label={t('report.assumedHint')}
-                              >
-                                *
-                              </span>
-                            )}
-                            {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
-                            {a && naming?.key !== g.key && (
-                              <IconButton
-                                icon="pencil"
-                                label={t('report.rename')}
-                                onClick={(e) => (e.stopPropagation(), setNaming({ key: g.key, name: a.name ?? '' }))}
-                              />
-                            )}
+                          <td className={ps !== 'live' ? 'mono muted' : 'mono'}>
+                            <span className="hrow gap-2">
+                              {group === 'project' && (
+                                <span
+                                  className="report-st"
+                                  role={ps !== 'live' ? 'img' : undefined}
+                                  aria-label={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
+                                >
+                                  {ps !== 'live' && (
+                                    <Icon
+                                      name={STATE_ICON[ps]}
+                                      size={14}
+                                    />
+                                  )}
+                                </span>
+                              )}
+                              {naming?.key === g.key ? (
+                                <input
+                                  className="input"
+                                  autoFocus
+                                  value={naming.name}
+                                  aria-label={t('report.rename')}
+                                  onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
+                                  onBlur={() => setNaming(null)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') void rename(g.rows, naming.name)
+                                    if (e.key === 'Escape') setNaming(null) // main.tsx's overlay Esc skips this field
+                                  }}
+                                />
+                              ) : (
+                                <span>{g.name}</span>
+                              )}
+                              {group === 'account' && g.rows.some((r) => r.assumed) && (
+                                <span
+                                  className="muted"
+                                  title={t('report.assumedHint')}
+                                  aria-label={t('report.assumedHint')}
+                                >
+                                  *
+                                </span>
+                              )}
+                              {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
+                              {a && naming?.key !== g.key && (
+                                <IconButton
+                                  icon="pencil"
+                                  label={t('report.rename')}
+                                  onClick={(e) => (e.stopPropagation(), setNaming({ key: g.key, name: a.name ?? '' }))}
+                                />
+                              )}
+                            </span>
                           </td>
                           {COLS.slice(1, -1).map((c) => (
                             <td
@@ -766,7 +796,7 @@ export function Report({
                         <td colSpan={COLS.length}>
                           <button
                             type="button"
-                            className="link dim"
+                            className="link muted"
                             onClick={() => setMore(view)}
                           >
                             {tn('report.more', groups.length - ROWS, {
@@ -781,7 +811,7 @@ export function Report({
                     )}
                   </tbody>
                   <tfoot>
-                    <tr>
+                    <tr className="strong">
                       <td>{t('report.total')}</td>
                       {COLS.slice(1, -1).map((c) => (
                         <td
@@ -798,7 +828,7 @@ export function Report({
                   </tfoot>
                 </table>
                 {group === 'project' && groups.some((g) => projectState(g.rows) !== 'live') && (
-                  <div className="report-keys dim small">
+                  <div className="report-keys muted">
                     {(['removed', 'external'] as const).map((x) => (
                       <span key={x}>
                         <Icon
@@ -811,7 +841,7 @@ export function Report({
                   </div>
                 )}
                 {group !== 'account' && rows.some((r) => r.assumed) && (
-                  <div className="dim small">{t('report.assumedNote')}</div>
+                  <div className="muted">{t('report.assumedNote')}</div>
                 )}
               </>
             )}

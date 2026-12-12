@@ -95,6 +95,7 @@ export function DockBanner({
         </span>
         {takes.map((x) => (
           <button
+            className="btn"
             key={x.hosts.join(' ')}
             disabled={s.busy}
             onClick={() => void s.go(() => take(x.app))}

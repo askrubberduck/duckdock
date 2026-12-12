@@ -42,16 +42,15 @@ const SELECTORS = [
   '.side',
   '.main',
   '.col',
-  '.wcard',
+  '.work .card',
   '.work-chips',
   '.wi-grid',
   '.wi-grid > *',
   '.wi-tacts',
   '.wi-tacts textarea',
-  '.wi-tacts select',
-  '.ff-stn',
-  '.ff-stn .ff-col',
-  '.ff-needs .need',
+  '.wi-tacts .dd-sel',
+  '.stn',
+  '.floor-wrap .decision',
   '.bcell',
   '.settings-nav',
   '.settings-main',
@@ -61,8 +60,8 @@ const SELECTORS = [
   '.panel',
   '.dock',
   '.pair-dock button',
-  '.ask.strip:not(.q-card) .ask-foot .actions > *',
-  '.ask.strip:not(.q-card) .ask-foot .actions > .primary',
+  '.decision.strip:not(.q-card) .decision-actions > *',
+  '.decision.strip:not(.q-card) .decision-actions > .accent',
 ]
 afterAll(() => (asRemote(false), width(1280)))
 
@@ -209,7 +208,7 @@ async function render() {
           className="mi"
         >
           <span className="mono">/command-{i}</span>
-          <span className="mi-label dim">what it does</span>
+          <span className="mi-label muted">what it does</span>
         </div>
       ))}
     </Popover>,
@@ -320,7 +319,7 @@ async function render() {
           chats,
           cur: chats[0],
           composing: false,
-          changes: { count: 3 } as never,
+          changes: { count: 3, sum: () => 0 } as never,
           wsTabs: [],
           activeTab: undefined,
           chatsView: false,
@@ -360,7 +359,7 @@ async function render() {
   const status = html(
     statusBar(
       { curHost: 'local', behind: false, card: null },
-      { setCard() {}, cmd: () => ({ run() {} }) as never, hostCard: {} as never, selfUpdate() {} },
+      { setCard() {}, hostCard: {} as never, selfUpdate() {} },
     ),
   )
   asRemote(true)
@@ -445,10 +444,10 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none') // display: none, as hidden
   // what the checks below measure is there to measure
   for (const [k, sel] of [
-    ['floor', '.ff-stn'],
-    ['floor', '.ff-needs .need'],
+    ['floor', '.stn'],
+    ['floor', '.floor-wrap .decision'],
     ['board', '.bcell'],
-    ['work', '.wcard'],
+    ['work', '.work .card'],
     ['ticket', '.wi-grid > *'],
     ['hostEnv', '.ls-row'],
   ] as const)
@@ -459,15 +458,15 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // chat is the primary screen at full width (the left drawer off-screen); opening the menu slides the 320 px drawer in
   expect([b('chat', '.main').map((x) => x.w), b('chat', '.side')[0]!.x < 0]).toEqual([[390], true])
   expect([b('left', '.side')[0]!.x, b('left', '.side')[0]!.w]).toEqual([0, 320])
-  const answers = b('chat', '.ask.strip:not(.q-card) .ask-foot .actions > *'),
-    allow = b('chat', '.ask.strip:not(.q-card) .ask-foot .actions > .primary')[0]!
+  const answers = b('chat', '.decision.strip:not(.q-card) .decision-actions > *'),
+    allow = b('chat', '.decision.strip:not(.q-card) .decision-actions > .accent')[0]!
   expect(allow.w).toBeGreaterThan(300)
   expect(allow.h).toBeGreaterThanOrEqual(44)
   expect(answers.length).toBe(5) // Allow once, Deny, Deny and stop, Always, Never
   expect(Math.max(...answers.map((x) => x.y))).toBe(allow.y) // the lowest of them
   // Work: one column of full-width cards under the chips
   expect(b('work', '.col').length).toBe(1)
-  for (const c of b('work', '.wcard')) expect(c.w).toBeGreaterThan(330)
+  for (const c of b('work', '.work .card')) expect(c.w).toBeGreaterThan(330)
   expect(b('work', '.work-chips')[0]!.w).toBe(390)
   // the ticket page: the rail over the task, one track, the long fixtures too
   for (const k of ['ticket', 'ticketLong']) expect(b(k, '.wi-grid')[0]!.cols.split(' ').length).toBe(1)
@@ -475,7 +474,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const [ta, box, sel] = [
     b('ticket', '.wi-tacts')[0]!,
     b('ticket', '.wi-tacts textarea')[0]!,
-    b('ticket', '.wi-tacts select')[0]!,
+    b('ticket', '.wi-tacts .dd-sel')[0]!,
   ]
   expect([box.w > 300, box.x + box.w <= 390, sel.x + sel.w <= 390, Math.abs(box.w - ta.w) < 1]).toEqual([
     true,
@@ -485,14 +484,12 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   ])
   // the floor: the line runs down, a station a row across the phone, its chips readable; the YOU strip's entries
   // across it; the board one column at a time
-  for (const c of b('floor', '.ff-stn')) expect(c.w).toBeGreaterThan(340)
-  for (const c of b('floor', '.ff-stn .ff-col')) expect(c.w).toBeGreaterThan(200)
-  for (const c of b('floor', '.ff-needs .need')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.stn')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.floor-wrap .decision')) expect(c.w).toBeGreaterThan(340)
   expect(new Set(b('board', '.bcell').map((c) => c.x)).size).toBe(1)
   for (const c of b('board', '.bcell')) expect(c.w).toBeGreaterThan(340)
-  // settings: the nav over the page
-  const [nav, page] = [b('settings', '.settings-nav')[0]!, b('settings', '.settings-main')[0]!]
-  expect([nav.w, page.w, nav.y + nav.h <= page.y]).toEqual([390, 390, true])
+  // settings: the nav list fills the phone; a pick shows its page alone (the back in its head returns)
+  expect([b('settings', '.settings-nav').map((x) => x.w), b('settings', '.settings-main')]).toEqual([[390], []])
   // a host's tab Environment: each row and its action inside the phone, nothing cut off at the right
   for (const sel of ['.ls-row', '.ls-row > *'])
     for (const x of b('hostEnv', sel)) expect(x.x + x.w).toBeLessThanOrEqual(390)
@@ -504,9 +501,9 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const pb = b('pair', '.pair-dock button')[0]!
   expect(pb.h).toBeGreaterThanOrEqual(44)
   expect(pb.w).toBeGreaterThan(340)
-  // the keyboard up: Pair and the settings page end above it
+  // the keyboard up: Pair and the settings list end above it
   expect(b('pairKb', '.pair-dock button')[0]!).toSatisfy((x) => x.y + x.h <= 380)
-  expect(b('settingsKb', '.settings-main')[0]!).toSatisfy((x) => x.y + x.h <= 380)
+  expect(b('settingsKb', '.settings-nav')[0]!).toSatisfy((x) => x.y + x.h <= 380)
 }, 30_000)
 
 // A tablet's screens: the sidebar and the chat, the status bar at the foot; below WIDE the sidebar a drawer, open over a
@@ -612,11 +609,14 @@ test('tablets: every control within the safe frame, uncovered, docked without a 
 test("tablets: the sidebar, the drawers and the status bar at the board's sizes", async () => {
   const m = await markup()
   const at = (k: string, g: string) => ({ ...TABLETS[k]!, body: tablet(m, TABLETS[k]!.w)[g]! })
-  const L = await layout(['.app > .side', 'aside.right', '.statusbar', '.main > .bar', '.main > .bar > .acts'], {
-    left: at('768x1024', 'left'),
-    right: at('768x1024', 'right'),
-    wide: at('1180x820', 'right'),
-  })
+  const L = await layout(
+    ['.app > .side', 'aside.right', '.statusbar', '.main > .topbar', '.main > .topbar > :last-child'],
+    {
+      left: at('768x1024', 'left'),
+      right: at('768x1024', 'right'),
+      wide: at('1180x820', 'right'),
+    },
+  )
   const b = (k: string, sel: string) => L[k]!.boxes[sel]![0]!
   const r = (x: { x: number; y: number; w: number; h: number }) => [x.x, x.y, x.w, x.h].map(Math.round)
   expect(r(b('left', '.app > .side'))).toEqual([0, 24, 320, 936])
@@ -624,11 +624,11 @@ test("tablets: the sidebar, the drawers and the status bar at the board's sizes"
   expect(r(b('right', '.statusbar'))).toEqual([0, 960, 768, 64])
   expect(r(b('wide', '.app > .side'))).toEqual([0, 24, 300, 732])
   expect(r(b('wide', 'aside.right'))).toEqual([700, 76, 480, 680])
-  expect(r(b('wide', '.main > .bar'))).toEqual([300, 24, 880, 52])
+  expect(r(b('wide', '.main > .topbar'))).toEqual([300, 24, 880, 52])
   // the real main bar, a long workspace name: one row, its actions (the panel button) whole at its right end
   for (const k of ['right', 'wide']) {
-    const [bar, acts] = [b(k, '.main > .bar'), b(k, '.main > .bar > .acts')]
-    expect([k, acts.w >= 24, Math.round(bar.x + bar.w - (acts.x + acts.w)) <= 8, acts.y >= bar.y]).toEqual([
+    const [bar, acts] = [b(k, '.main > .topbar'), b(k, '.main > .topbar > :last-child')]
+    expect([k, acts.w >= 24, Math.round(bar.x + bar.w - (acts.x + acts.w)) <= 12, acts.y >= bar.y]).toEqual([
       k,
       true,
       true,
@@ -651,7 +651,7 @@ test("a popover's cap is the screen's, not its transformed ancestor's", async ()
 }, 30_000)
 
 // A menu down from a control low on the screen (anchor 680…720 at 390×844, the home bar from 810): under it the inset
-// leaves 90 px for its 140, so it opens up. The frame read from style.css's own box (menu.tsx frameOf), in Chrome.
+// leaves 90 px for its 132, so it opens up. The frame read from style.css's own box (menu.tsx frameOf), in Chrome.
 test('a popover low on the screen keeps above the home bar', async () => {
   const items = Array.from({ length: 3 }, (_, i) => `<div class="mi" role="menuitem">item ${i}</div>`).join('')
   const main = `<div style="flex: none; height: 621px"></div><div style="flex: none; height: 40px"><div class="pop menu" data-side="down">${items}</div></div>`
@@ -659,6 +659,6 @@ test('a popover low on the screen keeps above the home bar', async () => {
   const L = await layout([], { low: { ...d, body: shell('', '', main) } })
   const f = L.low!,
     pop = f.layers.find((l) => l.name.startsWith('div.pop'))!
-  expect([Math.round(pop.bottom - pop.top), pop.bottom <= 680]).toEqual([140, true])
+  expect([Math.round(pop.bottom - pop.top), pop.bottom <= 680]).toEqual([132, true])
   expect(unreachable('low', f, d.safe!)).toEqual([])
 }, 30_000)

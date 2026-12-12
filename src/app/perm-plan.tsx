@@ -15,7 +15,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Chip } from './ui/menu.tsx'
+import { MenuButton } from './ui/menu.tsx'
 
 // The host's settings and every host's (app), fetched again when reload changes. null until they load.
 export const useHostSettingsValue = (
@@ -31,43 +31,76 @@ export const hasReviewer = (v: Pick<SettingsView, 'app' | 'host'> | null) =>
 // agent setting, else bypass. null until the host settings load.
 export const defaultPerm = (hs: HostSettings | null, agent: AgentKind, unsafe: boolean): PermissionMode | null =>
   unsafe ? 'ask' : hs ? (hs.agents?.[agent]?.defaultPermission ?? 'bypass') : null
-// "" = omit permission; the chip names what that resolves to without sending it.
-// Bypass, picked or the default, shows in --warn and says on hover what it means.
+// Each permission's shield: bypass off, ask checked, auto alert.
+const SHIELD = { bypass: 'shieldOff', ask: 'shieldCheck', auto: 'shieldAlert' } as const
+const Shield = ({ mode }: { mode: PermissionMode | null }) => (
+  <Icon
+    name={mode ? SHIELD[mode] : 'shieldCheck'}
+    size={12}
+  />
+)
+// "" = omit permission; the control names what that resolves to without sending it (the design's permission button in
+// the dock's foot; its menu, a row per mode with what it does). Bypass, picked or the default, shows in --warn.
 export function PermChip({
   value,
   set,
   def,
-  prefix,
   reviewer,
 }: {
   value: '' | PermissionMode
   set: (v: '' | PermissionMode) => void
   def: PermissionMode | null
-  prefix?: string
   reviewer: boolean | null // the host has an approvals' reviewer (auto); null: not known yet
 }) {
-  const bypass = (value || def) === 'bypass',
-    blind = (value || def) === 'auto' && reviewer === false
+  const mode = value || def
+  const blind = mode === 'auto' && reviewer === false
+  const defLabel = def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default')
   return (
-    <Chip
-      prefix={prefix}
-      value={value}
-      onChange={set}
-      warn={bypass || blind}
+    <MenuButton
+      className={`btn ghost sm perm-chip${mode === 'bypass' || blind ? ' warn' : ''}`}
       title={
-        bypass
+        mode === 'bypass'
           ? t('chat.bypassTip')
-          : (value || def) === 'auto'
+          : mode === 'auto'
             ? t(blind ? 'chat.autoNoReviewer' : 'chat.autoTip')
-            : undefined
+            : t('common.permission')
       }
-      options={[
-        { value: '', label: def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default') },
-        ...PERMISSIONS.map((p) => ({ value: p, label: t(`perm.${p}`) })),
+      items={() => [
+        {
+          label: defLabel,
+          glyph: <Shield mode={def} />,
+          aside: t('perm.fromAgent'),
+          note: t('perm.noteDefault'),
+          checked: !value,
+          act: () => set(''),
+        },
+        null,
+        ...PERMISSIONS.map((p) => ({
+          label: t(`perm.${p}`),
+          glyph: <Shield mode={p} />,
+          aside: p === 'bypass' ? t('perm.asideBypass') : p === 'auto' ? t('perm.asideAuto') : undefined,
+          note: t(`perm.note.${p}`),
+          checked: value === p,
+          act: () => set(p),
+        })),
       ]}
-    />
+    >
+      <Shield mode={mode} />
+      {value ? t(`perm.${value}`) : defLabel}
+      {' ▾'}
+    </MenuButton>
   )
 }
+// An open chat's permission: fixed when the chat starts, so a label with no menu.
+export const PermLabel = ({ mode }: { mode: PermissionMode }) => (
+  <span
+    className={`perm-chip${mode === 'bypass' ? ' warn' : ''}`}
+    title={t('common.permission')}
+  >
+    <Shield mode={mode} />
+    {t(`perm.${mode}`)}
+  </span>
+)
 // Whether a new chat of the project starts in plan mode: its effective plan setting. null until it loads.
 export const usePlanDefault = (
   call: WsClient['call'],
@@ -85,24 +118,16 @@ export const usePlanDefault = (
   )[0]
 export type PlanPick = '' | 'on' | 'off'
 export type PlanToggle = { on: boolean; set: (on: boolean) => void }
-// Shown while plan mode is on (the + menu or ⇧Tab turns it on); a click turns it off.
+// The dock's "read-only" while plan mode is on (the + menu, the glyph or ⇧Tab turns it on); a click turns it off.
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
-      className="chip on"
+      className="link mono ink-plan"
       title={t('chat.planOff')}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => set(false)}
     >
-      <Icon
-        name="listChecks"
-        size={12}
-      />{' '}
-      {t('chat.planMode')}{' '}
-      <Icon
-        name="x"
-        size={10}
-      />
+      {t('composer.readOnly')}
     </button>
   )
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>

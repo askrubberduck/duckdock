@@ -6,7 +6,7 @@ import { lazy, type ReactNode, Suspense } from 'react'
 import type { DockKind as DockTabKind } from '../../client/layout.ts'
 import { wsLabel } from '../../client/store.ts'
 import { type Client, split } from '../../client/types.ts'
-import { t, tn } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { tmuxNew, termName } from '../../tmux.ts'
 import type { TermTab } from '../acts/tabs.ts'
 import { ChangesList, loadDiff } from '../changes.tsx'
@@ -17,7 +17,7 @@ import { Artifacts, Files } from '../panel-files.tsx'
 import { Status } from '../panel-status.tsx'
 import { TicketView } from '../panel-ticket.tsx'
 import type { PanelProps } from '../panel.tsx'
-import { Checks } from '../pr-checks.tsx'
+import { Checks, ChecksMeta } from '../pr-checks.tsx'
 import { PrPage } from '../pr-page.tsx'
 import type { usePrView } from '../pr-parts.tsx'
 import { Err } from '../settings-kit.tsx'
@@ -159,7 +159,6 @@ type PanelCtx = Pick<
   v: View[0]
   vErr: View[1]
   again: View[2]
-  failed: number
   arts: Parameters<typeof Artifacts>[0]['list']
   threads: Parameters<typeof Artifacts>[0]['threads']
   hasArts: boolean
@@ -175,7 +174,7 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
       title:
         count !== null ? (
           <>
-            {t('panel.tab.changes')} <span className="count">{count}</span>
+            {t('panel.tab.changes')} <span className="meta">{count}</span>
           </>
         ) : (
           t('panel.tab.changes')
@@ -190,15 +189,9 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
       ),
     },
     checks: {
-      title: c.failed ? (
+      title: c.v?.checks.length ? (
         <>
-          {t('panel.tab.checks')}{' '}
-          <span
-            className="count err"
-            title={tn('pr.verdict.failed', c.failed)}
-          >
-            {c.failed}
-          </span>
+          {t('panel.tab.checks')} <ChecksMeta checks={c.v.checks} />
         </>
       ) : (
         t('panel.tab.checks')
@@ -219,14 +212,12 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
         ) : !thePr ? (
           <Empty>{t('pr.none', { branch })}</Empty>
         ) : (
-          <div className="pr-view">
+          <div className="panel-pane">
             {(vErr || v?.error) && (
-              <div className="pad">
-                <Err
-                  e={vErr || v?.error || ''}
-                  retry={again}
-                />
-              </div>
+              <Err
+                e={vErr || v?.error || ''}
+                retry={again}
+              />
             )}
             {!v && !vErr && <Empty>{t('common.loading')}</Empty>}
             {v && !v.error && (
@@ -245,7 +236,13 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
     },
     // in git it opens without a ticket too: the work link or its note
     ticket: {
-      title: t('panel.tab.ticket'),
+      title: ticket ? (
+        <>
+          {t('panel.tab.ticket')} <span className="meta">{ticket.key}</span>
+        </>
+      ) : (
+        t('panel.tab.ticket')
+      ),
       listed: git && !!(ticket || lane),
       open: git,
       render: () => (
@@ -267,7 +264,7 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
     artifacts: {
       title: c.arts?.length ? (
         <>
-          {t('panel.tab.artifacts')} <span className="count">{c.arts.length}</span>
+          {t('panel.tab.artifacts')} <span className="meta">{c.arts.length}</span>
         </>
       ) : (
         t('panel.tab.artifacts')
@@ -387,29 +384,28 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
           <div className="scripts">
             {!d.mine.length && <Empty>{t('dock.noTerms')}</Empty>}
             {d.mine.map((x) => (
-              <section key={x.tid}>
-                <div
-                  className="script-head"
-                  role="button"
-                  onClick={() => d.show(x.tid)}
+              <div
+                key={x.tid}
+                className="line-row inset"
+                role="button"
+                onClick={() => d.show(x.tid)}
+              >
+                <span className="strong trunc">{d.nameOf(x)}</span>
+                <span className="muted trunc">
+                  {[x.host, wsLabel(ws)].join(' · ')}
+                  <TermState row={d.rowOf(x)} />
+                </span>
+                <span
+                  className="flex-none"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="title trunc">{d.nameOf(x)}</span>
-                  <span className="dim small last trunc">
-                    {[x.host, wsLabel(ws)].join(' · ')}
-                    <TermState row={d.rowOf(x)} />
-                  </span>
-                  <span
-                    className="acts"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <IconButton
-                      icon="x"
-                      label={t('term.end')}
-                      onClick={() => d.close(x)}
-                    />
-                  </span>
-                </div>
-              </section>
+                  <IconButton
+                    icon="x"
+                    label={t('term.end')}
+                    onClick={() => d.close(x)}
+                  />
+                </span>
+              </div>
             ))}
           </div>
         ),

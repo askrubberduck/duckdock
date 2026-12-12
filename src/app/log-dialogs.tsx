@@ -10,27 +10,30 @@ import { Dialog } from './ui/ui.tsx'
 // Recent notices, newest first.
 export function Notices({ close }: { close: () => void }) {
   return (
-    <Dialog
-      className="notices"
-      onClose={close}
-    >
-      <h3>{t('cmd.notices')}</h3>
+    <Dialog onClose={close}>
+      <h2 className="title">{t('cmd.notices')}</h2>
       {!notices().length ? (
-        <p className="dim">{t('notices.empty')}</p>
+        <p className="muted">{t('notices.empty')}</p>
       ) : (
-        <ul className="notice-log">
+        <div
+          className="scroll-box px-3"
+          style={{ maxHeight: '60vh' }}
+        >
           {notices()
             .toReversed()
             .map((x) => (
-              <li
+              <div
                 key={x.id}
-                className={x.level}
+                className="line-row dense items-start"
               >
-                <span className="dim small mono">{new Date(x.ts).toLocaleTimeString()}</span> {x.text}
-                {x.count > 1 && <span className="badge">×{x.count}</span>}
-              </li>
+                <span>
+                  <span className="meta">{new Date(x.ts).toLocaleTimeString()}</span>{' '}
+                  <span className={x.level === 'error' ? 'err' : undefined}>{x.text}</span>
+                </span>
+                {x.count > 1 && <span className="meta">×{x.count}</span>}
+              </div>
             ))}
-        </ul>
+        </div>
       )}
     </Dialog>
   )
@@ -43,13 +46,10 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
   if (!x || x.code === undefined) return null
   const { tool, host } = x
   return (
-    <Dialog
-      className="notices install-log"
-      onClose={close}
-    >
-      <h3>{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h3>
-      <p className="dim small">{t('install.exit', { code: x.code })}</p>
-      {x.log ? <LogView text={x.log} /> : <p className="dim small">{t('panel.noOutput')}</p>}
+    <Dialog onClose={close}>
+      <h2 className="title">{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h2>
+      <p className="muted">{t('install.exit', { code: x.code })}</p>
+      {x.log ? <LogView text={x.log} /> : <p className="muted">{t('panel.noOutput')}</p>}
       {x.sudo && (
         <div
           className="banner warn"
@@ -58,15 +58,16 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
           {t('install.sudo', { tool, host })}
         </div>
       )}
-      <div className="actions">
+      <div className="dialog-foot">
         <button
           type="button"
-          className="ghost"
+          className="btn ghost"
           onClick={close}
         >
           {t('settings.close')}
         </button>
         <button
+          className="btn"
           type="button"
           title={t('install.termTip')}
           onClick={() => (close(), x.term())}
@@ -75,7 +76,7 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           autoFocus
           onClick={() => (close(), void run(x.retry()))}
         >
@@ -89,16 +90,13 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
 // A view's failed build (ViewState.log, hostd's redacted tail).
 export function ViewLog({ title, log, close }: { title: string; log: string; close: () => void }) {
   return (
-    <Dialog
-      className="notices"
-      onClose={close}
-    >
-      <h3>{title}</h3>
+    <Dialog onClose={close}>
+      <h2 className="title">{title}</h2>
       <LogView text={log} />
-      <div className="actions">
+      <div className="dialog-foot">
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           autoFocus
           onClick={close}
         >

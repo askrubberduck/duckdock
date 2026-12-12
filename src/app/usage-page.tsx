@@ -34,10 +34,13 @@ export function UsagePage({
   useEffect(() => {
     if (was.current === tab) return
     was.current = tab
-    document.querySelector<HTMLElement>('.work:not([hidden]) > .work-bar [role=tab][aria-selected=true]')?.focus()
+    document.querySelector<HTMLElement>('.work:not([hidden]) > .topbar [role=tab][aria-selected=true]')?.focus()
   }, [tab])
   const tabs = (
-    <Tabs label={t('usage.title')}>
+    <Tabs
+      label={t('usage.title')}
+      className="bare"
+    >
       {(['report', 'accounts'] as const).map((x) => (
         <Tab
           key={x}

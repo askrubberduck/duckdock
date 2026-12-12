@@ -8,7 +8,7 @@ import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 're
 import { forgeName } from '../client/prs.ts'
 import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
-import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError, run } from '../client/store.ts'
+import { loadPrs, loadTickets, notify, state, waits, wsLabel, notifyError, run } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import {
@@ -36,11 +36,9 @@ import { TicketBadge } from './panel-ticket.tsx'
 import { usePhone } from './phone.tsx'
 import { PrBadge, prAct } from './pr-parts.tsx'
 import { useLoad } from './settings-kit.tsx'
-import { shelf } from './shared.ts'
-import { marked, MarkGlyph } from './side.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { type Anchor, type MenuItems, MenuButton, Seg } from './ui/menu.tsx'
+import { type Anchor, type MenuItems, MenuButton, Seg, Select } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Stat } from './ui/ui.tsx'
 import { cardUsd, Item } from './work-item.tsx'
 export { Pips }
@@ -111,7 +109,7 @@ export function Work({
 
   const starts = (c: Card) =>
     startItems({ card: c, all: groups(state.hosts), trackerOf: (g) => repos?.[rk(g)]?.tracker }, { start })
-  const startBtn = (c: Card, label: string, cls = 'sm') => {
+  const startBtn = (c: Card, label: string, cls = 'btn sm') => {
     const s = starts(c)
     return !s ? null : Array.isArray(s) ? (
       <MenuButton
@@ -354,31 +352,39 @@ export function Work({
       c.projects.map((g) => (
         <span
           key={g.key}
-          className="pj"
+          className="badge line"
         >
           {g.name}
         </span>
       ))
     ) : c.rule === 'suggested' ? (
       <>
-        <span className="pj sugg">{c.projects[0]!.name}</span>
-        <span className="dim">{t('work.suggested')}</span>
+        <span className="badge line faint">{c.projects[0]!.name}</span>
+        <span className="muted">{t('work.suggested')}</span>
       </>
     ) : c.rule === 'ambiguous' ? (
       <span
-        className="pj ask"
+        className="badge line warn"
         title={c.projects.map((g) => g.name).join(', ')}
       >
         {tn('work.ambiguous', c.projects.length)}
       </span>
     ) : (
-      <span className="pj none">{t('work.noProject')}</span>
+      <span className="badge">{t('work.noProject')}</span>
     )
+  const projWords = (c: Card) =>
+    c.rule === 'fixed'
+      ? c.projects.map((g) => g.name).join(', ')
+      : c.rule === 'suggested'
+        ? c.projects[0]!.name
+        : c.rule === 'ambiguous'
+          ? tn('work.ambiguous', c.projects.length)
+          : t('work.noProject')
   const head = (c: Card) =>
     c.ticket ? (
       <TicketBadge x={c.ticket} />
     ) : c.key.includes(':') ? (
-      <span className="dim">{t(c.workspaces.length ? 'work.noTicket' : 'work.noWorkspace')}</span>
+      <span className="muted">{t(c.workspaces.length ? 'work.noTicket' : 'work.noWorkspace')}</span>
     ) : (
       <b className="mono">{c.key}</b>
     )
@@ -407,11 +413,11 @@ export function Work({
             {startBtn(
               open,
               t(open.workspaces.length ? 'work.startAnother' : 'work.start'),
-              open.workspaces.length ? 'sm' : 'primary sm',
+              open.workspaces.length ? 'btn sm' : 'btn solid sm',
             )}
             {toFactory(open) && (
               <button
-                className="sm"
+                className="btn sm"
                 onClick={toFactory(open)}
               >
                 {t('factory.toLine')}
@@ -427,38 +433,37 @@ export function Work({
       className="work"
       aria-label={t('work.title')}
     >
-      <div
-        className="bar work-bar"
+      <header
+        className="topbar"
         data-tauri-drag-region
       >
-        {nav}
-        <span className="crumb">
-          <b>{t('work.title')}</b> <span className="dim">{t('work.allHosts')}</span>
-        </span>
-        <span className="grow" />
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
+        <div className="hrow gap-2">
+          {nav}
+          <div className="hrow gap-2 items-baseline">
+            <h1 className="title">{t('work.title')}</h1>
+            <span className="xs muted">{t('work.allHosts')}</span>
+          </div>
+        </div>
+        <div className="hrow gap-3">
+          <span className="meta">{tn('work.items', shown.length)}</span>
+          <IconButton
+            icon="x"
+            label={`${t('settings.close')} (esc)`}
+            onClick={close}
+          />
+        </div>
+      </header>
       <div className="work-filters">
-        <select
-          aria-label={t('work.project')}
+        <Select
+          label={t('work.project')}
           value={proj}
-          onChange={(e) => setProj(e.target.value)}
-        >
-          <option value="">{t('work.allProjects')}</option>
-          {projects.map((g) => (
-            <option
-              key={g.key}
-              value={g.key}
-            >
-              {g.name}
-            </option>
-          ))}
-          <option value="-">{t('work.noProject')}</option>
-        </select>
+          onChange={setProj}
+          options={[
+            { value: '', label: t('work.allProjects') },
+            ...projects.map((g) => ({ value: g.key, label: g.name })),
+            { value: '-', label: t('work.noProject') },
+          ]}
+        />
         {sel && m && !m.jql && (
           <Seg
             name="scope"
@@ -473,13 +478,12 @@ export function Work({
         )}
         <input
           type="search"
-          className="mono"
+          className="input"
           aria-label={t('work.filter')}
           placeholder={t('work.filter')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <span className="dim small">{tn('work.items', shown.length)}</span>
       </div>
       {phone && (
         <div
@@ -527,9 +531,9 @@ export function Work({
                     title={`${t(`work.col.${col}`)} · ${t(`work.why.${col}`)}`}
                     onClick={() => setColOpen((o) => ({ ...o, [col]: true }))}
                   >
-                    <span className={`col-mark m-${col}`} />
+                    <span className={`dot ${COL_DOT[col]}`} />
                     <span className="v">{t(`work.col.${col}`)}</span>
-                    <span className="n">0</span>
+                    <span className="meta">0</span>
                   </button>
                 </div>
               ) : (
@@ -547,9 +551,9 @@ export function Work({
                     className="col-h"
                     title={t(`work.why.${col}`)}
                   >
-                    <span className={`col-mark m-${col}`} />
-                    <b className="t">{t(`work.col.${col}`)}</b>
-                    <span className="n">{cs.length}</span>
+                    <span className={`dot ${COL_DOT[col]}`} />
+                    {t(`work.col.${col}`)}
+                    <span className="meta">{cs.length}</span>
                     {!cs.length && (
                       <IconButton
                         icon="minus"
@@ -559,7 +563,7 @@ export function Work({
                       />
                     )}
                   </div>
-                  {ok && drag && <div className="drop-hint">{hint(drag, col)}</div>}
+                  {ok && drag && <div className={`drop-zone${over === col ? ' is-over' : ''}`}>{hint(drag, col)}</div>}
                   {!cs.length && <Empty>{t('work.empty')}</Empty>}
                   {cs.map((c) => {
                     const d = c.workspaces.reduce(
@@ -571,11 +575,26 @@ export function Work({
                     )
                     const pend = pendOf(c),
                       pr = c.prs[0],
-                      w = why(c)
+                      ss = live(c).flatMap((w) => w.sessions),
+                      ask = c.column === 'needs' && ss.some(waits),
+                      tone = ask
+                        ? ' accent'
+                        : c.column === 'needs' && ss.some((x) => x.status === 'error')
+                          ? ' err'
+                          : ' muted',
+                      ws = live(c)[0],
+                      chat = ws && urgentChat(ws.host.name, ws.sessions),
+                      id = c.ticket?.key ?? (c.key.includes(':') ? (ws?.ws.branch ?? ws?.ws.name) : c.key),
+                      status = [
+                        c.ticket?.state,
+                        why(c) || (!ws && c.column === 'backlog' ? t('work.noWorkspace') : ''),
+                        c.costUsd !== undefined && cardUsd(c),
+                      ].filter(Boolean),
+                      where = [projWords(c), ...new Set(live(c).map((w) => w.host.name))].join(' · ')
                     return (
                       <article
                         key={c.key}
-                        className={`wcard${c.ticket ? '' : ' unlinked'}${drag?.key === c.key ? ' dragging' : ''}${pend ? ' pending' : ''}`}
+                        className={`card${ask ? ' need' : ''}${drag?.key === c.key ? ' is-source' : ''}${pend ? ' pending' : ''}`}
                         data-key={c.key}
                         data-pending={pend ? true : undefined}
                         aria-busy={pend ? true : undefined}
@@ -591,55 +610,71 @@ export function Work({
                         )}
                         onDragEnd={() => (setDrag(null), setOver(null))}
                       >
-                        <div className="wcard-top">
-                          {head(c)}
-                          {pend ? (
-                            <span className="pend">
-                              <span className="spin" />
-                              {pend}
-                            </span>
-                          ) : (
-                            c.ticket && <span className="tk">{c.ticket.state}</span>
-                          )}
-                          <span className="grow" />
-                          <span className="usd">{cardUsd(c)}</span>
-                          {menu.dots(() => cardMenu(c))}
-                        </div>
                         <button
-                          className="wcard-open"
+                          className="wcard-title"
                           onClick={() => setItem(c.key)}
                         >
                           {title(c)}
                         </button>
-                        {w && <p className={`wcard-why${c.column === 'needs' ? ' need' : ''}`}>{w}</p>}
-                        {live(c).map(({ host: h, ws, sessions }) => {
-                          const s = urgentChat(h.name, sessions)
-                          return (
-                            <button
-                              key={`${h.name}/${ws.id}`}
-                              className="ghost ws-line"
-                              disabled={!s}
-                              onClick={() => s && openChat(h.name, s)}
-                            >
-                              <MarkGlyph {...marked(marksOf([{ host: h.name, sessions }], shelf().chatPins))} />
-                              <span className="nm trunc">{ws.branch ?? ws.name}</span>
-                              <span className="dim">{h.name}</span>
-                            </button>
-                          )
-                        })}
-                        <div className="wcard-foot">
-                          {pr && <PrBadge pr={pr} />}
-                          {pr?.state === 'open' && pr.checks && (
-                            <span className="badge ck">{t(`pr.checks.${pr.checks}`)}</span>
+                        {menu.dots(() => cardMenu(c))}
+                        <div className={`xs${pend ? ' muted' : tone}`}>
+                          {pend ? (
+                            <>
+                              <span className="spin" /> {pend}
+                            </>
+                          ) : (
+                            <>
+                              {c.column === 'progress' && ss.some((x) => x.status === 'working') && (
+                                <>
+                                  <span className="ok">●</span>{' '}
+                                </>
+                              )}
+                              {status.join(' · ')}
+                              {pr?.state === 'open' && pr.checks && (
+                                <span className={pr.checks === 'fail' ? 'err' : undefined}>
+                                  {status.length ? ' · ' : ''}
+                                  {t(`pr.checks.${pr.checks}`)}
+                                </span>
+                              )}
+                              {d.added || d.removed ? (
+                                <>
+                                  {' · '}
+                                  <Stat
+                                    add={d.added}
+                                    del={d.removed}
+                                  />
+                                </>
+                              ) : null}
+                            </>
                           )}
-                          {d.added || d.removed ? (
-                            <Stat
-                              add={d.added}
-                              del={d.removed}
-                            />
-                          ) : null}
-                          <span className="grow" />
-                          {projChip(c)}
+                        </div>
+                        <div className="wcard-foot">
+                          <span className="hstack">
+                            {pr && (
+                              <PrBadge
+                                pr={pr}
+                                bare
+                              />
+                            )}
+                            {id
+                              && (chat ? (
+                                <button
+                                  className="link meta trunc"
+                                  title={t('work.openChat')}
+                                  onClick={() => openChat(ws.host.name, chat)}
+                                >
+                                  {id}
+                                </button>
+                              ) : (
+                                <span className="meta trunc">{id}</span>
+                              ))}
+                          </span>
+                          <span
+                            className="meta trunc"
+                            title={c.rule === 'suggested' ? t('work.suggested') : undefined}
+                          >
+                            {where}
+                          </span>
                           {/* touch: no right-click, hover or drag; the card keeps its Start */}
                           {phone && c.column === 'backlog' && startBtn(c, t('work.start'))}
                         </div>
@@ -663,6 +698,15 @@ export function Work({
       )}
     </section>
   )
+}
+
+// the column's state colour, as the sidebar's mark for it
+const COL_DOT: Record<Column, string> = {
+  backlog: 'hollow',
+  progress: 'ok',
+  needs: 'accent',
+  review: 'gh-open',
+  merged: 'gh-merged',
 }
 
 const PHONE_COLS: readonly Column[] = ['needs', 'progress', 'review', 'backlog', 'merged']

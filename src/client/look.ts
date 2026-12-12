@@ -47,7 +47,7 @@ import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
 // text: the foreground (bold where a screen marks it).
-export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'dim' | 'text' | GhRole
+export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'muted' | 'text' | GhRole
 
 // An agent's name where a person reads it; its id (AgentKind) stays in keys, classes and RPC.
 export const AGENT_NAME: Record<AgentKind, string> = {
@@ -69,12 +69,12 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   working: { glyph: '●', role: 'ok' },
   error: { glyph: '✕', role: 'err' },
   unread: { glyph: '●', role: 'accent' },
-  bg: { glyph: '○', role: 'dim' },
+  bg: { glyph: '○', role: 'muted' },
 }
 // A chat tab's title colour, the app's and the TUI's: released or its host away dim, else an error, else unread bright;
 // none: the tab's own (a waiting tab shows its mark only, so no title reads as focus).
 export const tabRole = (t: { away: boolean; released: boolean; error: boolean; unread: boolean }) =>
-  t.away || t.released ? 'dim' : t.error ? 'err' : t.unread ? 'text' : undefined
+  t.away || t.released ? 'muted' : t.error ? 'err' : t.unread ? 'text' : undefined
 // A finished background task's step (steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
 export const BG_DONE_GLYPH = '◑'
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
@@ -99,15 +99,15 @@ export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Ro
   green: { glyph: '⛊', role: 'ok' },
   yellow: { glyph: '⛉', role: 'warn' },
   red: { glyph: '⊘', role: 'err' },
-  grey: { glyph: '○', role: 'dim' },
+  grey: { glyph: '○', role: 'muted' },
 }
 
 // A factory item's state (its words: factory.state.*): its glyph and role, the app's badge and the TUI's pip alike.
 // A PR's states are GitHub's.
 export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> = {
   proposed: { glyph: '◇', role: 'warn' },
-  deferred: { glyph: '◇', role: 'dim' },
-  queued: { glyph: '○', role: 'dim' },
+  deferred: { glyph: '◇', role: 'muted' },
+  queued: { glyph: '○', role: 'muted' },
   claimed: { glyph: '◔', role: 'ok' },
   working: { glyph: '●', role: 'ok' },
   reviewing: { glyph: '◐', role: 'ok' },
@@ -121,18 +121,18 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   kept: { glyph: '✓', role: 'gh-done' },
   escaped: { glyph: '↩', role: 'gh-danger' },
   closed: { glyph: '✕', role: 'gh-danger' },
-  dropped: { glyph: '–', role: 'dim' },
+  dropped: { glyph: '–', role: 'muted' },
 }
 // A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },
   fail: { glyph: '✕', role: 'err' },
-  none: { glyph: '○', role: 'dim' },
+  none: { glyph: '○', role: 'muted' },
 } as const satisfies Record<string, { glyph: string; role: Role }>
 // A view's last build: ready, building, failed.
 export const VIEW_LOOK = {
   ready: { glyph: '◆', role: 'ok' },
-  building: { glyph: '◌', role: 'dim' },
+  building: { glyph: '◌', role: 'muted' },
   failed: { glyph: '✕', role: 'err' },
 } as const satisfies Record<ViewState['state'], { glyph: string; role: Role }>
 // A changed file's status by its role: added, modified, deleted, renamed.
@@ -168,7 +168,7 @@ export const msgState = (end?: { delivered: boolean }): { text: string; role: Ro
     ? { text: t('msg.waiting'), role: 'warn' }
     : end.delivered
       ? { text: t('msg.delivered'), role: 'ok' }
-      : { text: t('msg.discarded'), role: 'dim' }
+      : { text: t('msg.discarded'), role: 'muted' }
 // A chat at work (protocol.ts atWork) as the update's wait lists it: its turn so far (since its message, at least a
 // minute), a tool call still running past a wait on the human, or its background tasks. A message sent mid-turn moves
 // activeAt (ACTIVITY), so the turn counts from it: accepted, the wire carries no turn start.
@@ -264,7 +264,7 @@ export const REWORK_ROLE = {
   fail: 'err',
   retry: 'err',
   rereview: 'warn',
-  requeue: 'dim',
+  requeue: 'muted',
 } as const satisfies Record<Rework, Role>
 
 // A host: its dot's role (connecting pulses), its state in a word, and down: since when it is quiet (else the word).
@@ -358,9 +358,9 @@ export function agentHostLook(
           : link.word,
     }
   if (error) return { role: 'err' as const, word: t('agents.checkFailed'), login: false }
-  if (auth?.off) return { role: 'dim' as const, word: t('agents.off'), hollow: true, login: false }
+  if (auth?.off) return { role: 'muted' as const, word: t('agents.off'), hollow: true, login: false }
   if (tool === 'absent')
-    return { role: 'dim' as const, word: t('agents.status.notInstalled'), hollow: true, login: false }
+    return { role: 'muted' as const, word: t('agents.status.notInstalled'), hollow: true, login: false }
   if (tool === 'ok' && auth?.auth === 'missing')
     return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
   return { ...link, login: false }
@@ -375,7 +375,7 @@ export function hostToolLook(
   const l = agentHostLook(h, forge?.auth, x ? 'ok' : 'absent', '')
   if (!h.connected || !x || l.login) return l
   if (!forge?.auth) return { ...l, word: t('settings.adv.toolReady') }
-  if (forge.auth.auth !== 'ok') return { ...l, role: 'dim' as const, word: t('agents.status.unknown') }
+  if (forge.auth.auth !== 'ok') return { ...l, role: 'muted' as const, word: t('agents.status.unknown') }
   const who = signInLook(forge.cli, forge.auth).who
   return { ...l, word: [t('agents.status.ok'), who].filter(Boolean).join(' · ') }
 }
@@ -400,7 +400,7 @@ export function archiveLook(
   now = Date.now(),
 ): { state: ArchiveState; role: Role; word: string } {
   const at = st?.at ? fmtTime(st.at, now) : t('archive.never')
-  if (!archivedHost(s, host)) return { state: 'off', role: 'dim', word: `${t('archive.off')} · ${at}` }
+  if (!archivedHost(s, host)) return { state: 'off', role: 'muted', word: `${t('archive.off')} · ${at}` }
   if (x.restoring) return { state: 'restoring', role: 'ok', word: t('archive.restoring') }
   if (st?.running) return { state: 'running', role: 'ok', word: t('archive.running') }
   if (st?.error) {
@@ -409,7 +409,7 @@ export function archiveLook(
   }
   if (x.connected && x.read && archiveStale(s, st, now))
     return { state: 'stale', role: 'warn', word: `${at} · ${t('archive.stale', { n: 3 * archiveEvery(s) })}` }
-  return st?.at ? { state: 'fresh', role: 'ok', word: at } : { state: 'never', role: 'dim', word: at }
+  return st?.at ? { state: 'fresh', role: 'ok', word: at } : { state: 'never', role: 'muted', word: at }
 }
 
 // A host's restart-hostd confirm: an outdated one restarted, a newer one replaced by this client's build, a current
@@ -443,7 +443,7 @@ export const scriptPhase = (s: ScriptState): SetupState['state'] | undefined =>
 // A run script's own word on its state (OSC 7501, Workspace.scriptStatus) and its role: blocked and error as a chat's
 // wait and error. idle says nothing.
 export const PROGRAM_ROLE: Record<ProgramStatus['state'], Role> = {
-  idle: 'dim',
+  idle: 'muted',
   working: 'accent',
   done: 'ok',
   blocked: 'warn',

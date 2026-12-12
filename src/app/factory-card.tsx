@@ -3,8 +3,8 @@
 // and title, then PHASE COND DETAIL; the answer form on top while it waits for the human; its acts; its limits; Log and,
 // with a workspace, Diff (its branch against its base, the workspace's diff view); the Log its history, a step each
 // (time, who, what, its verdict, open chat ›, a rework indented ↺) and its facts and prompt under details ›.
-// A drawer at the right (60% on a tablet, the whole screen with a back arrow on a phone); Esc closes it (the screen's
-// keys). Render functions, as factory-floor.tsx's.
+// The floor's inspector column at the right (a drawer on a tablet, the whole screen with a back arrow on a phone); Esc
+// closes it (the screen's keys). Render functions, as factory-floor.tsx's.
 import { lazy, Suspense, type ReactNode } from 'react'
 
 import type { Fmt } from '../client/fmt.ts'
@@ -18,40 +18,45 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import { Empty, InBody } from './ui/ui.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
 
-// The drawer, in body (InBody).
-export function drawer(label: string, close: () => void, head: ReactNode, card: string, children: ReactNode) {
-  const box = (
+// The inspector (factory.html): the floor's right column; head its mono line, title its name in bold.
+export function drawer(
+  label: string,
+  close: () => void,
+  head: ReactNode,
+  card: string,
+  children: ReactNode,
+  title?: string,
+) {
+  return (
     <aside
-      className="ff-drawer"
+      className="inspector ff-drawer"
       role="dialog"
       aria-label={label}
       data-card={card}
     >
-      <div className="dh">
-        <div className="row">
-          <button
-            className="back"
-            aria-label={t('factory.card.back')}
-            onClick={close}
-          >
-            ‹
-          </button>
-          {head}
-          <button
-            className="x"
-            aria-label={t('settings.close')}
-            onClick={close}
-          >
-            ×
-          </button>
+      <div className="insp-head">
+        <IconButton
+          icon="arrowLeft"
+          className="back"
+          label={t('factory.card.back')}
+          onClick={close}
+        />
+        <div className="grow">
+          <div className="mono xs muted trunc">{head}</div>
+          {title && <b>{title}</b>}
         </div>
+        <IconButton
+          icon="x"
+          className="close"
+          label={t('settings.close')}
+          onClick={close}
+        />
       </div>
-      <div className="db">{children}</div>
+      <div className="insp-body">{children}</div>
     </aside>
   )
-  return <InBody>{box}</InBody>
 }
 
 // The Diff tab: its workspace's branch against its base, read-only (no revert, no comment).
@@ -122,17 +127,14 @@ export function ticketCard({
   return drawer(
     `${i.key} ${titleOf(i)}`,
     close,
-    <span className="mono">
-      {i.key} · {p.name} · {kindName(i.kind)}
-    </span>,
+    `${i.key} · ${p.name} · ${kindName(i.kind)}`,
     i.key,
     <>
-      <h2>{titleOf(i)}</h2>
-      <div className="flh">{ann(f, true)}</div>
-      {form && <div className={`ans${f.cond === 'YOU' ? ' you' : ''}`}>{form}</div>}
+      <div>{ann(f, true)}</div>
+      {form && <div className={`decision${f.cond === 'YOU' ? '' : ' settled'}`}>{form}</div>}
       {acts.length > 0 && (
         <div
-          className="fac-insp-acts"
+          className="hrow flex-wrap gap-2"
           role="group"
           aria-label={t('factory.insp.acts')}
           data-acts
@@ -140,7 +142,7 @@ export function ticketCard({
           {acts.map((x) => (
             <button
               key={x.label}
-              className={`sm${x.primary ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+              className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
               title={x.title}
               disabled={x.disabled}
               onClick={() => x.act()}
@@ -152,8 +154,8 @@ export function ticketCard({
       )}
       {!i.writes && (
         <div data-limits>
-          <span className="fac-lab">{t('factory.card.limits')}</span>
-          <div className="dim small">{limitsOf(i, p.config).join(' · ')}</div>
+          <div className="section-label">{t('factory.card.limits')}</div>
+          <div className="meta">{limitsOf(i, p.config).join(' · ')}</div>
         </div>
       )}
       {ws && (
@@ -165,6 +167,7 @@ export function ticketCard({
             <button
               key={v}
               role="tab"
+              className={`tab${shown === v ? ' on' : ''}`}
               aria-selected={shown === v}
               onClick={() => setTab(v)}
             >
@@ -182,66 +185,69 @@ export function ticketCard({
       )}
       {shown === 'log' && (
         <>
-          <ol
-            className="story"
+          <div
+            role="list"
             aria-label={t('factory.card.history')}
           >
             {steps.map((s, n) => {
               const c = chatOf(s),
                 url = linkOf(s.reason ?? null),
-                verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null)
+                verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
+                now = s.mark === 'c' || s.mark === 'w'
               return (
-                <li
+                <div
                   key={n}
-                  className={[
-                    (s.mark === 'c' || s.mark === 'w') && 'now',
-                    s.back && 'back',
-                    s.mark === 'x' && 'badst',
-                    s.mark === 'f' && 'ahead',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+                  role="listitem"
+                  className="crit"
                   data-step={s.kind}
+                  data-mark={s.mark}
                 >
-                  <div className="sm">
-                    {s.ts ? <span>{fmtTime(s.ts)}</span> : null}
-                    <span className="who">{whoOf(s, i)}</span>
-                  </div>
-                  <div className="wt">
-                    {s.back && `${REWORK_GLYPH} `}
-                    {pathText(s)}
-                    {verdict && (
-                      <span className={`vd ${verdict === 'fail' || verdict === 'kill' ? 'fail' : 'pass'}`}>
-                        {verdict}
-                      </span>
+                  <span className={s.mark === 'x' ? 'err' : now ? 'ink' : s.mark === 'f' ? 'faint' : 'ok'}>
+                    {s.mark === 'x' ? '✕' : now ? '●' : s.mark === 'f' ? '○' : '✓'}
+                  </span>
+                  <div className="vstack gap-1 items-start grow">
+                    <span className="hstack flex-wrap">
+                      {s.back && `${REWORK_GLYPH} `}
+                      {pathText(s)}
+                      {verdict && (
+                        <span className={`badge ${verdict === 'fail' || verdict === 'kill' ? 'err' : 'ok'}`}>
+                          {verdict}
+                        </span>
+                      )}
+                    </span>
+                    <span className="meta">
+                      {s.ts ? `${fmtTime(s.ts)} · ` : ''}
+                      {whoOf(s, i)}
+                    </span>
+                    {s.reason && !url && <span className="muted">{s.reason}</span>}
+                    {url && (
+                      <button
+                        className="link muted"
+                        onClick={() => links.git(url, p.host)}
+                      >
+                        {url}
+                      </button>
+                    )}
+                    {c && (
+                      <button
+                        className="link muted"
+                        onClick={() => openChat(c)}
+                      >
+                        {t('factory.card.openChat')} ›
+                      </button>
                     )}
                   </div>
-                  {s.reason && !url && <div className="sub">{s.reason}</div>}
-                  {url && (
-                    <button
-                      className="chatl"
-                      onClick={() => links.git(url, p.host)}
-                    >
-                      {url}
-                    </button>
-                  )}
-                  {c && (
-                    <button
-                      className="chatl"
-                      onClick={() => openChat(c)}
-                    >
-                      {t('factory.card.openChat')} ›
-                    </button>
-                  )}
-                </li>
+                </div>
               )
             })}
-          </ol>
+          </div>
           <details
-            className="more"
+            className="vstack"
             onToggle={(e) => setMore(e.currentTarget.open)}
           >
-            <summary>{t('factory.card.details')}</summary>
+            <summary className="fold-row">
+              {t('factory.card.details')} {more ? '⌄' : '›'}
+            </summary>
             {more && (
               <>
                 <InspectBody
@@ -250,8 +256,8 @@ export function ticketCard({
                   i={i}
                   model={chat(i.session)?.model}
                 />
-                <div className="fac-quote">
-                  <span className="fac-lab">{t('factory.card.prompt')}</span>
+                <div className="output">
+                  <div className="output-head">{t('factory.card.prompt')}</div>
                   <pre>{i.prompt}</pre>
                 </div>
               </>
@@ -260,5 +266,6 @@ export function ticketCard({
         </>
       )}
     </>,
+    titleOf(i),
   )
 }

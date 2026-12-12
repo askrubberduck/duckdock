@@ -59,7 +59,7 @@ export function ChatHistory({
       : [{ label: t('history.none'), disabled: true }]
   return (
     <MenuButton
-      className={label ? 'proj-hist' : 'x'}
+      className={label ? 'proj-hist' : 'icon-btn'}
       label={label ? undefined : t('history.title')}
       right={!!label}
       onOpen={load}

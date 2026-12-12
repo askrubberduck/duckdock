@@ -1,6 +1,9 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
-// Stat, Boundary, Fold, TicketChip, Message, InBody. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Checkbox,
+// ScopeControl, Decision, OutputBlock, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
+// Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
+// .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
+// .drag-handle, .drop-zone, .spin.
 import {
   Component,
   useLayoutEffect,
@@ -29,7 +32,7 @@ export const IconButton = ({
 }: { icon: IconName; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button
     type="button"
-    className={`x ${className}`}
+    className={`icon-btn ${className}`.trim()}
     title={label}
     aria-label={label}
     {...rest}
@@ -71,13 +74,15 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        className={`modal ${className}`}
+        className={`dialog modal ${className}`.trim()}
         {...rest}
         onKeyDown={(e) => {
           onKeyDown?.(e)
           if (e.defaultPrevented) return
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            const b = ref.current!.querySelector<HTMLButtonElement>('.actions .primary:not(:disabled)')
+            const b = ref.current!.querySelector<HTMLButtonElement>(
+              '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',
+            )
             if (b) (e.preventDefault(), b.click())
             return
           }
@@ -222,9 +227,10 @@ export function ConfirmDialog({
       }}
     >
       <p>{text}</p>
-      <div className="actions">
+      <div className="dialog-foot">
         <button
           type="button"
+          className="btn"
           autoFocus
           onClick={close}
         >
@@ -233,6 +239,7 @@ export function ConfirmDialog({
         {alt && (
           <button
             type="button"
+            className="btn"
             onClick={() => (close(), alt.act())}
           >
             {alt.label}
@@ -240,7 +247,7 @@ export function ConfirmDialog({
         )}
         <button
           type="button"
-          className={danger ? 'danger' : 'primary'}
+          className={danger ? 'btn danger' : 'btn solid'}
           disabled={off}
           onClick={ok}
         >
@@ -271,13 +278,14 @@ export function Confirm({
       onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setArmed(false))}
     >
       <button
+        className="btn"
         autoFocus
         onClick={() => setArmed(false)}
       >
         {t('common.cancel')}
       </button>
       <button
-        className={danger ? 'danger' : undefined}
+        className={danger ? 'btn danger' : 'btn'}
         onClick={() => (setArmed(false), act())}
       >
         {label}?
@@ -291,7 +299,7 @@ export function Confirm({
     />
   ) : (
     <button
-      className={danger ? 'danger' : undefined}
+      className={danger ? 'btn danger' : 'btn'}
       onClick={() => setArmed(true)}
     >
       {label}
@@ -300,9 +308,9 @@ export function Confirm({
 }
 
 // A row of underlined tabs that scrolls sideways (a mouse wheel too).
-export const Tabs = ({ label, children }: { label?: string; children: ReactNode }) => (
+export const Tabs = ({ label, className, children }: { label?: string; className?: string; children: ReactNode }) => (
   <div
-    className="tabs"
+    className={className ? `tabs ${className}` : 'tabs'}
     role="tablist"
     aria-label={label}
     onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
@@ -343,18 +351,116 @@ export function Tab({
       {b}
       {extra}
       {close && (
-        <IconButton
-          icon="x"
-          className="rm"
-          label={closeLabel}
+        <button
+          type="button"
+          className="tab-x"
+          title={closeLabel}
+          aria-label={closeLabel}
           onClick={close}
-        />
+        >
+          <Icon
+            name="x"
+            size={12}
+          />
+        </button>
       )}
     </span>
   ) : (
     b
   )
 }
+
+// The tri-state checkbox: mixed shows a bar (a group partly picked).
+export const Checkbox = ({ mixed, ...p }: { mixed?: boolean } & InputHTMLAttributes<HTMLInputElement>) => (
+  <input
+    type="checkbox"
+    className="cb"
+    ref={(el) => void (el && (el.indeterminate = !!mixed))}
+    {...p}
+  />
+)
+
+// A setting that another layer can set (all hosts → group → host): none of its own, the inherited value as text and
+// the act that makes one; its own, the control and the act that drops it.
+export function ScopeControl({
+  own,
+  inherited,
+  act,
+  label,
+  onAct,
+  children,
+}: {
+  own: boolean
+  inherited: ReactNode
+  act: string
+  label?: string
+  onAct: () => void
+  children: ReactNode
+}) {
+  return (
+    <span className={own ? 'scope-ctl scope-own' : 'scope-ctl'}>
+      {own ? children : <span className="scope-src">{inherited}</span>}
+      <button
+        type="button"
+        className="btn ghost sm"
+        aria-label={label && `${act}: ${label}`}
+        onClick={onAct}
+      >
+        {act}
+      </button>
+    </span>
+  )
+}
+
+// An open human decision in the stream: one left rule in its role's colour, a head (role word, title, aside right),
+// the body, its buttons, the hint after them. strip: the latest, over the composer.
+export const Decision = ({
+  role,
+  tag,
+  title,
+  aside,
+  strip,
+  actions,
+  hint,
+  children,
+}: {
+  role?: 'question' | 'plan' | 'aside' | 'settled' | 'denied'
+  tag: string
+  title?: ReactNode
+  aside?: ReactNode
+  strip?: boolean
+  actions?: ReactNode
+  hint?: string
+  children?: ReactNode
+}) => (
+  <div
+    className={`decision${role ? ` ${role}` : ''}${strip ? ' strip' : ''}`}
+    role="region"
+    aria-label={typeof title === 'string' ? title : tag}
+  >
+    <div className="decision-head">
+      <span className="decision-title">
+        <span className="decision-role">{tag}</span>
+        {title && <b>{title}</b>}
+      </span>
+      {aside}
+    </div>
+    {children}
+    {actions && <div className="decision-actions">{actions}</div>}
+    {hint && <span className="meta">{hint}</span>}
+  </div>
+)
+
+// A block of command output or a log: its head (a name, its acts) over the scrolled text.
+export const OutputBlock = ({ head, acts, children }: { head: ReactNode; acts?: ReactNode; children: string }) => (
+  <div className="output">
+    <div className="output-head">
+      <span className="trunc">{head}</span>
+      {acts}
+    </div>
+    <pre>{children}</pre>
+  </div>
+)
 
 // The one on/off control.
 export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => (
@@ -392,17 +498,17 @@ export class Boundary extends Component<
         hidden={this.props.hidden}
       >
         <p className="err">{t('common.crashed')}</p>
-        <pre className="small">{msg(e)}</pre>
+        <pre>{msg(e)}</pre>
         <div className="actions">
           <button
-            className="sm"
+            className="btn sm"
             onClick={() => this.setState({ e: null })}
           >
             {t('tab.retry')}
           </button>
           {this.props.close && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={this.props.close}
             >
               {t('settings.close')}
@@ -458,14 +564,14 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
     <>
       <div
         ref={box}
-        className={`fold-box${open ? '' : ' shut'}${over && !open ? ' over' : ''}`}
+        className={`fold-box${open ? '' : ' shut'}`}
       >
         {children}
       </div>
       {(over || open) && (
         <button
           type="button"
-          className="link small"
+          className="btn ghost sm"
           aria-expanded={open}
           onClick={toggle ?? (() => setOwn(!own))}
         >
@@ -506,32 +612,69 @@ export const TicketChip = ({
   </button>
 )
 
-// One message in a feed, as a messenger shows it: a mark (avatar) column, a head line, the body; no head: it goes on
-// from the one above (same author, moments later). acts: shown on hover, over its top right.
-export function Message({
-  mark,
-  head,
-  acts,
-  className = '',
-  children,
-  ...rest
-}: { mark?: ReactNode; head?: ReactNode; acts?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={`msg${head ? '' : ' cont'} ${className}`}
-      {...rest}
-    >
-      <div className="msg-mark">{head && mark}</div>
-      <div className="msg-main">
-        {head && <div className="msg-head">{head}</div>}
-        {children}
-      </div>
-      {acts && <div className="msg-acts">{acts}</div>}
-    </div>
-  )
-}
-
 // In document.body: an ancestor's mask (.chat's fade) or transform clips even a fixed element. No document: a server
 // render (tests).
 export const InBody = ({ children }: { children: ReactNode }) =>
   globalThis.document ? createPortal(children, document.body) : children
+
+// SplitAction: internal action (left) | 1px divider | external action (right, arrowUpRight).
+export function SplitAction({
+  children,
+  onClick,
+  title,
+  onExternal,
+  extTitle,
+  className = '',
+}: {
+  children: ReactNode
+  onClick?: () => void
+  title?: string
+  onExternal?: () => void
+  extTitle?: string
+  className?: string
+}) {
+  return (
+    <span className={`split-btn ${className}`.trim()}>
+      <button
+        type="button"
+        title={title}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+      <button
+        type="button"
+        className="ext"
+        title={extTitle}
+        aria-label={extTitle}
+        onClick={onExternal}
+      >
+        <Icon
+          name="arrowUpRight"
+          size={12}
+        />
+      </button>
+    </span>
+  )
+}
+
+// ProjectIcon: 16x16 square monogram, a calm tint picked by the project's name (the design's tint-a, tint-b recipe).
+const TINTS = ['var(--accent)', 'var(--mode-plan)', 'var(--ok)', 'var(--warn)', 'var(--mode-shell)']
+export function ProjectIcon({ name }: { name: string }) {
+  const ch = (name.trim()[0] ?? '?').toUpperCase()
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  const c = TINTS[h % TINTS.length]
+  return (
+    <span
+      className="proj-ic"
+      aria-hidden="true"
+      style={{
+        background: `color-mix(in srgb, ${c} 18%, var(--surface-2))`,
+        borderColor: `color-mix(in srgb, ${c} 45%, var(--border-strong))`,
+      }}
+    >
+      {ch}
+    </span>
+  )
+}

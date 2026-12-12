@@ -87,7 +87,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   await settle(s, 10)
   const els = () => all(el)
   const shown = (scope?: ReactElement<any>) =>
-    all(scope ?? els().find((e) => e.props.className === 'bd-feed')!)
+    all(scope ?? els().find((e) => e.props.className === 'feed-stream')!)
       .map((e) => e.props['data-post'])
       .filter(Boolean)
   const post = (id: string) => els().find((e) => e.props['data-post'] === id)!
@@ -107,12 +107,17 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen', 'channel.list'])
   // a thread: c under a; v's last two replies under it, the third behind "1 more"
   expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
-  const under = (id: string) =>
-    shown(els().find((e) => e.props.className === 'bd-thread' && e.key === id)!.props.children[1])
+  const under = (id: string) => shown(all(post(id)).find((e) => e.props.className === 'thread'))
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
   // the views beside the feed: For you with its open count, All, the labels by freshness, the chats
-  const views = () => els().filter((e) => e.type === 'button' && String(e.props.className).startsWith('bd-it'))
+  const views = () =>
+    els().filter(
+      (e) =>
+        e.type === 'button'
+        && String(e.props.className).split(' ').includes('nav-it')
+        && e.props['aria-current'] !== undefined,
+    )
   expect(views().map(text)).toEqual([
     `${t('board.you')} 2`,
     'All',
@@ -122,10 +127,14 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     'clean build 1',
   ])
   const youRow = views().find((e) => text(e).includes(t('board.you')))!
-  expect(youRow.props.className).toContain('un')
-  expect(all(youRow).some((e) => e.props.className === 'b')).toBe(false)
+  expect(youRow.props.className).toContain('strong')
+  expect(all(youRow).some((e) => e.props.className === 'badge-need')).toBe(false)
   await press(t('board.noTicket'))
-  expect(views().find((e) => text(e) === 'All')!.props.className).toContain('sel')
+  expect(
+    views()
+      .find((e) => text(e) === 'All')!
+      .props.className.split(' '),
+  ).toContain('on')
   expect(shown()).toEqual(['b', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
   await press(t('board.noTicket'))
   expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
@@ -148,18 +157,18 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(text(post('f'))).toContain(t('board.me'))
   expect(text(post('f'))).toContain(t('board.stopped'))
   // a reply by the same author moments after goes on without its head
-  expect(post('z').props.head).toBe(false)
+  expect(post('z').props.className).toContain(' cont')
   // what a post is: a verdict its card, a factory brief one folded line, a reminder a grey line
   expect(all(post('v')).find((e) => e.props.criteria)?.props.criteria).toEqual(criteria)
   expect(text(post('d'))).toContain(t('board.factory'))
   expect(text(post('d'))).toContain(t('board.note.review'))
   expect(all(post('d')).find((e) => e.type === 'details')).toBeDefined()
-  expect(post('r').props.className).toContain('bd-sys')
+  expect(post('r').props.className).toContain('muted')
 
   await view('DD-148')
   expect(shown()).toEqual(['a', 'c'])
-  expect(text(els().find((e) => e.props.className === 'bd-sum')!)).toContain(t('factory.state.working'))
-  expect(text(els().find((e) => e.props.className === 'bd-tagx')!)).toContain('#DD-148')
+  expect(text(els().find((e) => e.props.className === 'toolbar xs')!)).toContain(t('factory.state.working'))
+  expect(text(els().find((e) => e.props.className === 'chip on hstack gap-1')!)).toContain('#DD-148')
   await view(t('board.you'))
   expect(shown()).toEqual(['e', 'o'])
   // a post's options: a pick is the human's reply with its label (a click, or its number), and the post leaves @you
@@ -184,7 +193,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
 
   // the composer: a reply to b, posted; the new post joins the feed under b
   await press(t('board.reply'), post('b'))
-  expect(text(els().find((e) => e.props.className === 'bd-re')!)).toContain(
+  expect(text(els().find((e) => e.props.className === 'hrow gap-2 muted')!)).toContain(
     t('board.replying', { who: 'clean build', at: '' }).split(' · ')[0]!,
   )
   const box = () => els().find((e) => e.type === 'textarea')!
@@ -203,7 +212,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual(['board.say', { project: p1, text: '#DD-148 next' }])
   await view('All')
   expect(box().props.value).toBe('')
-  expect(els().some((e) => e.props.className === 'bd-re')).toBe(false)
+  expect(els().some((e) => e.props.className === 'hrow gap-2 muted')).toBe(false)
 
   // a new live post tagging the human: in the feed, and the board seen again; its rebroadcast (woke) is not new
   const l = boardPost('l', 30, { tags: [{ kind: 'human' }] })
@@ -277,7 +286,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
       .filter((x) => typeof x === 'string')
       .join(' ')
   const feed = () =>
-    all(els().find((e) => e.props.className === 'bd-feed')!)
+    all(els().find((e) => e.props.className === 'feed-stream')!)
       .map((e) => e.props['data-post'])
       .filter(Boolean)
   const btn = (label: string) => els().find((e) => e.type === 'button' && text(e).includes(label))!
@@ -286,7 +295,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   await press('hub-protocol')
   expect(feed()).toEqual(['k'])
   expect(els().some((e) => e.type === 'textarea')).toBe(false) // read only: called, not joined
-  expect(text(els().find((e) => e.props.className === 'bd-ro')!)).toContain(t('board.chCalled'))
+  expect(text(els().find((e) => e.props.className === 'info-strip')!)).toContain(t('board.chCalled'))
   await press(t('board.join'))
   expect(calls.at(-1)).toEqual(['channel.join', { project: p1, channel: asChannelId('c1') }])
   // its answer puts the human in: the composer comes
@@ -362,7 +371,7 @@ test('all projects: every project once (one origin on two hosts), posts in time 
     'vps/p2',
     'vps/p3',
   ])
-  const feed = els().find((e) => e.props.className === 'bd-feed')!
+  const feed = els().find((e) => e.props.className === 'feed-stream')!
   expect(
     all(feed)
       .map((e) => e.props['data-post'])
@@ -370,7 +379,7 @@ test('all projects: every project once (one origin on two hosts), posts in time 
   ).toEqual(['a', 'b', 'c', 'd'])
   expect(
     all(feed)
-      .filter((e) => e.props.className === 'bd-pj')
+      .filter((e) => e.props.className === 'badge line gap-1')
       .map(text),
   ).toEqual(['duck', 'site', 'duck']) // d goes on from c: one author, one project
   // the open project is where a post goes

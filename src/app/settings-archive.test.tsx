@@ -91,8 +91,9 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
   await settle(r)
   await act(async () => restore.props.onClick())
   await settle(r)
-  const target = (n: string) => find((e) => e.type === 'button' && e.props.className === 'mono' && label(e) === n)!
-  expect(find((e) => e.type === 'button' && label(e) === 'a' && e.props.className === 'mono')).toBeUndefined()
+  const target = (n: string) =>
+    find((e) => e.type === 'button' && e.props.className === 'btn sm mono' && label(e) === n)!
+  expect(find((e) => e.type === 'button' && label(e) === 'a' && e.props.className === 'btn sm mono')).toBeUndefined()
   expect(target('c').props.disabled).toBe(true)
   expect(target('c').props.title).toBe(t('archive.restoreHome', { host: 'c', home: '/root' }))
   expect(target('b').props.disabled).toBe(false)
@@ -232,7 +233,7 @@ test('Archive: a host’s own history is a chip, As on all hosts drops it; off, 
   const restore = all(rows[0]!).find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
   await act(async () => restore.props.onClick())
   await settle(r)
-  const target = all(el).find((e) => e.type === 'button' && e.props.className === 'mono' && label(e) === 'b')!
+  const target = all(el).find((e) => e.type === 'button' && e.props.className === 'btn sm mono' && label(e) === 'b')!
   await act(async () => target.props.onClick())
   await settle(r)
   expect(all(el).find((e) => e.type === ConfirmDialog)!.props.text).toContain(t('archive.restoreExtra'))

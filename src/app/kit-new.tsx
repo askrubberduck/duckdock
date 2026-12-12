@@ -66,11 +66,8 @@ export function KitImport({
     })
   const k = peek
   return (
-    <Dialog
-      className="kit-import"
-      onClose={close}
-    >
-      <h3>{t('kits.importTitle', { file: file.name })}</h3>
+    <Dialog onClose={close}>
+      <h2 className="title">{t('kits.importTitle', { file: file.name })}</h2>
       <Err e={s.err} />
       {k && (
         <>
@@ -82,14 +79,14 @@ export function KitImport({
               <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
             )}
           </div>
-          <p className="dim small">
+          <p className="muted">
             {t('kits.importMeta', {
               name: k.name,
               v: short(k.version),
               agents: k.agents.map((a) => AGENT_NAME[a]).join(', '),
             })}
           </p>
-          {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
+          {!!k.exec && <p className="muted">{t('kits.execHint')}</p>}
           {k.replaces && (
             <div className="banner">
               {t('kits.replaces', {
@@ -107,20 +104,21 @@ export function KitImport({
               {t('kits.keyWarn', { at: w })}
             </div>
           ))}
-          <p className="dim small">{t('kits.importHint')}</p>
+          <p className="muted">{t('kits.importHint')}</p>
         </>
       )}
       {as !== null && (
         <input
-          className="mono"
+          className="input mono"
           value={as}
           placeholder={t('kits.otherName')}
           aria-label={t('kits.otherName')}
           onChange={(e) => setAs(e.target.value)}
         />
       )}
-      <div className="actions">
+      <div className="dialog-foot">
         <button
+          className="btn ghost"
           type="button"
           onClick={close}
         >
@@ -129,17 +127,16 @@ export function KitImport({
         {k?.replaces && (
           <button
             type="button"
-            className="ghost"
+            className="btn"
             disabled={as !== null && !as.trim()}
             onClick={() => (as === null ? setAs(`${k.name}-2`) : void go(as.trim()))}
           >
             {as === null ? t('kits.importAs') : t('kits.importAsGo', { name: as.trim() || '…' })}
           </button>
         )}
-        <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!k}
           onClick={() => void go()}
         >
@@ -210,9 +207,15 @@ export function KitEdit({
       close()
     })
   const head = d && (
-    <div className="hf">
-      <label htmlFor="ke-n">{t('kits.newName')}</label>
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="ke-n"
+      >
+        {t('kits.newName')}
+      </label>
       <input
+        className="input"
         id="ke-n"
         value={d.title}
         placeholder={kit?.name ?? 'vk-base'}
@@ -222,35 +225,33 @@ export function KitEdit({
           setD((x) => x && { ...x, title: v })
         }}
       />
-      <small className="dim mono">
+      <span className="xs muted mono">
         {kit
           ? t('kits.editFile', { file: `${kit.name}.ddkit` })
           : slug
             ? t('kits.newFile', { file: `${slug}.ddkit` })
             : t('kits.newNoFile')}
-      </small>
+      </span>
     </div>
   )
   return (
     <Dialog
-      className="add-host prep kit-ed"
+      className="wizard"
+      style={{ width: 'min(1112px, 96vw)' }}
       aria-labelledby="ke-t"
       onClose={close}
     >
-      <div className="dlg-head">
-        <h3 id="ke-t">
-          {kit ? t('kits.editTitle', { name: kit.title ?? kit.name }) : t('kits.newTitle')}
-          <span className="grow" />
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            onClick={close}
-          />
-        </h3>
-        <div className="dlg-row">
-          <span className="dlg-src">{kit ? t('kits.editFile', { file: `${kit.name}.ddkit` }) : t('ke.newSrc')}</span>
-        </div>
-      </div>
+      <header className="topbar">
+        <span className="trunc">
+          <b id="ke-t">{kit ? t('kits.editTitle', { name: kit.title ?? kit.name }) : t('kits.newTitle')}</b>{' '}
+          <span className="meta">{kit ? t('kits.editFile', { file: `${kit.name}.ddkit` }) : t('ke.newSrc')}</span>
+        </span>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          onClick={close}
+        />
+      </header>
       <div className="prep-grid ke-grid">
         <div className="prep-main">
           {d && (
@@ -274,27 +275,27 @@ export function KitEdit({
             preview={preview}
             plugins={d?.plugins ?? []}
           >
-            <small className="help">{t('kits.editHint')}</small>
+            <span className="xs muted">{t('kits.editHint')}</span>
           </KitSide>
         </aside>
       </div>
-      <div className="actions">
+      <footer className="wiz-foot">
         <button
+          className="btn ghost"
           type="button"
           onClick={close}
         >
           {t('common.cancel')}
         </button>
-        <span className="grow" />
         <button
           type="button"
-          className="primary"
+          className="btn solid"
           disabled={!d || !d.agents.length || !slug || s.busy}
           onClick={() => void save()}
         >
           {t(kit ? 'kits.save' : 'kits.newGo')}
         </button>
-      </div>
+      </footer>
     </Dialog>
   )
 }

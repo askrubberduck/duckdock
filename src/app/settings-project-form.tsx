@@ -223,7 +223,7 @@ export function LocalForm({
         tag={src(k)}
       >
         {off && !(mine && k === 'subchats') ? (
-          <span className="dim">{word(labsOff ? false : (own[k] ?? inherited))}</span>
+          <span className="muted">{word(labsOff ? false : (own[k] ?? inherited))}</span>
         ) : (
           <Over
             own={mine}
@@ -237,7 +237,7 @@ export function LocalForm({
             }}
           >
             {off ? (
-              <span className="dim">{word(own[k])}</span>
+              <span className="muted">{word(own[k])}</span>
             ) : (
               <Seg
                 name={k}
@@ -259,7 +259,7 @@ export function LocalForm({
   return (
     <>
       {sub === 'git' && (
-        <section className="card">
+        <section className="section">
           {git && (
             <TextRow
               id="baseBranch"
@@ -269,7 +269,7 @@ export function LocalForm({
             >
               {/* A branch fetched so far, or any name: hostd fetches it at create time. */}
               <input
-                className="mono"
+                className="input mono"
                 list="base-branches"
                 aria-label={t('settings.project.baseBranch')}
                 value={f.baseBranch}
@@ -293,7 +293,7 @@ export function LocalForm({
             hint={t('settings.project.branchPrefixHint')}
           >
             <input
-              className="mono"
+              className="input mono"
               aria-label={t('settings.project.branchPrefix')}
               value={f.branchPrefix}
               onChange={(e) => s('branchPrefix')(e.target.value)}
@@ -337,7 +337,7 @@ export function LocalForm({
           >
             <textarea
               rows={2}
-              className="mono"
+              className="textarea mono"
               aria-label={t('settings.project.files')}
               value={f.files}
               onChange={(e) => s('files')(e.target.value)}
@@ -350,7 +350,7 @@ export function LocalForm({
       )}
       {sub === 'scripts' && (
         <>
-          <section className="card">
+          <section className="section">
             <TextRow
               id="scripts"
               title={t('settings.project.setup')}
@@ -359,7 +359,7 @@ export function LocalForm({
               className="wide"
             >
               <input
-                className="mono"
+                className="input mono"
                 aria-label={t('settings.project.setup')}
                 value={f.setup}
                 onChange={(e) => s('setup')(e.target.value)}
@@ -374,7 +374,7 @@ export function LocalForm({
               className="wide"
             >
               <input
-                className="mono"
+                className="input mono"
                 aria-label={t('settings.project.teardown')}
                 value={f.teardown}
                 onChange={(e) => s('teardown')(e.target.value)}
@@ -407,14 +407,15 @@ export function LocalForm({
               }
               className="text-row p-runs"
             >
-              <div className="kv">
+              <div className="vstack gap-1 items-start">
                 {run.map((r, i) => (
                   <div
                     key={i}
-                    className="kv-row run-row"
+                    className="hrow gap-1 flex-wrap w-full"
                   >
                     <input
-                      className="mono"
+                      className="input mono grow"
+                      style={{ maxWidth: 100 }}
                       value={r.name}
                       placeholder={t('common.name')}
                       aria-label={t('common.name')}
@@ -422,26 +423,32 @@ export function LocalForm({
                       onChange={(e) => editRun(i, { name: e.target.value })}
                     />
                     <input
+                      className="input grow"
+                      style={{ maxWidth: 168 }}
                       value={r.title}
                       placeholder={t('settings.project.runTitle')}
                       aria-label={t('settings.project.runTitle')}
                       onChange={(e) => editRun(i, { title: e.target.value })}
                     />
                     <input
-                      className="mono"
+                      className="input mono grow"
                       value={r.command}
                       placeholder={t('common.command')}
                       aria-label={t('common.command')}
                       onChange={(e) => editRun(i, { command: e.target.value })}
                     />
                     <input
-                      className="mono"
+                      className="input mono grow"
+                      style={{ maxWidth: 88 }}
                       value={r.cwd}
                       placeholder={t('settings.project.cwd')}
                       aria-label={t('settings.project.cwd')}
                       onChange={(e) => editRun(i, { cwd: e.target.value })}
                     />
-                    <label title={t('settings.project.defaultTip')}>
+                    <label
+                      className="hstack gap-1"
+                      title={t('settings.project.defaultTip')}
+                    >
                       <input
                         type="radio"
                         checked={!!r.default}
@@ -452,15 +459,15 @@ export function LocalForm({
                       {t('common.default')}
                     </label>
                     <IconButton
-                      icon="x"
-                      className="rm"
+                      icon="trash"
+                      className="danger"
                       label={t('common.remove')}
                       onClick={() => setRun(run.filter((_, n) => n !== i))}
                     />
                   </div>
                 ))}
                 <button
-                  className="sm"
+                  className="btn sm"
                   onClick={() => (
                     (addedRun.current = true),
                     setRun([...run, { name: '', title: '', command: '', cwd: '', default: !run.length || undefined }])
@@ -474,7 +481,7 @@ export function LocalForm({
                 </button>
               </div>
             </Sec>
-            <small className="dim">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
+            <small className="muted">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
           </section>
           <Sec
             id="variables"
@@ -492,7 +499,7 @@ export function LocalForm({
               err={sv.err}
               at="local.env"
             />
-            <small className="dim">
+            <small className="muted">
               {t('settings.project.envOverrides')}{' '}
               <button
                 type="button"
@@ -507,7 +514,7 @@ export function LocalForm({
       )}
       {sub === 'chats' && (
         <>
-          <section className="card">
+          <section className="section">
             <TextRow
               id="prompt"
               title={t('settings.project.prompt')}
@@ -516,6 +523,7 @@ export function LocalForm({
               className="wide"
             >
               <textarea
+                className="textarea"
                 rows={3}
                 aria-label={t('settings.project.prompt')}
                 value={f.prompt}
@@ -606,7 +614,7 @@ export function LocalForm({
                 hint={t('settings.project.artifactDirHint')}
               >
                 <input
-                  className="mono"
+                  className="input mono"
                   aria-label={t('settings.project.artifactDir')}
                   value={f.artifactDir}
                   onChange={(e) => s('artifactDir')(e.target.value)}
@@ -635,10 +643,10 @@ export function LocalForm({
               src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
             />
           )}
-          <details className="card">
+          <details className="section">
             <summary>
               <b>{t('settings.project.effective')}</b>{' '}
-              <span className="dim small">{t('settings.project.effectiveNote')}</span>
+              <span className="muted">{t('settings.project.effectiveNote')}</span>
             </summary>
             <pre className="log">{JSON.stringify(eff, null, 2)}</pre>
           </details>

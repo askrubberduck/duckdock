@@ -1,19 +1,19 @@
 /** @jsxImportSource react */
-// A PR's checks, the panel's Checks tab and the PR tab's: one list. ↻ reruns an Actions check, the chat icon sends a
-// failed one's log to the agent; two or more failed: each for all, above the list.
-import { useEffect, useState } from 'react'
+// A PR's checks, the panel's Checks tab and the PR tab's: one list (pr-panel.html). Run again reruns an Actions check,
+// To chat sends a failed one's log to the agent; two or more failed: each for all, above the list.
+import { Fragment, useEffect, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
+import { CHECK_ROLE } from '../client/look.ts'
 import { checkTiming } from '../client/prs.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import type { PrCheck, ProjectId } from '../protocol.ts'
 import { links } from './markdown.tsx'
-import { StateIcon, type PrActs } from './pr-parts.tsx'
+import { DOT, type PrActs } from './pr-parts.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Icon } from './ui/icons.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, OutputBlock } from './ui/ui.tsx'
 
 // A failed check's message to the agent, its failed log's tail fenced below when there is one.
 export const checkMsg = (name: string, n: number, tail: string) =>
@@ -54,6 +54,16 @@ function useSendChecks(
   }
 }
 
+// A Checks tab's count (pr-panel.html): the finished checks of all, in red when one failed.
+export const ChecksMeta = ({ checks }: { checks: PrCheck[] }) => (
+  <span
+    className={`meta${checks.some((c) => c.state === 'fail') ? ' err' : ''}`}
+    title={t('pr.checksDone')}
+  >
+    {checks.filter((c) => c.state !== 'pending').length}/{checks.length}
+  </span>
+)
+
 const ORDER: Record<PrCheck['state'], number> = { fail: 0, pending: 1, pass: 2, skipped: 3 }
 
 // The job's timestamp on each log line (after gh's job and step columns): hidden in the list, sent as it is.
@@ -62,8 +72,7 @@ const STAMP = /^((?:[^\t\n]*\t){0,2})\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm
 // The finished checks' logs, by attempt: the panel's Checks tab opens again without a gh run for each failed one.
 const LOGS = ttlCache<Promise<{ tail: string }>>(10 * 60_000, 50)
 
-// Every check by state, failed first. A row opens its log tail (an Actions check), a failed one by itself, and ↗ its
-// page; another's row opens its page.
+// Every check by state, failed first. Log opens its log tail (an Actions check; a failed one by itself), else its page.
 export function Checks({
   client,
   host,
@@ -88,47 +97,41 @@ export function Checks({
       .catch((e) => notifyError(e))
       .finally(() => acts.refresh()) // a rerun of several runs may fail after an earlier one started
   const fail = checks.filter((c) => c.state === 'fail')
-  const bulk = (
-    <>
+  // two or more failed: each act for all, above the list
+  const bulk = (fail.filter((c) => c.actions).length > 1 || (send && fail.length > 1)) && (
+    <div className="hrow justify-end gap-1">
       {fail.filter((c) => c.actions).length > 1 && (
-        <IconButton
-          icon="refresh"
-          label={t('pr.rerunAll')}
+        <button
+          type="button"
+          className="btn ghost sm"
           onClick={() => rerun()}
-        />
+        >
+          {t('pr.rerunAll')}
+        </button>
       )}
       {send && fail.length > 1 && (
-        <IconButton
-          icon="messageSquare"
-          label={t('pr.sendAll')}
+        <button
+          type="button"
+          className="btn ghost sm"
           onClick={() => send(fail)}
-        />
+        >
+          {t('pr.sendAll')}
+        </button>
       )}
-    </>
+    </div>
   )
-  // a row's ↻ and send (a failed one) and its time
-  const tools = (c: PrCheck) => {
-    const timing = checkTiming(c)
-    return (
-      <>
-        {c.state === 'fail' && c.actions && c.url && (
-          <IconButton
-            icon="refresh"
-            label={t('pr.rerun')}
-            onClick={(e) => (e.stopPropagation(), rerun(c.url))}
-          />
-        )}
-        {c.state === 'fail' && send && (
-          <IconButton
-            icon="messageSquare"
-            label={t('pr.sendToAgent')}
-            onClick={(e) => (e.stopPropagation(), send([c]))}
-          />
-        )}
-        <span className="dim small">{timing && <Elapsed {...timing} />}</span>
-      </>
+  const toChat = (c: PrCheck) =>
+    c.state === 'fail'
+    && send && (
+      <button
+        type="button"
+        className="btn ghost sm"
+        title={t('pr.sendToAgent')}
+        onClick={() => send([c])}
+      >
+        {t('pr.toChat')}
+      </button>
     )
-  }
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
   const at = (c: PrCheck) => `${c.name}#${c.startedAt ?? ''}`
@@ -150,59 +153,93 @@ export function Checks({
     .map(at)
     .join('\n')
   useEffect(() => sorted.filter((c) => autoOpen.split('\n').includes(at(c))).forEach(load), [autoOpen])
+  // a row: its dot and name; at the right its time and Log (an Actions check: its tail below; another: its page), or a
+  // failed one's To chat and Run again
   return (
-    <div className="pr-pane">
-      <div className="pr-box">
-        <div className="pr-box-head small">
-          <b className="grow">{tn('pr.checksN', checks.length)}</b>
-          {bulk}
-        </div>
-        {sorted.length === 0 && <div className="pr-box-body dim">{t('pr.noChecks')}</div>}
-        {sorted.map((c) => {
-          const o = isOpen(c) && !!c.actions
-          return (
-            <div key={c.name}>
-              <div
-                className="row pr-check"
-                role="button"
-                tabIndex={0}
-                aria-expanded={c.actions ? o : undefined}
-                title={!c.actions && c.url ? t('pr.openCheck') : undefined}
-                onClick={() =>
-                  c.actions
-                    ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
-                    : c.url && links.git(c.url, host)
-                }
-                onKeyDown={(e) =>
-                  e.target === e.currentTarget
-                  && (e.key === 'Enter' || e.key === ' ')
-                  && (e.preventDefault(), e.currentTarget.click())
-                }
-              >
-                <span className="pr-chev">
-                  {c.actions && (
-                    <Icon
-                      name={o ? 'chevronDown' : 'chevronRight'}
-                      size={12}
-                    />
+    <>
+      {bulk}
+      {sorted.length === 0 && <Empty>{t('pr.noChecks')}</Empty>}
+      {sorted.map((c) => {
+        const o = isOpen(c) && !!c.actions,
+          timing = checkTiming(c)
+        return (
+          <Fragment key={c.name}>
+            <div className="line-row">
+              <span className="hstack gap-2">
+                <span className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`} />
+                <span className="trunc">{c.name}</span>
+              </span>
+              {c.state === 'fail' ? (
+                <span className="hstack gap-2 flex-none">
+                  {toChat(c)}
+                  {c.actions && c.url && (
+                    <button
+                      type="button"
+                      className="link xs"
+                      onClick={() => rerun(c.url)}
+                    >
+                      {t('pr.rerun')}
+                    </button>
+                  )}
+                  {c.actions && !o && (
+                    <a
+                      className="link xs"
+                      href={c.url}
+                      aria-expanded={false}
+                      onClick={(e) => (e.preventDefault(), setOpen((x) => ({ ...x, [c.name]: true })), load(c))}
+                    >
+                      {t('pr.log')}
+                    </a>
                   )}
                 </span>
-                <StateIcon s={c.state} />
-                <span className="grow trunc">{c.name}</span>
-                {tools(c)}
-                {c.actions && c.url && (
-                  <IconButton
-                    icon="arrowUpRight"
-                    label={t('pr.openCheck')}
-                    onClick={(e) => (e.stopPropagation(), links.git(c.url!, host))}
-                  />
-                )}
-              </div>
-              {o && <pre className="pr-log">{logs[at(c)]?.replace(STAMP, '$1') ?? t('common.loading')}</pre>}
+              ) : (
+                <span className="meta flex-none">
+                  {timing && <Elapsed {...timing} />}
+                  {timing && c.url && ' · '}
+                  {c.url && (
+                    <a
+                      className="link"
+                      href={c.url}
+                      title={c.actions ? undefined : t('pr.openCheck')}
+                      aria-expanded={c.actions ? o : undefined}
+                      onClick={(e) => (
+                        e.preventDefault(),
+                        c.actions ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c)) : links.git(c.url!, host)
+                      )}
+                    >
+                      {t('pr.log')}
+                    </a>
+                  )}
+                </span>
+              )}
             </div>
-          )
-        })}
-      </div>
-    </div>
+            {o && (
+              <OutputBlock
+                head={`${c.name} · ${t(`pr.check.${c.state}`)}`}
+                acts={
+                  <span className="hstack gap-2">
+                    {toChat(c)}
+                    {c.url && (
+                      <IconButton
+                        icon="arrowUpRight"
+                        label={t('pr.openCheck')}
+                        onClick={() => links.git(c.url!, host)}
+                      />
+                    )}
+                    <IconButton
+                      icon="x"
+                      label={t('pr.closeLog')}
+                      onClick={() => setOpen((x) => ({ ...x, [c.name]: false }))}
+                    />
+                  </span>
+                }
+              >
+                {logs[at(c)]?.replace(STAMP, '$1') ?? t('common.loading')}
+              </OutputBlock>
+            )}
+          </Fragment>
+        )
+      })}
+    </>
   )
 }

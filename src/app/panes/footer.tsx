@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The status bar (hosts, each opens its card), the toasts and the update's offer.
+// A tablet's status bar (hosts, each opens its card), the host card, the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { checkTitle } from '../../client/children.ts'
@@ -10,11 +10,9 @@ import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
-import type { Cmd } from '../items/palette.tsx'
-import { kbd } from '../keys.ts'
 import { Link } from '../markdown.tsx'
+import { hostSt, MarkGlyph } from '../marks.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
-import { hostSt, MarkGlyph } from '../side.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor } from '../ui/menu.tsx'
@@ -29,14 +27,13 @@ export type FooterModel = {
 }
 export type FooterActions = {
   setCard: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
-  cmd: (id: string) => Cmd
   hostCard: HostCardActions
   selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
 }
 
 export const statusBar = (
   { curHost, behind, update, card }: FooterModel,
-  { setCard, cmd, hostCard, selfUpdate }: FooterActions,
+  { setCard, hostCard, selfUpdate }: FooterActions,
 ) => (
   <>
     <footer
@@ -48,7 +45,7 @@ export const statusBar = (
         return (
           <button
             key={h.name}
-            className={`ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
+            className={`btn ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
             title={[word, h.error].filter(Boolean).join(' · ')}
             aria-haspopup="dialog"
             aria-expanded={h.name === card?.host}
@@ -64,14 +61,14 @@ export const statusBar = (
               markCounts(h).map(({ m, n }) => (
                 <span
                   key={m}
-                  className="sb-mark"
+                  className="hstack gap-1"
                 >
                   <MarkGlyph m={m} />
                   {n}
                 </span>
               ))
             ) : (
-              <span className="dim">{word}</span>
+              <span className="muted">{word}</span>
             )}
           </button>
         )
@@ -80,7 +77,7 @@ export const statusBar = (
       {update && (
         // Not by brew, or a paired device (its brew is another machine's): what to run, by hand.
         <button
-          className="ghost sbtn update"
+          className="btn ghost sbtn update"
           title={t('sbar.updateTip', { version: update.latest })}
           onClick={() =>
             update.brew && !isRemote ? selfUpdate(update.latest, update.brew) : notify(byHand(update.latest))
@@ -100,25 +97,6 @@ export const statusBar = (
           {t('sbar.update', { version: update.latest })}
         </button>
       )}
-      <span
-        className="hints dim"
-        aria-label={t('cmd.keys')}
-      >
-        <button
-          className="ghost sbtn"
-          onClick={cmd('keys').run}
-        >
-          <kbd>{kbd('/')}</kbd>
-          {t('sbar.keys')}
-        </button>
-        <button
-          className="ghost sbtn"
-          onClick={cmd('palette').run}
-        >
-          <kbd>{kbd('k')}</kbd>
-          {t('sbar.commands')}
-        </button>
-      </span>
     </footer>
     {card && state.hosts.some((h) => h.name === card.host) && (
       <HostCard
@@ -148,20 +126,21 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
       role="status"
     >
       <Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />
-      <div className="body">
-        <span className="title">
-          {t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}
-        </span>
+      <div className="vstack gap-1 grow">
+        <span>{t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}</span>
         {o.k === 'wait' ? (
-          <div className="chats">
+          <div className="vstack gap-1 muted">
             {chats.map((c) => (
-              <span key={`${c.host}/${c.session.id}`}>
-                {checkTitle(c.session)} <span className="dim">· {workState(c.session)}</span>
+              <span
+                key={`${c.host}/${c.session.id}`}
+                className="trunc"
+              >
+                {checkTitle(c.session)} <span className="muted">· {workState(c.session)}</span>
               </span>
             ))}
           </div>
         ) : (
-          <span className="sub">
+          <span className="muted">
             {o.k === 'hand' ? (
               isRemote ? (
                 t('selfUpdate.toastRemote')
@@ -184,17 +163,27 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           </span>
         )}
         {o.k === 'hand' && !isRemote && (
-          <div className="acts">
-            <button onClick={() => void copy(HAND_CMD)}>{t('chat.copy')}</button>
+          <div className="hrow gap-2">
+            <button
+              className="btn"
+              onClick={() => void copy(HAND_CMD)}
+            >
+              {t('chat.copy')}
+            </button>
           </div>
         )}
         {now && (
-          <div className="acts">
+          <div className="hrow gap-2">
             {o.k === 'wait' ? (
               <>
-                <button onClick={now}>{t('selfUpdate.now')}</button>
                 <button
-                  className="ghost"
+                  className="btn"
+                  onClick={now}
+                >
+                  {t('selfUpdate.now')}
+                </button>
+                <button
+                  className="btn ghost"
                   onClick={unwait}
                 >
                   {t('selfUpdate.unwait')}
@@ -203,16 +192,21 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
             ) : o.k === 'busy' ? (
               <>
                 <button
-                  className="primary"
+                  className="btn solid"
                   onClick={() => wait(latest)}
                 >
                   {t('selfUpdate.whenQuiet')}
                 </button>
-                <button onClick={now}>{t('selfUpdate.now')}</button>
+                <button
+                  className="btn"
+                  onClick={now}
+                >
+                  {t('selfUpdate.now')}
+                </button>
               </>
             ) : (
               <button
-                className="primary"
+                className="btn solid"
                 onClick={now}
               >
                 {t('selfUpdate.update')}
@@ -224,7 +218,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
       {o.k !== 'wait' && (
         <IconButton
           icon="x"
-          className="rm"
+          className="danger"
           label={t('selfUpdate.hide')}
           onClick={() => hide(latest)}
         />
@@ -252,24 +246,27 @@ function selfRun(x: Install, current?: string) {
           aria-hidden
         />
       )}
-      <div className="body">
-        <span className="title">
-          {failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}
-        </span>
-        <span className="sub">
+      <div className="vstack gap-1 grow">
+        <span>{failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}</span>
+        <span className="muted">
           {failed ? t('selfUpdate.failNote', { version: current?.split('+')[0] ?? '' }) : t('selfUpdate.runNote')}
         </span>
         {failed && (
-          <div className="acts">
+          <div className="hrow gap-2">
             <button
-              className="primary"
+              className="btn solid"
               onClick={() => void x.retry()}
             >
               {t('install.retry')}
             </button>
-            <button onClick={x.show}>{t('install.showLog')}</button>
             <button
-              className="ghost"
+              className="btn"
+              onClick={x.show}
+            >
+              {t('install.showLog')}
+            </button>
+            <button
+              className="btn ghost"
               title={t('install.termTip')}
               onClick={x.term}
             >
@@ -281,7 +278,7 @@ function selfRun(x: Install, current?: string) {
       {failed && (
         <IconButton
           icon="x"
-          className="rm"
+          className="danger"
           label={t('toast.dismiss')}
           onClick={() => dropInstall(SELF)}
         />
@@ -310,7 +307,7 @@ export const toasts = () => (
           </span>
           {noticeActs.has(x.id) && (
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => (dismiss(x.id), noticeActs.get(x.id)!.run())}
             >
               {noticeActs.get(x.id)!.label}
@@ -318,7 +315,7 @@ export const toasts = () => (
           )}
           <IconButton
             icon="x"
-            className="rm"
+            className="danger"
             label={t('toast.dismiss')}
             onClick={() => dismiss(x.id)}
           />

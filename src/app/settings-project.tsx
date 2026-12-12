@@ -32,7 +32,7 @@ import { LocalForm } from './settings-project-form.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
 import { TasksSec } from './settings-tasks.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 
 const TRUST_ICON: Record<Exclude<Project['trustColor'], 'grey'>, IconName> = {
@@ -165,25 +165,17 @@ function RemoteRow({
       }
       className="text-row remote"
     >
-      <select
+      <Select
         className="mono"
-        aria-label={t('settings.project.remote')}
+        label={t('settings.project.remote')}
         value={cur}
         disabled={s.busy}
-        onChange={(e) =>
-          s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote: e.target.value }).then(reload))
+        onChange={(remote) =>
+          s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote }).then(reload))
         }
-      >
-        {names.map((n) => (
-          <option
-            key={n}
-            value={n}
-          >
-            {n}
-          </option>
-        ))}
-      </select>
-      <small className="dim">{t('settings.project.remoteHint')}</small>
+        options={names.map((n) => ({ value: n, label: n }))}
+      />
+      <small className="muted">{t('settings.project.remoteHint')}</small>
       <Err e={s.err} />
     </Sec>
   )
@@ -292,7 +284,7 @@ export function ProjectPage({
       {shown && (
         <button
           type="button"
-          className="sm"
+          className="btn sm"
           disabled={!up || ok.busy}
           onClick={() =>
             ok.go(() =>
@@ -319,7 +311,7 @@ export function ProjectPage({
         {canOpt && (
           <button
             type="button"
-            className="sm"
+            className="btn sm"
             disabled={!up || opt.busy}
             onClick={() => optIn(true)}
           >
@@ -367,7 +359,7 @@ export function ProjectPage({
           <Mark s={restart} />
           <button
             type="button"
-            className="sm"
+            className="btn sm"
             disabled={restart.busy}
             onClick={() => setAsk('restart')}
           >
@@ -444,7 +436,7 @@ export function ProjectPage({
           className={`host-page p-fields${v && ready ? ' p-remote' : ''}`}
           disabled={!up}
         >
-          <section className="card">{remote}</section>
+          <section className="section">{remote}</section>
         </fieldset>
       )}
       <fieldset
@@ -476,7 +468,7 @@ export function ProjectPage({
                     disabled={mode.busy}
                     onChange={() => (m === 'trusted' ? setAsk('trusted') : setMode(m))}
                   />
-                  <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
+                  <b>{t(`trust.mode.${m}`)}</b> <span className="muted">{t(`settings.project.${m}`)}</span>
                 </label>
               ))}
             </div>
@@ -499,15 +491,15 @@ export function ProjectPage({
             )}
             {v && (
               <>
-                <div className="row-actions trust-file">
+                <div className="hrow gap-2 trust-file">
                   <b>{t('settings.project.file')}</b>
-                  <span className="dim mono small">{v.source ? FILE[v.source] : t('settings.project.none')}</span>
+                  <span className="muted mono">{v.source ? FILE[v.source] : t('settings.project.none')}</span>
                   {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
                   <span className="grow" />
                   <Mark s={file} />
                   {p.trustMode === 'ask' && tr?.hash && tr.state !== 'trusted' && (
                     <button
-                      className="sm primary"
+                      className="btn sm solid"
                       disabled={file.busy || !!v.error}
                       title={t('settings.project.approveTip')}
                       onClick={() =>
@@ -527,7 +519,7 @@ export function ProjectPage({
                   )}
                 </div>
                 {tr?.hash && (
-                  <div className="dim small mono hash">
+                  <div className="muted mono hash">
                     {t('settings.hash')} {tr.hash}
                   </div>
                 )}
@@ -539,14 +531,14 @@ export function ProjectPage({
                 {v.fileText !== undefined ? (
                   <pre className="log">{v.fileText}</pre>
                 ) : (
-                  <div className="dim">{t('settings.project.noFile')}</div>
+                  <div className="muted">{t('settings.project.noFile')}</div>
                 )}
               </>
             )}
           </Sec>
         )}
         <Loading on={formTab && up && !err && !old && !ready} />
-        {formTab && !up && !ready && <div className="dim small">{t('settings.repo.noData', { host })}</div>}
+        {formTab && !up && !ready && <div className="muted">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
           <LocalForm
             key={`${gen}${onHost}`}
@@ -624,7 +616,7 @@ export function ProjectPage({
         )}
         {sub === 'overview' && (
           <>
-            <section className="card">
+            <section className="section">
               <Row
                 id="workspaces"
                 title={t('settings.project.workspaces')}
@@ -650,7 +642,7 @@ export function ProjectPage({
                   .join(' ')}
               >
                 <button
-                  className="danger sm"
+                  className="btn danger sm"
                   onClick={() => setAsk('remove')}
                 >
                   {t('settings.project.remove')}

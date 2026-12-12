@@ -98,7 +98,7 @@ test("Show in chat opens a subagent's card in a closed fold by state, the fold w
   let shown = false
   await c.act(() => (shown = openTool('h/s', { tool: 'ag' } as BgTask)))
   expect(shown).toBe(true)
-  expect(c.text()).toMatch(/<details class="tool" data-tool="ag" open="">/)
+  expect(c.text()).toMatch(/<details class="tool-step" data-tool="ag" open="">/)
   expect(openTool('h/s', { tool: 'none' } as BgTask)).toBe(false)
 })
 
@@ -149,11 +149,11 @@ test('Show in chat of a running background command opens the fold that holds its
     res('latest'),
     { type: 'turn_end', turn: 1 },
   ])
-  expect(c.text()).not.toContain('<span class="sum">bg</span>') // the fold is closed
+  expect(c.text()).not.toContain('<b class="trunc">bg</b>') // the fold is closed
   let shown = false
   await c.act(() => (shown = openTool('h/s', { tool: 'bg' } as BgTask)))
   expect(shown).toBe(true)
-  expect(c.text()).toContain('<span class="sum trunc">bg</span>')
+  expect(c.text()).toContain('<b class="trunc">bg</b>')
 })
 
 // A board run's first member's text as the agent got it opens apart from the run: their keys once were one number.
@@ -325,7 +325,9 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
       retry: () => {},
     }),
   )
-  expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>')
+  expect(html).toContain(
+    '<div class="meta hstack flex-wrap err"><button class="btn solid sm">Retry turn<kbd>y</kbd></button>',
+  )
 })
 
 test("a chat retry resends the failed send's rid and makes one user message", async () => {
@@ -407,7 +409,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
   ])
   expect(asked).not.toContain('msg-out fac')
-  expect(asked).toContain('<b class="trunc">to the factory</b>')
+  expect(asked).toContain('<span class="flex-none">to the factory</span>')
 
   const turned = page(
     [
@@ -457,7 +459,7 @@ test('a question card off screen keeps its unsent answer; a sent one leaves noth
       },
     ])[0]!,
   } as Extract<SessionEvent, { type: 'question' }>
-  const opts = () => all(el).filter((e) => e.props.className === 'q-opt')
+  const opts = () => all(el).filter((e) => /^q-opt( on)?$/.test(e.props.className))
   const checked = () => opts().map((e) => e.props['aria-checked'])
   let gone = await show()
   await act(() => opts()[1]!.props.onClick())

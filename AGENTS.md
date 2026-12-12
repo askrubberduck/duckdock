@@ -215,7 +215,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - No emoji, no exclamation marks. Do not write "AI", "smart", "magical", "powerful", "supercharge", "unleash",
   "delightful" or "excited to announce" (duck-brand `BRAND.md`). "Agent" («агент») stays: duckdock runs agents.
 - The brand is `duckdock by askrubberduck`: lowercase, one word each.
-- Russian copy uses «» quotes. Buttons and headings keep their present case in both languages.
+- Russian copy uses «» quotes. Buttons, labels and headings use sentence case in both languages (the human, 2026-12-11).
 
 ## Git
 

@@ -31,7 +31,7 @@ import { Empty } from './ui/ui.tsx'
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
 const BIG = 1500
 // The header's height (style-dock.css .diff-head): CodeView lays every file out from it before one is on screen.
-const HEAD = 24
+const HEAD = 36
 export type Box = { path: string; range: LineRange }
 // thread: a second send, to a thread on the file (an artifact's, code-file.tsx)
 export interface Acts {
@@ -83,7 +83,7 @@ export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObj
             head={<span className="trunc">{rangeLabel(th.range)}</span>}
             aside={
               th.state !== 'draft' && (
-                <span className="dim small">{t(th.state === 'open' ? 'thread.open' : 'thread.resolved')}</span>
+                <span className="muted">{t(th.state === 'open' ? 'thread.open' : 'thread.resolved')}</span>
               )
             }
             quote={th.path}
@@ -289,15 +289,16 @@ export default function ChangesView({
   }, [focus?.n, ready, targetOpen])
   return (
     <div className="all-changes">
-      <div className="changes-tools">
-        <BaseChip c={c} />
-        {c.res && files.length > 0 && (
-          <span className="dim small">
-            {tn('count.files', files.length)} <span className="add">+{c.sum('added')}</span>{' '}
-            <span className="del">−{c.sum('removed')}</span>
-          </span>
-        )}
-        <span className="grow" />
+      <div className="subbar">
+        <span className="hstack">
+          <BaseChip c={c} />
+          {c.res && files.length > 0 && (
+            <span className="mono">
+              {tn('count.files', files.length)} · <span className="ok">+{c.sum('added')}</span>{' '}
+              <span className="err">−{c.sum('removed')}</span>
+            </span>
+          )}
+        </span>
         {!phone && (
           <Seg
             name="diffStyle"
@@ -325,7 +326,7 @@ export default function ChangesView({
               why = note(f)
             return (
               <div
-                className={`row diff-head${f.path === c.sel ? ' sel' : ''}${f.path === lit ? ' lit' : ''}`}
+                className={`file-hdr diff-head${f.path === c.sel ? ' sel' : ''}${f.path === lit ? ' lit' : ''}`}
                 role="button"
                 tabIndex={0}
                 aria-expanded={f.hunks ? open : undefined}
@@ -341,8 +342,10 @@ export default function ChangesView({
                 <FileName
                   f={f}
                   dir
-                />
-                {why && <span className="note dim small trunc">{why}</span>}
+                  className="mono strong"
+                >
+                  {why && <span className="xs muted trunc">{why}</span>}
+                </FileName>
                 {menu.dots(items)}
               </div>
             )
@@ -362,9 +365,10 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
   useEffect(() => void setTimeout(() => ref.current?.focus()), [range.start, range.end])
   const submit = () => text.trim() && acts.current.submit({ path, range }, text)
   return (
-    <div className="comment-box">
-      <div className="dim small">{rangeLabel(range)}</div>
+    <div className="inline-cmt">
+      <span className="meta">{rangeLabel(range)}</span>
       <textarea
+        className="textarea"
         ref={ref}
         rows={3}
         value={text}
@@ -375,16 +379,17 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
           else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), submit())
         }}
       />
-      <div className="actions">
+      <div className="hrow gap-2">
         <button
-          className="sm"
-          onClick={() => acts.current.close()}
+          className="btn solid sm"
+          disabled={!text.trim()}
+          onClick={submit}
         >
-          {t('common.cancel')}
+          {t('file.toChat')} <kbd>{MOD}↵</kbd>
         </button>
         {acts.current.thread && (
           <button
-            className="sm"
+            className="btn sm"
             disabled={!text.trim()}
             onClick={() => text.trim() && acts.current.thread!({ path, range }, text)}
           >
@@ -392,11 +397,10 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
           </button>
         )}
         <button
-          className="primary sm"
-          disabled={!text.trim()}
-          onClick={submit}
+          className="btn ghost sm"
+          onClick={() => acts.current.close()}
         >
-          {t('file.toChat')} <kbd>{MOD}↵</kbd>
+          {t('common.cancel')}
         </button>
       </div>
     </div>

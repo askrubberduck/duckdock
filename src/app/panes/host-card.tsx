@@ -12,7 +12,7 @@ import { INSTALLABLE, type Installable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
 import { hostActs, markCounts, type HostActions } from '../items/host.tsx'
 import { links } from '../markdown.tsx'
-import { hostSt, MarkGlyph } from '../side.tsx'
+import { hostSt, MarkGlyph } from '../marks.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { HostLoad } from '../ui/host-load.tsx'
 import { type Anchor, Popover } from '../ui/menu.tsx'
@@ -74,7 +74,7 @@ export function HostCard({
             </span>
           )
         ) : (
-          <span className="dim">{h.downSince ? <Elapsed from={h.downSince} /> : hostSt(h).word}</span>
+          <span className="muted">{h.downSince ? <Elapsed from={h.downSince} /> : hostSt(h).word}</span>
         )}
         <span className="acts">
           {newer.length > 0 && (

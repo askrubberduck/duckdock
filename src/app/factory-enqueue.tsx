@@ -14,6 +14,7 @@ import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import { Link } from './markdown.tsx'
+import { Select } from './ui/menu.tsx'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
 // tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
@@ -91,45 +92,43 @@ export function EnqueueForm({
     briefParts(r).map((b) => (
       <div
         key={b.id}
-        className={`fac-quote${b.factory ? ' own' : ''}`}
+        className="vstack gap-1"
         data-block={b.id}
       >
-        <span className={b.factory ? 'fac-own' : 'fac-untrusted'}>{b.label}</span>
-        <pre>{b.text}</pre>
+        <span className={`meta ${b.factory ? 'accent' : 'warn'}`}>{b.label}</span>
+        <div className="output">
+          <pre>{b.text}</pre>
+        </div>
       </div>
     ))
   return (
     <form
-      className="sec fac-enqueue"
+      className="section"
       onSubmit={(e) => (e.preventDefault(), o && key.trim() && check())}
     >
-      <h4>{t('factory.enqueue')}</h4>
-      <div className="work-filters">
-        <select
-          aria-label={t('work.project')}
+      <b>{t('factory.enqueue')}</b>
+      <div className="hrow flex-wrap gap-2">
+        <Select
+          label={t('work.project')}
           value={proj}
-          onChange={(e) => (setProj(e.target.value), changed())}
-        >
-          {!o && proj && <option value={proj}>{t('factory.gone', { project: proj })}</option>}
-          {opts.map((x) => (
-            <option
-              key={x.v}
-              value={x.v}
-            >
-              {x.p.name} · {x.h}
-              {bare(x) ? ` ${t('factory.notSetUpNote')}` : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => (setProj(v), changed())}
+          options={[
+            ...(!o && proj ? [{ value: proj, label: t('factory.gone', { project: proj }) }] : []),
+            ...opts.map((x) => ({
+              value: x.v,
+              label: `${x.p.name} · ${x.h}${bare(x) ? ` ${t('factory.notSetUpNote')}` : ''}`,
+            })),
+          ]}
+        />
         <input
-          className="mono"
+          className="input mono"
           aria-label={t('factory.key')}
           placeholder="ENG-123"
           value={key}
           onChange={(e) => (setKey(e.target.value), changed())}
         />
         <input
-          className="mono"
+          className="input mono"
           aria-label={t('factory.modelField')}
           placeholder={t('factory.modelHint')}
           value={model}
@@ -146,7 +145,7 @@ export function EnqueueForm({
         ) : (
           <button
             type="submit"
-            className="sm"
+            className="btn sm"
             disabled={busy || !o || !key.trim()}
           >
             {t('factory.check')}
@@ -155,7 +154,7 @@ export function EnqueueForm({
       </div>
       {card && (
         <div
-          className="fac-ready"
+          className="card"
           data-ready={card.key}
         >
           <div>
@@ -164,7 +163,7 @@ export function EnqueueForm({
               <>
                 {' '}
                 <Link
-                  className="link small"
+                  className="link"
                   href={card.rows[0].url}
                   kind="git"
                   host={o?.h}
@@ -174,10 +173,10 @@ export function EnqueueForm({
               </>
             )}
           </div>
-          <div className="fac-lab">{t('factory.ready.title')}</div>
+          <div className="section-label">{t('factory.ready.title')}</div>
           {card.epic ? (
-            <div className="fac-kids">
-              <div className="small">
+            <div className="vstack gap-1">
+              <div>
                 {card.rows.length ? t('factory.ready.epic', { n: card.rows.length }) : t('factory.ready.noKids')}
               </div>
               {card.rows.map((r) => (
@@ -188,8 +187,8 @@ export function EnqueueForm({
                 >
                   <summary>
                     <b className="mono">{r.key}</b> {r.title}{' '}
-                    {r.kind && <span className="fac-kind">{kindName(r.kind)}</span>}
-                    {!r.ready && <span className="err small"> · {fixesOf(r)}</span>}
+                    {r.kind && <span className="badge line">{kindName(r.kind)}</span>}
+                    {!r.ready && <span className="err"> · {fixesOf(r)}</span>}
                   </summary>
                   {facts(r)}
                   {brief(r)}
@@ -200,51 +199,57 @@ export function EnqueueForm({
             card.rows[0] && (
               <>
                 {facts(card.rows[0])}
-                <div className="fac-lab">{t('factory.ready.brief')}</div>
-                <div data-brief>{brief(card.rows[0])}</div>
+                <div className="section-label">{t('factory.ready.brief')}</div>
+                <div
+                  className="vstack"
+                  data-brief
+                >
+                  {brief(card.rows[0])}
+                </div>
               </>
             )
           )}
-          <ul className="fac-dor">
+          <div>
             {card.judgments.map((j) => {
               const x = judgmentText(card, j)
               return (
-                <li
+                <div
                   key={j.id}
+                  className="crit"
                   data-judgment={j.id}
                 >
                   <b>?</b>
                   <span>{x.label}</span>
-                  <span className="dim">{x.text}</span>
-                </li>
+                  <span className="muted">{x.text}</span>
+                </div>
               )
             })}
-          </ul>
-          <div className="fac-lab">{t('factory.ready.lineTitle')}</div>
-          <div className="chips">
+          </div>
+          <div className="section-label">{t('factory.ready.lineTitle')}</div>
+          <div className="hrow flex-wrap">
             {lineTags(card, `${o?.p.name ?? ''} · ${o?.h ?? ''}`).map((x) => (
               <span
                 key={x.text}
-                className={`fac-tag${x.warn ? ' need' : ''}`}
+                className={`badge line${x.warn ? ' warn' : ''}`}
               >
                 {x.text}
               </span>
             ))}
-            <span className="dim small">{t('factory.ready.settings')}</span>
+            <span className="muted">{t('factory.ready.settings')}</span>
           </div>
           {!card.epic && card.rows[0] && !card.rows[0].ready && (
             <div
-              className="err small"
+              className="err"
               role="status"
             >
               {fixLine(card.rows[0])}
             </div>
           )}
-          <div className="fac-acts">
-            <span className="dim small">{position(card)}</span>
+          <div className="hrow flex-wrap gap-2">
+            <span className="muted">{position(card)}</span>
             <button
               type="button"
-              className="primary sm"
+              className="btn solid sm"
               disabled={busy || !o || bare(o) || !ready.length}
               onClick={put}
             >
@@ -255,7 +260,7 @@ export function EnqueueForm({
       )}
       {err && (
         <div
-          className="err small"
+          className="err"
           role="alert"
         >
           {err}
@@ -281,10 +286,7 @@ export function WriteRows({
   toggle: (n: number) => void
 }) {
   return (
-    <div
-      className="fac-ops"
-      data-writes
-    >
+    <div data-writes>
       {ws.map((w, n) => {
         const ed = writeEditOf(w),
           x = writeText(w),
@@ -292,33 +294,34 @@ export function WriteRows({
         return (
           <div
             key={n}
-            className="fac-op"
+            className="crit"
             data-row={n}
             data-changed={w.changed ? '' : undefined}
           >
-            <span className="fac-lab">{n + 1}</span>
-            <b className="mono small">{w.op}</b>
-            <div>
+            <span className="meta">{n + 1}</span>
+            <b className="mono">{w.op}</b>
+            <div className={`vstack gap-1 grow${w.changed ? ' faint' : ''}`}>
               <span className="mono">{x.target}</span>
               {ed ? (
                 <>
-                  {ed.title !== undefined && (
-                    <div className="small">{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>
-                  )}
+                  {ed.title !== undefined && <div>{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>}
                   {ed.body && <DiffLines ch={ed.body} />}
-                  {ed.folded > 0 && <div className="dim small">{tn('ap.ticketFolded', ed.folded)}</div>}
+                  {ed.folded > 0 && <div className="muted">{tn('ap.ticketFolded', ed.folded)}</div>}
                 </>
               ) : (
                 x.text && (
-                  <div className="fac-quote">
-                    <span className="fac-untrusted">{t('factory.writes.untrusted')}</span>
-                    <pre>{x.text}</pre>
-                  </div>
+                  <>
+                    <span className="meta warn">{t('factory.writes.untrusted')}</span>
+                    <div className="output">
+                      <pre>{x.text}</pre>
+                    </div>
+                  </>
                 )
               )}
-              <div className="dim small">{w.changed ? t('factory.writes.changed') : w.why}</div>
+              <div className="muted">{w.changed ? t('factory.writes.changed') : w.why}</div>
             </div>
             <input
+              className="cb"
               type="checkbox"
               aria-label={t('factory.writes.row', { n: n + 1 })}
               checked={!w.changed !== off.includes(id)}

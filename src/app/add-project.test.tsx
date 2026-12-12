@@ -57,7 +57,7 @@ async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>,
   await settle(r, 300) // past the match's 250 ms
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
   const list = () => find((e) => typeof e.props.onPick === 'function' && Array.isArray(e.props.items))!
-  const primary = () => find((e) => e.type === 'button' && e.props.className === 'primary')!
+  const primary = () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!
   const fire = async (f: () => void) => (await act(async () => f()), await settle(r, 300))
   return { calls, opened, wss, find, list, primary, fire, q: () => q, done: () => r.renderer.destroy() }
 }
@@ -184,7 +184,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
     ['a', 'b', 'c'].map((n) => ['project.clone', { url: `git@github.com:me/${n}.git`, path: `~/code/${n}` }]),
   )
   const words = v
-    .find((e) => e.props.className === 'pick-list add-batch')!
+    .find((e) => e.props.className === 'pick-list')!
     .props.children.map(
       (row: ReactElement<any>) => all(row).find((e: ReactElement<any>) => typeof e.props.word === 'string')?.props.word,
     )

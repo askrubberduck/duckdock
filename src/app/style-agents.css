@@ -1,4 +1,26 @@
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
+.scroll-box {
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.slot-row.def {
+  border-color: var(--fg);
+}
+.slot-num {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: var(--surface-2);
+  font: 600 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+}
+.slot-row.def .slot-num {
+  background: var(--fg);
+  color: var(--bg);
+}
 .tab.off {
   opacity: 0.55;
 }
@@ -33,12 +55,8 @@
   .agent-host-list > .ls-item > .ls-row > .ls-act {
     grid-area: action;
   }
-  .settings .agent-host-list .ls-body .card.row:has(> .usage-inline) {
+  .agent-host-list .setting-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .settings .agent-host-list .ls-body .usage-inline {
-    flex-wrap: wrap;
-    justify-self: stretch;
   }
 }
 .agent-login-method {
@@ -48,60 +66,21 @@
   margin-inline-end: var(--sp-1);
   padding: 0 var(--sp-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  font-size: var(--text-sm);
 }
 .agent-host-controls {
   margin-top: 0;
 }
-.agent-host-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-inline-start: auto;
-}
 .agent-host-effect {
   margin: var(--sp-1) 0 var(--sp-2);
   text-align: end;
-}
-.usage-inline,
-.usage-win {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.usage-inline {
-  gap: var(--sp-4);
-}
-.mini-meter {
-  display: inline-flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.mini-meter .lcd {
-  font-size: var(--text-sm);
 }
 .auth-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
 }
-button.auth-card {
-  position: relative;
-  flex-direction: column;
-  gap: var(--sp-1);
+.auth-card {
   min-height: 72px;
-  border-color: var(--border);
-  background-color: var(--surface-1);
-  font-weight: 400;
-}
-button.auth-card.on {
-  border-color: var(--border-strong);
-  background-color: var(--selected);
-}
-button.auth-card b {
-  font-weight: 500;
 }
 .auth-card .tick {
   position: absolute;
@@ -110,29 +89,6 @@ button.auth-card b {
   color: var(--fg);
   display: inline-flex;
 }
-.row-actions {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.row-actions button {
-  gap: var(--sp-2);
-}
-.field-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.field-block > b {
-  font-weight: 500;
-}
-.key-row > .mono {
-  min-width: var(--label-w);
-  font-size: var(--text-sm);
-}
-.key-row input {
-  min-width: 0;
-}
 /* An agent's providers (agent-providers.tsx): a list in one frame, a row's menu on ⋯, its key form under it. */
 .prov-mark {
   display: inline-grid;
@@ -140,53 +96,12 @@ button.auth-card b {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  border-radius: var(--r-sm);
   background: var(--hover);
   color: var(--fg-muted);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-}
-.prov-list {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-.prov-item + .prov-item {
-  border-top: 1px solid var(--border);
-}
-.prov-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-}
-.prov-row.click {
-  cursor: pointer;
-}
-.prov-row.click:hover {
-  background: var(--hover);
-}
-.prov-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.prov-name small {
-  font-size: var(--text-sm);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
 }
 .prov-edit {
   padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
-}
-.prov-empty {
-  padding: var(--sp-3);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-}
-.prov-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-.prov-foot button {
-  flex-shrink: 0;
 }
 .modal.prov-modal {
   width: min(560px, 92vw);
@@ -205,7 +120,6 @@ button.auth-card b {
   display: inline-flex;
   align-items: center;
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .prov-form {
   display: flex;
@@ -221,12 +135,13 @@ button.auth-card b {
   gap: var(--sp-1) var(--sp-3);
   align-items: center;
 }
-.meter-row:is(.warn, .err) .meter-label {
+.meter-row:is(.warn, .err) .meter-label,
+.level:is(.warn, .err) .lcd {
   color: var(--c);
 }
 .meter-row .lcd {
   justify-self: end;
-  font-size: var(--text-xl);
+  font-size: var(--t-md);
 }
 .meter-reset {
   justify-self: end;
@@ -238,484 +153,58 @@ button.auth-card b {
   padding-top: var(--sp-2);
   border-top: 1px dashed var(--border);
 }
-/* The usage figures (ui/gauge.tsx). A percent on the seven-segment face (--font-seg), "%" in the sans. The unlit
-   "888" is a zero-height block above the figure: it holds the width, so a figure never moves; it shows at .07. */
-.lcd {
-  display: inline-flex;
-  align-items: baseline;
-  font-family: var(--font-seg);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.level:is(.warn, .err) .lcd {
-  color: var(--c);
-}
-.lcd-d {
-  display: inline-block;
-  text-align: right;
-}
-.lcd-d::before {
-  content: attr(data-ghost);
-  display: block;
-  height: 0;
-  opacity: 0.07;
-  pointer-events: none;
-}
-.lcd-u {
-  font: 500 0.5em var(--font-sans);
-  letter-spacing: 0;
-  margin-left: 0.25em;
-  color: var(--fg-muted);
-}
-/* The gauge (ui/gauge.tsx) and the load bar (ui/host-load.tsx .segs): thin ticks, as wide as their count, never
-   stretched to the column. A lit tick takes its heat (--h, by its position), else --fg; the mark is the accent, 2px
-   taller than the bar. */
-.gauge,
-.segs {
-  display: flex;
-  gap: var(--sp-1);
-  height: 8px;
-  justify-self: start;
-}
-.gauge.thin {
-  height: 4px;
-}
-.gauge i,
-.segs i {
-  flex: none;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--fg);
-  opacity: 0.14;
-}
-.gauge i.on,
-.gauge i.half,
-.segs i.on {
-  background: var(--h, var(--fg));
-  opacity: 1;
-}
-.gauge i.half,
-.segs i.half {
-  opacity: 0.5;
-}
-.segs i.own,
-.gauge i.mark {
-  background: var(--accent);
-  opacity: 1;
-}
-.gauge i.mark {
-  margin: -1px 0;
-}
-.gauge i.mark:not(.on) {
-  opacity: 0.75;
-}
-/* the composer's context ring and its popover above it (usage.tsx ContextChip) */
-.usage-chip-wrap {
-  display: inline-flex;
-}
-button.ctx-ring {
-  min-height: var(--h-xs);
-  width: var(--h-xs);
-  padding: 0;
-  border-radius: var(--r-full);
-}
-.ctx-ring circle {
-  fill: none;
-  stroke-width: 2.5;
-}
-.ctx-track {
-  stroke: var(--surface-3);
-}
-button.ctx-ring:hover .ctx-track {
-  stroke: var(--border);
-}
-.ctx-fill {
-  stroke: var(--c);
-  stroke-linecap: round;
-}
-/* the ring's strip: as wide as the composer's box, a cell a fact (Context, Usage, Limits, Auth); 2×2 on a phone.
-   A cell: its head (label, key figure right), its value, its foot. A cell that opens something tints on hover and
-   shows its chevron. */
-.ctx-strip {
-  display: flex;
-  gap: var(--sp-1);
-  padding: var(--sp-1);
-  overflow: hidden;
-  font-size: var(--text-sm);
-}
-html.phone .ctx-strip {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.ctx-cell {
-  position: relative;
-  flex: 1 1 0;
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  align-content: start;
-  gap: var(--sp-1);
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
-}
-.ctx-cell.ctx-context {
-  flex-grow: 1.5;
-}
-.ctx-cell.ctx-limits {
-  flex-grow: 1.3;
-  grid-template-rows: none;
-  gap: var(--sp-2);
-}
-.ctx-cell + .ctx-cell::before {
-  content: "";
-  position: absolute;
-  left: calc(var(--sp-1) / -2 - 0.5px);
-  top: var(--sp-2);
-  bottom: var(--sp-2);
-  width: 1px;
-  background: var(--border);
-}
-html.phone .ctx-cell:nth-child(odd)::before {
-  display: none;
-}
-.ctx-cell.go {
-  cursor: pointer;
-}
-.ctx-cell.go:is(:hover, :focus-visible) {
-  background: var(--hover);
-  outline: none;
-}
-.ctx-cell.go:hover::before,
-.ctx-cell.go:hover + .ctx-cell::before {
-  opacity: 0;
-}
-.ctx-head {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  min-height: 16px;
-  color: var(--fg-muted);
-}
-.ctx-val {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-width: 0;
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
-}
-.ctx-head .x {
-  margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-2)) auto;
-}
-.ctx-head .badge {
-  margin-left: auto;
-}
-/* the context cell's row, as a limit's: gauge, percent; its tokens on the next line */
-.ctx-row {
-  display: grid;
-  grid-template-columns: 96px 40px;
-  gap: var(--sp-3);
-  align-items: center;
-}
-.ctx-row .lcd {
-  justify-self: end;
-  font-size: var(--text-sm);
-}
-.ctx-tok {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
-  color: var(--fg);
-}
-.ctx-tok > svg {
-  color: var(--fg-muted);
-}
-.ctx-lim {
-  display: grid;
-  grid-template-columns: 5em 72px 40px;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.ctx-lim:is(.warn, .err) > span:first-child {
-  color: var(--c);
-}
-.ctx-lim .lcd {
-  justify-self: end;
-  font-size: var(--text-sm);
-}
-/* the running strip above the composer and its tasks popover (running.tsx RunningStrip) */
-/* the children chip and the running line, one row over the composer */
-.composer-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  box-sizing: border-box;
-  max-width: var(--composer-max);
-  margin: 0 auto;
-}
-.composer-row > .chip {
-  flex: none;
-  margin-bottom: var(--sp-1);
-}
-.composer-row > .run-strip {
-  flex: 1;
-  min-width: 0;
-}
-.run-strip {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  box-sizing: border-box;
-  max-width: var(--composer-max);
-  margin: 0 auto var(--sp-1);
-}
-button.run-line {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  text-align: left;
-}
-.run-total {
-  display: none;
-}
-.run-time {
-  margin-left: auto;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.run-chev {
-  flex: none;
-}
-.run-glyph {
-  display: inline-flex;
-  flex: none;
-  width: 12px;
-  justify-content: center;
-  color: var(--fg-muted);
-}
-.run-glyph.err {
-  color: var(--err);
-}
-.tasks-pop {
-  width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
-  box-sizing: border-box;
-  max-height: 60vh;
-  overflow: auto;
-}
-.task-group {
-  padding: var(--sp-1) var(--sp-2) 0;
-  color: var(--fg-muted);
-}
-.task-line {
-  display: flex;
-  align-items: center;
-}
-.task-line > .task-row {
-  flex: 1;
-  min-width: 0;
-}
-.task-stop {
-  visibility: hidden;
-}
-.task-line:hover > .task-stop,
-.task-stop:focus-within {
-  visibility: visible;
-}
-.task-row[aria-pressed="true"] {
-  background: var(--surface-3);
-}
-.task-row.ended {
-  color: var(--fg-muted);
-}
-button.task-fold {
-  justify-content: flex-start;
-  padding: var(--sp-1) var(--sp-2);
-  color: var(--fg-muted);
-  text-align: left;
-}
-.task-detail {
-  display: grid;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-1) calc(12px + var(--sp-2)); /* the rule starts where the task text starts */
-  padding-left: var(--sp-2);
-  border-left: 1px solid var(--border);
-}
-.task-row {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
-  gap: var(--sp-2);
-  align-items: center;
-  text-align: left;
-  min-height: 0;
-  padding: var(--sp-1) var(--sp-2);
-  font-size: var(--text-sm);
-}
-.box-row .chip-val {
-  max-width: 22ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.usage-pop {
-  width: min(460px, calc(100vw - 2 * var(--sp-4)));
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-sm);
-}
-.usage-pop-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
 .exe {
   display: flex;
   gap: var(--sp-2);
-  align-items: start;
 }
 .exe > label {
   flex: 1;
 }
-details.card.adv > summary {
+details.adv > summary {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
 }
-details.card.adv > summary b {
-  font-weight: 600;
-}
-details.card.adv[open] > summary {
+details.adv[open] > summary {
   margin-bottom: var(--sp-1);
 }
-/* loadout (models.tsx Loadout) */
-.slots {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-.slot {
-  position: relative;
+/* Settings › Models: the tabs and the host select on one line (settings.tsx); the loadout (models.tsx Loadout): the
+   slots left, the models to add right */
+.models-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  min-height: 112px;
-  padding: var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  cursor: grab;
-  outline: none;
-}
-.slot:focus-visible {
-  box-shadow: 0 0 0 2px var(--ring);
-}
-.slot .agent-glyph {
-  margin-top: var(--sp-3);
-}
-.slot.empty {
-  cursor: default;
-  border-style: dashed;
-  background: none;
   align-items: center;
-  justify-content: center;
-}
-.slot.empty.target {
-  border-color: var(--border-strong);
-  background: var(--selected);
-}
-.slot.off {
-  opacity: 0.55;
-}
-.slot > .badge {
-  position: absolute;
-  top: var(--sp-2);
-  left: var(--sp-2);
-}
-.slot-name {
-  font-weight: 500;
-  max-width: 100%;
-}
-.slot-effort {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-}
-.slot-empty {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-  text-align: center;
-}
-.slot-why {
-  color: var(--warn);
-}
-.slot-n {
-  position: absolute;
-  right: var(--sp-2);
-  bottom: var(--sp-2);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.loadout-search {
-  width: 220px;
-}
-.model-cols {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-content: space-between;
   gap: var(--sp-3);
+}
+.models-head > .tabs {
+  border-bottom: 0;
+}
+.builder {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--sp-6);
   align-items: start;
 }
-.model-col {
+/* Model slots (fallback order) */
+.slot-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-.model-col-head {
-  display: flex;
-  gap: var(--sp-2);
   align-items: center;
-  color: var(--fg-muted);
-  padding-bottom: var(--sp-1);
-}
-.model-col-group {
-  padding-top: var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-}
-.models-head {
-  flex-wrap: wrap;
-}
-.model-at {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.model-gap {
-  padding: 0 var(--sp-2);
-  overflow-wrap: anywhere;
-}
-button.model-row {
-  height: auto;
-  min-height: 28px;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: var(--sp-2);
-  font-weight: 400;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
   cursor: grab;
-  text-align: left;
 }
-button.model-row > .icon:last-child {
-  color: var(--fg-faint);
+.slot-row.off {
+  opacity: 0.55;
 }
-button.model-row.on > .icon:nth-last-child(2) {
+/* the model list's own height */
+.catalog {
+  max-height: 360px;
+}
+.att-peek .meta b {
   color: var(--fg);
 }
 .agent-glyph {
@@ -737,57 +226,30 @@ button.model-row.on > .icon:nth-last-child(2) {
 .agent-glyph.a-grok {
   color: var(--agent-grok);
 }
-/* the model menu (models.tsx ModelMenu) */
-button.model-chip {
-  gap: var(--sp-1);
-}
-button.model-chip.inh .chip-val {
-  color: var(--fg-muted);
+/* the model menu (models.tsx ModelMenu): the design's composer model picker */
+.btn.model-chip {
+  padding: 0 var(--sp-1);
+  max-width: 40ch;
 }
 .model-menu {
   width: 360px;
+  font-size: var(--t-sm); /* it opens inside the dock's xs foot */
   max-width: 92vw;
-  padding: var(--sp-1);
-  display: flex;
-  flex-direction: column;
 }
-.model-menu .pick > input {
-  font-size: var(--text-sm);
-  min-height: var(--h-md);
+/* the effort row: the label and every level of the model on one line, as the design's */
+.model-menu .menu-row .seg button {
+  padding: 0 6px;
 }
-.model-menu .pick-list {
+.model-list {
   max-height: 40vh;
+  overflow-y: auto;
 }
-.model-menu :is(button, label).mi {
-  width: 100%;
-  color: var(--fg);
-  text-align: left;
-  justify-content: flex-start;
-  padding: 0 var(--sp-2);
-}
-.model-menu label.mi:hover {
-  background-color: var(--hover);
-}
-.model-menu-foot {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-1) var(--sp-2);
-}
-.model-menu-foot button.link {
-  gap: var(--sp-1);
-}
-.model-menu button.usage-line {
-  justify-content: flex-start;
-  padding: var(--sp-1) var(--sp-2);
-  min-height: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-}
-.danger-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
+/* the kit's kbd box (ui-overlay's .mi kbd strips it until the kit draws it in menus) */
+.model-list kbd {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  box-shadow: inset 0 -1px 0 var(--border);
+  padding: 0 5px;
 }
 .settings .trust-file {
   margin-top: var(--sp-2);
@@ -796,57 +258,17 @@ button.model-chip.inh .chip-val {
   word-break: break-all;
 }
 @media (max-width: 960px) {
-  .settings-nav {
-    width: 200px;
-  }
-  .slots {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .model-cols {
-    grid-template-columns: 1fr;
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
   }
   .meter-row {
     grid-template-columns: 100px 72px 52px 1fr;
   }
 }
-.card > .seg {
+.section > .seg {
   align-self: flex-start;
 }
 
-/* Attachments: a chip in the text where its tag stands (attach.tsx AttChip), in the composer and in a sent message;
-   over it a card, the picture or a file's first lines; a click opens a picture big. */
-.att-chip-at {
-  display: inline;
-}
-.att-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  max-width: min(280px, 100%);
-  height: 24px;
-  padding: 0 var(--sp-2) 0 var(--sp-2);
-  margin: 0 1px;
-  vertical-align: middle;
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  white-space: nowrap;
-  user-select: none;
-  cursor: default;
-}
-.att-chip.act {
-  cursor: pointer;
-}
-.att-chip.comment .icon {
-  color: var(--accent);
-}
-.att-chip.img {
-  cursor: zoom-in;
-}
-.att-chip .icon {
-  flex: none;
-  color: var(--fg-muted);
-}
 .att-row {
   display: flex;
   flex-wrap: wrap;
@@ -861,11 +283,9 @@ button.model-chip.inh .chip-val {
   width: 288px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   pointer-events: none;
-  font-size: var(--text-sm);
 }
 .att-peek img,
 .att-peek .pic-wait {
@@ -881,21 +301,16 @@ button.model-chip.inh .chip-val {
 .att-peek .meta {
   display: flex;
   flex-direction: column;
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
   color: var(--fg-muted);
-}
-.att-peek .meta b {
-  color: var(--fg);
-  font-weight: 500;
 }
 .att-peek pre {
   margin: 0 var(--sp-2) var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   overflow: hidden;
-  border-radius: var(--r-sm);
   background: var(--surface-1);
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   white-space: pre;
 }
 .lightbox {
@@ -913,25 +328,23 @@ button.model-chip.inh .chip-val {
   max-height: 92vh;
   object-fit: contain;
 }
-.notice-log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 60vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.notice-log .error {
-  color: var(--err);
-}
-.notice-log .badge {
-  margin-left: var(--sp-1);
-}
 .chat-col > .older {
   align-self: center;
   margin-bottom: var(--sp-2);
+}
+/* Task routing (settings-tasks.tsx): a row a task, its editor under it */
+/* a task's accordion head (the kit's acc-head): its columns */
+.task-head {
+  grid-template-columns: 130px minmax(0, 1fr) auto auto;
+  width: 100%;
+  text-align: left;
+}
+.acc-item.open .chev {
+  transform: rotate(90deg);
+}
+.task-line {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
 }

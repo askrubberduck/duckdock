@@ -20,16 +20,16 @@ export function GroupRow({
   const h = foldHead(g.steps, g.texts)
   const preview = open ? undefined : foldPreview(g)
   return (
-    <div className="group steps-fold">
+    <div>
       <button
-        className="group-head ghost"
+        className="fold-row w-full"
         aria-expanded={open}
         onClick={toggle}
         title={foldCaption(g.steps)}
       >
         <Chev />
-        <span className="trunc">{h.count}</span>
-        <span className="kinds">
+        <span className="xs trunc">{h.count}</span>
+        <span className="hstack gap-1 flex-none">
           {h.kinds.map((k) => (
             <Icon
               key={k}
@@ -38,10 +38,10 @@ export function GroupRow({
             />
           ))}
         </span>
-        {h.failed > 0 && <span className="err">{h.failed} ✕</span>}
+        {h.failed > 0 && <span className="xs err flex-none">{h.failed} ✕</span>}
         {h.add || h.del ? (
           <Stat
-            className="stat"
+            className="meta ml-auto flex-none"
             add={h.add}
             del={h.del}
           />
@@ -53,7 +53,7 @@ export function GroupRow({
             <>
               {preview.text && (
                 <button
-                  className="fold-message ghost"
+                  className="fold-row w-full"
                   onClick={toggle}
                   title={preview.text}
                 >

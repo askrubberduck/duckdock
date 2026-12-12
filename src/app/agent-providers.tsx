@@ -2,7 +2,7 @@
 // The providers an agent with providers (opencode) runs: the connected ones as a list, and a picker over its whole
 // catalog (agent.providers). A key is a hostd secret <AGENT>_<VAR> behind the agent's env reference, which the agent
 // reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
-import { useContext, useState } from 'react'
+import { Fragment, useContext, useState } from 'react'
 
 import { dateText } from '../client/look.ts'
 import type { Client } from '../client/types.ts'
@@ -85,6 +85,7 @@ export function KeyField({
     shared && (noRef || !used) ? null : (
       <>
         <button
+          className="btn"
           type="button"
           onClick={() => (shared ? void save(undefined, false) : setAsk(true))}
         >
@@ -101,13 +102,18 @@ export function KeyField({
     )
   if (set && used && !edit) {
     return (
-      <div className="key-row">
+      <div className="line-row">
         <span className="mono">{envVar}</span>
-        <span className="dim small grow">
+        <span className="muted grow">
           {`${t('agents.keySet', { date: dateText(set.updatedAt) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
         </span>
         {set.over && <span className="badge accent">{t('env.over')}</span>}
-        <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>
+        <button
+          className="btn"
+          onClick={() => setEdit(true)}
+        >
+          {t('settings.secrets.replace')}
+        </button>
         {del}
       </div>
     )
@@ -115,13 +121,13 @@ export function KeyField({
   return (
     <>
       <form
-        className="key-row"
+        className="line-row"
         onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
       >
         <span className="mono">{envVar}</span>
         <input
           type="password"
-          className="grow"
+          className="input grow"
           autoComplete="new-password"
           name={`key-${envVar}`}
           placeholder={t('agents.keyPlaceholder')}
@@ -134,7 +140,7 @@ export function KeyField({
           <>
             <button
               type="button"
-              className="primary"
+              className="btn solid"
               onClick={() => save(undefined, true)}
             >
               {t('agents.useSaved')}
@@ -142,10 +148,11 @@ export function KeyField({
             {del}
           </>
         ) : (
-          <button className="primary">{t('common.save')}</button>
+          <button className="btn solid">{t('common.save')}</button>
         )}
         {edit && (
           <button
+            className="btn"
             type="button"
             onClick={() => setEdit(false)}
           >
@@ -153,7 +160,7 @@ export function KeyField({
           </button>
         )}
       </form>
-      <p className="dim small">{t('env.keyHint')}</p>
+      <p className="muted">{t('env.keyHint')}</p>
     </>
   )
 }
@@ -174,12 +181,12 @@ function KeyForm({
   const scope = useKeyScope()
   return (
     <form
-      className="key-row"
+      className="line-row"
       onSubmit={(e) => (e.preventDefault(), void save(v, scope.all).then((ok) => ok && (setV(''), done?.())))}
     >
       <input
         type="password"
-        className="grow mono"
+        className="input grow mono"
         autoComplete="new-password"
         name={`key-${envVar}`}
         placeholder={envVar}
@@ -188,11 +195,11 @@ function KeyForm({
         required
       />
       {scope.el}
-      <button className="primary">{t('common.save')}</button>
+      <button className="btn solid">{t('common.save')}</button>
       {cancel && (
         <button
           type="button"
-          className="ghost"
+          className="btn ghost"
           onClick={cancel}
         >
           {t('common.cancel')}
@@ -222,9 +229,9 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           retry={reload}
         />
       )}
-      {list && !shown.length && <div className="prov-empty dim">{t('providers.none')}</div>}
+      {list && !shown.length && <div className="card dashed muted">{t('providers.none')}</div>}
       {shown.length > 0 && (
-        <div className="prov-list">
+        <div className="card flush">
           {shown.map((p) => {
             const key = ours(p)
             const how = key
@@ -244,24 +251,21 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                   ]
                 : null
             return (
-              <div
-                key={p.id}
-                className="prov-item"
-              >
+              <Fragment key={p.id}>
                 <div
-                  className={`prov-row${key ? ' click' : ''}`}
+                  className="line-row inset"
+                  style={key ? { cursor: 'pointer' } : undefined}
                   onClick={key ? () => setEdit(edit === p.id ? null : p.id) : undefined}
                 >
                   <Mark name={p.name} />
-                  <span className="prov-name">
+                  <span className="setting-label grow">
                     <b>{p.name}</b>
-                    <small className="dim">{how}</small>
+                    <small className="muted">{how}</small>
                   </span>
-                  <span className="grow" />
                   {items && (
                     <span onClick={(e) => e.stopPropagation()}>
                       <MenuButton
-                        className="x"
+                        className="icon-btn"
                         label={t('providers.more', { name: p.name })}
                         items={() => items}
                       >
@@ -280,13 +284,14 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                     />
                   </div>
                 )}
-              </div>
+              </Fragment>
             )
           })}
         </div>
       )}
-      <div className="prov-foot">
+      <div className="hrow gap-2">
         <button
+          className="btn"
           type="button"
           disabled={!list}
           onClick={() => setAdding(true)}
@@ -297,7 +302,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
           />{' '}
           {t('providers.add')}
         </button>
-        <small className="dim">{t('providers.models')}</small>
+        <small className="muted">{t('providers.models')}</small>
       </div>
       {adding && list && (
         <AddProvider
@@ -346,7 +351,7 @@ function AddProvider({
     return (
       <div key={p.id}>
         <div
-          className={`row${opened ? ' sel' : ''}`}
+          className={`row${opened ? ' on' : ''}`}
           onClick={() => setOpen(opened ? null : p.id)}
         >
           <span className={`row-chev${opened ? ' open' : ''}`}>
@@ -357,7 +362,7 @@ function AddProvider({
           </span>
           <Mark name={p.name} />
           <b>{p.name}</b>
-          <span className="dim mono small">{p.id}</span>
+          <span className="muted mono">{p.id}</span>
           <span className="grow" />
           {on(p) && (
             <span className="prov-tick">
@@ -379,13 +384,14 @@ function AddProvider({
                   save={(v, all) => keep(p.env[0]!)(v, true, all)}
                   done={close}
                 />
-                <small className="dim">{t('providers.keyNote', { host, env: p.env[0] })}</small>
+                <small className="muted">{t('providers.keyNote', { host, env: p.env[0] })}</small>
               </>
             )}
             {p.login && (
               <>
                 <div>
                   <button
+                    className="btn"
                     type="button"
                     onClick={() => (close(), login(p.id))}
                   >
@@ -396,7 +402,7 @@ function AddProvider({
                     {t('providers.login')}
                   </button>
                 </div>
-                <small className="dim">{t('providers.loginNote')}</small>
+                <small className="muted">{t('providers.loginNote')}</small>
               </>
             )}
           </div>
@@ -412,6 +418,7 @@ function AddProvider({
     >
       <h3>{t('providers.title', { host })}</h3>
       <input
+        className="input"
         type="search"
         autoFocus
         placeholder={t('providers.search')}
@@ -427,9 +434,9 @@ function AddProvider({
               {xs.map(row)}
             </div>
           ))}
-        {s && !hits.length && <div className="dim small">{t('providers.noHits')}</div>}
+        {s && !hits.length && <div className="muted">{t('providers.noHits')}</div>}
       </div>
-      <small className="dim">{t('providers.found', { n: hits.length, all: list.length })}</small>
+      <small className="muted">{t('providers.found', { n: hits.length, all: list.length })}</small>
     </Dialog>
   )
 }

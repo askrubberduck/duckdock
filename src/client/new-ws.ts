@@ -26,11 +26,9 @@ export const ticketParams = (x: Ticket) => ({
 })
 
 // Where a new workspace's first chat runs, the app's New workspace screen and the TUI's n alike: the project's folder,
-// a new branch, or a branch, PR or ticket picked from its list. A project outside git has its folder only. key: the
-// spot's key in both lists.
+// a new branch, or a branch, PR or ticket picked from its list. A project outside git has its folder only.
 export type Spot = 'folder' | 'new' | 'branch' | 'pr' | 'ticket'
-export const SPOT_KEY: Record<Spot, string> = { folder: 'f', new: 'n', branch: 'b', pr: 'p', ticket: 't' }
-// Each place's name; the app shows the folder's path in its row instead.
+// Each place's name.
 export const SPOT_LABEL: Record<Spot, MsgKey> = {
   folder: 'newChat.folder',
   new: 'modal.src.new',

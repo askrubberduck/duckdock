@@ -26,6 +26,7 @@ export type SidePaneModel = {
   column: ReactNode // its groups or their strip (layout/main-area.tsx side)
   strip: boolean
   width: number | undefined // its own in px, dragged (layout-domain.ts); none: the stylesheet's
+  phead?: ReactNode // a phone's head and tabs (bar.tsx phoneHead) over its pane; a terminal keeps its own bar
 }
 export type SidePaneActions = {
   closeSide: () => void
@@ -49,6 +50,7 @@ export const sidePane = (
     column,
     strip,
     width,
+    phead,
   }: SidePaneModel,
   { closeSide, size, foldDock }: SidePaneActions,
 ) => {
@@ -71,7 +73,8 @@ export const sidePane = (
           label={t('panel.resize')}
         />
       )}
-      {head && (
+      {head && !at && phead}
+      {head && (at || !phead) && (
         <div className="bar phone-side-bar">
           <IconButton
             icon="arrowLeft"

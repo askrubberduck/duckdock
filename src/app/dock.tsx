@@ -31,10 +31,11 @@ import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
+import { pressKeys } from './side.tsx'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Boundary, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs } from './ui/ui.tsx'
 
 type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
@@ -313,8 +314,8 @@ type RowProps = {
   actions?: ReactNode
   said?: ProgramStatus // its own word on its state (Workspace.scriptStatus)
 }
-// One script, terminal-like (all mono, never chat's look): status dot, name, exit code, time and last output line; a click
-// shows its command and log.
+// One script (main.html .run-row): a dot while it runs, its name bold and its ports; under them its state, time and last
+// output line; its action at the end. A click shows its command and log.
 export function ScriptRow({
   id,
   name,
@@ -334,36 +335,44 @@ export function ScriptRow({
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed())
   const last = lastLine(log)
   return (
-    <section className={open ? 'open' : ''}>
+    <>
       <div
-        className="script-head"
+        className="line-row inset"
         onClick={toggle}
+        {...pressKeys(toggle)}
+        aria-expanded={open}
+        title={t('script.details')}
       >
-        <IconButton
-          icon={open ? 'chevronDown' : 'chevronRight'}
-          label={t('script.details')}
-          aria-expanded={open}
-        />
-        <span
-          className={`dot ${dot}`}
-          role="img"
-          title={state}
-          aria-label={state}
-        />
-        <span className="title trunc">{name}</span>
-        <Said s={said} />
-        {note}
-        {code != null && <span className={`exit${code ? ' err' : ' dim'}`}>{t('script.exit', { code })}</span>}
-        {time && <span className="dim time">{time}</span>}
-        <span
-          className="mono dim last trunc"
-          title={last}
-        >
-          {last}
-        </span>
+        <div className="grow">
+          <div className="hrow">
+            {dot && (
+              <span
+                className={`dot ${dot}`}
+                role="img"
+                title={state}
+                aria-label={state}
+              />
+            )}
+            <b className="trunc">{name}</b>
+            {note}
+          </div>
+          <div className="meta hrow run-state">
+            <span className={code ? 'err' : undefined}>{state}</span>
+            {time && <span>{time}</span>}
+            <Said s={said} />
+            {last && (
+              <span
+                className="trunc"
+                title={last}
+              >
+                {last}
+              </span>
+            )}
+          </div>
+        </div>
         {actions && (
           <span
-            className="acts"
+            className="hrow gap-1 flex-none"
             onClick={(e) => e.stopPropagation()}
           >
             {actions}
@@ -371,10 +380,15 @@ export function ScriptRow({
         )}
       </div>
       {open && (
-        <>
+        <div className="script-out">
           {command && (
-            <div className="script-cmd">
-              <code className="mono">{command}</code>
+            <div className="hrow gap-1">
+              <code
+                className="mono muted grow trunc"
+                title={command}
+              >
+                {command}
+              </code>
               <IconButton
                 icon="copy"
                 label={t('script.copyCmd')}
@@ -389,11 +403,11 @@ export function ScriptRow({
               onLink={(url) => links.host(url, host)}
             />
           ) : (
-            <div className="dim small">{t('panel.noOutput')}</div>
+            <div className="muted">{t('panel.noOutput')}</div>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </>
   )
 }
 
@@ -419,7 +433,7 @@ export function scriptDone(
 // A program's own word on its state (OSC 7501) in its role's colour, a script's or a terminal's; idle says nothing.
 function Said({ s, lead = '' }: { s?: ProgramStatus; lead?: string }) {
   const word = programWord(s)
-  return s && word ? <span className={`small ${PROGRAM_ROLE[s.state]}`}>{lead + word}</span> : null
+  return s && word ? <span className={PROGRAM_ROLE[s.state]}>{lead + word}</span> : null
 }
 
 // The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
@@ -464,7 +478,7 @@ export function Scripts({
   run,
   stop,
 }: {
-  client: Client
+  client: Client & Pick<WsClient, 'forwardPort'>
   host: string
   ws: Workspace
   ports: WorkspacePort[]
@@ -487,7 +501,7 @@ export function Scripts({
   useEffect(() => {
     void readScripts(client.call, host, ws.id).catch(() => {})
   }, [host, ws.id, tick, ws.running]) // running: a script another client started
-  const names = list ? ['setup', 'teardown', ...list.map((r) => r.name)] : []
+  const names = list ? ['setup', ...list.map((r) => r.name)] : []
   useEffect(() => {
     let live = true
     for (const name of names) {
@@ -510,39 +524,12 @@ export function Scripts({
 
   if (err) return <div className="pad err">{err}</div>
   if (!list) return <Empty>{t('common.loading')}</Empty>
+  // the setup's state and its log (main.html .run-foot), under the run scripts; teardown runs as the workspace goes
+  const setupId = `${host}/${ws.id}/setup`,
+    setupOpen = opened.has(setupId),
+    setupLog = () => (setupOpen ? opened.delete(setupId) : opened.add(setupId), bump((n) => n + 1))
   return (
     <div className="scripts">
-      <h4 className="group">{t('dock.setup')}</h4>
-      <ScriptRow
-        {...row('setup')}
-        name="setup"
-        dot={dotOf(setup?.state)}
-        state={setupText(setup)}
-        actions={
-          <>
-            <IconButton
-              icon={setup?.state === 'running' ? 'refresh' : 'play'}
-              label={setup?.state === 'running' ? t('panel.restart') : t('panel.run')}
-              onClick={() => run('setup')}
-            />
-            {setup?.state === 'running' && (
-              <IconButton
-                icon="stop"
-                label={t('panel.stop')}
-                onClick={() => stop(['setup'])}
-              />
-            )}
-          </>
-        }
-      />
-      <ScriptRow
-        {...row('teardown')}
-        name="teardown"
-        dot=""
-        state={t('script.notRun')}
-        note={<span className="dim small note trunc">{t('panel.teardownNote')}</span>}
-      />
-      <h4 className="group">{t('dock.scripts')}</h4>
       {!list.length && <Empty>{t('panel.noRun')}</Empty>}
       {list.map((s) => (
         <ScriptRow
@@ -551,43 +538,95 @@ export function Scripts({
           {...runRow(s, now, ws.scriptStatus?.[s.name])}
           note={
             <>
-              {s.default && <span className="dim small">{t('common.default')}</span>}
+              {s.default && <span className="muted">{t('common.default')}</span>}
               {s.running
                 && ports
                   .filter((p) => p.script === s.name)
                   .map((p) => (
-                    <a
+                    <span
                       key={p.port}
-                      className="port-link"
-                      href={portUrl(p)}
-                      onClick={(e) => (e.preventDefault(), e.stopPropagation(), links.host(portUrl(p), host))}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      :{p.port}
-                    </a>
+                      <SplitAction
+                        title={t('ports.copy')}
+                        onClick={() => copyPort(client, host, p)}
+                        extTitle={t('ports.open')}
+                        onExternal={() => links.host(portUrl(p), host)}
+                      >
+                        :{p.port}
+                      </SplitAction>
+                    </span>
                   ))}
             </>
           }
-          actions={
-            <>
-              <IconButton
-                icon={s.running ? 'refresh' : 'play'}
-                label={s.running ? t('panel.restart') : t('panel.run')}
-                onClick={() => run(s.name)}
-              />
-              {s.running && (
-                <IconButton
-                  icon="stop"
-                  label={t('panel.stop')}
-                  onClick={() => stop([s.name])}
-                />
-              )}
-            </>
-          }
+          actions={<RunStop {...{ running: s.running, run: () => run(s.name), stop: () => stop([s.name]) }} />}
         />
       ))}
+      <div className="run-foot">
+        <span className="trunc">
+          {setup?.state === 'ok' ? (
+            <span className="ok">✓ </span>
+          ) : setup?.state === 'failed' ? (
+            <span className="err">✕ </span>
+          ) : null}
+          {`${t('dock.setup')}: ${setupText(setup)}`}
+        </span>
+        <span className="hstack gap-2 flex-none">
+          <RunStop
+            running={setup?.state === 'running'}
+            run={() => run('setup')}
+            stop={() => stop(['setup'])}
+          />
+          <button
+            type="button"
+            className="link xs"
+            aria-expanded={setupOpen}
+            onClick={setupLog}
+          >
+            {t('view.log')}
+          </button>
+        </span>
+      </div>
+      {setupOpen && (
+        <LogView
+          text={logs.setup ?? ''}
+          onLink={(url) => links.host(url, host)}
+        />
+      )}
     </div>
   )
 }
+
+// A script's action (main.html .run-row): Run, or while it runs restart and Stop.
+const RunStop = ({ running, run, stop }: { running: boolean; run: () => void; stop: () => void }) =>
+  running ? (
+    <>
+      <IconButton
+        icon="refresh"
+        label={t('panel.restart')}
+        onClick={run}
+      />
+      <button
+        type="button"
+        className="btn sm"
+        onClick={stop}
+      >
+        {t('panel.stop')}
+      </button>
+    </>
+  ) : (
+    <button
+      type="button"
+      className="btn ghost sm"
+      onClick={run}
+    >
+      {t('panel.run')}
+    </button>
+  )
+
+// A port's URL to copy: on a remote host, the forwarded one (client/loopback.ts).
+const copyPort = (client: Pick<WsClient, 'forwardPort'>, host: string, p: WorkspacePort) =>
+  void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))
 
 // The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
 // open. On a remote host, open forwards it (client/loopback.ts).
@@ -595,30 +634,26 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
   return (
     <div className="scripts">
       {ports.map((p) => (
-        <section key={p.port}>
-          <div className="script-head port-head">
-            <span className="port">:{p.port}</span>
-            <span className="dim trunc">
+        <div
+          key={p.port}
+          className="line-row inset"
+        >
+          <span className="hstack gap-2">
+            <SplitAction
+              title={t('ports.copy')}
+              onClick={() => copyPort(client, host, p)}
+              extTitle={t('ports.open')}
+              onExternal={() => links.host(portUrl(p), host)}
+            >
+              :{p.port}
+            </SplitAction>
+            <span className="muted trunc">
               {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
             </span>
-            <span className="acts">
-              <button
-                className="ghost small"
-                onClick={() => void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))}
-              >
-                {t('ports.copy')}
-              </button>
-              <button
-                className="sm"
-                onClick={() => links.host(portUrl(p), host)}
-              >
-                {t('ports.open')}
-              </button>
-            </span>
-          </div>
-        </section>
+          </span>
+        </div>
       ))}
-      {host !== 'local' && <div className="dim small pad">{t('ports.viaHost', { host })}</div>}
+      {host !== 'local' && <div className="muted pad">{t('ports.viaHost', { host })}</div>}
     </div>
   )
 }

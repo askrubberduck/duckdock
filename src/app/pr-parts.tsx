@@ -4,23 +4,13 @@
 // the badge serve both. StackMap is the PR tab's.
 import { useRef, useState } from 'react'
 
-import {
-  CHECK_ROLE,
-  prBlock,
-  prRole,
-  prState,
-  prStatus,
-  PR_STATUS_ROLE,
-  prWords,
-  type PrStatus,
-} from '../client/look.ts'
+import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../client/look.ts'
 import { holderOf, prOf, forgeName } from '../client/prs.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
   checksSum,
-  type PrCheck,
   type PrDetail,
   type ProjectId,
   type PullRequest,
@@ -35,18 +25,18 @@ import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
 // Glyph + #N on GitHub's solid label, in its status's colour (look.ts prRole); running checks spin in place of the
-// glyph. The status in words only in the title and label, as the panel's head says it.
+// glyph. The status in words only in the title and label, as the panel's head says it. bare: #N alone (kit.html's).
 export const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
-export function PrBadge({ pr }: { pr: PullRequest }) {
+export function PrBadge({ pr, bare }: { pr: PullRequest; bare?: boolean }) {
   const label = `#${pr.number} · ${prWords(pr)}`
   return (
     <span
-      className={`badge pr-badge gh-label ${prRole(pr)}`}
+      className={`badge pr-badge ${prRole(pr)}`}
       role="img"
       aria-label={label}
       title={`${label} · ${pr.title}`}
     >
-      {prStatus(pr) === 'pending' ? (
+      {bare ? null : prStatus(pr) === 'pending' ? (
         <Spin />
       ) : (
         <Icon
@@ -81,38 +71,36 @@ export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdA
   }
 }
 
-// prMain's button: a short label, the full action as its title.
+// prMain's button: a short label (long: the PR tab's, which names the squash), the full action as its title.
 export function PrAction({
   pr,
   m,
   sum,
   acts,
+  long,
 }: {
   pr: PullRequest
   m: PrMain
   sum: PullRequest['checks']
   acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
+  long?: boolean
 }) {
   if (!m.act) return null
   const full = m.act === 'ready' ? undefined : m.act === 'archive' ? t('pr.merged') : t('pr.squash', { base: pr.base })
   return (
     <button
-      className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' go' : ''}`}
+      className={`btn sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' solid' : ''}`}
       disabled={!!m.why}
       title={m.why ? t(`pr.why.${m.why}`) : full}
       onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
     >
-      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : 'pr.mergeBtn')}
+      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : long ? 'pr.squashBtn' : 'pr.mergeBtn')}
     </button>
   )
 }
 
-const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
-  pass: 'check',
-  fail: 'x',
-  pending: 'spin',
-  skipped: 'minus',
-} // coloured by look.ts CHECK_ROLE
+// A GitHub role's status dot (ui.css .dot); none: hollow.
+export const DOT: Partial<Record<string, string>> = { 'gh-success': 'ok', 'gh-attention': 'warn', 'gh-danger': 'err' }
 
 // What the PR views do; the panel and the PR tab get the same (main.tsx prActs). refresh: the panel's (tick + 1),
 // which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no send buttons).
@@ -133,22 +121,6 @@ export type PrActs = {
 }
 
 export const Spin = () => <span className="spin" />
-export function StateIcon({ s }: { s: PrCheck['state'] }) {
-  const i = STATE_ICON[s]
-  return (
-    <span className={`state ${CHECK_ROLE[s]}`}>
-      {i === 'spin' ? (
-        <Spin />
-      ) : (
-        <Icon
-          name={i}
-          size={14}
-        />
-      )}
-    </span>
-  )
-}
-
 // The stack, top layer first and the trunk last. A row opens its PR in a tab; the workspace that has it: a button to
 // it; ⋯: stackRowItems.
 export function StackMap({
@@ -167,68 +139,72 @@ export function StackMap({
   acts: PrActs
 }) {
   return (
-    <section className="pr-stack">
-      <h4>{t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}</h4>
-      {stack.toReversed().map((p) => {
-        const w = holderOf(p, ws.projectId, others, ws.id),
-          other = w && w.id !== ws.id ? w : undefined
-        return (
-          <div
-            key={p.number}
-            role="button"
-            tabIndex={0}
-            aria-current={p.number === pr.number || undefined}
-            className={`row stack-row${p.number === pr.number ? ' sel' : ''}`}
-            title={t('pr.openPr')}
-            onClick={() => acts.openPr(p.number)}
-            onKeyDown={(e) =>
-              e.target === e.currentTarget
-              && (e.key === 'Enter' || e.key === ' ')
-              && (e.preventDefault(), acts.openPr(p.number))
-            }
-          >
-            <PrBadge pr={p} />
-            <span className="name grow trunc">{p.title}</span>
-            {other ? (
-              <button
-                className="sm"
-                title={t('pr.toWs', { name: wsLabel(other) })}
-                onClick={(e) => (e.stopPropagation(), acts.jump(other))}
-              >
-                <span className="trunc">{wsLabel(other)}</span>
-                <Icon
-                  name="chevronRight"
-                  size={12}
-                />
-              </button>
-            ) : (
-              w && <span className="dim small">{t('pr.here')}</span>
-            )}
-            <span onClick={(e) => e.stopPropagation()}>
-              <MenuButton
-                className="x"
-                label={t('menu.more')}
-                first
-                items={() =>
-                  stackRowItems(
-                    { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
-                    {
-                      openTab: () => acts.openPr(p.number),
-                      newWs: () => acts.newWs(p),
-                      switchTo: () => acts.switchTo(p),
-                      openGh: () => links.git(p.url, host),
-                    },
-                  )
-                }
-              >
-                <Icon name="more" />
-              </MenuButton>
-            </span>
-          </div>
-        )
-      })}
-      <div className="stack-trunk dim small mono">{stack[0]!.base}</div>
-    </section>
+    <div className="section">
+      <span className="section-label">
+        {t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}
+      </span>
+      <div>
+        {stack.toReversed().map((p) => {
+          const w = holderOf(p, ws.projectId, others, ws.id),
+            other = w && w.id !== ws.id ? w : undefined
+          return (
+            <div
+              key={p.number}
+              role="button"
+              tabIndex={0}
+              aria-current={p.number === pr.number || undefined}
+              className={`row${p.number === pr.number ? ' on' : ''}`}
+              title={t('pr.openPr')}
+              onClick={() => acts.openPr(p.number)}
+              onKeyDown={(e) =>
+                e.target === e.currentTarget
+                && (e.key === 'Enter' || e.key === ' ')
+                && (e.preventDefault(), acts.openPr(p.number))
+              }
+            >
+              <PrBadge pr={p} />
+              <span className="grow trunc">{p.title}</span>
+              {other ? (
+                <button
+                  className="btn sm flex-none"
+                  title={t('pr.toWs', { name: wsLabel(other) })}
+                  onClick={(e) => (e.stopPropagation(), acts.jump(other))}
+                >
+                  <span className="trunc">{wsLabel(other)}</span>
+                  <Icon
+                    name="chevronRight"
+                    size={12}
+                  />
+                </button>
+              ) : (
+                w && <span className="muted">{t('pr.here')}</span>
+              )}
+              <span onClick={(e) => e.stopPropagation()}>
+                <MenuButton
+                  className="icon-btn"
+                  label={t('menu.more')}
+                  first
+                  items={() =>
+                    stackRowItems(
+                      { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
+                      {
+                        openTab: () => acts.openPr(p.number),
+                        newWs: () => acts.newWs(p),
+                        switchTo: () => acts.switchTo(p),
+                        openGh: () => links.git(p.url, host),
+                      },
+                    )
+                  }
+                >
+                  <Icon name="more" />
+                </MenuButton>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <span className="meta">{stack[0]!.base}</span>
+    </div>
   )
 }
 

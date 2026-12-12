@@ -10,6 +10,7 @@ import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { factRows } from './fact-list.tsx'
 import { useLoad } from './settings-kit.tsx'
+import { Select } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 // The ticket's own acts, the phone's too (serve --remote allows these): a move to one of its tracker's statuses, a
@@ -46,33 +47,26 @@ export function TicketActs({
     >
       <h4>{t('ticket.acts')}</h4>
       <label className="r">
-        <span className="lab">{t('ticket.moveTo')}</span>
-        <select
-          aria-label={t('ticket.moveTo')}
+        <span className="meta">{t('ticket.moveTo')}</span>
+        <Select
+          label={t('ticket.moveTo')}
           value=""
           disabled={busy || !sts?.length}
-          onChange={(e) =>
-            e.target.value
+          onChange={(v) =>
+            v
             && go(
-              client.tickets.move(k, e.target.value, origin),
+              client.tickets.move(k, v, origin),
               (r) => (notify(t('ticket.moved', { key: k, state: r.state }), 'ok'), done()),
             )
           }
-        >
-          <option value="">{at}</option>
-          {sts
-            ?.filter((s) => s.name !== at)
-            .map((s) => (
-              <option
-                key={s.id}
-                value={s.id}
-              >
-                {s.name}
-              </option>
-            ))}
-        </select>
+          options={[
+            { value: '', label: at },
+            ...(sts?.filter((s) => s.name !== at).map((s) => ({ value: s.id, label: s.name })) ?? []),
+          ]}
+        />
       </label>
       <textarea
+        className="textarea"
         rows={3}
         value={text}
         aria-label={t('ticket.comment')}
@@ -81,7 +75,7 @@ export function TicketActs({
       />
       <div className="r">
         <button
-          className="sm"
+          className="btn sm"
           aria-expanded={!!draft}
           onClick={() => setDraft(draft ? null : { title: '', body: '', parent: k })}
         >
@@ -89,7 +83,7 @@ export function TicketActs({
         </button>
         <span className="grow" />
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={busy || !text.trim()}
           onClick={() =>
             go(
@@ -107,12 +101,14 @@ export function TicketActs({
           data-ticket-new
         >
           <input
+            className="input"
             value={draft.title}
             aria-label={t('ticket.newTitle')}
             placeholder={t('ticket.newTitle')}
             onChange={set('title')}
           />
           <textarea
+            className="textarea"
             rows={4}
             value={draft.body}
             aria-label={t('ticket.newBody')}
@@ -120,9 +116,9 @@ export function TicketActs({
             onChange={set('body')}
           />
           <label className="r">
-            <span className="lab">{t('ticket.parent')}</span>
+            <span className="meta">{t('ticket.parent')}</span>
             <input
-              className="mono"
+              className="input mono"
               value={draft.parent}
               aria-label={t('ticket.parent')}
               placeholder={t('ticket.noParent')}
@@ -132,7 +128,7 @@ export function TicketActs({
           <div className="r">
             <span className="grow" />
             <button
-              className="sm primary"
+              className="btn sm solid"
               disabled={busy || !draft.title.trim()}
               onClick={() =>
                 go(
@@ -257,13 +253,13 @@ export function TicketEdit({
         <h4>{t('ticket.editing')}</h4>
         <span className="grow" />
         <button
-          className="sm"
+          className="btn sm"
           onClick={close}
         >
           {t('ticket.cancel')} <kbd>esc</kbd>
         </button>
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={busy || !title.trim()}
           onClick={save}
         >
@@ -275,9 +271,9 @@ export function TicketEdit({
           className="needs"
           data-changed={changed.map((x) => x.field).join(' ')}
         >
-          <span className="tag need">{t('ticket.changedTitle')}</span>
+          <span className="badge line accent">{t('ticket.changedTitle')}</span>
           <div className="w">
-            <ul className="small">
+            <ul>
               {changed.map((x) => (
                 <li key={x.field}>
                   <b>{t(`ticket.f.${x.field}`)}</b>
@@ -286,108 +282,94 @@ export function TicketEdit({
                   ) : (
                     <>
                       {' '}
-                      <span className="dim">{x.was || '—'}</span> → {x.now || '—'}
+                      <span className="muted">{x.was || '—'}</span> → {x.now || '—'}
                     </>
                   )}
                 </li>
               ))}
             </ul>
-            <span className="dim small">{t('ticket.changedNote')}</span>
+            <span className="muted">{t('ticket.changedNote')}</span>
           </div>
         </div>
       )}
       <label className="f">
-        <span className="lab">{t('ticket.newTitle')}</span>
+        <span className="meta">{t('ticket.newTitle')}</span>
         <input
+          className="input"
           value={title}
           aria-label={t('ticket.newTitle')}
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
       <label className="f">
-        <span className="lab">{t('ticket.kind')}</span>
-        <select
-          aria-label={t('ticket.kind')}
+        <span className="meta">{t('ticket.kind')}</span>
+        <Select
+          label={t('ticket.kind')}
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
-        >
-          <option value="">{t('ticket.noKind')}</option>
-          {ks.map((k) => (
-            <option
-              key={k}
-              value={k}
-            >
-              {kindName(k)}
-            </option>
-          ))}
-        </select>
+          onChange={setKind}
+          options={[{ value: '', label: t('ticket.noKind') }, ...ks.map((k) => ({ value: k, label: kindName(k) }))]}
+        />
       </label>
       <div className="f">
-        <span className="lab">{t('page.criteriaTitle')}</span>
+        <span className="meta">{t('page.criteriaTitle')}</span>
         {crits.map((c, j) => (
           <div
             key={j}
             className="crow"
             data-crow={j}
           >
-            <span className="dim mono">{j + 1}</span>
+            <span className="muted mono">{j + 1}</span>
             <input
+              className="input"
               value={c}
               aria-label={t('ticket.criterion', { n: j + 1 })}
               onChange={(e) => setCrits((cs) => cs.map((x, i) => (i === j ? e.target.value : x)))}
             />
             <IconButton
-              icon="x"
+              icon="trash"
               label={t('ticket.remove')}
               onClick={() => setCrits((cs) => cs.filter((_, i) => i !== j))}
             />
           </div>
         ))}
         <button
-          className="sm ghost"
+          className="btn sm ghost"
           onClick={() => setCrits((cs) => [...cs, ''])}
         >
           + {t('ticket.addCriterion')}
         </button>
       </div>
       <label className="f">
-        <span className="lab">{t('ticket.newBody')}</span>
+        <span className="meta">{t('ticket.newBody')}</span>
         <textarea
+          className="textarea"
           rows={9}
           value={rest}
           aria-label={t('ticket.newBody')}
           onChange={(e) => setRest(e.target.value)}
         />
-        <span className="dim small">{t('ticket.bodyNote')}</span>
+        <span className="muted">{t('ticket.bodyNote')}</span>
       </label>
       <label className="f">
-        <span className="lab">{t('ticket.status')}</span>
-        <select
-          aria-label={t('ticket.status')}
+        <span className="meta">{t('ticket.status')}</span>
+        <Select
+          label={t('ticket.status')}
           value={status}
           disabled={!sts?.length}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="">{v.ticket.state}</option>
-          {sts
-            ?.filter((s) => s.name !== v.ticket.state)
-            .map((s) => (
-              <option
-                key={s.id}
-                value={s.id}
-              >
-                {s.name}
-              </option>
-            ))}
-        </select>
+          onChange={setStatus}
+          options={[
+            { value: '', label: v.ticket.state },
+            ...(sts?.filter((s) => s.name !== v.ticket.state).map((s) => ({ value: s.id, label: s.name })) ?? []),
+          ]}
+        />
       </label>
       <div className="f">
-        <span className="lab">{t('page.links')}</span>
+        <span className="meta">{t('page.links')}</span>
         <div className="links">
           {rels.map((l) => (
             <button
               key={`${l.rel} ${l.key}`}
-              className="bchip"
+              className="chip"
               data-elink={`${l.rel} ${l.key}`}
               title={t('ticket.remove')}
               onClick={() => setRels((ls) => ls.filter((x) => x !== l))}
@@ -402,16 +384,17 @@ export function TicketEdit({
           ))}
         </div>
         <div className="r">
-          <select
-            aria-label={t('ticket.linkKind')}
+          <Select
+            label={t('ticket.linkKind')}
             value={add.rel}
-            onChange={(e) => setAdd({ ...add, rel: e.target.value as 'blockedBy' | 'related' })}
-          >
-            <option value="blockedBy">{t('ticket.blockedBy')}</option>
-            <option value="related">{t('ticket.related')}</option>
-          </select>
+            onChange={(rel) => setAdd({ ...add, rel })}
+            options={[
+              { value: 'blockedBy' as const, label: t('ticket.blockedBy') },
+              { value: 'related' as const, label: t('ticket.related') },
+            ]}
+          />
           <input
-            className="mono"
+            className="input mono"
             value={add.key}
             aria-label={t('ticket.linkKey')}
             placeholder={t('ticket.linkKey')}
@@ -419,7 +402,7 @@ export function TicketEdit({
             onKeyDown={(e) => e.key === 'Enter' && !e.metaKey && !e.ctrlKey && addLink()}
           />
           <button
-            className="sm"
+            className="btn sm"
             disabled={!add.key.trim()}
             onClick={addLink}
           >
@@ -431,7 +414,7 @@ export function TicketEdit({
         className="f"
         data-readiness
       >
-        <span className="lab">{t('ticket.readiness')}</span>
+        <span className="meta">{t('ticket.readiness')}</span>
         {factRows(row.facts.filter((f) => f.id !== 'factory'))}
       </div>
     </div>

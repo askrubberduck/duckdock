@@ -73,18 +73,18 @@ test('the running line counts what runs in the chat, no children, no run scripts
   expect(html()).not.toMatch(/[◐⧗▶]/)
   expect(html()).not.toContain('role="dialog"')
 
-  await press((e) => e.props.className === 'ghost run-line')
+  await press((e) => e.props.className === 'run-line')
   await frame()
   expect(html()).toContain('role="dialog"')
-  expect(html()).toContain('<b>Background tasks</b><span class="dim">1 command</span>')
+  expect(html()).toContain('<b>Background tasks</b><span class="muted trunc">1 command</span>')
   expect(html()).toMatch(/Commands<\/div>.*dev server/)
   expect(html()).not.toContain('Check handlers')
   expect(html()).not.toContain('$ bun run dev') // nothing opened yet
-  await press((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
+  await press((e) => e.props.className === 'btn ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toMatch(
-    /dev server.*<div class="task-detail"><div class="task-cmd mono dim trunc".*\$ bun run dev.*class="log term-log"/,
+    /dev server.*<div class="task-detail"><div class="mono muted trunc".*\$ bun run dev.*class="log term-log"/,
   ) // under its row
   expect(all(el).find((e) => e.type === LogView)!.props.text).toContain('listening on :3000')
   expect(html()).toContain('Copy output')
@@ -169,7 +169,7 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
     await s.renderOnce()
   })
   const html = renderToStaticMarkup(el as ReactElement)
-  expect(html).toContain('⑂ <b>Subagent</b> · Explore · Check handlers')
+  expect(html).toContain('⑂ <b>Subagent</b><span class="meta"> · Explore · Check handlers</span>')
   expect(html).toContain('title="The chat&#x27;s agent started it. duckdock shows its steps.">built-in</span>')
   expect(html).toContain('haiku · started by opus 5.5 · 1 tool use')
   expect(html).toContain('src/**/*.ts') // its own step

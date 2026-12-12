@@ -11,7 +11,7 @@ import {
 } from '../../client/search.ts'
 import { ago, hitPath } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { MarkGlyph } from '../side.tsx'
+import { MarkGlyph } from '../marks.tsx'
 import type { PickItem } from '../ui/menu.tsx'
 
 type SearchActions = { open: (x: MsgRow) => void; all?: () => void }

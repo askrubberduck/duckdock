@@ -14,23 +14,23 @@ import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 const v = (o: Record<string, string>) => o as CSSProperties
+// A fact: its name and value, mono and tabular, its least width so a value that changes moves nothing; zero dims, an
+// escape or a closed PR an error, a hot host a warning. No accent: nothing here needs the human.
 const Fact = ({ f }: { f: MetFact }) => (
   <span
-    className={`mf${f.tone ? ` ${f.tone === 'zero' ? 'z' : f.tone}` : ''}`}
-    style={v({ '--w': `${f.w ?? 0}ch` })}
+    className={`hstack gap-1 meta${f.tone === 'warn' ? ' warn' : ''}`}
+    style={{ minWidth: `${f.w ?? 0}ch` }}
     data-k={f.k}
   >
     {f.name && <span>{f.name}</span>}
-    <b>{f.value}</b>
-    {f.x && <i>{f.x}</i>}
+    <b className={f.tone === 'bad' ? 'err' : f.tone === 'zero' || f.tone === 'warn' ? undefined : 'ink'}>{f.value}</b>
+    {f.x && <span className="faint">{f.x}</span>}
     {f.meter !== undefined && (
-      <span
-        className="meter"
-        style={v({ '--v': `${Math.round(f.meter * 100)}%` })}
-      >
-        <s />
+      <span className="meter">
+        <i style={{ width: `${Math.round(f.meter * 100)}%` }} />
       </span>
     )}
   </span>
@@ -52,16 +52,16 @@ function HostMetricCard({
   const h = state.hosts.find((x) => x.name === host)
   const top = procs ? procRows(procs, 'chats', 'mem', new Set(['own']), procNames(h)).filter((r) => r.depth === 0) : []
   return (
-    <div className={`fh-card${hot ? ' hot' : ''}`}>
-      <div className="fh-top">
-        <span className="fh-name">{host}</span>
-        {hot && <span className="an-hot">HOT</span>}
-        {hot && <span className="fh-check">{hot}</span>}
+    <div className={`card tight${hot ? ' bad' : ''}`}>
+      <div className="hrow flex-wrap">
+        <span className={`mono strong${hot ? ' err' : ''}`}>{host}</span>
+        {hot && <span className="badge warn line">HOT</span>}
+        {hot && <span className="meta">{hot}</span>}
         <span className="grow" />
         {call && (
           <button
             type="button"
-            className={`fh-btn${open ? ' on' : ''}`}
+            className="btn ghost sm"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
@@ -71,8 +71,8 @@ function HostMetricCard({
       </div>
       <HostLoad hist={hist} />
       {open && top.length > 0 && (
-        <div className="fh-procs">
-          <table>
+        <div>
+          <table className="table">
             <tbody>
               {top.slice(0, 6).map((r) => {
                 const [cv, cu] = cpuParts(r.cpu),
@@ -81,11 +81,11 @@ function HostMetricCard({
                   <tr key={r.key}>
                     <td>{r.label}</td>
                     <td className="num">
-                      <b>{cv}</b>
+                      <b className="ink">{cv}</b>
                       {cu}
                     </td>
                     <td className="num">
-                      <b>{mv}</b> {mu}
+                      <b className="ink">{mv}</b> {mu}
                     </td>
                   </tr>
                 )
@@ -133,13 +133,13 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
   )
   return (
     <div
-      className="ff-met"
+      className="inspector ff-met"
       role="dialog"
       aria-label={t('factory.met.open')}
       data-metrics
     >
-      <div className="mh">
-        <h4>
+      <div className="insp-head">
+        <b className="hstack gap-2 grow">
           {pc && (
             <i
               className="pc"
@@ -147,30 +147,28 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
             />
           )}
           {title}
-        </h4>
-        {at > 0 && <span className="dt">{fmtTime(at)}</span>}
-        <button
-          className="x"
-          aria-label={t('settings.close')}
+        </b>
+        {at > 0 && <span className="meta">{fmtTime(at)}</span>}
+        <IconButton
+          icon="x"
+          label={t('settings.close')}
           onClick={close}
-        >
-          ×
-        </button>
+        />
       </div>
-      <div className="mb">
-        {!ps.length && <p className="dim">{t('factory.met.none')}</p>}
+      <div className="insp-body">
+        {!ps.length && <span className="muted">{t('factory.met.none')}</span>}
         {sections.map(
           (s) =>
             (s.rows.length > 0 || s.notes.length > 0) && (
               <section
                 key={s.id}
-                className="ms"
+                className="vstack gap-1"
                 data-sec={s.id}
                 aria-label={t(`factory.met.${s.id}`)}
               >
-                <h5>{t(`factory.met.${s.id}`)}</h5>
+                <div className="section-label">{t(`factory.met.${s.id}`)}</div>
                 {s.id === 'host' ? (
-                  <div className="ff-host">
+                  <div className="vstack">
                     {s.rows.map((r) =>
                       r.hist?.length ? (
                         <HostMetricCard
@@ -187,16 +185,17 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
                   s.rows.map((r) => (
                     <div
                       key={r.key}
-                      className={`mr${r.all ? ' tot' : ''}`}
+                      className={`line-row dense items-baseline${r.all ? ' muted' : ''}`}
+                      data-all={r.all || undefined}
                     >
                       <span
-                        className="rl trunc"
+                        className="hstack gap-2 mono trunc"
                         style={r.pc ? v({ '--pc': r.pc }) : undefined}
                       >
                         {r.pc && <i className="pc" />}
                         {r.label}
                       </span>
-                      <span className="mfs">
+                      <span className="hstack flex-wrap gap-3 justify-end">
                         {r.facts.map((f) => (
                           <Fact
                             key={f.k}
@@ -210,7 +209,7 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
                 {s.notes.map((n, i) => (
                   <div
                     key={i}
-                    className="mn"
+                    className="hstack flex-wrap gap-3"
                   >
                     {n.map((f) => (
                       <Fact
@@ -225,12 +224,12 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
         )}
         {settings && (
           <section
-            className="ms set"
+            className="vstack gap-1 items-start"
             aria-label={t('factory.met.set')}
           >
-            <h5>{t('factory.met.set')}</h5>
+            <div className="section-label">{t('factory.met.set')}</div>
             <button
-              className="sm"
+              className="btn sm"
               data-met-settings
               onClick={settings}
             >

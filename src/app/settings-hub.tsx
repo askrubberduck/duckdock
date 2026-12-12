@@ -60,8 +60,8 @@ export function HubPage({
   const set = !!hub && pick === hub && !changing // the hub as it is: its name, Change… and Stop hub
   return (
     <>
-      <p className="dim">{t('hub.intro')}</p>
-      {!!hub && <p className="dim small">{t('hub.kits')}</p>}
+      <p className="muted">{t('hub.intro')}</p>
+      {!!hub && <p className="muted">{t('hub.kits')}</p>}
       <Row
         id="hub-host"
         title={t('hub.host')}
@@ -81,9 +81,14 @@ export function HubPage({
         {set ? (
           <>
             <span className="mono">{hub}</span>
-            <button onClick={() => setChanging(true)}>{t('hub.change')}</button>
             <button
-              className="danger"
+              className="btn"
+              onClick={() => setChanging(true)}
+            >
+              {t('hub.change')}
+            </button>
+            <button
+              className="btn danger"
               onClick={() => setPick(null)}
             >
               {t('hub.stopHub')}
@@ -110,6 +115,7 @@ export function HubPage({
       {pick === null && hub && (
         <div>
           <button
+            className="btn"
             disabled={s.busy}
             onClick={() => go(null)}
           >
@@ -124,7 +130,7 @@ export function HubPage({
           note={t('hub.membersOf', { host: pick })}
         >
           <Err e={checkErr} />
-          {!check && !checkErr && <p className="dim small">{t('hub.checking')}</p>}
+          {!check && !checkErr && <p className="muted">{t('hub.checking')}</p>}
           {!!check?.members.length && (
             <List
               label={t('hub.members')}
@@ -147,11 +153,11 @@ export function HubPage({
               ))}
             </List>
           )}
-          {check && !check.members.length && <p className="dim small">{t('hub.noMembers')}</p>}
-          <p className="dim small">{t('hub.key')}</p>
+          {check && !check.members.length && <p className="muted">{t('hub.noMembers')}</p>}
+          <p className="muted">{t('hub.key')}</p>
           <div>
             <button
-              className="primary"
+              className="btn solid"
               disabled={s.busy || !check}
               onClick={() => go(pick)}
             >
@@ -190,7 +196,7 @@ export function HubPage({
                   action={
                     m.error ? (
                       <button
-                        className="sm"
+                        className="btn sm"
                         disabled={s.busy}
                         onClick={() => go(hub)}
                       >
@@ -202,7 +208,7 @@ export function HubPage({
               ))}
             </List>
           )}
-          <p className="dim small">{t('hub.fallback')}</p>
+          <p className="muted">{t('hub.fallback')}</p>
         </Sec>
       )}
       {hub && pick === hub && (
@@ -210,9 +216,9 @@ export function HubPage({
           id="hub-through"
           title={t('hub.through')}
         >
-          <div className="secret-row">
+          <div className="line-row">
             <b>{t('hub.trackers')}</b>
-            <span className="dim small grow">{t('hub.trackersNote', { host: hub })}</span>
+            <span className="muted grow">{t('hub.trackersNote', { host: hub })}</span>
             <button
               className="link"
               onClick={toTrackers}
@@ -221,9 +227,9 @@ export function HubPage({
             </button>
           </div>
           {toMcp && (
-            <div className="secret-row">
+            <div className="line-row">
               <b>{t('settings.page.mcp')}</b>
-              <span className="dim small grow">
+              <span className="muted grow">
                 {servers && `${servers} · `}
                 {t('hub.mcpNote', { host: hub })}
               </span>

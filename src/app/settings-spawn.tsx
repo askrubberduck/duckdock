@@ -115,8 +115,8 @@ export function SpawnSec({
         )}
       {row(
         'agents',
-        <span className="spawn-agents">
-          {!agents.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+        <span className="hrow flex-wrap">
+          {!agents.length && <span className="muted">{t('spawn.agentsAll')}</span>}
           {agents.map((c, i) => (
             <span
               key={`${i}:${configText(c)}`}
@@ -131,7 +131,7 @@ export function SpawnSec({
                   ),
               )}
               <IconButton
-                icon="x"
+                icon="trash"
                 label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
                 onClick={() =>
                   void put(

@@ -20,14 +20,14 @@ import { asRemote } from './tauri.ts'
 afterAll(() => (asRemote(false), width(1280)))
 const SELECTORS = [
   '.report',
-  '.report-tiles',
+  '.kpis',
   '.report-chart',
   '.all-changes',
   '.diff-head',
   '.diff-body',
   '.composer',
   '.composer .chip-text',
-  '.composer button.primary',
+  '.composer .send-btn',
   '.settings-main',
   '#sec-push',
   '#sec-notify-approval',
@@ -44,7 +44,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     expect([sel, out.includes(sel)]).toEqual([sel, true])
     return out
   }
-  const report = await until(await host(() => Report({ client: mock as never, close() {} })), 'class="report-tiles"')
+  const report = await until(await host(() => Report({ client: mock as never, close() {} })), 'class="kpis"')
   const diff = await until(
     await host(() => {
       const c = useChanges({
@@ -79,7 +79,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
         ),
       )
     }),
-    'class="row diff-head',
+    'class="file-hdr diff-head',
   )
   // as main.tsx builds it for a paired device: no permission chip, no model menu or agent options, no plan badge
   const composer = html(
@@ -95,7 +95,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
       rows: 1,
       placeholder: 'What to do?',
       mode: 'plan',
-      chips: createElement('span', { className: 'dim small hint' }, 'a hint'),
+      chips: createElement('span', { className: 'muted' }, 'a hint'),
       model: undefined,
     }),
   )
@@ -131,7 +131,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390])
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none')
   for (const [k, sel] of [
-    ['report', '.report-tiles'],
+    ['report', '.kpis'],
     ['report', '.report-chart'],
     ['diff', '.diff-head'],
     ['composer', '.composer'],
@@ -142,10 +142,10 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     for (const x of b(k, sel)) expect([k, sel, x.x >= 0 && x.x + x.w <= 390]).toEqual([k, sel, true])
   }
   // the composer: its text nearly full width, Send on the phone; the keyboard up, both above it
-  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer button.primary')[0]!]
+  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer .send-btn')[0]!]
   expect(ta.w).toBeGreaterThan(300)
   expect(send.x + send.w).toBeLessThanOrEqual(390)
-  expect(b('composerKb', '.composer button.primary')[0]!).toSatisfy((x) => x.y + x.h <= 380)
+  expect(b('composerKb', '.composer .send-btn')[0]!).toSatisfy((x) => x.y + x.h <= 380)
   expect(b('notifications', '.settings-main')[0]!.w).toBe(390)
 }, 30_000)
 

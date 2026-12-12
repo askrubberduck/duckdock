@@ -3,6 +3,7 @@
 @import "./ui/ui-overlay.css";
 @import "./ui/ui-tabs.css";
 @import "./ui/ui-content.css";
+@import "./ui/ui-components.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./style-shell.css";
 @import "./style-chat.css";
@@ -14,14 +15,14 @@
 @import "./style-agents.css";
 @import "./style-usage.css";
 @import "./style-work.css";
+@import "./style-feed.css";
+@import "./style-artifacts.css";
 @import "./style-factory.css";
 @import "./style-hosts.css";
 @import "./style-lane.css";
 @import "./style-phone.css";
-@import "./style-settings-mcp.css";
 @import "./style-factory-line.css";
 @import "./style-factory-board.css";
 @import "./style-factory-metrics.css";
 @import "./style-quote.css";
 @import "./style-kits.css";
-@import "./style-rest.css";

@@ -17,6 +17,7 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
+import { ProjectsPage } from './settings-fleet.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
@@ -419,7 +420,7 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
   type R = Awaited<ReturnType<typeof open>>
   const nav = (r: R, at: string) =>
     r
-      .find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith(at))
+      .find((e) => e.props.className?.startsWith?.('nav-it') && e.key?.startsWith(at))
       .map((e) => [e.key, !!e.props['aria-current']])
   const tabs = (r: R) => r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
   const opened: R[] = []
@@ -430,14 +431,11 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
   }
   try {
     const r = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
-    const repos = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
-    expect(repos.map((e) => text(e.props.children))).toEqual([
-      'demolocalserver-1',
-      'notes · local',
-      'legacylocal',
-      'appserver-1',
-    ])
-    expect(nav(r, 'r/').filter(([, on]) => on)).toEqual([['r/o:github.com/me/demo', true]])
+    // the nav's one Projects item stays on for a project's page; its table lists one row per origin
+    expect(nav(r, 'projects')).toEqual([['projects', true]])
+    const r2 = await at({ tab: 'projects' })
+    const page = r2.find((e) => e.type === ProjectsPage)[0]!.props
+    expect(page.repos.map(page.repoName)).toEqual(['demo', 'notes · local', 'legacy', 'app'])
     const copies = r.find((e) => e.props.name === 'copy')[0]!.props
     expect(copies.options.map((o: { label: string }) => o.label)).toEqual(['local', 'server-1'])
     expect(copies.value).toBe('server-1/p5')
@@ -1066,7 +1064,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
       const modes = is((e) => e.type === 'input' && e.props.type === 'radio')(h.all())
       expect(modes.length).toBe(3)
       expect(modes.every((x) => !x)).toBe(true)
-      expect(is((e) => e.type === 'button' && e.props.className === 'danger sm')(h.all())).toEqual([false])
+      expect(is((e) => e.type === 'button' && e.props.className === 'btn danger sm')(h.all())).toEqual([false])
     } finally {
       h.done()
     }
@@ -1239,43 +1237,45 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
 
 // A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it. Environment's
 // rows open nothing: each links to its host's own tab Environment.
-test("git opens with no host row open; Environment's host link opens that host's tab Environment", async () => {
+test("git opens with no host row open; Environment's Effective tab shows the picked host's own values", async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts()
   try {
-    // mcp shows its rows once dock.json reads
-    for (const tab of ['env', 'git'] as const) {
-      const r = await host(() =>
-        Settings({
-          client: { call: mock.call, ...noDock } as never,
-          tickets: mockTickets() as never,
-          init: { tab, host: 'local' },
-          close() {},
-          login() {},
-          logout() {},
-          install() {},
-          addHost() {},
-          reconnect() {},
-          openFile() {},
-          fileItems: () => [],
-        }),
-      )
-      if (tab === 'env') {
-        await act(async () => r.find((e) => e.type === EnvAll)[0]!.props.toHost('server-1'))
-        await r.settle()
-        expect(text(r.find((e) => e.type === 'h2')[0]!.props.children)).toBe('server-1')
-        expect(r.find((e) => e.type === Tab && e.props.on).map((e) => text(e.props.children))).toEqual([
-          t('settings.hostTab.env'),
-        ])
-        expect(r.find((e) => e.type === EnvTab)).toHaveLength(1)
-      } else {
-        const rows = r.find((e) => e.type === HostRows)
-        expect(rows.length).toBeGreaterThan(0)
-        expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
-      }
-      r.done()
-    }
+    const r = await host(() =>
+      Settings({
+        client: { call: mock.call, ...noDock } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'git', host: 'local' },
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const rows = r.find((e) => e.type === HostRows)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
+    r.done()
+    const env = await host(() => EnvAll({ client: { call: mock.call, ...noDock } as never, copy: false, files: false }))
+    const tab = (on?: true) => env.find((e) => e.type === Tab && (!on || e.props.on)).map((e) => text(e.props.children))
+    await act(async () =>
+      env
+        .find((e) => e.type === Tab)
+        .at(-1)!
+        .props.onClick(),
+    )
+    await env.settle()
+    expect(tab(true)).toEqual([`${t('env.effective')} local`])
+    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['local'])
+    await act(async () => env.find((e) => e.props.name === 'env-host')[0]!.props.onChange('server-1'))
+    await env.settle()
+    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['server-1'])
+    env.done()
   } finally {
     state.hosts = was
   }
@@ -1315,12 +1315,12 @@ test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at 
     await act(async () => s.find((e) => e.type === 'input')[0]!.props.onChange({ target: { value: 'github' } }))
     await s.settle()
     const found = s
-      .find((e) => e.props.className === 'found')[0]!
+      .find((e) => e.props.className === 'rail-group found')[0]!
       .props.children[0].filter((b: ReactElement<any>) => text(b.props.children).startsWith(t('settings.page.git')))
     expect(found).toHaveLength(1) // General's About matches "github" too
     await act(async () => found[0].props.onClick())
     await s.settle()
-    expect(text(s.find((e) => e.type === 'h2')[0]!.props.children)).toBe(t('settings.page.git'))
+    expect(text(s.find((e) => e.type === 'h1')[0]!.props.children)).toBe(t('settings.page.git'))
     expect(s.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('gh')
     s.done()
     const h = await host(settings('hub'))

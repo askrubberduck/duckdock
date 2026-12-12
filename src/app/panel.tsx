@@ -76,7 +76,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
   const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
   const workLink = work && (
     <button
-      className="ghost work-link"
+      className="btn ghost work-link"
       onClick={work.open}
     >
       <Icon
@@ -95,14 +95,14 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
     conflicts = c.st?.conflicts?.length ?? 0
   const sync = conflicts ? (
     <span
-      className="count err"
+      className="meta err"
       title={t('git.conflicts', { n: conflicts })}
     >
       !{conflicts}
     </span>
   ) : s && (s.ahead || s.behind) ? (
     <span
-      className="count"
+      className="meta"
       title={[s.behind && tn('panel.commitsToPull', s.behind), s.ahead && tn('panel.commitsToPush', s.ahead)]
         .filter(Boolean)
         .join(', ')}
@@ -118,7 +118,6 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
     v,
     vErr,
     again,
-    failed,
     arts,
     threads,
     hasArts,
@@ -156,7 +155,7 @@ export const panelActs = ({ menuWork }: PanelView) =>
   menuWork && (
     <div className="acts">
       <MenuButton
-        className="x"
+        className="icon-btn"
         label={t('menu.more')}
         first
         items={() => panelItems(menuWork.key, menuWork.open)}

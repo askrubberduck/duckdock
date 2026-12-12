@@ -1,4 +1,4 @@
-/* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
+/* settings screen (settings.tsx): the rail (style-shell.css), the content column, a footer for drafts */
 .settings-screen {
   position: fixed;
   inset: 0;
@@ -6,75 +6,34 @@
   display: flex;
   background: var(--bg);
 }
+/* the rail is a column whose list scrolls; on a slim tablet its parts flow as one row of chips (style-phone.css) */
 .settings-nav {
-  width: 240px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  background: var(--surface-1);
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-2);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  min-height: 0;
 }
-.settings-search {
-  width: 100%;
-  margin-bottom: var(--sp-2);
+@media (max-width: 960px) {
+  .settings-nav {
+    width: 200px;
+  }
+}
+.settings-nav > .rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+html.tablet.slim .settings-nav :is(.rail-search, .rail-scroll, .rail-group) {
+  display: contents;
+  overflow: visible;
+}
+html.tablet.slim .settings-nav .rail-head {
+  display: none;
 }
 [data-tauri] .settings-nav {
   padding-top: var(--titlebar-h);
 } /* under the window buttons (main.tsx data-tauri) */
-.settings-nav button:not(.x) {
-  gap: 0;
-  justify-content: flex-start;
-  text-align: left;
-  padding: 0 var(--sp-2);
+.text-row > input {
   width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-.settings-nav button.nav-item {
-  gap: var(--sp-2);
-}
-.settings-nav .nav-item.on {
-  font-weight: 500;
-}
-.settings-nav .nav-item > .icon {
-  color: var(--fg-muted);
-}
-.settings-nav .nav-item > .lab-tag {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: var(--sp-1) var(--sp-1);
-}
-html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
-  color: inherit;
-}
-.settings-nav .nav-host {
-  color: var(--fg);
-}
-/* an off host: not a page; Enable (and Remove) beside its name */
-.settings-nav .host-off {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-}
-.settings-nav .host-off button:not(.x) {
-  width: auto;
-}
-.settings-nav .pad {
-  padding: var(--sp-1) var(--sp-2);
-}
-.nav-group {
-  display: flex;
-  align-items: center;
-  margin: var(--sp-3) var(--sp-1) var(--sp-1) var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--fg-muted);
-  text-transform: lowercase;
 }
 .settings-main {
   flex: 1;
@@ -82,190 +41,86 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   display: flex;
   flex-direction: column;
 }
-.settings-head {
-  display: flex;
-  align-items: center;
-  padding: var(--sp-3) var(--sp-6) 0;
-}
-.settings-head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+/* the settings head: the page's wider inset */
+.settings-main > .topbar {
+  padding: 0 var(--sp-6);
 }
 .settings-body {
   flex: 1;
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-6) var(--sp-6);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-6) var(--sp-8);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
 }
-.settings-screen .settings-body > :not(.modal-bg) {
+.settings-body > :not(.modal-bg) {
   width: 100%;
-  max-width: 880px;
+  max-width: 820px;
   flex-shrink: 0;
 }
-/* a project's head: its origin and path, its copies */
-.settings .layer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-}
-.settings .layer-bar > .mono {
+/* a project's head (the kit info strip): a long origin or path wraps */
+.info-strip > .mono {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 /* a page's tabs: a rule under the whole strip */
 .settings-body > .tabs {
-  gap: var(--sp-1);
   margin-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
 }
-.settings .settings-body > .tabs button.tab {
-  gap: var(--sp-2);
-  background: none;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
-.settings .settings-body > .tabs button.tab:hover:not(.on) {
-  color: var(--fg);
-  box-shadow: inset 0 -2px var(--border-strong);
-}
-.settings .layer-bar > select {
-  max-width: 100%;
-}
-/* sections are flat: spacing and a faint divider instead of a box */
-.settings .card {
-  scroll-margin-top: var(--sp-2);
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: var(--sp-2) 0 var(--sp-4);
-}
-.settings .card.danger-zone {
-  border: 1px solid color-mix(in srgb, var(--err) 40%, transparent);
-  border-radius: var(--r-lg);
-  padding: var(--sp-3) var(--sp-4);
-}
-.settings .card p {
-  margin: 0;
-}
-/* a row: title and a one-line description left, the control right */
-/* not a sidebar .row: no pointer, text wraps */
-.settings .card.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) 0 var(--sp-3);
-  cursor: auto;
-  white-space: normal;
-}
-.settings .card.row > header {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-.settings .card.row > header > b {
-  font-weight: 500;
-}
-.settings .card.row > header > .dim {
-  font-size: var(--text-sm);
-}
-.settings .card.row > header > .hint {
-  overflow-wrap: anywhere;
-}
-/* a long control (text, a form) goes under its title */
-.settings .card.row:has(> :is(textarea, .wide)) {
-  grid-template-columns: minmax(0, 1fr);
-}
-/* a group of rows under one heading: its last row's hairline is the group's */
-.settings .card > .host-page > .card.row:last-of-type {
-  border-bottom: 0;
-}
 /* a text setting: its title and chip, the field, the hint */
-.settings .card.text-row {
+.section.text-row {
   border: 0;
   padding: 0;
   gap: var(--sp-1);
 }
-.settings .card.text-row > header {
+.text-row > header {
   min-height: 0;
 }
-.settings .card.text-row:not(.p-runs) > header > b {
+.text-row:not(.p-runs) > header > b {
   font-weight: 400;
   color: var(--fg-muted);
 }
-.settings .card.text-row.p-runs > header {
+.text-row.p-runs > header {
   margin-top: var(--sp-2);
 }
-.settings .card.text-row.p-runs > header > b {
-  font-weight: 500;
-}
-.settings .card.text-row.p-runs > .kv {
-  margin-top: var(--sp-1);
-}
-.settings .card.text-row > input {
-  width: 100%;
-}
-.settings .card.text-row:not(.wide) > input {
+.text-row:not(.wide) > input,
+.text-row.remote > .dd-sel {
   max-width: 300px;
 }
-.settings .card.text-row > small {
-  font-size: var(--text-sm);
-}
-.settings .card.text-row.remote {
+.text-row.remote {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--sp-1) var(--sp-4);
 }
-.settings .card.text-row.remote > select {
-  max-width: 300px;
-}
-.settings .card.text-row.remote > :is(small, .banner) {
+.text-row.remote > :is(small, .banner),
+.field > small {
   grid-column: 1 / -1;
 }
-/* a field as a section row: label left, control right; a long one (text, a list) under its label */
-.settings .field {
+/* a field: label left, control on the rows' axis (.setting-row); a long one (text, a list) under its label */
+.field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--sp-1) var(--sp-4);
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-6);
   align-items: center;
+  justify-items: start;
   color: var(--fg-muted);
 }
-.settings .field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]), .kv)) {
+.field:has(> :is(textarea, input:not([type="number"], [type="checkbox"]))) {
   grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
 }
-.settings .field small {
-  grid-column: 1 / -1;
-  font-size: var(--text-sm);
+.field > small,
+.text-row > small {
+  font-size: var(--t-sm);
 }
-.settings .field > input[type="number"] {
+.field > input[type="number"] {
   width: 12ch;
 }
-.settings label {
+/* a bare label stacks its text over its control; a label with a class takes its class's layout (kit .check) */
+.settings label:not([class]) {
   display: grid;
-}
-.settings label.mode {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-  color: var(--fg);
-}
-.settings input[type="radio"],
-.settings input[type="checkbox"] {
-  flex: none;
-  margin: 0;
 }
 .settings .modes {
   display: flex;
@@ -273,15 +128,14 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   gap: var(--sp-1);
 }
 .settings .mode {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-md);
+  color: var(--fg);
 }
 .settings .mode.on {
   background: var(--selected);
-}
-.settings code {
-  font-size: var(--text-sm);
-  color: var(--fg);
 }
 .settings-foot {
   border-top: 1px solid var(--border);
@@ -297,121 +151,15 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
 .settings-foot > * {
   max-width: 880px;
 }
-.dirty {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  max-width: 880px;
-}
-.dirty button {
-  white-space: nowrap;
-}
 .settings .mark {
-  font-size: var(--text-sm);
   white-space: nowrap;
 }
-.kv {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  align-items: flex-start;
-}
-.kv-row {
-  display: flex;
-  gap: var(--sp-1);
-  width: 100%;
-  align-items: center;
-}
-.kv-row input:not([type]) {
-  flex: 1;
-  min-width: 0;
-}
-.kv-row.bad input {
-  border-color: var(--err);
-}
-.kv-row.run-row {
-  flex-wrap: wrap;
-}
-.kv-row.run-row input:nth-of-type(1) {
-  max-width: 100px;
-}
-.kv-row.run-row input:nth-of-type(2) {
-  max-width: 168px;
-}
-.kv-row.run-row input:nth-of-type(4) {
-  max-width: 88px;
-}
-.kv-row.run-row label {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.tools td {
-  padding: var(--sp-1) var(--sp-3);
-}
-/* a number with its unit inside one box (settings-kit UnitField), days or never (DaysField), a host's own (Over) */
-.unit-in {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--h-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-}
-.unit-in:focus-within {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.unit-in input {
-  width: 56px;
-  min-height: 0 !important;
-  border: 0;
-  background: transparent;
-  box-shadow: none !important;
-  text-align: right;
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-}
-.unit-in > span {
-  color: var(--fg-muted);
-  padding-right: var(--sp-2);
-}
-.unit-in.dis {
-  opacity: 0.45;
-}
-.spawn-ctl {
+.spawn-ctl,
+fieldset.host-page {
   border: 0;
   margin: 0;
   padding: 0;
   min-width: 0;
-}
-.spawn-agents {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.days-ctl {
-  display: inline-flex;
-  gap: var(--sp-2);
-  align-items: center;
-  justify-self: end;
-  margin-left: auto;
-}
-.days-ctl .chk {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.days-ctl .chk input {
-  flex: none;
-  margin: 0;
-}
-.days-ctl button.link {
-  color: var(--accent);
 }
 /* a folded block with chips of its values (settings-kit ChipFold) */
 .arc-sub {
@@ -425,43 +173,17 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   min-height: 40px;
   cursor: pointer;
 }
-.arc-sub-head .chev {
-  transition: transform 0.15s;
-}
 .arc-sub.open > .arc-sub-head .chev {
   transform: rotate(90deg);
 }
 .arc-sub-body {
   padding-left: var(--sp-6);
 }
-.secret-add {
-  display: flex;
-  gap: var(--sp-2);
-}
-.secret-add input {
-  flex: 1;
-  min-width: 0;
-}
-.secret-row,
-.key-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-1) 0;
-  border-top: 1px solid var(--border);
-}
-.secret-row .confirm input {
-  width: 180px;
-}
 .repo-row {
   display: grid;
   gap: var(--sp-1);
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
-}
-.confirm {
-  display: inline-flex;
-  gap: var(--sp-1);
 }
 /* a host's system facts: a grid of tiles */
 .sys-grid {
@@ -478,18 +200,12 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
   flex-direction: column;
   gap: var(--sp-1);
   min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 /* host pages: a disconnected host's controls are disabled by the fieldset */
 fieldset.host-page {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -501,7 +217,80 @@ fieldset.p-fields:disabled {
 fieldset.p-remote {
   margin-bottom: calc(-1 * var(--sp-3));
 }
-.settings fieldset.p-remote > .card {
+.p-remote > .section {
   border: 0;
   padding-bottom: 0;
+}
+/* Factory layer inheritance chain (settings-host-factory.tsx): the layer that the page edits */
+.fac-legend .cur > .src {
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+}
+/* a row's hint past its first sentence (settings-kit Row) */
+.setting-more > summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline dotted;
+}
+.setting-more > summary::-webkit-details-marker {
+  display: none;
+}
+.setting-more > span {
+  display: block;
+  margin-top: 2px;
+}
+/* Environment (settings-vault.tsx): one hairline under its tabs and the Effective tab's host */
+.env-tabs {
+  border-bottom: 1px solid var(--border);
+}
+/* Factory settings (settings-host-factory.tsx): a key's lowercase label starts with a capital; the advanced fold */
+.fac-row .setting-label > b::first-letter {
+  text-transform: uppercase;
+}
+.fac-adv > summary {
+  width: fit-content;
+  padding: var(--sp-2) 0;
+  cursor: pointer;
+}
+/* Settings › Permissions (settings-permissions.tsx): the flow's four steps, the rule's examples side by side, the rule
+   that the probe hits */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.fstep {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px var(--sp-3);
+  border-right: 1px solid var(--border);
+}
+.fstep:last-child {
+  border-right: none;
+}
+.perm-ex {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.perm-rules tr.hit {
+  background: var(--selected);
+}
+/* a vault secret's facts in its list body (settings-vault.tsx) */
+.ls-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+}
+.ls-facts dt {
+  color: var(--fg-muted);
+}
+.ls-facts dd {
+  margin: 0;
+  min-width: 0;
 }

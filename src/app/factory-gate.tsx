@@ -35,7 +35,7 @@ export const gateForm = (
   { setKinds, setClasses, setOff, prim, note, where, checked, verdict }: GateActions,
 ) => (
   <div
-    className="fac-gl"
+    className="vstack gap-3"
     data-gate={g.i.key}
   >
     {g.i.writes ? (
@@ -50,20 +50,22 @@ export const gateForm = (
         }
       />
     ) : (
-      <div className="fac-quote">
-        <span className="fac-untrusted">{t('factory.untrusted')}</span>
-        <pre>{g.i.prompt}</pre>
+      <div className="vstack gap-1">
+        <span className="meta warn">{t('factory.untrusted')}</span>
+        <div className="output">
+          <pre>{g.i.prompt}</pre>
+        </div>
       </div>
     )}
     {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here; a write batch has none */}
     {!g.i.writes && (
-      <div>
-        <span className="fac-lab">{t('factory.kind')}</span>
+      <div className="vstack gap-1 items-start">
+        <span className="section-label">{t('factory.kind')}</span>
         {g.i.url ? (
           <div>
             {kindName(g.i.kind)}{' '}
             <Link
-              className="link small"
+              className="link"
               href={g.i.url}
               kind="git"
               host={g.p.host}
@@ -72,11 +74,15 @@ export const gateForm = (
             </Link>
           </div>
         ) : (
-          <div className="fac-choices">
+          <div
+            className="seg flex-wrap"
+            role="group"
+            data-choices
+          >
             {kindsFor(g.p.config).map((x) => (
               <button
                 key={x}
-                className="fac-choice"
+                className={(kinds[g.k] ?? g.i.kind) === x ? 'on' : undefined}
                 aria-pressed={(kinds[g.k] ?? g.i.kind) === x}
                 onClick={() => setKinds({ ...kinds, [g.k]: x })}
               >
@@ -88,13 +94,17 @@ export const gateForm = (
       </div>
     )}
     {!g.i.writes && (
-      <div>
-        <span className="fac-lab">{t('factory.class')}</span>
-        <div className="fac-choices">
+      <div className="vstack gap-1 items-start">
+        <span className="section-label">{t('factory.class')}</span>
+        <div
+          className="seg flex-wrap"
+          role="group"
+          data-choices
+        >
           {classNames(g.p.config).map((x) => (
             <button
               key={x}
-              className="fac-choice"
+              className={(classes[g.k] ?? g.i.class) === x ? 'on' : undefined}
               data-class={x}
               aria-pressed={(classes[g.k] ?? g.i.class) === x}
               onClick={() => setClasses({ ...classes, [g.k]: x })}
@@ -106,19 +116,20 @@ export const gateForm = (
       </div>
     )}
     <input
+      className="input"
       aria-label={t('factory.note')}
       placeholder={t('factory.note')}
       {...note(g.k)}
     />
-    <div className="fac-verd">
+    <div className="vstack">
       <div
-        className="fac-acts"
+        className="hrow flex-wrap gap-1"
         data-verdicts
       >
         {gateVerdicts(g.i).map((v) => (
           <button
             key={v}
-            className="sm"
+            className="btn sm"
             onClick={() => verdict(g, v)}
           >
             {t(`factory.${v}`)}
@@ -132,12 +143,10 @@ export const gateForm = (
         />
         <span className="grow" />
         {g.i.writes && (
-          <span className="dim small">
-            {t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}
-          </span>
+          <span className="muted">{t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}</span>
         )}
         <button
-          className="sm primary"
+          className="btn sm solid"
           disabled={!!g.i.writes && !checked(g).length}
           onClick={prim(() => verdict(g, 'go'))}
         >
@@ -145,26 +154,26 @@ export const gateForm = (
           <kbd>{kbd('↵')}</kbd>
         </button>
       </div>
-      {!g.i.writes && <div className="dim small">{t('factory.researchHint', { key: g.i.key })}</div>}
+      {!g.i.writes && <div className="muted">{t('factory.researchHint', { key: g.i.key })}</div>}
     </div>
-    <div className="fac-gr">
-      <div>
-        <span className="fac-lab">{t('factory.whyHere')}</span>
+    <div className="vstack gap-3">
+      <div className="vstack gap-1">
+        <span className="section-label">{t('factory.whyHere')}</span>
         <div>{g.i.writes ? [...new Set(g.i.writes.map((w) => w.why))].join('; ') : whyLine(g.i.why) || '—'}</div>
-        {g.i.writes && g.i.why && <div className="dim small">{whyLine(g.i.why)}</div>}
+        {g.i.writes && g.i.why && <div className="muted">{whyLine(g.i.why)}</div>}
       </div>
-      {g.i.writes && <div className="dim small">{t('factory.writes.after')}</div>}
+      {g.i.writes && <div className="muted">{t('factory.writes.after')}</div>}
       {g.i.spawnedFrom && (
         <div>
           <span
-            className="badge fac-link"
+            className="badge"
             data-link="from"
           >
             {t('factory.from', { key: g.i.spawnedFrom })}
           </span>
         </div>
       )}
-      <div className="dim small">{where(g.p)}</div>
+      <div className="muted">{where(g.p)}</div>
     </div>
   </div>
 )

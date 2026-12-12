@@ -12,7 +12,7 @@ import type { FactoryItem } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
-import { InBody } from './ui/ui.tsx'
+import { IconButton, InBody } from './ui/ui.tsx'
 
 // An act on a ticket (its card's buttons, its chip's menu) or a release (its panel's).
 export type InspectAct = {
@@ -28,7 +28,18 @@ export type InspectAct = {
 const IN_HEAD = new Set(['why', 'kind', 'class', 'agent', 'reviewer', 'blockers'])
 
 // Fixed at the top right, 420 wide, in body (InBody).
-function Panel({ label, close, children, ...rest }: { label: string; close: () => void; children: ReactNode }) {
+function Panel({
+  label,
+  head,
+  close,
+  children,
+  ...rest
+}: {
+  label: string
+  head: ReactNode
+  close: () => void
+  children: ReactNode
+}) {
   return (
     <InBody>
       <Popover
@@ -36,35 +47,36 @@ function Panel({ label, close, children, ...rest }: { label: string; close: () =
         close={close}
         role="dialog"
         aria-label={label}
-        className="fac-insp"
+        className="inspector fac-insp"
         {...rest}
       >
-        <button
-          className="fac-insp-x mono"
-          aria-label={t('settings.close')}
-          onClick={close}
-        >
-          {t('factory.insp.esc')}
-        </button>
-        {children}
+        <div className="insp-head">
+          <div className="grow">{head}</div>
+          <IconButton
+            icon="x"
+            label={t('settings.close')}
+            onClick={close}
+          />
+        </div>
+        <div className="insp-body">{children}</div>
       </Popover>
     </InBody>
   )
 }
 const Row = ({ r }: { r: InspectRow }) => (
-  <>
-    <span className="dim">{r.label}</span>
+  <div className="line-row dense">
+    <span className="muted">{r.label}</span>
     <span className={r.tone}>
       {r.mark && <b>{r.mark} </b>}
       {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${AGENT_NAME[r.agent]} `}</span>}
       {r.text}
     </span>
-  </>
+  </div>
 )
 const Acts = ({ acts }: { acts: InspectAct[] }) =>
   acts.length > 0 && (
     <div
-      className="fac-insp-acts"
+      className="hrow flex-wrap gap-2"
       role="group"
       aria-label={t('factory.insp.acts')}
       data-acts
@@ -72,7 +84,7 @@ const Acts = ({ acts }: { acts: InspectAct[] }) =>
       {acts.map((x) => (
         <button
           key={x.label}
-          className={`sm${x.primary ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+          className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
           title={x.title}
           disabled={x.disabled}
           onClick={() => x.act()}
@@ -113,13 +125,13 @@ export function InspectBody({
     }),
     secs = inspectOf(i, d).filter((s) => !IN_HEAD.has(s.id))
   return (
-    <div data-insp={i.key}>
-      <div className="mono dim small">{head.line}</div>
-      <div className="dim small">{head.why}</div>
-      <div
-        className="fac-insp-kv"
-        data-kv
-      >
+    <div
+      className="vstack gap-3"
+      data-insp={i.key}
+    >
+      <div className="mono xs muted">{head.line}</div>
+      <div className="muted">{head.why}</div>
+      <div data-kv>
         {head.kv.map((r) => (
           <Row
             key={r.label}
@@ -130,14 +142,13 @@ export function InspectBody({
       {secs.map((s) => (
         <div
           key={s.id}
-          className="fac-insp-sec"
           data-sec={s.id}
         >
-          <div className="fac-insp-l dim">{t(`factory.insp.${s.id}`)}</div>
-          <div className="fac-insp-v">
-            {s.note && <div>{s.note}</div>}
+          <div className="section-label">{t(`factory.insp.${s.id}`)}</div>
+          <div>
+            {s.note && <div className="xs">{s.note}</div>}
             {s.inline ? (
-              <div className="fac-insp-fs">
+              <div className="hstack flex-wrap gap-2 xs">
                 {s.rows.map((r) => (
                   <span
                     key={r.label}
@@ -151,10 +162,10 @@ export function InspectBody({
               s.rows.map((r, n) => (
                 <div
                   key={n}
-                  className={`fac-insp-r ${r.tone ?? ''}`}
+                  className={`crit${r.tone ? ` ${r.tone}` : ''}`}
                 >
                   {r.mark && <b>{r.mark}</b>}
-                  {r.label && <span className="dim">{r.label}</span>}
+                  {r.label && <span className="muted">{r.label}</span>}
                   <span>
                     {r.text}
                     {r.agent && <span className={`agent-glyph a-${r.agent}`}>{` ${AGENT_NAME[r.agent]}`}</span>}
@@ -185,28 +196,29 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
   return (
     <Panel
       label={`${t('factory.insp.title')} · ${rl?.next ?? t('factory.rel.candidate')}`}
+      head={
+        <>
+          <div className="mono xs muted">
+            [factory.release] · {p.name} · {p.host}
+          </div>
+          <b>
+            {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
+            {sha && ` · ${short(sha)}`}
+          </b>
+        </>
+      }
       close={close}
       data-insp-rel={p.id}
     >
-      <div className="mono dim small">
-        [factory.release] · {p.name} · {p.host}
-      </div>
-      <h3>
-        {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
-        {sha && ` · ${short(sha)}`}
-      </h3>
-      {line && <div className="dim small">{line === 'hold' ? t('factory.rel.hold') : line}</div>}
+      {line && <div className="muted">{line === 'hold' ? t('factory.rel.hold') : line}</div>}
       <Acts acts={acts} />
-      <div
-        className="fac-insp-sec"
-        data-sec="facts"
-      >
-        <div className="fac-insp-l dim">{t('factory.rel.facts')}</div>
-        <div className="fac-insp-v">
+      <div data-sec="facts">
+        <div className="section-label">{t('factory.rel.facts')}</div>
+        <div>
           {candidateFacts(runs, p.signoff).map((f) => (
             <div
               key={f.id}
-              className={`fac-insp-r ${factRole(f)}`}
+              className={`crit ${factRole(f)}`}
             >
               <b>{factGlyph(f)}</b>
               <span>{f.id}</span>
@@ -214,18 +226,15 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
           ))}
         </div>
       </div>
-      <div
-        className="fac-insp-sec"
-        data-sec="runs"
-      >
-        <div className="fac-insp-l dim">{t('factory.rel.runs')}</div>
-        <div className="fac-insp-v">
+      <div data-sec="runs">
+        <div className="section-label">{t('factory.rel.runs')}</div>
+        <div>
           {runs.map((i) => (
             <div
               key={i.key}
-              className="fac-insp-r"
+              className="crit"
             >
-              <span className="dim">{i.key}</span>
+              <span className="muted">{i.key}</span>
               <span>
                 {titleOf(i)} · {t(`factory.state.${i.state}`)}
               </span>

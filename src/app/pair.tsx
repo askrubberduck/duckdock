@@ -112,26 +112,36 @@ export function Pair({
     </div>
   )
   const kv = (rows: [string, string | undefined][]) => (
-    <dl className="pair-kv">
-      {rows.filter(([, v]) => v).map(([k, v]) => [<dt key={`${k}t`}>{k}</dt>, <dd key={`${k}d`}>{v}</dd>])}
-    </dl>
+    <div className="card flush">
+      {rows
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <div
+            key={k}
+            className="line-row inset"
+          >
+            <span className="muted">{k}</span>
+            <span className="trunc">{v}</span>
+          </div>
+        ))}
+    </div>
   )
   const mac = w?.node ?? undefined
+  // pair-tablet.html: the name, then the title with the state's glyph in its colour, the note under it
   const hero = (icon: 'check' | 'x' | 'key' | null, title: string, note: string) => (
-    <div className="pair-hero">
-      {icon ? (
-        <span className={`pair-badge ${icon === 'check' ? 'ok' : 'err'}`}>
-          <Icon name={icon} />
-        </span>
-      ) : (
-        <span
-          className="logo"
-          role="img"
-          aria-label="duckdock"
-        />
-      )}
-      <h2>{title}</h2>
-      <p className="dim">{note}</p>
+    <div className="hrow gap-3">
+      <span className="mono strong">duckdock</span>
+      <div>
+        <h1 className="title hrow gap-2">
+          {icon && (
+            <span className={icon === 'check' ? 'ok' : 'err'}>
+              <Icon name={icon} />
+            </span>
+          )}
+          {title}
+        </h1>
+        <span className="xs muted">{note}</span>
+      </div>
     </div>
   )
   return (
@@ -146,6 +156,7 @@ export function Pair({
             <label className="pair-entry">
               {cells(code, true)}
               <input
+                className="input"
                 name="pair-code"
                 aria-label={t('devices.code')}
                 value={code}
@@ -187,9 +198,9 @@ export function Pair({
       <div className="pair-dock">
         {st === 'code' && (
           <>
-            <div className="dim small">{t('pair.hint')}</div>
+            <div className="muted">{t('pair.hint')}</div>
             <button
-              className="primary"
+              className="btn solid"
               disabled={code.length !== 8 || busy}
               onClick={() => void submit()}
             >
@@ -200,7 +211,7 @@ export function Pair({
         )}
         {st === 'done' && (
           <button
-            className="primary"
+            className="btn solid"
             onClick={open}
           >
             {t('pair.open')}
@@ -208,7 +219,7 @@ export function Pair({
         )}
         {st === 'error' && (
           <button
-            className="primary"
+            className="btn solid"
             onClick={() => (setCode(''), setSt('code'))}
           >
             {t('pair.again')}
@@ -216,7 +227,7 @@ export function Pair({
         )}
         {st === 'revoked' && (
           <button
-            className="primary"
+            className="btn solid"
             onClick={() => (setCode(''), setSt('code'))}
           >
             {t('pair.pairAgain')}
@@ -224,7 +235,7 @@ export function Pair({
         )}
         {st === 'offline' && (
           <button
-            className="primary"
+            className="btn solid"
             onClick={open}
           >
             {t('pair.retry')}

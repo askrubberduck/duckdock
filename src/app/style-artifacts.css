@@ -1,0 +1,39 @@
+/* An artifact and its review threads (artifacts-threads.html): the file at the left, its threads panel at the right */
+.fv-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.fv-split > .viewer-wrap {
+  min-width: 0;
+}
+/* the kit inspector at the mockup's 330px */
+.art-threads {
+  width: 330px;
+  flex: none;
+}
+.th-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+/* a thread's card (system.css .th-card): its quote, its notes, the replies under a rule, its state and acts */
+.th-card.done {
+  opacity: 0.7;
+}
+/* narrow: the threads under the file */
+@media (max-width: 720px) {
+  .fv-split {
+    flex-direction: column;
+  }
+  .art-threads {
+    width: auto;
+    max-height: 45%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}

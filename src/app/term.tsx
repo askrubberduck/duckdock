@@ -160,7 +160,7 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
     <div className="term-find">
       <input
         autoFocus
-        className="mono"
+        className="input mono"
         aria-label={t('term.find')}
         placeholder={t('term.find')}
         onChange={(e) => go(e.target.value, false, true)}
@@ -172,7 +172,7 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
           e.stopPropagation()
         }}
       />
-      {at.i >= 0 && <span className="dim small">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
+      {at.i >= 0 && <span className="muted">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
     </div>
   )
 }
@@ -471,10 +471,10 @@ export function Term({
         />
       )}
       {other && active && (
-        <div className="term-size">
+        <div className="info-strip">
           <span>{t('term.theirs', { by: other.by, size: `${other.cols} × ${other.rows}` })}</span>
           <button
-            className="ghost small"
+            className="btn ghost"
             onClick={() => (ref.current?.claim(), ref.current?.term.focus())}
           >
             {t('term.claim')}
@@ -490,7 +490,7 @@ export function Term({
           {KEYS.map(([label, send]) => (
             <button
               key={label}
-              className="sm"
+              className="btn sm"
               aria-pressed={label === 'Ctrl' ? ctrl : undefined}
               onClick={() => press(send)}
             >

@@ -10,8 +10,10 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { kitSource } from '../client/kit-look.ts'
-import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
+import { groupList, kitSource } from '../client/kit-look.ts'
+import { useGroups } from '../client/kit-reads.ts'
+import { AGENT_NAME, fmtTime } from '../client/look.ts'
+import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
 import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
@@ -25,12 +27,14 @@ import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { sysOpen } from './menus/overlays.tsx'
-import { lab, Loadout, offHosts } from './models.tsx'
+import { lab, Loadout, loadout, offHosts } from './models.tsx'
+import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
+import { HostsPage, ProjectsPage } from './settings-fleet.tsx'
 import { GroupsPage } from './settings-groups.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
@@ -47,18 +51,15 @@ import { TasksSec } from './settings-tasks.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { StatusDot } from './ui/list.tsx'
-import { Seg, type MenuItems } from './ui/menu.tsx'
+import { Seg, Select, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-// The nav's groups, in its order (the human, 2026-12-06); the repositories go after WORK, the host list before HOSTS.
+// The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
 const PERSONAL = ['general', 'appearance', 'notifications'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
 const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
-const HOSTS = ['hub'] as const // below the host list and Add host
-const HOST_GROUPS = ['groups', 'env', 'kits', 'archive'] as const
-const ACCESS = ['devices'] as const
-const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...HOSTS, ...HOST_GROUPS, ...ACCESS]
+const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'devices', 'archive'] as const
+const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
@@ -97,24 +98,26 @@ const copyName = (g: Group, o: Group['on'][number]) =>
   g.on.filter((x) => x.h === o.h).length > 1 ? `${o.h.name} · ${o.p.path}` : o.h.name
 const ICON = {
   general: 'settings',
-  appearance: 'sparkles',
+  projects: 'folder',
+  hosts: 'server',
+  appearance: 'eye',
   notifications: 'bell',
-  models: 'listChecks',
+  models: 'layers',
   trackers: 'puzzle',
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
   groups: 'layers',
-  kits: 'layers',
-  archive: 'folder',
-  devices: 'phone',
+  kits: 'archive',
+  archive: 'trash',
+  devices: 'plug',
   agents: 'terminal',
-  env: 'key',
-  permissions: 'shieldCheck',
-  subchats: 'gitBranch',
+  env: 'lock',
+  permissions: 'lock',
+  subchats: 'messageSquare',
   mcp: 'plug',
-  git: 'file',
-  factory: 'layers',
+  git: 'gitBranch',
+  factory: 'zap',
 } as const
 const pageTitle = (k: PageK) => t(`settings.page.${k}`)
 type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
@@ -170,10 +173,15 @@ export function Settings({
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
+  const [modelsTab, setModelsTab] = useState<'working' | 'tasks'>('working')
+  const [modelsHost, setModelsHost] = useState('') // the Models page's host select; '': all
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
   const [q, setQ] = useState('')
+  // a phone: the nav list fills the screen, a pick opens its page, the head's back goes to the list
+  const phone = usePhone()
+  const [listing, setListing] = useState(() => init.tab === 'general' && !pk)
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [rmOff, setRmOff] = useState<string | null>(null) // an off host's Remove, asked
@@ -230,6 +238,7 @@ export function Settings({
 
   const h = state.hosts.find((x) => x.name === host)
   const repos = repoRows()
+  const kitGroups = useGroups(kitSource() ?? '')
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
@@ -249,6 +258,9 @@ export function Settings({
   const bad = !!file && 'error' in file
   const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
+  const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
+  // Models' Task routing tab: the app layer's tasks (dock.json), not on a phone
+  const routing = !!h && !!layer && !isRemote && (lab('tasks') || lab('factory'))
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone =
     hostPage
@@ -354,6 +366,7 @@ export function Settings({
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
   // A found host's entry on a host-rows page opens that host's row.
   const pick = (x: (typeof all)[number]) => (
+    setListing(false),
     x.sec && (sec.current = x.sec),
     go(x.page, x.host, x.agent, !x.sec && HOST_ROWS.includes(x.page.k) ? x.host : undefined),
     setQ('')
@@ -365,75 +378,84 @@ export function Settings({
     toHost: string,
     icon: IconName | null,
     label: ReactNode,
+    meta: ReactNode,
     cls = '',
   ) => (
     <button
       key={key}
-      className={`ghost nav-item${cls}${on ? ' on' : ''}`}
+      className={`nav-it${cls}${on ? ' on' : ''}`}
       aria-current={on ? 'page' : undefined}
-      onClick={() => go(to, toHost)}
+      onClick={() => (go(to, toHost), setListing(false))}
     >
-      {icon && (
-        <Icon
-          name={icon}
-          size={14}
-        />
-      )}
-      {label}
+      <span className="lead">
+        {icon && (
+          <span className="ic-slot">
+            <Icon
+              name={icon}
+              size={14}
+            />
+          </span>
+        )}
+        {label}
+      </span>
+      {meta && <span className="meta">{meta}</span>}
     </button>
   )
+  // A nav item's meta: the fleet's counts, else a page in testing's tag.
+  const metaOf = (k: PageK) =>
+    k === 'projects'
+      ? String(repos.length)
+      : k === 'hosts'
+        ? String(state.hosts.length)
+        : k === 'groups'
+          ? kitGroups && String(groupList(kitGroups).length)
+          : BETA.includes(k)
+            ? t('settings.beta')
+            : EXPERIMENTAL.includes(k)
+              ? t('settings.experimental')
+              : null
   const items = (ks: readonly PageK[]) =>
-    shown(ks).map((k) =>
-      navBtn(
+    shown(ks).map((k) => {
+      const meta = metaOf(k)
+      return navBtn(
         k,
-        page.k === k,
+        page.k === k || (k === 'projects' && page.k === 'repo') || (k === 'hosts' && page.k === 'host'),
         { k },
         host,
         ICON[k],
-        BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
-          <>
-            <span
-              className="trunc"
-              title={pageTitle(k)}
-            >
-              {pageTitle(k)}
-            </span>
-            <span className={`lab-tag${BETA.includes(k) ? ' beta' : ''}`}>
-              {t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}
-            </span>
-          </>
-        ) : (
-          pageTitle(k)
-        ),
-      ),
-    )
+        <span
+          className="trunc"
+          title={pageTitle(k)}
+        >
+          {pageTitle(k)}
+        </span>,
+        meta,
+      )
+    })
   const group = (title: string, ks: readonly PageK[]) =>
-    shown(ks).length > 0 && [
+    shown(ks).length > 0 && (
       <div
         key={title}
-        className="nav-group"
+        className="rail-group"
       >
-        {title}
-      </div>,
-      ...items(ks),
-    ]
+        <div className="rail-lbl">{title}</div>
+        {items(ks)}
+      </div>
+    )
   // A per-host page's host, in its head: switching keeps the page.
   const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
-    <select
-      aria-label={t('common.host')}
+    <Select
+      label={t('common.host')}
       value={appLayer ? '' : host}
-      onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
-    >
-      {APP_LAYER.includes(page.k) && !isRemote && <option value="">{t('settings.allHosts')}</option>}
-      {state.hosts.map((x) => (
-        <option
-          key={x.name}
-          value={x.name}
-        >
-          {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => (v ? (setDock(false), go(page, v)) : setDock(true))}
+      options={[
+        ...(APP_LAYER.includes(page.k) && !isRemote ? [{ value: '', label: t('settings.allHosts') }] : []),
+        ...state.hosts.map((x) => ({
+          value: x.name,
+          label: x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`,
+        })),
+      ]}
+    />
   )
   const title =
     page.k === 'repo' ? (
@@ -456,156 +478,78 @@ export function Settings({
 
   return (
     <div
-      className="settings settings-screen"
+      className={`settings settings-screen${phone && listing ? ' listing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('settings.title')}
     >
       <nav
-        className="settings-nav"
+        className="rail settings-nav"
         data-tauri-drag-region
       >
-        <input
-          ref={search}
-          className="settings-search"
-          type="search"
-          placeholder={t('settings.search')}
-          value={q}
-          spellCheck={false}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
-        />
-        {ql ? (
-          <div className="found">
-            {found.map((x) => (
-              <button
-                key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
-                className="ghost nav-item"
-                onClick={() => pick(x)}
-              >
-                {x.path}
-              </button>
-            ))}
-            {!found.length && <Empty>{t('settings.searchEmpty')}</Empty>}
-          </div>
-        ) : (
-          <>
-            {group(t('settings.group.personal'), PERSONAL)}
-            {group(t('settings.group.agents'), AGENTS_PAGES)}
-            {group(t('settings.group.work'), WORK)}
-            {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
-            {repos.map((g) => {
-              const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
-                more = on.length > 2 ? on.slice(1) : []
-              return navBtn(
-                `r/${g.key}`,
-                page.k === 'repo' && page.key === g.key,
-                ...toRepo(g),
-                'folder',
-                <>
-                  <span className="mono">{repoName(g)}</span>
-                  <span className="grow" />
-                  {(more.length ? on.slice(0, 1) : on).map((x) => (
-                    <span
-                      key={x}
-                      className="badge"
-                    >
-                      {x}
-                    </span>
-                  ))}
-                  {!!more.length && (
-                    <span
-                      className="badge"
-                      title={more.join(', ')}
-                    >
-                      +{more.length}
-                    </span>
-                  )}
-                </>,
-              )
-            })}
-            <div className="nav-group">{t('settings.group.hosts')}</div>
-            {state.hosts.map((x) => {
-              const l = hostLook(x)
-              return navBtn(
-                `h/${x.name}`,
-                page.k === 'host' && host === x.name,
-                { k: 'host', tab: 'overview' },
-                x.name,
-                null,
-                <>
-                  <StatusDot
-                    role={l.role}
-                    hollow={!x.connected}
-                    pulse={l.pulse}
-                  />
-                  <span className="mono">{x.name}</span>
-                  {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
-                  <span className="grow" />
-                  <span className="dim">
-                    {x.name === cur ? t('settings.nav.current') : l.role === 'ok' ? '' : x.connected ? l.word : l.down}
-                  </span>
-                </>,
-                ' nav-host',
-              )
-            })}
-            {/* the Mac's hosts: none turned on or removed from a phone */}
-            {(isRemote ? [] : offHosts()).map((x) => (
-              <div
-                key={`off/${x}`}
-                className="nav-host host-off"
-              >
-                <span className="dot hollow" />
-                <span className="mono dim">{x}</span>
-                <span className="grow" />
-                <span className="dim">{t('settings.nav.off')}</span>
+        <div className="rail-head">
+          <button
+            type="button"
+            className="btn ghost sm back"
+            onClick={() => guard(close)}
+          >
+            <Icon
+              name="arrowLeft"
+              size={14}
+            />
+            <span>{t('settings.title')}</span>
+          </button>
+          <kbd>Esc</kbd>
+        </div>
+        <div className="rail-search">
+          <input
+            ref={search}
+            className="input"
+            type="search"
+            placeholder={t('settings.search')}
+            value={q}
+            spellCheck={false}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
+          />
+        </div>
+        <div className="rail-scroll">
+          {ql ? (
+            <div className="rail-group found">
+              {found.map((x) => (
                 <button
-                  className="sm"
-                  onClick={() => client.enableHost(x, true).catch(notifyError)}
+                  key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
+                  className="nav-it"
+                  onClick={() => pick(x)}
                 >
-                  {t('settings.hosts.enable')}
+                  <span className="trunc">{x.path}</span>
                 </button>
-                {x !== 'local' && (
-                  <button
-                    className="sm danger"
-                    onClick={() => setRmOff(x)}
-                  >
-                    {t('settings.hosts.remove')}
-                  </button>
-                )}
-              </div>
-            ))}
-            {rmOff && (
-              <ConfirmDialog
-                text={t('confirm.removeHostOff', { name: rmOff })}
-                act={() => client.removeHost(rmOff).catch(notifyError)}
-                close={() => setRmOff(null)}
-              />
-            )}
-            {!isRemote && (
-              <button
-                className="ghost nav-item"
-                onClick={() => guard(addHost)}
-              >
-                <Icon
-                  name="plus"
-                  size={14}
-                />
-                {t('cmd.addHost')}
-              </button>
-            )}
-            {items(HOSTS)}
-            {group(t('settings.group.hostGroups'), HOST_GROUPS)}
-            {group(t('settings.group.access'), ACCESS)}
-          </>
-        )}
+              ))}
+              {!found.length && <Empty>{t('settings.searchEmpty')}</Empty>}
+            </div>
+          ) : (
+            <>
+              {group(t('settings.group.personal'), PERSONAL)}
+              {group(t('settings.group.agents'), AGENTS_PAGES)}
+              {group(t('settings.group.work'), WORK)}
+              {group(t('settings.group.fleet', { projects: repos.length, hosts: state.hosts.length }), FLEET)}
+            </>
+          )}
+        </div>
       </nav>
       <main className="settings-main">
         <div
-          className="settings-head"
+          className="topbar"
           data-tauri-drag-region
         >
-          <h2 className="trunc">{title}</h2>
+          {phone && (
+            <IconButton
+              icon="arrowLeft"
+              label={t('settings.title')}
+              onClick={() => setListing(true)}
+            />
+          )}
+          <h1 className="title trunc grow">{title}</h1>
           {picker}
           <IconButton
             icon="x"
@@ -629,40 +573,32 @@ export function Settings({
         >
           <div className="settings-body">
             {repo && page.k === 'repo' && (
-              <div className="layer-bar">
-                <span className="mono small">
+              <div className="info-strip flex-wrap">
+                <span className="mono">
                   <b>{originOf(repo) ?? proj?.path}</b>
                   {originOf(repo) ? proj && ` · ${proj.path}` : ` · ${t('settings.repo.noOrigin')}`}
                 </span>
-                <span className="grow" />
-                {repo.on.length > 1 && <span className="dim small">{t('settings.repo.copy')}</span>}
-                {repo.on.length > 3 ? (
-                  <select
-                    aria-label={t('settings.repo.copy')}
-                    value={copyKey}
-                    onChange={(e) => toCopy(e.target.value)}
-                  >
-                    {!proj && <option value="" />}
-                    {copies.map((o) => (
-                      <option
-                        key={o.value}
-                        value={o.value}
-                      >
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : repo.on.length > 1 ? (
-                  <Seg
-                    name="copy"
-                    label={t('settings.repo.copy')}
-                    value={copyKey}
-                    onChange={toCopy}
-                    options={copies}
-                  />
-                ) : (
-                  <span className="dim small mono">{copyName(repo, repo.on[0]!)}</span>
-                )}
+                <span className="hstack gap-2 ml-auto">
+                  {repo.on.length > 1 && <span className="muted">{t('settings.repo.copy')}</span>}
+                  {repo.on.length > 3 ? (
+                    <Select
+                      label={t('settings.repo.copy')}
+                      value={copyKey}
+                      onChange={toCopy}
+                      options={[...(!proj ? [{ value: '', label: '' }] : []), ...copies]}
+                    />
+                  ) : repo.on.length > 1 ? (
+                    <Seg
+                      name="copy"
+                      label={t('settings.repo.copy')}
+                      value={copyKey}
+                      onChange={toCopy}
+                      options={copies}
+                    />
+                  ) : (
+                    <span className="muted mono">{copyName(repo, repo.on[0]!)}</span>
+                  )}
+                </span>
               </div>
             )}
             {page.k === 'repo' && proj && (
@@ -701,14 +637,14 @@ export function Settings({
                 </span>
                 {(page.k === 'repo' || (page.k === 'host' && hostTab !== 'ssh')) && hostTabs.includes('ssh') && (
                   <button
-                    className={page.k === 'repo' ? 'sm' : undefined}
+                    className={page.k === 'repo' ? 'btn sm' : 'btn'}
                     onClick={() => go({ k: 'host', tab: 'ssh' })}
                   >
                     {t(page.k === 'repo' ? 'settings.repo.toSsh' : 'settings.toSsh')}
                   </button>
                 )}
                 <button
-                  className={page.k === 'repo' ? 'sm' : undefined}
+                  className={page.k === 'repo' ? 'btn sm' : 'btn'}
                   onClick={() => reconnect(host)}
                 >
                   {t(page.k === 'repo' ? 'settings.repo.connect' : 'menu.reconnect')}
@@ -725,6 +661,35 @@ export function Settings({
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
             {page.k === 'trackers' && <Trackers api={tickets} />}
+            {page.k === 'projects' && (
+              <ProjectsPage
+                repos={repos}
+                repoName={repoName}
+                layer={layer}
+                open={(g) => go(...toRepo(g))}
+              />
+            )}
+            {page.k === 'hosts' && (
+              <>
+                <HostsPage
+                  call={client.call}
+                  hosts={state.hosts}
+                  off={isRemote ? [] : offHosts()}
+                  cur={cur}
+                  open={(x) => go({ k: 'host', tab: 'overview' }, x)}
+                  add={isRemote ? undefined : () => guard(addHost)}
+                  enable={(x) => void client.enableHost(x, true).catch(notifyError)}
+                  remove={setRmOff}
+                />
+                {rmOff && (
+                  <ConfirmDialog
+                    text={t('confirm.removeHostOff', { name: rmOff })}
+                    act={() => client.removeHost(rmOff).catch(notifyError)}
+                    close={() => setRmOff(null)}
+                  />
+                )}
+              </>
+            )}
             {page.k === 'board' && (
               <>
                 <LabRow lab="board" />
@@ -767,7 +732,6 @@ export function Settings({
                 agent={kitAgent}
                 settings={{
                   toModels: () => go({ k: 'models' }),
-                  toAgent: (a) => go({ k: 'agents' }, kitSource() ?? cur, a),
                 }}
                 toHub={() => go({ k: 'hub' })}
               />
@@ -784,7 +748,7 @@ export function Settings({
                 />
               </fieldset>
             )}
-            {page.k === 'devices' && shown(ACCESS).length > 0 && (
+            {page.k === 'devices' && shown(['devices']).length > 0 && (
               <DevicesPage
                 api={client.devices}
                 open={(u) => sysOpen(client, u)}
@@ -794,26 +758,66 @@ export function Settings({
                   .map((h) => h.name)}
               />
             )}
-            {page.k === 'models' && state.hosts.length > 0 && (
-              <Loadout
-                call={(...x) => client.call(...x)}
-                hosts={state.hosts}
-                setup={(a, host) => go({ k: 'agents' }, host, a, host)}
-              />
-            )}
-            {page.k === 'models' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
-              <TasksSec
-                call={(...x) => client.call(...x)}
-                host={host}
-                own={layer.tasks}
-                under={tasksUnder([])}
-                write={saveDock}
-                off={locked}
-              />
+            {page.k === 'models' && (
+              <>
+                <div className="models-head">
+                  {routing ? (
+                    <Tabs>
+                      <Tab
+                        on={modelsTab === 'working'}
+                        onClick={() => setModelsTab('working')}
+                      >
+                        {t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}
+                      </Tab>
+                      <Tab
+                        on={modelsTab === 'tasks'}
+                        onClick={() => setModelsTab('tasks')}
+                      >
+                        {t('task.routing')}
+                        <span className="meta">
+                          {Object.keys(tasksUnder([tasksUnder([]), layer?.tasks ?? {}])).length}
+                        </span>
+                      </Tab>
+                    </Tabs>
+                  ) : (
+                    <b>{t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}</b>
+                  )}
+                  {upHosts.length > 1 && (
+                    <Select
+                      label={t('agents.col.host')}
+                      name="models-host"
+                      value={modelsHost}
+                      onChange={setModelsHost}
+                      options={[
+                        { value: '', label: t('settings.allHosts') },
+                        ...upHosts.map((x) => ({ value: x, label: x })),
+                      ]}
+                    />
+                  )}
+                </div>
+                {(modelsTab === 'working' || !routing) && state.hosts.length > 0 && (
+                  <Loadout
+                    call={(...x) => client.call(...x)}
+                    hosts={state.hosts}
+                    only={modelsHost}
+                    setup={(a, host) => go({ k: 'agents' }, host, a, host)}
+                  />
+                )}
+                {modelsTab === 'tasks' && routing && (
+                  <TasksSec
+                    call={(...x) => client.call(...x)}
+                    host={upHosts.includes(modelsHost) ? modelsHost : host}
+                    own={layer?.tasks}
+                    under={tasksUnder([])}
+                    write={saveDock}
+                    off={locked}
+                  />
+                )}
+              </>
             )}
             {hostPage
               && (gone ? (
-                <div className="dim">{t('settings.gone')}</div>
+                <div className="muted">{t('settings.gone')}</div>
               ) : page.k === 'host' ? (
                 <>
                   <Tabs>
@@ -902,7 +906,6 @@ export function Settings({
                   client={client}
                   copy={locked}
                   files={lab('vault')}
-                  toHost={hostEnv}
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>

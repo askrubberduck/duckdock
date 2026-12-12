@@ -14,53 +14,20 @@
 }
 .factory textarea {
   width: 100%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
 }
-.fac-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.fac-acts input {
-  flex: 1;
-  min-width: 200px;
-}
+
 .fac-doc {
   max-height: 360px;
   overflow: auto;
 }
-/* a long ticket's card scrolls in the form, its Enqueue stuck at the bottom: .ff clips on a desktop */
-.fac-enqueue {
-  flex-shrink: 0;
-  max-height: 70%;
-  overflow-y: auto;
-}
-.fac-ready .fac-acts {
-  position: sticky;
-  bottom: 0;
-  padding-block: var(--sp-2);
-  background: var(--surface-1);
-}
-.fac-ready {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface-1);
-}
-.fac-ready .fac-lab {
-  margin: var(--sp-1) 0 0;
-  text-transform: uppercase;
-}
+
 .fac-dor {
   display: grid;
   gap: var(--sp-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-sm);
 }
 .fac-dor li {
   display: grid;
@@ -71,75 +38,33 @@
   color: var(--ok);
 }
 .fac-dor li[data-ok="false"] b,
-.fac-dor li[data-ok="false"] .dim {
+.fac-dor li[data-ok="false"] .muted {
   color: var(--err);
 }
 .fac-dor li[data-wait] b,
-.fac-dor li[data-wait] .dim {
-  color: var(--warn);
-}
+.fac-dor li[data-wait] .muted,
 .fac-dor li[data-fact="judgment"] b {
   color: var(--warn);
-}
-.fac-kids {
-  display: grid;
-  gap: var(--sp-1);
-  justify-items: start;
-}
-.fac-kids pre {
-  margin: var(--sp-1) 0 0 var(--sp-5);
-  max-height: 240px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-family: var(--font-mono);
 }
 
 .badge.accent {
   --c: var(--accent-text);
 }
 .spent {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
 
-.fac-lab {
-  display: block;
-  margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
 .fac-kind {
   display: inline-block;
   padding: var(--sp-1) var(--sp-1);
-  border-radius: var(--r-sm);
   border: 1px solid var(--border-strong);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
-.fac-view {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.fac-view.failed {
-  border-color: var(--err);
-  color: var(--err);
-}
-.fac-vtag {
-  padding: 1px var(--sp-1);
-  border-radius: var(--r-sm);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-.fac-vtag.ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.fac-vtag.err {
-  background: var(--err-soft);
-  color: var(--err);
-}
+
 .view-body {
   flex: 1;
   min-height: 0;
@@ -153,7 +78,7 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: #fff;
+  background: var(--frame-bg);
 }
 .view-body iframe:not(.on) {
   visibility: hidden;
@@ -188,19 +113,9 @@
   gap: var(--sp-2);
   padding-top: var(--sp-2);
 }
-/* The Line's header in its bar (LineHead): its numbers, each a label and a mono value; blocked red, needs you orange
-   while on; the Andon pill at the end, filled red while the line stops */
-
-/* The Line's frame: the Andon board across, the list and the right column (ways in, shelf, legend) under it */
-
-/* the list's column: the scroller inside a still box, so the andon's band covers what shows, scrolled or not */
-
-/* the done shelf: a line a run, key · what it put out · how it ended */
-
-/* a project's numbers, lessons and log, folded under the list */
 
 /* Settings › host › Factory (settings-host-factory.tsx): a key a row, the layer its value comes from as a chip */
-.fac-pick select {
+.fac-pick .dd-sel {
   max-width: 220px;
 }
 .fac-legend {
@@ -214,7 +129,6 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: var(--text-sm);
 }
 .fac-table th,
 .fac-table td {
@@ -224,7 +138,7 @@
   vertical-align: middle;
 }
 .fac-table th {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table th:first-child {
@@ -243,52 +157,18 @@
   width: 5%;
 }
 .fac-table td.key {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   overflow-wrap: anywhere;
 }
 .fac-table td.key .d {
   display: block;
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
-}
-/* a project's one table: values as text, a row's editors on its Change */
-.fac-table.grouped {
-  font-size: var(--text-sm);
-}
-.fac-table.grouped :is(th, td) {
-  padding: var(--sp-2) var(--sp-2);
-}
-.fac-table.grouped th {
-  line-height: var(--lh-sm);
-  text-transform: lowercase;
-  background: var(--surface-1);
-}
-.fac-table.grouped td.key > b {
-  display: block;
-  font: 600 var(--text-sm)/var(--lh-sm) var(--font-sans);
-}
-.fac-table.grouped td.key > b::first-letter {
-  text-transform: uppercase;
-}
-.fac-table.grouped td.key .d {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-}
-.fac-table.grouped td:nth-child(5) {
-  text-align: right;
-}
-.fac-table .fac-grp-row td {
-  padding-top: var(--sp-2);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  text-transform: lowercase;
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
 }
 .fac-in {
   width: 112px;
   height: var(--h-sm);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  font-size: var(--text-sm);
 }
 .fac-in:is(textarea) {
   height: auto;
@@ -306,17 +186,9 @@
 .ovr {
   display: block;
   margin-top: var(--sp-1);
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
   color: var(--fg-muted);
-}
-.fileval {
-  font-size: var(--text-sm);
-}
-.role-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
 }
 .pool-acts {
   white-space: nowrap;
@@ -326,9 +198,8 @@
   align-items: center;
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  background: var(--surface-2);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -354,9 +225,8 @@
 }
 .fac-table .st {
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  background: var(--surface-2);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
 .fac-table .st.ok {
@@ -366,22 +236,6 @@
   background: var(--warn-soft);
   color: var(--warn);
 }
-.fac-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.fac-body > .sec,
-.fac-body > .err,
-.fac-body > .empty-note {
-  margin: var(--sp-4);
-}
-/* Line: a row a card (factory-line.tsx lineRow): its key, kind and title, its pips and who works it, then its
-   stations and what it does now; a needs card in the accent whole, a follow-up indented, └ outside it */
-
-/* what hangs under a card: its Needs you entry, the escape's reason */
-
-/* a lane's section over every project: its label, rows and note; needs you in the accent, blocked red */
 
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
 .fac-stages-in {
@@ -437,57 +291,6 @@
 .fac-stage-product {
   flex: 1 1 12em;
 }
-/* a card's path (factory-path.tsx): its stations left to right, linked, scrolled to the newest; faded at the left only
-   while cut */
-
-/* a rework (Path, look.ts REWORK_ROLE): ↺ before its step, a dashed arc under the steps from where it went back */
-
-/* the agent at work on it: its colour (--ag) as an inset edge, never a ring (a ring means needs you), and its sweep */
-
-/* waiting at its provider: dashed, no ring */
-
-/* the line's motion (client/motion.ts): a new step stamps in; a station worked on has a pass along its foot; a row
-   flashes on a verdict, an acceptance, a question or a stop, a project's strip as its line stops. Reduced motion:
-   none (ui.css) */
-
-@keyframes fac-st-in {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-}
-
-/* its scale changed: a beam crosses the station once, the glyphs that changed pop */
-
-@keyframes fac-beam {
-  from {
-    left: -24px;
-    opacity: 0;
-  }
-  15%,
-  85% {
-    opacity: 1;
-  }
-  to {
-    left: 100%;
-    opacity: 0;
-  }
-}
-
-@keyframes fac-pop {
-  from {
-    transform: scale(1.8); /* the design's pop */
-  }
-}
-/* a rework's arc: drawn from where it went back */
-
-@keyframes fac-loop-in {
-  from {
-    transform: scaleX(0);
-  }
-}
-/* the belt under a card's path while it is built, and the release candidate's (data-belt): its ticks moved by the
-   screen's frame loop (use-belt.ts --bx), easing to a stop when the line halts */
 
 /* a decision just came: its bars grow one after another (PBar's delay) */
 .fac-stages-in[data-fresh] .fac-pb i {
@@ -498,108 +301,21 @@
     width: 0;
   }
 }
-/* a tag just cut: stamped on */
-.fac-tag b.enter {
-  display: inline-block;
-  animation: fac-stamp 380ms var(--ease) backwards;
-}
 @keyframes fac-stamp {
   from {
     opacity: 0;
     transform: scale(1.8) rotate(-6deg);
   }
 }
-/* the andon's band over the list: it sweeps in as the line stops (in), holds while stopped (on: red top and bottom
-   edges), sweeps out on resume (out) */
-
-@keyframes fac-band-in {
-  from {
-    transform: translateX(-101%);
-    box-shadow: none;
-    border-right: 4px solid var(--err);
-  }
-}
-@keyframes fac-band-out {
-  from {
-    transform: none;
-  }
-}
-/* a provider's newest failed probe */
-
-/* a row gone from the line, sent off once more where it stood (use-flip.ts ghost) */
-
-/* waits for you: the accent ring */
-
-/* who works it (Path): ? you in the accent, the fallback a chip; a row with its entry or menu open ringed */
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
+/* a release's inspector: a panel at the top right */
 .fac-insp {
   width: 420px;
   max-width: calc(100vw - 32px);
   max-height: calc(var(--frame-h) - 112px);
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-dialog);
-  font-size: var(--text-sm);
 }
-.fac-insp-x {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  min-height: 0;
-  padding: 0 var(--sp-1);
-  border: 0;
-  background: none;
-  font-size: var(--text-2xs);
-  color: var(--fg-faint);
-}
-/* its facts: a label column, then the fact */
-.fac-insp-kv {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: var(--sp-1) var(--sp-2);
-  margin: var(--sp-2) 0;
-}
-.fac-insp-kv .accent {
-  color: var(--accent-text);
-}
-.fac-insp-kv .err {
+.fac-verdict[data-pass="false"] summary {
   color: var(--err);
-}
-.fac-insp-kv .warn {
-  color: var(--warn);
-}
-.fac-insp-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
-}
-.fac-insp h3 {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--text-md);
-}
-.fac-insp-sec {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-  border-top: 1px solid var(--border);
-}
-.fac-insp-r {
-  display: flex;
-  gap: var(--sp-2);
-}
-.fac-insp-r > b {
-  flex-shrink: 0;
-  width: 12px;
-  text-align: center;
-}
-.fac-insp-fs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
 }
 /* the legend (? in the bar, legend.ts): a row's marks in their roles' colours, then what they mean */
 
@@ -607,11 +323,6 @@
   width: 460px;
   max-width: calc(100vw - 16px);
   padding: var(--sp-3);
-  font-size: var(--text-sm);
-}
-.fac-key h3 {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--text-md);
 }
 
 /* the Andon board: its label, a light per host (its slots by project, cpu and memory), a cell per provider out, the
@@ -620,67 +331,17 @@
 .fac-lb {
   position: relative;
   height: 4px;
-  border-radius: 4px;
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 .fac-lb i {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 4px;
   background: var(--fg-muted);
   transition:
     width 500ms var(--ease),
     background var(--dur) var(--ease);
 }
-
-/* the bar's history (last 30 host.system reads) as a line; pulse: a check just started on the host */
-
-@keyframes fac-lb-pulse {
-  30% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg-muted) 40%, transparent);
-  }
-}
-/* a provider out: until when, its probes a dashed tick each, Resume */
-
-/* the sign: the line running and what starts next, or stopped (who, when) and what the halt holds */
-
-.fac-tag {
-  margin: 0 var(--sp-3) var(--sp-1);
-  padding: 0 var(--sp-3);
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
-}
-.fac-tag b {
-  color: var(--fg);
-  font-weight: 500;
-}
-/* a project's release candidate (factory-release.tsx): its card at the top of held, its joined runs' cards under
-   it, a line from each one's last station into its stamp */
-
-@keyframes fac-draw {
-  from {
-    stroke-dashoffset: var(--len, 600);
-  }
-}
-
-/* just done: its line slides onto the shelf */
-
-@keyframes fac-sh-in {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-/* a joined run's card: under its release, a little in */
-
-/* the backlog pool (factory-pool.ts): its count, the newest chips dashed (a ticket sent back solid), how they came */
-
-/* a chip dragged: where it drops last in a queue of its tracker's project */
-
-/* a drag over a queued card: the line where it drops, over its top half before it, its bottom half after */
-
-/* Andon: a halted project's rows go grey; what needs you and the row's acts keep their colour (decisions go on) */
 
 /* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
 .pips {
@@ -722,7 +383,7 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
 }
 .pips i.w {
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: 1px solid var(--fg);
 }
 .pips i.h {
   background: transparent;
@@ -732,15 +393,11 @@
 .fac-verdict {
   flex-basis: 100%;
   min-width: 0;
-  font-size: var(--text-sm);
 }
 .fac-verdict summary {
   cursor: pointer;
   font-family: var(--font-mono);
   color: var(--fg-muted);
-}
-.fac-verdict[data-pass="false"] summary {
-  color: var(--err);
 }
 .fac-verdict ul {
   margin: var(--sp-1) 0 0;
@@ -754,124 +411,21 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
 }
-/* Needs you: the list and the picked entry; the Gate: its proposals, the page and why it is here */
 
-.fac-det {
-  display: grid;
-  gap: var(--sp-2);
-  align-content: start;
-  max-width: 760px;
-  overflow: auto;
-  padding: var(--sp-4) var(--sp-4);
-}
-.fac-det h3 {
-  margin: 0;
-  font: 600 var(--text-md)/var(--lh-md) var(--font-sans);
-  overflow-wrap: anywhere;
-}
-.fac-quote {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-left: 4px solid var(--border-strong);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  background: var(--surface-1);
-}
-.fac-quote pre {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-}
 .fac-untrusted {
   display: block;
   margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
   color: var(--warn);
 }
-.fac-own {
-  display: block;
-  margin-bottom: var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--accent-text);
-}
-.fac-quote.own {
-  border-left-color: var(--accent);
-}
+
 [data-brief] {
   display: grid;
   gap: var(--sp-2);
 }
-.fac-ops {
-  display: flex;
-  flex-direction: column;
-}
-.fac-op {
-  display: grid;
-  grid-template-columns: 24px 72px minmax(0, 1fr) auto;
-  gap: var(--sp-2);
-  align-items: start;
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--border);
-}
-.fac-op:first-child {
-  border-top: 0;
-}
-.fac-op > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.fac-op[data-changed] > div {
-  opacity: 0.6;
-}
-.fac-det pre {
-  margin: 0;
-  white-space: pre-wrap;
-}
 
-.fac-gl {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  overflow: auto;
-  padding: var(--sp-4) var(--sp-4);
-}
-.fac-gl .t {
-  font-weight: 600;
-}
-.fac-gr {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-4);
-  border-left: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.fac-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-.fac-choice {
-  min-height: 0;
-  padding: var(--sp-1) var(--sp-2);
-  font-weight: 400;
-}
-.fac-choice[aria-pressed="true"] {
-  border-color: var(--fg);
-  background: var(--selected);
-}
-.fac-verd {
-  display: grid;
-  gap: var(--sp-2);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--border);
-}
 .chat-row {
   display: flex;
   align-items: center;
@@ -879,15 +433,8 @@
   width: 100%;
   min-height: 32px;
   padding: 0 var(--sp-2);
-  font-size: var(--text-sm);
   text-align: left;
 }
 .chat-row .name {
   flex: 1;
-}
-@media (max-width: 1180px) {
-  .wi-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "rail" "task";
-  }
 }

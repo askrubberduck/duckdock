@@ -54,20 +54,32 @@ export function QueueStrip({
       ? Math.min(100, Math.round((pending.progress.done / pending.progress.total) * 100))
       : null
 
+  const att = (name: string, i: number) => (
+    <span
+      key={i}
+      className="inline-att"
+    >
+      <span className="att-ic">
+        <Icon
+          name="paperclip"
+          size={10}
+        />
+      </span>
+      <span className="att-lbl">{name}</span>
+    </span>
+  )
+
   return (
     <div
       className="queue"
       role="region"
       aria-label={t('queue.title')}
     >
-      <div className="qm-head">
-        <Icon
-          name="clock"
-          size={12}
-        />
-        <span className="qm-title">{t('queue.title')}</span>
-        <span className="qm-count">{total}</span>
-        <span className={`qm-hint trunc${importantHint ? ' important' : ''}`}>{hint}</span>
+      <div className="queue-head">
+        <span className="muted trunc">
+          <b>{`${t('queue.title')} · ${total}`}</b>{' '}
+          <span className={`qm-hint${importantHint ? ' important warn' : ''}`}>· {hint}</span>
+        </span>
       </div>
       <div className="qm-list">
         {items.map((item, idx) => {
@@ -79,66 +91,51 @@ export function QueueStrip({
           return (
             <div
               key={item.id}
-              className={`qm-row${sending ? ' sending' : ''}${open ? ' expanded' : ''}`}
+              className="queue-item"
             >
-              <span className="qm-mark">{sending ? <span className="spin" /> : idx + 1}</span>
-              <div className="qm-body">
-                <div
-                  className="qm-text"
+              <span className="vstack gap-1 grow">
+                <span
+                  className={`${open ? 'qm-text' : 'trunc'}${sending ? ' muted' : ''}`}
                   onClick={long ? () => toggle(item.id) : undefined}
                 >
+                  <span className="meta queue-num">{sending ? <span className="spin" /> : idx + 1}</span>
                   {item.text
                     ? `${item.text}${item.truncated ? '…' : ''}`
                     : atts.length
                       ? atts.map((a) => a.name ?? t(`queue.${a.kind}`)).join(', ')
                       : ''}
-                </div>
+                </span>
                 {(sending || atts.length > 0 || long) && (
-                  <div className="qm-meta">
-                    {sending && <span className="qm-state">{t('queue.sending')}</span>}
-                    {atts.map((a, i) => (
-                      <span
-                        key={i}
-                        className="qm-att"
-                      >
-                        <Icon
-                          name="paperclip"
-                          size={10}
-                        />
-                        {a.name ?? t(`queue.${a.kind}`)}
-                      </span>
-                    ))}
+                  <span className="hstack flex-wrap meta">
+                    {sending && <span>{t('queue.sending')}</span>}
+                    {atts.map((a, i) => att(a.name ?? t(`queue.${a.kind}`), i))}
                     {long && (
                       <button
                         type="button"
-                        className="qm-more"
+                        className="link muted"
                         onClick={() => toggle(item.id)}
                       >
                         {t(open ? 'queue.collapse' : 'queue.expand')}
                       </button>
                     )}
-                  </div>
+                  </span>
                 )}
-              </div>
-              <div className="qm-acts">
+              </span>
+              <span className="hstack flex-none">
                 {canSteer && (
                   <button
                     type="button"
-                    className="qm-btn"
+                    className="btn sm"
                     disabled={off}
-                    title={t('queue.steer')}
                     aria-label={t('queue.steer')}
                     onClick={() => onAct(item.id, 'steer')}
                   >
-                    <Icon
-                      name="arrowUp"
-                      size={13}
-                    />
+                    {t('queue.steer')}
                   </button>
                 )}
                 <button
                   type="button"
-                  className="qm-btn"
+                  className="icon-btn"
                   disabled={off}
                   title={t('queue.edit')}
                   aria-label={t('queue.edit')}
@@ -146,53 +143,41 @@ export function QueueStrip({
                 >
                   <Icon
                     name="pencil"
-                    size={13}
+                    size={12}
                   />
                 </button>
                 <button
                   type="button"
-                  className="qm-btn del"
+                  className="att-x"
                   disabled={off}
                   title={t('queue.delete')}
                   aria-label={t('queue.delete')}
                   onClick={() => onAct(item.id, 'delete')}
                 >
-                  <Icon
-                    name="x"
-                    size={13}
-                  />
+                  ×
                 </button>
-              </div>
+              </span>
             </div>
           )
         })}
         {showPending && (
           <div
-            className="qm-row sending"
+            className="queue-item"
             role="status"
             aria-live="polite"
           >
-            <span className="qm-mark">
-              <span className="spin" />
+            <span className="vstack gap-1 grow">
+              <span className="trunc muted">
+                <span className="meta queue-num">
+                  <span className="spin" />
+                </span>
+                {pending.text}
+              </span>
+              <span className="hstack flex-wrap meta">
+                <span>{pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')}</span>
+                {pending.atts.map((a, i) => att(a.name ?? t(a.mime ? 'queue.image' : 'queue.file'), i))}
+              </span>
             </span>
-            <div className="qm-body">
-              <div className="qm-text">{pending.text}</div>
-              <div className="qm-meta">
-                <span className="qm-state">{pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')}</span>
-                {pending.atts.map((a, i) => (
-                  <span
-                    key={`${a.name}-${i}`}
-                    className="qm-att"
-                  >
-                    <Icon
-                      name="paperclip"
-                      size={10}
-                    />
-                    {a.name ?? t(a.mime ? 'queue.image' : 'queue.file')}
-                  </span>
-                ))}
-              </div>
-            </div>
           </div>
         )}
       </div>

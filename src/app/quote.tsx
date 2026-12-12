@@ -2,7 +2,7 @@
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
 // as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
-import { createContext, type RefObject, useContext, useRef } from 'react'
+import { createContext, type ReactNode, type RefObject, useContext, useRef } from 'react'
 
 import {
   type Chip,
@@ -19,7 +19,7 @@ import {
 import { report, scope, useDomainValue } from '../client/scope.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Icon, type IconName } from './ui/icons.tsx'
 
 // The chips outlive a reload as their drafts do (shared.ts): this page's localStorage, by chat key. A draft whose tag
 // lost its chip sends the tag as text.
@@ -186,103 +186,127 @@ export function useQuotes(
 // A comment chip's click in the composer: its lines with its card open to edit (main.tsx).
 export const ChipGo = createContext<((c: Chip) => void) | null>(null)
 
-// A chip by its kind. on, flip: a sent paste's, shown open below it. A composer's chip (not sent) goes to its place.
-export const ChipView = ({ chip, on, flip }: { chip: ChipBody | Chip; on?: boolean; flip?: () => void }) => {
+// A chip by its kind (the design's inline attachment). on, flip: a sent paste's, shown open below it. A composer's chip
+// (not sent) goes to its place. x: in the composer, its remove button.
+export const ChipView = ({
+  chip,
+  on,
+  flip,
+  x,
+}: {
+  chip: ChipBody | Chip
+  on?: boolean
+  flip?: () => void
+  x?: ReactNode
+}) => {
   switch (chip.kind) {
     case 'comment':
-      return <CommentChip c={chip} />
+      return (
+        <CommentChip
+          c={chip}
+          x={x}
+        />
+      )
     case 'reply':
-      return <ReplyChip c={chip} />
+      return (
+        <ReplyChip
+          c={chip}
+          x={x}
+        />
+      )
     case 'quote':
-      return <QuoteChip text={chip.text} />
+      return (
+        <QuoteChip
+          text={chip.text}
+          x={x}
+        />
+      )
     case 'paste':
       return (
         <PasteChip
           text={chip.text}
           on={on}
           flip={flip}
+          x={x}
         />
       )
   }
 }
 
+const first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s
+const Ic = ({ name }: { name: IconName }) => (
+  <span className="att-ic">
+    <Icon
+      name={name}
+      size={12}
+    />
+  </span>
+)
+
 // A quote as a chip: its first line; the whole on hover.
-const QuoteChip = ({ text }: { text: string }) => (
+const QuoteChip = ({ text, x }: { text: string; x?: ReactNode }) => (
   <span
-    className="att-chip quote"
+    className="inline-att"
     title={text}
     onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
   >
-    <Icon
-      name="quote"
-      size={14}
-    />
-    <span className="nm trunc">{text.split('\n').find((l) => l.trim()) ?? text}</span>
+    <Ic name="quote" />
+    <span className="trunc">«{first(text)}»</span>
+    {x}
   </span>
 )
 
 // A long paste as a chip: its line count; its first lines on hover. on: a sent one shown open below it.
-const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip?: () => void }) => (
+const PasteChip = ({ text, on, flip, x }: { text: string; on?: boolean; flip?: () => void; x?: ReactNode }) => (
   <span
-    className={`att-chip code${flip ? ' act' : ''}${on ? ' on' : ''}`}
+    className={`inline-att${flip ? ' act' : ''}${on ? ' on' : ''}`}
     title={text.split('\n').slice(0, 5).join('\n')}
     data-tag={flip && !on ? text : undefined} // a copy of a sent message takes the text; open, its body has it
     onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
     onClick={flip}
   >
-    <Icon
-      name="braces"
-      size={13}
-    />
-    <span className="nm trunc">{tn('count.pasted', text.split('\n').length)}</span>
+    <Ic name="braces" />
+    <span className="trunc mono">{tn('count.pasted', text.split('\n').length)}</span>
+    {x}
   </span>
 )
 
 // A line comment as a chip: its file and lines, then its text's first line; the whole on hover. In the composer a click
 // opens its card on its lines.
-function CommentChip({ c }: { c: Commented | (Commented & Chip) }) {
+function CommentChip({ c, x }: { c: Commented | (Commented & Chip); x?: ReactNode }) {
   const go = useContext(ChipGo)
   const act = go && 'n' in c ? () => go(c) : undefined
   return (
     <span
-      className={`att-chip comment${act ? ' act' : ''}`}
+      className={`inline-att${act ? ' act' : ''}`}
       title={`${commentAt(c)}\n${c.text}`}
       onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
       onClick={act}
     >
-      <Icon
-        name="pencil"
-        size={13}
-      />
-      <span className="nm trunc">
-        <span className="dim">{commentAt(c)} </span>
-        {c.text.split('\n').find((l) => l.trim()) ?? c.text}
-      </span>
+      <Ic name="pencil" />
+      <span className="trunc mono">{commentAt(c)}</span>
+      <span className="trunc muted">«{first(c.text)}»</span>
+      {x}
     </span>
   )
 }
 
-// A reply as a chip: its quote's first line dim, then its text's; the whole on hover. In the composer a click opens it
-// to edit over its mark in the transcript; a reply to an artifact has no mark and no click.
-function ReplyChip({ c }: { c: Replied | (Replied & Chip) }) {
+// A reply as a chip: its quote's first line muted, then its text's; the whole on hover. In the composer a click opens
+// it to edit over its mark in the transcript; a reply to an artifact has no mark and no click.
+function ReplyChip({ c, x }: { c: Replied | (Replied & Chip); x?: ReactNode }) {
   const go = useContext(ChipGo)
   const act = go && 'n' in c && c.at ? () => go(c) : undefined // none: picked outside a row (an artifact's)
-  const first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s
   return (
     <span
-      className={`att-chip comment${act ? ' act' : ''}`}
+      className={`inline-att${act ? ' act' : ''}`}
       title={`${c.quote}\n\n${c.text}`}
       onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
       onClick={act}
     >
-      <Icon
-        name="reply"
-        size={13}
-      />
-      <span className="nm trunc">
-        <span className="dim">«{first(c.quote)}» </span>
-        {first(c.text)}
-      </span>
+      <Ic name="reply" />
+      <span className="trunc muted">«{first(c.quote)}»</span>
+      <span className="trunc">{first(c.text)}</span>
+      {x}
     </span>
   )
 }

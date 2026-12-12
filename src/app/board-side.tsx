@@ -40,7 +40,7 @@ export function boardSide(
       key={viewKey(x)}
       type="button"
       title={title}
-      className={`bd-it${current(x) ? ' sel' : ''}${n ? ' un' : ''}${cls}`}
+      className={`nav-it${current(x) ? ' on' : ''}${n ? ' strong' : ''}${cls}`}
       aria-current={current(x)}
       onClick={() => pick(x)}
       onContextMenu={(e) => {
@@ -50,98 +50,119 @@ export function boardSide(
         if (l) menu(l, e)
       }}
     >
-      {glyph != null && <span className="ic">{glyph}</span>}
-      <span className="nm trunc">{name}</span>
-      {!!n && <span className={err ? 'b' : 'n'}>{n}</span>}
+      <span className="lead">
+        {glyph != null && <span className="ic-slot">{glyph}</span>}
+        <span className="trunc">{name}</span>
+        {cls.includes('reads') && (
+          <span className="faint">
+            <Icon
+              name="eye"
+              size={12}
+            />
+          </span>
+        )}
+      </span>
+      {!!n && <span className={err ? 'badge-need' : 'meta'}>{n}</span>}
     </button>
   )
   const label = (l: BoardLabel) =>
     row(
       { k: 'ticket', key: l.key },
-      l.state ? <i className={`st ${FACTORY_LOOK[l.state].role}`}>{FACTORY_LOOK[l.state].glyph}</i> : '#',
+      l.state ? <span className={FACTORY_LOOK[l.state].role}>{FACTORY_LOOK[l.state].glyph}</span> : '#',
       l.title ? `${l.key} ${l.title}` : l.key,
       l.muted ? undefined : l.unread,
       l.muted ? ' mute' : '',
     )
+  // a folded section's head: its count, its chevron
+  const fold = (open: boolean, set: (on: boolean) => void, text: string) => (
+    <button
+      type="button"
+      className="nav-it"
+      aria-expanded={open}
+      onClick={() => set(!open)}
+    >
+      <span className="lead muted">
+        <Icon
+          name={open ? 'chevronDown' : 'chevronRight'}
+          size={11}
+        />
+        {text}
+      </span>
+    </button>
+  )
   return (
     <nav
-      className="bd-list"
+      className="rail"
       aria-label={t('board.views')}
     >
-      {side.you > 0 && row({ k: 'you' }, null, t('board.you'), side.you, '', false)}
-      {row({ k: 'all' }, null, t('board.all'))}
-      {side.channels.length > 0 && <div className="bd-sec">{t('board.channels')}</div>}
-      {side.channels.map((c) =>
-        row(
-          { k: 'channel', id: c.id },
-          <Icon
-            name="lock"
-            size={12}
-          />,
-          c.name,
-          c.unread,
-          c.human === 'in' ? '' : ' reads',
-        ),
-      )}
-      {side.archived.length > 0 && (
-        <button
-          type="button"
-          className="bd-sec link"
-          aria-expanded={archOpen}
-          onClick={() => setArchOpen(!archOpen)}
-        >
-          <Icon
-            name={archOpen ? 'chevronDown' : 'chevronRight'}
-            size={11}
-          />
-          {t('board.channelArchive', { n: side.archived.length })}
-        </button>
-      )}
-      {archOpen
-        && side.archived.map((c) =>
-          row(
-            { k: 'channel', id: c.id },
-            <Icon
-              name="archive"
-              size={12}
-            />,
-            c.name,
-            undefined,
-            ' mute',
-          ),
+      <div className="topbar">
+        <span className="strong">{t('board.title')}</span>
+      </div>
+      <div className="rail-scroll">
+        <div className="rail-group">
+          {side.you > 0 && row({ k: 'you' }, null, t('board.you'), side.you, '', false)}
+          {row({ k: 'all' }, null, t('board.all'))}
+        </div>
+        {(side.channels.length > 0 || side.archived.length > 0) && (
+          <div className="rail-group">
+            {side.channels.length > 0 && <div className="rail-lbl">{t('board.channels')}</div>}
+            {side.channels.map((c) =>
+              row(
+                { k: 'channel', id: c.id },
+                <Icon
+                  name="lock"
+                  size={12}
+                />,
+                c.name,
+                c.unread,
+                c.human === 'in' ? '' : ' reads',
+              ),
+            )}
+            {side.archived.length > 0
+              && fold(archOpen, setArchOpen, t('board.channelArchive', { n: side.archived.length }))}
+            {archOpen
+              && side.archived.map((c) =>
+                row(
+                  { k: 'channel', id: c.id },
+                  <Icon
+                    name="archive"
+                    size={12}
+                  />,
+                  c.name,
+                  undefined,
+                  ' mute',
+                ),
+              )}
+          </div>
         )}
-      {side.labels.length > 0 && <div className="bd-sec">{t('board.labels')}</div>}
-      {side.labels.map(label)}
-      {side.done.length > 0 && (
-        <button
-          type="button"
-          className="bd-sec link"
-          aria-expanded={doneOpen}
-          onClick={() => setDoneOpen(!doneOpen)}
-        >
-          <Icon
-            name={doneOpen ? 'chevronDown' : 'chevronRight'}
-            size={11}
-          />
-          {t('board.done', { n: side.done.length })}
-        </button>
-      )}
-      {doneOpen && side.done.map(label)}
-      {side.chats.length > 0 && <div className="bd-sec">{t('board.chats')}</div>}
-      {side.chats.map((c) =>
-        row(
-          { k: 'chat', id: c.id },
-          <DuckMark
-            s={c}
-            small
-          />,
-          chatViewName(c),
-          c.unread,
-          memberLook(c.status).cls + (c.feedOff ? ' mute' : ''),
-          false,
-          c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
-        ),
-      )}
+        {(side.labels.length > 0 || side.done.length > 0) && (
+          <div className="rail-group">
+            {side.labels.length > 0 && <div className="rail-lbl">{t('board.labels')}</div>}
+            {side.labels.map(label)}
+            {side.done.length > 0 && fold(doneOpen, setDoneOpen, t('board.done', { n: side.done.length }))}
+            {doneOpen && side.done.map(label)}
+          </div>
+        )}
+        {side.chats.length > 0 && (
+          <div className="rail-group">
+            <div className="rail-lbl">{t('board.chats')}</div>
+            {side.chats.map((c) =>
+              row(
+                { k: 'chat', id: c.id },
+                <DuckMark
+                  s={c}
+                  small
+                />,
+                chatViewName(c),
+                c.unread,
+                memberLook(c.status).cls + (c.feedOff ? ' mute' : ''),
+                false,
+                c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
+              ),
+            )}
+          </div>
+        )}
+      </div>
     </nav>
   )
 }
@@ -172,7 +193,7 @@ export function ScopeSwitch({
     cur = all ? undefined : scopeOf(scopes, host, project)
   return (
     <MenuButton
-      className="chip sm bd-sw"
+      className="chip hstack gap-1"
       label={t('board.pickProject')}
       items={() =>
         scopeMenu(

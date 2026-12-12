@@ -247,7 +247,7 @@ test('codex sign-in: only the way its config allows, with the reason', async () 
       cli: xs.some((e) => e.props.children === t('agents.cli')),
       api: xs.some((e) => e.props.children === t('agents.api')),
       advKey: xs.some((e) => e.props.envVar === 'OPENAI_API_KEY'),
-      note: xs.find((e) => e.type === 'p' && e.props.className === 'dim small')?.props.children,
+      note: xs.find((e) => e.type === 'p' && e.props.className === 'muted')?.props.children,
     }
   }
   expect(await shown(st)).toEqual({

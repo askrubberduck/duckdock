@@ -28,7 +28,7 @@ export const cutCells = (l: Cell[], w: number): Cell[] => {
   })
 }
 // A fact's colour by its factRole (the inspector's scale).
-export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, dim: C.faint } as const
+export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, muted: C.faint } as const
 // A decision's bar: p on 0.5…1 in five cells of eighth blocks, ┃ the pass mark (the configured pass, decidePass or
 // watchPass) between the cells it falls between; a shadow answer (not admitted) a ghost, ▓ ░ and ┆. Its colour: ok at
 // its pass and up, else warn; a shadow faint. at: it fills from then (FILL_MS), the cells past the mark after it.

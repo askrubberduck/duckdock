@@ -236,12 +236,12 @@ test("options: the question card's q-opt rows, in the chat from the call and rea
   ]
   const h = chat(evs(...ev()), open('human', { options: OPTS }))
   expect(h.match(/class="q-opt"/g)?.length).toBe(2)
-  expect(h).toContain('<b>Keep them</b><span>v1 readers go on</span>')
-  expect(h).toContain('<kbd>2</kbd>')
+  expect(h).toContain('<b>Keep them</b><span class="xs muted">v1 readers go on</span>')
+  expect(h).toContain('<span class="q-key">2</span>')
   expect(h).toContain('<input')
   const done = chat(evs(...ev(), ...reply('Drop legacy_id')))
   expect(done.match(/class="q-opt"/g)?.length).toBe(2)
-  expect(done).not.toContain('<kbd>1</kbd>')
+  expect(done).not.toContain('<span class="q-key">1</span>')
   expect(done).not.toContain('<input')
 })
 
@@ -260,8 +260,8 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r, 30)
-  const opts = () => all(el).filter((e) => e.props?.className === 'q-opt'),
-    send = () => all(el).find((e) => e.props?.className === 'primary sm')!
+  const opts = () => all(el).filter((e) => e.type === 'button' && /^q-opt( on)?$/.test(e.props?.className ?? '')),
+    send = () => all(el).find((e) => e.props?.className === 'btn solid sm')!
   await act(async () => opts()[1]!.props.onClick())
   await settle(r, 30)
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, true])
@@ -274,7 +274,7 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, false])
   await act(async () =>
     all(el)
-      .find((e) => e.props?.className === 'q-opts')!
+      .find((e) => e.props?.role === 'radiogroup')!
       .props.onKeyDown({ key: '1', target: { tagName: 'BUTTON' }, preventDefault: () => {} }),
   )
   await settle(r, 30)

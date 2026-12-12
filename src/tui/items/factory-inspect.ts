@@ -46,7 +46,7 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
   // the criteria: each its mark and text, inline
   const crit = (r: InspectRow): Cell[] => [
     [`${r.mark === CRITERION_LOOK.none.glyph ? '·' : r.mark} `, r.mark === CRITERION_LOOK.none.glyph ? C.faint : fg(r)],
-    [cut(r.text, room - 2), r.tone === 'dim' ? C.dim : C.text],
+    [cut(r.text, room - 2), r.tone === 'muted' ? C.dim : C.text],
   ]
   // the matter: ◆ subject · verdict «text», then its rungs a line each, numbered by kind (settled in the human's place),
   // each in its own room

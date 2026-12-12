@@ -24,7 +24,7 @@ export const DiffLines = ({ ch }: { ch: Change }) => {
           {l.n ? String(l.n).padStart(w) : ' '.repeat(w)} {l.k} {l.s}
         </div>
       ))}
-      {ch.capped && <div className="dim">… {t('tool.capped')}</div>}
+      {ch.capped && <div className="muted">… {t('tool.capped')}</div>}
     </pre>
   )
 }
@@ -35,7 +35,7 @@ export const FileDiffs = ({ ch }: { ch: Change }) =>
     <>
       {ch.files.map((f, i) => (
         <Fragment key={i}>
-          <div className="ask-path mono small">{changeAt(f)}</div>
+          <div className="meta">{changeAt(f)}</div>
           <DiffLines ch={f} />
         </Fragment>
       ))}
@@ -69,19 +69,19 @@ export function AskCard({
 }) {
   return (
     <div
-      className={['ask', className, done && 'done'].filter(Boolean).join(' ')}
+      className={['decision', className, done && 'settled'].filter(Boolean).join(' ')}
       role="region"
       aria-label={label ?? (typeof head === 'string' ? head : undefined)}
     >
-      <div className="ask-q">
-        <span className="grow">{head}</span>
+      <div className="decision-head">
+        <span className="decision-title grow">{head}</span>
         {aside}
       </div>
       {children}
       {(foot || hint) && (
-        <div className="ask-foot">
+        <div className="decision-actions">
           {foot}
-          {hint && <span className="dim small">{hint}</span>}
+          {hint && <span className="xs muted">{hint}</span>}
         </div>
       )}
     </div>
@@ -109,7 +109,7 @@ export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | n
 )
 
 // An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
-export const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'dim' ? '' : r)
+export const roleClass = (r: Role) => (r.startsWith('gh-') ? `pr-badge ${r}` : r === 'muted' ? '' : r)
 
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span
@@ -151,7 +151,7 @@ export function Verdict({
     >
       <summary>
         <b className={mark.role}>{mark.glyph}</b> {t('factory.verdict', { k, n: criteria.length })}
-        {by && <span className="dim"> · {t('factory.reviewedBy', { who: by })}</span>}
+        {by && <span className="muted"> · {t('factory.reviewedBy', { who: by })}</span>}
       </summary>
       <ul>
         {criteria.map((c) => {
@@ -275,31 +275,31 @@ export function LineQuestion({
       done={!live}
       label={question}
       head={t(answer ? 'factory.asksTo' : 'factory.asked', { to: who })}
-      aside={unanswered && <span className="dim small">{t('factory.unanswered', { role: unanswered })}</span>}
+      aside={unanswered && <span className="muted">{t('factory.unanswered', { role: unanswered })}</span>}
       foot={
         answer && (
-          <div className="actions">
+          <>
             <button
-              className="primary sm"
+              className="btn solid sm"
               disabled={shut || !value}
               onClick={send}
             >
               {t('factory.answer')}
               <kbd>↵</kbd>
             </button>
-          </div>
+          </>
         )
       }
     >
       <div>
         <span className="fac-untrusted">{t('factory.question')}</span>
-        <div className="q-text">
+        <b>
           <PathText s={question} />
-        </div>
+        </b>
       </div>
       {(answer || options.length > 0) && (
         <div
-          className="q-opts"
+          className="vstack gap-snug"
           role="radiogroup"
           aria-label={question}
           onKeyDown={(e) =>
@@ -311,33 +311,33 @@ export function LineQuestion({
           {options.map((o, k) => (
             <button
               key={k}
-              className="q-opt"
+              className={`q-opt${picked === k ? ' on' : ''}`}
               role="radio"
               aria-checked={picked === k}
               disabled={shut || !answer}
               onClick={() => pick(k)}
             >
-              <span className="q-mark" />
-              <span className="q-body">
+              <span className="q-key">{answer && k < 9 && k + 1}</span>
+              <span className="vstack gap-1">
                 <b>
                   <PathText s={o.label} />
                 </b>
                 {o.description && (
-                  <span>
+                  <span className="xs muted">
                     <PathText s={o.description} />
                   </span>
                 )}
               </span>
-              {answer && k < 9 && <kbd>{k + 1}</kbd>}
             </button>
           ))}
           {answer && (
             <label
-              className="q-opt q-other"
+              className={`q-opt${options.length > 0 && text.trim() ? ' on' : ''}`}
               aria-checked={options.length > 0 ? !!text.trim() : undefined}
             >
-              <span className="q-mark" />
+              <span className="q-key">{options.length < 9 && options.length + 1}</span>
               <input
+                className="input sm grow"
                 aria-label={t('factory.answerField')}
                 placeholder={t('factory.answerField')}
                 value={text}
@@ -350,17 +350,17 @@ export function LineQuestion({
           )}
         </div>
       )}
-      {sent && <span className="dim small">{t('factory.answerSent')}</span>}
+      {sent && <span className="muted">{t('factory.answerSent')}</span>}
       {reply && (
         <div>
           {reply.by === 'human' ? (
-            <span className="dim small">{t('factory.yourAnswer')}</span>
+            <span className="muted">{t('factory.yourAnswer')}</span>
           ) : (
             <span className="fac-untrusted">
               {t('factory.answerOf', { by: reply.product ? `${reply.by} (${t('factory.theProduct')})` : reply.by })}
             </span>
           )}
-          <div className="line-a">{reply.text}</div>
+          <div className="quote">{reply.text}</div>
         </div>
       )}
     </AskCard>

@@ -65,8 +65,7 @@ test("Labs: the sidebar's Factory row hidden until its lab is on (serve's loadou
   const factoryBtn = () =>
     all(el).some(
       (e) =>
-        e.props.className === 'row work-row'
-        && all(e.props.children).some((c) => c.props.children === t('factory.title')),
+        e.props.className === 'nav-it' && all(e.props.children).some((c) => c.props.children === t('factory.title')),
     )
   await settle()
   expect([lab('factory'), factoryBtn()]).toEqual([false, false])

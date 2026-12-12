@@ -84,7 +84,7 @@ test('Prepare server, packages and a group: the packages, add, the host into the
       .find((e) => e.type === 'input')!
       .props.onChange(),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   expect(sent.find((x) => x[0] === 'prep')).toEqual([
     'prep',
@@ -160,7 +160,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   await act(async () =>
     find((e) => e.props['aria-label'] === t('prep.part.tailscale'))!.props.onChange({ target: { checked: true } }),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   // Stop: ^C to the session, which exits 130; the run ends stopped, with no group step after it
   const first = find((e) => e.type === Term)!
@@ -232,11 +232,11 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
   await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
   // root: the user part opens on Create; pick a new key, drop the group part
-  await act(async () => find((e) => e.props.id === 'prep-wkey')!.props.onChange({ target: { value: 'new' } }))
+  await act(async () => find((e) => e.props.id === 'prep-wkey')!.props.onChange('new'))
   await act(async () =>
     find((e) => e.props['aria-label'] === t('prep.part.group'))!.props.onChange({ target: { checked: false } }),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   expect(made).toEqual(['box-duck_ed25519'])
   // the new user needs sudo: the packages take it too
@@ -329,7 +329,9 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   )
   // the group part: main, with the library's dev-tools and held ticked
   await act(async () =>
-    find((e) => e.type === 'button' && text(e.props.children) === t('prep.part.group'))!.props.onClick(),
+    find(
+      (e) => e.type === 'button' && e.props['aria-label'] === `${t('prep.details')}: ${t('prep.part.group')}`,
+    )!.props.onClick(),
   )
   await settle(r)
   for (const name of ['dev-tools', 'held']) {
@@ -340,15 +342,15 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
         .props.onChange(),
     )
   }
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   // each kit row's states as they show, by its key
   const seen: Record<string, string[]> = {}
   const order: string[] = [] // a row's key each time it shows running
   const toHost = () => find((e) => e.type === 'button' && text(e.props.children) === t('prep.toHost'))
   const sample = () => {
-    for (const e of all(el).filter((x) => (x.props?.className ?? '').startsWith('step sub '))) {
-      const st = e.props.className.slice('step sub '.length),
+    for (const e of all(el).filter((x) => x.props?.['data-sub'])) {
+      const st = e.props['data-st'],
         s = (seen[e.key!] ??= [])
       if (s.at(-1) !== st) (s.push(st), st === 'run' && order.push(e.key!))
     }
@@ -377,7 +379,8 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   expect(order).toEqual(['pkg:fd-find', 'pkg:jq', 'npm:@colbymchenry/codegraph', 'bin:rg'])
   const heldStep = find(
     (e) =>
-      e.props?.className === 'step skip'
+      e.props?.['data-st'] === 'skip'
+      && !e.props['data-sub']
       && all(e.props.children).some((x) => x.props?.title === t('kits.state.approve')),
   )
   expect(heldStep).toBeTruthy()
@@ -442,7 +445,7 @@ test('Prepare server: Stop during the group step ends the run stopped, never don
       .find((e) => e.type === 'input')!
       .props.onChange(),
   )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'btn solid')!.props.onClick())
   await settle(r)
   await settle(r, 50)
   await act(async () => button(t('prep.stop'))!.props.onClick())

@@ -98,12 +98,12 @@ export async function mount(
     stateOf: (k: string) => find((e) => e.props['data-key'] === k && !!e.props['data-tok'])?.props['data-state'],
     // Its ticket card opened (a click on its chip, card or strip entry); the card open now, its markup.
     open,
-    drawer: () => find((e) => e.props.className === 'ff-drawer'),
+    drawer: () => find((e) => e.props.className === 'inspector ff-drawer'),
     // The YOU strip, opened: its entries' keys, or the one named's button pressed.
     you: async (k?: string) => {
       await expand()
       if (k) {
-        const go = all(find((e) => e.props['data-you'] === k)).find((e) => e.props.className === 'go')!
+        const go = all(find((e) => e.props['data-you'] === k)).find((e) => e.props.className === 'btn accent sm')!
         await act(async () => go.props.onClick())
         await settle()
       }
@@ -141,9 +141,16 @@ export async function mount(
       }
       return items
     },
+    // The bar's Pause (Resume once all halt): its label, pressed.
+    pause: async () => {
+      const b = find((e) => e.props['data-pause'])!
+      await act(async () => b.props.onClick())
+      await settle()
+      return b.props.children as string
+    },
     // A ticket card's acts (opened first): their labels, or the one named run.
     acts: async (k: string, pick?: string) => {
-      if (find((e) => e.props.className === 'ff-drawer')?.props['data-card'] !== k) await open(k)
+      if (find((e) => e.props.className === 'inspector ff-drawer')?.props['data-card'] !== k) await open(k)
       const acts = all(find((e) => e.props['data-acts'])).filter((e) => e.type === 'button')
       if (pick) (await act(async () => void acts.find((x) => label(x) === pick)!.props.onClick()), await settle())
       return acts.map(label)

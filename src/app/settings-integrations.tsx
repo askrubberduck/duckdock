@@ -80,15 +80,17 @@ export function Trackers({ api }: { api: TicketsApi }) {
     )
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))))
   const saved = (s: Save, x: Tracker) => (
-    <div className="secret-row">
+    <div className="line-row">
       <span className="grow">{user[x] ? t('trackers.as', { user: user[x] }) : t('trackers.saved')}</span>
       <button
+        className="btn"
         disabled={s.busy}
         onClick={() => test(s, x)}
       >
         {t('trackers.test')}
       </button>
       <button
+        className="btn"
         disabled={s.busy}
         onClick={() => save(s, { [x]: null }).then(() => setUser((u) => ({ ...u, [x]: undefined })))}
       >
@@ -108,33 +110,33 @@ export function Trackers({ api }: { api: TicketsApi }) {
         title="Linear"
         desc={t('trackers.linearNote')}
         mark={<Mark s={sl} />}
+        wide
       >
-        <div className="wide">
-          <form
-            className="secret-add"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const f = e.currentTarget
-              void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
-            }}
+        <form
+          className="hrow gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = e.currentTarget
+            void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
+          }}
+        >
+          <input
+            className="input grow"
+            type="password"
+            name="apiKey"
+            autoComplete="new-password"
+            placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
+            required
+          />
+          <button
+            className="btn solid"
+            disabled={sl.busy}
           >
-            <input
-              type="password"
-              name="apiKey"
-              autoComplete="new-password"
-              placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
-              required
-            />
-            <button
-              className="primary"
-              disabled={sl.busy}
-            >
-              {t('common.save')}
-            </button>
-          </form>
-          {v?.linear && saved(sl, 'linear')}
-          <Err e={sl.err} />
-        </div>
+            {t('common.save')}
+          </button>
+        </form>
+        {v?.linear && saved(sl, 'linear')}
+        <Err e={sl.err} />
       </Row>
       <Row
         id="jira"
@@ -142,51 +144,53 @@ export function Trackers({ api }: { api: TicketsApi }) {
         title="Jira Cloud"
         desc={t('trackers.jiraNote')}
         mark={<Mark s={sj} />}
+        wide
       >
-        <div className="wide">
-          <form
-            key={JSON.stringify(v?.jira)}
-            className="secret-add"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const f = new FormData(e.currentTarget),
-                token = String(f.get('token'))
-              void save(sj, {
-                jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
-              })
-            }}
+        <form
+          key={JSON.stringify(v?.jira)}
+          className="hrow gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = new FormData(e.currentTarget),
+              token = String(f.get('token'))
+            void save(sj, {
+              jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
+            })
+          }}
+        >
+          <input
+            className="input grow"
+            name="site"
+            defaultValue={v?.jira?.site}
+            placeholder="https://acme.atlassian.net"
+            required
+            spellCheck={false}
+          />
+          <input
+            className="input grow"
+            name="email"
+            type="email"
+            defaultValue={v?.jira?.email}
+            placeholder="me@acme.com"
+            required
+          />
+          <input
+            className="input grow"
+            type="password"
+            name="token"
+            autoComplete="new-password"
+            placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
+            required={!v?.jira}
+          />
+          <button
+            className="btn solid"
+            disabled={sj.busy}
           >
-            <input
-              name="site"
-              defaultValue={v?.jira?.site}
-              placeholder="https://acme.atlassian.net"
-              required
-              spellCheck={false}
-            />
-            <input
-              name="email"
-              type="email"
-              defaultValue={v?.jira?.email}
-              placeholder="me@acme.com"
-              required
-            />
-            <input
-              type="password"
-              name="token"
-              autoComplete="new-password"
-              placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
-              required={!v?.jira}
-            />
-            <button
-              className="primary"
-              disabled={sj.busy}
-            >
-              {t('common.save')}
-            </button>
-          </form>
-          {v?.jira && saved(sj, 'jira')}
-          <Err e={sj.err} />
-        </div>
+            {t('common.save')}
+          </button>
+        </form>
+        {v?.jira && saved(sj, 'jira')}
+        <Err e={sj.err} />
       </Row>
       <Sec
         id="trackerAgents"
@@ -207,7 +211,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
               onChange={(m) => save(sa, { agents: m })}
               options={AGENTS_MODES.map((m) => ({ value: m, label: t(`trackers.mode.${m}`), disabled: sa.busy }))}
             />
-            <small className="dim">{t(`trackers.modeNote.${v.agents}`)}</small>
+            <small className="muted">{t(`trackers.modeNote.${v.agents}`)}</small>
           </>
         )}
         <Err e={sa.err} />
@@ -237,7 +241,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
                 save={saveRepo}
               />
             ))}
-        <small className="dim">{t('trackers.reposAll')}</small>
+        <small className="muted">{t('trackers.reposAll')}</small>
         <Err e={sr.err} />
       </Sec>
     </>
@@ -269,10 +273,10 @@ function RepoRow({
     <div className="repo-row">
       <div>
         <span className="mono">{k}</span>{' '}
-        <span className="dim">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
+        <span className="muted">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
       </div>
       <form
-        className="secret-add"
+        className="hrow gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           save(
@@ -302,6 +306,7 @@ function RepoRow({
         />
         {tr && (
           <input
+            className="input grow"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder={t(`trackers.${TRACKER_SCOPE[tr]}Key`)}
@@ -321,13 +326,14 @@ function RepoRow({
           />
         )}
         <button
-          className="primary"
+          className="btn solid"
           disabled={busy}
         >
           {t('common.save')}
         </button>
         {m && (
           <button
+            className="btn"
             type="button"
             disabled={busy}
             onClick={() => save(k, null)}
@@ -336,9 +342,9 @@ function RepoRow({
           </button>
         )}
       </form>
-      {tr && !set[tr] && <small className="dim">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
+      {tr && !set[tr] && <small className="muted">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
       {jql && (
-        <small className="dim">
+        <small className="muted">
           <code>{jql}</code> · {t('trackers.jqlNote')}
         </small>
       )}

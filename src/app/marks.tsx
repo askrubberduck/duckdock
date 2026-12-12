@@ -1,0 +1,61 @@
+/** @jsxImportSource react */
+// A host's status look and a chat's mark glyph: the sidebar, the host switcher, the bar, the footer and the lists.
+import { ASK_GLYPH, hostLook } from '../client/look.ts'
+import type { Ask, Mark } from '../client/store.ts'
+import type { HostState } from '../client/types.ts'
+import { t, tn } from '../i18n/index.ts'
+import { Icon } from './ui/icons.tsx'
+
+// A host's dot class and status word: the host switcher and the status bar.
+export const hostSt = (h: HostState) => {
+  const l = hostLook(h)
+  return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
+}
+// A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
+// unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws nothing (the sidebar's rows,
+// whose mark hangs in their indent). ask: what an input mark waits for (store.ts askOf); absent: an approval.
+export function MarkGlyph({
+  m,
+  n = 0,
+  released,
+  ring = true,
+  ask = 'approval',
+}: {
+  m?: Mark
+  n?: number
+  released?: boolean
+  ring?: boolean
+  ask?: Ask
+}) {
+  if (!m && !released && !ring) return null
+  if (!m)
+    return (
+      <span className="glyph">
+        <span className={`dot ${released ? 'released' : 'hollow idle'}`} />
+      </span>
+    )
+  const tip = m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`)
+  return (
+    <span
+      className="glyph"
+      role="img"
+      title={tip}
+      aria-label={tip}
+    >
+      {m === 'working' || m === 'bg' ? (
+        <span className={`dot running${m === 'bg' ? ' bg hollow' : ''}`} />
+      ) : m === 'input' ? (
+        <b className="ask-mark">{ASK_GLYPH[ask]}</b>
+      ) : m === 'error' ? (
+        <span className="err">
+          <Icon
+            name="x"
+            size={12}
+          />
+        </span>
+      ) : (
+        <span className="dot fg" />
+      )}
+    </span>
+  )
+}

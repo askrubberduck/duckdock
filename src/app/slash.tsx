@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts'
 import type { Session, SlashCommand } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
+import { Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 
 // src: a chat's own commands, or a new chat's (askSlash). duckdock's own act on a chat, so only a chat lists them.
@@ -69,7 +70,8 @@ export function useSlash(
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
   const c = Math.min(caret, text.length),
     word = ((w) => w && `${w.mark}${w.q}`)(chat && !at ? mentionAt(text, c) : null) || undefined
-  const can = useMentions(call, host, chat, !!word || text.includes('@')) // a tag typed or recalled: files to mark
+  const [adding, setAdding] = useState(false) // the + menu is open: its search reads the candidates too
+  const can = useMentions(call, host, chat, !!word || text.includes('@') || adding) // a tag typed or recalled: files to mark
   const comp = (can && word !== shut && complete(text, c, can)) || null,
     refs = comp?.items ?? []
   const pickRef = (m: Mention) => {
@@ -111,6 +113,19 @@ export function useSlash(
     e.stopPropagation()
     return true
   }
+  // The + menu's search (attach.tsx AddMenu): an @ word's candidates (files, chats) and a # word's (tickets) for q; a
+  // pick goes in at the caret as a tag and a space.
+  const find = (q: string) =>
+    can
+      ? [...(complete(`@${q}`, q.length + 1, can)?.items ?? []), ...(complete(`#${q}`, q.length + 1, can)?.items ?? [])]
+      : []
+  const put = (m: Mention) => {
+    const pre = text.slice(0, c),
+      gap = pre && !/\s$/.test(pre) ? ' ' : ''
+    const head = `${pre}${gap}${m.insert} `
+    place.current = head.length
+    setText(head + text.slice(c).replace(/^ /, ''))
+  }
   const group = (i: number) => (i === 0 || refs[i - 1]!.group !== refs[i]!.group) && refs[i]!.group
   const popup =
     list.length > 0 ? (
@@ -136,12 +151,12 @@ export function useSlash(
           >
             <span className="mono">
               /{c.name}
-              {c.argumentHint && <span className="dim"> {c.argumentHint}</span>}
+              {c.argumentHint && <span className="muted"> {c.argumentHint}</span>}
             </span>
-            <span className="mi-label dim">{c.description}</span>
+            <span className="mi-label muted">{c.description}</span>
           </div>
         ))}
-        {err && <div className="dim small slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
+        {err && <div className="menu-note muted">{t('chat.slashUnavailable', { error: err })}</div>}
       </Popover>
     ) : (
       refs.length > 0 && (
@@ -158,7 +173,7 @@ export function useSlash(
             group(i) && (
               <div
                 key={`g-${m.group}`}
-                className="mi-group"
+                className="rail-lbl"
               >
                 {t(`mention.${m.group}`)}
               </div>
@@ -173,21 +188,39 @@ export function useSlash(
               onMouseEnter={() => setIdx(i)}
               onClick={() => pickRef(m)}
             >
-              <span className="ref-row">
-                {m.group === 'files' ? (
-                  <span className="icon">▤</span>
-                ) : m.group === 'chats' ? (
-                  <span className="dot" />
-                ) : (
-                  <span />
-                )}
-                <span className={m.group === 'files' ? 'mono' : undefined}>{m.label}</span>
-                <span className="dim trunc">{m.detail}</span>
-              </span>
+              <RefRow m={m} />
             </div>,
           ])}
         </Popover>
       )
     )
-  return { popup, onKey, onSelect, marks: can ? tagSpans(text, can) : [] }
+  return {
+    popup,
+    onKey,
+    onSelect,
+    marks: can ? tagSpans(text, can) : [],
+    refs: chat ? { find, put, open: setAdding } : undefined,
+  }
 }
+
+// A tag's row (the design's insert menu): its kind's icon, the tag, its detail right.
+export const RefRow = ({ m }: { m: Mention }) => (
+  <>
+    <span className="hstack">
+      <span className="att-ic">
+        {m.group === 'tickets' ? (
+          <b className="mono">#</b>
+        ) : (
+          <Icon
+            name={m.group === 'files' ? 'file' : 'messageSquare'}
+            size={12}
+          />
+        )}
+      </span>
+      <span className={m.group === 'chats' ? 'trunc' : 'trunc mono'}>
+        {m.group === 'tickets' ? m.label.slice(1) : m.label}
+      </span>
+    </span>
+    {m.detail && <span className="meta trunc">{m.detail}</span>}
+  </>
+)

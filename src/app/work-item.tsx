@@ -37,10 +37,10 @@ import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { Findings, Pips, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
+import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
-import { MarkGlyph } from './side.tsx'
 import { Icon } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
@@ -144,19 +144,19 @@ export function Item({
   const chip2 = (x: Ticket) => (
     <button
       key={x.key}
-      className="bchip"
+      className="chip"
       data-link={x.key}
       onClick={() => setItem(x.key)}
     >
       <b className="mono">{x.key}</b>
-      <span className="t trunc">{x.title}</span>
+      <span className="muted trunc">{x.title}</span>
     </button>
   )
   const chats = (w: WorkWs) =>
     w.sessions.map((s) => (
       <button
         key={s.id}
-        className="ghost chat-row"
+        className="btn ghost chat-row"
         onClick={() => openChat(w.host.name, s)}
       >
         <MarkGlyph
@@ -165,7 +165,7 @@ export function Item({
           ask={askOf(s)}
         />
         <span className="name trunc">{s.title || s.id}</span>
-        <span className="dim small">
+        <span className="muted">
           {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
         </span>
         <Icon
@@ -213,7 +213,7 @@ export function Item({
     return (
       <>
         <div className="r">
-          <span className="lab">{t('page.plan')}</span>
+          <span className="meta">{t('page.plan')}</span>
           <span className="prog">
             <i style={{ width: `${(100 * d) / p.length}%` }} />
           </span>
@@ -233,42 +233,43 @@ export function Item({
         aria-label={t('work.title')}
         data-item={c.key}
       >
-        <div
-          className="bar work-bar"
+        <header
+          className="topbar"
           data-tauri-drag-region
         >
-          <IconButton
-            icon="arrowLeft"
-            label={`${t('work.back')} (esc)`}
-            onClick={() => setItem()}
-          />
-          <span className="crumb">
-            <span className="dim">{t('work.title')}</span> ›{' '}
-            <b>{c.ticket?.key ?? (c.key.includes(':') ? title : c.key)}</b>
-          </span>
-          <span className="grow" />
-          {v && !editing && (
-            <button
-              className="sm"
-              data-edit
-              onClick={() => setEditing(true)}
-            >
-              {t('ticket.edit')} <kbd>E</kbd>
-            </button>
-          )}
-          {(c.ticket ?? v?.ticket) && (
-            <button
-              className="sm"
-              onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
-            >
-              {t('ticket.open')}{' '}
-              <Icon
-                name="arrowUpRight"
-                size={12}
-              />
-            </button>
-          )}
-        </div>
+          <div className="hrow gap-2">
+            <IconButton
+              icon="arrowLeft"
+              label={`${t('work.back')} (esc)`}
+              onClick={() => setItem()}
+            />
+            <span className="muted">{t('work.title')}</span>›
+            <b className="trunc">{c.ticket?.key ?? (c.key.includes(':') ? title : c.key)}</b>
+          </div>
+          <div className="hrow gap-2">
+            {v && !editing && (
+              <button
+                className="btn sm"
+                data-edit
+                onClick={() => setEditing(true)}
+              >
+                {t('ticket.edit')} <kbd>E</kbd>
+              </button>
+            )}
+            {(c.ticket ?? v?.ticket) && (
+              <button
+                className="btn sm"
+                onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
+              >
+                {t('ticket.open')}{' '}
+                <Icon
+                  name="arrowUpRight"
+                  size={12}
+                />
+              </button>
+            )}
+          </div>
+        </header>
         <div className="wi-scroll">
           <div className="wi-head">
             <div className="wi-key">
@@ -345,7 +346,7 @@ export function Item({
               className="needs"
               data-need={need}
             >
-              <span className="tag need">{t('page.needsYou')}</span>
+              <span className="badge line accent">{t('page.needsYou')}</span>
               <div className="w">
                 {need === 'asking' ? (
                   <LineQuestion
@@ -371,7 +372,7 @@ export function Item({
                     foot={(['drop', 'keep'] as const).map((x) => (
                       <button
                         key={x}
-                        className={x === 'keep' ? 'sm primary' : 'sm'}
+                        className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
                         onClick={() =>
                           act(client.call(host, 'factory.dispute', { project: i.project, key: i.key, verdict: x }))
                         }
@@ -389,7 +390,7 @@ export function Item({
                         (['reject', 'accept'] as const).map((x) => (
                           <button
                             key={x}
-                            className={x === 'accept' ? 'sm primary' : 'sm'}
+                            className={x === 'accept' ? 'btn sm solid' : 'btn sm'}
                             onClick={() =>
                               act(client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: x }))
                             }
@@ -399,7 +400,7 @@ export function Item({
                         ))
                       ) : (
                         <button
-                          className="sm primary"
+                          className="btn sm solid"
                           onClick={() =>
                             act(
                               client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: 'seen' }),
@@ -420,7 +421,7 @@ export function Item({
                           && resolveActs(i).map((x, k) => (
                             <button
                               key={x}
-                              className={k === 0 ? 'sm primary' : 'sm'}
+                              className={k === 0 ? 'btn sm solid' : 'btn sm'}
                               onClick={() =>
                                 act(
                                   client.call(host, 'factory.resolve', {
@@ -436,7 +437,7 @@ export function Item({
                           ))}
                         {(need === 'ask' || need === 'watch') && chatOf(i.session) && (
                           <button
-                            className="sm primary"
+                            className="btn sm solid"
                             onClick={() => openChat(host, chatOf(i.session)!)}
                           >
                             {t('work.openChat')}
@@ -470,24 +471,22 @@ export function Item({
               className="blk"
               data-blockers
             >
-              <span className="lab">{t('ticket.blockedBy')}</span>
+              <span className="meta">{t('ticket.blockedBy')}</span>
               {bl.list.map((b) => (
                 <button
                   key={b.key}
-                  className={`bchip ${b.open ? 'open' : 'done'}`}
+                  className={`chip ${b.open ? 'err' : 'ok'}`}
                   data-blocker={b.key}
                   data-open={b.open}
                   onClick={() => setItem(b.key)}
                 >
                   <b className="mono">{b.key}</b>
-                  <span className="s">
-                    {b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}
-                  </span>
-                  {b.ticket && <span className="t trunc">{b.ticket.title}</span>}
+                  <span>{b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}</span>
+                  {b.ticket && <span className="muted trunc">{b.ticket.title}</span>}
                 </button>
               ))}
               {bl.holds && (
-                <span className="dim">
+                <span className="muted">
                   ·{' '}
                   {t(`page.holds.${bl.holds}`, {
                     keys: bl.list
@@ -502,7 +501,7 @@ export function Item({
           <div className="wi-grid">
             <div className="sec wi-rail">
               <h4>{t('page.execution')}</h4>
-              {!rail.length && <div className="dim small">{t('work.noWorkspaces')}</div>}
+              {!rail.length && <div className="muted">{t('work.noWorkspaces')}</div>}
               <ul className="lane">
                 {rail.map((s, j) => (
                   <li
@@ -520,8 +519,10 @@ export function Item({
                       >
                         {label(s)}
                       </b>
-                      <span className="dim">{detail(s)}</span>
-                      {s.kind === 'run' && s.item && need && <span className="tag need">{t('page.needsYou')}</span>}
+                      <span className="muted">{detail(s)}</span>
+                      {s.kind === 'run' && s.item && need && (
+                        <span className="badge line accent">{t('page.needsYou')}</span>
+                      )}
                       <span className="tm">{when(s.ts)}</span>
                     </div>
                     {!s.folded
@@ -578,7 +579,7 @@ export function Item({
                       </div>
                       {(v.body.split('\n').length > 6 || v.body.length > 480) && (
                         <button
-                          className="link small"
+                          className="link"
                           onClick={() => setMore(!more)}
                         >
                           {t(more ? 'page.less' : 'page.more')}
@@ -586,20 +587,20 @@ export function Item({
                       )}
                     </>
                   ) : tracked ? (
-                    <div className="dim small">{t('common.loading')}</div>
+                    <div className="muted">{t('common.loading')}</div>
                   ) : null}
                   {crits.length > 0 && (
                     <>
                       <h4>
                         {t('page.criteriaTitle')}
                         {i?.verdict && (
-                          <span className="dim">
+                          <span className="muted">
                             {' '}
                             · {t('page.verdictsFrom', { run: i.verdict.run, round: i.verdict.round })}
                           </span>
                         )}
                       </h4>
-                      <ul className="crit">
+                      <ul className="crit-list">
                         {crits.map((x, j) => (
                           <li
                             key={j}
@@ -612,7 +613,7 @@ export function Item({
                             </span>
                             {x.mark !== 'none' && reviewer ? (
                               <button
-                                className="link small"
+                                className="link"
                                 title={x.evidence}
                                 onClick={() => openChat(host, reviewer)}
                               >
@@ -623,7 +624,7 @@ export function Item({
                                 />
                               </button>
                             ) : (
-                              <span className="dim small">{x.mark === 'none' ? t('page.notYet') : ''}</span>
+                              <span className="muted">{x.mark === 'none' ? t('page.notYet') : ''}</span>
                             )}
                           </li>
                         ))}
@@ -635,7 +636,7 @@ export function Item({
                       <h4>
                         {t('page.subtasks')}
                         {v?.children?.length ? (
-                          <span className="dim">
+                          <span className="muted">
                             {' '}
                             ·{' '}
                             {t('page.nDone', {
@@ -650,7 +651,7 @@ export function Item({
                         return (
                           <button
                             key={x.key}
-                            className="ghost sub"
+                            className="btn ghost sub"
                             data-sub={x.key}
                             onClick={() => setItem(x.key)}
                           >
@@ -667,12 +668,12 @@ export function Item({
                             className="sub"
                             data-checklist={`${checks.filter((x) => x.done).length}/${checks.length}`}
                           >
-                            <span className="lab">{t('page.checklist')}</span>
+                            <span className="meta">{t('page.checklist')}</span>
                             <span className="grow" />
                             <span className="prog">
                               <i style={{ width: `${(100 * checks.filter((x) => x.done).length) / checks.length}%` }} />
                             </span>
-                            <span className="dim">
+                            <span className="muted">
                               {checks.filter((x) => x.done).length}/{checks.length}
                             </span>
                           </div>
@@ -715,11 +716,8 @@ export function Item({
                         {t('ticket.comments')} ({v.comments.length})
                       </summary>
                       {v.comments.map((x, j) => (
-                        <div
-                          key={j}
-                          className="small"
-                        >
-                          <b>{x.author}</b> <span className="dim">{when(Date.parse(x.createdAt))}</span>
+                        <div key={j}>
+                          <b>{x.author}</b> <span className="muted">{when(Date.parse(x.createdAt))}</span>
                           <Markdown text={x.body} />
                         </div>
                       ))}

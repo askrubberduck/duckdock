@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, Params, Project, ProjectId, Session } from '../protocol.ts'
+import type { Params, Project, ProjectId, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
@@ -36,7 +36,6 @@ export function KitChat({
   done,
   addProject,
   toModels,
-  toAgent,
 }: {
   call: WsClient['call']
   src: string
@@ -44,7 +43,6 @@ export function KitChat({
   done: (s: Session) => void
   addProject: () => void
   toModels: () => void
-  toAgent: (a: AgentKind) => void
 }) {
   const [text, setText] = useState('')
   const [pick, setPick] = useState<ProjectId | null>(null)
@@ -80,12 +78,14 @@ export function KitChat({
   })
   return (
     <Dialog
-      className="form-modal new-chat"
       aria-busy={busy}
       onClose={leave}
     >
-      <h3>{t('kits.agentTitle')}</h3>
+      <div className="dialog-head">
+        <b>{t('kits.agentTitle')}</b>
+      </div>
       <textarea
+        className="textarea"
         rows={5}
         autoFocus
         aria-label={t('kits.agentWhat')}
@@ -105,7 +105,7 @@ export function KitChat({
               options={projects.map((x) => ({ value: x.id, label: x.name, hint: x.path }))}
             />
           </div>
-          <div className="dim small">
+          <div className="xs muted">
             {[src === 'local' ? t('kits.agentHere') : src, p.path, t('newChat.folderNote')].join(' · ')}
           </div>
           <div className="frow">
@@ -117,15 +117,15 @@ export function KitChat({
               value={m}
               set={setSel}
               editLoadout={toModels}
-              openAgent={toAgent}
             />
           </div>
-          <div className="dim small">{t('kits.agentNote')}</div>
+          <div className="xs muted">{t('kits.agentNote')}</div>
         </>
       ) : (
         <div className="banner warn">
           <span className="grow">{t('kits.agentNoProject', { host: kitSourceName(src) })}</span>
           <button
+            className="btn sm"
             type="button"
             onClick={addProject}
           >
@@ -133,9 +133,10 @@ export function KitChat({
           </button>
         </div>
       )}
-      <div className="actions">
-        <span className="dim small grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
+      <div className="dialog-foot">
+        <span className="xs muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
         <button
+          className="btn sm"
           type="button"
           disabled={busy}
           onClick={close}
@@ -144,7 +145,7 @@ export function KitChat({
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn solid sm"
           disabled={!ready}
           onClick={go}
         >

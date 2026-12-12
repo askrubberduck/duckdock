@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, type ScreenTok } from '../client/factory-screen.ts'
-import { PHASES, CONDS, YOU_N } from '../client/fmt.ts'
+import { PHASES, CONDS } from '../client/fmt.ts'
 import {
   acceptable,
   actsFor,
@@ -50,9 +50,20 @@ import {
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
-import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
+import {
+  board as boardView,
+  BOARD_UI,
+  condClass,
+  floor,
+  toastOf,
+  useMoves,
+  type Back,
+  type BoardUi,
+  type Tok,
+} from './factory-floor.tsx'
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
+import { Lessons } from './factory-lessons.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
@@ -61,7 +72,7 @@ import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
-import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
+import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 export interface Enqueue {
@@ -73,7 +84,7 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'floor' | 'board'
+export type FactoryView = 'floor' | 'board' | 'lessons'
 // What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
 export interface FactoryCounts {
   needs: number
@@ -92,6 +103,7 @@ type You = {
   action: string
   q: string
   btn: { label: string; act: () => unknown }
+  where?: string // project · host
   fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
   ts?: number // since when
 }
@@ -427,19 +439,22 @@ export function Factory({
       parts.push(
         <div
           key={e.k}
-          className="fac-det"
+          className="vstack"
           {...e.attr}
         >
-          <p>{e.why}</p>
+          <div>{e.why}</div>
           {e.body()}
         </div>,
       )
     if (i.state === 'pr' && x.f.cond === 'YOU' && acceptable(i, p.config))
       parts.push(
-        <div key="merge">
-          <p>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</p>
+        <div
+          key="merge"
+          className="vstack items-start"
+        >
+          <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</div>
           <button
-            className="sm primary"
+            className="btn sm solid"
             onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
           >
             {t('factory.accept.sha', { sha: short(i.sha!) })}
@@ -448,10 +463,13 @@ export function Factory({
       )
     if (x.f.cond === 'YOU' && x.f.phase === 'RELEASE' && p.signoff)
       parts.push(
-        <div key="signoff">
-          <p>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</p>
+        <div
+          key="signoff"
+          className="vstack items-start"
+        >
+          <div>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</div>
           <button
-            className="sm primary"
+            className="btn sm solid"
             onClick={prim(() =>
               act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
             )}
@@ -464,10 +482,11 @@ export function Factory({
       parts.push(
         <div
           key="escape"
-          className="fac-acts"
+          className="hrow flex-wrap gap-1"
           data-escape={i.key}
         >
           <input
+            className="input grow"
             autoFocus
             aria-label={t('factory.escapeWhy')}
             placeholder={t('factory.escapeWhy')}
@@ -475,7 +494,7 @@ export function Factory({
             onChange={(e) => setEscaping({ k: x.k, why: e.target.value })}
           />
           <button
-            className="sm primary"
+            className="btn sm solid"
             disabled={!escaping.why.trim()}
             onClick={() =>
               act(
@@ -531,6 +550,7 @@ export function Factory({
         pc: x.pc,
         action: x.f.detail,
         q: question(x),
+        where: where(p),
         btn,
         fail: failing(i),
         ts: i.updatedAt,
@@ -543,13 +563,18 @@ export function Factory({
         key: e.key,
         action: e.row.split(':')[0]!,
         q: e.why,
+        where: e.where,
         btn: answer(e.k),
         ...(e.ts && { ts: e.ts }),
       })),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
 
+  const rank = (p: FactoryProject, key: string, before: string | null) =>
+    act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before }))
+
   // The board's cells, the providers out, the broken settings, the counts: the screen's.
-  const { cells, outs, stopped, counts } = s
+  const { cells, outs, stopped, counts } = s,
+    failed = s.failed.map(withPc)
   const broken = s.broken.map((b) => {
     const p = every.find((x) => x.host === b.host && x.id === b.id)
     return { ...b, pc: p && pc.get(p) }
@@ -595,6 +620,7 @@ export function Factory({
       null,
       haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), ps, on),
     )
+  const running = every.filter((p) => !p.halted)
   const lineItems = () =>
     lineMenu(
       { projects: every, form },
@@ -642,98 +668,46 @@ export function Factory({
       className="work factory ff"
       aria-label={t('factory.title')}
     >
-      <div
-        className="bar work-bar ff-top"
+      <header
+        className="topbar gap-3"
         data-tauri-drag-region
       >
-        {nav}
-        <b className="ttl">{t('factory.title')}</b>
-        <div
-          className="annr"
-          data-board-cells
-        >
-          {cells.map((c, n) =>
-            c.agent ? (
-              // a provider out: its next probe as the tip; a click brings it back (factory.providerResume)
+        <div className="hrow gap-2">
+          {nav}
+          <h1 className="title">{t('factory.title')}</h1>
+          <Select
+            label={t('factory.projects')}
+            value={proj}
+            onChange={setProj}
+            options={[null, ...every].map((p) => {
+              const mine = p ? [p] : every,
+                n = mine.reduce((n, q) => n + q.items.filter((i) => i.state !== 'dropped').length, 0),
+                pk = p ? `${p.host}/${p.id}` : '',
+                you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
+              return { value: pk, label: `${p ? p.name : t('factory.projects.all')} ${n}${you ? ' ●' : ''}` }
+            })}
+          />
+          <div
+            className="tabs bare"
+            style={{ marginLeft: 'var(--sp-2)' }}
+            role="tablist"
+          >
+            {(['floor', 'board', 'lessons'] as const).map((v) => (
               <button
-                key={n}
-                className={`ac ${c.id} lit`}
-                data-cell={c.id}
-                title={outs
-                  .filter((p) => p.agent === c.agent)
-                  .map((p) => providerOut(p).text)
-                  .join('\n')}
-                onClick={() =>
-                  act(
-                    null,
-                    Promise.all(
-                      outs
-                        .filter((p) => p.agent === c.agent)
-                        .map((p) => client.call(p.host, 'factory.providerResume', { key: p.key })),
-                    ),
-                  )
-                }
+                key={v}
+                role="tab"
+                className={`tab${fv === v ? ' on' : ''}`}
+                aria-selected={fv === v}
+                onClick={() => go(v)}
               >
-                {c.text}
+                {t(`factory.tab.${v}`)}
               </button>
-            ) : (
-              <span
-                key={n}
-                className={`ac ${c.id}${c.lit ? ' lit' : ''}`}
-                data-cell={c.id}
-              >
-                {c.text}
-              </span>
-            ),
-          )}
+            ))}
+          </div>
         </div>
-        <nav
-          className="projs"
-          aria-label={t('factory.projects')}
-        >
-          {[null, ...every].map((p) => {
-            const pk = p ? `${p.host}/${p.id}` : '',
-              mine = p ? [p] : every,
-              n = mine.reduce((n, q) => n + q.items.filter((i) => i.state !== 'dropped').length, 0),
-              you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
-            return (
-              <button
-                key={pk}
-                aria-pressed={proj === pk}
-                data-project={p?.id ?? ''}
-                onClick={() => setProj(pk)}
-              >
-                {p && (
-                  <i
-                    className="pc"
-                    style={{ ['--pc' as string]: pc.get(p) }}
-                  />
-                )}
-                {p ? p.name : t('factory.projects.all')}
-                <span className="n">{n}</span>
-                {you && <i className="nd" />}
-              </button>
-            )
-          })}
-        </nav>
-        <div
-          className="tabs"
-          role="tablist"
-        >
-          {(['floor', 'board'] as const).map((v) => (
-            <button
-              key={v}
-              role="tab"
-              aria-selected={fv === v}
-              onClick={() => go(v)}
-            >
-              {t(`factory.tab.${v}`)}
-            </button>
-          ))}
-        </div>
-        <span className="ff-tools">
+        <div className="hrow gap-2">
           <button
-            className="sm ghost"
+            className="btn ghost sm"
             aria-label={t('factory.legend.open')}
             aria-haspopup="dialog"
             aria-expanded={legend}
@@ -742,6 +716,33 @@ export function Factory({
             ?
           </button>
           {legend && vocab(() => setLegend(false))}
+          <button
+            className="btn ghost sm"
+            title={t('factory.met.open')}
+            aria-haspopup="dialog"
+            aria-expanded={met}
+            data-met-open
+            onClick={() => setMet((v) => !v)}
+          >
+            {t('factory.met.button')}
+          </button>
+          {every.length > 0 && (
+            // the whole line: halt the running projects, else resume the halted ones
+            <button
+              className="btn sm"
+              data-pause
+              onClick={() =>
+                running.length
+                  ? halt(running, true)
+                  : halt(
+                      every.filter((p) => p.halted),
+                      false,
+                    )
+              }
+            >
+              {t(running.length ? 'factory.pause' : 'factory.resume')}
+            </button>
+          )}
           <IconButton
             icon="more"
             label={t('menu.more')}
@@ -749,218 +750,234 @@ export function Factory({
             data-line-menu
             onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: lineItems() })}
           />
-          <IconButton
-            icon="settings"
-            label={t('factory.met.open')}
-            aria-haspopup="dialog"
-            aria-expanded={met}
-            data-met-open
-            onClick={() => setMet((v) => !v)}
-          />
+          <button
+            className="btn solid sm"
+            aria-expanded={form}
+            onClick={() => setForm((f) => !f)}
+          >
+            {t('factory.enqueue')}…
+          </button>
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
             onClick={close}
           />
-        </span>
-      </div>
-      {broken.map((b) => (
-        <div
-          key={`${b.host}/${b.id}`}
-          className="banner err flat ff-broken"
-          role="alert"
-          data-broken={b.id}
-        >
-          <b>
-            {b.pc && (
-              <i
-                className="pc"
-                style={{ ['--pc' as string]: b.pc }}
-              />
-            )}
-            {b.name}
-          </b>
-          <span>{t('factory.settingsBroken', { error: b.error })}</span>
-          <button
-            className="sm"
-            onClick={() => openProject(b.host, b.id)}
-          >
-            {t('factory.settingsOpen')}
-          </button>
         </div>
-      ))}
-      {yous.length > 0 && (
-        <div
-          className="ff-needs"
-          role="region"
-          aria-label={t('factory.you.title')}
-        >
-          {(allYou ? yous : yous.slice(0, YOU_N)).map((y, n) => (
+      </header>
+      <div className="ff-body">
+        <div className="floor-wrap">
+          {broken.map((b) => (
             <div
-              key={y.k}
-              className={`need${n > 0 && !allYou ? ' later' : ''}`}
-              data-you={y.key}
+              key={`${b.host}/${b.id}`}
+              className="banner err"
+              role="alert"
+              data-broken={b.id}
             >
-              <div className="q">
-                <span className="hd">
-                  <button
-                    className="pill"
-                    style={y.pc ? { ['--pc' as string]: y.pc } : undefined}
-                    onClick={() => setOpen(y.k)}
-                  >
-                    <i className="mk" />
-                    {y.key}
-                  </button>
-                  <span className="an YOU">YOU</span>
-                  <span>{y.action}</span>
-                </span>
-                <small
-                  className="trunc"
-                  title={y.q}
-                >
-                  {y.q}
-                </small>
-              </div>
+              <b className="hstack flex-none">
+                {b.pc && (
+                  <i
+                    className="pc"
+                    style={{ ['--pc' as string]: b.pc }}
+                  />
+                )}
+                {b.name}
+              </b>
+              <span className="grow">{t('factory.settingsBroken', { error: b.error })}</span>
               <button
-                className="go"
-                onClick={() => y.btn.act()}
+                className="btn sm"
+                onClick={() => openProject(b.host, b.id)}
               >
-                {y.btn.label}
+                {t('factory.settingsOpen')}
               </button>
             </div>
           ))}
-          {yous.length > 1 && (
-            // +N: the rest in place, and back (a phone shows one entry, the rest under its +N)
-            <button
-              className={`ff-you-more${yous.length > YOU_N ? '' : ' phone-only'}`}
-              aria-expanded={allYou}
-              data-you-more
-              onClick={() => setAllYou((v) => !v)}
+          {yous.length > 0 && (
+            <div
+              className="vstack"
+              role="region"
+              aria-label={t('factory.you.title')}
             >
-              {allYou ? (
-                t('factory.you.less')
-              ) : (
-                <>
-                  <span className="wide">{t('factory.you.more', { n: Math.max(0, yous.length - YOU_N) })}</span>
-                  <span className="narrow">{t('factory.you.more', { n: yous.length - 1 })}</span>
-                </>
-              )}
-            </button>
+              {(allYou ? yous : yous.slice(0, 1)).map((y, n) => (
+                <div
+                  key={y.k}
+                  className="decision"
+                  data-you={y.key}
+                >
+                  <div className="decision-head">
+                    <b>
+                      <button
+                        className="link mono"
+                        onClick={() => setOpen(y.k)}
+                      >
+                        {y.key}
+                      </button>
+                      {' · '}
+                      {y.action}
+                    </b>
+                    {y.where && <span className="meta">{y.where}</span>}
+                  </div>
+                  <span
+                    className="xs muted trunc"
+                    title={y.q}
+                  >
+                    {y.q}
+                  </span>
+                  <div className="decision-actions">
+                    <button
+                      className="btn accent sm"
+                      onClick={() => y.btn.act()}
+                    >
+                      {y.btn.label}
+                    </button>
+                    {n === 0 && yous.length > 1 && (
+                      // the count: the rest in place, and back
+                      <button
+                        className="btn ghost sm"
+                        aria-expanded={allYou}
+                        data-you-more
+                        onClick={() => setAllYou((v) => !v)}
+                      >
+                        {t(allYou ? 'factory.you.less' : 'factory.you.count', { n: yous.length })}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {form && (
+            <EnqueueForm
+              client={client}
+              pre={pre}
+              lists={lists}
+              setUp={setUp}
+              done={reread}
+            />
+          )}
+          {err && (
+            <div
+              className="err"
+              role="alert"
+            >
+              {err}
+            </div>
+          )}
+          {unset.length > 0 && (
+            // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
+            <div className="vstack items-start">
+              <span>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</span>
+              <button
+                className="btn sm"
+                onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
+              >
+                {t('factory.settings')}
+              </button>
+            </div>
+          )}
+          {none ? (
+            // hostd's lists are in: no project has the factory on, nor anything on a line
+            <div className="vstack items-start">
+              <b>{t('factory.empty')}</b>
+              <span className="muted">{t('factory.emptyHow')}</span>
+              <button
+                className="btn sm"
+                onClick={() => setUp(up[0]!)}
+              >
+                {t('factory.settings')}
+              </button>
+            </div>
+          ) : fv === 'floor' ? (
+            floor({
+              ui: floorUi,
+              setUi: setFloorUi,
+              toks,
+              projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
+              open: openUsageChat,
+              sel: open,
+              menu,
+              openRelease: (p) => setRel(`${p.host}/${p.id}`),
+              rank,
+              stopped,
+            })
+          ) : fv === 'lessons' ? (
+            // each project's lessons on the line, its name over them in All
+            <div className="vstack gap-4">
+              {projects
+                .filter((p) => p.config)
+                .map((p) => (
+                  <section
+                    key={`${p.host}/${p.id}`}
+                    data-lessons-of={p.id}
+                  >
+                    {projects.length > 1 && <h2 className="section-label">{where(p)}</h2>}
+                    <Lessons
+                      client={client}
+                      host={p.host}
+                      project={p.id}
+                      tick={lists[p.host]?.lessons?.length ?? 0}
+                      act={(x) => act(p.host, x)}
+                      shown
+                    />
+                  </section>
+                ))}
+            </div>
+          ) : (
+            boardView({
+              ui: boardUi,
+              setUi: setBoardUi,
+              toks,
+              backlog,
+              rows: projects.map((p) => ({
+                p,
+                pc: pc.get(p)!,
+                you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
+              })),
+              open: openUsageChat,
+              menu,
+              rank,
+              enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
+              backMenu: (b, at) =>
+                setCtx({
+                  at,
+                  items: chipMenu(
+                    { key: b.x.key, projects: fitting(projects, b.origin, b.x.key) },
+                    { put: (p) => enqueueAt(client, act, p, b.x.key, null) },
+                  ),
+                }),
+            })
           )}
         </div>
-      )}
-      {form && (
-        <EnqueueForm
-          client={client}
-          pre={pre}
-          lists={lists}
-          setUp={setUp}
-          done={reread}
-        />
-      )}
-      {err && (
-        <div
-          className="err small ff-err"
-          role="alert"
-        >
-          {err}
-        </div>
-      )}
-      {unset.length > 0 && (
-        // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
-        <div className="fac-empty">
-          <p>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</p>
-          <button
-            className="sm"
-            onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
-          >
-            {t('factory.settings')}
-          </button>
-        </div>
-      )}
-      {none ? (
-        // hostd's lists are in: no project has the factory on, nor anything on a line
-        <div className="fac-empty">
-          <b>{t('factory.empty')}</b>
-          <p className="dim">{t('factory.emptyHow')}</p>
-          <button
-            className="sm"
-            onClick={() => setUp(up[0]!)}
-          >
-            {t('factory.settings')}
-          </button>
-        </div>
-      ) : fv === 'floor' ? (
-        floor({
-          ui: floorUi,
-          setUi: setFloorUi,
-          toks,
-          projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
-          open: openUsageChat,
-          menu,
-          openRelease: (p) => setRel(`${p.host}/${p.id}`),
-          stopped,
-          kept: s.kept,
-          failed: s.failed.map(withPc),
-          board: () => go('board'),
-          toast: toast.text,
-        })
-      ) : (
-        boardView({
-          ui: boardUi,
-          setUi: setBoardUi,
-          toks,
-          backlog,
-          rows: projects.map((p) => ({
-            p,
-            pc: pc.get(p)!,
-            you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
-          })),
-          open: openUsageChat,
-          menu,
-          rank: (p, key, before) => act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before })),
-          enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
-          backMenu: (b, at) =>
-            setCtx({
-              at,
-              items: chipMenu(
-                { key: b.x.key, projects: fitting(projects, b.origin, b.x.key) },
-                { put: (p) => enqueueAt(client, act, p, b.x.key, null) },
-              ),
-            }),
-          toast: toast.text,
-        })
-      )}
-      {cur
-        && ticketCard({
-          client,
-          p: cur.p,
-          i: cur.i,
-          f: cur.f,
-          form: formOf(cur),
-          acts: actsOf(cur, true),
-          chat: (id) => chatOf(cur.p.host, cur.i, id),
-          openChat: (s) => openChat(cur.p.host, s),
-          close: () => setOpen(''),
-          more,
-          setMore,
-          tab,
-          setTab,
-        })}
-      {entry
-        && drawer(
-          entry.key,
-          () => setOpen(''),
-          <span className="mono">{`${entry.key} · ${entry.where}`}</span>,
-          entry.key,
-          <div
-            className="ans you fac-det"
-            {...entry.attr}
-          >
-            <p>{entry.why}</p>
-            {entry.body()}
-          </div>,
-        )}
+        {cur
+          && ticketCard({
+            client,
+            p: cur.p,
+            i: cur.i,
+            f: cur.f,
+            form: formOf(cur),
+            acts: actsOf(cur, true),
+            chat: (id) => chatOf(cur.p.host, cur.i, id),
+            openChat: (s) => openChat(cur.p.host, s),
+            close: () => setOpen(''),
+            more,
+            setMore,
+            tab,
+            setTab,
+          })}
+        {entry
+          && drawer(
+            entry.key,
+            () => setOpen(''),
+            `${entry.key} · ${entry.where}`,
+            entry.key,
+            <div
+              className="decision"
+              {...entry.attr}
+            >
+              <div>{entry.why}</div>
+              {entry.body()}
+            </div>,
+          )}
+      </div>
       {relP && (
         <ReleaseInspect
           p={relP}
@@ -997,6 +1014,69 @@ export function Factory({
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}
+      <footer className="ff-foot">
+        <span>
+          {t('factory.week.kept')}: <b className="mono ink">{s.kept}</b> · {t('factory.week.failed')}:{' '}
+          <button
+            className={`link mono${failed.length ? ' err' : ''}`}
+            onClick={() => go('board')}
+          >
+            {failed.length}
+          </button>
+          {failed.length > 0 && ' '}
+          {failed.length > 0 && (
+            // the failed tickets: a click opens a card
+            <span
+              className="hstack gap-2"
+              data-tray
+            >
+              {failed.map((x) => (
+                <button
+                  key={x.k}
+                  className="link mono"
+                  data-tok={x.k}
+                  data-key={x.i.key}
+                  data-state={x.i.state}
+                  onClick={() => openUsageChat(x.k)}
+                  onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
+                >
+                  {x.i.key}
+                </button>
+              ))}
+            </span>
+          )}
+        </span>
+        {toastOf(toast.text)}
+        <span className="hrow gap-2">
+          {cells
+            .filter((c) => c.agent)
+            .map((c) => (
+              // a provider out: its next probe as the tip; a click brings it back (factory.providerResume)
+              <button
+                key={c.agent}
+                className="link mono warn"
+                data-cell={c.id}
+                title={outs
+                  .filter((p) => p.agent === c.agent)
+                  .map((p) => providerOut(p).text)
+                  .join('\n')}
+                onClick={() =>
+                  act(
+                    null,
+                    Promise.all(
+                      outs
+                        .filter((p) => p.agent === c.agent)
+                        .map((p) => client.call(p.host, 'factory.providerResume', { key: p.key })),
+                    ),
+                  )
+                }
+              >
+                {c.text}
+              </button>
+            ))}
+          <span className="mono">{t('factory.slots', { n: `${s.slots.work}/${s.slots.wip ?? '–'}` })}</span>
+        </span>
+      </footer>
       {ctx && (
         <Menu
           anchor={ctx.at}
@@ -1015,10 +1095,10 @@ const vocab = (close: () => void) => (
     close={close}
     role="dialog"
     aria-label={t('factory.legend.title')}
-    className="fac-key ff-vocab"
+    className="fac-key vstack"
   >
-    <h3>{t('factory.legend.title')}</h3>
-    <table>
+    <b>{t('factory.legend.title')}</b>
+    <table className="table">
       <tbody>
         {[...PHASES, ...CONDS].map((c) => (
           <tr
@@ -1026,9 +1106,9 @@ const vocab = (close: () => void) => (
             data-code={c}
           >
             <td>
-              <span className={`an ${(CONDS as readonly string[]).includes(c) ? c : 'ph'}`}>{c}</span>
+              <span className={(CONDS as readonly string[]).includes(c) ? condClass(c) : 'badge'}>{c}</span>
             </td>
-            <td>{t(`factory.vocab.${c}`)}</td>
+            <td className="muted">{t(`factory.vocab.${c}`)}</td>
           </tr>
         ))}
       </tbody>

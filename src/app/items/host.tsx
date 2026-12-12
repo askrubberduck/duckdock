@@ -9,9 +9,9 @@ import { t, tn } from '../../i18n/index.ts'
 import { AGENTS, type HostStatus, isForgeCli } from '../../protocol.ts'
 import { sshReason } from '../add-host.tsx'
 import type { WsClient } from '../app-types.ts'
+import { hostSt } from '../marks.tsx'
 import type { Overlay } from '../overlay.ts'
 import type { SettingsTab } from '../settings.tsx'
-import { hostSt } from '../side.tsx'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -127,7 +127,7 @@ export const switcherItems = (
       ),
       end: !h.connected && (
         <button
-          className="sm"
+          className="btn sm"
           onClick={() => run(acts.client.reconnectHost(h.name))}
         >
           {t('menu.reconnect')}

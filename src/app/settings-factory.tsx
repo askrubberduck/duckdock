@@ -127,7 +127,7 @@ export function ViewsSec({
         <>
           <span className="grow" />
           <MenuButton
-            className="sm"
+            className="btn sm"
             items={() => [
               ...(['floorplan', 'graphify', 'static'] as const).map((k) => ({
                 label: k === 'static' ? 'static HTML' : k,
@@ -147,7 +147,7 @@ export function ViewsSec({
         </>
       }
     >
-      {!!file.length && <small className="dim">{t('settings.views.readOnly')}</small>}
+      {!!file.length && <small className="muted">{t('settings.views.readOnly')}</small>}
       {file.map(([name, x]) => (
         <div
           key={name}
@@ -172,7 +172,7 @@ export function ViewsSec({
           {src(x.name, true)}
           <button
             type="button"
-            className="sm ghost"
+            className="btn sm ghost"
             aria-expanded={sel === i}
             onClick={() => setSel(sel === i ? null : i)}
           >
@@ -198,6 +198,7 @@ export function ViewsSec({
                   className="check"
                 >
                   <input
+                    className="cb"
                     type="checkbox"
                     name={`view-at-${a}`}
                     checked={v.at.includes(a)}
@@ -209,7 +210,7 @@ export function ViewsSec({
                 </label>
               ))}
             </div>
-            <small className="dim">{t('settings.views.whenHint')}</small>
+            <small className="muted">{t('settings.views.whenHint')}</small>
           </div>
           <div className="field">
             <span>{t('settings.views.agent')}</span>
@@ -246,7 +247,7 @@ export function ViewsSec({
           />
           {!v.serve.includes('$PORT') && (
             <div
-              className="err small"
+              className="err"
               role="alert"
             >
               {t('settings.views.serveBad')}
@@ -259,10 +260,10 @@ export function ViewsSec({
             set={(prompt) => edit({ prompt })}
             hint={t('settings.views.promptHint')}
           />
-          <div className="row-actions">
+          <div className="hrow gap-2">
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               disabled={!build}
               title={t('settings.views.buildTip')}
               onClick={() => build?.(v.name)}
@@ -271,7 +272,7 @@ export function ViewsSec({
             </button>
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               onClick={() => (set(views.filter((_, n) => n !== sel)), setSel(null))}
             >
               {t('common.remove')}

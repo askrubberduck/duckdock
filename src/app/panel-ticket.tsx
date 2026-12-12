@@ -4,8 +4,8 @@ import { locale, t } from '../i18n/index.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
-import { Icon } from './ui/icons.tsx'
-import { Empty } from './ui/ui.tsx'
+import { copy } from './tauri.ts'
+import { Empty, SplitAction } from './ui/ui.tsx'
 
 // Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
 // ticketOf): its key only.
@@ -25,7 +25,8 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
   )
 }
 
-// The branch's ticket: status, assignee, then TicketDetails, and a link to it.
+// The branch's ticket (pr-panel.html): its key (copies it; the arrow opens it), status and assignee, the title, then
+// TicketDetails.
 export function TicketView({
   host,
   ticket,
@@ -48,26 +49,22 @@ export function TicketView({
   if (!v) return <Empty>{t('common.loading')}</Empty>
   const x = v.ticket
   return (
-    <div className="pr-view pad">
-      <div className="pr-title">
-        <b>{x.title}</b>
-      </div>
-      <div className="pr-line">
-        <TicketBadge x={x} />
-        <span className="grow dim small">
+    <div className="panel-pane">
+      <div className="spread items-baseline">
+        <SplitAction
+          title={t('chat.copy')}
+          onClick={() => void copy(x.key)}
+          extTitle={t('ticket.open')}
+          onExternal={() => links.git(x.url, host)}
+        >
+          <span className={`dot ${TICKET_DOT[x.category]}`} />
+          {x.key}
+        </SplitAction>
+        <span className="meta trunc">
           {x.state} · {x.assignee ?? t('ticket.unassigned')}
         </span>
-        <button
-          className="sm"
-          onClick={() => links.git(x.url, host)}
-        >
-          {t('ticket.open')}{' '}
-          <Icon
-            name="arrowUpRight"
-            size={12}
-          />
-        </button>
       </div>
+      <b>{x.title}</b>
       <TicketDetails
         v={v}
         host={host}
@@ -77,7 +74,7 @@ export function TicketView({
 }
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
-// (markdown): the Ticket tab's, inside a .pr-view.
+// (markdown): the Ticket tab's, in its pane.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
 function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   const meta = [
@@ -96,8 +93,8 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   return (
     <>
       {(meta.length > 0 || v.labels) && (
-        <div className="pr-line small chips">
-          <span className="dim">{meta.join(' · ')}</span>
+        <div className="hrow flex-wrap">
+          <span className="xs muted">{meta.join(' · ')}</span>
           {v.labels?.map((l) => (
             <span
               key={l}
@@ -112,9 +109,9 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
         rs?.length ? (
           <div
             key={k}
-            className="pr-line small chips"
+            className="hrow flex-wrap"
           >
-            <span className="dim">{t(`ticket.${k}`)}</span>
+            <span className="xs muted">{t(`ticket.${k}`)}</span>
             {rs.map((r) =>
               'url' in r ? (
                 <button
@@ -134,25 +131,22 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
           </div>
         ) : null,
       )}
-      {v.body ? (
-        <div className="pr-body">
-          <Markdown text={v.body} />
-        </div>
-      ) : (
-        <div className="dim small">{t('ticket.noBody')}</div>
-      )}
-      <section>
-        <h4>{t('ticket.comments')}</h4>
-        {!v.comments.length && <div className="dim small">{t('ticket.noComments')}</div>}
+      {v.body ? <Markdown text={v.body} /> : <span className="xs muted">{t('ticket.noBody')}</span>}
+      <div className="section">
+        <span className="section-label">{t('ticket.comments')}</span>
+        {!v.comments.length && <span className="xs muted">{t('ticket.noComments')}</span>}
         {v.comments.map((c, i) => (
-          <div key={i}>
-            <div className="dim small">
+          <div
+            key={i}
+            className="vstack gap-1"
+          >
+            <span className="xs muted">
               {c.author} · {new Date(c.createdAt).toLocaleString(locale())}
-            </div>
+            </span>
             <Markdown text={c.body} />
           </div>
         ))}
-      </section>
+      </div>
     </>
   )
 }

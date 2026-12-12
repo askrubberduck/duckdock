@@ -20,18 +20,25 @@ import { InspectBody } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import { Stages } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
-import { Link } from './markdown.tsx'
 
-// The station a ticket's chip stands at on the Floor; the header's cells (* lit).
+// the project switch: All (''), or a project by its id
+const pick = (
+  m: { find: (f: (e: { props: Record<string, any> }) => boolean) => { props: Record<string, any> } | undefined },
+  id: string,
+) => {
+  const sel = m.find((e) => e.props.label === t('factory.projects'))!
+  const v = id ? sel.props.options.find((o: { value: string }) => o.value.endsWith(`/${id}`)).value : ''
+  return sel.props.onChange(v)
+}
+import { Link } from './markdown.tsx'
+import { Select } from './ui/menu.tsx'
+
+// The station a ticket's chip stands at on the Floor.
 const stationOf = (el: unknown, k: string) =>
   all(el as never).find(
     (e) =>
       e.props['data-station'] && all(e.props.children).some((x) => x.props['data-key'] === k && x.props['data-tok']),
   )?.props['data-station']
-const cells = (el: unknown) =>
-  all(el as never)
-    .filter((e) => e.props['data-cell'] && !e.props['data-cell'].includes('/'))
-    .map((e) => `${[e.props.children].flat().join('')}${/\blit\b/.test(e.props.className) ? '*' : ''}`)
 
 // A walk's step: a failure names it.
 async function step(name: string, f: () => Promise<void>) {
@@ -66,25 +73,26 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
     'INSPECT',
     'GATE',
   ])
-  // the cells in their order, a zero dim; the release's run in its box, the failed one in the red tray
-  expect(cells(m.v.el)).toEqual(['LINE RUN', 'WORK 4/–*', expect.stringMatching(/^YOU \d+\*$/), 'WAIT 1*', 'FAIL 1*'])
+  // the foot: the week's numbers and the build slots; the release's run in its box, the failed one in the foot
+  const foot = () => html(m.find((e) => e.type === 'footer')!)
+  expect(foot().replaceAll('<!-- -->', '')).toMatch(/Kept this week: <b[^>]*>1<\/b>/)
+  expect(foot()).toContain('4/– build slots')
   expect(all(m.find((e) => e.props['data-release'] === 'p1')).some((e) => e.props['data-key'] === 'ENG-158')).toBe(true)
   expect(all(m.find((e) => e.props['data-tray'])).some((e) => e.props['data-key'] === 'ENG-159')).toBe(true)
-  expect(html(m.card('ENG-162'))).toContain('#1 in queue')
+  expect(html(m.card('ENG-162'))).toContain('>#1<')
 
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the line
 
-  await m.lineMenu('Halt all')
-  expect(cells(m.v.el)[0]).toBe('LINE STOP*')
+  expect(await m.pause()).toBe('Pause')
+  expect(m.find((e) => e.props['data-pause'])!.props.children).toBe('Resume')
   expect(m.find((e) => e.props['data-station'] === 'QUEUE')!.props.className).toContain('halt')
-  expect(html(m.card('ENG-162'))).toContain('STOP')
+  expect(html(m.card('ENG-162'))).toContain('stop')
   expect((await m.lineMenu()).at(-1)!.sub![0]).toMatchObject({
     label: 'Resume',
     hint: expect.stringMatching(/^you · \d{1,2}:\d\d\s[AP]M$/),
   })
-  await m.lineMenu('Resume all')
-  expect(cells(m.v.el)[0]).toBe('LINE RUN')
+  expect(await m.pause()).toBe('Resume')
   expect(m.find((e) => e.props['data-station'] === 'QUEUE')!.props.className).not.toContain('halt')
 
   // pre: the card read ENG-142 by its host: its facts, the brief the builder gets, the line; Put on the line sends the key
@@ -110,7 +118,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
       .map((e) => e.props['data-block']),
   ).toEqual(['instruction', 'brief'])
   expect(html(form())).toContain(
-    `<span class="fac-own">the factory&#x27;s · the line&#x27;s instruction</span><pre>duckdock factory: do the task below`,
+    `<span class="meta accent">the factory&#x27;s · the line&#x27;s instruction</span><div class="output"><pre>duckdock factory: do the task below`,
   )
   expect(all(form()).filter((e) => e.type === 'pre')[1]!.props.children).toContain('Users who sign in from a deep link')
   expect(html(form())).toContain('protected .github/**, .duckdock/** → your accept') // the line's globs
@@ -171,7 +179,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
     'epic true',
   ])
   expect(html(form())).toContain(
-    `data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="dim">waits for ENG-142: it goes on the line and starts once they close`,
+    `data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="muted">waits for ENG-142: it goes on the line and starts once they close`,
   ) // waited for, not a red fact to fix
   expect(html(form())).not.toContain('Fix in the ticket')
   expect(put().props.disabled).toBe(false) // taken in: it waits for them, queued
@@ -179,7 +187,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   state.hosts = state.hosts.map((h) => (h.name === 'local' ? { ...h, connected: false } : h))
   await act(async () => m.v.redraw())
   await m.settle()
-  expect(all(form()).find((e) => e.type === 'select')!.props.value).toBe('local/p1')
+  expect(all(form()).find((e) => e.type === Select)!.props.value).toBe('local/p1')
   expect([on?.state, on?.prompt.includes('deep link')]).toEqual(['queued', true])
   m.done()
 })
@@ -246,9 +254,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
     }
     // each entry: its key, YOU and the action, a line of question, one button
     await step('the entries', async () => {
-      expect(entry('FP-1')).toMatch(
-        /<span class="an YOU">YOU<\/span><span>put on line\?<\/span>.*Put on the line<\/button>/,
-      )
+      expect(entry('FP-1')).toMatch(/FP-1<\/button> · put on line\?<\/b>.*Put on the line<\/button>/)
       expect(entry('ENG-161')).toContain('defect: no commits on the branch')
       expect(entry('ENG-161')).toContain('>Answer</button>')
       expect(entry('FP-2')).toContain('confirm')
@@ -261,12 +267,12 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('ENG-161')
       expect(card()).toContain('ENG-161 · demo · code')
       expect(card()).toMatch(
-        /<span class="an ph INSPECT">INSPECT<\/span><span class="an YOU">YOU<\/span><span class="dt">resolve<\/span>/,
+        /<span class="badge">INSPECT<\/span><span class="badge-need">YOU<\/span><span class="meta">resolve<\/span>/,
       )
       expect(html(need('ENG-161'))).toContain('defect: no commits on the branch')
       expect(html(need('ENG-161'))).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')
       expect(html(need('ENG-161'))).toContain('<b class="err">✕</b> the export runs under 1 s for 10k rows')
-      expect(card()).toContain('<ol class="story"')
+      expect(card()).toContain('role="list" aria-label="History"')
       expect(card()).toContain('cost $3.1 of $10 · turns 12 of 30')
       await act(async () =>
         all(m.drawer())
@@ -283,7 +289,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
       await act(() => Bun.sleep(50))
       expect(html(tree)).toMatch(/ENG-161 · code → needs you · /)
-      expect(html(tree)).toContain('<span class="dim">attempts</span><span>2 attempts</span>') // its $ and turns: Limits'
+      expect(html(tree)).toContain('<span class="muted">attempts</span><span>2 attempts</span>') // its $ and turns: Limits'
       expect(html(tree)).not.toContain('$3.1')
       s.renderer.destroy()
       await m.press('Queue again', m.drawer())
@@ -386,12 +392,12 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       const doc = html(need('ENG-164'))
       expect(doc).toContain('<strong>twice</strong>')
       expect(doc).toContain(
-        '<div class="ask fac-doc-card" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>',
+        '<div class="decision fac-doc-card" role="region" aria-label="why are logins slow?"><div class="decision-head"><span class="decision-title grow">why are logins slow?</span>',
       ) // its title: the h3 says why it waits
       expect(doc).toContain(
         `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
       )
-      expect(doc).toContain('<div class="ask-foot"><input')
+      expect(doc).toContain('<div class="decision-actions"><input')
       expect(card()).toContain('ENG-164 · demo · research') // its card's head: key, project, kind
       await act(async () =>
         all(need('ENG-164'))
@@ -437,7 +443,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('ENG-167')
       const dis = html(need('ENG-167'))
       for (const x of [
-        'class="ask fac-dispute" role="region" aria-label="disputes c2"',
+        'class="decision fac-dispute" role="region" aria-label="disputes c2"',
         '⚖ The builder disputes c2',
         'the export runs under 1 s for 10k rows',
         'speed is another ticket',
@@ -477,7 +483,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('FP-3')
       const dec = () => m.find((e) => e.props['data-decision'])!
       expect(html(dec())).toMatch(
-        /<div class="ask" role="region" aria-label="[^"]*"><div class="ask-q"><span class="grow">/,
+        /<div class="decision" role="region" aria-label="[^"]*"><div class="decision-head"><span class="decision-title grow">/,
       )
       expect(html(dec())).toContain('the watch blocked pm&#x27;s go')
       expect(html(dec())).toContain(
@@ -536,7 +542,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.settle()
       const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
       expect(group('active')).toContain(
-        'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="dim">helped 3 · harmed 0</span>',
+        'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="muted">helped 3 · harmed 0</span>',
       )
       expect(group('active')).toContain('L3</b> Keep an old route as a 301 for one release.')
       expect(group('retired')).toContain('L2</b> Mock the session store in router tests.')
@@ -580,7 +586,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       )
       await m.settle()
       expect(html(form())).toMatch(
-        /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/,
+        /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="muted">code<\/span>/,
       )
       await m.press('Put on the line', form())
       expect(sent('factory.enqueue')).toEqual([{ project: 'p1', key: 'ENG-142' }])
@@ -634,12 +640,12 @@ test('the views: Floor and Board by their tabs and F; the board a column a phase
   await m.press('Board')
   expect(m.find((e) => e.props['data-board'])).toBeDefined()
   const heads = all(m.v.el)
-    .filter((e) => e.props.className === 'bh')
+    .filter((e) => e.props.className === 'col-h')
     .map((e) => e.props['data-col'])
   expect(heads).toEqual(['BACKLOG', 'GATE', 'QUEUE', 'WORK', 'REVIEW', 'MERGE', 'HELD', 'END'])
   const lanes = () =>
     all(m.v.el)
-      .filter((e) => e.props.className === 'lane-h')
+      .filter((e) => e.props['data-lane'])
       .map((e) => e.props['data-lane'])
   expect(lanes()).toEqual(['p1', 'p2'])
   const cell = (c: string) => m.find((e) => e.props['data-cell'] === `local/p1/${c}`)!
@@ -655,12 +661,12 @@ test('the views: Floor and Board by their tabs and F; the board a column a phase
   await m.settle()
   expect(m.find((e) => e.props['data-cell'] === 'local/p1/WORK')).toBeUndefined()
   // one project: its row alone, no heads; the cells and the strip filtered to it
-  await act(async () => m.find((e) => e.props['data-project'] === 'p2')!.props.onClick())
+  await act(async () => pick(m, 'p2'))
   await m.settle()
   expect(lanes()).toEqual([])
   expect(await m.you()).toEqual([])
-  expect(cells(m.v.el)[2]).toBe('YOU 0')
-  await act(async () => m.find((e) => e.props['data-project'] === '')!.props.onClick())
+  expect(m.find((e) => e.props['data-you-more'])).toBeUndefined()
+  await act(async () => pick(m, ''))
   await m.settle()
   ;(await key('f'), await m.settle())
   expect(m.find((e) => e.props['data-floor'])).toBeDefined()
@@ -749,10 +755,10 @@ test('a broken settings file: its row under the bar opens the project settings; 
   expect(counts.at(-1)!.needs).toBe(needs + 1)
   await m.press(t('factory.settingsOpen'), rows()[0])
   expect(opened).toEqual(['local/p1'])
-  await act(async () => m.find((e) => e.props['data-project'] === 'p2')!.props.onClick())
+  await act(async () => pick(m, 'p2'))
   await m.settle()
   expect(rows()).toEqual([])
-  await act(async () => m.find((e) => e.props['data-project'] === 'p1')!.props.onClick())
+  await act(async () => pick(m, 'p1'))
   await m.settle()
   expect(rows()).toHaveLength(1)
   m.done()
@@ -839,9 +845,9 @@ test("a card's limits, and Log and Diff with a workspace (M17)", async () => {
   const n = await mount({ tickets: mockTickets(), call: mock.call } as never)
   await n.open('ENG-161')
   expect(html(n.drawer())).toContain('role="tab"')
-  expect(html(n.drawer())).toContain('<ol class="story"')
+  expect(html(n.drawer())).toContain('role="list" aria-label="History"')
   await n.press('Diff', n.drawer())
-  expect(html(n.drawer())).not.toContain('<ol class="story"')
+  expect(html(n.drawer())).not.toContain('role="list" aria-label="History"')
   n.done()
 })
 
@@ -925,8 +931,8 @@ test('⚙ the numbers: read while open, a row a project, the router and hosts fa
   expect(secs).toEqual(['out', 'usd', 'q', 'auto', 'rt', 'host'])
   const text = html(panel())
   expect(text).toContain(t('factory.met.out'))
-  expect(text).toMatch(/kept<\/span><b>\d+\/\d+<\/b>/) // k/n, never a bare percent
-  expect(text).not.toContain('class="mr tot"') // one project shown: no all row
+  expect(text).toMatch(/kept<\/span><b[^>]*>\d+\/\d+<\/b>/) // k/n, never a bare percent
+  expect(text).not.toContain('data-all') // one project shown: no all row
   expect(text).not.toContain('gpu') // the mock's host has none
   expect(text).not.toContain('var(--accent)')
   await m.press(t('factory.settings'), panel())
@@ -972,7 +978,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
     )
   state.hosts = mock.hosts()
   const t2 = await mount({ tickets: mockTickets(), call } as never)
-  await t2.lineMenu('Halt all') // any act reads the list again
+  await t2.pause() // any act reads the list again
   expect(html(t2.find((e) => e.props.role === 'status')!)).toContain('ENG-162 done in the tracker: off the line')
   t2.done()
 })
@@ -1076,7 +1082,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
   }
 })
 
-test('the YOU strip capped: its first three (a failure first, then the oldest), then +N more expanding it in place and back', async () => {
+test('the gate banner: its first entry (a failure first, then the oldest), its count expanding the rest in place and back', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
@@ -1085,7 +1091,7 @@ test('the YOU strip capped: its first three (a failure first, then the oldest), 
       .filter((e) => e.props['data-you'])
       .map((e) => e.props['data-you'])
   const more = () => m.find((e) => e.props['data-you-more'])!
-  expect(shown()).toHaveLength(3)
+  expect(shown()).toHaveLength(1)
   expect(shown()[0]).toBe('ENG-161') // waiting on a failed review
   const n = (await m.you()).length // opened
   expect(shown()).toHaveLength(n)
@@ -1093,9 +1099,8 @@ test('the YOU strip capped: its first three (a failure first, then the oldest), 
   expect(html(more())).toContain('fewer')
   await act(async () => more().props.onClick())
   await m.settle()
-  expect(shown()).toHaveLength(3)
-  expect(html(more())).toContain(`+${n - 3} more ›`)
-  expect(html(more())).toContain(`+${n - 1} more ›`) // a phone's: one entry, the rest under it
+  expect(shown()).toHaveLength(1)
+  expect(html(more())).toContain(`${n} waiting ›`)
   m.done()
 })
 
@@ -1125,9 +1130,9 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   const m = await mount({ tickets: mockTickets(), call } as never)
   const yous = await m.you()
   expect(yous).not.toContain('FP-1')
-  expect(html(m.card('FP-1'))).toContain('WAIT author')
+  expect(html(m.card('FP-1'))).toContain('wait author')
   expect(yous).not.toContain('ENG-161')
-  expect(html(m.card('ENG-161'))).toContain('WAIT PR')
+  expect(html(m.card('ENG-161'))).toContain('wait PR')
   await m.open('ENG-161')
   const labels = all(m.drawer())
     .filter((e) => e.type === 'button')
@@ -1173,7 +1178,7 @@ test("DD-165: a proposal decide was unsure of is the human's go, counted for the
 
 // The YOU cell and the count the page sends are needsYou's (lane.ts), as the badge's and the TUI's: a lost admission
 // and a chat awaiting an approval count beside the waiting item, whatever rows the strip shows.
-test("the page's YOU cell and its count: needsYou's number", async () => {
+test("the page's count for the sidebar: needsYou's number", async () => {
   const mock = createMockClient()
   const p1 = asProjectId('p1')
   state.hosts = mock
@@ -1199,6 +1204,5 @@ test("the page's YOU cell and its count: needsYou's number", async () => {
   const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
   await m.you()
   expect(counts.at(-1)).toMatchObject({ needs: 3 })
-  expect(cells(m.v.el)[2]).toMatch(/^YOU 3\b/)
   m.done()
 })

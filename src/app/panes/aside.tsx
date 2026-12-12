@@ -43,7 +43,7 @@ export function AsideCard({
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />
   if (fold)
     return (
-      <div className="aside-fold small">
+      <div className="decision settled hrow">
         <button
           className="link grow trunc"
           onClick={unfold}
@@ -68,14 +68,15 @@ export function AsideCard({
   }
   return (
     <div
-      className="ask aside"
+      className="decision aside"
       role="group"
       aria-label={t('btw.title')}
     >
-      <div className="aside-head small">
-        ⑂ <b>{t('btw.title')}</b>
-        <span className="dim">· {AGENT_NAME[s.agent]}</span>
-        <span className="grow" />
+      <div className="decision-head">
+        <span className="decision-title grow">
+          <span className="decision-role">⑂ {t('btw.title')}</span>
+          <span className="muted">{AGENT_NAME[s.agent]}</span>
+        </span>
         {time}
         <IconButton
           icon="x"
@@ -84,13 +85,13 @@ export function AsideCard({
           onClick={dismiss}
         />
       </div>
-      <div className="dim">{q}</div>
+      <div className="muted">{q}</div>
       {s.reply && <Markdown text={s.reply.text} />}
-      <div className="dim small">{t('btw.tip')}</div>
+      <div className="muted">{t('btw.tip')}</div>
       {!on && (
-        <div className="aside-f">
+        <div className="decision-actions">
           <input
-            className="grow"
+            className="input grow"
             value={text}
             placeholder={t('btw.follow')}
             aria-label={t('btw.follow')}
@@ -98,10 +99,10 @@ export function AsideCard({
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.preventDefault(), follow())}
           />
-          <div className="actions">
+          <>
             {s.reply && (
               <button
-                className="sm"
+                className="btn sm"
                 disabled={off}
                 onClick={() => void run(call(host, 'session.return', { session, seq: s.reply!.seq }).then(keep))}
               >
@@ -109,26 +110,26 @@ export function AsideCard({
               </button>
             )}
             <button
-              className="sm"
+              className="btn sm"
               disabled={off}
               onClick={() => void run(keep())}
             >
               {t('btw.keep')}
             </button>
             <button
-              className="sm"
+              className="btn sm"
               onClick={() => a.open(k)}
             >
               {t('btw.open')}
             </button>
             <button
-              className="sm"
+              className="btn sm"
               disabled={off}
               onClick={dismiss}
             >
               {t('btw.dismiss')}
             </button>
-          </div>
+          </>
         </div>
       )}
     </div>
@@ -140,7 +141,7 @@ function Asides({ m, a }: { m: AsideModel; a: AsideActions }) {
   const ks = m.asides.map((s) => key(m.host, s.id))
   const open = ks.includes(shown ?? '') ? shown : ks.at(-1)
   return (
-    <div className="asides">
+    <div className="vstack gap-1">
       {ks.map((k) => (
         <AsideCard
           key={k}

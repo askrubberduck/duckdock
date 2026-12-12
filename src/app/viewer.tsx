@@ -111,7 +111,7 @@ export function Viewer({ file, source, lines }: { file: FileContent; source: boo
         />
       )
     case 'text': {
-      const plain = <pre className="code">{file.text}</pre>
+      const plain = <pre className="code viewer-plain">{file.text}</pre>
       return (
         <Suspense fallback={plain}>
           <CodeFile

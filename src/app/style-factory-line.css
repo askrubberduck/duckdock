@@ -1,448 +1,88 @@
+/* A token here is a button: undo the button's own box and text */
+button.tok {
+  align-items: stretch;
+  height: auto;
+  min-width: 0;
+  color: var(--fg);
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+/* a failed ticket: the kit draws only the human's need */
+.tok.bad {
+  border-color: var(--err);
+}
+.tok-top > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The screen (factory.html): the bar, the floor with its inspector at the right, the status foot */
 .ff {
   min-height: 0;
   overflow: hidden;
 }
-.ff-top {
-  flex-wrap: wrap;
-  row-gap: var(--sp-1);
+.ff-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
-.ff-top .ttl {
-  font-size: var(--text-md);
-  margin-right: var(--sp-1);
+.floor-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  overflow: auto;
 }
-.ff-tools {
+.stations {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(150px, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+.ff-foot {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  margin-left: auto;
-}
-.an {
-  display: inline-flex;
-  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
   flex: none;
-  height: var(--h-2xs);
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-sm);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-.an.ph {
-  min-width: 8.4ch;
+  min-height: 28px;
+  padding: 0 var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
-  background: var(--surface-3);
 }
-.an.ph.FAILED {
-  color: var(--err);
-}
-.an.FAIL {
-  background: var(--err);
-  color: var(--bg);
-}
-.an.YOU {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-.an.STOP {
-  box-shadow: inset 0 0 0 1.5px var(--err);
-  color: var(--err);
-}
-.an.WAIT {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.ff-fl {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-1);
-  min-width: 0;
-}
-.ff-fl .dt {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg);
-  min-width: 0;
+/* a ticket's prompt is prose: it wraps in the kit output */
+.ff .output pre {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* the header's cells: always the same, in order; a zero dim */
-.annr {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  align-items: center;
-  min-width: 0;
-}
-.ac {
-  white-space: nowrap;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  height: 24px;
-  padding: 0 var(--sp-2);
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: none;
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
-  color: var(--fg-muted);
-}
-.ac.lit {
-  color: var(--fg);
-  border-color: var(--border-strong);
-}
-.ac.you.lit {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-.ac.fail.lit {
-  background: var(--err);
-  border-color: var(--err);
-  color: var(--bg);
-}
-.ac.line.lit {
-  border: 1.5px solid var(--err);
-  color: var(--err);
-}
-.ac.wait.lit,
-.ac.out {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-button.ac {
-  cursor: pointer;
-}
-.projs {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  overflow-x: auto;
-  scrollbar-width: none;
-  min-width: 0;
-}
-.projs button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-md);
-  padding: 0 var(--sp-2);
-  border: 0;
-  border-radius: var(--r-md);
-  background: transparent;
-  color: var(--fg-muted);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
-  white-space: nowrap;
-}
-.projs button:hover {
-  background: var(--hover);
-}
-.projs button[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--fg);
-}
-.projs .pc,
-.lane-h .pc,
-.ff-broken .pc {
+/* a project's colour stripe */
+.pc {
   width: 4px;
   height: 12px;
-  border-radius: 4px;
   background: var(--pc);
 }
-/* a project whose settings do not read: its row under the bar (factory.tsx broken) */
-.ff-broken {
-  flex: none;
-  padding: var(--sp-2) var(--sp-4);
+
+/* The line paused: its stations red, their tickets grey */
+.stn.halt {
+  border-top-color: var(--err);
 }
-.ff-broken > b {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-}
-.ff-broken > span {
-  flex: 1;
-}
-.projs .n,
-.lane-h small {
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.projs .nd,
-.lane-h .nd {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-:is(.ff, .ff-drawer) .tabs {
-  display: inline-flex;
-  padding: var(--sp-1);
-  border-radius: var(--r-md);
-  background: var(--surface-3);
-}
-:is(.ff, .ff-drawer) .tabs button {
-  height: var(--h-sm);
-  padding: 0 var(--sp-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--fg-muted);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
-}
-:is(.ff, .ff-drawer) .tabs button[aria-selected="true"] {
-  background: var(--surface-2);
-  color: var(--fg);
-  box-shadow: var(--shadow-sm);
-}
-.ff-err {
-  padding: var(--sp-1) var(--sp-3);
-}
-/* nothing on the line: what hostd says, how to turn it on, the settings */
-.fac-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  max-width: 60ch;
-  padding: var(--sp-3);
-}
-.fac-empty p {
-  margin: 0;
-}
-/* the YOU strip: an entry a thing the human owes, one line of question, one button */
-.ff-you-more {
-  align-self: center;
-  min-height: 0;
-  height: var(--h-md);
-  padding: 0 var(--sp-2);
-  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-  background: none;
-  color: var(--accent-text);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-}
-.ff-you-more .narrow,
-.ff-you-more.phone-only {
-  display: none;
-}
-.ff-needs {
-  max-height: 40vh;
-  overflow-y: auto;
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-.ff-needs .need {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);
-  max-width: 560px;
-  min-width: 300px;
-  border-radius: var(--r-lg);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  animation: ffIn 420ms var(--ease) backwards;
-}
-@keyframes ffIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-.need .q {
-  min-width: 0;
-  font-size: var(--text-sm);
-}
-.need .hd {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font: 600 var(--text-sm)/var(--lh-sm) var(--font-mono);
-}
-.need .q small {
-  display: block;
-  margin-top: var(--sp-1);
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-}
-.need button.go {
-  height: var(--h-md);
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-md);
-  border: 0;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-sans);
-  white-space: nowrap;
-}
-/* a chip: the key with its project's stripe; under it its COND and DETAIL */
-.ff .pill {
-  min-height: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-sm);
-  padding: 0 var(--sp-2) 0 var(--sp-2);
-  border-radius: var(--r-md);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--fg);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  box-shadow: var(--shadow-sm);
-  white-space: nowrap;
-}
-.ff .pill:hover {
-  border-color: var(--fg-muted);
-}
-.ff .pill .mk {
-  width: 4px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--pc, var(--border-strong));
-}
-.ff-tok.need .pill,
-.need .pill {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-.ff-tok.bad .pill {
-  border-color: var(--err);
-  background: color-mix(in srgb, var(--err) 14%, var(--surface-2));
-  color: var(--err);
-}
-.ff-tok .ff-lab {
-  margin-top: var(--sp-1);
-}
-.ff-tok.lift {
-  animation: ffLift 900ms var(--ease) 1;
-}
-@keyframes ffLift {
-  40% {
-    transform: translateY(-16px);
-  }
-}
-/* the Floor: the stations in a row (two on a tablet, down on a phone) */
-.ff-floor {
-  flex: 1;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px repeat(5, minmax(0, 1.1fr)) minmax(0, 1fr) minmax(0, 1.15fr);
-  column-gap: var(--sp-2);
-  row-gap: var(--sp-8);
-  align-content: start;
-  padding: var(--sp-6) var(--sp-4) var(--sp-4);
-}
-.ff-stn {
-  position: relative;
-  min-width: 0;
-}
-.ff-stn::before {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: -8px;
-  top: 4px;
-  height: 2px;
-  background: var(--border-strong);
-}
-.ff-stn:last-child::before {
-  right: 0;
-}
-.ff-stop .dot {
-  display: block;
-  position: relative;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--bg);
-  box-shadow:
-    inset 0 0 0 2px var(--border-strong),
-    0 0 0 3px var(--bg);
-}
-.ff-stn.on .dot {
-  background: var(--fg);
-  box-shadow:
-    inset 0 0 0 2px var(--fg),
-    0 0 0 3px var(--bg);
-}
-.ff-stn.halt .dot {
-  background: var(--bg);
-  box-shadow:
-    inset 0 0 0 2px var(--err),
-    0 0 0 3px var(--bg);
-}
-.ff-stop .nm {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  letter-spacing: 0.03em;
-  color: var(--fg);
-}
-.ff-stn:not(.on) .nm {
-  color: var(--fg-faint);
-  font-weight: 500;
-}
-.ff-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding-top: var(--sp-4);
-  min-width: 0;
-}
-.ff-stn.halt .ff-col {
+.vstack.halt {
   filter: grayscale(1);
   opacity: 0.6;
 }
-.ff-col .empty {
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-}
-.ff-col.s2 .pill {
-  box-shadow:
-    3px 3px 0 -1px var(--surface-2),
-    3px 3px 0 0 var(--border-strong);
-}
-.ff-col.s3 .pill {
-  box-shadow:
-    3px 3px 0 -1px var(--surface-2),
-    3px 3px 0 0 var(--border-strong),
-    6px 6px 0 -1px var(--surface-2),
-    6px 6px 0 0 var(--border-strong);
-}
-.ff-col .ff-tok {
-  align-self: flex-start;
-  max-width: 100%;
-}
-.ff-more,
-.bmore {
-  min-height: 0;
-  align-self: flex-start;
-  border: 0;
-  background: none;
-  padding: var(--sp-1) 0;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg-muted);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 4px;
-}
-/* a station's quiet loop while it works (none with reduced motion) */
+/* A station's quiet loop while it works (none with reduced motion) */
 .lp {
   display: inline-block;
   position: relative;
   width: 24px;
   height: 4px;
-  border-radius: 4px;
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 .lp::after {
@@ -463,36 +103,16 @@ button.ac {
     transform: none;
   }
 }
-/* the release: a box a project, its candidate's keys dropping in, else its last tag */
-.ff-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 72px;
-  padding: var(--sp-2);
-  border: 1.5px solid var(--border-strong);
-  border-top: 4px solid var(--pc, var(--border-strong));
-  border-radius: 4px 4px var(--r-md) var(--r-md);
-  background: var(--surface-1);
-  color: var(--fg);
-  text-align: left;
+/* motion.ts: a YOU just raised lifts, a new tag stamps, a key joins its release */
+.tok.lift {
+  animation: ffLift 900ms var(--ease) 1;
 }
-.ff-box.tagged {
-  border-color: var(--ok);
+@keyframes ffLift {
+  40% {
+    transform: translateY(-16px);
+  }
 }
-.ff-box button {
-  min-height: 0;
-  border: 0;
-  background: none;
-  padding: 0;
-  color: inherit;
-}
-.ff-box .ff-tag {
-  font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
-}
-.ff-box .ff-tag.fresh {
+.fresh {
   animation: ffStamp 700ms var(--ease) backwards;
 }
 @keyframes ffStamp {
@@ -505,20 +125,7 @@ button.ac {
     opacity: 1;
   }
 }
-.ff-box .keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.ff-box .keys button {
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  padding: 0 var(--sp-1);
-  min-height: 0;
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
-  color: var(--fg-muted);
-}
-.ff-box .keys button.in {
+.chip.in {
   animation: ffDrop 500ms var(--ease) backwards;
 }
 @keyframes ffDrop {
@@ -527,30 +134,39 @@ button.ac {
     opacity: 0;
   }
 }
-/* the week: KEPT, FAILED and the red tray; the one toast */
-.ff-week {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 48px;
-  padding: var(--sp-2) var(--sp-4);
-  border-top: 1px solid var(--border);
-}
-.ff-tray {
-  display: flex;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-md);
-  background: var(--err-soft);
-}
+/* the one toast, in the foot */
 .ff-toast {
-  margin-left: auto;
-  max-width: 55%;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
   opacity: 0;
   transition: opacity 300ms var(--ease);
 }
 .ff-toast.on {
   opacity: 1;
+}
+@media (max-width: 1100px) {
+  .stations {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .stn:not(.active) > .faint {
+    display: none;
+  }
+  /* the bar's tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
+  .ff > .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--sp-1) var(--sp-3);
+  }
+  .ff > .topbar > .hrow {
+    flex-wrap: wrap;
+  }
+  .floor-wrap {
+    padding: var(--sp-3);
+  }
+  .stations {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

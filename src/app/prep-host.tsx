@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
-// Prepare server (Add host after its check; Settings › host › Advanced): the parts on the left, the chosen part in the
-// middle, what will be done on the right; then the run with its terminal. One terminal session does the system parts
+// Prepare server (Add host after its check; Settings › host › Advanced): a wizard of three steps. The parts and the
+// chosen part's screen, with what will be done under them; then the run with its terminal. One terminal session does the system parts
 // (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
 // group, and the library kits picked go to that group. With Tailscale the HostName moves to the
 // tailnet name once this machine reaches the host by it.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
 import { kitActs, setHostGroup, useKitReads } from '../client/kit-reads.ts'
@@ -49,6 +49,10 @@ const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo
 }
 // A kit row's look (kitToolLook's role) as a run step's glyph and class; the rest wait
 const ROLE_ST: Partial<Record<Role, St>> = { ok: 'ok', accent: 'run', err: 'fail', warn: 'skip' }
+// A run step's glyph; a running one shows a spinner
+const GLYPH: Record<St, string> = { q: '○', run: '', ok: '✓', fail: '✕', skip: '−' }
+// a kit tool's or a system mark's row under its step
+const SUB = { paddingLeft: 'var(--sp-6)' }
 // A step that ends skipped (its fn's answer), why: its reason
 class Skip {
   constructor(readonly why: string) {}
@@ -87,23 +91,25 @@ export function PrepAdded({
   if (st !== 'ok')
     return (
       <Dialog
-        className="add-host"
+        style={{ width: 'min(600px, 92vw)' }}
         onClose={close}
       >
-        <div className="dlg-body">
-          <CheckList
-            c={c}
-            alias={alias}
-            term={`ssh ${alias}`}
-            dialog
-          />
-        </div>
-        <div className="actions">
-          <span className="grow" />
-          <button onClick={close}>{t('settings.close')}</button>
+        <CheckList
+          c={c}
+          alias={alias}
+          term={`ssh ${alias}`}
+          dialog
+        />
+        <div className="dialog-foot">
+          <button
+            className="btn"
+            onClick={close}
+          >
+            {t('settings.close')}
+          </button>
           {st === 'fail' && (
             <button
-              className="primary"
+              className="btn solid"
               onClick={() => setN((x) => x + 1)}
             >
               {t('host.check')}
@@ -520,9 +526,10 @@ export function PrepHost({
   // the check's ssh -G target: user@hostname
   const who = check.resolve?.hostname ? `${check.resolve.user ?? login}@${check.resolve.hostname}` : `${login}@${alias}`
 
-  const glyph: Record<St, ReactNode> = { q: '○', run: <span className="spin" />, ok: '✓', fail: '✕', skip: '−' }
-  const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
+  const tone: Record<St, string> = { q: 'muted', run: 'accent', ok: 'ok', fail: 'err', skip: 'warn' }
+  const mark = (st: St) => <span className={tone[st]}>{st === 'run' ? <span className="spin" /> : GLYPH[st]}</span>
   const running = !!rows && !ended
+  const stage = rows ? 2 : next ? 0 : 1 // the step indicator's: parts, then the last part (Run), then the run
   // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
   const kitList = (rows ?? []).flatMap((r) => {
     const name = kitOf(r.k)
@@ -542,211 +549,188 @@ export function PrepHost({
         return (
           <div
             key={key}
-            className={`step sub ${st}`}
+            className="line-row dense"
+            style={SUB}
+            data-st={st}
+            data-sub
           >
-            <span className="gl">{glyph[st]}</span>
             <span
-              className="t trunc"
+              className="hrow gap-2 muted trunc"
               title={l.word}
             >
-              {name}
+              {mark(st)}
+              <span className="trunc">{name}</span>
             </span>
-            <span className="ms">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
+            <span className="meta">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
           </div>
         )
       })
   return (
     <Dialog
-      className="add-host prep"
+      className="wizard"
       aria-labelledby="prep-t"
       onClose={close}
     >
-      <div className="dlg-head">
-        <h3 id="prep-t">
-          {rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}
-          <span className="grow" />
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            onClick={close}
-          />
-        </h3>
-        <div className="dlg-row">
-          <span className="dlg-src">
+      <header className="topbar">
+        <span className="trunc">
+          <b id="prep-t">{rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}</b>{' '}
+          <span className="meta">
             {t('prep.src', { src: [who, check.platform?.detail].filter(Boolean).join(' · ') })}
           </span>
-        </div>
+        </span>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          onClick={close}
+        />
+      </header>
+      <div className="steps">
+        {(['prep.parts', 'prep.what', 'prep.stepRun'] as const).map((k, i) => (
+          <div
+            key={k}
+            className={`step-btn${i === stage ? ' on' : ''}`}
+            aria-current={i === stage ? 'step' : undefined}
+          >
+            <span className="mono">0{i + 1}</span>
+            <span>{t(k)}</span>
+          </div>
+        ))}
       </div>
-      <div className="prep-grid">
-        <nav
-          className="settings-nav"
-          aria-label={t('prep.title')}
-        >
-          {rows ? (
-            <>
-              <div className="nav-group">{t('prep.runSteps')}</div>
-              <div className="steps run-steps">
-                {rows.map((r) => (
-                  <div key={r.k}>
-                    <div className={`step ${r.st === 'q' ? 'pending' : r.st}`}>
-                      <span className="gl">{glyph[r.st]}</span>
-                      <span
-                        className="t trunc"
+      <div className="wiz-body">
+        {rows ? (
+          <>
+            <div>
+              {rows.map((r) => (
+                <Fragment key={r.k}>
+                  <div
+                    className="line-row"
+                    data-st={r.st}
+                  >
+                    <span className={`hrow gap-2 trunc${r.st === 'q' ? ' muted' : ''}`}>
+                      {mark(r.st)}
+                      <b
+                        className="trunc"
                         title={r.why ?? r.label}
                       >
                         {r.label}
-                      </span>
-                      <span className="ms">{r.ms !== undefined && timer(r.ms, false)}</span>
-                    </div>
-                    {kitRows(r.k)}
-                    {r.k === 'sys'
-                      && Object.entries(sess.marks).map(([k, st]) => (
-                        <div
-                          key={k}
-                          className={`step sub ${st}`}
-                        >
-                          <span className="gl">{glyph[st]}</span>
-                          <span className="t trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
-                        </div>
-                      ))}
+                      </b>
+                    </span>
+                    <span className="meta">{r.ms !== undefined && timer(r.ms, false)}</span>
                   </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <button
-                className="ghost nav-item"
-                disabled
-              >
-                <span className="grow">{t('prep.check')}</span>
-                <span className="ok">✓</span>
-              </button>
-              <div className="nav-group">{t('prep.parts')}</div>
-              {PARTS.map((x) => (
-                <div
-                  key={x}
-                  className={`part${p.P(x) ? '' : ' off'}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={p.P(x)}
-                    aria-label={t(`prep.part.${x}`)}
-                    onChange={(e) => p.setPart(x, e.target.checked)}
-                  />
-                  <button
-                    className={`ghost nav-item${p.cur === x ? ' on' : ''}`}
-                    disabled={!p.P(x)}
-                    aria-current={p.cur === x ? 'step' : undefined}
-                    onClick={() => p.setCur(x)}
-                  >
-                    {t(`prep.part.${x}`)}
-                  </button>
-                </div>
+                  {kitRows(r.k)}
+                  {r.k === 'sys'
+                    && Object.entries(sess.marks).map(([k, st]) => (
+                      <div
+                        key={k}
+                        className="line-row dense"
+                        style={SUB}
+                        data-st={st}
+                        data-sub
+                      >
+                        <span className="hrow gap-2 muted trunc">
+                          {mark(st)}
+                          <span className="trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
+                        </span>
+                      </div>
+                    ))}
+                </Fragment>
               ))}
-              <p className="help pad">{t('prep.partsNote')}</p>
-            </>
-          )}
-        </nav>
-        <div className="prep-main">
-          {rows ? (
-            <>
-              {!ended && <h4>{t('prep.runHead')}</h4>}
-              {sess.ask && !ended && <div className="banner">{t('prep.passAsk', { prompt: sess.ask.trim() })}</div>}
-              {sess.link && stOf(rows, 'sys') === 'run' && (
-                <div className="fix warn">
-                  <span className="hint">{t('prep.ts.linkHint')}</span>
+            </div>
+            {sess.ask && !ended && <div className="banner">{t('prep.passAsk', { prompt: sess.ask.trim() })}</div>}
+            {sess.link && stOf(rows, 'sys') === 'run' && (
+              <div className="banner warn">
+                <div className="vstack grow">
+                  <span>{t('prep.ts.linkHint')}</span>
                   {sess.linkAt !== null && (
-                    <span className="hint">
+                    <span className="xs">
                       {t('prep.ts.waits')} <Elapsed from={sess.linkAt} />
                     </span>
                   )}
-                  <div className="cmd">
-                    <code className="trunc">{sess.link}</code>
+                  <div className="hrow gap-2">
+                    <code className="trunc grow">{sess.link}</code>
                     <button
-                      className="sm"
+                      className="btn sm"
                       onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
                     >
                       {t('prep.ts.open')}
                     </button>
-                  </div>
-                  <div className="row-actions">
                     <button
-                      className="sm ghost"
+                      className="btn sm ghost"
                       onClick={noTs}
                     >
                       {t('prep.ts.skip')}
                     </button>
                   </div>
                 </div>
-              )}
-              {ended && !err && (
-                <>
-                  <div className="check">
-                    <div className="check-head">
-                      <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
-                      <span className="grow" />
-                      <span className="check-done ok">{t('prep.inList', { host: alias })}</span>
-                    </div>
-                  </div>
-                  {written && (
-                    <div className="hf">
-                      <span className="lbl">
-                        {t('prep.written', { file: written.own ? '~/.config/duckdock/ssh_config' : '~/.ssh/config' })}
-                      </span>
-                      <pre className="log">{written.raw}</pre>
-                    </div>
-                  )}
-                </>
-              )}
-              {routeErr && ended && (
-                <div className="banner warn">
-                  <span className="grow">{routeErr}</span>
-                  <button
-                    className="sm"
-                    onClick={() => void reroute()}
+              </div>
+            )}
+            {ended && !err && (
+              <div className="spread">
+                <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
+                <span className="xs ok">{t('prep.inList', { host: alias })}</span>
+              </div>
+            )}
+            {ended && !err && written && (
+              <div className="output">
+                <div className="output-head">
+                  {t('prep.written', { file: written.own ? '~/.config/duckdock/ssh_config' : '~/.ssh/config' })}
+                </div>
+                <pre>{written.raw}</pre>
+              </div>
+            )}
+            {routeErr && ended && (
+              <div className="banner warn">
+                <span className="grow">{routeErr}</span>
+                <button
+                  className="btn sm"
+                  onClick={() => void reroute()}
+                >
+                  {t('prep.recheck')}
+                </button>
+              </div>
+            )}
+            {kitList.map(({ k, name, have, need, q }) => (
+              <div key={k}>
+                {q ? (
+                  <KitAsk
+                    q={q}
+                    send={(text) => answer(name, q.tool, q.ask.at, text)}
+                  />
+                ) : (
+                  need && <div className="banner warn">{need}</div>
+                )}
+                {[
+                  ...(have?.tools ?? [])
+                    .filter((x) => x.state === 'failed')
+                    .map((x) => ({ tool: x.name, script: false })),
+                  ...(have?.script?.state === 'failed' || have?.script?.state === 'unknown'
+                    ? [{ tool: 'install.sh', script: true }]
+                    : []),
+                ].map((x) => (
+                  <div
+                    key={x.tool}
+                    className="banner warn"
                   >
-                    {t('prep.recheck')}
-                  </button>
-                </div>
-              )}
-              {kitList.map(({ k, name, have, need, q }) => (
-                <div key={k}>
-                  {q ? (
-                    <KitAsk
-                      q={q}
-                      send={(text) => answer(name, q.tool, q.ask.at, text)}
-                    />
-                  ) : (
-                    need && <div className="banner warn">{need}</div>
-                  )}
-                  {[
-                    ...(have?.tools ?? [])
-                      .filter((x) => x.state === 'failed')
-                      .map((x) => ({ tool: x.name, script: false })),
-                    ...(have?.script?.state === 'failed' || have?.script?.state === 'unknown'
-                      ? [{ tool: 'install.sh', script: true }]
-                      : []),
-                  ].map((x) => (
-                    <div
-                      key={x.tool}
-                      className="banner warn"
+                    <span className="grow">{t('kits.tool.failedRow', { tool: x.tool })}</span>
+                    <button
+                      className="btn sm"
+                      onClick={() => rerun(name, x.script)}
                     >
-                      <span className="grow">{t('kits.tool.failedRow', { tool: x.tool })}</span>
-                      <button
-                        className="sm"
-                        onClick={() => rerun(name, x.script)}
-                      >
-                        {t('prep.retry')}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))}
-              {kitErr && <div className="banner warn">{kitErr}</div>}
-              {err && <div className="banner warn">{err}</div>}
-              {term && (
-                <div className="dlg-term tall">
+                      {t('prep.retry')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {kitErr && <div className="banner warn">{kitErr}</div>}
+            {err && <div className="banner warn">{err}</div>}
+            {term && (
+              <details
+                className="output"
+                open
+              >
+                <summary className="output-head">{t('prep.runHead')}</summary>
+                <div className="prep-term">
                   <Term
                     key={term.n}
                     client={client}
@@ -758,106 +742,148 @@ export function PrepHost({
                     onExit={(code) => exited.current(code)}
                   />
                 </div>
-              )}
-            </>
-          ) : p.cur ? (
-            partScreen(p, p.cur)
-          ) : (
-            <p className="help">{t('prep.none')}</p>
-          )}
-          {p.noAdmin && !rows && <div className="banner warn">{t('prep.noAdmin')}</div>}
-        </div>
-        <aside className="prep-side">
-          <div className="sec">{t(!rows ? 'prep.what' : ended ? 'prep.whatDone' : 'prep.whatNow')}</div>
-          <ul className="plan">
-            {p.what.map(([w, k]) => {
-              const st = rows ? stOf(rows, k) : 'q'
-              return (
-                <li
-                  key={w}
-                  className={LI[st] || undefined}
-                >
-                  <span className="g">{st === 'run' ? '●' : glyph[st]}</span>
-                  <span>{w}</span>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="plan-foot">
-            {rows ? (
-              t('prep.foot.steps', { n: rows.filter((r) => r.st === 'ok').length, m: rows.length })
-            ) : (
-              <>
-                {tn('prep.foot.items', p.parts.size)}
-                {' · '}
-                {p.passwords ? tn('prep.foot.passwords', p.passwords) : t('prep.foot.noPasswords')}
-              </>
+              </details>
             )}
-          </div>
-        </aside>
-      </div>
-      <div className="actions">
-        {!rows && back && (
-          <button
-            className="ghost"
-            onClick={back}
-          >
-            {t('prep.back')}
-          </button>
-        )}
-        {running && <span className="help">{t('prep.stopNote')}</span>}
-        <span className="grow" />
-        {!rows && next && <button onClick={() => p.setCur(next)}>{t('prep.next')}</button>}
-        {running && (
-          <button
-            className="ghost"
-            onClick={stop}
-          >
-            {t('prep.stop')}
-          </button>
-        )}
-        {ended && err && (
-          <button
-            className="ghost"
-            onClick={again}
-          >
-            {t('prep.again')}
-          </button>
-        )}
-        {ended && err && <button onClick={() => void run(true)}>{t('prep.retry')}</button>}
-        {ended && !err && <button onClick={toAgents}>{t('prep.toAgents')}</button>}
-        {ended && !err ? (
-          <button
-            className="primary"
-            onClick={toHost}
-          >
-            {t('prep.toHost')}
-          </button>
-        ) : rows ? (
-          <button
-            className="primary"
-            disabled={running}
-            onClick={close}
-          >
-            {running ? (
-              <>
-                <span className="spin" />
-                {t('prep.running')}
-              </>
-            ) : (
-              t('settings.close')
-            )}
-          </button>
+          </>
         ) : (
-          <button
-            className="primary"
-            disabled={p.bad}
-            onClick={() => void run()}
-          >
-            {t(add ? 'prep.go' : 'prep.goAdded')}
-          </button>
+          <>
+            <div className="section">
+              <span className="section-label">{t('prep.partsNote')}</span>
+              {PARTS.map((x) => (
+                <div
+                  key={x}
+                  className="spread"
+                >
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      className="cb"
+                      checked={p.P(x)}
+                      aria-label={t(`prep.part.${x}`)}
+                      onChange={(e) => p.setPart(x, e.target.checked)}
+                    />
+                    <b className={p.P(x) ? undefined : 'muted'}>{t(`prep.part.${x}`)}</b>
+                  </label>
+                  {p.P(x) && (
+                    <button
+                      className={p.cur === x ? 'btn sm' : 'btn ghost sm'}
+                      aria-current={p.cur === x ? 'step' : undefined}
+                      aria-label={`${t('prep.details')}: ${t(`prep.part.${x}`)}`}
+                      onClick={() => p.setCur(x)}
+                    >
+                      {t('prep.details')} ›
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="section">{p.cur ? partScreen(p, p.cur) : <p className="muted">{t('prep.none')}</p>}</div>
+            {p.noAdmin && <div className="banner warn">{t('prep.noAdmin')}</div>}
+            <div className="output">
+              <div className="output-head">
+                <span>{t('prep.what')}</span>
+                <span className="meta">
+                  {tn('prep.foot.items', p.parts.size)}
+                  {' · '}
+                  {p.passwords ? tn('prep.foot.passwords', p.passwords) : t('prep.foot.noPasswords')}
+                </span>
+              </div>
+              <pre>{p.what.map(([w], i) => `${i + 1}. ${w}`).join('\n')}</pre>
+            </div>
+          </>
         )}
       </div>
+      <footer className="wiz-foot">
+        <span className="hrow gap-2">
+          {!rows && back && (
+            <button
+              className="btn ghost"
+              onClick={back}
+            >
+              {t('prep.back')}
+            </button>
+          )}
+          {running && <span className="xs muted">{t('prep.stopNote')}</span>}
+          {rows && (
+            <span className="meta">
+              {t('prep.foot.steps', { n: rows.filter((r) => r.st === 'ok').length, m: rows.length })}
+            </span>
+          )}
+        </span>
+        <span className="hrow gap-2">
+          {!rows && next && (
+            <button
+              className="btn"
+              onClick={() => p.setCur(next)}
+            >
+              {t('prep.next')}
+            </button>
+          )}
+          {running && (
+            <button
+              className="btn ghost"
+              onClick={stop}
+            >
+              {t('prep.stop')}
+            </button>
+          )}
+          {ended && err && (
+            <button
+              className="btn ghost"
+              onClick={again}
+            >
+              {t('prep.again')}
+            </button>
+          )}
+          {ended && err && (
+            <button
+              className="btn"
+              onClick={() => void run(true)}
+            >
+              {t('prep.retry')}
+            </button>
+          )}
+          {ended && !err && (
+            <button
+              className="btn"
+              onClick={toAgents}
+            >
+              {t('prep.toAgents')}
+            </button>
+          )}
+          {ended && !err ? (
+            <button
+              className="btn solid"
+              onClick={toHost}
+            >
+              {t('prep.toHost')}
+            </button>
+          ) : rows ? (
+            <button
+              className="btn solid"
+              disabled={running}
+              onClick={close}
+            >
+              {running ? (
+                <>
+                  <span className="spin" />
+                  {t('prep.running')}
+                </>
+              ) : (
+                t('settings.close')
+              )}
+            </button>
+          ) : (
+            <button
+              className="btn solid"
+              disabled={p.bad}
+              onClick={() => void run()}
+            >
+              {t(add ? 'prep.go' : 'prep.goAdded')}
+            </button>
+          )}
+        </span>
+      </footer>
       {p.file && (
         <KitImport
           client={client}

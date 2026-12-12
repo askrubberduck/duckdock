@@ -12,7 +12,7 @@ import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, ScopeControl } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -111,7 +111,7 @@ export type Save = ReturnType<typeof useSave>
 
 export const Mark = ({ s }: { s: Save }) =>
   s.st === 'busy' ? (
-    <span className="mark dim">{t('settings.saving')}</span>
+    <span className="mark muted">{t('settings.saving')}</span>
   ) : s.st === 'ok' ? (
     <span className="mark ok">
       <Icon
@@ -142,6 +142,7 @@ export const Field = ({
     <span>{label}</span>
     {area ? (
       <textarea
+        className="textarea"
         rows={3}
         value={value}
         onChange={(e) => set(e.target.value)}
@@ -152,9 +153,10 @@ export const Field = ({
         value={value}
         onChange={(e) => set(e.target.value)}
         {...rest}
+        className={`input ${rest.className ?? ''}`.trim()}
       />
     )}
-    {hint && <small className="dim">{hint}</small>}
+    {hint && <small className="muted">{hint}</small>}
   </label>
 )
 
@@ -201,7 +203,8 @@ export function AutoField({
       value={v}
       set={setV}
       hint={hint}
-      className={`${className}${bad ? ' bad' : ''}`}
+      className={className}
+      aria-invalid={bad || undefined}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && commit()}
       {...rest}
@@ -230,14 +233,15 @@ export function KV({
   const edit = (i: number, j: 0 | 1, v: string) => set(rows.map((r, n) => (n === i ? (j ? [r[0], v] : [v, r[1]]) : r)))
   const added = useRef(false) // a row "+ variable" adds takes the focus (autoFocus acts on mount only)
   return (
-    <div className="kv">
+    <div className="vstack gap-1 items-start">
       {rows.map(([k, v], i) => (
         <div
           key={i}
-          className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? ' bad' : ''}`}
+          className="hrow gap-1 w-full"
         >
           <input
-            className="mono"
+            className="input mono grow"
+            aria-invalid={(at && k.trim() && err.includes(`${at}.${k.trim()} `)) || undefined}
             value={k}
             placeholder={t('settings.kvName')}
             spellCheck={false}
@@ -245,22 +249,22 @@ export function KV({
             onChange={(e) => edit(i, 0, e.target.value)}
           />
           <input
-            className="mono"
+            className="input mono grow"
             value={v}
             placeholder={t('settings.kvValue')}
             spellCheck={false}
             onChange={(e) => edit(i, 1, e.target.value)}
           />
           <IconButton
-            icon="x"
-            className="rm"
+            icon="trash"
+            className="danger"
             label={t('common.remove')}
             onClick={() => set(rows.filter((_, n) => n !== i))}
           />
         </div>
       ))}
       <button
-        className="sm"
+        className="btn sm"
         onClick={() => ((added.current = true), set([...rows, ['', '']]))}
       >
         <Icon
@@ -278,7 +282,14 @@ export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
   e ? (
     <div className="banner err">
       <span className="grow">{e}</span>
-      {retry && <button onClick={() => void retry()}>{t('tab.retry')}</button>}
+      {retry && (
+        <button
+          className="btn"
+          onClick={() => void retry()}
+        >
+          {t('tab.retry')}
+        </button>
+      )}
     </div>
   ) : null
 
@@ -316,7 +327,7 @@ export function Sec({
   className = '',
 }: {
   id: string
-  title: ReactNode
+  title?: ReactNode // none: no header (a section a deep link scrolls to)
   note?: ReactNode
   head?: ReactNode
   children: ReactNode
@@ -327,21 +338,41 @@ export function Sec({
     <section
       ref={ref}
       id={`sec-${id}`}
-      className={`card ${className}`}
+      className={`section ${className}`}
     >
-      <header>
-        <b>{title}</b>
-        {note && <span className="dim">{note}</span>}
-        {head}
-      </header>
+      {(title || head) && (
+        <header>
+          <b>{title}</b>
+          {note && <span className="muted">{note}</span>}
+          {head}
+        </header>
+      )}
       {children}
     </section>
   )
 }
 
-// A settings row: its title, one grey line, an optional hint line, the control on the right, a hairline under it.
-// mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's).
-export const Row = ({
+// A row's hint is one short line (the design's setting-label): a text of more sentences shows its first, the rest in a
+// fold under it.
+const hintOf = (x: ReactNode) => {
+  const i = typeof x === 'string' ? x.search(/[.!?] \S/) : -1
+  if (typeof x !== 'string' || i < 0) return <span className="xs muted">{x}</span>
+  const text = x
+  return (
+    <>
+      <span className="xs muted">{text.slice(0, i + 1)}</span>
+      <details className="setting-more">
+        <summary className="xs muted">{t('settings.more')}</summary>
+        <span className="xs muted">{text.slice(i + 2)}</span>
+      </details>
+    </>
+  )
+}
+
+// A settings row: its title, one grey line, an optional hint line, the control on one axis right, a hairline under it.
+// mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's);
+// wide: a long control (a form, a list) under the title.
+export function Row({
   id,
   icon,
   title,
@@ -349,6 +380,7 @@ export const Row = ({
   hint,
   mark,
   tag,
+  wide,
   children,
 }: {
   id: string
@@ -358,41 +390,37 @@ export const Row = ({
   hint?: string
   tag?: ReactNode
   mark?: ReactNode
+  wide?: boolean
   children: ReactNode
-}) => (
-  <Sec
-    id={id}
-    title={
-      icon ? (
-        <>
-          <Icon
-            name={icon}
-            size={14}
-          />{' '}
+}) {
+  const ref = useSecRef<HTMLElement>(id)
+  return (
+    <section
+      ref={ref}
+      id={`sec-${id}`}
+      className={wide ? 'setting-row wide' : 'setting-row'}
+    >
+      <div className="setting-label">
+        <b>
+          {icon && (
+            <>
+              <Icon
+                name={icon}
+                size={14}
+              />{' '}
+            </>
+          )}
           {title}
-        </>
-      ) : tag ? (
-        <>
-          {title} {tag}
-        </>
-      ) : (
-        title
-      )
-    }
-    note={desc}
-    className="row"
-    head={
-      (hint || mark) && (
-        <>
-          {hint && <span className="dim hint">{hint}</span>}
-          {mark}
-        </>
-      )
-    }
-  >
-    {children}
-  </Sec>
-)
+          {tag && <> {tag}</>}
+        </b>
+        {desc && hintOf(desc)}
+        {hint && hintOf(hint)}
+        {mark}
+      </div>
+      <div className="setting-ctl">{children}</div>
+    </section>
+  )
+}
 
 // A text setting: its title and chip, the field under them, the hint under that.
 export const TextRow = ({
@@ -420,7 +448,7 @@ export const TextRow = ({
     className={`text-row ${className}`}
   >
     {children}
-    <small className="dim">{hint}</small>
+    <small className="muted">{hint}</small>
   </Sec>
 )
 
@@ -444,19 +472,16 @@ export function Over({
   label?: string
   children: ReactNode
 }) {
-  const link = own ? words.inherit : words.own
   return (
-    <span className="days-ctl">
-      {own ? children : <span className="dim">{inherited}</span>}
-      <button
-        type="button"
-        className="link"
-        aria-label={label && `${link}: ${label}`}
-        onClick={own ? onInherit : onOwn}
-      >
-        {link}
-      </button>
-    </span>
+    <ScopeControl
+      own={own}
+      inherited={inherited}
+      act={own ? words.inherit : words.own}
+      label={label}
+      onAct={own ? onInherit : onOwn}
+    >
+      {children}
+    </ScopeControl>
   )
 }
 
@@ -480,7 +505,7 @@ export function UnitField({
   useEffect(() => setV(value), [value])
   const commit = () => void (v.trim() !== value && save(v.trim()))
   return (
-    <span className={`unit-in${disabled ? ' dis' : ''}`}>
+    <span className="combo unit">
       <input
         type="number"
         aria-label={label}
@@ -521,8 +546,9 @@ export function DaysField({
         value={String(off ? last : value)}
         save={(x) => x && save(Number(x))} // below min: the schema refuses, the page shows why
       />
-      <label className="chk">
+      <label className="hstack gap-1">
         <input
+          className="cb"
           type="checkbox"
           checked={off}
           onChange={(e) => void save(e.target.checked ? 'off' : last)}
@@ -577,7 +603,7 @@ export function ChipFold({
             ))}
           </span>
         ) : (
-          none && <span className="dim small">{none}</span>
+          none && <span className="muted">{none}</span>
         )}
         <span className="grow" />
         {mark}
@@ -621,15 +647,16 @@ export function Dirty({
     <>
       {s.err && <div className="banner err">{s.err}</div>}
       {c.leaving ? (
-        <div className="dirty">
+        <div className="hrow gap-2">
           <span className="grow">{t('settings.leaveQ')}</span>
           <button
-            className="danger"
+            className="btn danger"
             onClick={() => (discard(), c.leave())}
           >
             {t('settings.discardLeave')}
           </button>
           <button
+            className="btn"
             autoFocus
             onClick={c.stay}
           >
@@ -637,20 +664,21 @@ export function Dirty({
           </button>
         </div>
       ) : (
-        <div className="dirty">
+        <div className="hrow gap-2">
           <span className="grow">
             {t('settings.unsaved')}
             {blocked && ` · ${blocked}`}
             {blocked && at && <> · {at}</>}
           </span>
           <button
+            className="btn"
             onClick={() => (s.reset(), discard())}
             disabled={s.busy}
           >
             {t('settings.discard')}
           </button>
           <button
-            className="primary"
+            className="btn solid"
             onClick={save}
             disabled={s.busy || !!blocked}
           >
@@ -712,7 +740,7 @@ export function HostRows({
                     hollow={!h.connected}
                     pulse={look.pulse}
                   />
-                  {sum && <span className="dim">{` · ${sum}`}</span>}
+                  {sum && <span className="muted">{` · ${sum}`}</span>}
                 </Fragment>,
               ]}
               action={link?.(h)}

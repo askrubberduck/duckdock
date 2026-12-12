@@ -161,7 +161,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       [x.title, 'text'],
       [
         `   ${[i && kindName(i.kind), i?.class, x.tracker, x.assignee ?? t('ticket.unassigned'), v.priority && `${t('ticket.priority')} ${v.priority}`, v.parent && `${t('ticket.parent')} ${v.parent}`].filter(Boolean).join(' · ')}`,
-        'dim',
+        'muted',
       ],
     ],
     [
@@ -202,7 +202,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
       [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],
-      [`   ${keys}`, 'dim'],
+      [`   ${keys}`, 'muted'],
     ])
     if (need === 'asking')
       head.push(...(i.asking!.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
@@ -215,7 +215,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
               [`${BLOCKED_GLYPH} ${b.key} ${b.ticket?.state ?? t('page.open')}`, 'err'],
               [` ${b.ticket?.title ?? ''}   `],
             ]
-          : [[`✓ ${b.key} ${b.ticket?.state ?? t('page.done')}   `, 'dim']],
+          : [[`✓ ${b.key} ${b.ticket?.state ?? t('page.done')}   `, 'muted']],
       ),
       ...(bl.holds
         ? [
@@ -226,26 +226,26 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                   .map((b) => b.key)
                   .join(', '),
               }),
-              'dim',
+              'muted',
             ] as Seg,
           ]
         : []),
     ])
 
-  const task: Line[] = [[[t('page.task').toUpperCase(), 'dim']]]
+  const task: Line[] = [[[t('page.task').toUpperCase(), 'muted']]]
   const body = v.body
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
   task.push(
     ...body.slice(0, 6).map((l): Line => [[l]]),
-    ...(body.length > 6 ? [[[`+${t('page.more')}`, 'dim']] as Line] : []),
-    ...(!body.length ? [[[t('ticket.noBody'), 'dim']] as Line] : []),
+    ...(body.length > 6 ? [[[`+${t('page.more')}`, 'muted']] as Line] : []),
+    ...(!body.length ? [[[t('ticket.noBody'), 'muted']] as Line] : []),
   )
   if (crits.length)
     task.push(
       [],
-      [[t('page.criteriaTitle').toUpperCase(), 'dim']],
+      [[t('page.criteriaTitle').toUpperCase(), 'muted']],
       ...crits.flatMap((y): Line[] => [
         [[` ${CRITERION_LOOK[y.mark].glyph} `, CRITERION_LOOK[y.mark].role], [y.text]],
         ...(y.mark === 'fail' && y.evidence ? [[[`   ${y.evidence.replace(/\s+/g, ' ')}`, 'err']] as Line] : []),
@@ -255,43 +255,43 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   if (v.children?.length || checks.length)
     task.push(
       [],
-      [[t('page.subtasks').toUpperCase(), 'dim']],
+      [[t('page.subtasks').toUpperCase(), 'muted']],
       ...(v.children ?? []).map((k): Line => {
         const o = d.kids(k.key)
         return [
           [` ${k.key} `],
           [`${k.title} `],
           ...pips(pagePips(o, k)),
-          [` ${o ? t(`factory.state.${o.state}`) : k.state}`, 'dim'],
+          [` ${o ? t(`factory.state.${o.state}`) : k.state}`, 'muted'],
         ]
       }),
       ...(checks.length
         ? [
             [[` ${t('page.checklist')} ${checks.filter((y) => y.done).length}/${checks.length}`]] as Line,
-            ...checks.map((y): Line => [[`  ${y.done ? '☑' : '☐'} ${y.text}`, y.done ? 'dim' : 'text']]),
+            ...checks.map((y): Line => [[`  ${y.done ? '☑' : '☐'} ${y.text}`, y.done ? 'muted' : 'text']]),
           ]
         : []),
     )
   if (v.blocks?.length || v.related?.length)
     task.push(
       [],
-      [[t('page.links').toUpperCase(), 'dim']],
+      [[t('page.links').toUpperCase(), 'muted']],
       ...(v.blocks?.length
-        ? [[[` ${t('ticket.blocks')} `, 'dim'], [v.blocks.map((y) => y.key).join(', ')]] as Line]
+        ? [[[` ${t('ticket.blocks')} `, 'muted'], [v.blocks.map((y) => y.key).join(', ')]] as Line]
         : []),
       ...(v.related?.length
-        ? [[[` ${t('ticket.related')} `, 'dim'], [v.related.map((y) => y.key).join(', ')]] as Line]
+        ? [[[` ${t('ticket.related')} `, 'muted'], [v.related.map((y) => y.key).join(', ')]] as Line]
         : []),
     )
   // the last comments, a line each (the tracker's text: shown, never run)
   if (v.comments.length)
     task.push(
       [],
-      [[`${t('ticket.comments').toUpperCase()} (${v.comments.length})`, 'dim']],
-      ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, 'dim'], [y.body.replace(/\s+/g, ' ')]]),
+      [[`${t('ticket.comments').toUpperCase()} (${v.comments.length})`, 'muted']],
+      ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, 'muted'], [y.body.replace(/\s+/g, ' ')]]),
     )
 
-  const exec: Line[] = [[[t('page.execution').toUpperCase(), 'dim']]]
+  const exec: Line[] = [[[t('page.execution').toUpperCase(), 'muted']]]
   const ahead = rail.filter((s) => s.mark === 'f'),
     timed = new Set<Line>() // a station's line: its time kept, the rest cut
   for (const s of rail.filter((y) => y.mark !== 'f')) {
@@ -318,9 +318,9 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const l: Line = [
       MARK(s.mark),
       [` ${label.padEnd(10)} `, 'text'],
-      [detail, s.mark === 'x' ? 'err' : 'dim'],
+      [detail, s.mark === 'x' ? 'err' : 'muted'],
       ...(s.kind === 'run' && s.item && need ? [[`  ${t('page.needsYou')}`, 'warn'] as Seg] : []),
-      [`  ${when(s.ts)}`, 'dim'],
+      [`  ${when(s.ts)}`, 'muted'],
     ]
     ;(exec.push(l), timed.add(l))
     if (s.plan) {
@@ -330,7 +330,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       exec.push([
         [
           `   ${t('page.plan')} ${'▰'.repeat(Math.round((5 * k) / n))}${'▱'.repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ''}`,
-          'dim',
+          'muted',
         ],
       ])
     }
@@ -338,16 +338,16 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     if (s.review)
       exec.push(
         ...s.review.findings.map((y): Line => [
-          ['   └ ', 'dim'],
-          [`${t(`lane.find.${y.status}`)} `, y.status === 'open' ? 'warn' : y.status === 'fixed' ? 'ok' : 'dim'],
+          ['   └ ', 'muted'],
+          [`${t(`lane.find.${y.status}`)} `, y.status === 'open' ? 'warn' : y.status === 'fixed' ? 'ok' : 'muted'],
           [`${y.path}${y.line !== null ? `:${y.line}` : ''} `, 'text'],
-          [y.text.replace(/\s+/g, ' '), 'dim'],
+          [y.text.replace(/\s+/g, ' '), 'muted'],
         ]),
         ...(s.review.url
           ? [
               [
-                ['   ', 'dim'],
-                [`${t('lane.review.chat')} ${s.review.url}`, 'dim'],
+                ['   ', 'muted'],
+                [`${t('lane.review.chat')} ${s.review.url}`, 'muted'],
               ] as Line,
             ]
           : []),
@@ -357,12 +357,12 @@ export function laneLines(d: LaneData, cols: number): Line[] {
         ...s.verdict.criteria
           .filter((y) => !y.pass)
           .map((y): Line => [
-            ['   └ ', 'dim'],
+            ['   └ ', 'muted'],
             [`✕ ${y.text}`, 'err'],
           ]),
       )
   }
-  exec.push(...ahead.map((s): Line => [MARK('f'), [` ${t(`page.st.${s.kind}`)}`, 'dim']])) // one a line, as the stations behind
+  exec.push(...ahead.map((s): Line => [MARK('f'), [` ${t(`page.st.${s.kind}`)}`, 'muted']])) // one a line, as the stations behind
 
   const fitx = (l: Line, w: number): Line =>
     timed.has(l) && l.at(-1)![0].length < w ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w)

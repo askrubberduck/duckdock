@@ -6,13 +6,14 @@ import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace } from '../protocol.ts'
 import { stackItems } from './items/pr.ts'
 import { links } from './markdown.tsx'
-import { PrAction, prMain, prVerdict, Spin, type PrActs } from './pr-parts.tsx'
+import { DOT, PrAction, prMain, prVerdict, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { SplitAction } from './ui/ui.tsx'
 
-// The stack's menu, the PR's number (opens its tab), GitHub, the verdict (its role tints the row) and the main action.
-// sum, failed: the checks' (viewSum). No PR: the branch, so the tabs under it never move.
+// The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
+// left, the main action and ⋯ at the right. ⋯: the stack (when there is one), the forge, refresh. sum, failed: the
+// checks' (viewSum). No PR: the branch, so the tabs under it never move.
 export function PrHead({
   host,
   ws,
@@ -36,74 +37,53 @@ export function PrHead({
 }) {
   if (!pr)
     return (
-      <div className="panel-head">
-        <span className="name dim mono trunc">{branch}</span>
+      <div className="topbar chrome">
+        <span className="xs muted mono trunc">{branch}</span>
       </div>
     )
   const m = prMain({ ...pr, checks: sum }, ws),
-    [icon, role, words] = prVerdict(pr, sum, failed)
-  const pos = stack && { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
+    [, role, words] = prVerdict(pr, sum, failed),
+    openGh = (p: PullRequest) => links.git(p.url, host)
   return (
-    <div
-      className="panel-head"
-      data-tone={role}
-    >
-      {stack && pos && (
-        <MenuButton
-          key={stack.map((p) => p.number).join()} // the stack moved: an open menu closes, its rows are other PRs
-          className="sm pr-num"
-          label={t('pr.stackOf', pos)}
-          first
-          items={() => stackItems({ pr, stack, ws, others }, { ...acts, openGh: (p) => links.git(p.url, host) })}
+    <div className="topbar chrome">
+      <span className="hstack gap-2 grow">
+        <SplitAction
+          title={`${pr.title} · ${t('pr.openPr')}`}
+          onClick={() => acts.openPr(pr.number)}
+          extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
+          onExternal={() => openGh(pr)}
         >
-          <Icon
-            name="layers"
-            size={12}
-          />
-          {pos.i}/{pos.n}
-          <Icon
-            name="chevronDown"
-            size={12}
-          />
-        </MenuButton>
-      )}
-      <button
-        className="sm pr-num"
-        title={`${pr.title} · ${t('pr.openPr')}`}
-        onClick={() => acts.openPr(pr.number)}
-      >
-        #{pr.number}
-      </button>
-      <IconButton
-        icon="arrowUpRight"
-        label={t('pr.openOnGh', { forge: forgeName(pr) })}
-        onClick={() => links.git(pr.url, host)}
-      />
-      <span
-        className={`pr-ic ${role}`}
-        title={words}
-      >
-        {icon === 'spin' ? (
-          <Spin />
-        ) : (
-          <Icon
-            name={icon}
-            size={14}
-          />
-        )}
+          <span className={`dot ${DOT[role] ?? 'hollow'}`} />#{pr.number}
+        </SplitAction>
+        <span
+          className="xs muted trunc"
+          title={words}
+        >
+          {words}
+        </span>
       </span>
-      <b
-        className="name trunc"
-        title={words}
-      >
-        {words}
-      </b>
       <PrAction
         pr={pr}
         m={m}
         sum={sum}
         acts={acts}
       />
+      <MenuButton
+        key={stack?.map((p) => p.number).join()} // the stack moved: an open menu closes, its rows are other PRs
+        className="icon-btn"
+        label={
+          stack
+            ? t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })
+            : t('menu.more')
+        }
+        items={() => [
+          ...(stack ? [...stackItems({ pr, stack, ws, others }, { ...acts, openGh }), null] : []),
+          { label: t('pr.openOnGh', { forge: forgeName(pr) }), act: () => openGh(pr) },
+          { label: t('pr.refresh'), act: acts.refresh },
+        ]}
+      >
+        <Icon name="more" />
+      </MenuButton>
     </div>
   )
 }

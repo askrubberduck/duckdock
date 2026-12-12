@@ -699,10 +699,10 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   expect(put).toEqual([['local/w8', null]])
   const facRow = all(el).find(
     (x) =>
-      x.props.className?.startsWith('row work-row')
+      x.props.className?.startsWith('nav-it')
       && all(x.props.children).some((c) => c.props.children === t('factory.title')),
   )!
-  expect(all(facRow).find((x) => x.props.className === 'badge solid')?.props.children).toBe(5) // closed: its Needs you count on the row
+  expect(all(facRow).find((x) => x.props.className === 'badge-need')?.props.children).toBe(5) // closed: its Needs you count on the row
   facRow.props.onClick()
   expect(factory).toBe(1) // the Factory page has its row under Work and Usage
   expect(all(el).some((x) => x.props['data-fv'])).toBe(false) // closed: no view rows
@@ -757,7 +757,7 @@ test('the open Factory is one sidebar row: no view rows, the row opens it', asyn
   all(el)
     .find(
       (x) =>
-        x.props.className?.startsWith('row work-row')
+        x.props.className?.startsWith('nav-it')
         && all(x.props.children).some((c) => c.props.children === t('factory.title')),
     )!
     .props.onClick()

@@ -237,6 +237,7 @@ export function KitEditor(p: KitEditorProps) {
           {t('kits.editDesc')} <span className="req">{t('prep.optional')}</span>
         </label>
         <input
+          className="input"
           id="ke-d"
           value={d.desc}
           aria-label={t('kits.editDesc')}
@@ -248,13 +249,14 @@ export function KitEditor(p: KitEditorProps) {
       </div>
       <div className="hf">
         <span className="lbl">{t('kits.newFor')}</span>
-        <span className="kit-pick">
+        <span className="hrow gap-3 flex-wrap">
           {KIT_AGENTS.map((g) => (
             <label
               key={g}
               className="chk"
             >
               <input
+                className="cb"
                 type="checkbox"
                 checked={d.agents.includes(g)}
                 onChange={() => set((x) => toggleAgent(x, g))}
@@ -354,6 +356,7 @@ function toolsSec(
       <div key={i}>
         <label className={`alias${fixed || na ? ' off' : ''}${na ? ' na' : ''}`}>
           <input
+            className="cb"
             type="checkbox"
             checked={lit}
             disabled={fixed || na}
@@ -377,7 +380,7 @@ function toolsSec(
             {cmds && (
               <button
                 type="button"
-                className="sm ghost"
+                className="btn sm ghost"
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), f.setOpen((s) => tog(s, `t:${i}`)))}
               >
@@ -390,7 +393,7 @@ function toolsSec(
           <div className="alias-sub ke-tool">
             {cmdField(p, i, 'install')}
             {cmdField(p, i, 'setup')}
-            <small className="dim">{t('ke.t.askNote')}</small>
+            <small className="muted">{t('ke.t.askNote')}</small>
           </div>
         )}
       </div>
@@ -401,7 +404,7 @@ function toolsSec(
       <div className="tools-bar">
         <div className="search-box">
           <input
-            className="mono"
+            className="input mono"
             value={f.q}
             placeholder={t('prep.kit.search')}
             aria-label={t('prep.kit.search')}
@@ -409,7 +412,7 @@ function toolsSec(
           />
         </div>
       </div>
-      {own && <small className="dim">{t('ke.ownInstall')}</small>}
+      {own && <small className="muted">{t('ke.ownInstall')}</small>}
       {GROUPS.map(([g, ids]) => {
         const hit = ids.filter((i) => !ql || i.includes(ql))
         if (!hit.length) return null
@@ -448,7 +451,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
             <span className="badge">{t('ke.t.changed')}</span>
             <button
               type="button"
-              className="sm ghost"
+              className="btn sm ghost"
               onClick={() => p.set((d) => resetCmd(d, i, f))}
             >
               {t('ke.t.reset')}
@@ -459,7 +462,7 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
       {f === 'setup' ? (
         <textarea
           id={id}
-          className="mono ke-cmd"
+          className="textarea mono ke-cmd"
           rows={Math.max(1, v.split('\n').length)}
           value={v}
           placeholder={t('ke.t.setupPh')}
@@ -469,13 +472,13 @@ function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
       ) : (
         <input
           id={id}
-          className="mono"
+          className="input mono"
           value={v}
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
         />
       )}
-      <small className="dim">{help}</small>
+      <small className="muted">{help}</small>
     </div>
   )
 }
@@ -505,6 +508,7 @@ function PlugSec({
       className={`alias${inPl ? ' off' : ''}`}
     >
       <input
+        className="cb"
         type="checkbox"
         checked={on || inPl}
         disabled={inPl}
@@ -537,6 +541,7 @@ function PlugSec({
       <div key={pl.name}>
         <label className="alias">
           <input
+            className="cb"
             type="checkbox"
             checked={on}
             onChange={() => set((x) => togglePlugin(x, a, m, pl.name))}
@@ -552,7 +557,7 @@ function PlugSec({
             {!!pl.skills.length && (
               <button
                 type="button"
-                className="sm ghost"
+                className="btn sm ghost"
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), fold(k))}
               >
@@ -574,7 +579,7 @@ function PlugSec({
         name={
           <>
             {m.name}
-            <span className="dim small mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[a] })}</span>
+            <span className="muted mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[a] })}</span>
             {mk.added(m.name) && <span className="badge ok">{t('ke.mp.added')}</span>}
           </>
         }
@@ -587,12 +592,12 @@ function PlugSec({
           ? pls.map((x) => (plug ? plRow(m, x) : mSkills(m, x, false)))
           : !m.error && (
               <div className="alias-sub">
-                <small className="dim">{t('ke.mp.readLater')}</small>
+                <small className="muted">{t('ke.mp.readLater')}</small>
               </div>
             )}
         {!m.connected && plug && (
           <div className="alias-sub">
-            <small className="dim">{t('ke.mp.offNote')}</small>
+            <small className="muted">{t('ke.mp.offNote')}</small>
           </div>
         )}
       </Group>
@@ -606,7 +611,7 @@ function PlugSec({
         name={
           <>
             {t('ke.onHost', { host })}
-            {what && <span className="dim small mono trunc">{what.dir}</span>}
+            {what && <span className="muted mono trunc">{what.dir}</span>}
           </>
         }
         count={t('prep.kit.count', { n: d.hostSkills[a]?.length ?? 0, m: skills.length })}
@@ -615,7 +620,7 @@ function PlugSec({
       >
         {skills.map((s) => skRow(s, !!d.hostSkills[a]?.includes(s), false, () => set((x) => toggleHostSkill(x, a, s))))}
         <div className="alias-sub">
-          <small className="dim">{t('ke.hostNote')}</small>
+          <small className="muted">{t('ke.hostNote')}</small>
         </div>
       </Group>
     </>
@@ -649,7 +654,7 @@ function PlugSec({
         <span className="grow" />
         {p.hosts ? (
           <>
-            <span className="dim small">{t('ke.readOn')}</span>
+            <span className="muted">{t('ke.readOn')}</span>
             <Seg
               name="ke-host"
               value={host}
@@ -658,10 +663,10 @@ function PlugSec({
             />
           </>
         ) : (
-          <span className="dim small">{t('ke.readOnFixed', { host })}</span>
+          <span className="muted">{t('ke.readOnFixed', { host })}</span>
         )}
       </div>
-      <p className="dim small">{t('ke.legend')}</p>
+      <p className="muted">{t('ke.legend')}</p>
       {mk.err && <small className="err">{mk.err}</small>}
       {tr.kitNote && <p className="help">{t(tr.kitNote)}</p>}
       {duck.map(mGroup)}
@@ -682,7 +687,7 @@ function PlugSec({
             <div className="tools-bar">
               <input
                 id="ke-mp"
-                className="mono"
+                className="input mono"
                 value={mp}
                 placeholder={t('ke.mp.addPh')}
                 spellCheck={false}
@@ -691,13 +696,13 @@ function PlugSec({
               />
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={addMp}
               >
                 {t('kits.add')}
               </button>
             </div>
-            <small className={mpErr ? 'err' : 'dim'}>{mpErr || t('ke.mp.addHint')}</small>
+            <small className={mpErr ? 'err' : 'muted'}>{mpErr || t('ke.mp.addHint')}</small>
           </div>
         </>
       )}
@@ -752,7 +757,7 @@ function PartsSec({
       {txt && (
         <button
           type="button"
-          className="ghost sm"
+          className="btn ghost sm"
           onClick={txt}
         >
           {t('kits.text')}
@@ -760,7 +765,7 @@ function PartsSec({
       )}
       <button
         type="button"
-        className={x.gone ? 'ghost sm' : 'x'}
+        className={x.gone ? 'btn ghost sm' : 'icon-btn'}
         aria-label={`${x.gone ? t('kits.keepPart') : t('kits.removePart')} ${name}`}
         onClick={rm}
       >
@@ -770,7 +775,7 @@ function PartsSec({
   )
   const none = (
     <div className="alias-sub">
-      <small className="dim">{t('ke.part.none')}</small>
+      <small className="muted">{t('ke.part.none')}</small>
     </div>
   )
   const grp = (id: string, name: string, n: number, body: ReactNode) => (
@@ -814,11 +819,11 @@ function PartsSec({
           {rec && (
             <div className="kit-part">
               <span className="mono name">codegraph</span>
-              <span className="dim small grow">{t('prep.item.codegraph')}</span>
+              <span className="muted grow">{t('prep.item.codegraph')}</span>
               {recBadge()}
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   set((c) => {
                     const picks = c.fromHost?.picks ?? NO_PICKS
@@ -839,20 +844,23 @@ function PartsSec({
           )}
         </>,
       )}
-      <div className="kit-add">
+      <div className="hrow gap-2 flex-wrap">
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('host')}
         >
           {t('kits.addHost')}
         </button>
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('kit')}
         >
           {t('kits.addKit')}
         </button>
         <button
+          className="btn"
           type="button"
           onClick={() => setAdding('write')}
         >
@@ -861,7 +869,7 @@ function PartsSec({
         {p.kit && (
           <button
             type="button"
-            className="ghost"
+            className="btn ghost"
             onClick={() => openText('kit.toml')}
           >
             kit.toml

@@ -1,26 +1,47 @@
 /* dialogs (ui.tsx Dialog) */
-.modal > form {
+/* PlacePicker: where a new chat runs */
+.place-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
-.modal label,
-.frow {
-  display: grid;
-  grid-template-columns: var(--label-w) 1fr;
+.place-row {
+  display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.place-row:first-child {
+  border-top: none;
+}
+.place-row:hover {
+  background: var(--hover);
+}
+.place-row.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.place-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.place-mark {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-family: var(--font-mono);
   color: var(--fg-muted);
 }
-.modal label.check {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
+.place-row.on .place-mark {
   color: var(--fg);
-}
-.modal .banner.stack {
-  flex-direction: column;
-  align-items: stretch;
+  font-weight: 600;
 }
 .modal.palette {
   width: min(640px, 92vw);
@@ -31,93 +52,38 @@
   min-height: 0;
   flex: 1;
 }
-.modal.picker {
+/* Add project (add-project.tsx): the dialog's width; the folder list keeps one height, the clone list shrinks */
+.modal.add-project {
   width: min(600px, 92vw);
 }
-.modal.picker .pick-list {
+.modal.add-project .pick-list {
   height: 40vh;
 }
-/* Add project (add-project.tsx): its tabs, root field, new folder row, command preview, batch progress, New's steps */
-.modal.add .add-mode {
-  margin: var(--sp-1) 0 var(--sp-2);
-}
-.modal.add.clone .pick {
+.modal.add-project.clone .pick {
   flex: none;
 }
-.modal.add.clone .pick-list {
+.modal.add-project.clone .pick-list {
   height: auto;
   max-height: 30vh;
   flex: none; /* the repos list keeps its rows, the dialog scrolls */
 }
-.add-root {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.add-root input {
-  flex: 1;
-  min-width: 0;
-}
-.add-new {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.add-new input {
-  flex: 1;
-  min-width: 0;
-}
-.add-new.bad input {
-  border-color: var(--err);
-}
 .add-preview {
   margin: 0;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
   overflow-wrap: anywhere;
-}
-.add-preview.bad {
-  color: var(--err);
-}
-.add-batch .row {
-  cursor: default;
-}
-.add-batch .ls-st {
-  margin-left: auto;
-}
-.add-batch .spin {
-  color: var(--accent);
-}
-.add-gh {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  flex-wrap: wrap;
 }
 .add-steps {
   margin: 0;
   padding-left: var(--sp-4);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
 }
 .modal.open-ask {
   width: min(520px, 92vw);
 }
-.modal.open-ask .url {
+/* a long link wraps, and scrolls past six lines */
+.open-ask .url {
   margin: 0;
   overflow-wrap: anywhere;
   max-height: 6lh;
   overflow: auto;
-  color: var(--fg-muted);
-}
-.modal.open-ask .actions {
-  flex-wrap: wrap;
-}
-.modal.move .frow > button {
-  justify-self: start;
-}
-.modal.move .pick-list {
-  max-height: 30vh;
 }
 .modal.labs {
   width: min(440px, 92vw);
@@ -126,21 +92,13 @@
   border-top: 1px solid var(--border);
   margin-top: var(--sp-2);
 }
-.lab-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--border);
-}
 .lab-row small {
   display: block;
   margin-top: var(--sp-1);
 }
 .lab-tag {
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
 }
@@ -165,7 +123,6 @@
   gap: var(--sp-2);
   align-items: center;
   padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--r-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
@@ -174,366 +131,60 @@
   color: var(--fg-muted);
 }
 .pick-list .row .sub mark {
-  color: var(--accent-text);
+  color: var(--fg);
   background: var(--selected);
 }
 .pick-list .row.off {
   opacity: 0.5;
   cursor: default;
 }
-.pick-list .add-slot {
-  min-height: 0;
-  padding: var(--sp-1);
-}
 .modal.keymap,
 .modal.palette {
   overflow: hidden;
 } /* their list scrolls, the head stays */
-.keymap h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.keymap dl {
-  display: grid;
-  grid-template-columns: var(--label-w) 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  margin: var(--sp-1) 0;
-  align-items: center;
+/* the keymap (keymap.tsx, onboarding.html): a row a key */
+.km-list {
   min-height: 0;
   overflow: auto;
 }
-.keymap dt {
-  text-align: right;
-}
-.keymap dd {
-  margin: 0;
-}
-.keymap kbd {
-  color: var(--fg);
-  margin: 0;
-}
 
 /* pull requests: sidebar badge, PR tab, archived workspaces */
-.pr-badge {
-  gap: var(--sp-1);
-  height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
 /* running checks: the spinner in the status's colour, the badge's at its glyph's size */
-:is(.pr-badge, .pr-ic, .pr-st) > .spin {
+:is(.pr-badge, .info-strip) .spin {
   color: inherit;
 }
 .pr-badge > .spin {
   width: 10px;
   height: 10px;
 }
-.pr-view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-} /* scrolls inside the panel, never over the dock */
-.pr-view > * {
-  flex-shrink: 0;
-} /* the view scrolls; its sections (the body has its own max-height) keep their size */
-.pr-view .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.pr-title {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-}
-.pr-view section {
+/* the New workspace screen's place (new-place.tsx, new-chat-ws.html), in the composer's column */
+.new-place {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-}
-.pr-view h4 {
-  margin: var(--sp-1) 0 0;
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-}
-.pr-body {
-  max-height: 40vh;
-  overflow: auto;
-  padding: var(--sp-2) var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  font-size: var(--text-sm);
-}
-.pr-body .prose {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
-.pr-body > :first-child {
-  margin-top: 0;
-}
-.pr-body > :last-child {
-  margin-bottom: 0;
-}
-.pr-line {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.pr-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin-top: var(--sp-2);
-}
-.pr-stack h4 {
-  margin: 0;
-}
-.stack-trunk {
-  padding: var(--sp-1) var(--sp-2) 0;
-}
-.stack-row .badge,
-.stack-row button {
-  flex: none;
-}
-.stack-row button .trunc {
-  max-width: 10em;
-}
-.pr-line > button {
-  flex: none;
-}
-/* the PR in the main area's tab (pr-full.tsx), as GitHub's PR page */
-.pr-page {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  box-sizing: border-box;
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--sp-4) var(--sp-6) var(--sp-6);
+  max-width: var(--composer-max);
+  margin: 0 auto var(--sp-4);
+  padding: var(--sp-6) var(--sp-4) 0;
 }
-.pr-head {
+/* the first run (panes/chat.tsx, onboarding.html): a framed card, three steps, the palette's hint */
+.first-run {
+  gap: var(--sp-3);
+}
+.first-run-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+  align-items: center;
+  gap: 10px;
 }
-.pr-head h3 {
-  margin: 0;
-  font-size: var(--text-xl);
+.first-run-head > .mono {
   font-weight: 600;
 }
-.pr-head input {
-  font-size: var(--text-md);
-}
-.pr-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 24px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-full);
-  font-weight: 600;
-  color: var(--gh-on-emphasis);
-  background: var(--gh-fill);
-}
-.pr-subtabs {
-  border-bottom: 1px solid var(--border);
-}
-.pr-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: var(--sp-6);
-}
-/* a narrow tab: the side under the activity */
-.pr-page {
-  container-type: inline-size;
-}
-@container (max-width: 760px) {
-  .pr-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.pr-main,
-.pr-pane {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-.pr-box,
-.pr-merge {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: clip;
-}
-.pr-box-head {
+.step-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
   min-height: var(--h-lg);
-  padding: 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.pr-box-body {
-  padding: var(--sp-3);
-}
-/* the verdict and its action */
-.pr-merge > .pr-line {
-  padding: var(--sp-2) var(--sp-3);
-}
-.pr-merge > .pr-line > b {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.pr-merge > .pr-line > button {
-  white-space: nowrap;
-}
-.pr-st {
-  display: grid;
-  flex: none;
-  place-items: center;
-}
-button.go {
-  color: var(--gh-on-emphasis);
-  background: var(--gh-success-emphasis);
-  border-color: transparent;
-}
-/* a Markdown box: Write / Preview, the text, its buttons */
-.pr-write {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-.pr-write textarea {
-  min-height: 88px;
-  resize: vertical;
-}
-/* one line until it has the focus or text */
-.pr-write.folded {
-  padding: 0;
-  border: 0;
-}
-.pr-write.folded textarea {
-  min-height: 0;
-  resize: none;
-}
-.pr-activity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.pr-activity h4,
-.pr-side h4 {
-  margin: 0;
-}
-.pr-events {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border);
-}
-.pr-ev {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.pr-commit {
-  padding-left: var(--sp-6);
-}
-button.pr-commit {
-  justify-content: flex-start;
-  height: auto;
-  padding-block: 0;
-  border: 0;
-  background: none;
-  font-weight: inherit;
-  text-align: left;
-}
-button.pr-commit:hover {
-  background: var(--hover);
-}
-.pr-log {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-  white-space: pre;
-  color: var(--fg-muted);
-  background: var(--surface-1);
-}
-.pr-log {
-  max-height: 240px;
+  padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
-}
-.pr-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.pr-side > section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-.pr-labels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.pr-label {
-  padding: 0 var(--sp-2);
-  border: 1px solid currentColor;
-  border-radius: var(--r-full);
-}
-.pr-check,
-.pr-file,
-.pr-commit-row {
-  width: 100%;
-  min-height: var(--h-lg);
-  padding: 0 var(--sp-3);
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-}
-.pr-box > :first-child > .pr-check,
-.pr-box-head + div > .pr-check {
-  border-top: 0;
-}
-button.pr-file,
-button.pr-commit-row {
-  justify-content: flex-start;
-  border-width: 1px 0 0;
-  background: none;
-  font-weight: inherit;
-  text-align: left;
-}
-.pr-box > button:first-child {
-  border-top: 0;
-}
-.pr-chev {
-  display: inline-flex;
-  width: 12px;
-}
-.pr-sha {
-  padding: 1px var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
 }

@@ -4,16 +4,7 @@
 // draft; with breakdown, a draft to break it into tickets.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import {
-  defaultPlace,
-  FOLDER,
-  NEW_BRANCH,
-  nextDraft,
-  SPOT_KEY,
-  spots,
-  type Placed,
-  type Spot,
-} from '../client/new-ws.ts'
+import { defaultPlace, FOLDER, NEW_BRANCH, nextDraft, type Placed, type Spot } from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -31,8 +22,6 @@ const ticketDraft = (client: WsClient, p: Project, x: Ticket, breakdown: boolean
         .catch(() => ({ ticket: x, body: '', comments: [] }))
         .then(decomposeDraft)
     : Promise.resolve(t('lane.startDraft', { key: x.key, title: x.title }))
-
-const SPOT_OF = Object.fromEntries(spots({ git: true }).map((s) => [SPOT_KEY[s], s])) // every spot, by its key
 
 export function NewPlace({
   client,
@@ -83,10 +72,10 @@ export function NewPlace({
     else seq.current++
   }
   const keys = (e: KeyboardEvent) => {
-    const spot = SPOT_OF[e.key]
-    if (e.metaKey || e.ctrlKey || e.altKey || !spot || !rows.some((r) => r.id === spot)) return
+    const r = rows.find((x) => x.key === e.key)
+    if (e.metaKey || e.ctrlKey || e.altKey || !r) return
     e.preventDefault()
-    pick(spot)
+    r.act()
   }
   // ↑↓ walk the rows, ⏎ takes the focused one
   const walk = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -97,6 +86,7 @@ export function NewPlace({
     e.preventDefault()
     rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus()
   }
+  // a row (new-chat-ws.html): its mark (› picked, · not), the place and its hint at the left, the key at the right
   const list = (rs: PlaceRow[]) =>
     rs.map((r) => (
       <div
@@ -104,13 +94,13 @@ export function NewPlace({
         role="option"
         tabIndex={-1}
         aria-selected={!!r.sel}
-        className={`row${r.sel ? ' sel' : ''}`}
+        className={`place-row${r.sel ? ' on' : ''}`}
         onClick={r.act}
       >
-        <span className="glyph">{r.sel ? <span className="mark">›</span> : r.glyph}</span>
-        <span className="name trunc">
-          <span className={r.mono ? 'mono' : undefined}>{r.label}</span>
-          {r.hint && <span className="dim small"> {r.hint}</span>}
+        <span className="place-left">
+          <span className="place-mark">{r.sel ? '›' : '·'}</span>
+          <span className="trunc">{r.label}</span>
+          {r.hint && <span className={r.mono ? 'meta trunc' : 'xs muted trunc'}>{r.hint}</span>}
         </span>
         {r.key && <kbd>{r.key}</kbd>}
       </div>
@@ -122,7 +112,7 @@ export function NewPlace({
     >
       {s.src !== 'new' ? (
         <>
-          <div className="pick-group">
+          <div className="section-label">
             {t(`newWs.${s.src}`).replace('…', '')} · {t('newWs.back')}
           </div>
           <SourceList
@@ -132,9 +122,9 @@ export function NewPlace({
         </>
       ) : (
         <>
-          <div className="pick-group">{t('newWs.place')}</div>
+          <div className="section-label">{t('newWs.place')}</div>
           <div
-            className="pick-list"
+            className="place-list"
             role="listbox"
             tabIndex={0}
             aria-label={t('newWs.place')}
@@ -143,12 +133,13 @@ export function NewPlace({
             {list(rows)}
           </div>
           {value.spot === 'ticket' && ticket && (
-            <label className="check small">
+            <label className="check xs muted">
               <input
+                className="cb"
                 type="checkbox"
                 checked={breakdown}
                 onChange={(e) => (setBreakdown(e.target.checked), fill(ticket, e.target.checked))}
-              />{' '}
+              />
               {t('modal.breakdown')}
             </label>
           )}

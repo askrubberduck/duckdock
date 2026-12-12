@@ -1,4 +1,3 @@
-/* right panel */
 /* the right column (panes/side.tsx sidePane): the panel over the dock */
 .right {
   position: relative;
@@ -10,13 +9,6 @@
   min-height: 0;
   border-left: 1px solid var(--border);
   background: var(--surface-1);
-}
-/* a chat's child moved out (panes/sub.tsx ChildPane): its head over its chat, in its group */
-.child-pane {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 /* ◇ a checker, as in the feed */
 .child-mark.t-6 {
@@ -35,28 +27,9 @@
   border-left: 1px solid var(--border);
   background: var(--surface-1);
 }
-.subhead {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-2) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-}
-.subhead b {
-  color: var(--fg);
-  font-weight: 500;
-}
-.subhead > :is(button, .chip):not(.sub-back) {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+/* the way back shows only where the parent is out of sight: a tab, or a narrow window's slot over the chat */
 .subhead .sub-back:not(.in-tab) {
   display: none;
-}
-.subhead .sub-back.in-tab {
-  min-width: 0;
 }
 @media (max-width: 900px) {
   .subpane {
@@ -64,123 +37,128 @@
     inset: 0 0 var(--h-md) 0;
     width: auto !important;
     max-width: none;
-    z-index: 5;
+    z-index: var(--z-handle);
     border-left: 0;
   }
   .subpane > .resizer {
     display: none;
   }
-  .subhead .sub-back {
-    display: inline;
-    min-width: 0; /* the parent's name gives way to the head's buttons */
+  .subhead .sub-back:not(.in-tab) {
+    display: inline-flex;
   }
   .subhead .sub-name {
     display: none;
   }
 }
-.panel {
+.panel,
+.child-pane,
+.changes,
+.all-changes {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.panel-tools {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-2) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.panel-tools .name {
+/* the PR in the main area's tab (pr-full.tsx, pr-panel.html): its bar, the tabs, then the body that scrolls */
+.pr-page {
   flex: 1;
-  font-size: var(--text-sm);
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  container-type: inline-size;
 }
-/* A file tab's header (file-tabs.html A + E): the workspace's file tabs, then its icons */
-.file-row {
-  padding-block: 0;
-  background: var(--surface-1);
+/* the PR's bars (the panel's head, the tab's), inset as the frame (pr-panel.html .frame > .topbar) */
+:is(.panel, .pr-page) > .topbar {
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
 }
-.file-row > .tabs {
+.pr-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+/* the badge opens the PR's tab: the button is its badge alone */
+.pr-top-badge {
+  display: contents;
+}
+/* the activity and its side; a narrow tab: the side under the activity */
+.pr-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--sp-6);
+}
+@container (max-width: 760px) {
+  .pr-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* a file or a commit in a card: a list row, its text at the start */
+.cm-card > button.row {
+  text-align: left;
+}
+/* a Markdown box: Write / Preview, the text, its buttons; one line until it has the focus or text */
+.pr-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+}
+.pr-write textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.pr-write.folded {
+  padding: 0;
+  border: 0;
+}
+.pr-write.folded textarea {
+  min-height: 0;
+  resize: none;
+}
+/* a panel tab's pane (pr-panel.html .pane): Checks, Status, Ticket; it scrolls inside the panel, never over the dock */
+.panel-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+.panel-pane > * {
+  flex-shrink: 0;
+}
+/* a pane's action row under its facts, on a hairline */
+.pane-acts {
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--border);
+}
+/* a file tab's bar (file-tabs.html A + E): the workspace's file tabs, then its icons */
+.subbar > .tabs {
   flex: 1;
   align-self: stretch;
 }
-.file-row .tab.file > button[role="tab"] {
-  min-height: var(--h-md);
+.tab.file > button,
+.files {
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
 }
 /* a preview tab: the next file without a tab takes it (acts/tabs.ts openFile) */
 .tab.preview > button {
   font-style: italic;
 }
-.file-row .seg button {
-  display: grid;
-  place-items: center;
-  padding: 0 var(--sp-2);
-}
-.panel .tabs .count {
+.tab .count {
+  margin-left: var(--sp-1);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }
-.panel .tabs .count.err {
+.tab .count.err {
   color: var(--err);
 }
-.panel-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-bar);
-  padding: var(--sp-2) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.panel-head .name {
-  flex: 1;
-}
-.panel-head button {
-  gap: var(--sp-1);
-}
-.panel-head > :not(.name) {
-  flex: none;
-}
-/* the PR's status (look.ts PR_STATUS_ROLE); a draft has no tint */
-.panel-head[data-tone] {
-  --tone: transparent;
-  gap: var(--sp-1);
-  padding-inline: var(--sp-2);
-  background: color-mix(in srgb, var(--tone) 12%, transparent);
-}
-.panel-head[data-tone="gh-success"] {
-  --tone: var(--gh-success);
-}
-.panel-head[data-tone="gh-attention"] {
-  --tone: var(--gh-attention);
-}
-.panel-head[data-tone="gh-danger"] {
-  --tone: var(--gh-danger);
-}
-.panel-head[data-tone="gh-done"] {
-  --tone: var(--gh-done);
-}
-.panel-head .pr-num {
-  padding: 0 var(--sp-1);
-  border-color: var(--border);
-  background-color: transparent;
-  font-family: var(--font-mono);
-}
-.panel-head .pr-ic {
-  display: inline-flex;
-}
-/* the Checks tab: the PR tab's list without its box */
-.panel .pr-pane > .pr-box {
-  border-width: 0 0 1px;
-  border-radius: 0;
-}
-.panel :is(.pr-check, .pr-box-head) {
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-}
-.panel .pr-check > :not(.grow) {
+.diff-sum > :not(.grow) {
   flex: none;
 }
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
@@ -190,15 +168,11 @@
   align-items: center;
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
 }
-.changes-tools .x.on {
-  color: var(--fg);
-  background-color: var(--selected);
-}
 /* the panel's row: the turn's note under it; a wide base chip has its own line */
 .changes > .changes-tools {
   flex-wrap: wrap;
 }
-.changes > .changes-tools > .chip + .small {
+.changes > .changes-tools > .chip + .muted {
   order: 1;
   flex-basis: 100%;
 }
@@ -211,35 +185,33 @@
   min-width: 0;
   white-space: nowrap;
 }
-.diff-sum > :not(.grow) {
-  flex: none;
-}
-.changes,
-.all-changes {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.changes:focus-visible {
+.changes:focus-visible,
+.diff-head:focus-visible {
   outline-offset: -2px;
 }
 .diff-files {
   flex: 1;
   overflow: auto;
   padding: 0 0 var(--sp-1);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .diff-files .row {
   min-height: var(--h-sm);
   gap: var(--sp-1);
   padding-inline: var(--sp-2);
-  border-radius: var(--r-sm);
 }
-.all-changes > .changes-tools {
-  padding: var(--sp-2) var(--sp-4);
+/* All changes' bar (diff.html .subbar): the base and the count, then the view; 34px, small and muted */
+.subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 var(--sp-4);
   border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  flex: none;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
 }
 /* CodeView's scroll root (diff.tsx) */
 .diff-body,
@@ -247,65 +219,42 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  --diffs-font-size: var(--text-code);
+  --diffs-font-size: var(--t-code);
 }
-:is(.changes, .all-changes) .dot {
-  width: 8px;
-  height: 8px;
+/* a file's path: a long dir loses its start (rtl), the part far from the file; then the name is cut */
+.fpath {
+  display: flex;
+  min-width: 0;
 }
-:is(.changes, .all-changes) .fname {
-  flex: none;
-  max-width: 70%;
-}
-/* rtl: a long dir loses its start, the part far from the file */
-:is(.changes, .all-changes) .row .dir {
+.fpath > [dir="rtl"] {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  direction: rtl;
   text-align: left;
   color: var(--fg-muted);
 }
-:is(.changes, .all-changes) .stat {
+.fpath > .trunc {
   flex: none;
-  margin-left: auto;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-.diff-files .row.dir {
-  min-height: var(--h-sm);
+  max-width: 70%;
 }
 .diff-files .row.dir .icon {
   color: var(--fg-muted);
 }
-/* CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state: the code scrolls under it. */
+/* a file's head (diff.html .file-hdr): CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state:
+   the code scrolls under it. */
 .diff-head {
   box-sizing: border-box;
-  height: var(--h-sm);
-  min-height: 0;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
+  height: 36px;
   cursor: pointer;
-  font-size: var(--text-sm);
-  transition:
-    background var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
 }
 .diff-head:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
 .diff-head.sel {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.diff-head:focus-visible {
-  outline-offset: -2px;
-}
-.diff-head .note {
-  flex: 0 1 auto;
+  box-shadow: inset 2px 0 0 var(--fg);
 }
 /* the file just scrolled to */
 .diff-head.lit {
@@ -315,66 +264,41 @@
   from,
   30% {
     box-shadow:
-      inset 2px 0 0 var(--accent),
-      inset 0 0 0 1px var(--accent);
+      inset 2px 0 0 var(--fg),
+      inset 0 0 0 1px var(--fg);
   }
 }
-.comment-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: var(--sp-2) var(--sp-2);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+/* the comment under the lines (the kit's inline-cmt): its text wraps inside the diff's pre */
+.inline-cmt {
   white-space: normal;
 }
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
 .diff-body .art-thread,
 .code-file .art-thread {
-  margin: var(--sp-2) var(--sp-2);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  margin: var(--sp-2);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
   white-space: normal;
-}
-.comment-box textarea {
-  width: 100%;
-  resize: vertical;
-  font: inherit;
-}
-.comment-box .actions {
-  display: flex;
-  gap: var(--sp-2);
-  justify-content: flex-end;
-}
-.main .tab .count {
-  margin-left: var(--sp-1);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
 }
 .md-view {
   flex: 1;
   overflow: auto;
 }
 .files,
-.status,
 .fileview,
 .art-list {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
 }
 .files,
 .art-list {
   padding: var(--sp-1);
 }
-.files {
-  font-family: var(--font-mono);
+.files .row {
+  width: 100%;
+  gap: var(--sp-1);
+  text-align: left;
 }
-.files .row,
 .art-row {
   all: unset;
   box-sizing: border-box;
@@ -383,14 +307,11 @@
   align-items: center;
   width: 100%;
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
   cursor: pointer;
 }
-.files .row:hover,
 .art-row:hover {
   background: var(--hover);
 }
-.files .row:focus-visible,
 .art-row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
@@ -412,23 +333,6 @@
   display: flex;
   flex-direction: column;
 }
-.code {
-  margin: 0;
-  padding: var(--sp-2);
-  flex: 1;
-  overflow: auto;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  white-space: pre;
-}
-/* a file's comment threads under it (threads.tsx) */
-.art-threads {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-  border-top: 1px solid var(--border);
-  max-height: 45%;
-  overflow: auto;
-}
 /* the viewer under an artifact's selection popup (sel-pop.tsx): the fileview's rest */
 .viewer-wrap {
   flex: 1;
@@ -437,12 +341,20 @@
   flex-direction: column;
   overflow: auto;
 }
+/* a text file before its highlighter loads (viewer.tsx) */
+.viewer-plain {
+  margin: 0;
+  padding: var(--sp-2);
+  flex: 1;
+  overflow: auto;
+  white-space: pre;
+}
 .viewer-frame {
   flex: 1;
   min-height: 0;
   width: 100%;
   border: 0;
-  background: #fff; /* a page's own default, as a browser shows it */
+  background: var(--frame-bg); /* a page's own default, as a browser shows it */
 }
 .viewer-img {
   flex: 1;
@@ -459,7 +371,6 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: var(--sp-1) var(--sp-2);
   align-items: baseline;
-  padding: var(--sp-1) var(--sp-2);
 }
 .art-row .icon {
   grid-row: span 2;
@@ -473,153 +384,59 @@
   color: var(--fg-muted);
   font-family: var(--font-mono);
 }
-.art-mark {
-  color: var(--accent-text);
-}
 .art-note {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 .fileview > .art-note {
   padding: var(--sp-2) var(--sp-2) 0;
 }
-.status dl {
-  display: grid;
-  grid-template-columns: var(--label-w) 1fr;
-  gap: var(--sp-1) var(--sp-2);
-  margin: 0 0 var(--sp-3);
-}
-.status dt {
-  color: var(--fg-muted);
-}
-.status dd {
-  margin: 0;
-  word-break: break-all;
-}
-.status h4 {
-  margin: var(--sp-2) 0 var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-}
-.status .row-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-3);
-}
-.status .row-btns button {
-  gap: var(--sp-1);
-}
-.status .banner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
-}
-.status .row {
-  padding: 0;
-  gap: var(--sp-2);
-  min-height: var(--h-xs);
-  cursor: default;
-}
+/* the Run tab (main.html .dock .run-row): a script a row, its name bold, its state as meta, its action at the end */
 .scripts {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  background: var(--bg);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
-/* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
-.scripts section {
-  border-bottom: 1px solid var(--border);
-  padding: 0 var(--sp-2);
+/* a script's state words, each after a dot */
+.run-state > * + *::before {
+  content: "· ";
 }
-.scripts section.open {
-  padding-bottom: var(--sp-2);
-}
-.script-head {
+/* an open script's command and log, under its row (dock.tsx ScriptRow) */
+.script-out {
   display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  white-space: nowrap;
-  min-height: var(--h-xs);
-  cursor: pointer;
-}
-.script-head .title {
-  flex: none;
-  max-width: 40%;
-}
-.script-head .time {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.script-head .title {
-  color: var(--fg);
-  font-weight: 500;
-}
-.script-head .exit {
-  flex: none;
-}
-.script-head .last {
-  flex: 1;
-}
-.script-head .acts {
-  display: flex;
-  flex: none;
-  margin-left: auto;
-}
-/* the Ports tab's row (dock.tsx Ports): no details to unfold */
-.port-head {
-  cursor: default;
-}
-.port-head .port {
-  flex: none;
-  color: var(--accent-text);
-  font-weight: 500;
-}
-/* a running script's port on its row, opened as a link is */
-.script-head .port-link {
-  flex: none;
-  color: var(--accent-text);
-}
-.script-cmd {
-  display: flex;
+  flex-direction: column;
   gap: var(--sp-1);
-  align-items: center;
-  margin-bottom: var(--sp-1);
+  padding: 0 var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--border);
 }
-.script-cmd code {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+/* the setup's line (main.html .run-foot): its state, its action and log */
+.run-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 .scripts .log {
   max-height: 260px;
   margin: 0;
 }
-.scripts .group {
-  margin: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
-}
-
 .terms {
   flex: 1;
   min-height: 0;
   flex-direction: column;
 }
+/* a terminal's body (terminal.html .term-body): 16px round the text, on the page's ground */
 .term {
   flex: 1;
   min-height: 0;
-  padding: var(--sp-1);
+  padding: var(--sp-4);
   background: var(--bg);
 }
-.term .xterm {
-  padding-left: var(--sp-2);
-} /* on xterm's own element: FitAddon subtracts its padding */
 /* Its input, at the cursor: see-through, not opacity 0. WebKit tells macOS to show no input source hint (fn, Caps Lock) at
    an input of opacity 0. */
 .term .xterm .xterm-helper-textarea,
@@ -638,39 +455,28 @@
 .term-preview {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-lg);
   background: var(--bg);
   border: 1px solid var(--border);
   line-height: var(--font-extent);
 }
-.term .xterm-viewport {
+/* xterm.css paints it black, under the padding too; .term has --bg */
+:is(.term, .term-log) .xterm-viewport {
   background-color: transparent;
-} /* xterm.css paints it black, under the padding too; .term has --bg */
+}
 .term-find {
   position: absolute;
   right: var(--sp-3);
   top: 48px;
-  z-index: 5;
+  z-index: var(--z-handle);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-2);
 }
 .term-find input {
   width: 140px;
-}
-.term-size {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  border-top: 1px solid var(--border);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
 }
 .log.term-log {
   width: 100%;
@@ -683,9 +489,6 @@
 .term-log .xterm {
   padding: var(--sp-1) var(--sp-2);
 } /* on xterm's own element: FitAddon subtracts its padding */
-.term-log .xterm-viewport {
-  background-color: transparent;
-}
 /* the dock: a group of setup, run and terminal tabs (layout/main-area.tsx), a phone's under its panel (dock.tsx Dock) */
 .dock {
   position: relative;
@@ -693,12 +496,14 @@
   min-height: 0;
   flex-direction: column;
 }
+/* its head (main.html .dock-head): a tab row's height, on surface-1 */
+.pane-group.dock > .bar {
+  min-height: var(--h-tab);
+  background: var(--surface-1);
+}
 /* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
 :is(.dock, .pane-group).min > :not(.bar) {
   display: none;
-}
-:is(.dock, .pane-group) > .bar > .fold svg {
-  transition: transform var(--dur) var(--ease);
 }
 :is(.dock, .pane-group).min > .bar > .fold svg {
   transform: rotate(180deg);
@@ -714,7 +519,6 @@
 .right.strip > .tabs {
   flex-direction: column;
   overflow: hidden;
-  mask-image: none;
 }
 .right.strip > .tabs + .tabs {
   border-top: 1px solid var(--border);

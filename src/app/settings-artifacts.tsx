@@ -97,7 +97,7 @@ export function ProjectOverrides({
       note={t(`settings.overrides.${of}`)}
     >
       <Loading on={!rows} />
-      {rows?.length === 0 && !got?.unread && <p className="dim">{t('settings.overrides.none')}</p>}
+      {rows?.length === 0 && !got?.unread && <p className="muted">{t('settings.overrides.none')}</p>}
       {!!rows?.length && (
         <List
           label={t('settings.overrides')}
@@ -113,7 +113,7 @@ export function ProjectOverrides({
               cells={[name, text]}
               action={
                 <button
-                  className="sm"
+                  className="btn sm"
                   onClick={() => open(g, o)}
                 >
                   {t('settings.overrides.open')}
@@ -123,7 +123,7 @@ export function ProjectOverrides({
           ))}
         </List>
       )}
-      {rows && got?.unread && <p className="dim">{t('settings.overrides.unread', { hosts: got.unread })}</p>}
+      {rows && got?.unread && <p className="muted">{t('settings.overrides.unread', { hosts: got.unread })}</p>}
     </Sec>
   )
 }

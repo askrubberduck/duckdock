@@ -40,7 +40,7 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
         .filter((e) => e.type === 'button')
         .map(label),
     ).toEqual(['Kill', 'Defer', 'Clarify', 'Apply checked'])
-    expect(html(row())).not.toContain('fac-choices')
+    expect(html(row())).not.toContain('data-choices')
     const boxes = () =>
       all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(
         (e) => e.type === 'input' && e.props.type === 'checkbox',
@@ -144,7 +144,7 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
       (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Watch')!.hint
     expect(await watch()).toContain('admitted 9/10')
     lost = true
-    await m.lineMenu('Halt all') // any act reads the list again
+    await m.pause() // any act reads the list again
     expect(await watch()).toContain('shadow')
     await m.open('demo')
     const notice = m.find((e) => e.props['data-admission'] === 'p1')!

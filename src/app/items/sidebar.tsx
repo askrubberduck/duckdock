@@ -3,8 +3,6 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { wsFeedOff } from '../../client/board.ts'
-import { portUrl } from '../../client/ports.ts'
 import { forgeName } from '../../client/prs.ts'
 import {
   type ArchivedRow,
@@ -14,7 +12,7 @@ import {
   type Group,
   type UserGroup,
 } from '../../client/sidebar.ts'
-import { key, rows, state, removeWsText, run, tilde } from '../../client/store.ts'
+import { key, rows, state, removeWsText, run } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -25,22 +23,17 @@ import {
   type PullRequest,
   type Session,
   type Workspace,
-  type WorkspacePort,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import { useDock } from '../dock.tsx'
 import { kbd } from '../keys.ts'
-import type { ShowChanges } from '../main.tsx'
 import { links } from '../markdown.tsx'
-import { terminals } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
-import { prefs } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
-import { EDITORS, type FileMenus } from './files.tsx'
+import type { FileMenus } from './files.tsx'
 import { canAddWs } from './palette.tsx'
 
 // The copies that may get a new workspace.
@@ -64,14 +57,7 @@ export type SidebarMenuDeps = {
   deleteGroup: WorkspaceActs['deleteGroup']
   archiveWs: WorkspaceActs['archiveWs']
   restoreWs: WorkspaceActs['restoreWs']
-  dock: Pick<ReturnType<typeof useDock>, 'add'>
-  setCompose: Dispatch<SetStateAction<boolean>>
-  pickWs: WorkspaceActs['pickWs']
-  showChanges: ShowChanges
-  review: ChatActs['review']
   editorItems: FileMenus['editorItems']
-  wsViewOpen: LinkActs['wsViewOpen']
-  viewsOf: (h: HostState, projectId: string) => string[]
   removeWs: WorkspaceActs['removeWs']
   curHost: string
   newChatIn: WorkspaceActs['newChatIn']
@@ -84,7 +70,6 @@ export type SidebarMenuDeps = {
   archiveChat: ChatActs['archiveChat']
   restoreChat: ChatActs['restoreChat']
   prFor: (host: string, w: Workspace) => PullRequest | undefined
-  portsOf: (host: string, ws: Workspace['id']) => WorkspacePort[] // scope.ts peekPorts
 }
 // A chat's row in a project of the chats layout (client/sidebar.ts chatRows).
 export type ChatRow = ReturnType<typeof chatRows>[number]
@@ -99,23 +84,6 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           disabled: !h.connected,
           act: () => set(!off),
         }
-  // Its listening ports to open: one an item, more a group; none listening, its own port (DUCKDOCK_PORT) as before.
-  const portItems = (h: HostState, w: Workspace): MenuItems => {
-    const ps = deps.portsOf(h.name, w.id)
-    const open = (p: WorkspacePort) => () => links.host(portUrl(p), h.name)
-    if (ps.length > 1)
-      return [{ label: t('menu.openPorts'), sub: ps.map((p) => ({ label: `:${p.port}`, hint: p.name, act: open(p) })) }]
-    if (ps[0]) return [{ label: t('menu.openListening', { port: ps[0].port }), hint: ps[0].name, act: open(ps[0]) }]
-    return w.port === undefined
-      ? []
-      : [
-          {
-            label: t('menu.openPort', { port: w.port }),
-            title: t('bar.portTip', { port: w.port }),
-            act: () => links.host(`http://localhost:${w.port}`, h.name),
-          },
-        ]
-  }
   // A project row's (one copy: groups() gives a second clone on one host its own row).
   const groupMenu = (g: Group): MenuItems => {
     const { h, p } = g.on[0]!
@@ -157,31 +125,6 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
     ]
   }
-  const shelfItems = (k: string): MenuItems => {
-    const at = placeOf(shelf(), k),
-      g = shelf().groups.find((x) => x.id === at)
-    return [
-      {
-        label: t(at === 'pin' ? 'menu.unpin' : 'menu.pin'),
-        kbd: kbd('P'),
-        act: () => deps.putWs(k, at === 'pin' ? null : 'pin'),
-      },
-      {
-        label: t('menu.addToGroup'),
-        sub: [
-          ...shelf().groups.map((g) => ({
-            label: g.name,
-            checked: g.id === at,
-            glyph: <span className={`tag t-${g.color}`} />,
-            act: () => deps.putWs(k, g.id),
-          })),
-          null,
-          { label: t('menu.newGroup'), act: () => deps.newGroup(k) },
-        ],
-      },
-      ...(g ? [{ label: t('menu.removeFromGroup'), act: () => deps.ungroup(k, g) }] : []),
-    ]
-  }
   const userGroupMenu = (g: UserGroup): MenuItems => [
     { label: t('menu.rename'), act: () => deps.setRenaming(`g${g.id}`) },
     {
@@ -197,93 +140,63 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     null,
     { label: t('menu.deleteGroup'), danger: true, act: () => deps.deleteGroup(g) },
   ]
-  // Pin and group, move, archive or restore.
-  const placeItems = (h: HostState, w: Workspace): MenuItems => {
-    const to = state.hosts.filter((x) => x.connected && x.name !== h.name)
-    return [
-      ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
-      ...(w.mode === 'worktree' && !w.archivedAt && to.length
+  // The sidebar row's and the header's (by the crumb), as the design draws it: open, rename, pin, move, archive, remove.
+  // The rest has its own place: New chat (the tabs' +, ⌘N), the terminal and ports (the dock), changes (the Diff tab),
+  // review, a view and the feed (⌘K), the path and the branch (the header, Open in's Copy path).
+  const wsMenu = (h: HostState, w: HostState['workspaces'][number]): MenuItems => {
+    const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id)
+    const k = key(h.name, w.id),
+      at = placeOf(shelf(), k),
+      grp = shelf().groups.find((x) => x.id === at),
+      to = w.mode === 'worktree' && !w.archivedAt ? state.hosts.filter((x) => x.connected && x.name !== h.name) : []
+    const move: MenuItems = [
+      ...(w.archivedAt
+        ? []
+        : [
+            ...shelf().groups.map((g) => ({
+              label: g.name,
+              checked: g.id === at,
+              glyph: <span className={`tag t-${g.color}`} />,
+              act: () => deps.putWs(k, g.id),
+            })),
+            { label: t('menu.newGroup'), act: () => deps.newGroup(k) },
+            ...(grp ? [{ label: t('menu.removeFromGroup'), act: () => deps.ungroup(k, grp) }] : []),
+          ]),
+      ...(to.length
         ? [
-            {
-              label: t('move.menu'),
+            null,
+            ...to.map((x) => ({
+              label: t('move.toHost', { host: x.name }),
               disabled: !h.connected,
-              sub: to.map((x) => ({
-                label: x.name,
-                act: () => deps.setOverlay({ k: 'move', host: h.name, ws: w, to: x.name }),
-              })),
-            },
+              act: () => deps.setOverlay({ k: 'move', host: h.name, ws: w, to: x.name }),
+            })),
           ]
         : []),
+    ]
+    return [
+      // a paired device: no editor on the Mac
+      ...(isRemote ? [] : [{ label: t('menu.openWith'), kbd: kbd('e'), sub: deps.editorItems(h.name, w.dir) }]),
+      {
+        label: t('menu.rename'),
+        kbd: 'F2',
+        disabled: !h.connected,
+        act: () => deps.setRenaming(`w${k}`),
+      },
+      ...(w.archivedAt
+        ? []
+        : [
+            {
+              label: t(at === 'pin' ? 'menu.unpin' : 'menu.pin'),
+              kbd: kbd('P'),
+              act: () => deps.putWs(k, at === 'pin' ? null : 'pin'),
+            },
+          ]),
+      ...(move.length ? [{ label: t('menu.move'), hint: grp?.name, sub: move }] : []),
       ...(w.mode !== 'worktree'
         ? []
         : w.archivedAt
           ? [{ label: t('side.restore'), disabled: !h.connected, act: () => deps.restoreWs(h, w) }]
           : [{ label: t('cmd.archive'), kbd: kbd('A'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]),
-    ]
-  }
-  const wsMenu = (h: HostState, w: HostState['workspaces'][number]): MenuItems => {
-    const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id)
-    // the sidebar row's and the header's (by the crumb): one list, frequent first, Remove last
-    return [
-      {
-        label: t('cmd.newChat'),
-        kbd: kbd('n'),
-        disabled: !h.connected,
-        act: () => (deps.pickWs(h.name, w.id), deps.setCompose(true)),
-      },
-      ...(terminals()
-        ? [
-            {
-              label: t('cmd.shell'),
-              kbd: kbd('t'),
-              disabled: !h.connected,
-              act: () => (deps.pickWs(h.name, w.id), deps.dock.add({ host: h.name, id: w.id, dir: w.dir })),
-            },
-          ]
-        : []),
-      // a paired device: no editor or port on the Mac
-      ...(isRemote
-        ? []
-        : [
-            {
-              label: t('bar.openIn', { editor: EDITORS[prefs().editor]() }),
-              kbd: kbd('e'),
-              act: () => deps.openEditor(h.name, w.dir),
-            },
-            { label: t('menu.openWith'), sub: deps.editorItems(h.name, w.dir).slice(0, 3) },
-          ]),
-      ...(isRemote ? [] : portItems(h, w)),
-      // a view (ViewSettings): built first unless ready, then opened from the host
-      ...deps.viewsOf(h, w.projectId).map((name) => ({
-        label: t('menu.view', { name }),
-        title: t('view.openTip', { name }),
-        disabled: !h.connected,
-        act: () => deps.wsViewOpen(h.name, w, name),
-      })),
-      {
-        label: t('menu.showChanges'),
-        act: () => (deps.pickWs(h.name, w.id), deps.showChanges(undefined, undefined, { host: h.name, ws: w.id })),
-      },
-      {
-        label: t('review.action'),
-        title: t('review.tip'),
-        disabled: !h.connected || !ss.some((r) => !r.session.reviewOf),
-        act: () => deps.review(h.name, w.id),
-      },
-      null,
-      {
-        label: t('menu.rename'),
-        kbd: 'F2',
-        disabled: !h.connected,
-        act: () => deps.setRenaming(`w${key(h.name, w.id)}`),
-      },
-      { label: t('menu.copyPath'), hint: tilde(h.name, w.dir), act: () => copy(w.dir) },
-      ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
-      null,
-      ...(w.archivedAt
-        ? []
-        : [feedItem(h, wsFeedOff(h, w), 'workspace', (off) => void run(deps.setFeed(h.name, { id: w.id }, off)))]),
-      ...placeItems(h, w),
       null,
       {
         label: t('side.removeWs'),

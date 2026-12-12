@@ -1,49 +1,48 @@
 /* Design tokens: the only file with color literals. Light is the base; dark comes from the OS unless
    <html data-theme="light|dark"> (the theme pref) forces one. Two dark blocks instead of light-dark():
    the Linux build runs on WebKitGTK, which may predate light-dark(). Keep the two dark blocks identical. */
-/* DSEG7 Classic (OFL, assets/fonts): the digits, "-" and "." only; the rest falls back to the mono. */
-@font-face {
-  font-family: "DSEG7";
-  src: url("../../../assets/fonts/dseg7-classic.woff2") format("woff2");
-  unicode-range: U+0030-0039, U+002D, U+002E;
-  font-display: block;
-}
 :root {
   color-scheme: light;
-  /* bg = chat/content, 1 = chrome (sidebar, panel, code), 2 = raised (cards, popovers, inputs), 3 = user bubble, active tab */
-  --bg: #ffffff;
-  --surface-1: #f5f5f7;
-  --surface-2: #ffffff;
-  --surface-3: #ebebef;
-  --border: #e3e3e8;
-  --border-strong: #b1b1b8;
-  --fg: #1c1c1e;
-  --fg-muted: #52525a;
-  --fg-faint: #8e8e96; /* decoration, placeholders and disabled only, never readable text */
-  --accent: #c44f13;
-  --accent-text: var(--accent); /* the accent as text: names, links */
+  /* bg = chat/content, 1 = chrome (sidebar, panel, code), 2 = raised/inset (cards, inputs, wells, user bubble) */
+  --bg: #fbfaf8;
+  --surface-1: #f2f0ec;
+  --surface-2: #ebe8e2;
+  --border: #dfdcd4;
+  --border-strong: #9c978d;
+  --fg: #1b1a18;
+  --fg-hover: #33312d;
+  --fg-active: #0c0b0a;
+  --fg-muted: #5c5953;
+  --fg-faint: #8f8b82; /* decoration, placeholders and disabled only, never readable text */
+  --accent: #c84b11;
+  --accent-hover: #ab3e0c;
+  --accent-active: #8e3309;
+  --accent-text: #b8420c; /* the accent as text: names, links */
   --accent-fg: #ffffff;
-  --ok: #1a7f45;
-  --run: #5fd38d; /* the tabs' running sweep: the dark --ok in both themes, so it stands out on white too */
-  --warn: #9a6400;
-  --err: #c4314b;
+  --ok: #1b7d46;
+  --run: #5fd38d; /* the tabs' running sweep: the dark --ok in both themes, so it stands out on light too */
+  --warn: #9a6200;
+  --err: #c23048;
+  --err-hover: color-mix(in srgb, var(--err) 12%, transparent);
+  --mode-plan: #2563c4;
+  --mode-shell: #b8376f;
   --agent-claude: #d97757;
   --agent-codex: #3941ff;
-  --agent-opencode: #808080;
+  --agent-opencode: #7a7770;
   --agent-antigravity: #00b95c;
   --agent-grok: #2b2b2f;
-  /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on an -emphasis fill in
+  /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on a state fill (open, closed, merged, draft, pending) in
      --gh-on-emphasis; the plain ones are glyphs only (they fail text contrast in dark). */
   --gh-success: #1a7f37;
-  --gh-success-emphasis: #1f883d;
+  --gh-open: #1f883d;
   --gh-danger: #d1242f;
-  --gh-danger-emphasis: #cf222e;
+  --gh-closed: #cf222e;
   --gh-done: #8250df;
-  --gh-done-emphasis: #8250df;
+  --gh-merged: #8250df;
   --gh-neutral: #59636e;
-  --gh-neutral-emphasis: #59636e;
+  --gh-draft: #59636e;
   --gh-attention: #9a6700;
-  --gh-attention-emphasis: #9a6700;
+  --gh-pending: #9a6700;
   --gh-on-emphasis: #ffffff;
   --tag-1: #2f6fd6;
   --tag-2: #0f8a7c;
@@ -51,24 +50,27 @@
   --tag-4: #a66f00;
   --tag-5: #c4417a;
   --tag-6: #7a4fd0; /* sidebar group tags */
-  /* terminal ANSI colors 0-7, then bright 8-15 (term.tsx); xterm's default palette is unreadable on light */
-  --ansi-0: #24292f;
-  --ansi-1: #cf222e;
-  --ansi-2: #116329;
-  --ansi-3: #4d2d00;
-  --ansi-4: #0969da;
-  --ansi-5: #8250df;
-  --ansi-6: #1b7c83;
-  --ansi-7: #6e7781;
-  --ansi-8: #57606a;
-  --ansi-9: #a40e26;
-  --ansi-10: #1a7f37;
-  --ansi-11: #633c01;
-  --ansi-12: #218bff;
-  --ansi-13: #a475f9;
-  --ansi-14: #3192aa;
-  --ansi-15: #8c959f;
-  /* the usage report's series (report.tsx): the dataviz skill's categorical palette */
+  /* warm terminal ANSI colors 0-7, then bright 8-15 (term.tsx) */
+  --ansi-0: #242220;
+  --ansi-1: #b82e3c;
+  --ansi-2: #1b7d46;
+  --ansi-3: #945f00;
+  --ansi-4: #205eb8;
+  --ansi-5: #7a43c8;
+  --ansi-6: #12737c;
+  --ansi-7: #66625a;
+  --ansi-8: #54504a;
+  --ansi-9: #d63c4b;
+  --ansi-10: #249655;
+  --ansi-11: #b37400;
+  --ansi-12: #2d74d6;
+  --ansi-13: #925de0;
+  --ansi-14: #1a8d98;
+  --ansi-15: #9a948a;
+  /* the usage report's series (report.tsx): categorical palette */
+  --syn-kw: #8250df;
+  --syn-ty: #1b7d46;
+  --syn-str: #b8420c;
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -79,35 +81,36 @@
   --series-8: #e34948;
   --series-other: #a3a3a8;
 
-  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
   --warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
   --err-soft: color-mix(in srgb, var(--err) 12%, transparent);
-  --ring: color-mix(in srgb, var(--accent) 75%, transparent);
-  --hover: color-mix(in srgb, var(--fg) 5%, transparent);
-  --selected: color-mix(in srgb, var(--fg) 8%, transparent);
-  --overlay: rgb(10 10 14 / 0.32);
+  --ring: var(--fg);
+  --hover: color-mix(in srgb, var(--fg) 7%, transparent);
+  --active: color-mix(in srgb, var(--fg) 14%, transparent);
+  --selected: color-mix(in srgb, var(--fg) 10%, transparent);
+  --scroll-thumb: color-mix(in srgb, var(--fg) 24%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--fg) 46%, transparent);
+  --overlay: rgb(20 18 14 / 0.34);
   --scrim: rgb(0 0 0 / 0.7); /* the image lightbox, either scheme */
+  --frame-bg: #ffffff; /* embedded web preview default background */
+  --qr-bg: #ffffff; /* QR code requires high-contrast light ground in both themes */
+  --qr-fg: #111111;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  --font-seg: "DSEG7", var(--font-mono); /* seven-segment digits, @font-face above */
-  /* SF Pro and SF Mono (SFNS.ttf, SFNSMono.ttf): OS/2 typo ascender 1980, descender −432, unitsPerEm 2048.
-     The glyphs are taller than the em square, so a line box of 1em clips them. A line is that box plus one
-     grid step: 4px on UI sizes, 8px on text you read, none on a one-line figure. */
+  /* SF Pro and SF Mono: OS/2 typo ascender 1980, descender −432, unitsPerEm 2048. */
   --font-extent: calc(2412 / 2048);
-  --text-2xs: 11px; /* Subheadline. The phone keeps 12. */
-  --lh-2xs: calc(var(--text-2xs) * var(--font-extent) + var(--sp-1));
-  --text-sm: 13px; /* Body: menus, lists, buttons, chat prose. The phone sets 16. */
-  --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default */
-  --text-md: 15px; /* Title 3: a dialog title, the settings title, prose h2 */
-  --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2));
-  --text-xl: 17px; /* Title 2 */
-  --lh-xl: calc(var(--text-xl) * var(--font-extent) + var(--sp-2));
-  --text-2xl: 26px; /* Large Title */
-  --lh-2xl: calc(var(--text-2xl) * var(--font-extent)); /* one line: the font's own box, no added interval */
-  --text-code: 12px;
-  --lh-code: calc(var(--text-code) * var(--font-extent) + var(--sp-2));
+  /* the phone sets its own sizes and line heights (style-phone.css) */
+  --t-xs: 11px;
+  --lh-xs: 16px;
+  --t-code: 12px;
+  --lh-code: 18px;
+  --t-sm: 13px;
+  --lh-sm: 20px;
+  --t-md: 15px;
+  --lh-md: 22px;
+  --t-lg: 20px;
+  --lh-lg: 26px;
 
   --sp-1: 4px;
   --sp-2: 8px;
@@ -116,19 +119,19 @@
   --sp-6: 24px;
   --sp-8: 32px;
   --indent: calc(16px + var(--sp-2)); /* a nested chat row: a step's 16px icon slot and its gap */
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  /* Radii: 0px in flow, 2px on floating layers (menus, popovers, dialogs, toasts), round only on status dots/spinners */
+  --r-0: 0px;
+  --r-float: 2px;
   --r-full: 999px;
   --h-2xs: 16px;
   --h-sm: 24px;
-  --h-xs: var(--h-sm); /* the same step as the row: the small control */
-  --h-md: 28px;
+  --h-xs: var(--h-sm);
+  --h-md: 30px;
   --h-lg: 32px;
-  --h-tab: 36px; /* 2xs: badges; tab: chat tabs */
-  --h-bar: 40px; /* the main, panel and dock bars, the PR head */
-  /* the desktop app's title bar and the room for its window buttons (tauri.conf.json trafficLightPosition): the buttons
-     keep their screen size, so these undo the zoom (prefs.ts --zoom) */
+  --h-tab: 36px; /* universal .tabs height */
+  --h-bar: 42px; /* main, panel, rail and dock bars */
+  --rail-w: 244px;
+  /* the desktop app's title bar and the room for its window buttons (tauri.conf.json trafficLightPosition) */
   --titlebar-h: calc(44px / var(--zoom, 1));
   --titlebar-left: calc(80px / var(--zoom, 1));
   --label-w: 128px; /* a label column: dialogs, keymap, status, settings, meters */
@@ -141,72 +144,82 @@
   --z-menu: 50;
   --z-toast: 60;
   --z-lightbox: 100;
-  --shadow-sm: 0 1px 2px rgb(10 10 20 / 0.08);
-  --shadow-pop: 0 0 0 1px var(--border), 0 10px 28px rgb(10 10 20 / 0.12);
-  --shadow-dialog: 0 0 0 1px var(--border), 0 24px 64px rgb(10 10 20 / 0.22);
-  --dur: 140ms;
+  --shadow-cap: 0 1px 1px rgb(20 18 14 / 0.08);
+  --shadow-sm: 0 1px 2px rgb(20 18 14 / 0.08);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(20 18 14 / 0.11);
+  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(20 18 14 / 0.18);
+  --dur: 120ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --chat-col: none;
-  --composer-max: 780px; /* the composer box, centred, whatever the chat width (--chat-col) */
+  --composer-max: 780px; /* the composer dock, centred, whatever the chat width (--chat-col) */
+  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5953' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #1c1c1e;
-    --surface-1: #161618;
-    --surface-2: #232326;
-    --surface-3: #2c2c30;
-    --border: #2a2a2e;
-    --border-strong: #7f7f86;
-    --fg: #f5f5f7;
-    --fg-muted: #b9b9c1;
-    --fg-faint: #7f7f87;
+    --bg: #151514;
+    --surface-1: #1d1c1a;
+    --surface-2: #272522;
+    --border: #2f2d29;
+    --border-strong: #827d74;
+    --fg: #f3f1ec;
+    --fg-hover: #dcd8cf;
+    --fg-active: #ffffff;
+    --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */
+    --fg-faint: #9e988e; /* APCA Lc -46.2 on --bg */
     --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
     --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
-    --accent: #ee6b2b;
-    --accent-text: #fea17a;
-    --accent-fg: #ffffff;
+    --accent: #ff985c; /* APCA Lc -60.2 on --bg, +61.6 with --accent-fg */
+    --accent-hover: #ffaa78;
+    --accent-active: #e88448;
+    --accent-text: #ffa26b;
+    --accent-fg: #151514;
     --ok: #5fd38d;
-    --warn: #f2c35b;
-    --err: #fe9ea6;
+    --warn: #f0be52;
+    --err: #ff99a4; /* APCA Lc -62.3 on --bg */
+    --mode-plan: #84b9ff; /* APCA Lc -62.3 on --bg, +63.6 with --bg */
+    --mode-shell: #f69bbd; /* APCA Lc -62.2 on --bg, +63.6 with --bg */
     --agent-claude: #d97757;
     --agent-codex: #7a9dff;
-    --agent-opencode: #8e8e93;
+    --agent-opencode: #8e8b84;
     --agent-antigravity: #00b95c;
     --agent-grok: #d4d4d8;
     --gh-success: #3fb950;
-    --gh-success-emphasis: #238636;
+    --gh-open: #238636;
     --gh-danger: #f85149;
-    --gh-danger-emphasis: #da3633;
+    --gh-closed: #da3633;
     --gh-done: #ab7df8;
-    --gh-done-emphasis: #8957e5;
+    --gh-merged: #8957e5;
     --gh-neutral: #9198a1;
-    --gh-neutral-emphasis: #656c76;
+    --gh-draft: #656c76;
     --gh-attention: #d29922;
-    --gh-attention-emphasis: #9e6a03;
+    --gh-pending: #9e6a03;
     --gh-on-emphasis: #ffffff;
-    --tag-1: #6ea8fe;
+    --tag-1: #84b9ff;
     --tag-2: #5fd1c1;
     --tag-3: #7ccf8a;
-    --tag-4: #e8b85a;
-    --tag-5: #f08bb0;
+    --tag-4: #f0be52;
+    --tag-5: #f69bbd;
     --tag-6: #b39cf0;
-    --ansi-0: #484f58;
+    --ansi-0: #48453f;
     --ansi-1: #ff7b72;
-    --ansi-2: #3fb950;
-    --ansi-3: #d29922;
-    --ansi-4: #58a6ff;
-    --ansi-5: #bc8cff;
-    --ansi-6: #39c5cf;
-    --ansi-7: #b1bac4;
-    --ansi-8: #6e7681;
+    --ansi-2: #5fd38d;
+    --ansi-3: #e5b54c;
+    --ansi-4: #6ca8ff;
+    --ansi-5: #b88cff;
+    --ansi-6: #48c2cc;
+    --ansi-7: #b6b1a7;
+    --ansi-8: #6e6a62;
     --ansi-9: #ffa198;
-    --ansi-10: #56d364;
-    --ansi-11: #e3b341;
-    --ansi-12: #79c0ff;
-    --ansi-13: #d2a8ff;
-    --ansi-14: #56d4dd;
-    --ansi-15: #ffffff;
+    --ansi-10: #7be0a2;
+    --ansi-11: #f3cb6c;
+    --ansi-12: #92bfff;
+    --ansi-13: #d0b0ff;
+    --ansi-14: #6fd8e0;
+    --ansi-15: #f3f1ec;
+    --syn-kw: #c099ff;
+    --syn-ty: #6ee09e;
+    --syn-str: #ff9c6b;
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
@@ -216,69 +229,79 @@
     --series-7: #9085e9;
     --series-8: #e66767;
     --series-other: #797980;
-    --overlay: rgb(0 0 0 / 0.5);
+    --overlay: rgb(0 0 0 / 0.56);
+    --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / 0.5);
-    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
+    --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
+    --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1c1c1e;
-  --surface-1: #161618;
-  --surface-2: #232326;
-  --surface-3: #2c2c30;
-  --border: #2a2a2e;
-  --border-strong: #7f7f86;
-  --fg: #f5f5f7;
-  --fg-muted: #b9b9c1;
-  --fg-faint: #7f7f87;
+  --bg: #151514;
+  --surface-1: #1d1c1a;
+  --surface-2: #272522;
+  --border: #2f2d29;
+  --border-strong: #827d74;
+  --fg: #f3f1ec;
+  --fg-hover: #dcd8cf;
+  --fg-active: #ffffff;
+  --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */
+  --fg-faint: #9e988e; /* APCA Lc -46.2 on --bg */
   --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
   --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
-  --accent: #ee6b2b;
-  --accent-text: #fea17a;
-  --accent-fg: #ffffff;
+  --accent: #ff985c; /* APCA Lc -60.2 on --bg, +61.6 with --accent-fg */
+  --accent-hover: #ffaa78;
+  --accent-active: #e88448;
+  --accent-text: #ffa26b;
+  --accent-fg: #151514;
   --ok: #5fd38d;
-  --warn: #f2c35b;
-  --err: #fe9ea6;
+  --warn: #f0be52;
+  --err: #ff99a4; /* APCA Lc -62.3 on --bg */
+  --mode-plan: #84b9ff; /* APCA Lc -62.3 on --bg, +63.6 with --bg */
+  --mode-shell: #f69bbd; /* APCA Lc -62.2 on --bg, +63.6 with --bg */
   --agent-claude: #d97757;
   --agent-codex: #7a9dff;
-  --agent-opencode: #8e8e93;
+  --agent-opencode: #8e8b84;
   --agent-antigravity: #00b95c;
   --agent-grok: #d4d4d8;
   --gh-success: #3fb950;
-  --gh-success-emphasis: #238636;
+  --gh-open: #238636;
   --gh-danger: #f85149;
-  --gh-danger-emphasis: #da3633;
+  --gh-closed: #da3633;
   --gh-done: #ab7df8;
-  --gh-done-emphasis: #8957e5;
+  --gh-merged: #8957e5;
   --gh-neutral: #9198a1;
-  --gh-neutral-emphasis: #656c76;
+  --gh-draft: #656c76;
   --gh-attention: #d29922;
-  --gh-attention-emphasis: #9e6a03;
+  --gh-pending: #9e6a03;
   --gh-on-emphasis: #ffffff;
-  --tag-1: #6ea8fe;
+  --tag-1: #84b9ff;
   --tag-2: #5fd1c1;
   --tag-3: #7ccf8a;
-  --tag-4: #e8b85a;
-  --tag-5: #f08bb0;
+  --tag-4: #f0be52;
+  --tag-5: #f69bbd;
   --tag-6: #b39cf0;
-  --ansi-0: #484f58;
+  --ansi-0: #48453f;
   --ansi-1: #ff7b72;
-  --ansi-2: #3fb950;
-  --ansi-3: #d29922;
-  --ansi-4: #58a6ff;
-  --ansi-5: #bc8cff;
-  --ansi-6: #39c5cf;
-  --ansi-7: #b1bac4;
-  --ansi-8: #6e7681;
+  --ansi-2: #5fd38d;
+  --ansi-3: #e5b54c;
+  --ansi-4: #6ca8ff;
+  --ansi-5: #b88cff;
+  --ansi-6: #48c2cc;
+  --ansi-7: #b6b1a7;
+  --ansi-8: #6e6a62;
   --ansi-9: #ffa198;
-  --ansi-10: #56d364;
-  --ansi-11: #e3b341;
-  --ansi-12: #79c0ff;
-  --ansi-13: #d2a8ff;
-  --ansi-14: #56d4dd;
-  --ansi-15: #ffffff;
+  --ansi-10: #7be0a2;
+  --ansi-11: #f3cb6c;
+  --ansi-12: #92bfff;
+  --ansi-13: #d0b0ff;
+  --ansi-14: #6fd8e0;
+  --ansi-15: #f3f1ec;
+  --syn-kw: #c099ff;
+  --syn-ty: #6ee09e;
+  --syn-str: #ff9c6b;
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -288,10 +311,12 @@
   --series-7: #9085e9;
   --series-8: #e66767;
   --series-other: #797980;
-  --overlay: rgb(0 0 0 / 0.5);
+  --overlay: rgb(0 0 0 / 0.56);
+  --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / 0.5);
-  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
+  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 :root[data-chat-width="narrow"] {

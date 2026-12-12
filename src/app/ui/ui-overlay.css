@@ -1,4 +1,186 @@
-/* Dialog (ui.tsx) */
+/* Floating layers (design system.css §5 Toast, §6 Menu and Dialog, custom Select, @starting-style): ui.tsx, menu.tsx */
+
+/* ---------- Toast ---------- */
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+}
+
+/* ---------- Menu ---------- */
+.menu {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+  min-width: 210px;
+  max-width: 360px;
+}
+.menu-search {
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.menu-search .input {
+  width: 100%;
+}
+.mi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-md);
+  padding: 0 var(--sp-3);
+  color: var(--fg);
+  cursor: pointer;
+}
+/* is-hover: the item the keys moved to */
+.mi:hover,
+.mi.is-hover {
+  background: var(--hover);
+}
+.mi.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.mi.danger {
+  color: var(--err);
+}
+.mi-sep {
+  height: 1px;
+  background: var(--border);
+}
+
+/* a menu's note line, a row of controls in it, an item's head and body */
+.menu-note {
+  display: flex;
+  gap: 10px;
+  padding: 6px var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.mi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+/* ---------- Dialog ---------- */
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-dialog);
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+}
+.dialog-head b {
+  text-wrap: balance;
+}
+
+/* ---------- custom Select: the trigger; its list is a Menu (menu.tsx) ---------- */
+.dd-sel {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+.dd-sel-btn {
+  display: inline-grid;
+  align-items: center;
+  height: var(--h-md);
+  width: 100%;
+  padding: 0 28px 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-0);
+  background-color: var(--bg);
+  background-image: var(--chev-svg);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  box-shadow: var(--shadow-cap);
+  color: var(--fg);
+  font: 400 var(--t-sm) / 1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: left;
+}
+.dd-sel-val {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dd-sel-sizer {
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.dd-sel-btn:hover {
+  border-color: var(--fg-muted);
+}
+.dd-sel-btn:focus-visible,
+.dd-sel.open .dd-sel-btn {
+  border-color: var(--fg);
+  outline: none;
+}
+.dd-sel-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* dry 100ms entrance for floating layers */
+.menu,
+.dialog {
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease;
+}
+@starting-style {
+  .menu,
+  .dialog {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* ================= App additions ================= */
+
+/* Dialog (ui.tsx): over a backdrop, near the top, scrolls when tall */
 .modal-bg {
   position: fixed;
   inset: 0;
@@ -9,27 +191,39 @@
   align-items: flex-start;
   padding-top: 12vh;
 }
-.modal {
+.modal-bg > .dialog {
   width: min(480px, 92vw);
   max-height: 70vh;
   overflow: auto;
-  background: var(--surface-2);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-dialog);
-  padding: var(--sp-4);
+  overscroll-behavior: contain;
+  outline: none;
+}
+.modal > form {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  outline: none;
 }
-.modal h3 {
-  margin: 0 0 var(--sp-1);
-  font-size: var(--text-md);
+/* a bare label: its text in the label column; a label with a class takes its class's layout (kit .check, .card) */
+.modal label:not([class]),
+.frow {
+  display: grid;
+  grid-template-columns: var(--label-w) 1fr;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+}
+.modal .banner.stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.dialog h3 {
+  margin: 0;
+  font-size: var(--t-md);
   line-height: var(--lh-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
-.modal p {
+.dialog p {
   margin: 0;
 }
 .actions {
@@ -38,12 +232,9 @@
   align-items: center;
   margin-top: var(--sp-2);
 }
-.modal .actions {
-  justify-content: flex-end;
-}
 
-/* top right, under the bar: at the bottom they covered the dock's terminal input (errors stay until dismissed); a zoom
-   above 100 % makes the bar taller than the title bar */
+/* the toasts' stack: top right, under the bar (at the bottom they covered the dock's terminal input); a zoom above 100 %
+   makes the bar taller than the title bar */
 .toasts {
   position: fixed;
   z-index: var(--z-toast);
@@ -58,19 +249,10 @@
 .toast {
   pointer-events: auto;
   max-width: 420px;
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  background: var(--surface-2);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-pop);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .toast > .icon {
-  margin-top: var(--sp-1);
-  flex: none;
   color: var(--fg-muted);
 }
 .toast.ok > .icon {
@@ -88,61 +270,11 @@
 .toast .badge {
   margin-left: var(--sp-1);
 }
-.toast .rm,
-.uptoast .rm {
-  flex: none;
+.toast .icon-btn {
   margin: calc(-1 * var(--sp-1)) 0;
 }
-/* the newer duckdock's offer (footer.tsx updateToast): bottom right, above the status bar; the other toasts stay top */
-.uptoast {
-  position: fixed;
-  z-index: var(--z-toast);
-  right: var(--sp-4);
-  bottom: calc(var(--h-md) + var(--sp-2));
-  width: 340px;
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  background: var(--surface-2);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-pop);
-  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3);
-}
-.uptoast > .icon {
-  margin-top: var(--sp-1);
-  flex: none;
-  color: var(--accent);
-}
-.uptoast .body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.uptoast .title {
-  font-weight: 600;
-}
-.uptoast :is(.sub, .chats) {
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-}
-.uptoast .chats {
-  display: flex;
-  flex-direction: column;
-}
-.uptoast .chats > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.uptoast .acts {
-  display: flex;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
-}
 
-/* popovers, menus, chips, segments, pick lists (menu.tsx); a Popover is measured offscreen, then placed */
+/* Popover (menu.tsx): measured offscreen, then placed */
 .pop {
   position: fixed;
   z-index: var(--z-menu);
@@ -150,33 +282,28 @@
   top: 0;
   max-height: calc(var(--frame-h) - 8px);
   overflow-y: auto;
-  background: var(--surface-2);
-  border-radius: var(--r-md);
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   outline: none;
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease;
 }
-.menu {
-  min-width: 180px;
-  max-width: 360px;
-  padding: var(--sp-1);
+@starting-style {
+  .pop {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
 }
+/* Menu item parts: its label, a check column in a radio menu, a second line, an aside, its own actions */
 .mi {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  cursor: default;
+  text-align: start;
   white-space: nowrap;
 }
-.mi.on {
-  background: var(--selected);
-}
-.mi.danger {
-  color: var(--err);
-}
-.mi.off {
+.mi.off,
+.seg button.off {
   opacity: 0.45;
 }
 .mi-label {
@@ -194,7 +321,7 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm) / var(--lh-sm) var(--font-sans);
   color: var(--fg-muted);
 }
 .mi-label:has(.mi-note) {
@@ -202,93 +329,42 @@
   font-family: var(--font-mono);
 }
 .mi-aside {
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
+  font: var(--t-sm) / var(--lh-sm) var(--font-sans);
   color: var(--fg-muted);
 }
-/* a row's own actions (the children list's): shown on the highlighted row */
-@media (hover: hover) {
-  .mi:not(:hover, .on) .mi-acts {
-    visibility: hidden;
-  }
-}
-.mi-acts {
-  display: inline-flex;
-}
-.mi kbd {
-  margin: 0;
-  border: none;
-  padding: 0;
-}
-.mi-sep {
-  height: 1px;
-  background: var(--border);
-  margin: var(--sp-1) var(--sp-1);
-}
+/* Chip tones and its open state */
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1);
   align-items: center;
 }
-button.chip {
-  border-radius: var(--r-full);
-  border-color: var(--border);
-  font-weight: 400;
-  color: var(--fg-muted);
-  background-color: transparent;
+.chip[aria-expanded="true"] {
+  background: var(--selected);
+  border-color: var(--fg);
+  font-weight: 600;
 }
-button.chip:hover:not(:disabled) {
-  color: var(--fg);
-}
-button.chip.warn,
-button.chip.warn:hover:not(:disabled) {
+.chip.warn {
   color: var(--warn);
 }
-button.chip.on,
-button.chip[aria-expanded="true"] {
-  background-color: var(--selected);
-  border-color: transparent;
-  color: var(--fg);
+.chip.ok {
+  color: var(--ok);
+}
+.chip.err {
+  color: var(--err);
 }
 .seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  padding: var(--sp-1);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  max-width: 100%;
 }
-.seg button {
-  border-color: transparent;
-  background-color: transparent;
-  border-radius: var(--r-sm);
-  color: var(--fg-muted);
-  font-weight: 400;
-}
-.seg button:hover:not(:disabled) {
-  color: var(--fg);
-}
-.seg button.on {
-  background-color: var(--surface-2);
-  color: var(--fg);
-  font-weight: 500;
-  box-shadow: var(--shadow-sm);
-}
-.seg button.off {
-  opacity: 0.45;
-}
+/* joined buttons: an action and its menu */
 .split {
   display: inline-flex;
 }
-.split > button:first-child {
-  border-radius: var(--r-md) 0 0 var(--r-md);
-}
 .split > button:last-child {
-  border-radius: 0 var(--r-md) var(--r-md) 0;
   margin-left: -1px;
   padding: 0 var(--sp-1);
 }
+/* PickList (menu.tsx): a field over a filtered list in groups */
 .pick {
   display: flex;
   flex-direction: column;
@@ -297,7 +373,7 @@ button.chip[aria-expanded="true"] {
 }
 .pick > input {
   width: 100%;
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
   min-height: var(--h-lg);
 }
 .pick-list {
@@ -305,33 +381,21 @@ button.chip[aria-expanded="true"] {
   max-height: 50vh;
 }
 .pick-list .row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  cursor: pointer;
   white-space: nowrap;
-}
-.pick-list .row.sel {
-  background: var(--selected);
 }
 .pick-list .row b {
   color: var(--fg);
-  font-weight: 600;
 }
 .pick-list .row kbd {
   margin-left: auto;
 }
 .pick-group {
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
+  font: 400 var(--t-xs) / var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
-  text-transform: lowercase;
 }
 .pick-group-note {
   padding: 0 var(--sp-2) var(--sp-1);
-  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }

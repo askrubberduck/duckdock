@@ -40,6 +40,7 @@ export const SERIES = Array.from({ length: 8 }, (_, i) => tok(`--series-${i + 1}
 export const C = {
   text: tok('--fg'),
   dim: tok('--tui-dim'),
+  muted: tok('--tui-dim'), // look.ts Role 'muted'
   faint: tok('--tui-faint'),
   accent: tok('--accent'),
   accentText: tok('--accent-text'),
@@ -57,17 +58,17 @@ export const C = {
   bright: tok('--ansi-15'),
   // GitHub's PR and check colours (look.ts GhRole): glyphs in the plain one, words in ghOn on the -emphasis fill
   'gh-success': tok('--gh-success'),
-  'gh-success-emphasis': tok('--gh-success-emphasis'),
+  'gh-success-emphasis': tok('--gh-open'),
   'gh-danger': tok('--gh-danger'),
-  'gh-danger-emphasis': tok('--gh-danger-emphasis'),
+  'gh-danger-emphasis': tok('--gh-closed'),
   'gh-done': tok('--gh-done'),
-  'gh-done-emphasis': tok('--gh-done-emphasis'),
+  'gh-done-emphasis': tok('--gh-merged'),
   'gh-neutral': tok('--gh-neutral'),
-  'gh-neutral-emphasis': tok('--gh-neutral-emphasis'),
+  'gh-neutral-emphasis': tok('--gh-draft'),
   'gh-attention': tok('--gh-attention'),
-  'gh-attention-emphasis': tok('--gh-attention-emphasis'),
+  'gh-attention-emphasis': tok('--gh-pending'),
   ghOn: tok('--gh-on-emphasis'),
-  userBg: tok('--surface-3'),
+  userBg: tok('--surface-2'),
   panel: tok('--surface-2'), // a panel over the screen (/factory's inspector)
   selBg: mix(tok('--fg'), 0.08, tok('--bg')),
   diffAdd: mix(tok('--ok'), 0.12, tok('--bg')),

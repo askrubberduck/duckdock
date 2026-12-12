@@ -11,7 +11,7 @@ import type { AgentKind, LoginWays } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
-import { Dialog, Switch } from './ui/ui.tsx'
+import { Dialog, IconButton, Switch } from './ui/ui.tsx'
 
 export function SignInDialog({
   client,
@@ -56,18 +56,24 @@ export function SignInDialog({
   const done = () => (cancel.current(), close())
   return (
     <Dialog
-      className="sign-in"
       onClose={done}
       onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), done())} // never Settings' Esc under it
       aria-label={t('signin.title', { agent, host })}
     >
-      <h3>{t('signin.title', { agent, host })}</h3>
+      <div className="dialog-head">
+        <h2 className="title">{t('signin.title', { agent, host })}</h2>
+        <IconButton
+          icon="x"
+          label={t('settings.close')}
+          onClick={done}
+        />
+      </div>
       {!started && (
         <>
           {offers.console && (
-            <label>
-              {t('signin.account')}
-              <span>
+            <div className="setting-row compact">
+              <span className="xs muted">{t('signin.account')}</span>
+              <div className="setting-ctl">
                 <Seg
                   value={ways.console ? 'console' : 'sub'}
                   label={t('signin.account')}
@@ -77,39 +83,40 @@ export function SignInDialog({
                   ]}
                   onChange={(v) => setWays((w) => ({ ...w, console: v === 'console' }))}
                 />
-              </span>
-            </label>
+              </div>
+            </div>
           )}
           {offers.sso && (
-            <label>
-              {t('signin.sso')}
-              <span>
+            <div className="setting-row compact">
+              <span className="xs muted">{t('signin.sso')}</span>
+              <div className="setting-ctl">
                 <Switch
                   checked={!!ways.sso}
+                  aria-label={t('signin.sso')}
                   onChange={(e) => setWays((w) => ({ ...w, sso: e.currentTarget.checked }))}
                 />
-              </span>
-            </label>
+              </div>
+            </div>
           )}
-          {offers.console && <p className="dim small">{t('signin.consoleHint')}</p>}
+          {offers.console && <p className="muted">{t('signin.consoleHint')}</p>}
         </>
       )}
-      {started && s.state === 'asking' && <p className="dim">{t('signin.start')}</p>}
-      {s.state === 'checking' && <p className="dim">{t('signin.checking')}</p>}
+      {started && s.state === 'asking' && <p className="muted">{t('signin.start')}</p>}
+      {s.state === 'checking' && <p className="muted">{t('signin.checking')}</p>}
       {s.state === 'waiting' && (
         <>
           <p>{t(s.send ? 'signin.paste' : s.code ? 'signin.device' : 'signin.browser')}</p>
-          <div className="sign-in-url">
+          <div className="hrow gap-2">
             <button
               type="button"
-              className="link mono trunc"
+              className="link mono trunc grow"
               onClick={() => open(s.url)}
             >
               {s.url}
             </button>
             <button
               type="button"
-              className="sm"
+              className="btn sm"
               onClick={() => (s.code ? copy(s.url) : open(s.url))}
             >
               {t(s.code ? 'chat.copy' : 'signin.reopen')}
@@ -117,10 +124,12 @@ export function SignInDialog({
           </div>
           {s.code && (
             <>
-              <div className="sign-in-code mono">{s.code}</div>
+              <div className="card items-center">
+                <b className="title mono">{s.code}</b>
+              </div>
               <button
                 type="button"
-                className="sm"
+                className="btn sm"
                 onClick={() => copy(s.code!)}
               >
                 {t('signin.copyCode')}
@@ -129,11 +138,11 @@ export function SignInDialog({
           )}
           {s.send && (
             <form
-              className="sign-in-paste"
+              className="hrow gap-2"
               onSubmit={(e) => (e.preventDefault(), code.trim() && s.send!(code.trim()))}
             >
               <input
-                className="mono"
+                className="input mono grow"
                 autoFocus
                 value={code}
                 placeholder={t('signin.codeField')}
@@ -142,29 +151,36 @@ export function SignInDialog({
               />
               <button
                 type="submit"
-                className="primary"
+                className="btn solid"
                 disabled={!code.trim()}
               >
                 {t('signin.send')}
               </button>
             </form>
           )}
-          <p className="dim small">{t('signin.wait')}</p>
+          <p className="muted">{t('signin.wait')}</p>
         </>
       )}
       {s.state === 'done' && <p className="ok">{t('signin.ok')}</p>}
-      {s.state === 'done' && s.account && <p className="small">{accountLine(s.account)}</p>}
+      {s.state === 'done' && s.account && <p>{accountLine(s.account)}</p>}
       {s.state === 'failed' && (
         <p className="warn">
           {t('signin.failed')}
           {s.error && `: ${s.error}`}
         </p>
       )}
-      <div className="actions">
+      <div className="dialog-foot">
+        <button
+          type="button"
+          className={s.state === 'done' ? 'btn solid' : 'btn'}
+          onClick={done}
+        >
+          {t(s.state === 'done' || s.state === 'failed' ? 'signin.close' : 'signin.cancel')}
+        </button>
         {!started && (
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             onClick={() => setStarted(true)}
           >
             {t('signin.go')}
@@ -173,7 +189,7 @@ export function SignInDialog({
         {s.state === 'failed' && (
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             onClick={() =>
               offers.console || offers.sso ? (setStarted(false), setS({ state: 'asking' })) : setRun((n) => n + 1)
             } // the account asked again
@@ -181,13 +197,6 @@ export function SignInDialog({
             {t('signin.again')}
           </button>
         )}
-        <button
-          type="button"
-          className={s.state === 'done' ? 'primary' : undefined}
-          onClick={done}
-        >
-          {t(s.state === 'done' || s.state === 'failed' ? 'signin.close' : 'signin.cancel')}
-        </button>
       </div>
     </Dialog>
   )

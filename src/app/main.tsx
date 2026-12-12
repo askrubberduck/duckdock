@@ -15,15 +15,7 @@ import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
-import {
-  keepHidden,
-  peekPorts,
-  peekStatus,
-  useHostReads,
-  useListReads,
-  usePorts,
-  useScriptPorts,
-} from '../client/scope.ts'
+import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -79,7 +71,7 @@ import {
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Overlay, SignInAsk } from './overlay.ts'
 import { usePanel } from './panel.tsx'
-import type { BarActions, BarModel } from './panes/bar.tsx'
+import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
   chatView,
   useChatPane,
@@ -100,7 +92,6 @@ import type { SettingsTab } from './settings.tsx'
 import { shelf } from './shared.ts'
 import { type SideActions, Sidebar } from './side.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
-import { Icon } from './ui/icons.tsx'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -515,23 +506,21 @@ function App({ client }: { client: WsClient }) {
   const hostActs = { client, setOverlay, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
-  const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
+  const waitingLine = ({ h, w }: (typeof others)[number]) => {
     const failed = w.every((x) => x.m === 'error')
     return (
       <button
         key={h.name}
-        className={`ghost ${cls}`}
+        type="button"
+        className="nav-it"
         title={t(failed ? 'side.failedOnTip' : 'side.waitingOnTip', { host: h.name })}
         onClick={() => pickChat(h.name, w[0]!.s)}
       >
-        <span className="badge solid">{w.length}</span>
-        <span className="lnk">{tn(failed ? 'side.failedOn' : 'side.waitingOn', w.length, { host: h.name })}</span>
-        <span className="go">
-          <Icon
-            name="chevronRight"
-            size={12}
-          />
+        <span className="lead">
+          <span className="badge-need">{w.length}</span>
+          <span className="trunc">{tn(failed ? 'side.failedOn' : 'side.waitingOn', w.length, { host: h.name })}</span>
         </span>
+        <span className="meta">›</span>
       </button>
     )
   }
@@ -563,15 +552,7 @@ function App({ client }: { client: WsClient }) {
     deleteGroup,
     archiveWs,
     restoreWs,
-    dock: { add: (at) => (unfoldSide(), dock.add(at)) },
-    setCompose,
-    pickWs,
-    showChanges,
-    review,
     editorItems,
-    wsViewOpen,
-    viewsOf,
-    portsOf: peekPorts,
     removeWs,
     curHost,
     newChatIn,
@@ -603,6 +584,8 @@ function App({ client }: { client: WsClient }) {
   const sideActions: SideActions = {
     call,
     hostItems,
+    hostCard: (host, at) => setHostOpen({ host, at }),
+    help: () => setOverlay({ k: 'keys' }),
     hostBrowser: (h) => hostActsOf(h, hostActs).browser,
     settings: () => settings(),
     palette: (q) => setOverlay({ k: 'palette', q }),
@@ -647,7 +630,8 @@ function App({ client }: { client: WsClient }) {
     report: { on: overlay?.k === 'report' || overlay?.k === 'accounts', open: () => setOverlay({ k: 'report' }) },
     board: {
       on: overlay?.k === 'board' && !overlay.all ? key(overlay.host, overlay.project) : null,
-      open: (host, project) => setOverlay({ k: 'board', host, project }),
+      all: overlay?.k === 'board' && !!overlay.all,
+      open: (host, project, all) => setOverlay({ k: 'board', host, project, ...(all && { all }) }),
     },
     factory: {
       on: overlay?.k === 'factory',
@@ -716,6 +700,7 @@ function App({ client }: { client: WsClient }) {
       checkUpdate,
       hostCard,
       putWs,
+      setFeed,
       split: (dir) => panes.split(panes.pane, dir), // the pane as it is: a chat's view is "chat"
     },
   )
@@ -764,6 +749,10 @@ function App({ client }: { client: WsClient }) {
     menuOn,
     wsMenu,
     chatMenu: chatTabMenu,
+    // Diff: All changes in the main area (phone.html screen 4); Files: the panel's list; Run: the dock
+    phoneTab: (x) =>
+      x === 'changes' ? showChanges() : x === 'run' ? (showRun(), panes.foldDock(false), unfoldSide()) : showPanel(x),
+    back: () => (drawers.close(), setView('chat')),
   }
   // Every chat pane's view: the selected chat's here, a child's in its pane (chatPanes).
   const chatViewModel: ChatViewModel = {
@@ -949,6 +938,17 @@ function App({ client }: { client: WsClient }) {
     column: area.side,
     strip: panes.strip,
     width: l.width,
+    phead:
+      phone
+      && phoneHead(
+        barModel,
+        barActs,
+        panes.shown.includes(panelPane('files'))
+          ? 'files'
+          : panes.shown.includes(panelPane('changes'))
+            ? 'changes'
+            : 'run',
+      ),
   }
   const sidePaneActs: SidePaneActions = {
     closeSide: drawers.close,
@@ -958,7 +958,6 @@ function App({ client }: { client: WsClient }) {
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {
     setCard: setHostOpen,
-    cmd,
     hostCard: { client, setOverlay, settings, pickChat, install },
     selfUpdate,
   }

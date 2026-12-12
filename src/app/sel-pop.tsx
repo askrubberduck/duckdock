@@ -210,7 +210,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
       onMouseDown={(e) => e.preventDefault()} // the selection stays
     >
       {acts.add && (
-        <button onClick={add}>
+        <button
+          className="btn ghost sm"
+          onClick={add}
+        >
           <Icon
             name="plus"
             size={14}
@@ -219,7 +222,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
           <kbd>{MOD}L</kbd>
         </button>
       )}
-      <button onClick={() => setReplying('reply')}>
+      <button
+        className="btn ghost sm"
+        onClick={() => setReplying('reply')}
+      >
         <Icon
           name="reply"
           size={14}
@@ -227,7 +233,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
         {t('chat.reply')}
       </button>
       {acts.thread && (
-        <button onClick={() => setReplying('thread')}>
+        <button
+          className="btn ghost sm"
+          onClick={() => setReplying('thread')}
+        >
           <Icon
             name="quote"
             size={14}
@@ -236,7 +245,10 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
         </button>
       )}
       {acts.sub && (
-        <button onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}>
+        <button
+          className="btn ghost sm"
+          onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}
+        >
           <span aria-hidden>⑂</span>
           {t('sub.ask')}
         </button>
@@ -279,13 +291,14 @@ export function ReplyBox({
       style={style}
     >
       <div
-        className="q trunc"
+        className="quote trunc"
         title={quote}
       >
         {quote.split('\n').find((l) => l.trim()) ?? quote}
       </div>
-      <div className="row">
+      <div className="hrow">
         <textarea
+          className="textarea grow"
           autoFocus
           rows={2}
           value={reply}
@@ -298,7 +311,7 @@ export function ReplyBox({
           }}
         />
         <button
-          className="primary sm icon-only"
+          className="btn solid sm icon-only"
           disabled={!reply.trim() || sending}
           title={t(LABEL[to])}
           aria-label={t(LABEL[to])}

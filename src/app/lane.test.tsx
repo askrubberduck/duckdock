@@ -181,7 +181,7 @@ test("the lane's review card and dispute need are the Factory's Verdict and Disp
     },
   }
   const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"')
+  expect(d).toContain('class="decision fac-dispute" role="region" aria-label="disputes c2"')
   expect(d).toContain('⚖ The builder disputes c2: “under 1 s”')
   expect(d).toContain('another ticket')
   expect(d).toContain('1.8 s')
@@ -227,7 +227,7 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
     pin: { ...m.v.lane!.pin, need: { k: 'accept' as const } },
   }
   const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="ask fac-doc-card"')
+  expect(d).toContain('class="decision fac-doc-card"')
   expect(d).toContain(
     `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
   )
@@ -274,7 +274,7 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
     },
     pin: { ...m.v.lane!.pin, need: { k: 'resolve', why: 'review failed: c2' } },
   }
-  expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="sm primary">Rework</)
+  expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="btn sm solid">Rework</)
   let el: ReactNode
   function C() {
     el = NeedCard({ lane })
@@ -334,7 +334,7 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   expect(kindLine({ ...k.role, kind: 'chat' }, k.all)).toBeNull()
   // in the pin's place: its needs-you and Answer ride on the line
   const parked = { ...line(k.builder).l, need: { k: 'resolve', why: 'tests fail' } as const }
-  expect(pin(parked)).toMatch(/needs you: tests fail<\/span><button class="sm primary">Answer<\/button>/)
+  expect(pin(parked)).toMatch(/needs you: tests fail<\/span><button class="btn sm solid">Answer<\/button>/)
   // an archived checker stays among them (its link opens it, as the sidebar's archive does)
   expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2')
   // the chat it checks gone: the title it knows, else "removed chat", as text

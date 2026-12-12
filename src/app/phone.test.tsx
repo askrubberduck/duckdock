@@ -26,6 +26,7 @@ import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
+import { Select } from './ui/menu.tsx'
 import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
@@ -86,11 +87,11 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   const w = await host(() =>
     TicketActs({ client, k: 'ENG-142', at: 'In Progress', done: () => reads++, open: (k) => void (opened = k) }),
   )
-  const select = () => w.find((e) => e.type === 'select' && e.props['aria-label'] === t('ticket.moveTo'))[0]!
-  const opts = w.find((e) => e.type === 'option').map((e) => text(e.props.children))
+  const select = () => w.find((e) => e.type === Select && e.props.label === t('ticket.moveTo'))[0]!
+  const opts = select().props.options.map((o: { label: string }) => o.label)
   expect(opts).toEqual(['In Progress', 'Todo', 'Done']) // the current one first, not offered again
-  const done = w.find((e) => e.type === 'option' && text(e.props.children) === 'Done')[0]!
-  await act(async () => select().props.onChange({ target: { value: done.props.value } }))
+  const done = select().props.options.find((o: { label: string }) => o.label === 'Done')!
+  await act(async () => select().props.onChange(done.value))
   await w.settle()
   const area = () => w.find((e) => e.type === 'textarea' && e.props['aria-label'] === t('ticket.comment'))[0]!
   const button = (label: string) => w.find((e) => e.type === 'button' && text(e.props.children) === label)[0]!
@@ -112,7 +113,7 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   await act(async () => button(t('ticket.create')).props.onClick())
   await w.settle()
   expect(calls).toEqual([
-    ['move', 'ENG-142', done.props.value, undefined],
+    ['move', 'ENG-142', done.value, undefined],
     ['comment', 'ENG-142', 'looks good', undefined],
     ['create', { title: 'Follow-up', body: 'the rest', parent: 'ENG-142' }, undefined],
   ])
@@ -140,22 +141,23 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
     })
   const nav = (el: ReactNode) =>
     all(el)
-      .filter((e) => e.props.className?.startsWith?.('ghost nav-item'))
+      .filter((e) => e.props.className?.startsWith?.('nav-it'))
       .map((e) => text(e.props.children))
   const d = await host(settings)
-  expect(nav(d.el())).toContain(t('cmd.addHost'))
+  expect(nav(d.el())).toContain(`${t('settings.page.hub')}`)
   d.done()
   ;(width(390), asRemote(true))
   const r = await host(settings)
   const pages = nav(r.el())
   expect(pages).not.toContain(t('cmd.addHost'))
   for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
-  // Remote access is the access group's one page: no empty heading over nothing (the 2026-12-06 regroup)
-  const heads = r.find((e) => e.props.className === 'nav-group').map((e) => text(e.props.children))
-  expect(heads).toContain(t('settings.group.hostGroups'))
-  expect(heads).not.toContain(t('settings.group.access'))
+  // the fleet's projects and hosts are one item each in its one group, not a list each (the design's settings-all)
+  const heads = r.find((e) => e.props.className === 'rail-lbl').map((e) => text(e.props.children))
+  expect(
+    heads.filter((x) => x.startsWith(t('settings.group.fleet', { projects: 0, hosts: 0 }).split(' (')[0]!)),
+  ).toHaveLength(1)
   expect(pages).toContain(t('settings.page.agents'))
-  expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
+  expect(text(all(r.el()).find((e) => e.type === 'h1')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
   // no Archive here: a host's own history and checkpoints stay on its Overview (HostKeep), not a link to nowhere
   const hp = await host(() =>
@@ -233,16 +235,17 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
       client: { call: mock.call, on: mock.on } as never,
       copy: false,
       files: false,
-      toHost() {},
     }),
   )
   await r.settle()
+  // the head's Add variable opens the add form
+  await act(async () => r.find((e) => e.props.className === 'btn solid sm')[0]!.props.onClick())
+  await r.settle()
   const page = html(r.el())
-  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 44px') // the mockup's three columns
+  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 88px') // the mockup's three columns
   expect(page).not.toContain('ls-head')
-  // the badge in the name's cell; «Into all chats» off: dock.json is the computer's
-  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="badge">/)
-  expect(page).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled)/)
+  // the masked value in the name's cell
+  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="meta">/)
   expect(page).not.toContain(t('vault.deleteGo'))
   expect(page).toContain(t('env.phone').replaceAll("'", '&#x27;'))
   expect(page).toContain(`disabled="">${t('env.kindVar')}</button>`) // a variable is the computer's to add
@@ -256,18 +259,19 @@ test('the factory at 390 px: its views as tabs, the YOU strip on top; the board 
   ;(width(390), asRemote(true))
   const m = await mount(client)
   const tabs = () =>
-    all(m.find((e) => e.props.className === 'tabs'))
+    all(m.find((e) => e.props.className === 'tabs bare'))
       .filter((e) => e.props.role === 'tab')
       .map((e) => [text(e.props.children), e.props['aria-selected']])
   expect(tabs()).toEqual([
     [t('factory.tab.floor'), true],
     [t('factory.tab.board'), false],
+    [t('factory.tab.lessons'), false],
   ])
   expect(all(m.v.el).some((e) => e.props['data-you'])).toBe(true)
   await m.press(t('factory.tab.board'))
   expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('QUEUE') // the phone's column
   await act(async () =>
-    all(m.find((e) => e.props.className === 'ptabs'))
+    all(m.find((e) => e.props['data-cols']))
       .find((e) => e.type === 'button' && e.props.children[0] === 'WORK')!
       .props.onClick(),
   )

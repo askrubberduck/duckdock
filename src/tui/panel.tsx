@@ -566,7 +566,7 @@ export function Tabs({
                   fg
                   ?? C[
                     tabRole({ away: !on, released: ss[i]!.status === 'released', error: ms[i] === 'error', unread: u })
-                      ?? 'dim'
+                      ?? 'muted'
                   ]
                 }
                 flexShrink={0}

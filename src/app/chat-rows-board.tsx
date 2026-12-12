@@ -101,7 +101,7 @@ export function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: Op
         </span>
       </div>
       {p.title && (
-        <b className="msg-title">
+        <b className="strong">
           <TicketText s={p.title} />
         </b>
       )}
@@ -109,14 +109,14 @@ export function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: Op
         <Markdown text={p.text} />
       ) : (
         p.lines.length > 0 && (
-          <div className="msg-body dim">
+          <div className="msg-body muted">
             <TicketText s={p.lines.join('\n')} />
           </div>
         )
       )}
       {p.more && (
         <button
-          className="link small"
+          className="link"
           onClick={() => o.toggle(at, open)}
         >
           {open ? t('fsay.collapse') : `${tn('fsay.chars', p.text.length)} · ${t('fsay.expand')}`}

@@ -66,7 +66,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
   return {
     age:
       on && from !== undefined ? (
-        <span className="hint run-age trunc">
+        <span className="flex-none">
           <Elapsed from={since(from)} />
         </span>
       ) : null,
@@ -81,13 +81,22 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 }
 
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
-  ms === undefined ? null : <span className={`run-end${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
+  ms === undefined ? null : <span className={`flex-none${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // also: runs on the click too (a user message remembers its files).
-export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => (
+// className: reveal, unless its row reveals it as a whole.
+export const CopyBtn = ({
+  text,
+  also,
+  className = 'reveal',
+}: {
+  text: string
+  also?: () => void
+  className?: string
+}) => (
   <IconButton
     icon="copy"
-    className="copy reveal"
+    className={className}
     label={t('chat.copy')}
     onClick={() => (copy(text), also?.())}
   />
@@ -96,7 +105,7 @@ export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => 
 // Fork: the chat up to seq, to the place picked (forkMenu).
 export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
   <MenuButton
-    className="x copy reveal"
+    className="icon-btn"
     label={t('fork.here')}
     items={() => forkMenu(seq, fork)}
   >
@@ -107,7 +116,7 @@ export const ForkBtn = ({ seq, fork }: { seq: number; fork: ForkAt }) => (
 // Hand off: a decided plan, to the new-chat form at the place picked (placeMenu).
 export const HandBtn = ({ go, hosts }: { go: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }) => (
   <MenuButton
-    className="x copy reveal"
+    className="icon-btn"
     label={t('ap.handoffPlan')}
     items={() => placeMenu(go, hosts)}
   >
@@ -123,7 +132,7 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   search: 'search',
   web: 'globe',
   skill: 'zap',
-  agent: 'sparkles',
+  agent: 'gitFork',
   mcp: 'plug',
   todo: 'listChecks',
   tool: 'wrench',
@@ -143,8 +152,12 @@ export function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
     <b className="mk-bang trunc">!</b>
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
+  ) : l.state === 'err' ? (
+    <span className="hstack err">
+      <Icon name="x" />
+    </span>
   ) : (
-    <Icon name={l.state === 'err' ? 'x' : STEP_ICON[l.kind]} />
+    <Icon name={STEP_ICON[l.kind]} />
   )
 }
 
@@ -162,34 +175,36 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
 export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
   const ans = end?.answers
   return (
-    <div className={`qa${end ? ' done' : ''}`}>
-      <div className="qa-h">
+    <div className={`decision ${end ? 'settled' : 'question'} qa-done`}>
+      <div className="hrow gap-2">
         {!end ? (
           <>
             {tn('q.asked', e.questions.length)}
-            <span className="dim small">{t('q.below')}</span>
+            <span className="meta">{t('q.below')}</span>
           </>
         ) : (
           <>
-            <Icon
-              name={ans ? 'check' : 'x'}
-              size={12}
-            />
+            <span className={ans ? 'ok' : 'muted'}>{ans ? '✓' : '✕'}</span>
             {t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
           </>
         )}
       </div>
-      <dl>
-        {e.questions.map((x, j) => (
-          <div key={j}>
-            <dt>
-              {x.header && <span className="q-chip">{x.header}</span>}
-              <span>{x.text}</span>
-            </dt>
-            {ans && <dd>{x.secret ? '••••••' : ans[j]?.join(', ')}</dd>}
-          </div>
-        ))}
-      </dl>
+      {e.questions.map((x, j) => (
+        <div
+          key={j}
+          className="qa-row"
+        >
+          <span
+            className="muted trunc"
+            title={x.text}
+          >{`${j + 1}. ${x.header || x.text}`}</span>
+          {ans ? (
+            <b>{x.secret ? '••••••' : ans[j]?.join(', ')}</b>
+          ) : (
+            <span className="muted">{x.header ? x.text : ''}</span>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -234,6 +249,7 @@ export function Row({
   head,
   title,
   className,
+  line = 'tool-line',
   style,
   tool,
   children,
@@ -243,6 +259,7 @@ export function Row({
   head: ReactNode
   title?: string
   className?: string
+  line?: string // the summary's class: a step's tool line, a fold row, none
   style?: CSSProperties
   tool?: string // openTool scrolls to it
   children: ReactNode
@@ -257,7 +274,12 @@ export function Row({
       open={open}
       onToggle={(e) => e.currentTarget.open !== open && o.toggle(at, open)}
     >
-      <summary title={title}>{head}</summary>
+      <summary
+        className={line || undefined}
+        title={title}
+      >
+        {head}
+      </summary>
       {children}
     </details>
   )
@@ -276,19 +298,20 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
   const runs = callRuns(r, running, { bg: !!k && taskRuns(k, x.id) }),
     l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
     no = deniedBy(r) // duckdock's check denied its start
-  const className = `tool${r?.isError ? ' bad' : ''}`
   const head = (
     <>
-      <Mark l={l} />
-      <b className="trunc">{t('step.agent')}</b>
-      <span className="sum trunc">
-        {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
-        <TicketText s={summary(x.call?.input)} />
+      <span className="hstack">
+        <Mark l={l} />
+        <b className="flex-none">{t('step.agent')}</b>
+        <span className="mono trunc">
+          {agentWho(x.call?.input) && `${agentWho(x.call?.input)} · `}
+          <TicketText s={summary(x.call?.input)} />
+        </span>
       </span>
       {no ? (
-        <span className="hint trunc err">{t('sub.denied')}</span>
+        <span className="meta err trunc">{t('sub.denied')}</span>
       ) : (
-        <span className="hint trunc">
+        <span className="meta trunc">
           {tn('count.toolUses', uses)}
           {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
           {runs && now && ` · ${now}`}
@@ -301,15 +324,18 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
   )
   if (no)
     return (
-      <div data-tool={x.id}>
-        <div className={className}>{head}</div>
-        <div className="err small deny-why">{no}</div>
+      <div
+        className="vstack gap-1"
+        data-tool={x.id}
+      >
+        <div className="tool-line">{head}</div>
+        <div className="err deny-why">{no}</div>
       </div>
     )
   return (
     <Row
       at={openKey(x)}
-      className={className}
+      className="tool-step"
       tool={x.id}
       head={head}
     >
@@ -366,66 +392,69 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
-  const className = `tool${bad ? ' bad' : ''}`
   // a read of one file with a rendered view (an image, a pdf, html, md): open, it shows as its tab does
   const shown = s.kind === 'read' && s.done && !bad && s.files?.length === 1 && rendered(s.files[0]!) && s.files[0]
   const head = (
     <>
-      <Mark l={l} />
-      <b className="trunc">{s.title}</b>
-      <span className="sum trunc">
-        <TicketText s={s.preview} />
+      <span className="hstack mono">
+        <Mark l={l} />
+        <span className="flex-none">{s.title}</span>
+        <b className="trunc">
+          <TicketText s={s.preview} />
+        </b>
+        {denied(x.decision) && <span className="err flex-none">{decision}</span>}
+        {!compact && x.ans?.by && x.ans.message && <span className="muted trunc">· {x.ans.message}</span>}
       </span>
-      {denied(x.decision) && <span className="err">{decision}</span>}
-      {!compact && x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
-      {live.age
-        ?? (l.state === 'cut' ? (
-          <span className="hint trunc">{t('chat.interrupted')}</span>
-        ) : (
-          !compact
-          && !ch
-          && !(s.act && !s.error)
-          && !(s.error && !why)
-          && (why || read || out) && (
-            <span className={`hint trunc${why || read ? '' : ' out'}`}>
-              {why ? (
-                <>
-                  <span className="err">{why}</span>
-                  {shell && x.result && ' ·'}
-                </>
-              ) : read ? (
-                read
-              ) : (
-                <>
-                  {first}
-                  {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                </>
-              )}
-            </span>
-          )
-        ))}
-      {shell && x.result && (
-        <RunEnd
-          ms={s.ms}
-          ok={!s.isError}
-          code={exitCode(out)}
-        />
-      )}
-      {ch && (
-        <Stat
-          className="stat"
-          title={ch.path}
-          add={ch.add}
-          del={ch.del}
-        />
-      )}
+      <span className="hstack meta">
+        {live.age
+          ?? (l.state === 'cut' ? (
+            <span className="trunc">{t('chat.interrupted')}</span>
+          ) : (
+            !compact
+            && !ch
+            && !(s.act && !s.error)
+            && !(s.error && !why)
+            && (why || read || out) && (
+              <span className={`trunc${why || read ? '' : ' out'}`}>
+                {why ? (
+                  <>
+                    <span className="err">{why}</span>
+                    {shell && x.result && ' ·'}
+                  </>
+                ) : read ? (
+                  read
+                ) : (
+                  <>
+                    {first}
+                    {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                  </>
+                )}
+              </span>
+            )
+          ))}
+        {shell && x.result && (
+          <RunEnd
+            ms={s.ms}
+            ok={!s.isError}
+            code={exitCode(out)}
+          />
+        )}
+        {ch && (
+          <Stat
+            className="flex-none"
+            title={ch.path}
+            add={ch.add}
+            del={ch.del}
+          />
+        )}
+      </span>
     </>
   )
   return (
     <>
       <Row
         at={openKey(x)}
-        className={className}
+        className="tool-step"
         title={
           [!denied(x.decision) && decision, s.ms !== undefined && timer(s.ms)].filter(Boolean).join(' · ') || undefined
         }
@@ -456,12 +485,13 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
 export const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
   <Row
     at={rowKey(e.seq)}
-    className="tool think"
+    className="tool-step think"
+    line="fold-row"
     head={
       <>
-        <Icon name={STEP_ICON.think} />
-        <b className="trunc">{t('step.thinking')}</b>
-        <span className="sum trunc">{thinkStep(e.text).preview}</span>
+        <Chev />
+        <span className="xs flex-none">{t('step.thinking')}</span>
+        <span className="xs trunc">{thinkStep(e.text).preview}</span>
       </>
     }
   >
@@ -481,11 +511,13 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
     x.kind === 'thinking' ? (
       <div
         key={i}
-        className="tool think live"
+        className="fold-row"
       >
-        <Icon name={STEP_ICON.think} />
-        <b className="trunc">{t('step.thinkingLive')}</b>
-        <span className="sum trunc">{x.line}</span>
+        <span className="mk-run">
+          <Icon name={STEP_ICON.think} />
+        </span>
+        <span className="xs flex-none">{t('step.thinkingLive')}</span>
+        <span className="xs trunc">{x.line}</span>
       </div>
     ) : (
       <div
@@ -508,28 +540,32 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
   const head = (
     <>
-      <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
-      <b className="trunc">{t('step.shell')}</b>
-      <span className="sum mono trunc">{i.e.command}</span>
-      {live.age ?? (
-        <span className="hint trunc">
-          {first || t('panel.noOutput')}
-          {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-        </span>
-      )}
-      {end && (
-        <RunEnd
-          ms={end.ts - i.e.ts}
-          ok={!bad}
-          code={end.exitCode}
-        />
-      )}
+      <span className="hstack mono">
+        <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
+        <span className="flex-none">{t('step.shell')}</span>
+        <b className="trunc">{i.e.command}</b>
+      </span>
+      <span className="hstack meta">
+        {live.age ?? (
+          <span className="trunc">
+            {first || t('panel.noOutput')}
+            {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+          </span>
+        )}
+        {end && (
+          <RunEnd
+            ms={end.ts - i.e.ts}
+            ok={!bad}
+            code={end.exitCode}
+          />
+        )}
+      </span>
     </>
   )
   return rest.length ? (
     <Row
       at={openKey(i)}
-      className={`tool${bad ? ' bad' : ''}`}
+      className="tool-step"
       head={head}
     >
       <pre className="log">
@@ -539,7 +575,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
     </Row>
   ) : (
     <>
-      <div className={`tool${bad ? ' bad' : ''}`}>{head}</div>
+      <div className="tool-line">{head}</div>
       {live.lines}
     </>
   )
@@ -549,18 +585,20 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
 export type Link = (id: string) => { title: string; agent?: AgentKind; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
-  <div className="handoff-row dim small">
-    <Icon name="arrowUpRight" />
-    {open ? (
-      <button
-        className="link"
-        onClick={open}
-      >
-        {text}
-      </button>
-    ) : (
-      text
-    )}
+  <div className="trans-line">
+    <span className="hstack">
+      <Icon name="arrowUpRight" />
+      {open ? (
+        <button
+          className="link"
+          onClick={open}
+        >
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </span>
   </div>
 )
 
@@ -584,7 +622,7 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     open ? (
       <button
         key={e.seq}
-        className="link small omitted"
+        className="link omitted"
         onClick={() => open(e.seq)}
       >
         {t('ev.omitted', { what: e.omitted! })}
@@ -592,7 +630,7 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ) : (
       <span
         key={e.seq}
-        className="dim small omitted"
+        className="muted omitted"
       >
         {t('ev.notShown', { what: e.omitted! })}
       </span>
@@ -612,9 +650,10 @@ export function PlanFrom({
   cancel?: () => void
 }) {
   return (
-    <div className="plan-block">
+    <div className="decision plan">
       <Row
         at={at}
+        line=""
         head={
           <>
             <Chev />
@@ -623,7 +662,7 @@ export function PlanFrom({
             {cancel && (
               <IconButton
                 icon="x"
-                className="plan-cancel"
+                className="ml-auto"
                 label={t('ap.handoffCancel')}
                 onClick={(ev) => (ev.preventDefault(), cancel())}
               />
@@ -643,7 +682,7 @@ export function PendingBubble({ p }: { p: PendingSend }) {
     p.progress && p.progress.total > 0 ? Math.min(100, Math.round((p.progress.done / p.progress.total) * 100)) : null
   return (
     <div
-      className="msg-user pending msg-in"
+      className="user-wrap msg-in"
       role="status"
       aria-live="polite"
     >
@@ -662,7 +701,7 @@ export function PendingBubble({ p }: { p: PendingSend }) {
         </div>
       )}
       {(p.text || !p.atts.length) && (
-        <div className="bubble">
+        <div className="user-msg sending">
           <TicketText s={p.text} />
           <span
             className={`send-prog${pct === null ? ' indet' : ''}`}
@@ -672,13 +711,13 @@ export function PendingBubble({ p }: { p: PendingSend }) {
           </span>
         </div>
       )}
-      <div className="who">
+      <div className="meta hstack">
         <span
-          className="spin"
+          className="dot hollow"
           aria-hidden
         />
         <span>{t(pct !== null ? 'chat.uploading' : 'chat.sending')}</span>
-        {pct !== null && <span className="pct">{pct}%</span>}
+        {pct !== null && <span className="ink">{pct}%</span>}
       </div>
     </div>
   )

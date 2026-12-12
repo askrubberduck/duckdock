@@ -1,14 +1,23 @@
 /** @jsxImportSource react */
 // Popover and the popup menu on it (dropdowns, right-click, chips), segmented buttons, and a filterable pick list
 // (palette, folder picker).
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 import { fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { imeKey } from '../keys.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { Empty } from './ui.tsx'
+import { Empty, InBody } from './ui.tsx'
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
@@ -75,7 +84,8 @@ export function placePop(el: HTMLElement, a: Box, side: string, w: Window) {
 // A floating surface (position: fixed) at its anchor, flipped to stay on screen: below it (a dropdown), beside it (side
 // "right": a submenu) or above it (side "up"). anchor as a function: read from the popover's element once mounted (its
 // parent's box). It closes on Esc and, unless nested (a submenu, which its root covers), on a press outside it (an
-// opener's press toggles it instead) or the window losing focus. focus: it takes the focus (unless a child took it) and
+// opener's press toggles it instead; a press in another popover, such as a menu that it opened into body, is inside) or
+// the window losing focus. focus: it takes the focus (unless a child took it) and
 // gives it back on close; without, the focused field keeps it, and a press in that field leaves it open.
 // stretch: as wide as the anchor.
 export function Popover({
@@ -126,7 +136,7 @@ export function Popover({
       const el = e.target as Element
       if (
         !ref.current?.contains(el)
-        && !el.closest?.('[aria-haspopup][aria-expanded="true"]')
+        && !el.closest?.('.pop, [aria-haspopup][aria-expanded="true"]')
         && !(!focus && prev?.contains(el))
       )
         shut.current()
@@ -227,7 +237,7 @@ export function Menu({
             aria-disabled={it.disabled}
             aria-label={it.bare ? it.label : undefined}
             title={it.title ?? (it.bare ? it.label : undefined)}
-            className={`mi${i === idx ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
+            className={`mi${i === idx ? ' is-hover' : ''}${it.checked ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))}
             onClick={(e) => (it.alt && !it.disabled && (e.metaKey || e.ctrlKey) ? (close(), it.alt()) : pick(i))}
           >
@@ -236,7 +246,7 @@ export function Menu({
             {!it.bare && (
               <span className="mi-label">
                 {it.label}
-                {it.hint && <span className="dim"> {it.hint}</span>}
+                {it.hint && <span className="muted"> {it.hint}</span>}
                 {it.note && <span className="mi-note">{it.note}</span>}
               </span>
             )}
@@ -248,7 +258,7 @@ export function Menu({
               </span>
             )}
             {it.sub && (
-              <span className="dim">
+              <span className="muted">
                 <Icon name="chevronRight" />
               </span>
             )}
@@ -384,7 +394,7 @@ export function Chip<V extends string>({
           ])
         }
       >
-        {prefix && <span className="dim">{prefix}</span>}
+        {prefix && <span className="muted">{prefix}</span>}
         {label}
         <Icon
           name="chevronDown"
@@ -550,6 +560,7 @@ export function PickList<T extends PickItem>({
   cur?: string // the current value's id: highlighted while nothing is typed
 }) {
   const list = useRef<HTMLDivElement>(null)
+  const listId = useId()
   const f = filter.toLowerCase()
   const shown = ranked(
     items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ''}`)),
@@ -561,10 +572,14 @@ export function PickList<T extends PickItem>({
   const i = Math.max(0, Math.min(idx, shown.length - 1))
   const sel = shown[i]
   useEffect(() => setIdx(start()), [f, items.length, cur])
-  useLayoutEffect(() => void list.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }), [i, f])
+  useLayoutEffect(
+    () => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+    [i, f],
+  )
   return (
     <div className="pick">
       <input
+        className="input"
         autoFocus
         value={q}
         placeholder={placeholder}
@@ -572,7 +587,7 @@ export function PickList<T extends PickItem>({
         autoComplete="off"
         role="combobox"
         aria-expanded
-        aria-controls="pick-list"
+        aria-controls={listId}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           onKey?.(e, sel)
@@ -588,7 +603,7 @@ export function PickList<T extends PickItem>({
       />
       <div
         className="pick-list"
-        id="pick-list"
+        id={listId}
         role="listbox"
         ref={list}
       >
@@ -604,15 +619,15 @@ export function PickList<T extends PickItem>({
               role="option"
               aria-selected={n === i}
               aria-disabled={x.disabled}
-              className={`row ${x.cls ?? ''}${x.disabled ? ' off' : ''}${n === i ? ' sel' : ''}`}
+              className={`row ${x.cls ?? ''}${x.disabled ? ' off' : ''}${n === i ? ' is-hover' : ''}`}
               onMouseMove={() => n !== i && setIdx(n)}
               onClick={() => !x.disabled && onPick(x)}
             >
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
               <span className="name trunc">
                 {hl(x.label, f)}
-                {x.hint && <span className="dim small"> {x.hint}</span>}
-                {x.sub && <span className="sub small trunc">{x.sub}</span>}
+                {x.hint && <span className="muted"> {x.hint}</span>}
+                {x.sub && <span className="sub trunc">{x.sub}</span>}
               </span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}
@@ -623,5 +638,97 @@ export function PickList<T extends PickItem>({
         {!shown.length && <Empty>{empty ?? t('pick.empty')}</Empty>}
       </div>
     </div>
+  )
+}
+
+// Custom non-jumping Select: uses Popover + Menu (<8 options) or searchable PickList (8+ options, e.g. 20+ projects /
+// 100+ hosts) so the OS native <select> popup never appears, while .dd-sel-sizer locks width to the widest option.
+export function Select<V extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  id,
+  name,
+  disabled,
+  className = '',
+}: {
+  value: V
+  options: (Choice<V> & { aside?: string })[]
+  onChange: (v: V) => void
+  label?: string
+  id?: string
+  name?: string
+  disabled?: boolean
+  className?: string
+}) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const [q, setQ] = useState('')
+  const cur = options.find((o) => o.value === value)
+  const searchable = options.length >= 8
+  return (
+    <span className={`dd-sel${anchor ? ' open' : ''} ${className}`.trim()}>
+      <button
+        id={id}
+        name={name}
+        type="button"
+        className="dd-sel-btn"
+        aria-haspopup={searchable ? 'listbox' : 'menu'}
+        aria-expanded={!!anchor}
+        aria-label={label && `${label}: ${cur?.label ?? value}`}
+        disabled={disabled}
+        onClick={(e) => {
+          setQ('')
+          setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())
+        }}
+      >
+        <span className="dd-sel-val">{cur?.label ?? value}</span>
+        <span
+          className="dd-sel-sizer"
+          aria-hidden="true"
+        >
+          {options.map((o) => (
+            <span key={o.value}>{o.label}</span>
+          ))}
+        </span>
+      </button>
+      {anchor
+        && (searchable ? (
+          // in body, as Menu's: inside a <label>, a click on an option would click the trigger again
+          <InBody>
+            <Popover
+              anchor={anchor}
+              close={() => setAnchor(null)}
+              className="menu"
+            >
+              <PickList
+                items={options
+                  .filter((o) => !o.disabled)
+                  .map((o) => ({ id: o.value, value: o.value, label: o.label, hint: o.aside }))}
+                q={q}
+                setQ={setQ}
+                cur={value}
+                onPick={(x) => {
+                  onChange(x.value)
+                  setAnchor(null)
+                }}
+              />
+            </Popover>
+          </InBody>
+        ) : (
+          <Menu
+            anchor={anchor}
+            close={() => setAnchor(null)}
+            items={options.map((o) => ({
+              label: o.label,
+              aside: o.aside,
+              checked: o.value === value,
+              disabled: o.disabled,
+              title: o.title,
+              act: () => onChange(o.value),
+            }))}
+          />
+        ))}
+    </span>
   )
 }

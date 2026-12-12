@@ -1,64 +1,3 @@
-/* Message (ui.tsx): a feed's message; a mark column, the head, the body; acts over its top right on hover */
-.msg {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  column-gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4) var(--sp-1);
-}
-.msg.cont {
-  padding-top: 0;
-}
-.msg:hover {
-  background: var(--hover);
-}
-.msg-mark {
-  display: grid;
-  place-items: center;
-  height: 20px;
-  color: var(--fg-muted);
-}
-.msg-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-.msg-main > * {
-  flex-shrink: 0;
-}
-.msg-main > .msg-head {
-  flex-wrap: wrap;
-  min-height: 20px;
-}
-.msg-acts {
-  display: none;
-  position: absolute;
-  top: -8px;
-  right: var(--sp-3);
-  padding: 1px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  box-shadow:
-    inset 0 0 0 1px var(--border-strong),
-    var(--shadow-sm);
-}
-.msg:hover > .msg-acts,
-.msg:focus-within > .msg-acts {
-  display: flex;
-}
-.msg-acts > .reveal {
-  visibility: visible;
-}
-/* no hover on a touch screen: the acts stay, in the flow */
-html:is(.phone, .tablet) .msg-acts {
-  display: flex;
-  position: static;
-  grid-column: 2;
-  justify-self: start;
-  box-shadow: none;
-  background: none;
-}
 /* TicketChip (ui.tsx) */
 .tk-chip {
   display: inline-flex;
@@ -67,14 +6,13 @@ html:is(.phone, .tablet) .msg-acts {
   height: var(--h-2xs);
   padding: 0 var(--sp-2);
   border: 0;
-  border-radius: var(--r-sm);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
 .tk-chip:not(:disabled):hover {
-  background: var(--surface-3);
+  background: var(--surface-2);
   cursor: pointer;
 }
 .tk-chip:disabled {
@@ -117,37 +55,6 @@ html:is(.phone, .tablet) .msg-acts {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--fg-faint);
 }
-.tk-pop {
-  position: fixed;
-  z-index: var(--z-menu);
-  display: grid;
-  gap: var(--sp-1);
-  width: 340px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-pop);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg-muted);
-  white-space: normal;
-  pointer-events: none;
-}
-.tk-pop b {
-  font: 600 var(--text-sm)/var(--font-extent) var(--font-mono);
-  color: var(--accent-text);
-  margin-right: var(--sp-2);
-}
-.tk-pop .pill.started {
-  color: var(--warn);
-}
-.tk-pop .pill.done {
-  color: var(--ok);
-}
-.tk-pop .ti {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--fg);
-}
 /* Fold (ui.tsx): capped until more; its toggle under it, not stretched */
 .fold-box + button {
   align-self: flex-start;
@@ -156,6 +63,267 @@ html:is(.phone, .tablet) .msg-acts {
   max-height: 6.2em;
   overflow: hidden;
 }
-.fold-box.over {
-  mask-image: linear-gradient(#000 70%, transparent);
+
+/* List (list.tsx): the settings lists' rows on one grid (--cols), the open one's body under it */
+.ls {
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.ls-head,
+.ls-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--sp-3);
+  align-items: center;
+  padding: 0 var(--sp-3);
+}
+.ls-head {
+  min-height: var(--h-sm);
+  font: var(--t-xs) / var(--lh-xs) var(--font-mono);
+  color: var(--fg-muted);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+.ls-item {
+  border-bottom: 1px solid var(--border);
+}
+.ls-item:last-child {
+  border-bottom: none;
+}
+.ls-row {
+  min-height: var(--h-lg);
+}
+.ls-row:hover {
+  background: var(--hover);
+}
+.ls-item.open > .ls-row {
+  background: var(--selected);
+}
+.ls-item:has(.ls-open) > .ls-row {
+  cursor: pointer;
+}
+.ls-open {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: var(--h-2xs);
+  height: var(--h-2xs);
+  cursor: pointer;
+}
+.ls-open:focus-visible,
+.ls-row:focus-visible,
+.ver .ring:focus-visible {
+  outline: 1px solid var(--fg);
+}
+.ls-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.ls-name {
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+.ls-act {
+  display: flex;
+  justify-content: flex-end;
+}
+.ls-item.off > .ls-row .ls-cell {
+  opacity: 0.5;
+}
+.ls-st .muted,
+.ls-st .ok {
+  color: var(--fg-muted);
+}
+/* A body's parts: its notes, then its buttons, the last one apart (grow). */
+.ls-body .banner {
+  margin-bottom: var(--sp-2);
+}
+.ls-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.ls-body {
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) calc(var(--sp-3) * 2 + 16px);
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+}
+
+/* code and output surfaces */
+.log {
+  font: var(--t-code) / var(--lh-code) var(--font-mono);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  padding: var(--sp-2);
+  max-height: 240px;
+  overflow: auto;
+  margin: var(--sp-1) 0;
+  white-space: pre-wrap;
+}
+
+/* Diff and code (system.css 13): syntax colours, a file's head, a hunk line, a diff line (narrow: the phone's), an
+   inline comment */
+.syn-kw {
+  color: var(--syn-kw);
+}
+.syn-ty {
+  color: var(--syn-ty);
+}
+.syn-str {
+  color: var(--syn-str);
+}
+.syn-cm {
+  color: var(--fg-faint);
+}
+.file-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.diff-hunk {
+  padding: 3px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg-faint);
+  font: 400 var(--t-xs) / 18px var(--font-mono);
+}
+.dline {
+  display: grid;
+  grid-template-columns: 44px 20px 1fr;
+  padding: 0 var(--sp-4);
+  font: 400 var(--t-code) / 21px var(--font-mono);
+}
+.dline.add {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+}
+.dline.del {
+  background: color-mix(in srgb, var(--err) 9%, transparent);
+}
+.dline .ln {
+  color: var(--fg-faint);
+  text-align: right;
+  padding-right: var(--sp-3);
+  user-select: none;
+}
+.dline.add .sg {
+  color: var(--ok);
+}
+.dline.del .sg {
+  color: var(--err);
+}
+.dline.narrow {
+  grid-template-columns: 26px 1fr;
+  padding: 0 var(--sp-2);
+  font: 400 11.5px / 19px var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.dline.narrow .ln {
+  text-align: left;
+  padding-right: 0;
+}
+.inline-cmt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 640px;
+  margin: var(--sp-2) var(--sp-4) var(--sp-2) 72px;
+  padding: var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
+}
+.inline-cmt.narrow {
+  gap: 6px;
+  margin: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) 10px;
+}
+/* Empty (ui.tsx) */
+.empty-note {
+  padding: var(--sp-3);
+  color: var(--fg-muted);
+}
+
+/* level meters: --c is muted, warn or err */
+.level {
+  --c: var(--fg-muted);
+}
+.level.warn {
+  --c: var(--warn);
+}
+.level.err {
+  --c: var(--err);
+}
+
+/* Version (version.tsx): the number and its ring */
+.ver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.ver.run .ring {
+  color: var(--fg-muted);
+}
+.ver.fail .ring {
+  color: var(--err);
+}
+.ver .pending {
+  color: var(--ok);
+  font-style: italic;
+}
+.ver .ring {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: var(--h-xs);
+  height: var(--h-xs);
+  border-radius: var(--r-full);
+  cursor: pointer;
+  color: var(--fg);
+}
+.ver svg {
+  display: block;
+}
+.ver svg .trk {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.ver svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ver .arc {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+  animation: spin 0.9s linear infinite;
+}
+.ver.fail svg .trk {
+  stroke: var(--err);
+  stroke-width: 1.8;
+}
+.ver .ok-ring {
+  display: inline-grid;
+  color: var(--ok);
+}
+.ver .ok-ring .trk {
+  stroke: var(--ok);
 }

@@ -140,11 +140,14 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   const hostsShown = [...new Set(projects.map((p) => p.host))]
   const outs = hostsShown.flatMap((host) => lists[host]!.providers.map((x) => ({ ...x, host })))
   const stopped = !!projects.length && projects.every((p) => p.halted)
+  const slots = {
+    work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
+    wip: wipMax(hostsShown.map((host) => lists[host]!)),
+  }
   const cells = board(
     toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it
     {
-      work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
-      wip: wipMax(hostsShown.map((host) => lists[host]!)),
+      ...slots,
       stopped,
       providers: outs,
       you: Math.max(0, needs - yous.length),
@@ -164,6 +167,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     toks,
     yous,
     cells,
+    slots, // the builds running and the hosts' cap (null: none)
     stopped,
     outs,
     broken,

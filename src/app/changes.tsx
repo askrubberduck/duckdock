@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The changes model the panel's list and the main view (diff.tsx, a lazy chunk) share: one workspace.diff fetch, the
 // pick (chip), the file picked, revert. Light: no @pierre/diffs here, so the panel's list loads at once.
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 
 import {
   changedFiles,
@@ -204,7 +204,7 @@ export const BaseChip = ({ c }: { c: Changes }) => (
       prefix={c.known && c.branchView ? t('diff.vs') : undefined}
       title={t('diff.baseTip')}
     />
-    {c.pick.startsWith('t:') && <span className="dim small">{t('diff.turnNote')}</span>}
+    {c.pick.startsWith('t:') && <span className="muted">{t('diff.turnNote')}</span>}
   </>
 )
 
@@ -241,7 +241,7 @@ export function ChangesList({
     return (
       <div
         key={`f${i}`}
-        className={`row${f === picked ? ' sel' : ''}`}
+        className={`row${f === picked ? ' on' : ''}`}
         style={depth ? { paddingLeft: `calc(${depth}em + var(--sp-2))` } : undefined}
         onClick={() => open(f.path)}
         title={f.prev ? `${f.prev} → ${f.path}` : f.path}
@@ -274,9 +274,8 @@ export function ChangesList({
         <div className="diff-sum">
           {c.res && files.length > 0 && (
             <>
-              <span className="dim small grow trunc">{tn('count.files', files.length)}</span>
+              <span className="muted grow trunc">{tn('count.files', files.length)}</span>
               <Stat
-                className="small"
                 add={c.sum('added')}
                 del={c.sum('removed')}
               />
@@ -302,7 +301,7 @@ export function ChangesList({
               r.kind === 'dir' ? (
                 <div
                   key={`d${r.path}`}
-                  className="row dir dim"
+                  className="row dir muted"
                   style={r.depth ? { paddingLeft: `calc(${r.depth}em + var(--sp-2))` } : undefined}
                 >
                   <Icon
@@ -321,20 +320,39 @@ export function ChangesList({
   )
 }
 
-// A file's line: its status as a coloured dot (the letter for a screen reader), dir (dim), name, +N −M.
-// a dot's class is its role, the text role's fg
-export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
+// A file's line: its status as a coloured dot (the letter for a screen reader), dir (dim), name and children at the
+// left, +N −M at the right. a dot's class is its role, the text role's fg. className: the left part's (a header's bold).
+export const FileName = ({
+  f,
+  dir,
+  className = '',
+  children,
+}: {
+  f: ChangedFile
+  dir: boolean
+  className?: string
+  children?: ReactNode
+}) => (
   <>
-    <span
-      className={`dot ${FILE_ROLE[f.status] === 'text' ? 'fg' : FILE_ROLE[f.status]}`}
-      role="img"
-      aria-label={f.status}
-      title={f.status}
-    />
-    <span className="dir">{dir && f.dir && <bdi>{f.dir}/</bdi>}</span>
-    <span className="fname trunc">{f.name}</span>
-    <span className="stat">
-      <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span>
+    <span className={`hstack grow ${className}`.trim()}>
+      <span
+        className={`dot ${FILE_ROLE[f.status] === 'text' ? 'fg' : FILE_ROLE[f.status]}`}
+        role="img"
+        aria-label={f.status}
+        title={f.status}
+      />
+      <span className="fpath">
+        {dir && f.dir && (
+          <span dir="rtl">
+            <bdi>{f.dir}/</bdi>
+          </span>
+        )}
+        <span className="trunc">{f.name}</span>
+      </span>
+      {children}
+    </span>
+    <span className="meta flex-none">
+      <span className="ok">+{f.added}</span> <span className="err">−{f.removed}</span>
     </span>
   </>
 )

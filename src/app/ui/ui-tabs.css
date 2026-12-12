@@ -1,79 +1,107 @@
-/* Tabs (ui.tsx): underlined, the current one in full, on the bar's border */
+/* Tabs (design system.css §3, ui.tsx Tabs/Tab): one tab component everywhere (views, sections, workspace docs).
+   36px high, a 2px --fg bar under the current one; a dot, an icon, a count or a close × may sit in it.
+   .seg is a value selector only: never use it to switch views or pages. */
 .tabs {
   display: flex;
   align-items: center;
-  min-width: 0;
+  gap: var(--sp-4);
+  height: 36px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
   overflow-x: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(to right, transparent, black var(--sp-2), black calc(100% - var(--sp-2)), transparent);
 }
-/* a drop line at the row's start or end sits in the fade */
-.tabs:has(.drop-l, .drop-r) {
-  mask-image: none;
+.tabs.bare {
+  border-bottom: none;
+}
+/* TabPane: only the open tab's pane shows */
+.tab-pane:not(.on) {
+  display: none;
 }
 .tabs::-webkit-scrollbar {
   display: none;
 }
 .tab {
-  position: relative;
-  flex-shrink: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
   color: var(--fg-muted);
-}
-.tabs :is(button.tab, .tab > button[role="tab"]) {
-  min-height: var(--h-tab);
-  padding: 0 var(--sp-3);
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  font-size: var(--text-sm);
-  line-height: var(--font-extent);
-  font-weight: 400;
+  font: 400 var(--t-sm) / 1 var(--font-sans);
+  cursor: pointer;
+  text-decoration: none;
   white-space: nowrap;
+  flex-shrink: 0;
 }
+.tab:hover {
+  color: var(--fg);
+}
+.tab.on,
+.tab[aria-current="page"] {
+  color: var(--fg);
+  border-bottom-color: var(--fg);
+  font-weight: 600;
+}
+.tab-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fg-faint);
+  margin-left: 2px;
+  cursor: pointer;
+}
+.tab-x:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+/* ================= App additions ================= */
+/* a strip in a row (a bar, a pane head) shrinks and scrolls: the design's flex: none would push the row wider than its
+   screen. min-height keeps its height in a column. */
+.tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 36px;
+}
+/* on touch (phone.tsx: html.phone, html.tablet) a tab is 44px high: the row grows to hold it, as .topbar does */
+html:is(.phone, .tablet) .tabs {
+  height: auto;
+}
+/* a tab with a close or extra controls: the tab is a span, its title a button inside it */
 .tab > button[role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--h-md);
+  gap: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
-.tab:hover,
-.tab.on {
-  color: var(--fg);
+.tab > button[role="tab"]:focus-visible {
+  outline-offset: 2px;
 }
-.tab.on {
-  box-shadow: inset 0 -2px var(--fg);
-}
-/* hover fills the whole tab, its close too (tab-states.html); the tab's own button takes no second fill */
-.tabs .tab:hover {
-  background-image: linear-gradient(var(--hover), var(--hover));
-}
-.tabs .tab > button[role="tab"]:hover {
-  background-image: none;
-}
-/* keyboard focus: a soft accent fill, not a ring, so the underline stays readable */
-.tabs :is(button.tab, .tab > button[role="tab"]):focus-visible {
-  outline: none;
-}
-.tabs :is(button.tab:focus-visible, .tab:has(> button[role="tab"]:focus-visible)) {
-  background-color: var(--accent-soft);
-}
-/* close (and a pinned tab's pin): a slot of its own after the title, kept on every tab so none changes width; close
-   shows on the shown tab, on hover and on keyboard focus */
-.tab > button[role="tab"]:not(:last-child) {
-  padding-right: var(--sp-1);
-}
-.tab > :is(.rm, .pin):last-child {
-  margin-right: var(--sp-1);
-}
-.tabs .tab:not(.on, :hover, :focus-within) > .rm {
+/* close shows on the current tab, on hover and on keyboard focus; its slot stays, so no tab changes width */
+.tabs .tab:not(.on, :hover, :focus-within) > .tab-x {
   visibility: hidden;
-}
-.tab > button.rm:hover:not(:disabled) {
-  color: var(--fg);
-  background-image: linear-gradient(var(--selected), var(--selected));
 }
 .tab > .pin {
   display: grid;
   place-items: center;
-  min-width: var(--h-xs);
+  min-width: 16px;
   color: var(--fg-faint);
 }

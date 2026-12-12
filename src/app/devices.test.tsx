@@ -103,7 +103,7 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   await p.settle()
   expect(pairs).toEqual(['iPhone'])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
-  expect(text(p.find(by('dim small')).map((e) => e.props.children))).toContain(ORIGIN)
+  expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
   expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one try · expires in [45]:\d\d$/)
   const q = p.find((e) => e.type === Qr)[0]!
   expect(q.props.text).toBe(`${ORIGIN}/#pair=KX7PM3QD`)
@@ -227,7 +227,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
 }, 15_000)
 
 const WHO: Who = { node: 'mac', login: 'me@x', owner: true, paired: false }
-const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h2')[0]?.props.children)
+const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h1')[0]?.props.children)
 
 test("the phone's pairing screen: code entry, a refused code, paired; revoked and a foreign login", async () => {
   const sent: string[] = []
@@ -238,7 +238,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   const input = () => p.find((e) => e.props.name === 'pair-code')[0]!
   const pairBtn = () => p.find(button(t('pair.pair')))[0]!
   expect(title(p)).toBe(t('pair.title'))
-  expect(text(p.find(by('pair-kv'))[0]!.props.children)).toBe(`${t('pair.mac')}mac${t('pair.login')}me@x ✓`)
+  expect(text(p.find(by('card flush'))[0]!.props.children)).toBe(`${t('pair.mac')}mac${t('pair.login')}me@x ✓`)
   await act(async () => input().props.onChange({ target: { value: 'kx7p-m0q' } })) // loose typing; 0 is not in the alphabet
   await p.settle()
   expect([input().props.value, pairBtn().props.disabled]).toEqual(['KX7PMQ', true])
@@ -282,7 +282,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   await p.settle()
   expect(title(p)).toBe(t('pair.okTitle'))
   expect(store.get(TOKEN)).toBe('f'.repeat(64))
-  expect(text(p.find(by('pair-kv'))[0]!.props.children)).toContain(`${t('pair.device')}iPhone`)
+  expect(text(p.find(by('card flush'))[0]!.props.children)).toContain(`${t('pair.device')}iPhone`)
   await act(async () => p.find(button(t('pair.open')))[0]!.props.onClick())
   expect(opened).toBe(1)
   p.done()

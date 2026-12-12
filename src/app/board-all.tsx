@@ -146,7 +146,7 @@ export function BoardAll({
       },
       where: () =>
         s && (
-          <span className="bd-pj">
+          <span className="badge line gap-1">
             {dot(s.n)}
             {s.name}
           </span>
@@ -163,26 +163,24 @@ export function BoardAll({
     const above = feedThreads[i - 1],
       more = replies.length - REPLIES_SHOWN,
       d = dOf(p)
-    return (
-      <div
-        key={p.id}
-        className="bd-thread"
-      >
-        {postRow(p, above && !above.replies.length ? prevOf(p, above.post) : undefined, true, d)}
-        {replies.length > 0 && (
-          <div className="bd-replies">
-            {more > 0 && (
-              <button
-                className="link small"
-                onClick={() => openThread(p)}
-              >
-                {t('board.replies', { n: more })}
-              </button>
-            )}
-            {replies.slice(-REPLIES_SHOWN).map((r, k, a) => postRow(r, a[k - 1], false, d))}
-          </div>
-        )}
-      </div>
+    return postRow(
+      p,
+      above && !above.replies.length ? prevOf(p, above.post) : undefined,
+      true,
+      d,
+      replies.length > 0 && (
+        <div className="thread">
+          {more > 0 && (
+            <button
+              className="link"
+              onClick={() => openThread(p)}
+            >
+              {t('board.replies', { n: more })}
+            </button>
+          )}
+          {replies.slice(-REPLIES_SHOWN).map((r, k, a) => postRow(r, a[k - 1], false, d))}
+        </div>
+      ),
     )
   })
 
@@ -192,13 +190,15 @@ export function BoardAll({
       <button
         key={`${x.k}:${x.only ?? ''}`}
         type="button"
-        className={`bd-it${on ? ' sel' : ''}${n ? ' un' : ''}`}
+        className={`nav-it${on ? ' on' : ''}${n ? ' strong' : ''}`}
         aria-current={on}
         onClick={() => (setV(x), openThread(null), x.only && setTo(x.only))}
       >
-        <span className="ic">{glyph}</span>
-        <span className="nm trunc">{name}</span>
-        {!!n && <span className="b">{n}</span>}
+        <span className="lead">
+          <span className="ic-slot">{glyph}</span>
+          <span className="trunc">{name}</span>
+        </span>
+        {!!n && <span className="badge-need">{n}</span>}
       </button>
     )
   }
@@ -207,58 +207,49 @@ export function BoardAll({
 
   return (
     <section
-      className="work bd"
+      className="feed"
       aria-label={t('board.title')}
     >
-      <div
-        className="bar work-bar"
-        data-tauri-drag-region
+      <nav
+        className="rail"
+        aria-label={t('board.views')}
       >
-        {nav}
-        <span className="crumb">
-          <Icon
-            name="board"
-            size={13}
-          />
-          <b>{t('board.title')}</b>
-          <ScopeSwitch
-            host={host}
-            project={project}
-            all
-            go={go}
-          />
-        </span>
-        <span className="grow" />
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
-      <div className="bd-body">
-        <nav
-          className="bd-list"
-          aria-label={t('board.views')}
+        <div className="topbar">
+          <span className="strong">{t('board.title')}</span>
+        </div>
+        <div className="rail-scroll">
+          <div className="rail-group">
+            {item({ k: 'you' }, '⚑', t('board.you'), youIn())}
+            {item({ k: 'all' }, '≡', t('board.all'))}
+          </div>
+          {scopes.length > 0 && (
+            <div className="rail-group">
+              <div className="rail-lbl">{t('board.projects')}</div>
+              {scopes.map((s) => item({ k: 'all', only: s.key }, dot(s.n), s.name, youIn(s.key)))}
+            </div>
+          )}
+        </div>
+      </nav>
+      <div className="feed-col">
+        <header
+          className="topbar"
+          data-tauri-drag-region
         >
-          {item({ k: 'you' }, '⚑', t('board.you'), youIn())}
-          {item({ k: 'all' }, '≡', t('board.all'))}
-          {scopes.length > 0 && <div className="bd-sec">{t('board.projects')}</div>}
-          {scopes.map((s) => item({ k: 'all', only: s.key }, dot(s.n), s.name, youIn(s.key)))}
-        </nav>
-        <div className="bd-main">
-          <div className="bd-head">
-            {viewed ? (
-              <>
-                {dot(viewed.n)}
-                <b>{viewed.name}</b>
-              </>
-            ) : (
-              <b>{t(v.k === 'you' ? 'board.you' : 'board.all')}</b>
-            )}
-            <span className="grow" />
+          <div className="hrow gap-2 grow">
+            {nav}
+            {viewed && dot(viewed.n)}
+            <h1 className="title trunc">{viewed ? viewed.name : t(v.k === 'you' ? 'board.you' : 'board.all')}</h1>
+            <ScopeSwitch
+              host={host}
+              project={project}
+              all
+              go={go}
+            />
+          </div>
+          <div className="hrow gap-2">
             {v.k === 'all' && (
               <button
-                className="chip sm"
+                className="chip"
                 aria-pressed={v.bots === false}
                 onClick={() => setV(({ bots: _, ...x }) => (v.bots === false ? x : { ...x, bots: false }))}
               >
@@ -267,125 +258,129 @@ export function BoardAll({
             )}
             {viewed && (
               <button
-                className="ghost sm"
+                className="btn ghost sm"
                 onClick={() => go({ host: viewed.host, project: viewed.project })}
               >
                 {t('board.pickProject')}
               </button>
             )}
+            <IconButton
+              icon="x"
+              label={`${t('settings.close')} (esc)`}
+              onClick={close}
+            />
           </div>
-          <div className="bd-cols">
-            <div
-              className="bd-feed"
-              ref={feed}
-              onScroll={(e) => {
-                const el = e.currentTarget
-                stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-              }}
+        </header>
+        <div className="feed-cols">
+          <div
+            className="feed-stream"
+            ref={feed}
+            onScroll={(e) => {
+              const el = e.currentTarget
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+            }}
+          >
+            {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
+            {rows}
+          </div>
+          {thread && td && (
+            <aside
+              className="inspector feed-thread"
+              aria-label={t('board.thread')}
             >
-              {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
-              {rows}
-            </div>
-            {thread && td && (
-              <aside
-                className="bd-side"
-                aria-label={t('board.thread')}
-              >
-                <div className="bar">
+              <div className="panel-head">
+                <span className="hrow gap-2">
                   <b>{t('board.thread')}</b>
-                  <span className="dim">{who(thread.post.author, td.chats)}</span>
-                  <span className="grow" />
-                  <IconButton
-                    icon="x"
-                    label={t('settings.close')}
-                    onClick={() => openThread(null)}
-                  />
-                </div>
-                <div className="bd-feed">
-                  {postRow(thread.post, undefined, false, td)}
-                  {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, td))}
-                </div>
-              </aside>
-            )}
-          </div>
-          <div className="bd-compose">
-            {reply && (
-              <div className="bd-re">
-                <Icon
-                  name="reply"
-                  size={12}
+                  <span className="muted trunc">{who(thread.post.author, td.chats)}</span>
+                </span>
+                <IconButton
+                  icon="x"
+                  label={t('settings.close')}
+                  onClick={() => openThread(null)}
                 />
-                {t('board.replying', { who: who(reply.author, dOf(reply).chats), at: clock(reply.ts) })}
-                <button
-                  className="link"
-                  onClick={() => (thread && reply.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
-                >
-                  {t('common.cancel')}
-                </button>
               </div>
-            )}
-            {comp && (
-              <div
-                className="bd-complete"
-                role="listbox"
-              >
-                {comp.items.map((c, i) => (
-                  <button
-                    key={c.insert}
-                    role="option"
-                    aria-selected={i === 0}
-                    className="ghost sm"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(c)}
-                  >
-                    {c.label}
-                    {c.detail && <span className="dim"> {c.detail}</span>}
-                  </button>
-                ))}
+              <div className="feed-stream">
+                {postRow(thread.post, undefined, false, td)}
+                {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, td))}
               </div>
-            )}
-            <div className="bd-in">
-              <textarea
-                ref={box}
-                rows={3}
-                value={text}
-                maxLength={MAX_MESSAGE}
-                aria-label={t('board.post')}
-                placeholder={t('board.placeholder')}
-                onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-                  if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
-                }}
+            </aside>
+          )}
+        </div>
+        <div className="feed-comp">
+          {reply && (
+            <div className="hrow gap-2 muted">
+              <Icon
+                name="reply"
+                size={12}
               />
-            </div>
-            <div className="bd-row">
-              <MenuButton
-                className="chip sm bd-sw"
-                label={t('board.pickProject')}
-                disabled={!!reply}
-                items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}
-              >
-                {target && dot(target.n)}
-                {target ? t('board.to', { project: target.name }) : ''}
-                {!reply && (
-                  <Icon
-                    name="chevronDown"
-                    size={11}
-                  />
-                )}
-              </MenuButton>
-              <span>{t('board.hint')}</span>
-              <span className="grow" />
+              {t('board.replying', { who: who(reply.author, dOf(reply).chats), at: clock(reply.ts) })}
               <button
-                className="sm primary"
-                disabled={busy || !text.trim() || !dest}
-                onClick={say}
+                className="link"
+                onClick={() => (thread && reply.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
               >
-                {t('board.post')} <kbd>{kbd('↵')}</kbd>
+                {t('common.cancel')}
               </button>
             </div>
+          )}
+          {comp && (
+            <div
+              className="menu feed-complete"
+              role="listbox"
+            >
+              {comp.items.map((c, i) => (
+                <button
+                  key={c.insert}
+                  role="option"
+                  aria-selected={i === 0}
+                  className={`mi${i === 0 ? ' is-hover' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(c)}
+                >
+                  <span className="trunc">{c.label}</span>
+                  {c.detail && <span className="meta">{c.detail}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            className="textarea w-full"
+            ref={box}
+            rows={3}
+            value={text}
+            maxLength={MAX_MESSAGE}
+            aria-label={t('board.post')}
+            placeholder={t('board.placeholder')}
+            onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
+              if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
+            }}
+          />
+          <div className="hrow gap-2 xs muted">
+            <MenuButton
+              className="chip hstack gap-1"
+              label={t('board.pickProject')}
+              disabled={!!reply}
+              items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}
+            >
+              {target && dot(target.n)}
+              {target ? t('board.to', { project: target.name }) : ''}
+              {!reply && (
+                <Icon
+                  name="chevronDown"
+                  size={11}
+                />
+              )}
+            </MenuButton>
+            <span className="grow">{t('board.hint')}</span>
+            <button
+              className="btn sm solid"
+              disabled={busy || !text.trim() || !dest}
+              onClick={say}
+            >
+              {t('board.post')} <kbd>{kbd('↵')}</kbd>
+            </button>
           </div>
         </div>
       </div>

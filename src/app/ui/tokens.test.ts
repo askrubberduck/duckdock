@@ -66,8 +66,8 @@ test('the two dark blocks are identical', () => {
 })
 
 for (const [scheme, t, grounds] of [
-  ['light', light, ['--bg', '--surface-1', '--surface-3']],
-  ['dark', dark, ['--bg', '--surface-1', '--surface-2', '--surface-3']],
+  ['light', light, ['--bg', '--surface-1', '--surface-2']],
+  ['dark', dark, ['--bg', '--surface-1', '--surface-2']],
 ] as const) {
   test(`${scheme}: every text token clears its APCA Lc over every ground`, () => {
     const low: string[] = []
@@ -81,15 +81,21 @@ for (const [scheme, t, grounds] of [
     if (lc(t.get('--accent-fg'), t.get('--accent')) < 60) low.push('--accent-fg on --accent < 60')
     // A word on --err uses --bg. Dark --err is a light pink, so --accent-fg on it is not a text pair.
     if (lc(t.get('--bg'), t.get('--err')) < 60) low.push('--bg on --err < 60')
-    // GitHub's colors: words only on an -emphasis fill; the plain ones are glyphs (the non-text floor)
-    for (const k of keys.filter((k) => /^--gh-(?!on-)[\w-]+-emphasis$/.test(k))) {
-      if (lc(t.get('--gh-on-emphasis'), t.get(k)) < 60) low.push(`--gh-on-emphasis on ${k} < 60`)
-      check(k.replace('-emphasis', ''), 30, grounds)
+    // GitHub's colors: words only on a state's fill; the plain ones are glyphs (the non-text floor)
+    for (const [fill, glyph] of [
+      ['--gh-open', '--gh-success'],
+      ['--gh-closed', '--gh-danger'],
+      ['--gh-merged', '--gh-done'],
+      ['--gh-draft', '--gh-neutral'],
+      ['--gh-pending', '--gh-attention'],
+    ] as const) {
+      if (lc(t.get('--gh-on-emphasis'), t.get(fill)) < 60) low.push(`--gh-on-emphasis on ${fill} < 60`)
+      check(glyph, 30, grounds)
     }
     // Terminal steps are in the dark block only, so the light key list never names them.
     // dim is non-body text (45). faint is a rule: it stays under 30, darker than --fg-faint.
     if (scheme === 'dark') {
-      const term = ['--bg', '--surface-1', '--surface-3']
+      const term = ['--bg', '--surface-1', '--surface-2']
       check('--tui-dim', 45, term)
       check('--tui-faint', 15, term)
     }

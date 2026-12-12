@@ -86,16 +86,18 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
     return (
       <Row
         at={openKey(i)}
-        className="tool recv-line"
+        className="tool-step recv-line"
         style={tone}
         head={
           <>
-            {glyph}
-            <b className="trunc">{f.label}</b>
-            <span className="sum trunc">
-              {f.what}: {f.text.split('\n', 1)[0]}
+            <span className="hstack mono">
+              {glyph}
+              <span className="flex-none">{f.label}</span>
+              <b className="trunc">
+                {f.what}: {f.text.split('\n', 1)[0]}
+              </b>
             </span>
-            {time}
+            <span className="meta">{time}</span>
           </>
         }
       >
@@ -139,7 +141,7 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
       </div>
       <button
         type="button"
-        className="link small more"
+        className="link more"
         aria-expanded={raw}
         onClick={() => o.toggle(ctxKey(i), raw)}
       >
@@ -167,7 +169,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     { text: said, role } = msgState(i.end)
   if (e.type === 'message_sent') {
     const go = link?.(e.to).open,
-      tone = role === 'dim' ? '' : ` ${role}`
+      tone = role === 'muted' ? '' : ` ${role}`
     return (
       <div className="msg-out">
         <div className="msg-head">
@@ -205,12 +207,16 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       />
     )
   return (
-    <div className="ask">
-      <div className="ask-q">{head}</div>
-      <pre className="log ask-what">{e.text}</pre>
-      <div className="actions">
+    <div className="decision">
+      <div className="decision-head">
+        <b>{head}</b>
+      </div>
+      <div className="output">
+        <pre>{e.text}</pre>
+      </div>
+      <div className="decision-actions">
         <button
-          className="primary sm"
+          className="btn solid sm"
           disabled={off || !deliver || !!busy}
           onClick={() => act('deliver', () => deliver?.act(e.id, true))}
         >
@@ -219,7 +225,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
         </button>
         {e.returned && (
           <button
-            className="sm"
+            className="btn sm"
             disabled={off || !deliver?.edit || !!busy}
             onClick={() => act('edit', () => deliver?.edit?.(e.id, e.text))}
           >
@@ -227,7 +233,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
           </button>
         )}
         <button
-          className="sm"
+          className="btn sm"
           disabled={off || !deliver || !!busy}
           onClick={() => act('discard', () => deliver?.act(e.id, false))}
         >
@@ -247,20 +253,19 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
   const said = t(e.doc ? 'chat.artifactDoc' : 'chat.artifact')
   return (
     <AskCard
-      className="art-card"
       head={
         <>
           {said} <b>{artName(e)}</b>
         </>
       }
       label={said}
-      aside={<span className="dim small mono trunc">{e.doc ? 'claude.ai' : e.path}</span>}
+      aside={<span className="muted mono trunc">{e.doc ? 'claude.ai' : e.path}</span>}
       foot={
         (open || e.url) && (
           <>
             {open && (
               <button
-                className="sm"
+                className="btn sm"
                 onClick={() =>
                   open({ path: e.path, title: e.title, art: { note: e.note, url: e.url, session: e.session } })
                 }
@@ -299,36 +304,50 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
             ? t('chat.openAskTunnel')
             : t('chat.openAskSystem')
   const said = t(e.by === 'cli' ? 'chat.openAskCli' : 'chat.openAsk')
+  // Decline settles the card in this view only: hostd keeps no answer to a link
+  const [declined, setDeclined] = useState(false)
   return (
-    <AskCard
-      done
-      className="open-card"
-      head={said}
-      label={said}
-      aside={host && <span className="dim small mono trunc">{host}</span>}
-      hint={hint}
-      foot={
-        <button
-          className="sm"
-          onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
-        >
-          {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
-        </button>
-      }
+    <div
+      className={declined ? 'decision settled' : 'decision'}
+      role="region"
+      aria-label={said}
     >
-      {stuck ? (
-        <span className="mono small open-url">{e.url}</span>
+      <div className="decision-head">
+        <b>{said}</b>
+        {host && <span className="meta">{host}</span>}
+      </div>
+      {stuck || declined ? (
+        <span className="url mono xs">{e.url}</span>
       ) : (
         <WebLink
           href={e.url}
           kind="host"
-          className="mono small open-url"
+          className="url mono xs"
         >
           {e.url}
         </WebLink>
       )}
       {e.note && <div className="art-note">{e.note}</div>}
-    </AskCard>
+      {declined ? (
+        <span className="xs muted">{t('chat.openAskDeclined')}</span>
+      ) : (
+        <div className="decision-actions">
+          <button
+            className="btn accent sm"
+            onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
+          >
+            {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => setDeclined(true)}
+          >
+            {t('chat.openAskDecline')}
+          </button>
+          <span className="xs muted">{hint}</span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -385,14 +404,15 @@ function CtxCard({
   return (
     <Row
       at={at}
-      className="ctx-card"
+      className="card tight ctx-card"
+      line=""
       head={
         <>
           <Chev />
           <span className="ctx-title">
             {title ? t('handoff.ctxFrom', { title }) : refs ? t('mention.ctx') : t('handoff.ctx')}
           </span>
-          <span className="dim">
+          <span className="muted">
             {[...(ctx?.turns && !refs ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
           </span>
           <CopyBtn text={text} />
@@ -493,7 +513,9 @@ function ItemBody({
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
       const line = i.e.native && (
-        <div className="handoff-row dim small">{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</div>
+        <div className="trans-line">
+          <span>{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</span>
+        </div>
       )
       const parts = i.e.context ? ctxParts(i.e.context) : undefined
       const card = (line || i.e.context || mirror) && (
@@ -519,7 +541,7 @@ function ItemBody({
       )
       if (card && !said && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (
-        <div className={`msg-user${fresh ? ' msg-in' : ''}`}>
+        <div className={`user-wrap${fresh ? ' msg-in' : ''}`}>
           {k && image ? (
             <MsgText
               k={k}
@@ -538,7 +560,7 @@ function ItemBody({
             />
           ) : (
             (said || (!i.e.images?.length && !i.e.files?.length)) && (
-              <div className="bubble">
+              <div className="user-msg">
                 <TagText
                   s={said}
                   session={i.e.session}
@@ -547,9 +569,10 @@ function ItemBody({
               </div>
             )
           )}
-          <div className="who reveal">
+          <div className="meta hstack reveal">
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn
+              className=""
               text={said}
               {...(image && {
                 also: () => remember({ s: said, images: i.e.images, files: i.e.files, f: image, file }),
@@ -590,8 +613,8 @@ function ItemBody({
     case 'notice': {
       const l = noticeLine(i.e)
       return (
-        <div className={`ev-notice${i.e.kind === 'warning' ? ' warn' : ''}`}>
-          <span className="g">{l.glyph}</span>
+        <div className={`trans-line${i.e.kind === 'warning' ? ' warn' : ''}`}>
+          <span className="mono">{l.glyph}</span>
           <span>{l.text}</span>
         </div>
       )
@@ -618,17 +641,19 @@ function ItemBody({
     }
     case 'switch':
       return (
-        <div className="handoff-row dim small">
-          <Icon name={SWITCH_ICON[i.e.type]} />
-          {i.e.type === 'cleared'
-            ? t('chat.cleared')
-            : i.e.type === 'rewound'
-              ? t('fork.line')
-              : i.e.type === 'agent_stopped'
-                ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
-                : i.e.type === 'moved'
-                  ? t('move.line', { host: i.e.fromHost })
-                  : switchLine(i.e)}
+        <div className="trans-line">
+          <span className="hstack">
+            <Icon name={SWITCH_ICON[i.e.type]} />
+            {i.e.type === 'cleared'
+              ? t('chat.cleared')
+              : i.e.type === 'rewound'
+                ? t('fork.line')
+                : i.e.type === 'agent_stopped'
+                  ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
+                  : i.e.type === 'moved'
+                    ? t('move.line', { host: i.e.fromHost })
+                    : switchLine(i.e)}
+          </span>
         </div>
       )
     case 'done': {
@@ -637,39 +662,37 @@ function ItemBody({
       return (
         <Row
           at={openKey(i)}
-          className={`tool done${i.e.isError ? ' bad' : ''}`}
+          className="tool-step"
           tool={i.e.id}
           head={
             s ? (
               <>
-                <Mark l={stepLook(s, false, false)} />
-                <b className="trunc">{s.title}</b>
-                <span className="sum trunc">{s.preview}</span>
-                {s.error && (
-                  <span className="hint trunc">
-                    <span className="err">{s.error}</span>
-                  </span>
-                )}
+                <span className="hstack mono">
+                  <Mark l={stepLook(s, false, false)} />
+                  <span className="flex-none">{s.title}</span>
+                  <b className="trunc">{s.preview}</b>
+                </span>
+                {s.error && <span className="meta err trunc">{s.error}</span>}
               </>
             ) : (
               <>
-                <Mark
-                  l={stepLook(
-                    { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
-                    false,
-                    false,
+                <span className="hstack">
+                  <Mark
+                    l={stepLook(
+                      { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
+                      false,
+                      false,
+                    )}
+                  />
+                  <b className="flex-none">{doneTitle(i.call?.name ?? '')}</b>
+                  {i.call && (
+                    <span className="mono trunc">
+                      {agentWho(i.call.input) && `${agentWho(i.call.input)} · `}
+                      {`"${summary(i.call.input)}"`}
+                    </span>
                   )}
-                />
-                <b className="trunc">{doneTitle(i.call?.name ?? '')}</b>
-                {i.call && (
-                  <span className="sum trunc">
-                    {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
-                    {`"${summary(i.call.input)}"`}
-                  </span>
-                )}
-                <span className={`hint trunc${quietOut(i.e) ? ' out' : ''}`}>
-                  {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
                 </span>
+                <span className={`meta trunc${quietOut(i.e) ? ' out' : ' err'}`}>{out.split('\n')[0]}</span>
               </>
             )
           }
@@ -707,10 +730,12 @@ function ItemBody({
       )
     case 'todos':
       return i.fold ? (
-        <div className="tool">
-          <Icon name={STEP_ICON.todo} />
-          <b className="trunc">{t('todos.updated')}</b>
-          <span className="hint trunc">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
+        <div className="tool-line">
+          <span className="hstack mono">
+            <Icon name={STEP_ICON.todo} />
+            {t('todos.updated')}
+          </span>
+          <span className="meta">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>
       ) : (
         <TodoList items={i.e.items} />
@@ -758,10 +783,11 @@ function ItemBody({
           l: ReturnType<Link> | undefined | '' =
             to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
-          <div className={`plan-block${i.decision === 'deny' && !to ? ' denied' : ''}`}>
+          <div className={`decision ${!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'settled'}`}>
             <Row
               at={openKey(i)}
               dflt={!i.decision}
+              line=""
               head={
                 <>
                   <Chev />
@@ -770,8 +796,11 @@ function ItemBody({
               }
             >
               <Markdown text={plan} />
-              <div className="who dim small">
-                <CopyBtn text={plan} />
+              <div className="icon-row reveal">
+                <CopyBtn
+                  className=""
+                  text={plan}
+                />
                 {fork && i.call && (
                   <ForkBtn
                     seq={i.call.seq}
@@ -787,7 +816,7 @@ function ItemBody({
               </div>
             </Row>
             {to && (
-              <div className="plan-note small">
+              <div className="plan-note">
                 {`${t('ap.planRunBy')} `}
                 {l && l.open ? (
                   <button
@@ -799,10 +828,10 @@ function ItemBody({
                 ) : (
                   (l && l.title) || to
                 )}
-                {l && l.status && <span className="dim">{` · ${t(`status.${l.status}`)}`}</span>}
+                {l && l.status && <span className="muted">{` · ${t(`status.${l.status}`)}`}</span>}
               </div>
             )}
-            {i.ans?.message && <div className="plan-note small dim">{`«${i.ans.message}»`}</div>}
+            {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}
           </div>
         )
       }
@@ -840,19 +869,16 @@ export function ThreadRow({
     go = link?.(r.chat.id).open
   return (
     <div
-      className="group thread"
+      className="chat-thread"
       style={{ '--c': `var(--${FROM_LOOK.board.tone})` } as CSSProperties}
     >
-      <div className="group-head">
+      <div className="hrow xs">
         <button
-          className="ghost"
+          className="fold-row flex-none"
           aria-expanded={open}
           onClick={toggle}
         >
-          <Icon
-            name={open ? 'chevronDown' : 'chevronRight'}
-            size={12}
-          />
+          <Chev />
           <span className="g">{FROM_LOOK.board.glyph}</span>
           <b>{t('say.thread')}</b>
         </button>
@@ -867,13 +893,13 @@ export function ThreadRow({
           <span className="link trunc">{r.chat.title}</span>
         )}
         <span
-          className="sum trunc"
+          className="muted trunc"
           title={r.last}
         >
           · {tn('say.threadOf', r.seqs.length, { text: r.last })}
         </span>
         <span
-          className="t"
+          className="meta ml-auto flex-none"
           title={`${fullTime(r.from)} – ${fullTime(r.to)}`}
         >
           {fmtTime(r.from)}–{fmtTime(r.to)}

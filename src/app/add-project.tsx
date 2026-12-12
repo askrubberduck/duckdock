@@ -29,7 +29,7 @@ import { ok } from './notices.ts'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, IconButton } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
@@ -226,35 +226,39 @@ export function AddProject({
 
   const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
   const hostChips = (
-    <div className="chips">
-      {state.hosts.map((x) => (
-        <button
-          key={x.name}
-          className={`chip${x.name === host ? ' on' : ''}`}
-          disabled={!x.connected || busy}
-          onMouseDown={keepFocus}
-          onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
-        >
-          {x.name}
-          {x.connected ? '' : ` · ${t('common.disconnected')}`}
-        </button>
-      ))}
+    <div className="vstack gap-1">
+      <span className="xs muted">{t('add.host')}</span>
+      <div className="chips">
+        {state.hosts.map((x) => (
+          <button
+            key={x.name}
+            className={`chip${x.name === host ? ' on' : ''}`}
+            disabled={!x.connected || busy}
+            onMouseDown={keepFocus}
+            onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
+          >
+            {x.name}
+            {x.connected ? '' : ` · ${t('common.disconnected')}`}
+          </button>
+        ))}
+      </div>
     </div>
   )
   const rootField = (
     <>
-      <div className="frow">
-        {t('add.root')}
-        <span className="add-root">
+      <div className="vstack gap-1">
+        <label className="xs muted">{t('add.root')}</label>
+        <span className="hrow gap-2">
           <input
-            className="mono"
+            className="input mono grow"
             value={root}
             aria-label={t('add.root')}
             onChange={(e) => setRoot({ ...rootBy, [host]: e.target.value })}
           />
           <button
+            className="btn"
             type="button"
-            className="small"
+
             aria-expanded={browse}
             onClick={() => setBrowse(!browse)}
           >
@@ -290,7 +294,7 @@ export function AddProject({
     const rows = folderRows({ valid, tail, dirs: items })
     return (
       <>
-        <div className="chips small">
+        <div className="chips">
           {shortcuts.map((s) => (
             <button
               key={s}
@@ -304,11 +308,11 @@ export function AddProject({
         </div>
         {naming !== null ? (
           <div className="pick">
-            <div className={`add-new${taken ? ' bad' : ''}`}>
+            <div className="hrow gap-2">
               {'+ '}
               <input
                 autoFocus
-                className="mono"
+                className="input mono grow"
                 value={naming}
                 spellCheck={false}
                 aria-label={t('add.newFolder')}
@@ -319,9 +323,9 @@ export function AddProject({
                   else if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) (e.preventDefault(), nameOk && mkdir(naming))
                 }}
               />
-              <span className="dim small">{t('add.newFolderKeys')}</span>
+              <span className="muted">{t('add.newFolderKeys')}</span>
             </div>
-            <p className={`add-preview${taken ? ' bad' : ''}`}>
+            <p className={`add-preview xs mono ${taken ? 'err' : 'muted'}`}>
               {taken
                 ? t('add.taken', { path: `${dir}${naming}` })
                 : t('add.creates', { path: `${dir.replace(/\/?$/, '/')}${naming}` })}
@@ -350,18 +354,20 @@ export function AddProject({
             }}
           />
         )}
-        {cur?.r?.truncated && <div className="dim small">{t('pick.truncated')}</div>}
-        <div className="actions">
+        {cur?.r?.truncated && <div className="muted">{t('pick.truncated')}</div>}
+        <div className="dialog-foot items-center">
+          <span className="xs muted grow">
+            {git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}
+          </span>
           <button
-            className={home ? '' : 'primary'}
+            className={home ? 'btn' : 'btn solid'}
             disabled={busy || !valid || naming !== null}
             onClick={() => go(target)}
           >
             {busy ? '…' : t('pick.add', { path: target })}
           </button>
-          <span className="dim small">{git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}</span>
         </div>
-        <div className="dim small">{t('pick.keys')}</div>
+        <span className="xs muted">{t('pick.keys')}</span>
       </>
     )
   }
@@ -379,7 +385,7 @@ export function AddProject({
     const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
     const others = state.hosts.filter((x) => x.connected && x.name !== host)
     const chips = (gh.owners.length > 0 || others.length > 0 || REPO_FORGES.length > 1) && (
-      <div className="chips small">
+      <div className="chips">
         {REPO_FORGES.length > 1
           && REPO_FORGES.map((k) => (
             <button
@@ -391,7 +397,7 @@ export function AddProject({
               {FORGES[k].name}
             </button>
           ))}
-        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="dim small">·</span>}
+        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="muted">·</span>}
         {gh.owners.map((o) => (
           <button
             key={o}
@@ -402,7 +408,7 @@ export function AddProject({
             {o}
           </button>
         ))}
-        {gh.owners.length > 0 && others.length > 0 && <span className="dim small">·</span>}
+        {gh.owners.length > 0 && others.length > 0 && <span className="muted">·</span>}
         {others.map((x) => (
           <button
             key={x.name}
@@ -443,18 +449,20 @@ export function AddProject({
         )}
         {err !== null && <div className="banner err">{msg(err)}</div>}
         {rootField}
-        <label>
-          {t('add.dir')}{' '}
+        <div className="vstack gap-1">
+          <label className="xs muted">{t('add.dir')}</label>
           <input
-            className="mono"
+            className="input mono"
+            aria-label={t('add.dir')}
             value={name}
             aria-invalid={!!source && !dirName(name)}
             onChange={(e) => setNamed(e.target.value)}
           />
-        </label>
-        {source && <p className="add-preview">{`${cmd} → ${host}:${dest}`}</p>}
-        <div className="actions">
+        </div>
+        {source && <p className="add-preview xs mono muted">{`${cmd} → ${host}:${dest}`}</p>}
+        <div className="dialog-foot">
           <button
+            className="btn ghost"
             type="button"
             disabled={busy}
             onClick={close}
@@ -464,6 +472,7 @@ export function AddProject({
           <span className="grow" />
           {here && (
             <button
+              className="btn"
               type="button"
               disabled={!ready}
               onClick={clone}
@@ -473,7 +482,7 @@ export function AddProject({
           )}
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={here ? busy : !ready}
             onClick={primary}
           >
@@ -508,6 +517,7 @@ export function AddProject({
             ...x,
             glyph: (
               <input
+                className="cb"
                 type="checkbox"
                 tabIndex={-1}
                 readOnly
@@ -524,9 +534,10 @@ export function AddProject({
           onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), go())}
         />
         {rootField}
-        {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
-        <div className="actions">
+        {sel.length > 0 && <p className="add-preview xs mono muted">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
+        <div className="dialog-foot">
           <button
+            className="btn ghost"
             type="button"
             onClick={close}
           >
@@ -535,7 +546,7 @@ export function AddProject({
           <span className="grow" />
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={!sel.length}
             onClick={go}
           >
@@ -552,8 +563,8 @@ export function AddProject({
     const done = jobs.filter((j) => j.st === 'ok' || j.st === 'err').length
     return (
       <>
-        <div className="dim small">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
-        <div className="pick-list add-batch">
+        <div className="muted">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
+        <div className="pick-list">
           {jobs.map((j) => (
             <div
               key={j.id}
@@ -562,19 +573,21 @@ export function AddProject({
             >
               <span className="name trunc">
                 {j.name}
-                <span className="sub small trunc">{j.path}</span>
+                <span className="sub trunc">{j.path}</span>
               </span>
-              {j.st === 'run' ? (
-                <span className="ls-st">
-                  <span className="spin" /> <span className="accent">{t('add.st.run')}</span>
-                </span>
-              ) : (
-                <ListStatus
-                  role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'dim'}
-                  hollow={j.st === 'wait'}
-                  word={t(`add.st.${j.st}`)}
-                />
-              )}
+              <span className="ml-auto">
+                {j.st === 'run' ? (
+                  <span className="ls-st accent">
+                    <span className="spin" /> {t('add.st.run')}
+                  </span>
+                ) : (
+                  <ListStatus
+                    role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'muted'}
+                    hollow={j.st === 'wait'}
+                    word={t(`add.st.${j.st}`)}
+                  />
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -589,9 +602,10 @@ export function AddProject({
               </div>
             ),
         )}
-        <div className="actions">
+        <div className="dialog-foot">
           <span className="grow" />
           <button
+            className="btn"
             type="button"
             disabled={done === jobs.length}
             onClick={collapse}
@@ -600,7 +614,7 @@ export function AddProject({
           </button>
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={done < jobs.length}
             onClick={close}
           >
@@ -621,11 +635,12 @@ export function AddProject({
     const go = () => ready && create(owner)
     return (
       <>
-        <label>
-          {t('add.name')}{' '}
+        <div className="vstack gap-1">
+          <label className="xs muted">{t('add.name')}</label>
           <input
             autoFocus
-            className="mono"
+            aria-label={t('add.name')}
+            className="input mono"
             value={newName}
             spellCheck={false}
             disabled={busy}
@@ -633,11 +648,12 @@ export function AddProject({
             onChange={(e) => (setNewName(e.target.value), setErr(null))}
             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())}
           />
-        </label>
+        </div>
         {rootField}
-        <div className="add-gh">
+        <div className="hrow gap-2 flex-wrap">
           <label className="check">
             <input
+              className="cb"
               type="checkbox"
               checked={on}
               disabled={ghErr || busy}
@@ -661,7 +677,7 @@ export function AddProject({
               options={gh.owners.map((o) => ({ value: o, label: o }))}
             />
           )}
-          {on && !owner && <span className="dim small">{t('common.loading')}</span>}
+          {on && !owner && <span className="muted">{t('common.loading')}</span>}
         </div>
         {ghErr && (
           <div className={`banner ${isKind(gh.err, 'gh') || isKind(gh.err, 'forge') ? 'warn' : 'err'}`}>
@@ -670,15 +686,16 @@ export function AddProject({
         )}
         {err !== null && <div className="banner err">{msg(err)}</div>}
         {dirName(name) && (
-          <ol className="add-steps">
+          <ol className="add-steps xs muted">
             <li>{t('add.step.dir', { path })}</li>
             <li>{t('add.step.git')}</li>
             {owner && <li>{t('add.step.repo', { repo: `${owner}/${name}` })}</li>}
             <li>{t('add.step.ws')}</li>
           </ol>
         )}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn ghost"
             type="button"
             disabled={busy}
             onClick={close}
@@ -688,7 +705,7 @@ export function AddProject({
           <span className="grow" />
           <button
             type="button"
-            className="primary"
+            className="btn solid"
             disabled={!ready}
             onClick={go}
           >
@@ -701,7 +718,7 @@ export function AddProject({
 
   return (
     <Dialog
-      className={`picker add ${mode}`}
+      className={`add-project ${mode}`}
       onClose={busy ? undefined : collapse}
       onKeyDown={(e) => {
         if (batch || !isMod(e, MAC, false) || e.altKey || e.shiftKey) return
@@ -711,24 +728,30 @@ export function AddProject({
         else if (k === 'n' && mode === 'folder' && valid && naming === null) (e.preventDefault(), setNaming(tail))
       }}
     >
-      <h3>{t('modal.addProject')}</h3>
+      <div className="dialog-head">
+        <h2 className="title">{t('modal.addProject')}</h2>
+        <IconButton
+          icon="x"
+          label={t('settings.close')}
+          disabled={busy}
+          onClick={collapse}
+        />
+      </div>
       {batch ? (
         batchView(batch)
       ) : (
         <>
+          <Seg
+            value={mode}
+            onChange={pick}
+            options={MODES.map((m, i) => ({
+              value: m,
+              label: t(`add.mode.${m}`),
+              title: `${MOD}${i + 1}`,
+              disabled: busy,
+            }))}
+          />
           {hostChips}
-          <div className="add-mode">
-            <Seg
-              value={mode}
-              onChange={pick}
-              options={MODES.map((m, i) => ({
-                value: m,
-                label: t(`add.mode.${m}`),
-                title: `${MOD}${i + 1}`,
-                disabled: busy,
-              }))}
-            />
-          </div>
           {mode === 'clone' ? cloneTab() : mode === 'new' ? newTab() : folderTab()}
         </>
       )}

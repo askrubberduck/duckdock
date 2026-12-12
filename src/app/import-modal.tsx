@@ -10,7 +10,7 @@ import type { WsClient } from './app-types.ts'
 import type { Overlay } from './overlay.ts'
 import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, IconButton } from './ui/ui.tsx'
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.
@@ -29,11 +29,9 @@ function FormModal({
 }) {
   const [busy, setBusy] = useState(false)
   return (
-    <Dialog
-      className="form-modal"
-      aria-busy={busy}
-    >
+    <Dialog aria-busy={busy}>
       <form
+        className="vstack gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           setBusy(true)
@@ -44,10 +42,19 @@ function FormModal({
           )
         }}
       >
-        <h3>{title}</h3>
+        <div className="dialog-head">
+          <h2 className="title">{title}</h2>
+          <IconButton
+            icon="x"
+            label={t('settings.close')}
+            disabled={busy}
+            onClick={() => close()}
+          />
+        </div>
         {children}
-        <div className="actions">
+        <div className="dialog-foot">
           <button
+            className="btn sm"
             type="button"
             disabled={busy}
             onClick={() => close()}
@@ -56,7 +63,7 @@ function FormModal({
           </button>
           <button
             type="submit"
-            className="primary"
+            className="btn solid sm"
             disabled={busy}
           >
             {busy ? '…' : label}
@@ -99,46 +106,46 @@ export function ImportModal({
         )
       }}
     >
-      <div className="frow">
-        {t('common.host')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.host')}</span>
+        <div className="setting-ctl">
           <Chip
             value={host}
             onChange={setHost}
             options={hosts.map((h) => ({ value: h, label: h }))}
           />
-        </span>
+        </div>
       </div>
-      <div className="frow">
-        {t('common.agent')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.agent')}</span>
+        <div className="setting-ctl">
           <Chip
             value={agent}
             onChange={setAgent}
             options={AGENT_CHOICES}
           />
-        </span>
+        </div>
       </div>
-      <label>
-        {t('common.sessionId')}{' '}
+      <label className="setting-row compact">
+        <span className="xs muted">{t('common.sessionId')}</span>
         <input
           name="id"
-          className="mono"
+          className="input mono"
           required
           autoFocus
           placeholder={t('modal.sessionIdPlaceholder')}
         />
       </label>
-      <div className="frow">
-        {t('common.permission')}{' '}
-        <span className="chips">
+      <div className="setting-row compact">
+        <span className="xs muted">{t('common.permission')}</span>
+        <div className="setting-ctl">
           <PermChip
             value={perm}
             set={setPerm}
             def={def}
             reviewer={hasReviewer(hs)}
           />
-        </span>
+        </div>
       </div>
     </FormModal>
   )

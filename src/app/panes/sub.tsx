@@ -20,6 +20,7 @@ import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import { ItemView } from '../item-body.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
+import { Icon } from '../ui/icons.tsx'
 import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
 import { ChatPane, type ChatStateDeps, type ChatViewActions, type ChatViewModel, type ChatPanes } from './chat-pane.tsx'
 
@@ -108,45 +109,49 @@ export function childHead(m: HeadModel, a: HeadActions) {
     readOnlyChip(m, a)
   )
   return (
-    <div className="subhead">
-      {(m.slot || m.parent) && (
-        <button
-          className={`link sub-back trunc${m.slot ? '' : ' in-tab'}`}
-          onClick={m.slot ? a.close : a.back}
-        >
-          ← {m.parent?.title.trim() || m.parent?.id}
-        </button>
-      )}
-      <span className="sub-name trunc">
-        {check ? <span className="t-6 child-mark">◇</span> : '⑂'}{' '}
-        <b>{t(m.call ? 'sub.nativeTitle' : check ? 'review.action' : 'sub.title')}</b>
-        {name.map((x) => ` · ${x}`)}
+    <div className="topbar subhead">
+      <span className="hstack trunc">
+        {(m.slot || m.parent) && (
+          <button
+            className={`btn ghost sm back sub-back${m.slot ? '' : ' in-tab'}`}
+            onClick={m.slot ? a.close : a.back}
+          >
+            <Icon name="arrowLeft" />
+            <span className="trunc">{m.parent?.title.trim() || m.parent?.id}</span>
+          </button>
+        )}
+        <span className="trunc sub-name">
+          {check ? <span className="t-6 child-mark">◇</span> : '⑂'}{' '}
+          <b>{t(m.call ? 'sub.nativeTitle' : check ? 'review.action' : 'sub.title')}</b>
+          <span className="meta">{name.map((x) => ` · ${x}`)}</span>
+        </span>
       </span>
-      <span className="grow" />
-      {chip}
-      {m.slot && (
-        <button
-          className="link"
-          onClick={a.detach}
-        >
-          {t('pane.detach')}
-        </button>
-      )}
-      {m.slot && !m.call && (
-        <button
-          className="link"
-          onClick={a.pin}
-        >
-          {t('menu.pin')}
-        </button>
-      )}
-      {m.slot && (
-        <IconButton
-          icon="x"
-          label={t('sub.close')}
-          onClick={a.close}
-        />
-      )}
+      <span className="hrow flex-none">
+        {chip}
+        {m.slot && (
+          <button
+            className="btn sm"
+            onClick={a.detach}
+          >
+            {t('pane.detach')}
+          </button>
+        )}
+        {m.slot && !m.call && (
+          <button
+            className="btn sm"
+            onClick={a.pin}
+          >
+            {t('menu.pin')}
+          </button>
+        )}
+        {m.slot && (
+          <IconButton
+            icon="x"
+            label={t('sub.close')}
+            onClick={a.close}
+          />
+        )}
+      </span>
     </div>
   )
 }
@@ -181,8 +186,8 @@ export function NativeBody({
           >
             {n ? (
               <div className="group-body">
-                <div className="dim small">{n.line}</div>
-                {n.why && <div className="dim small">{n.why}</div>}
+                <div className="muted">{n.line}</div>
+                {n.why && <div className="muted">{n.why}</div>}
                 {n.sub.map((i) => (
                   <ItemView
                     key={i.seq}
@@ -198,14 +203,13 @@ export function NativeBody({
                 )}
               </div>
             ) : (
-              <p className="dim small">{t('sub.notLoaded')}</p>
+              <p className="muted">{t('sub.notLoaded')}</p>
             )}
           </Opens.Provider>
         </ChatKey.Provider>
       </div>
-      <div className="native-box">
-        <span className="dim">{t('sub.nativeNote')}</span>
-        <span className="grow" />
+      <div className="info-strip native-box">
+        <span className="muted">{t('sub.nativeNote')}</span>
         {task && (
           <Confirm
             danger

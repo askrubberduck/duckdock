@@ -5,29 +5,8 @@
   display: inline-flex;
   gap: var(--sp-1);
   padding: var(--sp-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
+  background: var(--bg);
   box-shadow: var(--shadow-pop);
-  font-size: var(--text-code);
-}
-.sel-pop > button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-sm);
-  padding: 0 var(--sp-2);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--fg);
-}
-.sel-pop > button:hover {
-  background: var(--surface-3);
-}
-.sel-pop kbd {
-  color: var(--fg-muted);
-  font: inherit;
 }
 .sel-pop.reply {
   flex-direction: column;
@@ -35,25 +14,11 @@
   width: 360px;
   padding: var(--sp-2);
 }
-.sel-pop .q {
-  padding: var(--sp-1) 0 var(--sp-1) var(--sp-2);
-  border-left: 2px solid var(--border);
-  color: var(--fg-muted);
-}
-.sel-pop .row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-2);
-}
+/* the reply field: borderless inside the popover, as tall as its text */
 .sel-pop textarea {
-  flex: 1;
-  min-width: 0;
   max-height: 160px;
   border: 0;
   background: none;
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-sm);
   resize: none;
   outline: none;
   field-sizing: content;
@@ -61,11 +26,8 @@
 .quote-line {
   display: block;
 }
-.quote-line .att-chip {
-  max-width: 100%;
-}
 /* a sent paste, open under its chip */
-.bubble .paste-body {
+.paste-body {
   margin: var(--sp-1) 0;
   max-height: 300px;
   white-space: pre;

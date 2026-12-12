@@ -1,10 +1,57 @@
 /* App layout: sidebar | main (bar, sub, chat or terminals, dock) | panel; settings screen. Components: ui/ui.css. */
+.rail-foot {
+  flex: none;
+  position: relative;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+/* Limits line at the rail foot: mini meters per window */
+.limits-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.limits-bar:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.lim-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mbar {
+  display: inline-block;
+  width: 24px;
+  height: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.mbar > i {
+  display: block;
+  height: 100%;
+  background: var(--fg-muted);
+}
+.mbar.hi > i {
+  background: var(--accent);
+}
 
 .app {
   display: flex;
-  height: calc(100% - var(--h-md));
+  height: 100%;
 }
-/* full width under the columns; fixed so the columns' flex row stays as it was */
+/* a tablet's bottom band (style-phone.css): its hosts. A desktop has none (main.html): the rail's host switcher, its
+   help button and its search hold the same */
+html:not(.tablet) .statusbar {
+  display: none;
+}
 .statusbar {
   position: fixed;
   left: 0;
@@ -17,20 +64,19 @@
   padding: 0 var(--sp-2);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .sbtn {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
+  height: auto;
   min-height: var(--h-xs);
   padding: 0 var(--sp-2);
-  border-radius: var(--r-sm);
-  font-size: inherit;
+  font: inherit;
   white-space: nowrap;
 }
-.statusbar button.sbtn:not(.dim, .err) {
+.statusbar button.sbtn:not(.muted, .err) {
   color: var(--fg);
 }
 /* a newer duckdock (footer.tsx): never clipped */
@@ -38,60 +84,20 @@
   flex-shrink: 0;
   color: var(--accent-text);
 }
-.need-other .go {
+.host-card .icon-btn.accent {
   color: var(--accent-text);
 }
-.need-other {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
-  font-size: var(--text-sm);
-}
-.need-other .go {
-  margin-left: auto;
-}
-.need-other .lnk {
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 2px;
-}
-.statusbar .hints {
-  display: flex;
-  gap: var(--sp-3);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-/* long host or script names clip; Dock and the hints keep their place, the hints leave narrow windows */
+/* long host names clip */
 .statusbar > .sbtn {
   min-width: 0;
   overflow: hidden;
-}
-@media (max-width: 900px) {
-  .statusbar .hints {
-    display: none;
-  }
-}
-.statusbar .hints kbd {
-  margin: 0 var(--sp-1) 0 0;
-}
-.statusbar .hints {
-  gap: 0;
 }
 .statusbar .sbtn.cur .mono {
   color: var(--fg);
   font-weight: 600;
 }
-.sb-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
 .statusbar .sbtn.open {
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 /* the status bar's host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
    host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
@@ -101,7 +107,6 @@
   display: grid;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3) var(--sp-3);
-  font-size: var(--text-sm);
 }
 .host-card header {
   display: flex;
@@ -110,10 +115,11 @@
 }
 .host-card .name {
   min-width: 0;
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
-.host-card .ver {
+.host-card .ver,
+.sid {
   font-family: var(--font-mono);
   color: var(--fg-muted);
 }
@@ -125,13 +131,10 @@
   display: flex;
   flex: none;
 }
-.host-card button.x.accent {
-  color: var(--accent-text);
-}
-.host-card button.x.pip {
+.host-card .icon-btn.pip {
   position: relative;
 }
-.host-card button.x.pip::after {
+.host-card .icon-btn.pip::after {
   content: "";
   position: absolute;
   top: 4px;
@@ -153,10 +156,6 @@
   gap: var(--sp-1);
   min-height: 0;
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fg);
-  font: inherit;
 }
 .host-card .ports {
   margin-left: auto;
@@ -166,8 +165,8 @@
   font-family: var(--font-mono);
 }
 .host-card .ports a {
-  color: var(--accent-text);
-  text-decoration: none;
+  color: var(--fg);
+  text-decoration: underline;
 }
 .host-card .err-line {
   font-family: var(--font-mono);
@@ -175,7 +174,6 @@
   overflow-wrap: anywhere;
 }
 .banner.flat {
-  border-radius: 0;
   border-width: 0 0 1px;
 }
 /* banners that stack above the chat: one line each, the text cut before the action */
@@ -221,98 +219,109 @@
   content: "";
   position: absolute;
   inset: 0 calc((100% - 2px) / 2);
-  background: var(--accent);
+  background: var(--fg);
 }
 .resizer.at-top:hover::after,
 .resizer.at-top:focus-visible::after {
   inset: calc((100% - 2px) / 2) 0;
 }
 
-/* sidebar */
-.side {
+/* 8. rail (system.css §8): the app's sidebar and the settings nav share it */
+.rail {
   position: relative;
-  width: clamp(200px, 22vw, 260px);
+  width: var(--rail-w);
   min-width: 180px;
   max-width: 480px;
   flex-shrink: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
 }
-.side-head {
+.rail-head {
   display: flex;
-  gap: var(--sp-1);
   align-items: center;
-  padding: var(--sp-2);
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-bar); /* a phone's 44px touch targets grow it */
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.rail-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.rail-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  padding: var(--sp-2) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.rail-group:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.rail-lbl {
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
 }
 /* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
-[data-tauri] .side-head {
+[data-tauri] .rail-head {
   padding-left: var(--titlebar-left);
   min-height: var(--titlebar-h);
 }
-[data-tauri] .main > .bar {
+[data-tauri] .main > .topbar {
+  height: calc(var(--h-bar) + var(--sp-2));
   padding-top: var(--sp-2);
-}
-[data-tauri] .main > .bar > :not(.tabrow) {
-  min-height: var(--h-md);
 }
 /* the sidebar hidden (⌘B, main.tsx): the main bar is the title bar then */
 .app.left-off > .side {
   display: none;
 }
-[data-tauri] .app.left-off > :is(.main, .work) > .bar {
+[data-tauri] .app.left-off > :is(.main, .work) > :is(.bar, .topbar) {
   padding-left: var(--titlebar-left);
 }
-.side-list {
-  flex: 1;
-  overflow: auto;
-  padding: 0 var(--sp-2);
-}
-/* the host switcher: status, alias, other hosts' waiting chats */
-.host-sw {
+/* the kit's crumb trigger (system.css .btn.ghost.crumb) shrinks in a row */
+.btn.ghost.crumb {
   min-width: 0;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-mono);
 }
-.host-sw .icon {
-  flex: none;
+/* a workspace's or chat's row (side.tsx): off line faint, released muted, unread bold, asking in the accent */
+.nav-it.off {
+  color: var(--fg-faint);
+}
+.nav-it.ws.st-released {
   color: var(--fg-muted);
 }
-.project.off .proj-name,
-.row.ws.off {
-  color: var(--fg-faint) !important;
+.nav-it.ws.unread {
+  font-weight: 600;
 }
-.row .factory-mark {
-  flex: none;
-  color: var(--fg-muted);
+.nav-it.ws.mk-input {
+  color: var(--accent-text);
 }
-.row .remote {
-  flex: none;
-  display: inline-flex;
-  color: var(--fg-muted);
-}
-.row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.row:hover {
-  background: var(--hover);
-}
-.row.sel {
-  background: var(--selected);
-}
-/* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
-.row.side-chat.sub .name::before {
-  content: "↳ ";
-  color: var(--fg-muted);
+.nav-it.ws {
+  position: relative;
 }
 /* a workspace just created, pinned or moved: lit, then fading to its normal look */
 .side .flash {
@@ -325,32 +334,16 @@
     box-shadow: inset 0 0 0 1px var(--border-strong);
   }
 }
-.connecting .row {
-  cursor: default;
-}
 .skel-bar {
   height: 8px;
-  border-radius: var(--r-sm);
   background: var(--selected);
   animation: pulse 1.6s ease-in-out infinite;
-}
-.row .name {
-  flex: 1;
-}
-.row .age {
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-muted);
 }
 input.rename {
   flex: 1;
   min-width: 6ch;
   max-width: 32ch;
   font: inherit;
-}
-.sid {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
 }
 .glyph {
   display: inline-flex;
@@ -360,13 +353,9 @@ input.rename {
   text-align: center;
   color: var(--fg-faint);
 }
-.st-needs-approval .name,
-.mk-input .name {
-  color: var(--accent-text);
-}
 /* needs you, in a mark's slot: what it asks (look.ts ASK_GLYPH), bare, in the name's font, so both share a baseline */
-.glyph .ask {
-  font-weight: 800;
+.glyph .ask-mark {
+  font-weight: 600;
   color: var(--accent);
 }
 /* needs you, in the transcript: an orange disc with "!" */
@@ -379,14 +368,12 @@ input.rename {
   border-radius: var(--r-full);
   background: var(--accent);
   color: var(--accent-fg);
-  font: 800 8px/1 var(--font-sans);
+  font: 600 8px/1 var(--font-sans);
 }
-/* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
-.row.ws.unread :is(.name, .branch),
+/* a chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
 .chat-tab.unread .tt {
   font-weight: 600;
 }
-.row.ws.unread:not(.mk-input) :is(.name, .branch),
 .chat-tab.tt-text .tt {
   color: var(--fg);
 }
@@ -399,25 +386,15 @@ input.rename {
   height: 8px;
   color: var(--ok);
 }
-/* running, in a mark's slot: a dot that lights as the row's glint sets off, one period for both; background tasks after
-   the turn grey, to tell them from a turn, and three times the period: the same pass, a longer rest (lit-bg, glint-bg).
-   Reduced motion: a still dot. */
-.dot.running,
-.row.ws {
-  --run-c: var(--ok);
-  --run-t: 2.8s;
-}
-.dot.running.bg,
-.row.ws.mk-bg {
-  --run-c: var(--fg-muted);
-  --run-t: 8.4s;
-}
+/* running, in a mark's slot: a dot that lights, one period; background tasks after the turn grey, to tell them from a
+   turn, and three times the period: the same pass, a longer rest. Reduced motion: a still dot. */
 .dot.running {
-  --c: var(--run-c);
-  animation: lit var(--run-t) ease-out infinite;
+  --c: var(--ok);
+  animation: lit 2.8s ease-out infinite;
 }
 .dot.running.bg {
-  animation-name: lit-bg;
+  --c: var(--fg-muted);
+  animation: lit-bg 8.4s ease-out infinite;
 }
 @keyframes lit-bg {
   0%,
@@ -439,14 +416,8 @@ input.rename {
     opacity: 1;
   }
 }
-.proj-name .badge {
-  margin-left: var(--sp-1);
-}
-.st-released .name {
-  color: var(--fg-muted);
-}
-.project {
-  margin-top: var(--sp-2);
+.project + .project {
+  margin-top: 6px;
 }
 .project:is(.drop-t, .drop-b) {
   position: relative;
@@ -465,175 +436,8 @@ input.rename {
 .project.drop-b::before {
   bottom: -2px;
 }
-.proj-name {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
-  font: 600 var(--text-md)/var(--font-extent) var(--font-mono);
-  cursor: pointer;
-}
-.proj-name .name {
-  flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
-}
-.proj-name.sel {
-  background: var(--selected);
-}
-/* a workspace's or chat's row: its name one step right of the project's name; its mark hangs in the indent, left of
-   the name, and an idle row draws none (side.tsx). A project's other lines (empty, history, drop zone) share it. */
-:root {
-  --ws-indent: var(--sp-8);
-}
-.row.ws {
-  position: relative;
-  padding-left: var(--ws-indent);
-}
-.row.ws > .glyph:first-child {
-  position: absolute;
-  left: calc(var(--ws-indent) - var(--sp-2) - 1em);
-  top: 0;
-  bottom: 0;
-  align-items: center;
-}
-/* a name shown as its branch is small mono: the mark takes its size, so both sit on one line */
-.row.ws:has(> .name > .branch:only-child) > .glyph:first-child {
-  font: var(--text-2xs) / var(--font-extent) var(--font-mono);
-}
-/* a running row: a glint passes along its name once a period, then rests */
-.row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
-  background: linear-gradient(90deg, currentColor 0 42%, var(--run-c) 50%, currentColor 58% 100%) 100% 0 / 300% 100%;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: glint var(--run-t) cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-@keyframes glint {
-  0% {
-    background-position: 100% 0;
-  }
-  40%,
-  100% {
-    background-position: -20% 0;
-  }
-}
-/* background tasks: the same pass in their longer period */
-.row.ws.mk-bg:not(.off) > .name {
-  animation-name: glint-bg;
-}
-@keyframes glint-bg {
-  0% {
-    background-position: 100% 0;
-  }
-  13.333%,
-  100% {
-    background-position: -20% 0;
-  }
-}
-/* the name's own muted parts keep their colour and take no glint */
-.row.ws:is(.mk-working, .mk-bg):not(.off) > .name :is(.branch, .dim),
-.row.ws.side-chat.sub:is(.mk-working, .mk-bg):not(.off) > .name::before {
-  -webkit-text-fill-color: currentColor;
-}
-/* reduced motion: no glint; forced colours drop the gradient, so the name keeps its own fill */
-@media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .row.ws:is(.mk-working, .mk-bg):not(.off) > .name {
-    background: none;
-    -webkit-text-fill-color: currentColor;
-  }
-}
-.proj-name > .chev {
-  width: 12px;
-}
-.proj-name .count {
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-/* the project's board: its count of posts for the human in the accent, else only on hover */
-button.board-ic {
-  gap: var(--sp-1);
-  width: auto;
-  min-width: var(--h-xs);
-  padding: 0 var(--sp-1);
-  color: var(--fg-faint);
-  font: 600 var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-button.board-ic.hot {
-  color: var(--accent-text);
-}
-button.board-ic.on {
-  color: var(--fg);
-  background: var(--selected);
-}
-button.board-ic .icon {
-  width: 12px;
-  height: 12px;
-}
 .project.archived {
   margin-top: var(--sp-4);
-}
-.project.archived > .proj-name {
-  color: var(--fg-faint);
-  font-weight: 500;
-}
-.project.archived .row.ws .name {
-  color: var(--fg-muted);
-}
-.arch-p {
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-/* the name ellipsizes first: badges, PR and age keep their width */
-.row.ws > :not(.name, .rename) {
-  flex-shrink: 0;
-}
-.row .branch {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
-/* "Needs you": chats asking or failed, above the projects */
-.needs {
-  margin-top: var(--sp-1);
-  padding-bottom: var(--sp-3);
-}
-.needs-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-md);
-  padding: 0 var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--fg-muted);
-  text-transform: lowercase;
-}
-.needs-head .dim {
-  font-variant-numeric: tabular-nums;
-}
-.row.need {
-  padding-block: var(--sp-1);
-}
-.row.need .name {
-  display: flex;
-  flex-direction: column;
-  color: var(--fg-muted);
-}
-.row.need .name > :first-child {
-  font-weight: 600;
-}
-.row.need .name b {
-  color: var(--fg);
-  font-weight: inherit;
-}
-.row.need .why {
-  font-size: var(--text-sm);
-  font-weight: 400;
-  color: var(--fg-muted);
-}
-.row.need.mk-input .why {
-  color: var(--accent-text);
-}
-.row.need.mk-error .why {
-  color: var(--err);
 }
 /* a row's last column: the ticket and PR badges, else the diff; covered on hover from the right by the age and the actions */
 .ws-end {
@@ -645,10 +449,6 @@ button.board-ic .icon {
   align-items: center;
   justify-content: flex-end;
 }
-.ws-diff {
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 /* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
 .ws-peek {
   z-index: var(--z-pop);
@@ -658,7 +458,6 @@ button.board-ic .icon {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
   pointer-events: none;
   animation: peek-in var(--dur) var(--ease);
@@ -673,7 +472,7 @@ button.board-ic .icon {
 }
 .ws-peek .branch {
   flex: 1;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
 }
 .ws-peek .peek-name {
   color: var(--fg);
@@ -710,103 +509,20 @@ button.board-ic .icon {
   visibility: hidden;
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
-.row.ws.sel .ws-acts {
+.nav-it.ws.on .ws-acts {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
 }
-/* what they cover fades out under their left edge instead of a cut */
-.ws-acts::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 100%;
-  width: var(--sp-4);
-  background:
-    linear-gradient(to right, transparent, var(--hover)), linear-gradient(to right, transparent, var(--surface-1));
-}
-.row.ws.sel .ws-acts::before {
-  background:
-    linear-gradient(to right, transparent, var(--selected)), linear-gradient(to right, transparent, var(--surface-1));
-}
-.row.ws:hover .ws-acts,
-.row.ws:focus-within .ws-acts {
+.nav-it.ws:hover .ws-acts,
+.nav-it.ws:focus-within .ws-acts {
   visibility: visible;
 }
 .ws-acts > .reveal {
   visibility: inherit;
 }
-.runs {
-  color: var(--ok);
-  cursor: pointer;
-}
-/* under the host switcher: a field that opens the palette, + for a workspace (or a project) */
-.side-cmd {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2) var(--sp-2);
-}
-.cmd-field {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--h-md);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  border-radius: var(--r-md);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--fg-faint);
-  font: var(--text-sm)/var(--font-extent) var(--font-mono);
-  cursor: text;
-}
-.cmd-field:hover {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.cmd-field .prompt {
-  color: var(--accent-text);
-}
-.cmd-field input {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  cursor: text;
-}
-.cmd-field kbd {
-  flex: none;
-  margin: 0;
-}
-.side-cmd > button.x {
-  min-width: var(--h-md);
-  min-height: var(--h-md);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-/* section labels (pinned, groups, projects) like Needs you's; the user's groups */
-.sec-h {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: var(--h-xs);
-  margin-top: var(--sp-2);
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--fg-muted);
-  text-transform: lowercase;
-}
-.sec-h .reveal {
-  margin-left: auto;
-}
 .tag {
   width: 8px;
   height: 8px;
   flex: none;
-  border-radius: var(--r-sm);
   background: var(--t);
 }
 .t-1 {
@@ -830,49 +546,19 @@ button.board-ic .icon {
 .mi > .tag {
   margin-right: var(--sp-1);
 }
-.grp-h {
-  gap: var(--sp-2);
-  font: 500 var(--text-sm)/var(--font-extent) var(--font-sans);
-  cursor: pointer;
-}
-.grp-h .name {
-  flex: 0 1 auto;
-}
-.grp-h .count {
-  margin-left: auto;
-  padding-right: var(--sp-1);
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-.grp-h:hover {
-  background: var(--hover);
-}
-.grp-elsewhere,
-.proj-empty {
-  min-height: var(--h-xs);
-  display: flex;
-  align-items: center;
-  padding-left: var(--ws-indent);
-  color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
-}
-.proj-empty {
-  width: 100%;
-  justify-content: flex-start;
-}
 /* a chats-layout project's history (chat-history.tsx), its last row */
 .proj-hist {
   min-height: var(--h-xs);
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-2);
   width: 100%;
   padding: 0 var(--sp-2) 0 var(--ws-indent);
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--fg-muted);
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   text-align: left;
 }
 .proj-hist:hover,
@@ -882,37 +568,6 @@ button.board-ic .icon {
 .proj-hist[aria-expanded="true"] {
   background: var(--selected);
 }
-.proj-empty > button {
-  margin-left: var(--sp-2);
-}
-.dropzone {
-  display: flex;
-  align-items: center;
-  min-height: var(--h-md);
-  margin: var(--sp-1) 0;
-  padding: 0 var(--sp-2) 0 var(--ws-indent);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-}
-.over > .dropzone,
-.over > .grp-h,
-.over > .proj-name,
-.pinned.over > .row {
-  background: var(--selected);
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-.new-group {
-  color: var(--fg-muted);
-}
-.new-group.over {
-  background: var(--selected);
-  color: var(--fg);
-  outline: 1px dashed var(--border-strong);
-}
-
 /* main: tab bar, workspace line */
 .main {
   flex: 1;
@@ -929,38 +584,9 @@ button.board-ic .icon {
   padding: var(--sp-2) var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
-.acts {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-/* the main bar in two rows: the crumb and actions, then the tabs, underlined (the current one fully) on the bar's border */
-.main > .bar {
-  flex-wrap: wrap;
-  row-gap: var(--sp-1);
-  min-height: 0;
-  padding-bottom: 0;
-}
-/* its row is its own and the actions': basis 0, so it shrinks in that row instead of wrapping the actions under it */
-.main > .bar > .crumb {
-  flex: 0 1 auto;
-  max-width: max-content;
-}
-.main > .bar > .tabrow {
-  order: 1;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  flex-basis: calc(100% + var(--sp-4));
-  margin: 0 calc(-1 * var(--sp-2));
-  padding: 0 var(--sp-2);
-}
-/* split groups (layout/split.tsx, panes-split.html 2): the crumb's bar alone over them, each group its tab row */
-.main > .bar.lone {
-  padding-bottom: var(--sp-2);
-  min-height: var(--h-bar);
+/* the main bar (main.html .main > .topbar): the design's own padding */
+.main > .topbar {
+  padding: 0 var(--sp-3);
 }
 .pane-split {
   flex: 1;
@@ -1000,24 +626,12 @@ button.board-ic .icon {
 }
 :is(.pane-group, .dock, .panel) > .bar {
   min-height: 0;
-  padding-block: 0;
+  padding: 0 var(--sp-3);
   justify-content: flex-start;
   gap: var(--sp-1);
 }
-.pane-group > .bar > .tabrow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
+.pane-group > .bar > .tabs {
   flex: 1;
-}
-/* the group with the focus: its shown tab's underline in the accent, another group's grey (panes-split.html 6a) */
-:is(.pane-group, .main) > .bar :is(.tab, .new-chat).on {
-  box-shadow: inset 0 -2px var(--fg-muted);
-}
-/* one group: its row is the main bar's (panes/bar.tsx mainBar); it holds the focus unless the right column does
-   (aside: WsLayout.side) */
-:is(.pane-group.focused, .main:not(.aside)) > .bar :is(.tab, .new-chat).on {
-  box-shadow: inset 0 -2px var(--accent);
 }
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
    pointer where the pane would go, as the sidebar's drop target */
@@ -1028,53 +642,29 @@ button.board-ic .icon {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
 }
 .pane-drop {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-screen);
 }
-.pane-zone {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--accent-soft);
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-  pointer-events: none;
-  font: 500 var(--text-2xs) / var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--accent-text);
-}
-.pane-zone.at-left {
+/* the kit drop zone (split-panes.html .drop-overlay) on the half of the body where the pane would go */
+.drop-overlay.at-left {
   right: 50%;
 }
-.pane-zone.at-right {
+.drop-overlay.at-right {
   left: 50%;
 }
-.pane-zone.at-top {
+.drop-overlay.at-top {
   bottom: 50%;
 }
-.pane-zone.at-bottom {
+.drop-overlay.at-bottom {
   top: 50%;
 }
 /* a tab body's host (split.tsx PaneHosts): no box of its own, the body lays out in its group */
 .pane-host {
   display: contents;
-}
-/* new chat and a dock's new terminal: right of the tabs, out of their scroll, a tab's size and underline */
-.tabrow > button:is(.new-chat, .new-term) {
-  flex-shrink: 0;
-  min-height: var(--h-tab);
-  padding: 0 var(--sp-2);
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  color: var(--fg-muted);
-}
-.tabrow > button:is(.new-chat, .new-term):hover:not(:disabled) {
-  color: var(--fg);
 }
 /* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
@@ -1082,9 +672,6 @@ button.board-ic .icon {
 }
 .mi:has(.mi-aside) .mi-label {
   font-family: var(--font-sans);
-}
-.tabrow > button.new-chat.on {
-  color: var(--fg);
 }
 .chat-tab,
 .chat-tab > button {
@@ -1119,8 +706,7 @@ button.board-ic .icon {
   overflow: hidden;
 }
 /* released, or its host away: faint, whatever its mark, and no sweep */
-.chat-tab:is(.away, .st-released),
-.chat-tab.tt-dim .tt {
+.chat-tab:is(.away, .st-released) {
   color: var(--fg-faint);
 }
 .chat-tab:is(.away, .st-released)::after {
@@ -1154,62 +740,114 @@ button.board-ic .icon {
   max-width: 28ch;
   text-align: start;
 }
-/* the workspace crumb, a label; the workspace menu's ⋯ right after it */
-.bar > .crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  max-width: 35%;
-  flex-shrink: 0;
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  font-size: var(--text-sm);
-  color: var(--fg);
-  white-space: nowrap;
-}
-.bar > .ws-menu {
-  flex-shrink: 0;
-  margin-right: auto;
-}
-/* the chats layout: the chat's workspace's branch, PR and diff, right of the crumb */
-.bar > .bar-git {
-  display: inline-flex;
-  min-width: 0;
-  flex-shrink: 1;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-  font-size: var(--text-sm);
-}
-.bar-git > :not(.branch) {
+.tabs > button {
   flex-shrink: 0;
 }
-.crumb > .tt.dim {
-  max-width: 20ch;
-}
-.crumb > .icon {
-  flex-shrink: 0;
-  color: var(--fg-muted);
-}
-.acts {
-  margin-left: auto;
-}
-.acts > button.x.on {
-  color: var(--fg);
-}
-.acts > :focus-visible {
-  outline-offset: -2px;
-} /* .acts clips what overflows it */
 /* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
 .bar button,
-.side-head button {
+.rail-head button {
   white-space: nowrap;
 }
-.tabs > button,
-.acts {
-  flex-shrink: 0;
-}
-.main > .bar,
 .composer {
   flex-shrink: 0;
 } /* only the transcript gives way */
+
+/* the workspace crumb's summary popover (panes/bar.tsx; system.css .ws-pop) */
+.crumb-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
+}
+.ws-pop {
+  width: 316px;
+  max-width: calc(100vw - 24px);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-xs);
+}
+/* style-agents.css's limit row is a grid: here the design's label | value row */
+.ws-pop .ctx-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.open-split {
+  display: flex;
+  align-items: stretch;
+  height: var(--h-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+}
+.open-split .open-main {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  text-align: left;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.open-split .open-main:hover {
+  background: var(--hover);
+}
+
+/* the rail's foot limits strip is a button: its reset yields to the kit's border and hover */
+:where(.limits-bar) {
+  width: 100%;
+  min-height: var(--h-md);
+  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
+}
+.lim-ag {
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+.util-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 var(--sp-2);
+}
+/* the rail's host switcher (main.html .host-pop, side-hosts.tsx): a filter, the counts, a row per host */
+.host-pop {
+  width: 264px;
+}
+/* the newer duckdock's offer (footer.tsx updateToast): bottom right, above the status bar; the other toasts stay top */
+.uptoast {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--sp-4);
+  bottom: calc(var(--h-md) + var(--sp-2));
+  width: 340px;
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3);
+}
+.uptoast > .icon {
+  margin-top: var(--sp-1);
+  flex: none;
+  color: var(--accent);
+}
+.uptoast .icon-btn {
+  margin: calc(-1 * var(--sp-1)) 0;
+}

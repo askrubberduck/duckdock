@@ -210,7 +210,7 @@ export function AgentBody({
       type="button"
       role="radio"
       aria-checked={on}
-      className={`auth-card${on ? ' on' : ''}`}
+      className={`card tight auth-card${on ? ' on' : ''}`}
       onClick={act}
       disabled={sign.busy}
     >
@@ -219,7 +219,7 @@ export function AgentBody({
         size={18}
       />
       <b>{label}</b>
-      {sub && <small className="dim mono">{sub}</small>}
+      {sub && <small className="muted mono">{sub}</small>}
       {on && (
         <span className="tick">
           <Icon name="check" />
@@ -259,7 +259,7 @@ export function AgentBody({
               {can.second && card(mode === 'second', 'key', t('agents.api'), second.key.env, () => setWant('second'))}
             </div>
           )}
-          {note && <p className="dim small">{note}</p>}
+          {note && <p className="muted">{note}</p>}
           {mode === 'second' && 'key' in second && (
             <KeyField
               name={second.key.secret}
@@ -305,14 +305,14 @@ export function AgentBody({
             <div className="banner warn">
               {t('host.root.banner')}
               <button
-                className="sm"
+                className="btn sm"
                 title={t('host.root.autoNote')}
                 onClick={() => fixRoot('auto')}
               >
                 {t('host.root.toAuto')}
               </button>
               <button
-                className="sm"
+                className="btn sm"
                 title={t('host.root.bypassNote')}
                 onClick={() => fixRoot('bypass')}
               >
@@ -402,13 +402,13 @@ export function AgentBody({
             </>
           )}
           {file}
-          <details className="card adv agent-adv">
+          <details className="section adv agent-adv">
             <summary>
               <Chev />
               <b>{t('agents.advTitle')}</b>
               <Mark s={adv} />
             </summary>
-            <small className="dim">{t('agents.advNote')}</small>
+            <small className="muted">{t('agents.advNote')}</small>
             <AutoField
               label={t('agents.home', { v: traits.homeEnv })}
               value={cur.env?.[traits.homeEnv] ?? ''}
@@ -428,6 +428,7 @@ export function AgentBody({
                 name={`${a}-binary`}
               />
               <button
+                className="btn"
                 disabled={!cur.binary}
                 onClick={() => adv.go(() => setHost({ agents: { [a]: { binary: null } } }))}
               >
@@ -460,13 +461,13 @@ export function AgentBody({
             <Err e={adv.err} />
           </details>
           <details
-            className="card adv"
+            className="section adv"
             open={!!draft}
           >
             <summary>
               <Chev />
               <b>{t('agents.envFor', { agent: AGENT_NAME[a] })}</b>
-              <span className="dim small">{t('agents.envNote')}</span>
+              <span className="muted">{t('agents.envNote')}</span>
               <Mark s={envSave} />
             </summary>
             <KV
@@ -520,6 +521,7 @@ function HostLogin({
   if (toInstall(id, tool) || !allows(auth, 'login')) return null
   const run = (
     <button
+      className="btn"
       type="button"
       title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
       onClick={() => login()}
@@ -543,6 +545,7 @@ function HostLogin({
     <span className="split">
       {run}
       <MenuButton
+        className="btn"
         label={t('agents.loginMenu')}
         items={() => more}
       >
@@ -594,7 +597,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             {known?.st && !known.err && <HostLogin {...{ id, h, tool, auth, login, logout }} />}
             <button
               type="button"
-              className="ghost"
+              className="btn ghost"
               onClick={recheck}
             >
               <Icon
@@ -604,12 +607,13 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
               {t('host.check')}
             </button>
             {known?.at !== undefined && (
-              <span className="dim small">{t('agents.checkedAt', { ago: ago(Date.now() - known.at) })}</span>
+              <span className="muted">{t('agents.checkedAt', { ago: ago(Date.now() - known.at) })}</span>
             )}
             {auth && setOn && (
-              <div className="agent-host-switch">
+              <div className="hrow gap-2 flex-wrap ml-auto">
                 <span>{t(on ? 'agents.on' : 'agents.off')}</span>
                 <button
+                  className="btn"
                   type="button"
                   disabled={save.busy || !!known?.err}
                   onClick={() => void save.go(() => setOn(!on))}
@@ -620,13 +624,13 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             )}
           </div>
           {auth && setOn && (
-            <p className="dim small agent-host-effect">{t('agents.onTip', { agent: loginName(id), host: h.name })}</p>
+            <p className="muted agent-host-effect">{t('agents.onTip', { agent: loginName(id), host: h.name })}</p>
           )}
           <Err e={save.err || known?.err || ''} />
         </>
       ) : (
         <p
-          className="dim"
+          className="muted"
           role="status"
         >
           {h.error || (h.downSince ? t('agents.offline', { host: h.name }) : hostLook(h).word)}
@@ -680,7 +684,7 @@ function AgentHostRow(props: AgentHostProps) {
           <button
             type="button"
             aria-label={t('agents.loginOn', { host: h.name })}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => login()}
           >
             {t('agents.login')}
@@ -749,7 +753,7 @@ export function HostsTable({
           />
         ))}
       </List>
-      {isForgeCli(id) && <small className="dim">{t(`agents.cliNote.${id}`)}</small>}
+      {isForgeCli(id) && <small className="muted">{t(`agents.cliNote.${id}`)}</small>}
     </Sec>
   )
 }
@@ -775,12 +779,15 @@ function FileRow({
       hint={file}
     >
       {!st ? null : !file ? (
-        <span className="dim">{t('agents.noFile')}</span>
+        <span className="muted">{t('agents.noFile')}</span>
       ) : isRemote ? ( // the Mac's editor
-        <span className="mono dim">{file}</span>
+        <span className="mono muted">{file}</span>
       ) : (
         <span className="split">
-          <button onClick={() => openFile(file)}>
+          <button
+            className="btn"
+            onClick={() => openFile(file)}
+          >
             <Icon
               name="file"
               size={12}
@@ -788,6 +795,7 @@ function FileRow({
             {t('agents.open', { file: file.split('/').pop()! })}
           </button>
           <MenuButton
+            className="btn"
             label={t('bar.editorTip')}
             items={() => fileItems(file)}
           >
@@ -829,7 +837,7 @@ function HostAgent({
   toAccounts?: () => void
 }) {
   const { v, hs, err, setHost, reload } = useHostSettings(client, h)
-  if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
+  if (!hs) return err ? <Err e={err} /> : <div className="muted">{t('common.loading')}</div>
   return (
     <>
       <Err e={err} />

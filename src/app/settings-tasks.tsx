@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The matrix (Labs): what a subchat that a chat starts by a task name runs. All hosts', a host's and a project's.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { configName, configOf, slotOf } from '../client/models.ts'
 import { taskName, taskPatch, tasksUnder, typesPut, typesText, type Tasks } from '../client/tasks.ts'
@@ -8,7 +8,8 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
 import { loadout, ModelMenu } from './models.tsx'
-import { AutoField, Err, Mark, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Mark, useSave, useSecRef } from './settings-kit.tsx'
+import { Chev } from './ui/icons.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 export function TasksSec({
@@ -29,7 +30,9 @@ export function TasksSec({
   off?: boolean
 }) {
   const s = useSave()
+  const ref = useSecRef<HTMLElement>('tasks')
   const [name, setName] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
   const put = (k: string, row: Parameters<typeof taskPatch>[1]) => s.go(() => write(taskPatch(k, row)))
   const rows = tasksUnder([under, own])
   const first = loadout()[0] ?? { agent: 'claude' as const, model: '' }
@@ -46,72 +49,92 @@ export function TasksSec({
   )
   const add = () => {
     const k = name.trim()
-    if (k && !Object.hasOwn(rows, k)) void put(k, { when: '' }).then((ok) => ok && setName(''))
+    if (k && !Object.hasOwn(rows, k)) void put(k, { when: '' }).then((ok) => ok && (setName(''), setOpen(k)))
   }
+  const entries = Object.entries(rows)
+  // a body line: its label in the 130px column, the control beside it (the design's acc-body)
+  const line = (label: string, ctl: ReactNode) => (
+    <div className="task-line">
+      <span className="xs muted">{label}</span>
+      {ctl}
+    </div>
+  )
   return (
-    <Sec
-      id="tasks"
-      title={t('task.title')}
-      note={t('task.note')}
-      head={
-        <>
-          <span className="lab-tag">{t('settings.experimental')}</span>
-          <span className="grow" />
-          <Mark s={s} />
-        </>
-      }
+    <section
+      ref={ref}
+      id="sec-tasks"
+      className="vstack gap-3"
     >
+      <div className="hrow gap-2 items-baseline">
+        <span className="xs muted">{t('task.note')}</span>
+        <span className="meta">{t('settings.experimental')}</span>
+        <Mark s={s} />
+      </div>
       <Err e={s.err} />
       <fieldset
-        className="spawn-ctl"
+        className="spawn-ctl vstack gap-3"
         disabled={off || s.busy}
       >
-        <table className="fac-table tasks">
-          <thead>
-            <tr>
-              <th>{t('task.add')}</th>
-              <th>{t('task.when')}</th>
-              <th title={t('task.typesHint')}>{t('task.types')}</th>
-              <th>{t('task.models')}</th>
-              <th>{t('task.other')}</th>
-              <th>{t('task.write')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(rows).map(([k, r]) => {
-              const models = r.models ?? [],
-                label = taskName(k)
-              return (
-                <tr key={k}>
-                  <td>{label}</td>
-                  <td>
+        {entries.map(([k, r]) => {
+          const models = r.models ?? [],
+            label = taskName(k),
+            on = open === k
+          return (
+            <div
+              key={k}
+              className={`acc-item${on ? ' open' : ''}`}
+            >
+              <button
+                type="button"
+                className="acc-head task-head"
+                aria-expanded={on}
+                onClick={() => setOpen(on ? null : k)}
+              >
+                <b className="trunc">{label}</b>
+                <span className="meta trunc">
+                  {models.length ? models.map(configName).join(' → ') : t('spawn.agentsAll')}
+                </span>
+                <span className="meta">
+                  {[t(r.write ? 'task.write' : 'task.readOnly'), r.other && t('task.other')]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                <Chev />
+              </button>
+              {on && (
+                <div className="acc-body">
+                  {line(
+                    t('task.when'),
                     <AutoField
                       label=""
                       aria-label={`${label}: ${t('task.when')}`}
                       name={`task-when-${k}`}
                       value={r.when ?? ''}
                       save={(x) => put(k, { when: x || null })}
-                    />
-                  </td>
-                  <td>
+                    />,
+                  )}
+                  {line(
+                    t('task.types'),
                     <AutoField
                       label=""
                       aria-label={`${label}: ${t('task.types')}`}
                       title={t('task.typesHint')}
+                      placeholder="Explore"
                       name={`task-types-${k}`}
                       value={typesText(r)}
                       save={(x) => ((p) => (p ? put(k, p) : Promise.resolve(true)))(typesPut(x, under[k], own[k]))}
-                    />
-                  </td>
-                  <td>
-                    <span className="spawn-agents">
-                      {!models.length && <span className="dim">{t('spawn.agentsAll')}</span>}
+                    />,
+                  )}
+                  {line(
+                    t('task.models'),
+                    <span className="hrow flex-wrap">
+                      {!models.length && <span className="muted">{t('spawn.agentsAll')}</span>}
                       {models.map((c, i) => (
                         <span
                           key={`${i}:${configText(c)}`}
-                          className="row"
+                          className="hstack gap-1"
                         >
+                          <span className="meta">{i + 1}.</span>
                           {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
                           <IconButton
                             icon="x"
@@ -126,36 +149,44 @@ export function TasksSec({
                         label,
                         `+ ${t('spawn.addModel')}`,
                       )}
-                    </span>
-                  </td>
-                  {(['other', 'write'] as const).map((f) => (
-                    <td key={f}>
-                      <Switch
-                        name={`task-${f}-${k}`}
-                        aria-label={`${label}: ${t(`task.${f}`)}`}
-                        checked={!!r[f]}
-                        onChange={(e) => void put(k, { [f]: e.target.checked })}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    {Object.hasOwn(own, k) && (
-                      <button
-                        type="button"
-                        className="link"
-                        aria-label={`${label}: ${t(Object.hasOwn(under, k) ? 'task.reset' : 'task.delete')}`}
-                        onClick={() => void put(k, null)}
-                      >
-                        {Object.hasOwn(under, k) ? t('task.reset') : t('task.delete')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        <div className="row">
+                    </span>,
+                  )}
+                  {line(
+                    t('task.rights'),
+                    <span className="hrow gap-4">
+                      {(['write', 'other'] as const).map((f) => (
+                        <label
+                          key={f}
+                          className="check xs"
+                        >
+                          <Switch
+                            name={`task-${f}-${k}`}
+                            aria-label={`${label}: ${t(`task.${f}`)}`}
+                            checked={!!r[f]}
+                            onChange={(e) => void put(k, { [f]: e.target.checked })}
+                          />
+                          {t(`task.${f}`)}
+                        </label>
+                      ))}
+                      <span className="grow" />
+                      {Object.hasOwn(own, k) && (
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          aria-label={`${label}: ${t(Object.hasOwn(under, k) ? 'task.reset' : 'task.delete')}`}
+                          onClick={() => void put(k, null)}
+                        >
+                          {Object.hasOwn(under, k) ? t('task.reset') : t('task.delete')}
+                        </button>
+                      )}
+                    </span>,
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <div className="hrow gap-2">
           <input
             className="input mono"
             name="task-name"
@@ -167,7 +198,7 @@ export function TasksSec({
           />
           <button
             type="button"
-            className="ghost sm"
+            className="btn sm"
             disabled={!name.trim()}
             onClick={add}
           >
@@ -175,6 +206,6 @@ export function TasksSec({
           </button>
         </div>
       </fieldset>
-    </Sec>
+    </section>
   )
 }

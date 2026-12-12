@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The panel's Status tab: the workspace's git sync, its upstream and the last commit (hooks/use-workspace-git.ts reads workspace.status).
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_NAME, syncState, usd } from '../client/look.ts'
 import { ago, state, notifyError } from '../client/store.ts'
@@ -11,6 +11,19 @@ import { type Confirm } from './changes.tsx'
 import { prefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
 import { Empty, Stat } from './ui/ui.tsx'
+
+// A label and its value in one row (pr-panel.html Status); a long value is cut, its title keeps it all.
+const Ctx = ({ label, title, children }: { label: string; title?: string; children: ReactNode }) => (
+  <div className="ctx-row">
+    <span className="muted xs flex-none">{label}</span>
+    <span
+      className="mono trunc"
+      title={title}
+    >
+      {children}
+    </span>
+  </div>
+)
 
 // A git client's sync: the branch against its upstream, the last commit, a merge or rebase under way with its
 // conflicts, and Fetch, Pull, Push (Publish without an upstream), Abort; the quiet fetches are use-workspace-git.ts's poll. done:
@@ -50,18 +63,18 @@ function Sync({
   return (
     <>
       {st.op && (
-        <div className="banner warn">
+        <div className="banner warn vstack items-start">
           <div>{t(conflicts.length ? 'git.opConflicts' : 'git.op', { op: st.op, n: conflicts.length })}</div>
           {conflicts.map((f) => (
             <div
               key={f}
-              className="mono small"
+              className="mono"
             >
               {f}
             </div>
           ))}
           <button
-            className="sm"
+            className="btn sm"
             disabled={!!busy}
             onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
           >
@@ -69,45 +82,32 @@ function Sync({
           </button>
         </div>
       )}
-      <dl>
-        <dt>{t('common.branch')}</dt>
-        <dd>
-          {st.branch ?? t('git.detached')}
-          {up && <span className="dim"> → {up}</span>}
-        </dd>
-        {st.branch !== null && st.upstream !== undefined && (
-          <>
-            <dt>{t('git.sync')}</dt>
-            <dd>
-              {s ? (
-                <span className="mono">
-                  ↑{s.ahead} ↓{s.behind}{' '}
-                </span>
-              ) : null}
-              {state}
-            </dd>
-          </>
-        )}
-        {st.head && (
-          <>
-            <dt>{t('git.head')}</dt>
-            <dd>
-              <span className="mono dim">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
-              <span className="dim">· {ago(Date.now() - st.head.at)}</span>
-            </dd>
-          </>
-        )}
-        {st.origin && (
-          <>
-            <dt>{t('git.fetched')}</dt>
-            <dd>{st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t('git.never')}</dd>
-          </>
-        )}
-      </dl>
+      <Ctx label={t('common.branch')}>
+        {st.branch ?? t('git.detached')}
+        {up && <span className="muted"> → {up}</span>}
+      </Ctx>
+      {st.branch !== null && st.upstream !== undefined && (
+        <Ctx label={t('git.sync')}>
+          {s ? `↑${s.ahead} ↓${s.behind} ` : null}
+          {state}
+        </Ctx>
+      )}
+      {st.head && (
+        <Ctx
+          label={t('git.head')}
+          title={st.head.subject}
+        >
+          <span className="muted">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
+          <span className="muted">· {ago(Date.now() - st.head.at)}</span>
+        </Ctx>
+      )}
+      {st.origin && (
+        <Ctx label={t('git.fetched')}>{st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t('git.never')}</Ctx>
+      )}
       {st.branch && st.origin && (
-        <div className="row-btns">
+        <div className="hrow flex-wrap pane-acts">
           <button
-            className="sm"
+            className="btn sm"
             disabled={!!busy}
             onClick={() => go('fetch')}
           >
@@ -118,7 +118,7 @@ function Sync({
             {busy === 'fetch' ? t('git.fetching') : t('git.fetch')}
           </button>
           <button
-            className={`sm${s?.behind ? ' primary' : ''}`}
+            className={`btn sm${s?.behind ? ' solid' : ''}`}
             disabled={!!busy || !up || !!st.op}
             onClick={() => go('pull')}
           >
@@ -130,7 +130,7 @@ function Sync({
             {s?.behind ? ` ${s.behind}` : ''}
           </button>
           <button
-            className={`sm${s?.ahead || !up ? ' primary' : ''}`}
+            className={`btn sm${s?.ahead || !up ? ' solid' : ''}`}
             disabled={!!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
             title={s?.behind && s.ahead ? t('git.pullFirst') : undefined}
             onClick={() => go('push')}
@@ -172,7 +172,7 @@ export function Status({
   // The chats as they are now (the host's live rows, as the sidebar's); st only for their cost.
   const ss = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === ws.id) ?? []
   return (
-    <div className="status pad">
+    <div className="panel-pane">
       <Sync
         client={client}
         host={host}
@@ -181,25 +181,25 @@ export function Status({
         done={done}
         confirm={confirm}
       />
-      <dl>
-        <dt>{t('common.mode')}</dt>
-        <dd>{ws.mode}</dd>
-        <dt>{t('panel.dir')}</dt>
-        <dd className="mono">{ws.dir}</dd>
+      <div className="section">
+        <Ctx label={t('common.mode')}>{ws.mode}</Ctx>
+        <Ctx
+          label={t('panel.dir')}
+          title={ws.dir}
+        >
+          {ws.dir}
+        </Ctx>
         {(st.baseBranch ?? st.baseSha) && (
           <>
-            <dt>{t('panel.base')}</dt>
-            <dd>
-              {st.baseBranch ?? '—'} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span>
-            </dd>
-            <dt>{t('panel.aheadBehind')}</dt>
-            <dd className="mono">
+            <Ctx label={t('panel.base')}>
+              {st.baseBranch ?? '—'} <span className="muted">{st.baseSha?.slice(0, 8)}</span>
+            </Ctx>
+            <Ctx label={t('panel.aheadBehind')}>
               ↑{n(st.ahead)} ↓{n(st.behind)}
-            </dd>
+            </Ctx>
           </>
         )}
-        <dt>{t('panel.dirty')}</dt>
-        <dd>
+        <Ctx label={t('panel.dirty')}>
           {n(st.dirty)}
           {ws.diff && (ws.diff.added || ws.diff.removed) ? (
             <>
@@ -210,24 +210,26 @@ export function Status({
               />
             </>
           ) : null}
-        </dd>
-      </dl>
-      <h4>{t('panel.chats')}</h4>
-      {!ss.length && <div className="dim">{t('panel.none')}</div>}
-      {ss.map((s) => (
-        <div
-          key={s.id}
-          className={`row st-${s.status}`}
-        >
-          <span className="name trunc">
-            <span className="sid">{s.id}</span> {s.title}
-          </span>
-          <span className="dim small">
-            {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
-            {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
-          </span>
-        </div>
-      ))}
+        </Ctx>
+      </div>
+      <div className="section">
+        <span className="section-label">{t('panel.chats')}</span>
+        {!ss.length && <span className="xs muted">{t('panel.none')}</span>}
+        {ss.map((s) => (
+          <div
+            key={s.id}
+            className="ctx-row xs"
+          >
+            <span className="trunc">
+              <span className="mono muted">{s.id}</span> {s.title}
+            </span>
+            <span className="muted flex-none">
+              {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
+              {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

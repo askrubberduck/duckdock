@@ -8,7 +8,6 @@ import { createPortal } from 'react-dom'
 
 import { tagBeside } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
-import { Icon } from './ui/icons.tsx'
 
 export type TextBox = HTMLDivElement & {
   value: string
@@ -74,7 +73,7 @@ export function ChipText({
   onChange: (v: string) => void
   tags: string[] // the live ones: drawn as chips; any other is text
   marks?: readonly (readonly [number, number])[] // spans [from, to) of value to highlight (client/complete.ts tagSpans)
-  chip: (tag: string) => ReactNode
+  chip: (tag: string, x: ReactNode) => ReactNode // x: its remove button, last inside the chip
   input: RefObject<TextBox | null>
   placeholder: string
   rows: number
@@ -275,23 +274,20 @@ export function ChipText({
       />
       {shells.map((s) =>
         createPortal(
-          <>
-            {chip(s.dataset.tag!)}
+          chip(
+            s.dataset.tag!,
             <button
               type="button"
-              className="att-chip-x"
+              className="att-x"
               tabIndex={-1}
               aria-label={t('common.remove')}
               title={t('common.remove')}
-              onMouseDown={(ev) => ev.preventDefault()} // the composer keeps its cursor
-              onClick={() => drop(s)}
+              onMouseDown={(ev) => (ev.preventDefault(), ev.stopPropagation())} // the composer keeps its cursor
+              onClick={(ev) => (ev.stopPropagation(), drop(s))}
             >
-              <Icon
-                name="x"
-                size={11}
-              />
-            </button>
-          </>,
+              ×
+            </button>,
+          ),
           s,
           s.dataset.tag,
         ),

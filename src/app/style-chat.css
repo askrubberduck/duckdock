@@ -1,4 +1,24 @@
 /* chat (chat.tsx): a centered column; hierarchy from type and color, not borders */
+/* a factory question's text and its answer: the agents' words, line breaks kept */
+.line-q b,
+.line-q .quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* a handed-off plan in the composer: it scrolls, the composer stays in view */
+.composer .decision.plan .prose {
+  max-height: 30vh;
+  overflow: auto;
+}
+/* a field among a card's actions (a factory answer, a /btw follow-up) takes the row's free width */
+.decision-actions > .input {
+  flex: 1;
+  min-width: 160px;
+}
+/* a card's head muted once it is closed */
+.decision.settled > .decision-head {
+  color: var(--fg-muted);
+}
 .chat-wrap {
   flex: 1;
   min-height: 96px;
@@ -9,11 +29,10 @@
 .chat {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   padding: var(--sp-6) var(--sp-4);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-  mask-image: linear-gradient(to bottom, transparent, black var(--sp-6), black calc(100% - var(--sp-6)), transparent);
-} /* text scrolled past fades under the bar and above the strips; at either end only padding is faded */
+}
 .chat-col {
   max-width: var(--chat-col);
   margin: 0 auto;
@@ -26,16 +45,12 @@
   flex-direction: column;
   gap: var(--sp-3);
 }
-.msg-user {
-  align-self: flex-end;
-  max-width: 80%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--sp-1);
-  transition: opacity var(--dur) var(--ease);
+/* a message's text keeps its line breaks and wraps a long word */
+.user-msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.msg-user.msg-in {
+.user-wrap.msg-in {
   animation: msg-in 160ms var(--ease) both;
 }
 @keyframes msg-in {
@@ -48,11 +63,10 @@
     transform: none;
   }
 }
-.msg-user.pending .bubble {
-  opacity: 0.78;
+/* the upload's progress: a 2px bar along the sending message's bottom edge */
+.user-msg.sending {
   position: relative;
   overflow: hidden;
-  padding-bottom: calc(var(--sp-2) + 2px);
 }
 .send-prog {
   position: absolute;
@@ -81,41 +95,12 @@
     transform: translateX(300%);
   }
 }
-.msg-user.pending .who {
-  visibility: visible;
-  opacity: 1;
-  gap: var(--sp-1);
-}
-.msg-user.pending .who .spin {
-  width: 8px;
-  height: 8px;
-  color: var(--accent);
-}
-.msg-user.pending .who .pct {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .send-prog.indet > i {
-    width: 100%;
-    transform: none;
-    animation: pulse 1.2s ease-in-out infinite !important;
-  }
-}
-.bubble {
-  background: var(--surface-3);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* factory-card, kit-editor, add-host and prep-parts use it */
 .who {
   display: flex;
   gap: var(--sp-1);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
 /* Not the user's words, received (item-body.tsx From): a strip in its source's colour (--c, set from look.ts
@@ -132,8 +117,6 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
   white-space: nowrap;
   min-width: 0;
@@ -151,25 +134,20 @@
   color: var(--c);
   font-family: var(--font-mono);
 }
-.recv .h b {
+.recv .h b,
+.msg-head b {
   color: var(--fg);
-  font-weight: 500;
 }
 .recv .h .t,
 .recv-line .t {
   margin-left: auto;
   color: var(--fg-muted);
 }
-.recv .b {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
 .recv .b .fold-box.shut {
   max-height: calc(3 * var(--lh-sm));
 }
 .recv .more {
   justify-self: start;
-  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 .recv-line .g {
@@ -181,14 +159,8 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
   min-width: 0;
-}
-.msg-head b {
-  font-weight: 500;
-  color: var(--fg);
 }
 .msg-head > .t {
   margin-left: auto;
@@ -199,7 +171,6 @@
   align-self: flex-end;
   max-width: 80%;
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
   padding: var(--sp-2) var(--sp-3);
   display: flex;
   flex-direction: column;
@@ -215,9 +186,6 @@
 }
 .msg-out.fac > .link {
   align-self: flex-start;
-}
-.msg-title {
-  font-weight: 500;
 }
 .msg-quote {
   border-left: 2px solid var(--border);
@@ -236,34 +204,21 @@
 }
 .msg-head > .pill {
   margin-left: auto;
-  font: 500 var(--text-2xs)/var(--font-extent) var(--font-mono);
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-full);
-  border: 1px solid var(--border);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  padding: 0 var(--sp-1);
+  border: 1px solid currentColor;
   white-space: nowrap;
-}
-.msg-head > .pill.warn {
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-}
-.msg-head > .pill.ok {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .agent {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-  font-weight: 500;
   color: var(--fg-muted);
 }
 .agent-mark {
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: var(--r-sm);
   transform: rotate(45deg);
   background: var(--fg-muted);
 }
@@ -286,94 +241,26 @@
 .chat-col > .working {
   margin-top: calc(-1 * var(--sp-6));
 }
-.tool {
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
-}
-.tool,
-.tool > summary {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  min-width: 0;
-}
-details.tool {
-  display: block;
-}
-.tool:not(details),
-.tool > summary {
-  height: var(--h-sm);
-  padding: 0 var(--sp-2);
-  margin: 0 calc(-1 * var(--sp-2));
-  border-radius: var(--r-sm);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.tool > summary {
+/* a step (chat-rows.tsx Row): its tool line, a click opens its input, output or diff under it */
+summary.tool-line {
   cursor: pointer;
 }
-.tool:not(details):hover,
-.tool > summary:hover {
-  background: var(--hover);
+summary.tool-line:hover {
+  border-color: var(--border-strong);
 }
-.tool b {
-  color: var(--fg);
-  font: 500 var(--text-sm)/var(--lh-sm) var(--font-sans);
-  flex: 0 1 auto;
+/* the line's result side gives way to the step's target */
+.tool-line > .meta {
   max-width: 45%;
-} /* a step's title: cut before its target is */
-/* a duckdock act's mark (tools.ts duckGlyph), in the icon's slot */
-.tool .glyph {
+}
+/* a step's output: on hover or focus only; an error's reason stays */
+.tool-line:not(:hover, :focus-within) .out {
+  display: none;
+}
+/* a duckdock act's mark (tools.ts duckGlyph) and the running mark, in the icon's slot */
+.tool-line .glyph {
   flex: none;
   width: 16px;
   text-align: center;
-  color: inherit;
-}
-.tool .sum {
-  flex: 1;
-}
-.tool .hint {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  color: var(--fg-muted);
-  max-width: 40%;
-}
-/* a step's output: on hover or focus only; an error's reason stays */
-.tool > summary:not(:hover, :focus-within) .out {
-  display: none;
-}
-.tool.bad > .icon,
-.tool.bad > b,
-.tool.bad > summary > .icon,
-.tool.bad > summary > b {
-  color: var(--err);
-}
-.agent-name {
-  color: var(--fg);
-}
-details.tool > .group-body {
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-  color: var(--fg);
-} /* an Agent's steps and report */
-.tool .decided {
-  margin: var(--sp-1) 0 0 var(--indent);
-} /* an opened step's approval: allowed, always allowed (its head says only a refusal) */
-.tool .log {
-  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
-  max-height: 300px;
-  color: var(--fg-muted);
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
-}
-:is(.tool, .ask) .diff .add {
-  background: var(--ok-soft);
-}
-:is(.tool, .ask) .diff .del {
-  background: var(--err-soft);
-}
-.tool.bad .log {
-  background: var(--err-soft);
-  color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 30%, transparent);
 }
 .mk-run {
   flex: none;
@@ -381,48 +268,32 @@ details.tool > .group-body {
   color: var(--ok);
   animation: pulse 1.2s ease-in-out infinite;
 }
-.tool .run-end {
-  flex: none;
-  padding-left: var(--sp-2);
-  font-variant-numeric: tabular-nums;
+.tool-step > :is(.decided, .log, .think-body) {
+  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
 }
-.tool .run-end.err {
-  color: var(--err);
-}
-.tool .hint + .run-end {
-  padding-left: 0;
-}
-.tool .run-age {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.log.live {
-  margin: 0 0 var(--sp-2) var(--indent);
+.tool-step > .log {
+  max-height: 300px;
   color: var(--fg-muted);
-  font: var(--text-code)/var(--lh-code) var(--font-mono);
-  white-space: pre-wrap;
+  font: var(--t-code) / var(--lh-code) var(--font-mono);
+}
+.tool-step > .log.input {
+  color: var(--fg);
   overflow-wrap: anywhere;
-} /* a running command's last lines */
-.working-step {
-  max-width: 60ch;
-  font-family: var(--font-mono);
 }
-.tool .stat,
-.group-head .stat {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  flex: none;
-  font-variant-numeric: tabular-nums;
-} /* a step's +/-: opens its diff */
-.tool .stat .add,
-.tool .stat .del,
-.group-head .stat .add,
-.group-head .stat .del {
-  font-weight: 500;
+.tool-step > .group-body {
+  color: var(--fg);
 }
-/* the chat's +/- counts (a step's, a fold's, a turn's footer) are muted: colour only for errors; a diff's lines keep theirs */
-.chat :is(.stat, .foot) :is(.add, .del) {
+.tool-step > .think-body {
   color: var(--fg-muted);
+}
+.think[open] > summary > .trunc {
+  visibility: hidden;
+}
+:is(.tool-step, .decision) .diff .add {
+  background: var(--ok-soft);
+}
+:is(.tool-step, .decision) .diff .del {
+  background: var(--err-soft);
 }
 /* an open read's file as its tab shows it (viewer.tsx FilePreview) */
 .tool-view {
@@ -431,36 +302,29 @@ details.tool > .group-body {
   height: min(60vh, 480px);
   margin-top: var(--sp-1);
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   overflow: hidden;
 }
 .tool-view > .md-view {
   overflow: auto;
 }
-.tool .log.input,
-.tool.bad .log.input {
-  color: var(--fg);
-  background: var(--surface-1);
-  border-color: var(--border);
-  overflow-wrap: anywhere;
-} /* what the step ran, failed or not */
-.tool.think[open] > summary > .sum {
-  visibility: hidden;
+.recv .h > .link {
+  display: block;
+  text-align: left;
 }
-.tool.think > summary > .sum {
-  font-family: var(--font-sans);
+.chat-thread .g {
+  color: var(--c);
+  font-family: var(--font-mono);
 }
-.tool.think .think-body {
-  margin: var(--sp-1) 0 var(--sp-2) var(--indent);
+.log.live {
+  margin: 0 0 var(--sp-2) var(--indent);
   color: var(--fg-muted);
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-}
-/* back-to-back steps sit closer than the turn's other rows */
-:is(.turn, .group-body) > .tool + .tool {
-  margin-top: calc(-1 * var(--sp-2));
-}
-.tool .dot {
-  margin: 0 var(--sp-1);
+  font: var(--t-code)/var(--lh-code) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+} /* a running command's last lines */
+.working-step {
+  max-width: 60ch;
+  font-family: var(--font-mono);
 }
 /* the agent's task list: in the transcript, and above the composer (its strip opens it) */
 .todos {
@@ -468,14 +332,12 @@ details.tool > .group-body {
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
   background: var(--surface-1);
 }
 .todos .hd {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--text-sm);
   color: var(--fg-muted);
   margin-bottom: var(--sp-1);
 }
@@ -489,7 +351,6 @@ details.tool > .group-body {
   display: flex;
   gap: var(--sp-2);
   align-items: baseline;
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .todo .g {
@@ -509,7 +370,6 @@ details.tool > .group-body {
 }
 .todo.active {
   color: var(--fg);
-  font-weight: 500;
 }
 .todo.active .g {
   color: var(--accent);
@@ -535,20 +395,35 @@ details.tool > .group-body {
   overflow: auto;
 }
 /* the strips above the composer (todos, running, a notice): one look, borderless, one muted line each */
-.todo-strip > button,
-button.run-line,
+.todo-strip > .btn,
+.run-line,
 .composer > .strip-note {
   min-height: var(--h-sm);
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: var(--t-sm);
 }
-.todo-strip > button {
+.todo-strip > .btn {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
+  height: var(--h-sm);
   text-align: left;
+}
+/* the running line in the tray: one row, its time at the right end */
+.run-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  border: 1px solid transparent;
+  font: var(--t-xs) / var(--lh-sm) var(--font-mono);
+  text-align: left;
+}
+.run-line:hover {
+  color: var(--fg);
+  background: var(--hover);
 }
 .composer > .strip-note {
   max-width: var(--composer-max);
@@ -565,7 +440,7 @@ button.run-line,
   font-family: var(--font-mono);
   margin-right: var(--sp-2);
 }
-.todo-strip > button > .icon {
+.todo-strip > .btn > .icon {
   flex: none;
   color: var(--fg-faint);
 }
@@ -574,53 +449,10 @@ button.run-line,
 }
 .todo-prog {
   flex: none;
-  font: var(--text-2xs)/var(--font-extent) var(--font-mono);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
   padding: var(--sp-1) var(--sp-1);
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
-}
-/* a fold's one-line head: its texts shrink and cut with …, so it never grows past its column. No clip: it would cut
-   a control's touch area (the phone's ::after). */
-.group-head {
-  display: flex;
-  align-items: center;
-  min-height: var(--h-sm);
-  max-width: 100%;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: var(--sp-2);
-  padding: 0;
-  font-size: var(--text-sm);
-  text-align: left;
-  white-space: nowrap;
-  color: var(--fg-muted);
-}
-.group-head:hover:not(:disabled) {
-  background-image: none;
-}
-/* a run of board posts with one chat (item-body.tsx ThreadRow): the group's head, the board's glyph and colour */
-/* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
-:is(.thread > .group-head, .recv .h) > .link {
-  display: block;
-  text-align: left;
-}
-.thread > .group-head > button.ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0;
-  flex: none;
-}
-.thread .g {
-  color: var(--c);
-  font-family: var(--font-mono);
-}
-.thread > .group-head > .t {
-  margin-left: auto;
-  padding-left: var(--sp-2);
-  color: var(--fg-muted);
-  flex: none;
+  background: var(--surface-2);
 }
 /* a fold's body: its line under the head's 16px chevron slot, its rows on the --indent column */
 .group-body {
@@ -631,380 +463,31 @@ button.run-line,
   flex-direction: column;
   gap: var(--sp-2);
 }
-/* a fold of back-to-back steps (chat-group.tsx GroupRow): a muted head */
-.steps-fold > .group-head {
-  width: 100%;
-  color: var(--fg-muted);
-} /* a button.ghost: its colour beats .group-head's */
-.steps-fold > .group-head:hover {
-  color: var(--fg);
-}
-.steps-fold > .group-head > .chev {
-  width: 16px;
-  flex: none;
-  display: inline-flex;
-  justify-content: center;
-}
-.steps-fold > .group-head > .kinds {
-  flex: none;
-  display: inline-flex;
-  gap: var(--sp-1);
-}
-.steps-fold > .group-head > .err {
-  color: var(--err);
-}
-.fold-preview {
-  gap: 0;
-}
-/* a click opens the group: the message in full */
-.fold-message {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-2);
-  height: var(--h-sm);
-  min-width: 0;
-  width: 100%;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.fold-message:hover:not(:disabled) {
-  background-image: none;
-}
-.fold-message > .icon {
-  color: var(--fg-muted);
-}
-/* a decision still open: no fill, no frame, one accent rule on its left. .qa, .aside-fold and .plan-block share it. */
-.ask,
-.qa,
-.aside-fold,
-.plan-block {
-  border-left: 2px solid var(--accent);
-  padding-left: var(--sp-3);
-}
-.ask {
-  padding-block: var(--sp-1);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.ask-q {
-  color: var(--fg);
-  font-weight: 500;
-}
-.art-thread > .ask-q {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.art-thread > .ask-q > :not(.grow) {
-  flex: none;
-}
-.art-thread > .ask-q > .grow {
-  display: flex;
-  min-width: 0;
-}
-.ask-what {
-  margin: 0;
-  max-height: 200px;
-  overflow-wrap: anywhere;
-}
-.ask .actions {
-  margin: 0;
-}
-/* /btw cards (panes/aside.tsx): an approval card's rule, the newest open, the older a row each */
-.asides {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin: var(--sp-2) 0;
-}
-.aside-head,
-.aside-fold {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  color: var(--fg-muted);
-}
-.aside-head b,
-.aside-fold b {
-  color: var(--fg);
-  font-weight: 500;
-}
-.aside-fold .link {
-  text-align: left;
-}
-.aside-f {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.aside-f input {
-  min-width: 160px;
-}
-.ask.strip {
+/* the latest open decision (chat-composer.tsx): over the composer, as wide as it */
+.decision.strip {
   max-width: var(--composer-max);
-  margin: 0 auto var(--sp-1);
+  margin: 0 auto var(--sp-2);
   width: calc(100% - 2 * var(--sp-4));
   box-sizing: border-box;
   max-height: 50vh;
   overflow: auto;
   flex-shrink: 0;
 }
-.ask.strip .ask-what,
-.ask.strip .log {
-  max-height: 36vh;
-}
-.ask.strip .ask-q {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-}
-.ask .log.diff {
+.decision .log.diff {
   margin: 0;
   max-height: 300px;
 }
-.ask-path {
-  color: var(--fg-muted);
-}
-.open-card .open-url {
-  overflow-wrap: anywhere;
-}
-/* the agent's questions: one at a time in the strip, its options as rows; the feed keeps each question and its answer */
-.q-steps {
-  display: inline-flex;
-  gap: var(--sp-1);
-}
-.q-steps .q-step {
-  min-height: var(--h-2xs);
-  padding: 0 var(--sp-2);
-  gap: var(--sp-1);
-  border-radius: var(--r-full);
-  border-color: var(--border);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  color: var(--fg-muted);
-  background-color: transparent;
-}
-.q-steps .q-step.done {
-  color: var(--fg);
-}
-.q-steps .q-step[aria-current="step"] {
-  color: var(--accent-fg);
-  background-color: var(--accent);
-  border-color: transparent;
-}
-.q-chip {
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-full);
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  white-space: nowrap;
-}
+/* lane.tsx uses it */
 .q-text {
   font-weight: 600;
 }
-.q-opts {
-  display: grid;
-  gap: var(--sp-1);
-}
-.q-opts .q-opt {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 0;
-  padding: var(--sp-2) var(--sp-2);
-  text-align: left;
-  white-space: normal;
-  font-weight: 400;
-  border-radius: var(--r-md);
-  border-color: var(--border);
-  background-color: var(--surface-2);
-  color: var(--fg);
-  cursor: pointer;
-}
-.q-opts .q-opt:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background-image: none;
-}
-.q-opts .q-opt[aria-checked="true"] {
-  border-color: var(--accent);
-  background-color: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
-}
-.q-opts .q-other {
-  border-width: 1px;
-  border-style: solid;
-  align-items: center;
-}
-.q-mark {
-  width: 16px;
-  height: 16px;
-  margin-top: var(--sp-1);
-  border-radius: var(--r-full);
-  box-shadow: inset 0 0 0 1.5px var(--border-strong);
-  display: grid;
-  place-items: center;
-  color: var(--accent-fg);
-}
-.q-opts[data-multi] .q-mark {
-  border-radius: var(--r-sm);
-}
-.q-opt[aria-checked="true"] .q-mark {
-  background: var(--accent);
-  box-shadow: none;
-}
-.q-opts:not([data-multi]) .q-opt[aria-checked="true"] .q-mark::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-full);
-  background: var(--accent-fg);
-}
-.q-body {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-.q-body b {
-  font-weight: 500;
-}
-.q-body span {
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
-.q-opt kbd {
-  margin: 1px 0 0;
-}
-.q-other input {
-  width: 100%;
-  min-height: 0;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  outline: none;
-}
-.qa {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.qa.done {
-  border-left-color: var(--border-strong);
-}
-.qa-h {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-weight: 500;
-  color: var(--accent-text);
-}
-.qa.done .qa-h {
-  color: var(--fg-muted);
-}
-.qa-h .dim {
-  font-weight: 400;
-}
-.qa dl {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.qa dt {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  color: var(--fg-muted);
-}
-.qa dd {
-  margin: 0;
-  padding-left: var(--sp-3);
-  font-weight: 500;
-}
-/* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
-   chat and on the Factory's screens alike; closed or only telling, muted */
-.ask.done {
-  border-color: var(--border-strong);
-}
-.ask.done .ask-q {
-  color: var(--fg-muted);
-  font-weight: 500;
-}
-.ask pre {
+.decision pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.line-q .q-text,
-.line-a {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.line-a {
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border-strong);
-  font-weight: 500;
-}
-.ask-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
-  align-items: center;
-}
-.ask-foot > input {
-  flex: 1;
-  min-width: 200px;
-}
-.ask .actions button {
-  white-space: nowrap;
-}
-.ask-grant {
-  color: var(--accent-text);
-  font-weight: 600;
 }
 .turn > .banner.err {
   align-items: flex-start;
-}
-/* an agent's sign-in hostd runs (sign-in.tsx): its page, then a device code to type */
-.modal.sign-in {
-  width: 440px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.sign-in-url {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.sign-in-url > .link {
-  flex: 1;
-  text-align: left;
-}
-.sign-in-paste {
-  display: flex;
-  gap: var(--sp-2);
-}
-.sign-in-paste > input {
-  flex: 1;
-}
-.sign-in-code {
-  font-size: var(--text-2xl);
-  font-weight: 600;
-  letter-spacing: 4px;
-  text-align: center;
-  padding: var(--sp-3);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-  user-select: all;
 }
 /* a block the agent is still writing (chat-rows.tsx LiveRows) */
 .live-text > .prose {
@@ -1024,61 +507,13 @@ button.run-line,
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .live-text > .caret {
-    animation: none;
-  }
-}
-.tool.think.live {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  color: var(--fg-muted);
-}
 /* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
-.ev-notice {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-}
-.ev-notice > .g {
-  width: 16px;
-  flex: none;
-  text-align: center;
-  font-family: var(--font-mono);
-}
-.ev-notice.warn {
-  color: var(--warn);
-}
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--sp-1);
-  align-items: center;
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.foot.err {
-  color: var(--err);
-}
-.foot.muted {
-  color: var(--fg-muted);
-}
-.foot button.link {
-  color: inherit;
-  white-space: pre;
-}
+
 .working {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
   color: var(--fg-muted);
 }
 .working-tip,
@@ -1096,30 +531,14 @@ button.run-line,
   color: var(--fg);
 }
 .working .clock {
-  font: 500 var(--text-sm) / var(--lh-sm) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-.handoff-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.ctx-card {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--font-mono);
 }
 .ctx-card > summary {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
-  list-style: none;
   color: var(--fg-muted);
-}
-.ctx-card > summary::-webkit-details-marker {
-  display: none;
 }
 .ctx-card .ctx-title {
   color: var(--fg);
@@ -1129,74 +548,28 @@ button.run-line,
   max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
-  font: var(--text-sm)/var(--lh-sm) var(--font-mono);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
   color: var(--fg-muted);
 }
 button.link.omitted {
   display: block;
   align-self: flex-start;
-  color: var(--accent-text);
 }
 .jump {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--sp-3);
-  border-radius: var(--r-full);
   box-shadow: var(--shadow-pop);
 }
-/* the empty chat, a new one's or one without events yet: the duck */
-.empty-chat {
-  margin: auto;
-  display: grid;
-  justify-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-8) 0;
-  text-align: center;
-  color: var(--fg-muted);
-}
-.chat-col > .empty-chat,
 .chat-col > .chat-loading {
-  margin: 18vh auto 0;
-  padding: 0;
+  margin: 12vh auto 0;
+  padding: 0 var(--sp-4);
 }
 /* an existing chat whose events have not come yet */
 .chat-loading .spin {
   width: 24px;
   height: 24px;
-}
-.empty-chat p {
-  margin: 0;
-}
-.empty-chat h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--fg);
-}
-/* the New workspace screen's place (new-place.tsx), between the duck and the composer */
-.new-place {
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto var(--sp-4);
-  display: flex;
-  flex-direction: column;
-}
-.new-place .pick-list {
-  max-height: none;
-}
-.new-place .row .mark {
-  color: var(--accent);
-  font-weight: 600;
-}
-.new-place .check {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  margin: var(--sp-2) var(--sp-2) 0;
-  color: var(--fg-muted);
 }
 /* the logo's tile is the dark ground's colour: a faint ring outside it */
 .logo {
@@ -1218,13 +591,12 @@ button.link.omitted {
 }
 .about .link {
   justify-content: flex-start;
-  color: var(--accent-text);
 }
 .cursor::after {
   content: "_";
   margin-left: 1px;
   font-family: var(--font-mono);
-  color: var(--accent-text);
+  color: var(--fg);
   animation: blink 1s steps(1) infinite;
 }
 @keyframes blink {
@@ -1239,9 +611,61 @@ button.link.omitted {
   margin: 0 auto;
   padding: 14vh var(--sp-6) var(--sp-6);
 }
-.empty b {
-  font-weight: 600;
-}
 .empty .actions {
   margin: var(--sp-1) 0 var(--sp-3);
+}
+.rev-find:last-child {
+  border-bottom: none;
+}
+/* an agent's usage limit hit: its status, its acts, its history (agents.tsx, chat.tsx) */
+.usage-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 var(--sp-4) var(--sp-1);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+  min-height: 40px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.usage-limit-status > span,
+.usage-limit-history summary > span {
+  color: var(--warn);
+}
+.usage-limit-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-inline-start: auto;
+}
+.usage-limit pre,
+.usage-limit-history pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg-muted);
+}
+.usage-limit pre {
+  flex: 1 1 100%;
+}
+.usage-limit-history summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}
+@media (max-width: 580px) {
+  .usage-limit-status {
+    flex-basis: 100%;
+  }
+}
+/* A built-in subagent beside its chat (panes/sub.tsx NativeBody): its steps, and its note in place of a composer. */
+.native-body {
+  padding: var(--sp-3) var(--sp-3);
+}
+.native-box {
+  margin: var(--sp-2);
+}
+/* A subagent start that duckdock denied (chat-rows.tsx AgentRow): its reason under its row. */
+.deny-why {
+  padding-left: calc(var(--sp-2) + 16px);
+  white-space: pre-wrap;
 }

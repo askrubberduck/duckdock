@@ -44,10 +44,15 @@ export function useOpeners({
       ? setOverlay({ k: 'project', host, q: q ?? '~/', mode: q ? 'folder' : (prefs().addMode ?? 'folder') })
       : settings()
   const addHost = () => setOverlay({ k: 'host' })
-  // the palette's: the current host's card, at its chip
+  // the palette's: the current host's card, at its status bar chip (a tablet's), else at the rail's host switcher
   const hostCard = () => {
-    const b = document.querySelector(`.statusbar [data-host="${CSS.escape(curHost)}"]`)
-    if (b) setHostOpen({ host: curHost, at: b.getBoundingClientRect() })
+    const b = [
+      document.querySelector(`.statusbar [data-host="${CSS.escape(curHost)}"]`),
+      document.querySelector('.host-sw'),
+    ]
+      .map((x) => x?.getBoundingClientRect())
+      .find((r) => r?.width)
+    if (b) setHostOpen({ host: curHost, at: b })
   }
   return {
     settings,

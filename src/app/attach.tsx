@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Images and files: chips in the composer's text (paste, drop, the + menu) and in a sent message's (loaded
 // through session.image and session.file). An attachment stands in the text as its tag (client/tags.ts).
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { ClipboardFiles } from '../client-schema.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
@@ -22,11 +22,13 @@ import {
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
+import { imeKey, MAC } from './keys.ts'
 import type { PlanToggle } from './perm-plan.tsx'
 import { ChipView } from './quote.tsx'
+import { RefRow, type useSlash } from './slash.tsx'
 import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { Popover } from './ui/menu.tsx'
 import { InBody } from './ui/ui.tsx'
 
 // What session.send and session.create take of them.
@@ -263,47 +265,156 @@ export function useAttachments(
 
 // The paperclip: pick files to attach.
 // The composer's + menu: plan mode, where the agent has one (⇧Tab in the composer flips it too), and attach.
-export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: PlanToggle }) {
+// The dock's + (the design's insert menu): a search over what a tag may name (a chat's composer: refs), its files, then
+// its chats and tickets; plan mode where the agent has it; then picking files or images. A pick goes in as a tag.
+export function AddMenu({
+  add,
+  plan,
+  refs,
+}: {
+  add: (fs: Iterable<File>) => unknown
+  plan?: PlanToggle
+  refs?: NonNullable<ReturnType<typeof useSlash>['refs']>
+}) {
   const el = useRef<HTMLInputElement>(null)
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const [q, setQ] = useState('')
+  const [idx, setIdx] = useState(0)
+  const show = (r: DOMRect | null) => (setAt(r), setQ(''), setIdx(0), refs?.open(!!r))
+  const found = at && refs ? refs.find(q) : [],
+    n = q ? 8 : 4 // each group's rows: a few until a search narrows them
+  const files = found.filter((m) => m.group === 'files').slice(0, n),
+    rest = found.filter((m) => m.group !== 'files').slice(0, n)
+  // the rows in order, each with its act: the keys move over them as the mouse does
+  const rows: { key: string; act: () => void; node: ReactNode; on?: boolean; head?: string; sep?: boolean }[] = [
+    ...files.map((m, i) => ({
+      key: m.insert,
+      act: () => refs!.put(m),
+      node: <RefRow m={m} />,
+      head: i === 0 ? t('mention.files') : undefined,
+    })),
+    ...rest.map((m, i) => ({
+      key: m.insert,
+      act: () => refs!.put(m),
+      node: <RefRow m={m} />,
+      head: i === 0 ? t('mention.chatsTickets') : undefined,
+      sep: i === 0 && files.length > 0,
+    })),
+    ...(plan
+      ? [
+          {
+            key: 'plan',
+            act: () => plan.set(!plan.on),
+            on: plan.on,
+            sep: found.length > 0,
+            node: (
+              <>
+                <span className="hstack">
+                  <span className="att-ic">
+                    <Icon
+                      name="listChecks"
+                      size={12}
+                    />
+                  </span>
+                  <span title={t('chat.planTip')}>{t('chat.planMode')}</span>
+                </span>
+                <kbd>⇧Tab</kbd>
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'pick',
+      act: () => el.current?.click(),
+      sep: found.length > 0 || !!plan,
+      node: (
+        <>
+          <span
+            className="hstack"
+            title={t('attach.add')}
+          >
+            <span className="att-ic">
+              <Icon
+                name="image"
+                size={12}
+              />
+            </span>
+            <span>{t('composer.pickFile')}</span>
+          </span>
+          <span className="meta">{`${MAC ? '⌘' : 'Ctrl+'}V`}</span>
+        </>
+      ),
+    },
+  ]
+  const go = (i: number) => {
+    const r = rows[i]
+    if (!r) return
+    show(null)
+    r.act()
+  }
   return (
     <>
-      <MenuButton
-        className="x"
-        label={t('composer.add')}
-        items={() => [
-          plan
-            ? {
-                label: t('chat.planMode'),
-                title: t('chat.planTip'),
-                glyph: (
-                  <Icon
-                    name="listChecks"
-                    size={14}
-                  />
-                ),
-                kbd: '⇧Tab',
-                checked: plan.on,
-                act: () => plan.set(!plan.on),
-              }
-            : null,
-          {
-            label: t('composer.attach'),
-            title: t('attach.add'),
-            glyph: (
-              <Icon
-                name="paperclip"
-                size={14}
-              />
-            ),
-            act: () => el.current?.click(),
-          },
-        ]}
+      <button
+        type="button"
+        className="icon-btn"
+        title={t('composer.add')}
+        aria-label={t('composer.add')}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => show(at ? null : e.currentTarget.getBoundingClientRect())}
       >
         <Icon
           name="plus"
           size={14}
         />
-      </MenuButton>
+      </button>
+      {at && (
+        <Popover
+          anchor={at}
+          side="up"
+          close={() => show(null)}
+          className="menu add-menu"
+          role="dialog"
+          aria-label={t('composer.add')}
+        >
+          {refs && (
+            <div className="menu-search">
+              <input
+                className="input"
+                autoFocus
+                value={q}
+                placeholder={t('composer.addSearch')}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(e) => (setQ(e.target.value), setIdx(0))}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+                    (e.preventDefault(), setIdx((idx + (e.key === 'ArrowUp' ? rows.length - 1 : 1)) % rows.length))
+                  else if (e.key === 'Enter' && !imeKey(e.nativeEvent)) (e.preventDefault(), go(idx))
+                }}
+              />
+            </div>
+          )}
+          {rows.map((r, i) => (
+            <Fragment key={r.key}>
+              {r.sep && <div className="mi-sep" />}
+              {r.head && <div className="rail-lbl">{r.head}</div>}
+              <div
+                role="menuitem"
+                tabIndex={refs ? -1 : 0}
+                className={`mi${r.on ? ' on' : ''}${i === idx ? ' is-hover' : ''}`}
+                onMouseMove={() => i !== idx && setIdx(i)}
+                onClick={() => go(i)}
+                onKeyDown={(e) => e.key === 'Enter' && go(i)}
+              >
+                {r.node}
+              </div>
+            </Fragment>
+          ))}
+        </Popover>
+      )}
       <input
         ref={el}
         type="file"
@@ -317,12 +428,11 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
 
 const CODE =
   /\.(json|jsonc|ya?ml|toml|ini|xml|csv|tsv|sql|[cm]?[jt]sx?|py|rb|rs|go|java|kts?|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|bash|lua|html?|css|scss|md|txt|log|env|diff|patch)$/i
-const kindOf = (name: string, mime?: string): { icon: IconName; c: string; label: string } =>
+const kindOf = (name: string, mime?: string): { icon: IconName; label: string } =>
   mime
-    ? { icon: 'image', c: 'img', label: imgExt(mime).toUpperCase() }
+    ? { icon: 'image', label: imgExt(mime).toUpperCase() }
     : {
         icon: CODE.test(name) ? 'braces' : 'file',
-        c: CODE.test(name) ? 'code' : 'doc',
         label: /\.([^.]{1,8})$/.exec(name)?.[1]?.toUpperCase() ?? t('attach.file'),
       }
 // The first lines of a text file's base64 head; none for binary bytes.
@@ -365,7 +475,9 @@ export function AttChip({
   data,
   save,
   tag,
+  x,
 }: {
+  x?: ReactNode // in the composer: its remove button
   name: string
   mime?: string
   bytes: number
@@ -394,7 +506,7 @@ export function AttChip({
   return (
     <>
       <span
-        className={`att-chip ${k.c}${mime || save ? ' act' : ''}`}
+        className={`inline-att${mime ? ' img' : ''}${mime || save ? ' act' : ''}`}
         data-tag={tag}
         title={mime || save ? undefined : `${name} · ${meta}`}
         onMouseEnter={(e) => (setAt(e.currentTarget.getBoundingClientRect()), want())}
@@ -402,11 +514,24 @@ export function AttChip({
         onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
         onClick={() => (mime ? (want(), setBig(true), setAt(null)) : save?.())}
       >
-        <Icon
-          name={k.icon}
-          size={13}
-        />
-        <span className="nm trunc">{name}</span>
+        {mime && src ? (
+          <span className="att-thumb">
+            <img
+              src={src}
+              alt=""
+            />
+          </span>
+        ) : (
+          <span className="att-ic">
+            <Icon
+              name={k.icon}
+              size={12}
+            />
+          </span>
+        )}
+        <span className="trunc mono">{name}</span>
+        {mime && x && <span className="meta">{kb(bytes)}</span>}
+        {x}
       </span>
       {at && !big && (
         <InBody>
@@ -585,7 +710,7 @@ export function MsgText({
       {segs.length > 0
         && (chips ? (
           <div
-            className="bubble att-text"
+            className="user-msg"
             onCopy={onCopy}
           >
             {segs.map((x, i) =>
@@ -609,7 +734,7 @@ export function MsgText({
             )}
           </div>
         ) : (
-          <div className="bubble">{text(s)}</div>
+          <div className="user-msg">{text(s)}</div>
         ))}
     </>
   )

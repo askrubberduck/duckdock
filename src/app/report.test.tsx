@@ -8,6 +8,7 @@ import { Accounts, planSummary } from './accounts.tsx'
 import type { WsClient } from './app-types.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { days, periods, Report, series } from './report.tsx'
+import { Select } from './ui/menu.tsx'
 import { UsagePage, type UsageTab } from './usage-page.tsx'
 
 fakeDocument()
@@ -161,7 +162,7 @@ test('a refetch shows a loading cue over the old numbers; a filter keeps each ke
     })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).filter(f)
   const loading = () => find((e) => e.props.role === 'status').length
-  const select = (label: string) => find((e) => e.type === 'select' && e.props['aria-label'] === label)[0]!
+  const select = (label: string) => find((e) => e.type === Select && e.props.label === label)[0]!
   // the legend's colour of a key: its swatch's series slot
   const colour = (key: string) => {
     const b = all(find((e) => e.props.className === 'report-legend')[0]!.props.children).find(
@@ -176,11 +177,11 @@ test('a refetch shows a loading cue over the old numbers; a filter keeps each ke
     expect(loading()).toBe(0)
     const goose = colour('goose')
     expect(goose).toBe('var(--series-2)')
-    await act(async () => select('Project').props.onChange({ target: { value: 'goose' } }))
+    await act(async () => select('Project').props.onChange('goose'))
     await settle()
     expect(colour('goose')).toBe(goose) // goose alone ranks first, yet keeps its slot
     expect(colour('duck')).toBeUndefined() // filtered out of the legend
-    await act(async () => select('Range').props.onChange({ target: { value: '7' } }))
+    await act(async () => select('Range').props.onChange('7'))
     await settle()
     expect(loading()).toBe(1)
     expect(find((e) => e.props.className === 'work report stale').length).toBe(1)

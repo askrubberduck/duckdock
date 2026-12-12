@@ -172,7 +172,7 @@ export function KindPin({
         />
       )}
       {!!line.by.length && (
-        <span className="dim">
+        <span className="muted">
           {t('check.by')}{' '}
           {line.by.map((c, n) => (
             <Fragment key={c.id}>
@@ -201,11 +201,11 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       <b className="mono">{pin.key}</b>
       <span className="tt trunc">{pin.title}</span>
       {pin.pips && <Pips ps={pin.pips} />}
-      {pin.criteria && <span className="dim">{t('lane.criteria', pin.criteria)}</span>}
+      {pin.criteria && <span className="muted">{t('lane.criteria', pin.criteria)}</span>}
       {pin.blockers.map((b) => (
         <span
           key={b}
-          className="lane-tag err"
+          className="badge line err"
         >
           {BLOCKED_GLYPH} {b}
         </span>
@@ -227,7 +227,7 @@ const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => 
     <span className="need trunc">{t('lane.needs', { what: needText(need) })}</span>
     {need.k !== 'watch' && need.k !== 'busy' && (
       <button
-        className="sm primary"
+        className="btn sm solid"
         onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
       >
         {t('lane.answer')}
@@ -238,21 +238,21 @@ const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => 
 
 // A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {
-  const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <b className={m?.role ?? 'un'}>{(m ?? CRITERION_LOOK.none).glyph}</b>
+  const m = CRITERION_LOOK[pass === undefined ? 'none' : pass ? 'pass' : 'fail']
+  return <span className={m.role}>{m.glyph}</span>
 }
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
   return (
     <div
-      className="ecard tick"
+      className="card flush ecard tick"
       data-task={task.key}
     >
       <div className="eh">
         <span className="ic">#</span>
         <b>{t('lane.task')}</b>
         <span
-          className="dim"
+          className="muted"
           title={fullTime(task.read)}
         >
           {t('lane.read', { key: task.key, at: fmtTime(task.read) })}
@@ -266,10 +266,11 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
           </Fold>
         )}
         {task.criteria.length > 0 && (
-          <ul className="crit">
+          <ul className="crit-list">
             {task.criteria.map((c) => (
               <li
                 key={c.text}
+                className="crit"
                 data-pass={c.pass}
               >
                 <Mark pass={c.pass} />
@@ -279,7 +280,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
           </ul>
         )}
         {task.left.length > 0 && item && (
-          <div className="dim">{t('lane.left', { run: item.run - 1, what: task.left.join('; ') })}</div>
+          <div className="muted">{t('lane.left', { run: item.run - 1, what: task.left.join('; ') })}</div>
         )}
       </div>
     </div>
@@ -297,7 +298,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         <>
           {t('lane.card.reviewers')}
           {c.v && (
-            <span className="dim">
+            <span className="muted">
               {' '}
               · {t('lane.criteria', { pass: c.v.criteria.filter((x) => x.pass).length, n: c.v.criteria.length })}
               {c.v.sha ? ` · ${c.v.sha.slice(0, 7)}` : ''}
@@ -315,7 +316,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         '✓',
         <>
           {t('lane.card.merged')}
-          {c.sha && <span className="dim mono"> · {c.sha.slice(0, 7)}</span>}
+          {c.sha && <span className="muted mono"> · {c.sha.slice(0, 7)}</span>}
         </>,
       ]
     case 'closed':
@@ -328,7 +329,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         `r${c.r.round}`,
         <>
           {t('lane.card.review', { round: c.r.round })}
-          <span className="dim"> · {reviewLine(c.r)}</span>
+          <span className="muted"> · {reviewLine(c.r)}</span>
         </>,
       ]
     default:
@@ -339,6 +340,12 @@ const prNum = (url: string) => {
   const n = prNumber(url)
   return n ? `#${n}` : url
 }
+// A finding's status as a kit badge: open outlined, fixed in ok, declined muted
+const FIND_BADGE: Record<FactoryReview['findings'][number]['status'], string> = {
+  open: 'badge line',
+  fixed: 'badge ok',
+  declined: 'badge',
+}
 // A round's findings, each at path:line with fixed/open/declined, and the reviewer's conversation on GitHub.
 export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
   <>
@@ -348,7 +355,7 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
         className="find"
         data-status={f.status}
       >
-        <span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span>
+        <span className={FIND_BADGE[f.status]}>{t(`lane.find.${f.status}`)}</span>
         <span className="what">{f.text}</span>
         <span className="loc mono">
           {f.path}
@@ -358,7 +365,6 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
     ))}
     {r.url && (
       <Link
-        className="small"
         href={r.url}
         kind="git"
         host={host}
@@ -384,17 +390,17 @@ export function EventCard({ c }: { c: Card }) {
         c.why
       )
     ) : c.k === 'check' || c.k === 'parked' ? (
-      <pre className="small">{c.why}</pre>
+      <pre>{c.why}</pre>
     ) : c.k === 'review' ? (
       <Findings r={c.r} />
     ) : null
   return (
     <div
-      className="ecard"
+      className="card flush ecard"
       data-card={c.k}
     >
       <button
-        className="eh ghost"
+        className="btn eh ghost"
         aria-expanded={body ? open : undefined}
         onClick={() => body && setOpen(!open)}
       >
@@ -402,7 +408,7 @@ export function EventCard({ c }: { c: Card }) {
         <b>{what}</b>
         <span className="grow" />
         {c.k === 'review' && (
-          <span className={`lane-tag ${c.r.verdict === 'approve' ? 'fixed' : c.r.verdict === 'changes' ? 'err' : ''}`}>
+          <span className={c.r.verdict === 'approve' ? 'badge ok' : c.r.verdict === 'changes' ? 'badge err' : 'badge'}>
             {t(`lane.verdict.${c.r.verdict}`)}
           </span>
         )}
@@ -426,7 +432,7 @@ export function EventCard({ c }: { c: Card }) {
         )}
         {Number.isFinite(c.ts) && ( // the round under way has no time of its own
           <span
-            className="dim"
+            className="muted"
             title={fullTime(c.ts)}
           >
             {fmtTime(c.ts)}
@@ -459,6 +465,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   )
   const field = (label: string) => (
     <input
+      className="input"
       aria-label={label}
       placeholder={label}
       value={text}
@@ -479,7 +486,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {x === 'rework' && field(t('factory.reworkNote'))}
               <button
                 disabled={busy}
-                className={primary ? 'sm primary' : 'sm'}
+                className={primary ? 'btn sm solid' : 'btn sm'}
                 onClick={() => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })}
               >
                 {resolveLabel(i, x)}
@@ -491,7 +498,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         <>
           {field(t('factory.answerField'))}
           <button
-            className="sm primary"
+            className="btn sm solid"
             disabled={busy || !text.trim()}
             onClick={() => fire('factory.answer', { text })}
           >
@@ -504,14 +511,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {field(t('factory.disputeNote'))}
           <button
             disabled={busy}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => fire('factory.dispute', { verdict: 'keep', ...note })}
           >
             {t('factory.keep')}
           </button>
           <button
             disabled={busy}
-            className="sm"
+            className="btn sm"
             onClick={() => fire('factory.dispute', { verdict: 'drop', ...note })}
           >
             {t('factory.dropCriterion')}
@@ -523,14 +530,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {field(t('factory.rejectNote'))}
           <button
             disabled={busy}
-            className="sm primary"
+            className="btn sm solid"
             onClick={() => fire('factory.accept', { verdict: 'accept', ...note })}
           >
             {t('factory.accept')}
           </button>
           <button
             disabled={busy}
-            className="sm"
+            className="btn sm"
             onClick={() => fire('factory.accept', { verdict: 'reject', ...note })}
           >
             {t('factory.reject')}
@@ -540,7 +547,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       {n.k === 'seen' && (
         <button
           disabled={busy}
-          className="sm primary"
+          className="btn sm solid"
           onClick={() => fire('factory.accept', { verdict: 'seen' })}
         >
           {t('factory.seen')}
@@ -596,13 +603,13 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {n.options?.map((o, k) => (
                 <button
                   key={k}
-                  className="sm"
+                  className="btn sm"
                   disabled={busy}
                   title={o.description}
                   onClick={() => setText(o.label)}
                 >{`${k + 1}. ${o.label}`}</button>
               ))}
-              {n.unanswered && <div className="dim">{t('factory.unanswered', { role: n.unanswered })}</div>}
+              {n.unanswered && <div className="muted">{t('factory.unanswered', { role: n.unanswered })}</div>}
             </div>
           )}
         </AskCard>
@@ -626,7 +633,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       .at(-1)
   return (
     <div className="lane-side">
-      <div className="hd">
+      <div className="hrow gap-2">
         <b className="mono">{lane.pin.key}</b>
         {i && <span className="fac-kind">{i.kind}</span>}
         {i?.class && (
@@ -646,11 +653,11 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
         compact
       />
       {lane.pin.blockers.length > 0 && (
-        <div className="blk">
+        <div className="hrow gap-2 flex-wrap">
           {lane.pin.blockers.map((b) => (
             <span
               key={b}
-              className="lane-tag err"
+              className="badge line err"
             >
               {BLOCKED_GLYPH} {b}
             </span>
@@ -669,7 +676,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
                 data-run={r}
               >
                 <b>{t('lane.run', { n: r })}</b>{' '}
-                <span className="dim">
+                <span className="muted">
                   {t(`factory.state.${l.to}`)}
                   {cur && lane.mine ? ` · ${t('lane.thisChat')}` : ''}
                 </span>
@@ -688,7 +695,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
                             data-review={c.r.round}
                           >
                             <b>{t('lane.card.review', { round: c.r.round })}</b>{' '}
-                            <span className="dim">
+                            <span className="muted">
                               {t(`lane.verdict.${c.r.verdict}`)} · {reviewLine(c.r)}
                             </span>
                           </li>,
@@ -702,11 +709,11 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       )}
       {lane.subtasks.length > 0 && (
         <>
-          <span className="dim">{t('lane.subtasks')}</span>
+          <span className="muted">{t('lane.subtasks')}</span>
           <ul className="subs">
             {lane.subtasks.map((x) => (
               <li key={x.key}>
-                <b className="mono">{x.key}</b> <span>{x.title}</span> <span className="dim">{x.state}</span>
+                <b className="mono">{x.key}</b> <span>{x.title}</span> <span className="muted">{x.state}</span>
               </li>
             ))}
           </ul>
@@ -714,7 +721,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       )}
       {page && (
         <button
-          className="link small"
+          className="link"
           onClick={page}
         >
           {t('lane.page')}
@@ -730,7 +737,7 @@ function Brief({ text }: { text: string }) {
   return (
     <div className="lane-brief">
       <button
-        className="link small"
+        className="link"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -740,7 +747,7 @@ function Brief({ text }: { text: string }) {
         />
         {t('lane.brief')}
       </button>
-      {open && <pre className="small">{text}</pre>}
+      {open && <pre>{text}</pre>}
     </div>
   )
 }

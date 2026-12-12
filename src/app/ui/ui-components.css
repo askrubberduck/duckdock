@@ -1,0 +1,1131 @@
+/* The design's screen components and utilities (design simplify/system.css, reconcile.md "New system.css classes"):
+   modifiers on the kit classes, sections 11–15, then the override and colour utilities last, so they win.
+   Values come from tokens.css only. */
+.chrome {
+  background: var(--surface-1);
+}
+/* layout utilities (system.css "layout utilities"): .hstack an inline row, .vstack a column */
+.hstack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.vstack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* ---------- modifiers on the kit classes ---------- */
+/* Back: ghost button with a leading arrow */
+.btn.ghost.back {
+  padding-left: var(--sp-1);
+  gap: var(--sp-1);
+}
+/* Crumb: ghost trigger that names a place (host switcher, workspace crumb) */
+.btn.ghost.crumb {
+  padding: 0 6px 0 2px;
+  gap: 6px;
+  color: var(--fg);
+}
+/* Small select and input: the xs control height */
+.select.sm,
+.input.sm {
+  height: var(--h-xs);
+  font-size: var(--t-xs);
+}
+/* Stepper: equal steps in one bar; the open step lifts to --bg with a 2px --fg rule */
+.steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.step-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-4);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 400 var(--t-xs) / 1 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.step-btn.on {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--fg);
+  background: var(--bg);
+}
+
+/* NavItem: one row for chats, channels and settings pages: icon, label, its meta right */
+.nav-it {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--h-md);
+  padding: 0 var(--sp-3);
+  border: none;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.nav-it:hover {
+  background: var(--hover);
+}
+.nav-it.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.nav-it .lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.nav-it.indent {
+  padding-left: 24px;
+}
+.nav-it .ic-slot {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.nav-it.on .ic-slot {
+  color: var(--fg);
+}
+
+/* ---------- 10. Command dock composer and its popovers ---------- */
+.dock-textarea {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 1px 0 0;
+  font: 400 var(--t-sm)/22px var(--font-sans);
+  color: var(--fg);
+  outline: none;
+  resize: none;
+  min-height: 44px;
+}
+.dock-textarea::placeholder {
+  color: var(--fg-faint);
+}
+.dock-comp.shell .dock-textarea {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+}
+.dock-quotes {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.dock-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.dock-quote:last-child {
+  border-bottom: none;
+}
+.dock-comp.touch .dock-main {
+  grid-template-columns: 28px 1fr;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-3) 6px;
+}
+.dock-comp.touch .prompt-glyph {
+  width: 28px;
+  height: 28px;
+}
+.dock-comp.touch .dock-text {
+  font-size: var(--t-md);
+  line-height: 22px;
+  min-height: 30px;
+}
+.dock-comp.touch .dock-foot {
+  padding: 4px var(--sp-3) 10px;
+}
+.dock-comp.touch .ctx-ring-btn,
+.dock-comp.touch .btn.send-btn {
+  width: 28px;
+  height: 28px;
+}
+.ctx-pop.perm-pop {
+  left: 0;
+  right: auto;
+  width: 288px;
+  padding: var(--sp-1) 0;
+  gap: 0;
+}
+.ctx-row.start {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.ctx-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.ws-pop-title {
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  font-weight: 600;
+}
+.open-split .open-more {
+  width: 26px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+.open-split .open-more:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* prov-dot: an agent's colour square (ModelChip); grok has no kit colour, its token is the app's */
+.prov-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--fg-faint);
+}
+.prov-dot.lg {
+  width: 8px;
+  height: 8px;
+}
+.prov-dot.claude {
+  background: var(--agent-claude);
+}
+.prov-dot.codex {
+  background: var(--agent-codex);
+}
+.prov-dot.antigravity {
+  background: var(--agent-antigravity);
+}
+.prov-dot.opencode {
+  background: var(--agent-opencode);
+}
+.prov-dot.grok {
+  background: var(--agent-grok);
+}
+
+/* ---------- 11. Screen frame: Topbar, PanelHead, Inspector ---------- */
+/* Topbar: the 42px bar on top of a page, pane or dialog. Add .chrome for the --surface-1 fill. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: var(--h-bar);
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+/* on touch (phone.tsx: html.phone, html.tablet) a control is 44px high: the bar grows to hold it */
+html:is(.phone, .tablet) .topbar {
+  height: auto;
+  min-height: var(--h-bar);
+}
+/* PanelHead: the 36px head of a panel or dock inside a screen (tab height) */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+/* Inspector: right side panel */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-1);
+  border-left: 1px solid var(--border);
+}
+/* BulkBar: inverted bar for a multi-selection */
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 14px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.bulk-bar .btn {
+  border-color: color-mix(in srgb, var(--bg) 35%, transparent);
+  color: var(--bg);
+  background: transparent;
+  box-shadow: none;
+}
+.bulk-bar .btn:hover {
+  background: color-mix(in srgb, var(--bg) 14%, transparent);
+}
+/* Inspector head and body; flush: rows edge to edge */
+.insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.insp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.insp-body.flush {
+  padding: var(--sp-2) 0;
+  gap: 0;
+}
+/* InfoStrip: a framed one-line note with its action */
+.info-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+}
+/* Accordion: an item whose head opens its body (the page sets the head's columns) */
+.acc-item {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.acc-item.open {
+  border-color: var(--border-strong);
+}
+.acc-head {
+  display: grid;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+.acc-head:hover {
+  background: var(--hover);
+}
+.acc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+/* KPI strip; .fig a figure in it */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-3) var(--sp-4);
+  border-right: 1px solid var(--border);
+}
+.kpi:first-child {
+  padding-left: 0;
+}
+.kpi:last-child {
+  border-right: none;
+}
+.fig {
+  font: 600 var(--t-lg) / var(--lh-lg) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 12. Chat stream: user message, queue, folds, quote, transitions, review card, work tray ---------- */
+.user-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.user-msg {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.user-msg.sending {
+  opacity: 0.65;
+}
+.user-msg.failed {
+  border-color: var(--err);
+  background: var(--bg);
+}
+.empty-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-6) 0;
+  border-top: 1px solid var(--border);
+}
+/* a row of icon buttons (a turn's copy, fork) */
+.icon-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+/* the queue over the dock: its head, then a row a message */
+.queue {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.queue-head,
+.queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.queue-item {
+  padding: 6px 10px;
+  background: var(--bg);
+}
+.queue-item:last-child {
+  border-bottom: none;
+}
+.queue-num {
+  margin-right: 6px;
+}
+.queue-item .btn.sm {
+  height: 22px;
+  padding: 0 6px;
+}
+.fold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 4px 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.fold-row:hover {
+  color: var(--fg);
+}
+.tool-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 4px 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.quote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-3);
+  color: var(--fg-muted);
+}
+/* Transition marker (fork / handoff / return) */
+.trans-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.trans-line::before,
+.trans-line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* ReviewCard: framed, no coloured stripe, no tint */
+.rev-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+.rev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.rev-find {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.rev-find:has(+ .rev-foot) {
+  border-bottom: none;
+}
+.rev-find > .cb {
+  margin-top: 2px;
+}
+.rev-find-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rev-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 14px;
+  background: var(--surface-1);
+}
+/* Work tray: subagents and tasks above the composer */
+.tray {
+  border: 1px solid var(--border-strong);
+  border-top: none;
+  background: var(--surface-1);
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 6px var(--sp-3);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.tray-head:hover {
+  background: var(--hover);
+}
+.tray-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.tray-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px var(--sp-3);
+}
+.tray-col:first-child {
+  border-right: 1px solid var(--border);
+}
+.step-it {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--t-xs);
+}
+.sub-it {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.sub-it:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+/* a plan's prose and its steps */
+.plan-prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.plan-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.q-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.q-step.on {
+  border-color: var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+.q-step.done {
+  color: var(--fg);
+}
+/* OptionRow: one answer or one choice; number key on the left */
+.q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: var(--sp-2) 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-sm) / 18px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.q-opt:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.q-opt.on {
+  border-color: var(--fg);
+  background: var(--selected);
+}
+.q-key {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+  flex: none;
+}
+.q-opt.on .q-key {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+}
+.qa-done {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--t-xs);
+}
+.qa-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+}
+
+/* ---------- 13. Toolbar ---------- */
+/* Toolbar: a thin spread bar under a header or above a footer (file picker, sub-tabs) */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.toolbar.bottom {
+  border-bottom: none;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Factory floor: stations and tokens, a criterion row, the work board's column head and card ---------- */
+.stn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding-top: var(--sp-2);
+  border-top: 2px solid var(--border);
+}
+.stn.active {
+  border-top-color: var(--fg);
+}
+.stn.gate {
+  border-top-color: var(--accent);
+}
+.stn-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.stn-h .nm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.tok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+.tok:hover {
+  border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok.need {
+  border-color: var(--accent);
+}
+.tok-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.col-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  font-weight: 600;
+}
+.wcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
+.crit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.wcard-title {
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* ---------- 14. Feed and threads ---------- */
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 780px;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.post:last-child {
+  border-bottom: none;
+}
+.post-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.post-author {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.post-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.mention {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  font-weight: 600;
+  color: var(--fg);
+}
+.mention.me {
+  color: var(--accent-text);
+}
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 4px 0 0 var(--sp-4);
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border-strong);
+}
+/* Comment thread card (artifacts, PR) */
+.th-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.th-card.on {
+  border-color: var(--fg);
+}
+.th-reply {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.th-quote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-2);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.hl {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  border-bottom: 1px solid var(--warn);
+  cursor: pointer;
+}
+/* a ticket key in text */
+.ticket-ref {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  color: var(--fg-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* a permission rule as words: a bar of word chips, cut and any states */
+.word-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+}
+.pword {
+  padding: 3px var(--sp-2);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  font: 600 var(--t-code) / 1.4 var(--font-mono);
+  cursor: pointer;
+}
+.pword:hover {
+  border-color: var(--fg);
+}
+.pword.cut {
+  opacity: 0.35;
+  text-decoration: line-through;
+  background: transparent;
+  border-style: dashed;
+  font-weight: 400;
+}
+.pword.any {
+  border-style: dashed;
+  color: var(--fg-muted);
+  cursor: default;
+  font-weight: 400;
+}
+/* a PR comment card */
+.cm-card {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.cm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+}
+.cm-text {
+  padding: var(--sp-2) 10px;
+}
+
+/* ---------- 15. Touch: phone header, sheet ---------- */
+.phead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h-bar);
+  padding: 0 var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  flex: none;
+}
+.phead-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  background: var(--bg);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-dialog);
+}
+/* a sheet over a scrim, its foot; the terminal's key bar and its caps */
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.sheet-scrim {
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-1);
+}
+.keybar {
+  display: flex;
+  gap: 4px;
+  padding: 6px var(--sp-2);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  overflow-x: auto;
+  flex: none;
+}
+.kcap {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--t-xs) / 1 var(--font-mono);
+  box-shadow: var(--shadow-cap);
+  cursor: pointer;
+}
+
+/* ---------- override utilities: last, so they adjust a component (.line-row.px-4, .hrow.gap-3) ---------- */
+.items-baseline {
+  align-items: baseline;
+}
+.items-start {
+  align-items: flex-start;
+}
+.justify-end {
+  justify-content: flex-end;
+}
+.gap-1 {
+  gap: var(--sp-1);
+}
+.gap-snug {
+  gap: 6px;
+}
+.gap-2 {
+  gap: var(--sp-2);
+}
+.gap-3 {
+  gap: var(--sp-3);
+}
+.gap-4 {
+  gap: var(--sp-4);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.ml-auto {
+  margin-left: auto;
+}
+.w-full {
+  width: 100%;
+}
+.px-3 {
+  padding-left: var(--sp-3);
+  padding-right: var(--sp-3);
+}
+.px-4 {
+  padding-left: var(--sp-4);
+  padding-right: var(--sp-4);
+}
+.flex-none {
+  flex: none;
+}
+.flex-wrap {
+  flex-wrap: wrap;
+}
+
+/* ---------- weight and colour utilities: last, so .meta.warn or .nav-it.strong take the utility ---------- */
+.strong {
+  font-weight: 600;
+}
+.muted {
+  color: var(--fg-muted);
+}
+.faint {
+  color: var(--fg-faint);
+}
+.ok {
+  color: var(--ok);
+}
+.warn {
+  color: var(--warn);
+}
+.err {
+  color: var(--err);
+}
+.accent {
+  color: var(--accent-text);
+}
+.ink {
+  color: var(--fg);
+}
+.ink-plan {
+  color: var(--mode-plan);
+}
+.ink-shell {
+  color: var(--mode-shell);
+}
+/* a mode's ink on a button too, hovered as well: a button's own colour rule is more specific than a utility */
+:is(.btn, button.link).ink-plan,
+:is(.btn, button.link).ink-plan:hover:not(:disabled) {
+  color: var(--mode-plan);
+}
+:is(.btn, button.link).ink-shell,
+:is(.btn, button.link).ink-shell:hover:not(:disabled) {
+  color: var(--mode-shell);
+}
+/* The usage figures (ui/gauge.tsx): tabular monospace digits with a muted unit. */
+.lcd {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lcd-d {
+  display: inline-block;
+  text-align: right;
+}
+.lcd-u {
+  font: 400 0.72em var(--font-sans);
+  margin-left: 0.15em;
+  color: var(--fg-muted);
+}
+/* The gauge (ui/gauge.tsx) and the load bar (ui/host-load.tsx .segs): thin ticks, as wide as their count, never
+   stretched to the column. A lit tick takes its heat (--h, by its position), else --fg; the mark is the accent, 2px
+   taller than the bar. */
+.gauge,
+.segs {
+  display: flex;
+  gap: var(--sp-1);
+  height: 8px;
+  justify-self: start;
+}
+.gauge.thin {
+  height: 4px;
+}
+.gauge i,
+.segs i {
+  flex: none;
+  width: 2px;
+  background: var(--fg);
+  opacity: 0.14;
+}
+.gauge i.on,
+.gauge i.half,
+.segs i.on {
+  background: var(--h, var(--fg));
+  opacity: 1;
+}
+.gauge i.half,
+.segs i.half {
+  opacity: 0.5;
+}
+.segs i.own,
+.gauge i.mark {
+  background: var(--accent);
+  opacity: 1;
+}
+.gauge i.mark {
+  margin: -1px 0;
+}
+.gauge i.mark:not(.on) {
+  opacity: 0.75;
+}

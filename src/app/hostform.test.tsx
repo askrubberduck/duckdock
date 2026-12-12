@@ -268,11 +268,11 @@ test('the admin step: the check is ready after it; no rights warn without failin
   expect(checkState(c)).toBe('run')
   expect(checkState({ ...c, admin: admin('none') })).toBe('ok')
   const el = all(CheckList({ c: { ...c, admin: admin('none') }, alias: 'box', term: 'ssh box' }))
-  expect(el.some((e) => e.props.className === 'step warn')).toBe(true)
+  expect(el.some((e) => e.props['data-st'] === 'warn')).toBe(true)
   expect(el.some((e) => e.props.children === t('host.admin.noneHint'))).toBe(true)
   expect(
     all(CheckList({ c: { ...c, admin: admin('pass') }, alias: 'box', term: 'ssh box' })).some(
-      (e) => e.props.className === 'step warn',
+      (e) => e.props['data-st'] === 'warn',
     ),
   ).toBe(false)
 })

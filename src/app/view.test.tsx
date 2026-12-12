@@ -91,10 +91,10 @@ test('a view opens at once, building: view.open, then an iframe of its forwarded
       ),
       forwardPort: async (h: string, p: number) => (forwards.push([h, p]), { port: 4100 }),
     },
-    (m) => m.find((e) => e.props.className === 'fac-vtag ').length === 1,
+    (m) => m.find((e) => e.props.className === 'badge').length === 1,
   )
   expect(log).toEqual([`view.open ${JSON.stringify({ project: 'p1', key: 'DD-81', name: 'floorplan' })}`])
-  expect(m.find((e) => e.props.className === 'fac-vtag ').length).toBe(1) // building
+  expect(m.find((e) => e.props.className === 'badge').length).toBe(1) // building
   expect(m.find((e) => e.props.className === 'spin').length).toBe(1)
   expect(m.frame()).toBeUndefined()
   expect(forwards).toEqual([])

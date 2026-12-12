@@ -14,6 +14,7 @@ import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { boardDialogEsc } from './overlay.ts'
+import { Select } from './ui/menu.tsx'
 import { Pips, Work } from './work.tsx'
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
@@ -95,17 +96,17 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(html).toContain('idle, no commits yet') // ENG-142's status in words
   // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
   const opts = all(el)
-    .filter((e) => e.type === 'option')
-    .map((e) => e.props.value)
+    .find((e) => e.type === Select)!
+    .props.options.map((o: { value: string }) => o.value)
   expect(opts).toContain('o:github.com/me/demo')
 
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-open' && e.props.children === 'Fix the login redirect loop')!
+      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Fix the login redirect loop')!
       .props.onClick(),
   )
   await frame()
-  const rows = all(el).filter((e) => e.props.className === 'ghost chat-row')
+  const rows = all(el).filter((e) => e.props.className === 'btn ghost chat-row')
   expect(rows.length).toBe(3)
   await act(async () => rows[1]!.props.onClick())
   expect(state.selected).toBe('local/f00e')
@@ -120,7 +121,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   await frame()
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-open' && e.props.children === 'Harden the session cookie flags')!
+      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Harden the session cookie flags')!
       .props.onClick(),
   )
   await frame()
@@ -161,15 +162,15 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   })
   expect(
     all(el)
-      .filter((e) => e.type === 'option')
-      .map((e) => e.props.value),
+      .find((e) => e.type === Select)!
+      .props.options.map((o: { value: string }) => o.value),
   ).toContain(`o:${k}`)
   expect(all(el).some((e) => e.props.name === 'scope')).toBe(false)
 
   await act(async () =>
     all(el)
-      .find((e) => e.type === 'select')!
-      .props.onChange({ target: { value: `o:${k}` } }),
+      .find((e) => e.type === Select)!
+      .props.onChange(`o:${k}`),
   )
   await frame()
   const seg = all(el).find((e) => e.props.name === 'scope')!
@@ -246,10 +247,10 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
 
   // blocked by: DD-27 open (red, its status and title), DD-28 done; a click opens the blocker's page
   expect(by('data-blocker').map((e) => [e.props['data-blocker'], e.props['data-open'], e.props.className])).toEqual([
-    ['DD-27', true, 'bchip open'],
-    ['DD-28', false, 'bchip done'],
+    ['DD-27', true, 'chip err'],
+    ['DD-28', false, 'chip ok'],
   ])
-  expect(html()).toContain('In Progress</span><span class="t trunc">pr.test.ts over 5 s per test')
+  expect(html()).toContain('In Progress</span><span class="muted trunc">pr.test.ts over 5 s per test')
   expect(html()).toContain('the merge waits until DD-27 is done')
   // criteria: the latest verdict each, the failed one with its reason
   expect(by('data-crit').map((e) => e.props['data-crit'])).toEqual(['pass', 'pass', 'fail', 'none', 'pass'])
@@ -394,7 +395,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   expect(html()).toContain('Review r1')
   expect(html()).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
   expect(html()).toMatch(
-    /data-status="open"><span class="lane-tag open">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
+    /data-status="open"><span class="badge line">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
   )
   expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/)
   expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`)
@@ -462,7 +463,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   // drag ENG-151: the merged column accepts (its hint once hovered), the others refuse
   await act(async () => cardOf('ENG-151').props.onDragStart({ dataTransfer: { setData() {} } }))
   await frame()
-  expect(cardOf('ENG-151').props.className).toContain('dragging')
+  expect(cardOf('ENG-151').props.className).toContain('is-source')
   expect([colOf('merged').props.className, colOf('backlog').props.className]).toEqual(['col drop-ok', 'col drop-no'])
   let prevented = false
   await act(async () => colOf('merged').props.onDragOver({ preventDefault: () => (prevented = true) }))
@@ -543,17 +544,17 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
     )
   const html = () => renderToStaticMarkup(el as ReactElement)
 
-  // column headers: mark, name, count, the rule as the tooltip
+  // column headers: dot, name, count, the rule as the tooltip
   const h = all(el).find((e) => e.props.className === 'col-h' && e.props.title === 'PR open')!
   expect(
     all(h.props.children)
       .map((e) => e.props.className)
       .filter(Boolean),
-  ).toEqual(['col-mark m-review', 't', 'n'])
+  ).toEqual(['dot gh-open', 'meta'])
   // a workspace line opens its chat
   await act(async () =>
     all(cardOf('ENG-142').props.children)
-      .find((e) => e.props.className === 'ghost ws-line')!
+      .find((e) => e.props.className === 'link meta trunc')!
       .props.onClick(),
   )
   expect(chats.length).toBe(1)
@@ -676,7 +677,7 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
     await s.renderOnce()
   })
   const h = renderToStaticMarkup(el as ReactElement)
-  expect(h).toContain('class="ask fac-doc-card"')
+  expect(h).toContain('class="decision fac-doc-card"')
   expect(h).toContain(
     `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
   )
