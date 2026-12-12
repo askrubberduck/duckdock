@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test'
 
 import { appHarness, fresh } from './app-harness.tsx'
+import { C } from './views.tsx'
 
 // The TUI under the pointer in-process (app-harness.tsx): hover tints, clicks on rows, links and ticket keys.
 
 const send = async (h: Awaited<ReturnType<typeof appHarness>>, text: string) => (await h.type(text), h.keys('Enter'))
 
 // A row of the frame by its colours: whether a cell on it has bg (C.selBg) or fg (C.link halfway to white).
-const SEL = [45, 45, 47],
-  LIT = [247, 181, 149]
+// From the palette, not literals: the tokens change with the design.
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+const SEL = rgb(C.selBg),
+  LIT = rgb(C.link).map((c) => Math.round((c + 255) / 2))
 type H = Awaited<ReturnType<typeof appHarness>>
 const tinted = async (h: H, y: number, what: 'bg' | 'fg', rgb: number[]) =>
   (await h.spans()).lines[y]!.spans.some((c) => c[what].toInts().slice(0, 3).join() === rgb.join())
