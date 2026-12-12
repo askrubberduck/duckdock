@@ -326,7 +326,7 @@ function MenuPanel({
       aside: reason ?? (away(s) ? t('models.newChatHint') : undefined),
       off: !!reason,
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
-      group: away(s) ? t('models.otherAgents') : i === undefined ? AGENT_NAME[s.agent] : t('models.workingSet'),
+      group: i === undefined ? AGENT_NAME[s.agent] : t('models.workingSet'),
     }
   }
   const f = q.trim().toLowerCase()
@@ -334,7 +334,8 @@ function MenuPanel({
   const listed = slots.map((s, i) => row(s, i))
   const rows: Row[] = [
     ...(head ?? []).map((h) => ({ id: h.id, label: h.label, act: h.pick, on: h.checked })),
-    ...listed.filter((r) => !away(r.slot!)),
+    // the working set in its order, its keys with it (the design's); another agent's model says it opens a new chat
+    ...listed,
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to; a
     // search lists every installed agent's models
     ...(f || (fixed && !slots.some((s) => s.agent === fixed))
@@ -344,7 +345,6 @@ function MenuPanel({
             .filter((r) => !listed.some((l) => same(l.slot!, r.slot!))),
         )
       : []),
-    ...listed.filter((r) => away(r.slot!)),
   ].filter(match)
   const pick = (r: Row) => !r.off && (close(), r.act ? r.act() : set(r.slot!))
   const efforts = bare ? [] : [...new Set([...(m?.efforts ?? []), ...(value.effort ? [value.effort] : [])])]
@@ -408,7 +408,7 @@ function MenuPanel({
       {efforts.length > 0 && (
         <>
           <div className="mi-sep" />
-          <div className="menu-row flex-wrap">
+          <div className="menu-row">
             <span className="xs muted">{t('models.effortLabel')}</span>
             <Seg
               value={cur}

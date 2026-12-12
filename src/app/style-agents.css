@@ -236,6 +236,10 @@ details.adv[open] > summary {
   font-size: var(--t-sm); /* it opens inside the dock's xs foot */
   max-width: 92vw;
 }
+/* the effort row: the label and every level of the model on one line, as the design's */
+.model-menu .menu-row .seg button {
+  padding: 0 6px;
+}
 .model-list {
   max-height: 40vh;
   overflow-y: auto;
