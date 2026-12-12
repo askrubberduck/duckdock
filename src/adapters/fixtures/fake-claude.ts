@@ -63,7 +63,9 @@ for await (const line of console) {
   if (process.env.FAKE_CLAUDE_LOG && line.trim()) appendFileSync(process.env.FAKE_CLAUDE_LOG, line.trim() + "\n");
   if (m.type === "control_response") replies.get(m.response?.request_id)?.(m.response);
   if (m.type === "control_request" && m.request?.subtype === process.env.FAKE_CLAUDE_REFUSE) out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "refused" } });
-  else if (m.type === "control_request") out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { commands: [], models: [], agents: [] } } });
+  // An initialize's mcpServers (the SDK's default delivery since 0.3.337) are confirmed, as Claude Code 2.1.326+ does:
+  // without it the SDK ends the session as a CLI too old to read them.
+  else if (m.type === "control_request") out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { commands: [], models: [], agents: [], ...(m.request?.mcpServers && { mcp_servers_applied: true }) } } });
   if (m.type === "control_request" && m.request?.subtype === "interrupt") interrupted();
   if (m.type !== "user") continue;
   const c = m.message?.content;
