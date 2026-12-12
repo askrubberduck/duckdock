@@ -13,8 +13,6 @@ import {
   askNetwork,
   askWhat,
   alwaysOf,
-  ANSWER_KEY,
-  answersOf,
   type Answer,
   type PlanAct,
   planOf,
@@ -334,14 +332,6 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
 // chats waiting for the human (waits), and how to go to the next. plan: a plan's answers (the plan is in the transcript).
-// The strip's keys, as its buttons offer them: y n s, and a where it shows an Always (a rule only with SaveRule).
-const stripKeys = (ask: Ask, rule: boolean) => {
-  const o = alwaysOf(ask)
-  return answersOf(ask)
-    .filter((a) => a !== 'never' && (a !== 'always' || o.session || (o.rule && rule)))
-    .map((a) => ANSWER_KEY[a])
-    .join(' / ')
-}
 export function ApprovalStrip({
   ask,
   approve,
@@ -355,8 +345,7 @@ export function ApprovalStrip({
   waiting?: { n: number; jump: () => void }
   stopped?: 'row' | 'window' // Session.autoStop
 }) {
-  const isPlan = plan && planOf(ask) !== undefined,
-    saveRule = useContext(SaveRule)
+  const isPlan = plan && planOf(ask) !== undefined
   return (
     <Decision
       strip
@@ -373,7 +362,7 @@ export function ApprovalStrip({
               {tn('ap.waiting', waiting.n)}
             </button>
           )}
-          {!isPlan && <span className="meta">{t('ap.keysHint', { keys: stripKeys(ask, !!saveRule) })}</span>}
+          {!isPlan && <span className="meta">{t('ap.keysHint')}</span>}
         </span>
       }
       actions={

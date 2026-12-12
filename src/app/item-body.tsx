@@ -795,7 +795,8 @@ function ItemBody({
                 </>
               }
             >
-              <Markdown text={plan} />
+              {/* planHead is its heading: the plan's own first heading would be a second one */}
+              <Markdown text={plan.replace(/^\s*#{1,6}\s.*\n?/, '')} />
               <div className="icon-row reveal">
                 <CopyBtn
                   className=""

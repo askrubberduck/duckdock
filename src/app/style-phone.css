@@ -364,6 +364,10 @@ html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
+/* its halves grow to the floor: a fixed height would let them spill */
+html:is(.phone, .tablet) .split-btn {
+  height: auto;
+}
 :where(html.phone, html.tablet) :where(.chat, .composer, .nav-it .lead) :where(button, a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins */
@@ -560,6 +564,7 @@ html.phone .report > .topbar {
 html.phone .app.phone kbd,
 html.phone .app.phone .decision-actions > .muted,
 html.phone .decision > .meta,
+html.phone .decision.strip > .decision-head .meta,
 html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;

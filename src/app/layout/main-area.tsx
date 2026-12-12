@@ -241,7 +241,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         {mainBar(
           { ...bar, composing: !!into, terms: termTabs(gs[0]!), order: gs[0]!.panes, over: a.panes.over },
           barActs,
-          one ? undefined : null,
+          // the New workspace screen has no chat yet: no tab row with only a disabled +
+          one && !(bar.bare && !bar.wsRow && !bar.wsTabs.length) ? undefined : null,
         )}
         {m.banners.window}
         {/* a chat on screen has its own (panes/chat-pane.tsx ChatPane) */}

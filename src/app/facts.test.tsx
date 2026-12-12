@@ -139,16 +139,6 @@ test('an approval strip has one Always: a menu with both, a plain button with on
   const rule = strip(ask(), true)
   expect(rule).toContain(`data-always="a1">${t('perm.always')}</button>`)
   expect(rule).not.toContain(t('ev.neverBtn'))
-  // the hint names only the keys that act: a where an Always shows
-  expect(both).toContain(t('ap.keysHint', { keys: 'y / n / s / a' }))
-  const edit = renderToString(
-    createElement(
-      SaveRule.Provider,
-      { value: async () => {} },
-      createElement(ApprovalStrip, { ask: { ...ask(), tool: 'mcp__duckdock__ticket_edit' }, approve: () => {} }),
-    ),
-  ).replaceAll('<!-- -->', '')
-  expect(edit).toContain(t('ap.keysHint', { keys: 'y / n / s' })) // a ticket_edit has no Always
   const session = strip(ask('rm -rf build'), false)
   expect(session).toMatch(
     new RegExp(`data-always="a1"[^>]*>${t('ap.alwaysScope', { scope: 'rm -rf build' })}</button>`),

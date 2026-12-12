@@ -170,8 +170,8 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
   branch_switch: 'refresh',
 }
 
-// The agent's questions in the feed: each under its header chip and, once answered, its answer (a rule at the left, as
-// a plan's; accent while it waits).
+// The agent's questions in the feed (a rule at the left, as a plan's; accent while it waits). Open: one line, the card
+// below shows the questions. Settled: each question and, once answered, its answer under it.
 export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
   const ans = end?.answers
   return (
@@ -189,22 +189,19 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
           </>
         )}
       </div>
-      {e.questions.map((x, j) => (
-        <div
-          key={j}
-          className="qa-row"
-        >
-          <span
-            className="muted trunc"
-            title={x.text}
-          >{`${j + 1}. ${x.header || x.text}`}</span>
-          {ans ? (
-            <b>{x.secret ? '••••••' : ans[j]?.join(', ')}</b>
-          ) : (
-            <span className="muted">{x.header ? x.text : ''}</span>
-          )}
-        </div>
-      ))}
+      {end
+        && e.questions.map((x, j) => (
+          <div
+            key={j}
+            className="qa-row"
+          >
+            <span className="muted">
+              {x.header && <span className="meta">{`${x.header} · `}</span>}
+              {x.text}
+            </span>
+            {ans && <b>{`→ ${x.secret ? '••••••' : ans[j]?.join(', ')}`}</b>}
+          </div>
+        ))}
     </div>
   )
 }

@@ -243,7 +243,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       {...composer}
       ctxPct={pct}
       ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
-      ctxAt={ctx?.compactAt && ctx.compactAt < ctx.window ? (ctx.compactAt / ctx.window) * 100 : undefined}
       sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
       rows={phone ? 1 : 2}
       placeholder={

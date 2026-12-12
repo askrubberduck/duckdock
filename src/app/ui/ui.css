@@ -280,6 +280,8 @@ kbd {
   font-weight: 600;
 }
 .btn.plan:hover:not(:disabled) {
+  background: var(--mode-plan);
+  border-color: var(--mode-plan);
   opacity: 0.9;
 }
 .btn.plan kbd {
@@ -1259,6 +1261,12 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
 @media (hover: none) {
   .reveal {
     visibility: inherit;
+  }
+}
+/* in a sidebar row a hidden one takes no room, the name keeps it; a line of its own keeps its height */
+@media (hover: hover) {
+  html:not(.phone, .tablet) .nav-it:not(:hover, :focus-within, .sel) > .reveal {
+    display: none;
   }
 }
 /* Chev (icons.tsx): the disclosure mark */

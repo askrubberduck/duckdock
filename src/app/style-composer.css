@@ -72,7 +72,7 @@
   top: -2px;
   left: 0;
   height: 2px;
-  background: var(--fg);
+  background: var(--border-strong);
   pointer-events: none;
   transition:
     width var(--dur) var(--ease),
@@ -84,14 +84,6 @@
 .dock-ctx-line.err {
   background: var(--err);
 }
-.dock-ctx-tick {
-  position: absolute;
-  top: -3px;
-  width: 1.5px;
-  height: 4px;
-  background: var(--fg-muted);
-  pointer-events: none;
-}
 .dock-comp.plan .dock-ctx-line {
   width: 100%;
   background: var(--mode-plan);
@@ -99,9 +91,6 @@
 .dock-comp.shell .dock-ctx-line {
   width: 100%;
   background: var(--mode-shell);
-}
-.dock-comp:is(.plan, .shell) .dock-ctx-tick {
-  display: none;
 }
 .dock-main {
   display: grid;
@@ -470,6 +459,10 @@ html.phone .qm-hint:not(.important) {
   position: sticky;
   bottom: 0;
   background: var(--bg);
+}
+/* as a chat: the places sit on the composer, at the bottom */
+.compose > .new-place {
+  margin-top: auto;
 }
 /* the work tray over the dock: as wide as the dock; with nothing in its head, not shown */
 .composer > .tray {

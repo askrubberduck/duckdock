@@ -246,11 +246,12 @@ summary.tool-line {
   cursor: pointer;
 }
 summary.tool-line:hover {
-  border-color: var(--border-strong);
+  color: var(--fg);
 }
-/* the line's result side gives way to the step's target */
+/* the line's result side shrinks first and gives way to the step's target */
 .tool-line > .meta {
-  max-width: 45%;
+  flex-shrink: 4;
+  max-width: 35%;
 }
 /* a step's output: on hover or focus only; an error's reason stays */
 .tool-line:not(:hover, :focus-within) .out {
@@ -462,6 +463,9 @@ summary.tool-line:hover {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+}
+.fold-preview {
+  gap: 0;
 }
 /* the latest open decision (chat-composer.tsx): over the composer, as wide as it */
 .decision.strip {

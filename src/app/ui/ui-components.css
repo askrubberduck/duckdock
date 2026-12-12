@@ -413,12 +413,11 @@ html:is(.phone, .tablet) .topbar {
   align-items: center;
   gap: 2px;
 }
-/* the queue over the dock: its head, then a row a message */
+/* the queue over the dock, a plain list: its head, then a row a message, hairlines between, text on the composer's
+   14px text edge */
 .queue {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
 }
 .queue-head,
 .queue-item {
@@ -426,16 +425,19 @@ html:is(.phone, .tablet) .topbar {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 5px 10px;
+  padding: 5px 14px;
   border-bottom: 1px solid var(--border);
   font-size: var(--t-xs);
 }
 .queue-item {
-  padding: 6px 10px;
-  background: var(--bg);
+  padding-block: 6px;
 }
 .queue-item:last-child {
   border-bottom: none;
+}
+/* edit and delete stay quiet until the row is hovered; Send now keeps its weight */
+.queue-item:not(:hover, :focus-within) :is(.icon-btn, .att-x) {
+  color: var(--fg-faint);
 }
 .queue-num {
   margin-right: 6px;
@@ -460,10 +462,12 @@ html:is(.phone, .tablet) .topbar {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 4px 8px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
+  padding: 2px 0;
+  color: var(--fg-muted);
   font-size: var(--t-xs);
+}
+.tool-line b {
+  color: var(--fg);
 }
 .quote {
   border-left: 2px solid var(--border-strong);
@@ -529,38 +533,15 @@ html:is(.phone, .tablet) .topbar {
   padding: var(--sp-2) 14px;
   background: var(--surface-1);
 }
-/* Work tray: subagents and tasks above the composer */
-.tray {
-  border: 1px solid var(--border-strong);
-  border-top: none;
-  background: var(--surface-1);
-}
+/* Work tray: subagents and tasks above the composer, a plain line. A ghost button's text lands on the composer's
+   14px text edge */
 .tray-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: 6px var(--sp-3);
+  padding: 2px calc(14px - var(--sp-2));
   font-size: var(--t-xs);
-  cursor: pointer;
-}
-.tray-head:hover {
-  background: var(--hover);
-}
-.tray-body {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-.tray-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px var(--sp-3);
-}
-.tray-col:first-child {
-  border-right: 1px solid var(--border);
 }
 .step-it {
   display: flex;
@@ -675,9 +656,9 @@ html:is(.phone, .tablet) .topbar {
   font-size: var(--t-xs);
 }
 .qa-row {
-  display: grid;
-  grid-template-columns: 120px 1fr;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 /* ---------- 13. Toolbar ---------- */

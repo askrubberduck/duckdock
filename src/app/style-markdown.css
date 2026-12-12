@@ -19,6 +19,13 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+/* anywhere lowers a cell's min-content to one letter: a short column would shrink to it */
+.prose :is(th, td) {
+  overflow-wrap: break-word;
+}
+.prose .table :is(th, td) {
+  padding: var(--sp-2) var(--sp-3);
+}
 .prose > *,
 .prose li > *,
 .prose .quote > * {
