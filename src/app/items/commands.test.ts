@@ -20,5 +20,7 @@ test('New chat: on with an open workspace, or for a chats-layout project picked 
   const here = { h: { name: 'h', workspaces: [] }, p: { id: 'p1' } }
   expect(off({ here, hereChats: false })).toBe(true)
   expect(off({ here, hereChats: true })).toBe(false)
-  expect(off({ wsRow: { host: { name: 'h' }, ws: { id: 'w', projectId: 'p1', dir: '/w' } } })).toBe(false)
+  expect(
+    off({ wsRow: { host: { name: 'h', sessions: [], projects: [] }, ws: { id: 'w', projectId: 'p1', dir: '/w' } } }),
+  ).toBe(false)
 })

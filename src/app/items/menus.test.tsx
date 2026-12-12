@@ -8,7 +8,6 @@ import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { Result } from '../../protocol.ts'
-import { links } from '../markdown.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
@@ -85,14 +84,7 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
     deleteGroup: rec('deleteGroup'),
     archiveWs: run('archiveWs'),
     restoreWs: run('restoreWs'),
-    dock: { add: run('add') },
-    setCompose: rec('setCompose'),
-    pickWs: rec('pickWs'),
-    showChanges: rec('showChanges'),
-    review: rec('review'),
     editorItems: () => [],
-    wsViewOpen: rec('wsViewOpen'),
-    viewsOf: () => [],
     removeWs: run('removeWs'),
     curHost: h.name,
     newChatIn: rec('newChatIn'),
@@ -104,7 +96,6 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
     archiveChat: run('archiveChat'),
     restoreChat: run('restoreChat'),
     prFor: () => undefined,
-    portsOf: () => [],
   }
   const g = groups(hosts, h.name)[0]!
   const items = sidebarMenus(deps).groupMenu(g)
@@ -283,50 +274,32 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
   ])
 })
 
-// A workspace's open items over its listening ports (hostd host.ports): none, its own port; one, an item; more, a group
-// by port. Each opens its link through the workspace's host.
-test("a workspace's menu opens its listening ports: one an item, more a group, none its own port", () => {
-  const w = { ...h.workspaces.find((x) => !x.archivedAt)!, port: 20000 }
-  const p = (port: number, name: string, v6?: true) => ({ workspace: w.id, port, name, pid: port, ...(v6 && { v6 }) })
-  const opened: [string, string | undefined][] = []
-  const was = links.host
-  links.host = (url, host) => void opened.push([url, host])
-  try {
-    const menu = (ports: ReturnType<typeof p>[]) =>
-      sidebarMenus(
-        new Proxy(
-          {
-            curHost: h.name,
-            prFor: () => undefined,
-            portsOf: () => ports,
-            viewsOf: () => [],
-            editorItems: () => [],
-          } as Record<string, unknown>,
-          {
-            get: (o, k: string) => (k in o ? o[k] : () => Promise.resolve()),
-          },
-        ) as unknown as SidebarMenuDeps,
-      ).wsMenu(h, w)
-    // the open items: a port's (…:5173, localhost:20000) or the group
-    const open = (items: MenuItems) =>
-      items.filter((x) => !!x?.label && (x.label === t('menu.openPorts') || /:\d+$/.test(x.label)))
-    expect(open(menu([])).map((x) => x?.label)).toEqual([t('menu.openPort', { port: 20000 })])
-    const one = open(menu([p(5173, 'vite')]))
-    expect(one.map((x) => [x?.label, x?.hint])).toEqual([[t('menu.openListening', { port: 5173 }), 'vite']])
-    one[0]!.act!()
-    const group = open(menu([p(5173, 'vite'), p(6006, 'node', true)]))
-    expect(group.map((x) => x?.label)).toEqual([t('menu.openPorts')])
-    const sub = group[0]!.sub!
-    expect(sub.map((x) => [x?.label, x?.hint])).toEqual([
-      [':5173', 'vite'],
-      [':6006', 'node'],
-    ])
-    sub[1]!.act!()
-    expect(opened).toEqual([
-      ['http://localhost:5173', h.name],
-      ['http://[::1]:6006', h.name],
-    ])
-  } finally {
-    links.host = was
-  }
+// The workspace menu as the design draws it (overlays.html): open, rename, pin, move, archive, remove. A folder has no
+// archive; an archived worktree restores and has no pin or groups; no other host, no host moves.
+test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mode and state", () => {
+  const live = h.workspaces.find((x) => !x.archivedAt)!
+  const menu = (w: typeof live) =>
+    sidebarMenus(
+      new Proxy({ curHost: h.name, prFor: () => undefined, editorItems: () => [] } as Record<string, unknown>, {
+        get: (o, k: string) => (k in o ? o[k] : () => Promise.resolve()),
+      }) as unknown as SidebarMenuDeps,
+    ).wsMenu(h, w)
+  const cases: [string, typeof live, (string | null)[]][] = [
+    [
+      'worktree',
+      { ...live, mode: 'worktree', archivedAt: undefined },
+      [t('menu.openWith'), t('menu.rename'), t('menu.pin'), t('menu.move'), t('cmd.archive'), null, t('side.removeWs')],
+    ],
+    [
+      'folder',
+      { ...live, mode: 'folder', archivedAt: undefined },
+      [t('menu.openWith'), t('menu.rename'), t('menu.pin'), t('menu.move'), null, t('side.removeWs')],
+    ],
+    [
+      'archived',
+      { ...live, mode: 'worktree', archivedAt: 1 },
+      [t('menu.openWith'), t('menu.rename'), t('side.restore'), null, t('side.removeWs')],
+    ],
+  ]
+  for (const [name, w, want] of cases) expect([name, menu(w).map((x) => x && x.label)]).toEqual([name, want])
 })

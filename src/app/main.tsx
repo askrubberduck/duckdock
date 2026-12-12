@@ -15,15 +15,7 @@ import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
-import {
-  keepHidden,
-  peekPorts,
-  peekStatus,
-  useHostReads,
-  useListReads,
-  usePorts,
-  useScriptPorts,
-} from '../client/scope.ts'
+import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -560,15 +552,7 @@ function App({ client }: { client: WsClient }) {
     deleteGroup,
     archiveWs,
     restoreWs,
-    dock: { add: (at) => (unfoldSide(), dock.add(at)) },
-    setCompose,
-    pickWs,
-    showChanges,
-    review,
     editorItems,
-    wsViewOpen,
-    viewsOf,
-    portsOf: peekPorts,
     removeWs,
     curHost,
     newChatIn,
@@ -716,6 +700,7 @@ function App({ client }: { client: WsClient }) {
       checkUpdate,
       hostCard,
       putWs,
+      setFeed,
       split: (dir) => panes.split(panes.pane, dir), // the pane as it is: a chat's view is "chat"
     },
   )
