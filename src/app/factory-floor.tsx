@@ -90,7 +90,16 @@ function chip(x: Tok, open: Open, menu: Menu, on: boolean, drag?: Drag) {
           <span className={`meta${x.f.cond === 'YOU' ? ' accent' : ''}`}>{x.i.key}</span>
         </span>
         <span className="meta">
-          {n > 0 ? `#${n}` : columnOf(x.f.phase) === 'WORK' && !x.f.cond ? <Elapsed from={x.i.updatedAt} /> : word}
+          {n > 0 ? (
+            `#${n}`
+          ) : columnOf(x.f.phase) === 'WORK' && !x.f.cond ? (
+            <Elapsed
+              from={x.i.updatedAt}
+              short
+            />
+          ) : (
+            word
+          )}
         </span>
       </span>
       <span className={`xs trunc${on ? ' strong' : ''}`}>{titleOf(x.i)}</span>
@@ -213,7 +222,7 @@ export function floor({
             {!on && <span className="xs faint">{t('factory.floor.idle')}</span>}
             {ss.map((s) => {
               const xs = at(s),
-                stack = s === 'QUEUE' && !all && xs.length > 1, // its head; the next ones under its "+N"
+                stack = s === 'QUEUE' && !all && !drag && xs.length > 1, // its head; the next ones under its "+N"; a drag opens it
                 q = stack ? xs.slice(0, 1) : s === 'RELEASE' ? [] : xs, // the release's: keys in its box
                 bs = s === 'RELEASE' ? boxes : []
               return (
@@ -226,7 +235,7 @@ export function floor({
                     <span className="section-label">{s.toLowerCase()}</span>
                   )}
                   {q.map((x) => chip(x, open, menu, x.k === sel, s === 'QUEUE' ? dragOf(x) : undefined))}
-                  {s === 'QUEUE' && xs.length > 1 && (
+                  {s === 'QUEUE' && !drag && xs.length > 1 && (
                     <button
                       className="btn ghost sm"
                       aria-expanded={all}
