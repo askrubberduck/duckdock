@@ -20,20 +20,20 @@
     "app:pack": "rm -rf dist/app && bun run app:build && bun scripts/app-pack.ts",
     "dist": "bun run app:pack && b=$(sh scripts/build-id.sh); for t in darwin-arm64 linux-x64 linux-arm64; do bun build --compile --production --target=bun-$t --define DUCKDOCK_BUILD=\\\"$b\\\" src/main.ts dist/app.pack --outfile dist/duckdock-$t && bun build --compile --minify --target=bun-$t --define DUCKDOCK_BUILD=\\\"$b\\\" src/hostd/entry.ts dist/app.pack --outfile dist/duckdock-host-$t && sh scripts/tailscaled.sh $t dist/tailscaled-$t || exit 1; done",
     "desktop:sidecar": "bun run app:pack && bun build --compile --production --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin",
-    "desktop:dev": "bun run desktop:sidecar && cd desktop && bunx @tauri-apps/cli@2.12.6 dev",
-    "desktop:build": "bun run dist && gzip -kf9 dist/duckdock-linux-x64 dist/duckdock-linux-arm64 && zstd -19 -T0 -qfk dist/duckdock-host-linux-x64 dist/duckdock-host-linux-arm64 dist/duckdock-host-darwin-arm64 dist/tailscaled-linux-x64 dist/tailscaled-linux-arm64 && mkdir -p desktop/src-tauri/binaries && cp dist/duckdock-darwin-arm64 desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin && bun run app:build && cd desktop && bunx @tauri-apps/cli@2.12.6 build"
+    "desktop:dev": "bun run desktop:sidecar && cd desktop && bunx @tauri-apps/cli@2.13.0 dev",
+    "desktop:build": "bun run dist && gzip -kf9 dist/duckdock-linux-x64 dist/duckdock-linux-arm64 && zstd -19 -T0 -qfk dist/duckdock-host-linux-x64 dist/duckdock-host-linux-arm64 dist/duckdock-host-darwin-arm64 dist/tailscaled-linux-x64 dist/tailscaled-linux-arm64 && mkdir -p desktop/src-tauri/binaries && cp dist/duckdock-darwin-arm64 desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin && bun run app:build && cd desktop && bunx @tauri-apps/cli@2.13.0 build"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
     "@askrubberduck/eddy": "0.4.8",
-    "@opentui/core": "^0.9.10",
-    "@opentui/react": "^0.9.10",
+    "@opentui/core": "^0.9.13",
+    "@opentui/react": "^0.9.13",
     "@pierre/diffs": "1.7.2",
     "@pierre/theme": "2.1.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-search": "0.16.0",
     "@xterm/xterm": "6.0.0",
-    "marked": "18.3.0",
+    "marked": "18.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "4.6.7"
