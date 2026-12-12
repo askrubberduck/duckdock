@@ -564,25 +564,26 @@ html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;
 } /* key hints: no keyboard */
-/* an approval, a plan, a question: the main answer full width at the very bottom, the rest above it */
-html.phone .decision-actions {
+/* the composer's strip (an approval, a plan, a question): the main answer full width at the very bottom, the rest
+   above it. A card in the chat keeps the desktop's row, main answer first (phone.html) */
+html.phone .strip .decision-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
   width: 100%;
 }
-html.phone .decision-actions > * {
+html.phone .strip .decision-actions > * {
   min-width: 0;
   justify-content: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html.phone .decision-actions > :not(.ghost, .grow) {
+html.phone .strip .decision-actions > :not(.ghost, .grow) {
   grid-column: 1 / -1;
   order: 8;
 }
-html.phone .decision-actions > :is(.solid, .accent, .plan) {
+html.phone .strip .decision-actions > :is(.solid, .accent, .plan) {
   order: 9;
 }
 /* The tablet (phone.tsx: a touch screen that is no phone; the design's tablet.html): the desktop's columns with 44 px
