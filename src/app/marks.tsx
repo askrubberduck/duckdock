@@ -12,8 +12,8 @@ export const hostSt = (h: HostState) => {
   return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
 }
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
-// unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws nothing (the sidebar's rows,
-// whose mark hangs in their indent). ask: what an input mark waits for (store.ts askOf); absent: an approval.
+// unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws an empty slot (the sidebar's
+// rows, so their names line up). ask: what an input mark waits for (store.ts askOf); absent: an approval.
 export function MarkGlyph({
   m,
   n = 0,
@@ -27,7 +27,8 @@ export function MarkGlyph({
   ring?: boolean
   ask?: Ask
 }) {
-  if (!m && !released && !ring) return null
+  if (!m && !released && !ring) return <span className="glyph" />
+
   if (!m)
     return (
       <span className="glyph">

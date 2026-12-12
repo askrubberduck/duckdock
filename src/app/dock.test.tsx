@@ -154,9 +154,7 @@ test('the dock shows a Ports tab while its workspace listens, and goes back to R
   await m.frame()
   expect(m.d.tab).toBe('ports')
   expect(all(tree()).some((e) => e.props.ports === ports && e.props.host === w1.host)).toBe(true) // its pane
-  expect(all(tree([])).some((e) => e.type === Tab && e.props.on && String(e.props.children) === t('dock.run'))).toBe(
-    true,
-  )
+  expect(all(tree([])).some((e) => e.type === Tab && e.props.on && e.key === 'run')).toBe(true)
   m.done()
 })
 

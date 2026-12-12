@@ -119,7 +119,8 @@ test('a quiet project (an idle main only) is folded; a busy one open; the human 
   setPrefs({ projOpen: { [groups([h])[0]!.key]: false, [groups([h])[1]!.key]: true } })
   html = render()
   expect(block(html, 'web')).not.toContain('Brin prototype')
-  expect(block(html, 'web')).toContain('<span class="meta">2</span>') // folded: how many rows wait, as in the TUI
+  expect(block(html, 'web')).toContain('<span class="meta proj-n">2</span>') // folded: how many rows wait, as in the TUI
+  expect(block(html, 'web')).not.toContain('>local</span>') // one host: the row does not name it
   expect(block(html, 'lib')).toContain('>main</span>')
 })
 

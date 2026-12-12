@@ -221,13 +221,13 @@
   overflow: auto;
   --diffs-font-size: var(--t-code);
 }
-/* a file's path: a long dir loses its start (rtl), the part far from the file; then the name is cut */
+/* a file's path: a long dir loses its start (rtl), the part far from the file; the name is cut only after it */
 .fpath {
   display: flex;
   min-width: 0;
 }
 .fpath > [dir="rtl"] {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -236,8 +236,7 @@
   color: var(--fg-muted);
 }
 .fpath > .trunc {
-  flex: none;
-  max-width: 70%;
+  flex: 0 1 auto;
 }
 .diff-files .row.dir .icon {
   color: var(--fg-muted);
@@ -402,6 +401,11 @@
 .run-state > * + *::before {
   content: "· ";
 }
+/* its short words keep one line; only the output line is cut */
+.run-state > :not(.trunc) {
+  flex: none;
+  white-space: nowrap;
+}
 /* an open script's command and log, under its row (dock.tsx ScriptRow) */
 .script-out {
   display: flex;
@@ -434,8 +438,11 @@
 .term {
   flex: 1;
   min-height: 0;
-  padding: var(--sp-4);
   background: var(--bg);
+}
+/* on xterm's own element: FitAddon subtracts its padding, not its parent's, so the parent's right side lost its room */
+.term > .xterm {
+  padding: var(--sp-4);
 }
 /* Its input, at the cursor: see-through, not opacity 0. WebKit tells macOS to show no input source hint (fn, Caps Lock) at
    an input of opacity 0. */

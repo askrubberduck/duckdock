@@ -22,6 +22,7 @@ import { PrPage } from '../pr-page.tsx'
 import type { usePrView } from '../pr-parts.tsx'
 import { Err } from '../settings-kit.tsx'
 import { Term } from '../term.tsx'
+import { Icon } from '../ui/icons.tsx'
 import { Empty, IconButton } from '../ui/ui.tsx'
 import { ViewPane } from '../view.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
@@ -326,7 +327,16 @@ type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' |
 export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> {
   return {
     run: {
-      title: t('dock.run'),
+      title: (
+        <span
+          className="hstack"
+          role="img"
+          title={t('dock.run')}
+          aria-label={t('dock.run')}
+        >
+          <Icon name="play" />
+        </span>
+      ),
       listed: true,
       render: () =>
         host

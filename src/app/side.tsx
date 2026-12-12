@@ -352,6 +352,8 @@ export function Sidebar({
       n: side.reduce((n, g) => n + Math.max(0, ...g.on.map((x) => x.p.boardYou ?? 0)), 0),
       open: () => board.open(first.h.name, first.p.id, true),
     }
+  // a project row names its hosts only when its projects are on more than one host, connected or not
+  const multiHost = new Set(side.flatMap((g) => g.on.map((x) => x.h.name))).size > 1
   const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = 'application/x-duckdock-ws'
@@ -1005,8 +1007,8 @@ export function Sidebar({
                         open={() => projectSettings(ask.h.name, ask.p)}
                       />
                     )}
+                    {multiHost && <span className="meta trunc proj-hosts">{g.on.map((x) => x.h.name).join(', ')}</span>}
                   </span>
-                  <span className="meta trunc">{g.on.map((x) => x.h.name).join(', ')}</span>
                   {/* the hover actions cover this cell from its right edge; a board with posts stays beside it */}
                   <span className="ws-end">
                     {!open && (
@@ -1017,7 +1019,7 @@ export function Sidebar({
                         }))}
                       />
                     )}
-                    {!open && n > 0 && <span className="meta">{n}</span>}
+                    {!open && n > 0 && <span className="meta proj-n">{n}</span>}
                     <span className="ws-acts">
                       {!boardN && boardBtn}
                       {chats

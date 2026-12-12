@@ -439,6 +439,20 @@ input.rename {
 .project.archived {
   margin-top: var(--sp-4);
 }
+/* a project's head (side.tsx): the chevron only on hover or focus (its slot kept, so the name stays), always on touch;
+   its hosts give way before its name */
+@media (hover: hover) {
+  .project > .nav-it:not(:hover, :focus-visible, :has(:focus-visible)) .chev {
+    visibility: hidden;
+  }
+}
+.proj-hosts {
+  flex-shrink: 1000;
+}
+.proj-n {
+  min-width: 2ch;
+  text-align: right;
+}
 /* a row's last column: the ticket and PR badges, else the diff; covered on hover from the right by the age and the actions */
 .ws-end {
   position: relative;
