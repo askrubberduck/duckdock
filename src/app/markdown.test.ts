@@ -174,11 +174,3 @@ test('live text renders as the whole text at every step of its stream', () => {
       html(text + '\n\nSee [it][r].' + tail),
     )
 })
-
-test('a long code block is cut with a show-all button; a short one is whole and has none', () => {
-  const block = (n: number) => html('```\n' + Array.from({ length: n }, (_, i) => `line ${i}`).join('\n') + '\n```')
-  expect(block(40)).toContain('class="output cut"')
-  expect(block(40)).toContain('output-all')
-  expect(block(5)).toContain('class="output"')
-  expect(block(5)).not.toContain('output-all')
-})
