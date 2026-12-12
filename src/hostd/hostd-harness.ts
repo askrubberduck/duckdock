@@ -435,6 +435,7 @@ export function manual() {
     starts: [] as AdapterStart[],
     sends: [] as string[],
     approved: [] as [string, ApprovalDecision][],
+    told: [] as (string | undefined)[], // each approval's message to the agent
     answered: [] as [string, string[][] | null][],
     stops: [] as string[], // the approvals answered with stop (a hand-off, "Deny and stop")
     interrupts: 0,
@@ -447,7 +448,7 @@ export function manual() {
       agentSessionId: o.resume ?? M1,
       send: (t) => void seen.sends.push(t),
       interrupt: async () => void seen.interrupts++,
-      approve: (id, d, _m, stop) => (seen.approved.push([id, d]), void (stop && seen.stops.push(id))),
+      approve: (id, d, m, stop) => (seen.approved.push([id, d]), seen.told.push(m), void (stop && seen.stops.push(id))),
       answer: (id, a) => void seen.answered.push([id, a]),
       stop: async () => {},
     }
