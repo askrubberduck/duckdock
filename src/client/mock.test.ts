@@ -561,6 +561,7 @@ test("the mock's queue: a Stop pauses it, a steer resumes it and sends the row",
       .hosts()
       .find((x) => x.name === h.name)!
       .sessions.find((s) => s.id === id)!
+  await c.call(h.name, 'settings.dock', { dock: { steer: false } }) // a send mid-turn waits in the queue
   await c.call(h.name, 'session.send', { session: id, text: 'queued one', rid: 'r1' })
   expect(row().queue?.map((q) => [q.text, q.rid])).toEqual([['queued one', 'r1']])
   await c.call(h.name, 'session.interrupt', { session: id })

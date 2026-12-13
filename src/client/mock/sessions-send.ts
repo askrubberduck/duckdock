@@ -5,7 +5,16 @@ import { checkFiles } from '../../hostd/files.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { sha256 } from '../../kit.ts'
-import { CODEX_PLAN, MAX_QUEUED, HostError, midTurn, queueHolds, sendStatusOf, titleOf } from '../../protocol.ts'
+import {
+  CODEX_PLAN,
+  MAX_QUEUED,
+  HostError,
+  midTurn,
+  queueHolds,
+  sendStatusOf,
+  steersOn,
+  titleOf,
+} from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
@@ -65,7 +74,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
       pausedQueues.delete(s.id)
       syncQueue(host, s)
       // hostd's steer setting: alone in the queue, it goes into the running turn
-      const steer = mods().dockOf(host)?.steer ?? false
+      const steer = steersOn(mods().dockOf(host))
       if (
         steer
         && qOf(s.id).length === 1

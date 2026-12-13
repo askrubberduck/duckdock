@@ -53,10 +53,11 @@ const events = (c: C, id: string) => c.call<SessionEvent[]>('session.events', { 
 const users = async (c: C, id: string) => (await events(c, id)).flatMap((e) => (e.type === 'user' ? [e.text] : []))
 const texts = async (c: C, id: string) => (await rowOf(c, id)).queue?.map((x) => x.text)
 
-// A chat at work on its first message, the agent rig's.
+// A chat at work on its first message, the agent rig's; a send mid-turn waits in the queue (steer off).
 async function working(agent = 'claude') {
   const a = rig()
   const c = await boot(a.factory)
+  await c.call('settings.dock', { dock: { steer: false } })
   const s = await chat(c, await repo(), 'folder', { agent })
   await c.call('session.send', { session: s.id, text: 'T1' })
   await until(() => a.sends.length === 1, 5000, 'T1 sent')
@@ -388,6 +389,7 @@ test('delete and edit answer a retry of their rid as they did, across a restart;
   const a = rig()
   const s1 = await start(home, a.factory)
   const c1 = await client(s1.path)
+  await c1.call('settings.dock', { dock: { steer: false } })
   const s = await chat(c1, await repo(), 'folder')
   await c1.call('session.send', { session: s.id, text: 'T1' })
   await until(() => a.sends.length === 1, 5000, 'T1')

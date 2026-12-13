@@ -6,13 +6,14 @@ import type { FileRef, ImageRef, Session, SessionId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'
+import type { Turns } from './sessions-turns.ts'
 
 export type MockQueued = { id: string; text: string; refs: ImageRef[]; docs: FileRef[]; at: number; rid?: string }
 
-export function createQueue(cx: Deps, mods: () => Ctx, c: Core, later: Later) {
+export function createQueue(cx: Deps, mods: () => Ctx, c: Core, t: Turns, later: Later) {
   const { emit } = cx
-  const { find, row, timers } = c
-  const { push, start } = later
+  const { find, row, timers, turns } = c
+  const { push, play, start } = later
   // hostd's queue (sessions-queue.ts): the same rules (queueHolds, canDrain), in the same order.
   const queues = new Map<SessionId, MockQueued[]>()
   const pausedQueues = new Set<SessionId>()
@@ -107,6 +108,19 @@ export function createQueue(cx: Deps, mods: () => Ctx, c: Core, later: Later) {
             const got = takeQueued(host, s, q.id)
             if (!got) return syncQueue(host, s)
             if (!midTurn(s.status)) return start(host, s, got)
+            // hostd's steer: its user event in the running turn. The agent turns to it at its next step: the rest of
+            // the mock's script goes, and the script of the steer's own text runs on in the same turn.
+            if (s.status === 'working') {
+              timers.get(s.id)?.forEach(clearTimeout)
+              timers.set(s.id, [])
+              turns.set(s.id, (turns.get(s.id) ?? 1) - 1) // its turn's number stays the running one's
+              const steps = t.turn(host, s.id, got.text, true, got.refs, got.docs)
+              return play(
+                host,
+                s.id,
+                steps.filter(([, e]) => e.type !== 'turn_start' && !(e.type === 'status' && e.status === 'working')),
+              )
+            }
             push(host, s.id, {
               type: 'user',
               text: got.text,

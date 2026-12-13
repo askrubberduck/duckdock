@@ -12,7 +12,7 @@ import {
 import type { Links } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { langOf, t } from '../../i18n/index.ts'
-import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, STYLE_DEFAULT, STYLES } from '../../protocol.ts'
+import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, STYLE_DEFAULT, STYLES, steersOn } from '../../protocol.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
 import { C } from '../views.tsx'
@@ -44,10 +44,10 @@ const chatItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
       run: () => void run(saveDock({ style: next === STYLE_DEFAULT ? null : next })),
     },
     {
-      left: `${t('settings.steer')}: ${t(`settings.steer.${app.steer ? 'steer' : 'queue'}`)}`,
+      left: `${t('settings.steer')}: ${t(`settings.steer.${steersOn(app) ? 'steer' : 'queue'}`)}`,
       right: '↻',
       keep: true,
-      run: () => void run(saveDock({ steer: !app.steer || null })),
+      run: () => void run(saveDock({ steer: !steersOn(app) })),
     },
   ]
 }

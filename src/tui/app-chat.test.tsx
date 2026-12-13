@@ -341,7 +341,9 @@ test('a slow session.send shows the optimistic message with Sending… and clear
 })
 
 test('a mid-turn send queues above the composer (not in the transcript) and /queue edits or deletes it', async () => {
-  const h = await fresh({ speed: 1 }) // mid-turn: open chat is working
+  const { createMockClient } = await import('../client/mock.ts')
+  const client = createMockClient(() => ({ steer: false })) // a send mid-turn waits in the queue
+  const h = await fresh({ speed: 1, client }) // mid-turn: open chat is working
   await h.until('composer while working', (s) => s.includes('message (enter to send)'))
   await send(h, 'later fix')
   const queuedFrame = await h.until(

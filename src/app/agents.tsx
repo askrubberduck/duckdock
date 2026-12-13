@@ -31,6 +31,7 @@ import {
   type LimitMode,
   limitModeOf,
   planOn,
+  steersOn,
   type ToolStatus,
   STYLE_DEFAULT,
   isForgeCli,
@@ -999,8 +1000,8 @@ export function AgentsPage({
             <Seg
               name="steer"
               label={t('settings.steer')}
-              value={dock?.steer ? 'steer' : 'queue'}
-              onChange={(v) => steerS.go(() => saveDock({ steer: v === 'steer' || null }))}
+              value={steersOn(dock) ? 'steer' : 'queue'}
+              onChange={(v) => steerS.go(() => saveDock({ steer: v === 'steer' }))}
               options={(['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) }))}
             />
           </Row>

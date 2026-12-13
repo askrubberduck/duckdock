@@ -9,6 +9,9 @@ export const midTurn = (status: SessionStatus) => status === 'working' || status
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
 // The human's send goes to the chat's queue (Session.queue): a turn runs, or messages wait before it. hostd and the mock.
 export const queueHolds = (q: { status: SessionStatus; queued: number }) => midTurn(q.status) || q.queued > 0
+// The human's send mid-turn goes into the running turn (DockSettings.steer), where the agent takes one; false: it waits in
+// the queue. On by default (the human, 2026-12-12). hostd, the mock and the settings controls.
+export const steersOn = (d: { steer?: boolean } | null | undefined) => d?.steer ?? true
 // The queue's head goes to the agent now: settled, not paused, no usage limit holds it, none on its way already.
 export const canDrain = (q: {
   status: SessionStatus
