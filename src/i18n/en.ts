@@ -2596,8 +2596,6 @@ export const en = {
   'pr.archive': 'Archive',
   'pr.rerun': 'Run again',
   'pr.toChat': 'To chat',
-  'pr.log': 'Log',
-  'pr.closeLog': 'Hide the log',
   'pr.check.pass': 'passed',
   'pr.check.fail': 'failed',
   'pr.check.pending': 'running',

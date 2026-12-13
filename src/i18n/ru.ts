@@ -2608,8 +2608,6 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.archive': 'Архивировать',
   'pr.rerun': 'Перезапустить',
   'pr.toChat': 'В чат',
-  'pr.log': 'Лог',
-  'pr.closeLog': 'Скрыть лог',
   'pr.check.pass': 'прошла',
   'pr.check.fail': 'упала',
   'pr.check.pending': 'идёт',

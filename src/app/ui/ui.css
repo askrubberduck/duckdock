@@ -1041,6 +1041,29 @@ kbd {
 .row.is-hover {
   background: var(--hover);
 }
+/* ListRow: a row of the panel's lists (Changes, Checks, Files): the bars' 12px inset, 28px, sans. Its mark (a status
+   dot, an icon, a chevron) has a 16px slot; a tree's row indents 12px a level after it (--depth). Its end is .meta. */
+.list-row {
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--sp-3) 0 calc(var(--sp-3) * (1 + var(--depth, 0)));
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
+  text-align: left;
+}
+.list-row.on {
+  font-weight: 600;
+}
+.list-mark,
+.list-row > .chev {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+  color: var(--fg-muted);
+}
+.list-row > .dots {
+  margin-left: auto;
+}
 /* a press shows at once, on touch too, where no hover comes before it (.btn, .icon-btn have their own). A row or a
    chip only when it is a control; a selected or disabled one keeps its look; a container leaves the press to the
    control pressed in it. */

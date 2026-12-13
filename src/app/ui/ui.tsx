@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Checkbox,
-// ScopeControl, Decision, OutputBlock, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
+// ScopeControl, Decision, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
 // Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
 // .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
 // .drag-handle, .drop-zone, .spin.
@@ -478,17 +478,6 @@ export const Decision = ({
     {children}
     {actions && <div className="decision-actions">{actions}</div>}
     {hint && <span className="meta">{hint}</span>}
-  </div>
-)
-
-// A block of command output or a log: its head (a name, its acts) over the scrolled text.
-export const OutputBlock = ({ head, acts, children }: { head: ReactNode; acts?: ReactNode; children: string }) => (
-  <div className="output">
-    <div className="output-head">
-      <span className="trunc">{head}</span>
-      {acts}
-    </div>
-    <pre>{children}</pre>
   </div>
 )
 

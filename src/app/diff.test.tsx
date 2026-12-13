@@ -203,10 +203,10 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   const v = await mount(() => PATCH())
   const list = () => v.html().split('class="all-changes"')[0]!
   expect(list()).toContain(
-    '<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="fpath"><span dir="rtl"><bdi>src/app/</bdi></span><span class="trunc">main.ts</span></span></span><span class="meta flex-none"><span class="ok">+1</span> <span class="err">−1</span>',
+    '<span class="list-mark"><span class="dot warn" role="img" aria-label="M" title="M"></span></span><span class="fpath" title="src/app/main.ts"><span dir="rtl"><bdi>src/app/</bdi></span><span class="trunc">main.ts</span></span></span><span class="meta flex-none"><span class="ok">+1</span> <span class="err">−1</span>',
   )
   expect(list()).toContain(
-    '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="fpath"><span class="trunc">README.md</span>',
+    '<span class="list-mark"><span class="dot ok" role="img" aria-label="A" title="A"></span></span><span class="fpath" title="README.md"><span class="trunc">README.md</span>',
   )
   expect(v.html()).toContain('2 files · <span')
   expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([
@@ -223,7 +223,7 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
       .props.onClick(),
   )
   await v.frame()
-  expect(list()).toMatch(/class="row dir muted"[^>]*>.*src\/app<\/div>/)
+  expect(list()).toMatch(/class="row list-row muted"[^>]*>.*src\/app<\/div>/)
   expect(list().indexOf('main.ts')).toBeLessThan(list().indexOf('README.md')) // folders first
 
   const before = view(v).items[0].version
@@ -275,7 +275,7 @@ test('Changes: a file picked is scrolled to', async () => {
 })
 
 const sel = (html: string) =>
-  /class="row on"[^>]*>.*?<span class="fpath">(?:<span dir="rtl"><bdi>[^<]*<\/bdi><\/span>)?<span class="trunc">([^<]+)/.exec(
+  /class="row list-row on"[^>]*>.*?<span class="fpath"[^>]*>(?:<span dir="rtl"><bdi>[^<]*<\/bdi><\/span>)?<span class="trunc">([^<]+)/.exec(
     html,
   )?.[1]
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
@@ -309,7 +309,7 @@ test("Changes: an edit in one of the workspace's chats asks for the diff again, 
   await act(async () =>
     v
       .els()
-      .find((e) => e.props.title === 'README.md')!
+      .find((e) => e.props.role === 'button' && e.props.children?.[0]?.props?.f?.path === 'README.md')!
       .props.onClick(),
   )
   await v.frame()
