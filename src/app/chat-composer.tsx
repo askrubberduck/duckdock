@@ -139,7 +139,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         {keys && <kbd>n</kbd>}
       </button>
       <button
-        className="btn ghost sm"
+        className="btn danger sm"
         disabled={off}
         title={keys ? `${t('ap.denyStopTip')} (s)` : t('ap.denyStopTip')}
         onClick={() => approve('stop', ask.id)}
@@ -149,7 +149,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
       </button>
       {ask.always && (
         <button
-          className="btn ghost sm"
+          className="btn danger sm"
           disabled={off}
           title={keys ? `${t('ap.neverTip')} (⇧N)` : t('ap.neverTip')}
           onClick={() => approve('never', ask.id)}

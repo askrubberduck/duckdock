@@ -13,6 +13,7 @@ import {
   pagePips,
   railOf,
   RESOLVE_TO,
+  dropAsk,
   resolveActs,
   resolveLabel,
   reviewLine,
@@ -42,7 +43,7 @@ import { lab } from './models.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { ConfirmDialog, IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
@@ -82,6 +83,7 @@ export function Item({
   const lists = useFactoryLists(client, up, lab('factory'))
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [asking, setAsking] = useState<ReturnType<typeof dropAsk> | null>(null) // a Drop, asked first
   // E: Edit, outside a field
   useEffect(() => {
     if (!v || editing) return
@@ -418,23 +420,33 @@ export function Item({
                     foot={
                       <>
                         {need === 'waiting'
-                          && resolveActs(i).map((x, k) => (
-                            <button
-                              key={x}
-                              className={k === 0 ? 'btn sm solid' : 'btn sm'}
-                              onClick={() =>
-                                act(
-                                  client.call(host, 'factory.resolve', {
-                                    project: i.project,
-                                    key: i.key,
-                                    to: RESOLVE_TO[x],
-                                  }),
-                                )
-                              }
-                            >
-                              {resolveLabel(i, x)}
-                            </button>
-                          ))}
+                          && resolveActs(i).map((x, k) => {
+                            const go = () =>
+                              act(
+                                client.call(host, 'factory.resolve', {
+                                  project: i.project,
+                                  key: i.key,
+                                  to: RESOLVE_TO[x],
+                                }),
+                              )
+                            return (
+                              <button
+                                key={x}
+                                className={x === 'drop' ? 'btn danger sm' : k === 0 ? 'btn sm solid' : 'btn sm'}
+                                onClick={() => (x === 'drop' ? setAsking(dropAsk(i.key, go)) : go())}
+                              >
+                                {resolveLabel(i, x)}
+                              </button>
+                            )
+                          })}
+                        {need === 'waiting' && asking && (
+                          <ConfirmDialog
+                            text={asking.text}
+                            label={asking.label}
+                            act={asking.act}
+                            close={() => setAsking(null)}
+                          />
+                        )}
                         {(need === 'ask' || need === 'watch') && chatOf(i.session) && (
                           <button
                             className="btn sm solid"

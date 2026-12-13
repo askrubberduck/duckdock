@@ -14,6 +14,7 @@ import {
   PIP_ROLE,
   reviewLine,
   RESOLVE_TO,
+  dropAsk,
   resolveActs,
   resolveLabel,
   reworkOk,
@@ -52,7 +53,7 @@ import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Fold } from './ui/ui.tsx'
+import { ConfirmDialog, Fold } from './ui/ui.tsx'
 
 type Act = <M extends 'factory.resolve' | 'factory.answer' | 'factory.dispute' | 'factory.accept'>(
   method: M,
@@ -449,7 +450,8 @@ export function EventCard({ c }: { c: Card }) {
 // asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const [text, setText] = useState(''),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [asking, setAsking] = useState<ReturnType<typeof dropAsk> | null>(null) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
   if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
@@ -486,14 +488,26 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {x === 'rework' && field(t('factory.reworkNote'))}
               <button
                 disabled={busy}
-                className={primary ? 'btn sm solid' : 'btn sm'}
-                onClick={() => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })}
+                className={x === 'drop' ? 'btn danger sm' : primary ? 'btn sm solid' : 'btn sm'}
+                onClick={() => {
+                  const go = () => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })
+                  if (x === 'drop') setAsking(dropAsk(i.key, go))
+                  else void go()
+                }}
               >
                 {resolveLabel(i, x)}
               </button>
             </Fragment>
           )
         })}
+      {asking && n.k === 'resolve' && (
+        <ConfirmDialog
+          text={asking.text}
+          label={asking.label}
+          act={asking.act}
+          close={() => setAsking(null)}
+        />
+      )}
       {n.k === 'answer' && compact && (
         <>
           {field(t('factory.answerField'))}

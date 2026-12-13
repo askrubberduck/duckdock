@@ -710,6 +710,12 @@ export const RESOLVE_TO = {
 } as const
 export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
   t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && reworkOk(i) ? 'factory.toPrAnyway' : `factory.${a}`)
+// Drop's confirm, on every screen: no call undoes it, the item comes back only as a new run.
+export const dropAsk = (key: string, act: () => unknown) => ({
+  text: t('factory.dropAsk', { key }),
+  label: t('factory.drop'),
+  act,
+})
 export function actsFor(
   i: FactoryItem,
   { config, ruling, signoff }: { config?: FactorySettings; ruling?: boolean; signoff?: boolean },

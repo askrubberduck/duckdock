@@ -11,11 +11,12 @@ import type { WsClient } from '../app-types.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
+import type { Overlay } from '../overlay.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
 type AsideModel = { host: string; asides: Session[]; connected: boolean }
-type AsideActions = { call: WsClient['call']; open: (k: Key) => void }
+type AsideActions = { call: WsClient['call']; open: (k: Key) => void; setOverlay: (o: Overlay) => void }
 
 export function AsideCard({
   k,
@@ -39,7 +40,14 @@ export function AsideCard({
     q = s.title.trim() || s.id,
     on = midTurn(s.status),
     off = !m.connected
-  const dismiss = () => void run(call(host, 'session.remove', { session }))
+  // it deletes the session, its answer with it, and stops a turn under way: asked first, as a chat's Remove
+  const dismiss = () =>
+    a.setOverlay({
+      k: 'confirm',
+      text: t('btw.dismissAsk'),
+      label: t('btw.dismiss'),
+      act: () => run(call(host, 'session.remove', { session })),
+    })
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />
   if (fold)
     return (

@@ -237,7 +237,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
           cur
           && asideCards(
             { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
-            { call: a.call, open: (k) => a.open(cur.key, { sub: k }) },
+            { call: a.call, open: (k) => a.open(cur.key, { sub: k }), setOverlay: a.setOverlay },
           ),
       }),
       // a child, or another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's
