@@ -127,65 +127,100 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   ).toBe('')
 }, 15_000)
 
-// Regression (gate main-area-files r1): every file tab of the workspace showed its FileView at once, so a second
-// open file showed under the first. The workspace's file tabs stay mounted (their scroll and drafts kept); only the
-// selected one shows.
-test('the main area shows the selected file tab only', () => {
+// A workspace's file tabs' bodies (panes/chat.tsx tabBodies) on the mock's a3f9: on picks the shown tab.
+const fileBodies = (
+  phone: boolean,
+  tabs: TermTab[],
+  on: (x: TermTab) => boolean,
+  acts: { setView?: (v: string) => void; closeTab?: (...ids: number[]) => void } = {},
+) => {
   const c = createMockClient()
   connect(c)
   const host = c.hosts().find((h) => h.name === 'local')!
   const ws = host.workspaces.find((w) => w.id === 'a3f9')!
-  const tab = (id: number, path: string): TermTab => ({
-    id,
-    k: null,
-    ws: `local/${ws.id}`,
-    host: 'local',
-    title: ['tab.file', { name: path }],
-    file: { path },
-  })
-  const tabs = [tab(1, 'one.md'), tab(2, 'two.md')]
-  const html = renderToStaticMarkup(
-    createElement(
-      Fragment,
-      null,
-      ...tabBodies(
-        {
-          client: c as never,
-          tabs,
-          phone: false,
-          wsKey: `local/${ws.id}`,
-          wsRow: { host, ws } as never,
-          changes: {} as never,
-          on: (x) => x === tabs[1],
-          composerEl: null,
-          tick: 0,
-          prActs: undefined,
-          drafts: { diff: [], file: [] },
-          prThreads: [],
-          focus: null,
-        },
-        {
-          comment: () => {},
-          artComment: () => undefined,
-          openEditor: async () => {},
-          patchTab: () => {},
-          closeTab: () => {},
-          pinTab: () => {},
-          setView: () => {},
-          fileMenu: () => [],
-          dots: () => createElement('span'),
-        },
-      ).map((b) => b[1]),
-    ),
+  return tabBodies(
+    {
+      client: c as never,
+      tabs,
+      phone,
+      wsKey: `local/${ws.id}`,
+      wsRow: { host, ws } as never,
+      changes: {} as never,
+      on,
+      composerEl: null,
+      tick: 0,
+      prActs: undefined,
+      drafts: { diff: [], file: [] },
+      prThreads: [],
+      focus: null,
+    },
+    {
+      comment: () => {},
+      artComment: () => undefined,
+      openEditor: async () => {},
+      patchTab: () => {},
+      closeTab: acts.closeTab ?? (() => {}),
+      pinTab: () => {},
+      setView: acts.setView ?? (() => {}),
+      fileMenu: () => [],
+      dots: () => createElement('span'),
+    },
   )
-  const views = [...html.matchAll(/<div class="fileview" data-path="([^"]+)"( style="display:none")?>/g)].map((m) => [
-    m[1],
-    m[2] ? 'hidden' : 'shown',
-  ])
+}
+const fileTab = (id: number, path: string): TermTab => ({
+  id,
+  k: null,
+  ws: 'local/a3f9',
+  host: 'local',
+  title: ['tab.file', { name: path }],
+  file: { path },
+})
+const shownViews = (bodies: ReturnType<typeof fileBodies>) =>
+  [
+    ...renderToStaticMarkup(createElement(Fragment, null, ...bodies.map((b) => b[1]))).matchAll(
+      /<div class="fileview" data-path="([^"]+)"( style="display:none")?>/g,
+    ),
+  ].map((m) => [m[1], m[2] ? 'hidden' : 'shown'])
+
+// Regression (gate main-area-files r1): every file tab of the workspace showed its FileView at once, so a second
+// open file showed under the first. The workspace's file tabs stay mounted (their scroll and drafts kept); only the
+// selected one shows.
+test('the main area shows the selected file tab only', () => {
+  const tabs = [fileTab(1, 'one.md'), fileTab(2, 'two.md')]
+  const views = shownViews(fileBodies(false, tabs, (x) => x === tabs[1]))
   expect(views).toEqual([
     ['one.md', 'hidden'],
     ['two.md', 'shown'],
   ])
+})
+
+// A phone has no bar's tab row (panes/bar.tsx phoneHead): the shown file's view heads with the workspace's file tabs.
+// A tab's press shows its file, its × closes it.
+test('on a phone, the file view lists the open files: each one shows, its × closes it', () => {
+  let tabs = [fileTab(1, 'one.md'), fileTab(2, 'two.md')],
+    view = 't1'
+  const acts = {
+    setView: (v: string) => void (view = v),
+    closeTab: (...ids: number[]) => void (tabs = tabs.filter((x) => !ids.includes(x.id))),
+  }
+  const bodies = () => fileBodies(true, tabs, (x) => view === `t${x.id}`, acts)
+  // the shown file view's tab elements (FileView's tabs: a Tabs of Tab)
+  const fileTabs = () => {
+    const fv = bodies().find(([k]) => k === view)![1] as any
+    return (fv.props.children.props.tabs.props.children as any[]).map((el) => el.props)
+  }
+  expect(fileTabs().map((p) => [p.title, p.on])).toEqual([
+    ['one.md', true],
+    ['two.md', false],
+  ])
+  fileTabs()[1].onClick()
+  expect(shownViews(bodies())).toEqual([
+    ['one.md', 'hidden'],
+    ['two.md', 'shown'],
+  ])
+  fileTabs()[0].close()
+  expect(tabs.map((x) => x.id)).toEqual([2])
+  expect(fileTabs().map((p) => [p.title, p.on])).toEqual([['two.md', true]])
 })
 
 // A file the human's message tagged (refsIn, as hostd read it) links to its main-area tab (OpenFile, acts/tabs.ts

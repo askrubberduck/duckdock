@@ -3,6 +3,7 @@
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
 import { useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
 
+import { artName } from '../../client/artifacts.ts'
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
@@ -16,6 +17,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import type { useChanges } from '../changes.tsx'
 import { ChatHistory } from '../chat-history.tsx'
+import type { TabFile } from '../file-view.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
@@ -48,7 +50,6 @@ export type BarModel = {
   changes: ReturnType<typeof useChanges>
   wsTabs: TermTab[]
   activeTab: TermTab | undefined
-  lastFile?: number // the file tab shown last in this workspace: the Files tab's pick
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats and new chat only in the chat's group
@@ -67,6 +68,7 @@ export type BarActions = {
   call: WsClient['call']
   pickChat: WorkspaceActs['pickChat']
   closeTab: TabActs['closeTab']
+  pinTab: TabActs['pinTab']
   remove: ChatActs['remove']
   projectSettings: (host: string, p: Project) => void
   newChat: () => void
@@ -272,7 +274,46 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
   )
 }
 
-// The chat tabs and the workspace's tabs (All changes, its files as one, a PR, a view, a command's terminal): the bar's
+// Each open file its own tab, as a terminal's: its name, its folder when two names match; the preview tab in italic, a
+// double click pins it (acts/tabs.ts openFile). The bar's row, and a phone's file view (panes/registry.tsx mainPane).
+// more: a tab's menu, drag and drop (tabRow).
+export const fileTabs = (
+  files: TermTab[],
+  activeTab: TermTab | undefined,
+  {
+    setView,
+    closeTab,
+    pinTab,
+  }: { setView: (v: string) => void; closeTab: TabActs['closeTab']; pinTab: TabActs['pinTab'] },
+  more: (pane: string) => { className: string } = () => ({ className: '' }),
+) => {
+  const name = (f: TabFile) => artName(f) ?? f.path
+  const dup = new Set(files.map((x) => name(x.file!)).filter((n, i, ns) => ns.indexOf(n) !== i))
+  return files.map((x): [string, ReactNode] => {
+    const f = x.file!,
+      n = name(f),
+      dir = dup.has(n) ? (f.path.split('/').slice(-2, -1)[0] ?? '.') : undefined,
+      o = more(`t${x.id}`)
+    return [
+      `t${x.id}`,
+      <Tab
+        key={x.id}
+        on={x === activeTab}
+        onClick={() => setView(`t${x.id}`)}
+        onDoubleClick={() => x.preview && pinTab(x.id)}
+        close={() => closeTab(x.id)}
+        {...o}
+        className={`file${x.preview ? ' preview' : ''}${o.className ? ` ${o.className}` : ''}`}
+        title={f.path}
+      >
+        <span className="trunc">{n}</span>
+        {dir && <span className="muted"> {dir}</span>}
+      </Tab>,
+    ]
+  })
+}
+
+// The chat tabs and the workspace's tabs (All changes, each file, a PR, a view, a command's terminal): the bar's
 // row, or a group's (only its own tabs). The new chat's + is in the row, after the tabs (main.html).
 export const tabRow = (
   {
@@ -285,7 +326,6 @@ export const tabRow = (
     changes,
     wsTabs,
     activeTab,
-    lastFile,
     chatsView,
     chatHere = true,
     terms = [],
@@ -301,6 +341,7 @@ export const tabRow = (
     call,
     pickChat,
     closeTab,
+    pinTab,
     remove,
     newChat,
     menuOn,
@@ -338,7 +379,6 @@ export const tabRow = (
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)
   }
   let last = -1 // the sort key of the tab before (the order below)
-  const file = files.find((x) => x === activeTab) ?? files.find((x) => x.id === lastFile) ?? files.at(-1)
   const d = lines(changes, wsRow)
   return (
     <Tabs className={className}>
@@ -445,31 +485,7 @@ export const tabRow = (
               ] as [string, ReactNode],
             ]
           : []),
-        // the workspace's files as one tab (file-tabs.html A): the last one shown, its name; × closes them all; the
-        // files' own tabs are the row under the bar (panes/chat.tsx fileStrip)
-        ...(file
-          ? [
-              [
-                `t${file.id}`,
-                <Tab
-                  key="files"
-                  on={!!activeTab?.file}
-                  onClick={() => setView(`t${file.id}`)}
-                  {...more(`t${file.id}`)}
-                  close={() => closeTab(...files.map((x) => x.id))}
-                  closeLabel={t('tab.closeFiles')}
-                  title={`${t('panel.tab.files')} · ${files.length}`}
-                >
-                  <Icon
-                    name="file"
-                    size={14}
-                  />
-                  <span className="trunc">{t(...file.title)}</span>
-                  {files.length > 1 && <span className="meta">{files.length}</span>}
-                </Tab>,
-              ] as [string, ReactNode],
-            ]
-          : []),
+        ...fileTabs(files, activeTab, { setView, closeTab, pinTab }, more),
         ...wsTabs
           .filter((x) => !x.file && !x.changes)
           .map((x): [string, ReactNode] => [

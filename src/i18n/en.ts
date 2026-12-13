@@ -188,7 +188,6 @@ export const en = {
   'history.kind.role': 'role',
   'history.kind.product': 'product',
   'tab.close': 'Close tab',
-  'tab.closeFiles': 'Close all files',
   'tab.diff': 'Diff',
   'tab.chat': 'Chat',
   'pane.splitRight': 'Split right',

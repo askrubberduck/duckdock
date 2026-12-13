@@ -43,7 +43,7 @@ export function FileView({
   url,
   comment,
   artifact,
-  strip,
+  tabs,
   lineComment,
   drafts,
   focus,
@@ -61,7 +61,7 @@ export function FileView({
   url?: string // an artifact's original: its link beside Open
   comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
   artifact?: boolean // its threads (step 5) read and shown under it
-  strip?: ReactNode // the workspace's file tabs (panes/chat.tsx), its header row's left
+  tabs?: ReactNode // a phone's file tabs (panes/registry.tsx mainPane), its header row's left
   lineComment?: (path: string, r: LineRange, text: string) => void // a file's line comment: the chat's draft
   drafts?: LineThread[] // the draft comments' cards on their lines
   focus?: Focus // a card to scroll to and open to edit
@@ -134,41 +134,43 @@ export function FileView({
       data-path={path}
       style={active ? undefined : { display: 'none' }}
     >
-      <div className="subbar">
-        {strip}
-        <span className="hstack flex-none">
-          {hasSource(path) && (
-            <Seg
-              value={source}
-              onChange={setSource}
-              options={[
-                { value: 'preview', label: t('panel.preview'), icon: 'eye' },
-                { value: 'source', label: t('panel.source'), icon: 'braces' },
-              ]}
-            />
-          )}
-          {comment && (
-            <IconButton
-              icon="quote"
-              label={t('panel.comment')}
-              onClick={() => setCommenting(true)}
-            />
-          )}
-          {url && <OriginalLink url={url} />}
-          {!isRemote && ( // the Mac's editor
-            <IconButton
-              icon="arrowUpRight"
-              label={
-                prefs().editor === 'custom'
-                  ? t('menu.openEditor')
-                  : t('bar.openIn', { editor: EDITORS[prefs().editor]() })
-              }
-              disabled={!file} // its real path comes with the read
-              onClick={() => editor(path, file?.real)}
-            />
-          )}
-        </span>
-      </div>
+      {(tabs || hasSource(path) || comment || url || !isRemote) && (
+        <div className="subbar">
+          {tabs}
+          <span className="hstack flex-none ml-auto">
+            {hasSource(path) && (
+              <Seg
+                value={source}
+                onChange={setSource}
+                options={[
+                  { value: 'preview', label: t('panel.preview'), icon: 'eye' },
+                  { value: 'source', label: t('panel.source'), icon: 'braces' },
+                ]}
+              />
+            )}
+            {comment && (
+              <IconButton
+                icon="quote"
+                label={t('panel.comment')}
+                onClick={() => setCommenting(true)}
+              />
+            )}
+            {url && <OriginalLink url={url} />}
+            {!isRemote && ( // the Mac's editor
+              <IconButton
+                icon="arrowUpRight"
+                label={
+                  prefs().editor === 'custom'
+                    ? t('menu.openEditor')
+                    : t('bar.openIn', { editor: EDITORS[prefs().editor]() })
+                }
+                disabled={!file} // its real path comes with the read
+                onClick={() => editor(path, file?.real)}
+              />
+            )}
+          </span>
+        </div>
+      )}
       {commenting && comment && (
         <ReplyBox
           quote={path}

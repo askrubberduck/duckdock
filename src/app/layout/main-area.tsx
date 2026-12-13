@@ -28,7 +28,7 @@ import type { Panes } from '../hooks/use-panes.ts'
 import { terminals } from '../models.tsx'
 import { panelActs, panelHead, type PanelView } from '../panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
-import { fileStrip, tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
+import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
 import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -48,7 +48,7 @@ export type MainAreaModel = {
   chat: ReactNode // its body: the new chat's form, or a workspace with no chat
   tops: ReadonlySet<string> // the panes of the workspace's own chats (usePanes)
   chatPanes: ChatPaneDeps // what a chat's pane and a moved-out child's take (panes/chat-pane.tsx ChatPane, panes/sub.tsx)
-  tabs: Omit<ChangesAndTermsModel, 'on' | 'strip'>
+  tabs: Omit<ChangesAndTermsModel, 'on'>
   dock: Docked
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)
   strip: boolean // the right column folded to its tab labels (usePanes strip)
@@ -106,22 +106,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
   const keysOf = (g: Group) => [...(g === into ? ['compose'] : []), ...g.panes.flatMap(hostKey)]
   const menu = paneMenuOf(m, a),
     title = titleOf(m)
-  // each shown file's row of its group's files, in their open order (the preview tab last, acts/tabs.ts openFile)
-  const strips = new Map<number, ReactNode>()
-  for (const g of [...gs, ...ss]) {
-    const x = tab.get(g.active)
-    if (x?.file)
-      strips.set(
-        x.id,
-        fileStrip(
-          bar.wsTabs.filter((y) => y.file && g.panes.includes(`t${y.id}`)),
-          x,
-          a.tabs,
-          (p) => a.bar.menuOn(() => menu(p)),
-        ),
-      )
-  }
-  const tabs: ChangesAndTermsModel = { ...m.tabs, on: (x) => shown.has(`t${x.id}`), strip: (x) => strips.get(x.id) }
+  const tabs: ChangesAndTermsModel = { ...m.tabs, on: (x) => shown.has(`t${x.id}`) }
   const bodies = paneBodies(m, a, { into, tab, tabs, shown, seen, chatOn, dp, may })
   const placed = new Set([...gs, ...ss].flatMap(keysOf))
   const barActs: BarActions = {
@@ -239,7 +224,16 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
           parked={bodies.map(([k]) => k).filter((k) => !placed.has(k))}
         />
         {mainBar(
-          { ...bar, composing: !!into, terms: termTabs(gs[0]!), order: gs[0]!.panes, over: a.panes.over },
+          {
+            ...bar,
+            composing: !!into,
+            // a tab moved to the column is in its row only, while the column shows (open, or its strip's labels); a
+            // closed drawer (a tablet's) leaves it here
+            wsTabs: bar.rightOpen || m.strip ? gs[0]!.panes.flatMap((p) => tab.get(p) ?? []) : bar.wsTabs,
+            terms: termTabs(gs[0]!),
+            order: gs[0]!.panes,
+            over: a.panes.over,
+          },
           barActs,
           // the New workspace screen has no chat yet: no tab row with only a disabled +
           one && !(bar.bare && !bar.wsRow && !bar.wsTabs.length) ? undefined : null,

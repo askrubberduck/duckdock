@@ -180,7 +180,6 @@ function App({ client }: { client: WsClient }) {
   )
   useEffect(() => void document.querySelector('.side .flash')?.scrollIntoView({ block: 'nearest' }), [flash])
   const nextTab = useRef(1)
-  const lastFile = useRef(new Map<string, number>()) // by workspace key: the file tab shown last (the bar's Files tab)
 
   const call: WsClient['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
@@ -528,8 +527,6 @@ function App({ client }: { client: WsClient }) {
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
     'session' in at ? call(h, 'board.off', { ...at, off }) : call(h, 'board.workspaceOff', { ...at, off })
-  const shownFile = activeTab?.file && wsKey ? activeTab.id : undefined
-  useEffect(() => void (shownFile !== undefined && wsKey && lastFile.current.set(wsKey, shownFile)), [shownFile, wsKey])
   const noProjects = state.hosts.every((h) => !h.projects.length)
   const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
@@ -730,7 +727,6 @@ function App({ client }: { client: WsClient }) {
     changes,
     wsTabs,
     activeTab,
-    lastFile: wsKey ? lastFile.current.get(wsKey) : undefined,
     chatsView: hereChats,
     thePr,
   }
@@ -743,6 +739,7 @@ function App({ client }: { client: WsClient }) {
     call,
     pickChat,
     closeTab,
+    pinTab,
     remove,
     projectSettings,
     newChat,
