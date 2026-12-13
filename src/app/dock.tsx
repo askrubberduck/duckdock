@@ -308,7 +308,6 @@ type RowProps = {
   changed: () => void
   note?: ReactNode
   time?: ReactNode
-  code?: number | null
   log?: string
   command?: string
   actions?: ReactNode
@@ -316,21 +315,7 @@ type RowProps = {
 }
 // One script (main.html .run-row): a dot while it runs, its name bold and its ports; under them its state, time and last
 // output line; its action at the end. A click shows its command and log.
-export function ScriptRow({
-  id,
-  name,
-  dot,
-  state,
-  host,
-  changed,
-  note,
-  time,
-  code,
-  log,
-  command,
-  actions,
-  said,
-}: RowProps) {
+export function ScriptRow({ id, name, dot, state, host, changed, note, time, log, command, actions, said }: RowProps) {
   const open = opened.has(id)
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed())
   const last = lastLine(log)
@@ -357,7 +342,7 @@ export function ScriptRow({
             {note}
           </div>
           <div className="meta hrow run-state">
-            <span className={code ? 'err' : undefined}>{state}</span>
+            <span className={dot === SCRIPT_ROLE.failed ? 'err' : undefined}>{state}</span>
             {time && <span>{time}</span>}
             <Said s={said} />
             {last && (
@@ -457,7 +442,6 @@ export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
   name: s.title ?? s.name,
   command: s.command,
   dot: dotOf(scriptPhase(s)),
-  code: s.running ? undefined : s.code,
   state: scriptState(s),
   time:
     s.startedAt === undefined ? undefined : s.running ? (
@@ -514,7 +498,6 @@ export function Scripts({
   }, [host, ws.id, tick, names.join('\0')])
   useSlowTick()
   const now = Date.now()
-  const setup = ws.setup
   const row = (name: string) => ({
     id: `${host}/${ws.id}/${name}`,
     host,
@@ -524,12 +507,39 @@ export function Scripts({
 
   if (err) return <div className="pad err">{err}</div>
   if (!list) return <Empty>{t('common.loading')}</Empty>
-  // the setup's state and its log (main.html .run-foot), under the run scripts; teardown runs as the workspace goes
-  const setupId = `${host}/${ws.id}/setup`,
-    setupOpen = opened.has(setupId),
-    setupLog = () => (setupOpen ? opened.delete(setupId) : opened.add(setupId), bump((n) => n + 1))
+  // setup and teardown first, as the run scripts' rows; teardown runs only as the workspace goes, so it has no action
+  const setup = ws.setup
   return (
     <div className="scripts">
+      <h4 className="section-label">{t('dock.setup')}</h4>
+      <ScriptRow
+        {...row('setup')}
+        {...runRow(
+          {
+            name: 'setup',
+            command: '',
+            default: false,
+            running: setup?.state === 'running',
+            code: setup && setup.state !== 'running' ? (setup.code ?? (setup.state === 'ok' ? 0 : null)) : undefined,
+          },
+          now,
+        )}
+        // a setup that failed to start or that a hostd restart cut has no code: failed all the same
+        {...(setup?.state === 'failed' && setup.code == null && { dot: dotOf('failed'), state: setupText(setup) })}
+        actions={
+          <RunStop
+            running={setup?.state === 'running'}
+            run={() => run('setup')}
+            stop={() => stop(['setup'])}
+          />
+        }
+      />
+      <ScriptRow
+        {...row('teardown')}
+        {...runRow({ name: 'teardown', command: '', default: false, running: false }, now)}
+        note={<span className="muted trunc">{t('panel.teardownNote')}</span>}
+      />
+      <h4 className="section-label">{t('dock.scripts')}</h4>
       {!list.length && <Empty>{t('panel.noRun')}</Empty>}
       {list.map((s) => (
         <ScriptRow
@@ -562,37 +572,6 @@ export function Scripts({
           actions={<RunStop {...{ running: s.running, run: () => run(s.name), stop: () => stop([s.name]) }} />}
         />
       ))}
-      <div className="run-foot">
-        <span className="trunc">
-          {setup?.state === 'ok' ? (
-            <span className="ok">✓ </span>
-          ) : setup?.state === 'failed' ? (
-            <span className="err">✕ </span>
-          ) : null}
-          {`${t('dock.setup')}: ${setupText(setup)}`}
-        </span>
-        <span className="hstack gap-2 flex-none">
-          <RunStop
-            running={setup?.state === 'running'}
-            run={() => run('setup')}
-            stop={() => stop(['setup'])}
-          />
-          <button
-            type="button"
-            className="link xs"
-            aria-expanded={setupOpen}
-            onClick={setupLog}
-          >
-            {t('view.log')}
-          </button>
-        </span>
-      </div>
-      {setupOpen && (
-        <LogView
-          text={logs.setup ?? ''}
-          onLink={(url) => links.host(url, host)}
-        />
-      )}
     </div>
   )
 }
@@ -606,22 +585,18 @@ const RunStop = ({ running, run, stop }: { running: boolean; run: () => void; st
         label={t('panel.restart')}
         onClick={run}
       />
-      <button
-        type="button"
-        className="btn sm"
+      <IconButton
+        icon="stop"
+        label={t('panel.stop')}
         onClick={stop}
-      >
-        {t('panel.stop')}
-      </button>
+      />
     </>
   ) : (
-    <button
-      type="button"
-      className="btn ghost sm"
+    <IconButton
+      icon="play"
+      label={t('panel.run')}
       onClick={run}
-    >
-      {t('panel.run')}
-    </button>
+    />
   )
 
 // A port's URL to copy: on a remote host, the forwarded one (client/loopback.ts).

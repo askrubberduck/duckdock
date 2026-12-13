@@ -419,16 +419,9 @@
   padding: 0 var(--sp-3) var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
-/* the setup's line (main.html .run-foot): its state, its action and log */
-.run-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 6px var(--sp-3);
-  background: var(--surface-1);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
+.scripts > .section-label {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-3) var(--sp-1);
 }
 .scripts .log {
   max-height: 260px;
