@@ -38,7 +38,7 @@ type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
-  resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => Promise<void>
+  resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
@@ -359,7 +359,7 @@ export const inboxOf = (
                     </button>
                   )}
                   <button
-                    className="btn sm"
+                    className="btn danger sm"
                     onClick={() => resolve(p.host, k, p.id, i.key, 'dropped')}
                   >
                     {t('factory.drop')}

@@ -6,6 +6,7 @@ import type { PendingSend } from '../client/composer-domain.ts'
 import { t } from '../i18n/index.ts'
 import type { QueueAction, QueuedMessage } from '../protocol.ts'
 import { Icon } from './ui/icons.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 const isLong = (text: string, truncated?: true) => !!truncated || text.length > 90 || text.includes('\n')
 
@@ -146,16 +147,13 @@ export function QueueStrip({
                     size={12}
                   />
                 </button>
-                <button
-                  type="button"
-                  className="att-x"
+                <IconButton
+                  icon="x"
+                  label={t('queue.delete')}
+                  className="danger"
                   disabled={off}
-                  title={t('queue.delete')}
-                  aria-label={t('queue.delete')}
                   onClick={() => onAct(item.id, 'delete')}
-                >
-                  ×
-                </button>
+                />
               </span>
             </div>
           )

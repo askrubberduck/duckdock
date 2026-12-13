@@ -26,6 +26,7 @@ import { Err, KV, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from '
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select } from './ui/menu.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type At = Exclude<McpFrom, { k: 'kit' }>
@@ -134,6 +135,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
   const rows = relayRows(groups, views ?? [], hubs)
   const [d, setD] = useState<Draft | null>(null)
   const [row, setRow] = useState<RelayRow | null>(null) // the row an edit opened
+  const [asking, setAsking] = useState<string | null>(null) // the server whose Remove server asks first
   const adding = !!d && !d.was
   const [found] = useLoad(
     () =>
@@ -444,7 +446,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               <button
                 className="btn ghost"
                 disabled={s.busy}
-                onClick={() => void remove(d)}
+                onClick={() => setAsking(d.was!)}
               >
                 {t('mcp.remove')}
               </button>
@@ -464,6 +466,13 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
               {t('common.save')}
             </button>
           </div>
+          {asking && asking === d.was && (
+            <ConfirmDialog
+              text={t('mcp.removeAsk', { name: d.was })}
+              act={() => remove(d)}
+              close={() => setAsking(null)}
+            />
+          )}
         </div>
       )}
       <small className="muted">{t('mcp.how')}</small>

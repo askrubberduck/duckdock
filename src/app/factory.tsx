@@ -21,6 +21,7 @@ import {
   backlogOf,
   type CardAct,
   classNames,
+  dropAsk,
   GATE_KEYS,
   gateVerdicts,
   refine,
@@ -40,6 +41,7 @@ import {
   OFF_LINE,
   type FactoryItem,
   type FactoryKind,
+  type FactoryState,
   type GateVerdict,
   type Params,
   type ProjectId,
@@ -73,7 +75,7 @@ import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
-import { IconButton, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
 
 export interface Enqueue {
   host: string
@@ -154,6 +156,11 @@ export function Factory({
   const [more, setMore] = useState(false) // the open card's details
   const [tab, setTab] = useState<CardTab>('log') // the open card's tab
   const [allYou, setAllYou] = useState(false) // the YOU strip opened past its first entries
+  // Kill, Drop and Stop ask first: no call undoes them (a dropped item comes back only as a new run). k, st: its item
+  // and the state it was asked in; the item gone or moved on since, the question goes.
+  type Ask = { text: string; label: string; act: () => unknown }
+  const [asking, setAsking] = useState<(Ask & { k: string; st?: FactoryState }) | null>(null)
+  const ask = (k: string, a: Ask) => setAsking({ ...a, k, st: byK.get(k)?.i.state })
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
@@ -195,12 +202,19 @@ export function Factory({
     )
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
-  const resolve = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => {
+  const resolveNow = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => {
     if (to === 'pr') setGoing(k)
     return act(host, client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
       setGoing((g) => (g === k ? '' : g)),
     )
   }
+  const resolve = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') =>
+    to === 'dropped'
+      ? ask(
+          k,
+          dropAsk(key, () => resolveNow(host, k, project, key, to)),
+        )
+      : resolveNow(host, k, project, key, to)
 
   // The screen (client/factory-screen.ts): the projects shown, each its colour; the one picked filters what follows.
   const s = factoryScreen(
@@ -222,6 +236,9 @@ export function Factory({
   const withPc = (x: ScreenTok): Tok => ({ ...x, pc: pc.get(x.p)! })
   const toks: Tok[] = s.toks.map(withPc),
     byK = new Map(toks.map((x) => [x.k, x]))
+  // the asked item still on the screen, in the state it was asked in
+  const live = asking && byK.get(asking.k)?.i.state === asking.st ? asking : null
+  useEffect(() => void (asking && !live && setAsking(null)))
   const openUsageChat = (k: string) => {
     const tok = toks.find((x) => x.k === k)
     const chat = tok?.i.usageLimit && chatOf(tok.p.host, tok.i, tok.i.usageLimit.session)
@@ -270,6 +287,14 @@ export function Factory({
   const checked = (x: GateEntry) =>
     (x.i.writes ?? []).flatMap((w, n) => (!w.changed !== !!off[x.k]?.includes(flipId(w, n)) ? [n] : []))
   const verdict = (x: GateEntry, v: GateVerdict) =>
+    v === 'kill'
+      ? ask(x.k, {
+          text: t('factory.killAsk', { key: x.i.key }),
+          label: t('factory.kill'),
+          act: () => verdictNow(x, v),
+        })
+      : verdictNow(x, v)
+  const verdictNow = (x: GateEntry, v: GateVerdict) =>
     act(
       x.p.host,
       client
@@ -374,7 +399,18 @@ export function Factory({
         },
       ],
       drop: () => [{ label: t('factory.drop'), act: () => resolve(p.host, x.k, p.id, i.key, 'dropped'), danger: true }],
-      stop: () => [{ label: t('factory.stop'), act: call(x, 'factory.stop') }],
+      stop: () => [
+        {
+          label: t('factory.stop'),
+          act: () =>
+            ask(x.k, {
+              text: t('factory.stopAsk', { key: i.key }),
+              label: t('factory.stop'),
+              act: call(x, 'factory.stop'),
+            }),
+          danger: true,
+        },
+      ],
       settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, 'factory.settle') }],
       // its reason's field, on its card
       escape: () => [
@@ -1086,6 +1122,14 @@ export function Factory({
           anchor={ctx.at}
           items={ctx.items}
           close={() => setCtx(null)}
+        />
+      )}
+      {live && (
+        <ConfirmDialog
+          text={live.text}
+          label={live.label}
+          act={live.act}
+          close={() => setAsking(null)}
         />
       )}
     </section>

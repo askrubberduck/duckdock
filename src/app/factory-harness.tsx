@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ProjectId } from '../protocol.ts'
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 // Every element in the tree: it walks every prop of each, not only children (a card's foot, head and aside too).
 export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -110,6 +111,12 @@ export async function mount(
       return all(v.el)
         .filter((e) => e.props['data-you'])
         .map((e) => e.props['data-you'] as string)
+    },
+    // The open confirm (Kill, Drop, Stop) answered yes, as its button does: closed, then its act.
+    sure: async () => {
+      const d = find((e) => e.type === ConfirmDialog)!
+      await act(async () => (d.props.close(), d.props.act()))
+      await settle()
     },
     // A ticket's menu (right-click on its chip or card): its items' labels, or the one named picked.
     menu: async (k: string, pick?: string) => {

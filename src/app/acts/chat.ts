@@ -558,10 +558,17 @@ export function chatActs(deps: ChatDeps) {
       )
     }
   }
+  // A delete asks first: hostd drops the message's files with it, so no undo can queue it again as it was.
   const queueAct = (id: string, action: QueueAction) => {
     const r = deps.cur
     if (!r) return
     const k = r.key
+    if (action === 'delete')
+      return deps.setOverlay({
+        k: 'confirm',
+        text: t('queue.deleteAsk'),
+        act: () => run(deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action })),
+      })
     return run(
       deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action }).then(async (res) => {
         if (action !== 'edit' || res.text === undefined) return

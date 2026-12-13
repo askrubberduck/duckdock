@@ -36,5 +36,6 @@ export type Overlay =
 // A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
 export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
 
-// Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.
-export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === 'work' && !!t.closest?.('.modal')
+// Esc in a dialog the Work board or the Factory opened itself (its confirm): that dialog's to close, not the screen.
+export const boardDialogEsc = (ov: Overlay | null, t: Element) =>
+  (ov?.k === 'work' || ov?.k === 'factory') && !!t.closest?.('.modal')

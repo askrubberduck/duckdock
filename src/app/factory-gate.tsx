@@ -26,7 +26,7 @@ type GateActions = {
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
   checked: (x: GateEntry) => number[]
-  verdict: (x: GateEntry, v: GateVerdict) => Promise<void>
+  verdict: (x: GateEntry, v: GateVerdict) => unknown
 }
 
 export const gateForm = (
@@ -129,7 +129,7 @@ export const gateForm = (
         {gateVerdicts(g.i).map((v) => (
           <button
             key={v}
-            className="btn sm"
+            className={v === 'kill' ? 'btn danger sm' : 'btn sm'}
             onClick={() => verdict(g, v)}
           >
             {t(`factory.${v}`)}

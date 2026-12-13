@@ -82,6 +82,8 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   expect(html(m.card('ENG-162'))).toContain('>#1<')
 
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
+  expect(m.stateOf('ENG-160')).toBe('pr') // asked first
+  await m.sure()
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the line
 
   expect(await m.pause()).toBe('Pause')
@@ -323,6 +325,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.acts('ENG-169', 'Open ticket')
       expect(opened).toEqual(['ENG-169'])
       await m.menu('ENG-163', 'Stop')
+      await m.sure()
       expect(sent('session.answer')).toEqual([{ session: 'a3f9', id: 'q1', answers: [['Yes']] }])
       expect(sent('factory.stop')).toEqual([{ project: 'p1', key: 'ENG-163' }])
       expect(m.stateOf('ENG-163')).toBe('waiting-human')

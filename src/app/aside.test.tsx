@@ -43,7 +43,7 @@ test('/btw: an aside card with its reply, out of the chat; Return waits in the p
       fold: false,
       unfold: () => {},
       m: { host, asides: [row(a.id)!], connected: true },
-      a: { call: c.call, open: () => {} },
+      a: { call: c.call, open: () => {}, setOverlay: () => {} },
     })
     return <text>aside</text>
   }
