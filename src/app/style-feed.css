@@ -68,12 +68,12 @@
   }
 }
 
-/* a post's acts show on hover; one going on from the post above has no author line, its acts over its corner */
-.post-acts {
-  opacity: 0;
-}
-.post:is(:hover, :focus-within) > .post-head .post-acts {
-  opacity: 1;
+/* a post's acts show on hover (always on touch); one going on from the post above has no author line, its acts over its
+   corner */
+@media (hover: hover) {
+  .post:not(:hover, :focus-within) > .post-head .post-acts {
+    opacity: 0;
+  }
 }
 .post.cont {
   position: relative;
@@ -83,6 +83,12 @@
   position: absolute;
   top: 0;
   right: 0;
+}
+/* on touch its acts always show: its head takes its own line, not the text's first */
+@media (hover: none) {
+  .post.cont > .post-head {
+    position: static;
+  }
 }
 .post-body {
   min-width: 0;

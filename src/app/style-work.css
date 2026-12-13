@@ -63,11 +63,12 @@
 }
 .col-fold {
   margin-left: auto;
-  opacity: 0;
 }
-.col-h:hover .col-fold,
-.col-fold:focus-visible {
-  opacity: 1;
+/* a column's fold: on hover or keyboard focus; always on touch */
+@media (hover: hover) {
+  html:not(.phone, .tablet) .col-h:not(:hover) .col-fold:not(:focus-visible) {
+    opacity: 0;
+  }
 }
 .col-strip {
   display: flex;

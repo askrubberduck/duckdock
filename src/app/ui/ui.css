@@ -997,6 +997,31 @@ kbd {
 .row.is-hover {
   background: var(--hover);
 }
+/* a press shows at once, on touch too, where no hover comes before it (.btn, .icon-btn have their own). A row or a
+   chip only when it is a control; a selected or disabled one keeps its look; a container leaves the press to the
+   control pressed in it. */
+:where(
+    :is(.row, .chip):is(button, a, summary, [role], [tabindex]),
+    .line-row.inset,
+    .nav-it,
+    .mi,
+    .tab,
+    .tab > button[role="tab"],
+    .tab-x,
+    .combo-btn,
+    .split-btn > button,
+    .split-btn > a,
+    .acc-head,
+    .fold-row,
+    .q-opt,
+    .tok,
+    .tk-chip,
+    .ls-row,
+    .place-row,
+    .open-split .open-main
+  ):active:not(:disabled, [aria-disabled="true"], .off, .on):not(:has(:is(button, input, a, textarea, select):active)) {
+  background: var(--active);
+}
 /* LineRow: a ruled row of a list or a card (system.css .line-row); dense in a tight list, inset inside a framed list */
 .line-row {
   display: flex;
