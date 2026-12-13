@@ -35,6 +35,11 @@ html.tablet.slim .settings-nav .rail-head {
 .text-row > input {
   width: 100%;
 }
+/* a text link in settings is the accent, under the pointer too (the human, 2026-12-13) */
+.settings-main :is(a.link, button.link),
+.settings-main button.link:hover:not(:disabled) {
+  color: var(--accent-text);
+}
 .settings-main {
   flex: 1;
   min-width: 0;
