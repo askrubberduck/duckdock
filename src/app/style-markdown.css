@@ -76,7 +76,7 @@
 }
 .prose a,
 .file-ref {
-  color: var(--fg);
+  color: var(--accent-text);
   text-decoration: none;
 }
 .prose a:hover,
