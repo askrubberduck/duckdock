@@ -19,7 +19,7 @@ export function ProcsButton({ h }: { h: HostState }) {
   return (
     <span className="procs-at">
       <IconButton
-        icon="activity"
+        icon="gauge"
         label={t('procs.open')}
         aria-haspopup="dialog"
         aria-expanded={open}
