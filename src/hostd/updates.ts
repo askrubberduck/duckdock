@@ -2,9 +2,10 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { type Params, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
+import { type DistTag, type Params, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
@@ -45,9 +46,15 @@ export function newer(latest: string, installed?: string | null) {
 const why = (e: unknown) =>
   (e as Error)?.name === 'TimeoutError' ? 'timed out' : String((e as Error)?.message ?? e).slice(0, 100)
 
-// get: tests' fetch. Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
+// The npm dist-tag that a tool's own update follows (AgentModule.channel): claude's stable channel serves an older
+// version than latest, and an offer of latest never installs. env: the one the agent's chats get, where its config is.
+export const distTag = async (t: Tool, env: Record<string, string | undefined>): Promise<DistTag> =>
+  (isAgent(t) && (await modules[t]()).channel?.(env)) || 'latest'
+
+// get: tests' fetch; tag: each tool's dist-tag (distTag). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
 export async function toolUpdates(
   tools: Partial<Record<Tool, ToolStatus | null>>,
+  tag: (t: Tool) => Promise<DistTag>,
   get: typeof fetch = fetch,
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
   const latest: Partial<Record<Tool, string>> = {},
@@ -57,12 +64,19 @@ export async function toolUpdates(
       (v) => void (newer(v, tools[t]?.version) && (latest[t] = v)),
       (e) => void errs.push(`${t}: ${why(e)}`),
     )
-  const dist = (pkg: string) =>
-    get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, { headers: UA, signal: AbortSignal.timeout(10_000) })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`npm registry: HTTP ${r.status}`))))
-      .then((j: { latest?: unknown }) =>
-        typeof j?.latest === 'string' ? j.latest : Promise.reject(new Error(`npm registry: no latest for ${pkg}`)),
-      )
+  const dist = async (t: Tool, pkg: string) => {
+    const [tg, r] = await Promise.all([
+      tag(t),
+      get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, {
+        headers: UA,
+        signal: AbortSignal.timeout(10_000),
+      }),
+    ])
+    if (!r.ok) throw new Error(`npm registry: HTTP ${r.status}`)
+    const v = ((await r.json()) as Record<string, unknown> | null)?.[tg]
+    if (typeof v !== 'string') throw new Error(`npm registry: no ${tg} for ${pkg}`)
+    return v
+  }
   const ghRelease = () =>
     get('https://github.com/cli/cli/releases/latest', {
       headers: UA,
@@ -90,8 +104,8 @@ export async function toolUpdates(
         const brew = join(prefix, 'bin/brew')
         brews.set(brew, [...(brews.get(brew) ?? []), [t, s.via]])
       }
-    } else if (s.via?.by === 'npm') asks.push(ask(t, dist(s.via.pkg)))
-    else if (source?.npm) asks.push(ask(t, dist(source.npm)))
+    } else if (s.via?.by === 'npm') asks.push(ask(t, dist(t, s.via.pkg)))
+    else if (source?.npm) asks.push(ask(t, dist(t, source.npm)))
     else if (t === 'gh') asks.push(ask(t, ghRelease()))
   }
   for (const [brew, ts] of brews) {
@@ -124,13 +138,16 @@ export async function toolUpdates(
 
 // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it,
 // refresh or not. A check with an error is asked again next time, and drops an older cache; one that throws keeps it.
-export function createUpdates(find: () => Promise<Parameters<typeof toolUpdates>[0]>) {
+export function createUpdates(
+  find: () => Promise<Parameters<typeof toolUpdates>[0]>,
+  tag: Parameters<typeof toolUpdates>[1],
+) {
   const cache = ttlCache<Promise<Result<'tool.updates'>>>(3600_000, 1)
   return (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>
       find()
-        .then((tools) => toolUpdates(tools))
+        .then((tools) => toolUpdates(tools, tag))
         .then((r) => ({ ...r, fetchedAt: Date.now() })),
     )
     void v.then(

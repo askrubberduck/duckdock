@@ -16,6 +16,7 @@ function rig(termMs?: number) {
     status: async (t) => (present.has(t) ? { path: `/bin/${t}`, version: '1' } : null),
     reload: async () => {},
     updated: async () => {},
+    tag: async () => 'latest',
     exec: (argv) => new Promise((end) => runs.push({ argv, end })),
     termMs,
   })

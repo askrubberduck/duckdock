@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { channel } from '../adapters/claude.ts'
 import type { ToolStatus } from '../protocol.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-updates-'))
+const latest = async () => 'latest' as const
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 // A file at dir/<real>, and a link to it at dir/bin/<name>: as `which` finds a tool.
 const tool = (name: string, real: string, body = '') => {
@@ -97,6 +99,7 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
       git: s('/x/git', 'git version 2.47.0'),
       tmux: null,
     },
+    latest,
     get,
   )
   expect(r).toEqual({ latest: { gh: '2.103.3', claude: '2.1.311', codex: '0.165.0' } })
@@ -114,6 +117,7 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
       git: s(gh, 'git version 1.0.0', { by: 'brew', pkg: 'git', cask: false }),
       tmux: s('/x/tmux', 'tmux 1.0', { by: 'npm', pkg: 'tmux' }),
     },
+    latest,
     get,
   )
   expect([bx, asked, readFileSync(join(b, 'calls'), 'utf8').trim().split('\n').length]).toEqual([{ latest: {} }, [], 2])
@@ -126,6 +130,7 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
       codex: s('/x/codex', 'codex-cli 0.165.0'),
       gh: s('/x/gh', 'gh version 2.103.2'),
     },
+    latest,
     get,
   )
   expect(v).toEqual({ latest: { gh: '2.104.0' }, error: 'claude: offline' })
@@ -134,4 +139,43 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
     'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags',
     'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
   ])
+})
+
+test("claude's channel: user settings, then the managed file, then its drop-ins in name order; latest when unset", () => {
+  const home = join(dir, 'claude-home'),
+    sys = join(dir, 'claude-sys')
+  mkdirSync(home)
+  mkdirSync(join(sys, 'managed-settings.d'), { recursive: true })
+  const managed = join(sys, 'managed-settings.json'),
+    env = { CLAUDE_CONFIG_DIR: home }
+  const put = (f: string, c: unknown) => writeFileSync(f, c === null ? '' : JSON.stringify({ autoUpdatesChannel: c }))
+  const seen: string[] = []
+  for (const c of [null, 'beta', 'stable']) {
+    put(join(home, 'settings.json'), c) // unset, a value claude does not know (as unset), stable
+    seen.push(channel(env, managed))
+  }
+  put(managed, 'latest')
+  seen.push(channel(env, managed))
+  put(join(sys, 'managed-settings.d/20-b.json'), 'stable')
+  put(join(sys, 'managed-settings.d/10-a.json'), 'latest')
+  seen.push(channel(env, managed))
+  expect(seen).toEqual(['latest', 'latest', 'stable', 'latest', 'stable'])
+})
+
+test("tool.updates: the installed version against the npm tag of the agent's channel", async () => {
+  // npm's tags as on the bug's day: stable 2.1.332, latest 2.1.346.
+  const get = (async (_: string) => Response.json({ stable: '2.1.332', latest: '2.1.346' })) as typeof fetch
+  const offer = async (version: string, tag: 'latest' | 'stable', via?: ToolStatus['via']) =>
+    (await toolUpdates({ claude: { path: '/x/claude', version, ...(via && { via }) } }, async () => tag, get)).latest
+      .claude
+  const npm = { by: 'npm', pkg: '@anthropic-ai/claude-code' } as const
+  expect(
+    await Promise.all([
+      offer('2.1.332 (Claude Code)', 'stable'),
+      offer('2.1.320 (Claude Code)', 'stable'),
+      offer('2.1.332 (Claude Code)', 'latest'),
+      offer('2.1.346 (Claude Code)', 'stable'), // ahead of stable: no downgrade offered
+      offer('2.1.332 (Claude Code)', 'stable', npm),
+    ]),
+  ).toEqual([undefined, '2.1.332', '2.1.346', undefined, undefined])
 })
