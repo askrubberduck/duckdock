@@ -103,7 +103,7 @@ export function Dialog({
 
 // Drag handle on the inner edge of a side column or the dock (its parent): edge is the parent's edge it sits on. The
 // width (the dock's height) is set live while dragging and saved on release; a drag that loses its pointer or the window
-// (a release missed outside it) is undone, unsaved. Double-click, Home or Enter resets it (undefined), ←/→ (↑/↓) step 16px.
+// (a release missed outside it, or Esc) is undone, unsaved. Double-click or Home resets it (undefined), ←/→ (↑/↓) step 16px.
 export function Resizer({
   edge,
   set,
@@ -172,6 +172,12 @@ export function Resizer({
         e.currentTarget.setPointerCapture(e.pointerId)
         const ac = new AbortController()
         addEventListener('blur', cancel, { signal: ac.signal })
+        // Esc drops the drag: the column takes back its start size
+        addEventListener(
+          'keydown',
+          (k: KeyboardEvent) => k.key === 'Escape' && (k.preventDefault(), k.stopPropagation(), cancel()),
+          { signal: ac.signal, capture: true },
+        )
         drag.current = { x: at(e), w: cur(), was: col().style[dim], ac }
       }}
       onPointerMove={(e) => {
@@ -184,7 +190,7 @@ export function Resizer({
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
       onKeyDown={(e) => {
-        if (e.key === 'Home' || e.key === 'Enter') return (e.preventDefault(), set(undefined))
+        if (e.key === 'Home') return (e.preventDefault(), set(undefined))
         const [less, more] = tall ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
         if (e.key !== less && e.key !== more) return
         e.preventDefault()

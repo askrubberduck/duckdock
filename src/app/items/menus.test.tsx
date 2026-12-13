@@ -7,10 +7,10 @@ import { groups } from '../../client/sidebar.ts'
 import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import type { Result } from '../../protocol.ts'
+import type { FactoryItem, Result } from '../../protocol.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
-import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
+import { chipMenu, lineMenu, rankMenu, type LineMenuActions } from './factory.ts'
 import { hostMenu, type HostActions } from './host.tsx'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
 
@@ -160,6 +160,27 @@ test("a backlog chip's menu: last in the queue of each project of its tracker", 
   expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))
   items[0]!.act!()
   expect(put).toEqual([ps[0]!.id])
+})
+
+test("a queued ticket's menu moves it in its project's queue without a drag; an end disables its own", () => {
+  const id = asProjectId('p1'),
+    items = ['Q1', 'Q2', 'Q3'].map((k, n) => factoryItem(id, k, 'queued', n)),
+    run = factoryItem(id, 'W1', 'working', 0)
+  const [q1, q2, q3] = items as [FactoryItem, FactoryItem, FactoryItem]
+  const cases: [FactoryItem, (string | null)[], (boolean | undefined)[]][] = [
+    [q1, [null, 'Q3', null], [true, false, true]],
+    [q2, ['Q1', null, 'Q1'], [false, false, false]],
+    [q3, ['Q2', null, 'Q1'], [false, true, false]],
+  ]
+  for (const [i, before, off] of cases) {
+    const did: (string | null)[] = []
+    const m = rankMenu({ items: [...items, run], i }, { rank: (b) => void did.push(b) })
+    expect(labels(m)).toEqual([t('factory.moveUp'), t('factory.moveDown'), t('factory.moveTop'), null])
+    expect(m.map((x) => x?.disabled)).toEqual([...off, undefined])
+    for (const x of m) if (x && !x.disabled) x.act!()
+    expect(did).toEqual(before.filter((_, n) => !off[n]))
+  }
+  expect(rankMenu({ items: [...items, run], i: run }, { rank: () => {} })).toEqual([])
 })
 
 test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote; its settings and browser rows", () => {

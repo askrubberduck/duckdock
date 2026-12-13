@@ -111,7 +111,14 @@ export const switcherItems = (
       checked: h.name === curHost,
       title: h.error,
       act: () => h.name !== curHost && switchHost(h),
-      glyph: <span className={`dot ${dot}`} />,
+      glyph: (
+        <span
+          className={`dot ${dot}`}
+          role="img"
+          aria-label={word}
+          title={word}
+        />
+      ),
       note: !h.connected ? (
         [down, ...(h.error ? [sshReason(h.error)] : [])].join(' · ')
       ) : (

@@ -192,6 +192,14 @@ a.inline-att {
 .inline-att.on {
   border-color: var(--fg);
 }
+/* the chip's open or save action: the whole chip acts (ui.css .hit), its look stays the chip's */
+.att-open {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  height: 100%;
+  cursor: inherit;
+}
 .att-thumb {
   width: 18px;
   height: 18px;

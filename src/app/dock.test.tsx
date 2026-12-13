@@ -600,9 +600,13 @@ test('a paired phone: no terminal until the Mac allows it; then a list, one over
     expect([add(), listed(), term()]).toEqual([true, true, true])
     await act(async () => m.d.show('terms'))
     await m.frame()
-    const row = phone().find((e) => e.props.className === 'line-row inset')!
+    const row = phone().find((e) => e.props.className === 'line-row inset hit')!
     expect(all(row).find((e) => e.props.className === 'strong trunc')!.props.children).toBe('zsh')
-    await act(async () => row.props.onClick())
+    await act(async () =>
+      all(row)
+        .find((e) => e.props.className === 'term-show hit-main')!
+        .props.onClick(),
+    )
     await m.frame()
     expect(m.d.tab).toBe(tid)
     await act(async () => m.d.close(m.d.mine[0]!, true)) // its shell ended

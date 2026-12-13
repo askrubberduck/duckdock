@@ -70,7 +70,7 @@ import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
-import { chipMenu, lineMenu } from './items/factory.ts'
+import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
@@ -465,6 +465,7 @@ export function Factory({
         items: [
           ...actsOf(x).map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
           null,
+          ...rankMenu({ items: x.p.items, i: x.i }, { rank: (before) => rank(x.p, x.i.key, before) }),
           { label: t('factory.card.open'), act: () => setOpen(k) },
         ],
       })

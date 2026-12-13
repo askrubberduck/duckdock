@@ -520,34 +520,54 @@ export function AttChip({
   const meta = `${k.label} · ${kb(bytes)}`
   const head = at && !mime ? headOf(data) : ''
   const up = at && at.top > window.innerHeight / 2
+  const acts = !!(mime || save)
+  const label = `${name} · ${meta}`
+  const peek = (el: Element) => (setAt(el.getBoundingClientRect()), want())
+  const body = (
+    <>
+      {mime && src ? (
+        <span className="att-thumb">
+          <img
+            src={src}
+            alt=""
+          />
+        </span>
+      ) : (
+        <span className="att-ic">
+          <Icon
+            name={k.icon}
+            size={12}
+          />
+        </span>
+      )}
+      <span className="trunc mono">{name}</span>
+      {mime && x && <span className="meta">{kb(bytes)}</span>}
+    </>
+  )
   return (
     <>
       <span
-        className={`inline-att${mime ? ' img' : ''}${mime || save ? ' act' : ''}`}
+        className={`inline-att${mime ? ' img' : ''}${acts ? ' act hit' : ''}`}
         data-tag={tag}
-        title={mime || save ? undefined : `${name} · ${meta}`}
-        onMouseEnter={(e) => (setAt(e.currentTarget.getBoundingClientRect()), want())}
+        title={acts ? undefined : label}
+        onMouseEnter={(e) => peek(e.currentTarget)}
         onMouseLeave={() => setAt(null)}
         onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
-        onClick={() => (mime ? (want(), setBig(true), setAt(null)) : save?.())}
       >
-        {mime && src ? (
-          <span className="att-thumb">
-            <img
-              src={src}
-              alt=""
-            />
-          </span>
+        {acts ? (
+          <button
+            type="button"
+            className="att-open hit-main"
+            aria-label={t(mime ? 'attach.open' : 'attach.save', { name, meta })}
+            onFocus={(e) => peek(e.currentTarget.parentElement ?? e.currentTarget)}
+            onBlur={() => setAt(null)}
+            onClick={() => (mime ? (want(), setBig(true), setAt(null)) : save?.())}
+          >
+            {body}
+          </button>
         ) : (
-          <span className="att-ic">
-            <Icon
-              name={k.icon}
-              size={12}
-            />
-          </span>
+          body
         )}
-        <span className="trunc mono">{name}</span>
-        {mime && x && <span className="meta">{kb(bytes)}</span>}
         {x}
       </span>
       {at && !big && (

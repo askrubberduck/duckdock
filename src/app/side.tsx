@@ -422,22 +422,12 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`nav-it indent ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
-        onClick={() => pickWs(h.name, w.id)}
+        className={`nav-it indent ws hit${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
-        tabIndex={0}
-        aria-describedby={card?.k === k ? 'ws-peek' : undefined}
         onPointerEnter={(e) => e.pointerType === 'mouse' && peekSoon(k, e.currentTarget)}
         onPointerLeave={unpeek}
         onPointerDown={unpeek}
-        onFocus={(e) =>
-          e.target === e.currentTarget && e.currentTarget.matches(':focus-visible') && peekSoon(k, e.currentTarget)
-        }
-        onBlur={unpeek}
-        onKeyDown={(e) =>
-          e.target === e.currentTarget && (e.key === 'Escape' ? unpeek() : e.key === 'Enter' && pickWs(h.name, w.id))
-        }
       >
         <span className="lead grow">
           <MarkGlyph
@@ -455,12 +445,22 @@ export function Sidebar({
               save={(v) => call(h.name, 'workspace.rename', { id: w.id, label: v })}
             />
           ) : (
-            <span
-              className="trunc"
+            // the row's action: a press anywhere on the row is this button's (ui.css .hit)
+            <button
+              type="button"
+              className="ws-open hit-main trunc"
+              aria-current={k === wsKey ? 'page' : undefined}
+              aria-describedby={card?.k === k ? 'ws-peek' : undefined}
+              onClick={() => pickWs(h.name, w.id)}
               onDoubleClick={() => h.connected && setRenaming(rk)}
+              onFocus={(e) =>
+                e.currentTarget.matches(':focus-visible') && peekSoon(k, e.currentTarget.closest<HTMLElement>('.ws')!)
+              }
+              onBlur={unpeek}
+              onKeyDown={(e) => e.key === 'Escape' && unpeek()}
             >
               {byBranch(p, w) ? <span className="muted">{w.branch}</span> : label}
-            </span>
+            </button>
           )}
         </span>
         <FactoryMark k={factoryKind(ss)} />
@@ -1182,6 +1182,8 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
           >
             <span
               className="lim-ag"
+              role="img"
+              aria-label={AGENT_NAME[agent]}
               style={{ background: `var(--agent-${agent})` }}
             />
             <span className={`mbar${pct >= 80 ? ' hi' : ''}`}>

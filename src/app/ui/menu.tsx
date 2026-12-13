@@ -182,6 +182,7 @@ export function Menu({
   first?: boolean // its first item highlighted: Enter picks it
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
+  const ids = useId() // an item's id: the menu, which keeps the focus, names the highlighted one (aria-activedescendant)
   // first: the checked item (a radio menu's current value), else the first live one
   const firstAt = (c = items.findIndex((x) => x?.checked && !x.disabled)) =>
     c >= 0 ? c : items.findIndex((x) => x && !x.disabled)
@@ -211,6 +212,7 @@ export function Menu({
       nested={!!back}
       role="menu"
       className="menu"
+      aria-activedescendant={items[idx] ? `${ids}-${idx}` : undefined}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         e.stopPropagation()
@@ -231,9 +233,12 @@ export function Menu({
         it ? (
           <div
             key={i}
+            id={`${ids}-${i}`}
             ref={(el) => void (rows.current[i] = el)}
             role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
             aria-checked={it.checked}
+            aria-haspopup={it.sub ? 'menu' : undefined}
+            aria-expanded={it.sub ? open?.i === i : undefined}
             aria-disabled={it.disabled}
             aria-label={it.bare ? it.label : undefined}
             title={it.title ?? (it.bare ? it.label : undefined)}

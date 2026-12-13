@@ -55,7 +55,11 @@ export const statusBar = (
               setCard((c) => (c?.host === h.name ? null : { host: h.name, at }))
             }}
           >
-            <span className={`dot ${dot}`} />
+            <span
+              className={`dot ${dot}`}
+              role="img"
+              aria-label={word}
+            />
             <span className="mono">{h.name}</span>
             {h.connected ? (
               markCounts(h).map(({ m, n }) => (
@@ -68,7 +72,12 @@ export const statusBar = (
                 </span>
               ))
             ) : (
-              <span className="muted">{word}</span>
+              <span
+                className="muted"
+                aria-hidden // the dot names it
+              >
+                {word}
+              </span>
             )}
           </button>
         )

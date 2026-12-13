@@ -2973,6 +2973,8 @@ export const en = {
   'attach.file': 'File',
   'attach.image': 'Image',
   'attach.clickSave': 'click to save',
+  'attach.open': 'Open {name} · {meta}',
+  'attach.save': 'Save {name} · {meta}',
   'attach.ssh':
     "Over ssh the clipboard is the host's. Run duckdock on your computer and add this host as a remote one.",
   'attach.drop': 'Release to attach',
@@ -3464,6 +3466,9 @@ export const en = {
   'factory.halted': 'halted',
   'factory.halt': 'Halt',
   'factory.resume': 'Resume',
+  'factory.moveUp': 'Move up',
+  'factory.moveDown': 'Move down',
+  'factory.moveTop': 'Move to top',
   'factory.providerOut': '{who} out · next probe {at}',
   'factory.providerResume': 'Resume',
   'factory.state.queued': 'queued',

@@ -585,19 +585,10 @@ function WsSummaryCrumb({
   const ws = wsRow.ws
   return (
     <span className="crumb-wrap">
+      {/* a press on the crumb opens the summary (ui.css .hit); its trust icon and review chip are their own buttons */}
       <span
-        className="btn ghost sm crumb"
+        className="btn ghost sm crumb hit"
         title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
-        role="button"
-        tabIndex={0}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={(e) =>
-          e.target === e.currentTarget
-          && (e.key === 'Enter' || e.key === ' ')
-          && (e.preventDefault(), setOpen((o) => !o))
-        }
         {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
       >
         {project && <ProjectIcon name={project.name} />}
@@ -607,15 +598,23 @@ function WsSummaryCrumb({
             open={() => projectSettings(wsRow.host.name, project)}
           />
         )}
-        <span className="tt trunc">
-          {own ? (
-            <b>{pname}</b>
-          ) : (
-            <>
-              <span className="muted">{chatsView ? `${pname} ›` : `${pname} /`}</span> <b>{title}</b>
-            </>
-          )}
-        </span>
+        <button
+          type="button"
+          className="crumb-open hit-main"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="tt trunc">
+            {own ? (
+              <b>{pname}</b>
+            ) : (
+              <>
+                <span className="muted">{chatsView ? `${pname} ›` : `${pname} /`}</span> <b>{title}</b>
+              </>
+            )}
+          </span>
+        </button>
         {wsRow.ws.review
           && (() => {
             const v = wsRow.ws.review,
