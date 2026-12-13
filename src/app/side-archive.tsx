@@ -21,7 +21,7 @@ export function SideArchive({
   a: SideActions
 }) {
   const { chatsOf, pickChat, pickWs, menuOn, dots, wsMenu, archivedChatMenu, restoreChat, restoreWs } = a
-  // Every project's archived workspaces and chats (the chats layout's chats: in its history), in the projects' order,
+  // Every project's archived workspaces and chats (the chats layout's chats: in its history), latest archived first,
   // in one section after them.
   const arch = archivedRows(side, chatsOf)
   if (!arch.length) return null

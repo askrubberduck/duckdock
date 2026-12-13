@@ -312,9 +312,9 @@ test("an archived chat leaves the chat rows and Needs you for Archived: after it
   expect(chatRows(g, [], `local/${a1.id}`).map((r) => r.s.id)).toEqual([live.id]) // open, it stays in Archived
   expect(chatsNeedYou(g.on.map((x) => x.h))).toEqual([])
   expect(archivedRows([g]).map((r) => [r.w.id, r.s?.id, r.at])).toEqual([
-    [old.id, undefined, 5],
     [main.id, a2.id, 20],
     [main.id, a1.id, 10],
+    [old.id, undefined, 5],
   ])
   // the chats layout: its archived chats go to its history, its archived workspaces stay
   expect(archivedRows([g], () => true).map((r) => [r.w.id, r.s?.id])).toEqual([[old.id, undefined]])
