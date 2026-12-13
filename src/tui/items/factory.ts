@@ -13,6 +13,7 @@ import {
   classNames,
   classTip,
   decidingOf,
+  dropAsk,
   GATE_KEYS,
   itemWorkspace,
   limitsOf,
@@ -48,7 +49,7 @@ import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import type { Cell, Item, Pop, Run, SetPop } from './pop.ts'
+import { sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 export type FactoryView = 'floor' | 'board'
@@ -428,7 +429,11 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       send('factory.gate', { verdict: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
     ],
     // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
-    kill: () => [gateKey.kill!, t('factory.kill'), send('factory.gate', { verdict: 'kill' })],
+    kill: () => [
+      gateKey.kill!,
+      t('factory.kill'),
+      () => sure(setPop, t('factory.killAsk', { key: i.key }), send('factory.gate', { verdict: 'kill' })),
+    ],
     defer: () => [gateKey.defer!, t('factory.defer'), send('factory.gate', { verdict: 'defer' })],
     research: () => [gateKey.research!, t('factory.research'), send('factory.gate', { verdict: 'research' })],
     clarify: () => [
@@ -468,8 +473,19 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
       () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
     ],
-    drop: () => ['d', t('factory.drop'), send('factory.resolve', { to: 'dropped' })],
-    stop: () => ['x', t('factory.stop'), () => run(call(host, 'factory.stop', base))],
+    drop: () => [
+      'd',
+      t('factory.drop'),
+      () => {
+        const d = dropAsk(i.key, send('factory.resolve', { to: 'dropped' }))
+        sure(setPop, d.text, d.act)
+      },
+    ],
+    stop: () => [
+      'x',
+      t('factory.stop'),
+      () => sure(setPop, t('factory.stopAsk', { key: i.key }), () => run(call(host, 'factory.stop', base))),
+    ],
     settle: () => ['u', t('factory.settle'), () => run(call(host, 'factory.settle', base).then(reload(a, host)))],
     escape: () => [
       'e',

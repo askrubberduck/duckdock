@@ -1,4 +1,4 @@
-import { RESOLVE_TO, resolveActs, stoppable, titleOf, type ResolveAct } from '../../client/lane.ts'
+import { dropAsk, RESOLVE_TO, resolveActs, stoppable, titleOf, type ResolveAct } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -7,7 +7,7 @@ import type { FactoryItem } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { RESOLVE_KEYS, resolveKeys } from '../lane.ts'
-import type { Cur, Run, SetPop } from './pop.ts'
+import { sure, type Cur, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
 // composer's already. false: nothing to answer (^a stays the composer's line start).
@@ -62,7 +62,9 @@ export function laneAnswer(
       opts: {
         k: () => did(call(host, 'factory.dispute', { ...base, verdict: 'keep' })),
         d: () => did(call(host, 'factory.dispute', { ...base, verdict: 'drop' })),
-        ...(stop && { s: () => did(call(host, 'factory.stop', base)) }),
+        ...(stop && {
+          s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), () => did(call(host, 'factory.stop', base))),
+        }),
       },
     })
   } else
@@ -120,7 +122,10 @@ export function resolveOpts(
     already: to('already'),
     requeue: to('requeue'),
     toPr: () => (notify(`${i.key}: ${t('lane.need.busy')}`), to('toPr')()),
-    drop: to('drop'),
+    drop: () => {
+      const d = dropAsk(i.key, to('drop'))
+      sure(setPop, d.text, d.act)
+    },
   }
   return Object.fromEntries(acts.map((a) => [RESOLVE_KEYS[a], go[a]]))
 }

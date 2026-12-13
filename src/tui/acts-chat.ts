@@ -34,7 +34,7 @@ import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
 import { type TermPane } from './hooks/use-term-pane.ts'
 import { copyAt, hostPick } from './host-pick.ts'
-import { type Item, type TurnsHow } from './items/pop.ts'
+import { sure, type Item, type TurnsHow } from './items/pop.ts'
 import { subsItems, subsOn } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { run } from './nav.ts'
@@ -217,7 +217,7 @@ export function chatActs(m: ChatActsModel) {
         f: () => (setAsideTo(key(host, session)), focusOn('composer')),
         ...(s.reply && { r: () => call(host, 'session.return', { session, seq: s.reply!.seq }).then(keep) }),
         k: keep,
-        d: () => call(host, 'session.remove', { session }),
+        d: () => sure(setPop, t('btw.dismissAsk'), () => call(host, 'session.remove', { session })),
         o: () => pickChat(key(host, session)),
       },
     })
@@ -293,17 +293,21 @@ export function chatActs(m: ChatActsModel) {
     const k = cur.key,
       host = cur.host.name,
       session = cur.session.id
-    void run(
-      call(host, 'session.queue', { session, id, action }).then(async (r) => {
-        if (action !== 'edit' || r.text === undefined) return
-        setPop((p) => (p?.k === 'menu' && p.kind === 'queue' ? null : p))
-        if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
-        const b = takenBack({ ...r, text: r.text })
-        const lost = m.putBack(k, b, (got) => readBack(call, host, session, b.refs, got))
-        focusOn('composer')
-        if (await lost) notify(tn('queue.droppedAtts', await lost))
-      }),
-    )
+    const go = () =>
+      run(
+        call(host, 'session.queue', { session, id, action }).then(async (r) => {
+          if (action !== 'edit' || r.text === undefined) return
+          setPop((p) => (p?.k === 'menu' && p.kind === 'queue' ? null : p))
+          if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
+          const b = takenBack({ ...r, text: r.text })
+          const lost = m.putBack(k, b, (got) => readBack(call, host, session, b.refs, got))
+          focusOn('composer')
+          if (await lost) notify(tn('queue.droppedAtts', await lost))
+        }),
+      )
+    // its delete asks first, over the queue's list: the list shows the queue as it is now
+    if (action !== 'delete') return void go()
+    setPop((p) => ({ k: 'choose', text: t('queue.deleteAsk'), at: Date.now(), opts: { y: go }, ...(p && { up: p }) }))
   }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
