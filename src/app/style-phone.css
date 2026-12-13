@@ -337,7 +337,7 @@ html.phone .term-keys {
   padding: var(--sp-2);
   overflow-x: auto;
   border-top: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--bg);
   scrollbar-width: none;
 }
 html.phone .term-keys button {
