@@ -484,7 +484,9 @@ export function Loadout({
 }) {
   const slots = loadout()
   const [q, setQ] = useState('')
-  const [drag, setDrag] = useState(false)
+  // the one drag: what moves (a slot's index or a catalog model) and where it would drop: on slot i (a model replaces
+  // it, a slot swaps with it), or into the gap before slot i (a model goes in there while the set has room)
+  const [dnd, setDnd] = useState<{ from: number | Slot; over?: { i: number; gap: boolean } } | null>(null)
   const left = useRef(false) // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
   const up = hosts.filter((h) => h.connected).map((h) => h.name)
@@ -530,6 +532,12 @@ export function Loadout({
     ;[l[i], l[to]] = [l[to]!, l[i]!]
     setLoadout(l)
   }
+  const insert = (i: number, s: Slot) => {
+    const j = slots.findIndex((x) => same(x, s))
+    const l = slots.filter((x) => !same(x, s))
+    l.splice(j >= 0 && j < i ? i - 1 : i, 0, s)
+    setLoadout(l)
+  }
   const remove = (i: number) => setLoadout(slots.filter((_, n) => n !== i))
   const edit = (i: number, p: Partial<Slot>) => setLoadout(slots.map((x, n) => (n === i ? { ...x, ...p } : x)))
   const slotMenu = (i: number): MenuItems => {
@@ -570,11 +578,31 @@ export function Loadout({
       })),
     })
   }
-  const data = (e: React.DragEvent) => {
-    const slot = e.dataTransfer.getData('text/x-dd-slot')
-    const model = e.dataTransfer.getData('text/x-dd-model')
-    return { slot: slot === '' ? null : Number(slot), model: model ? (JSON.parse(model) as Slot) : null }
+  // the source fades after the browser takes its drag image from it
+  const start = (e: React.DragEvent, from: number | Slot) => (
+    e.dataTransfer.setData('text/x-dd-slot', ''),
+    requestAnimationFrame(() => setDnd({ from }))
+  )
+  const over = (e: React.DragEvent, i: number) => {
+    if (!dnd) return
+    e.preventDefault()
+    if (dnd.from === i) return dnd.over && setDnd({ from: i })
+    const r = e.currentTarget.getBoundingClientRect()
+    const y = (e.clientY - r.top) / r.height
+    const gap = typeof dnd.from !== 'number' && slots.length < MAX_SLOTS && (y < 0.3 || y > 0.7)
+    const o = { i: gap && y > 0.7 ? i + 1 : i, gap }
+    if (dnd.over?.i !== o.i || dnd.over.gap !== o.gap) setDnd({ ...dnd, over: o })
   }
+  const drop = (e: React.DragEvent) => {
+    e.preventDefault()
+    const o = dnd?.over
+    setDnd(null)
+    if (!dnd || !o) return
+    if (typeof dnd.from === 'number') move(dnd.from, o.i)
+    else (o.gap ? insert : put)(o.i, dnd.from)
+  }
+  const here = dnd?.over
+  const model = dnd && typeof dnd.from !== 'number' ? dnd.from : null
   const ql = q.trim().toLowerCase()
   return (
     <>
@@ -584,36 +612,30 @@ export function Loadout({
           className="vstack"
           role="list"
           aria-label={t('loadout.title')}
-          onDragOver={() => (left.current = false)}
-          onDragLeave={(e) => (left.current = outside(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY))}
+          onDragOver={(e) => ((left.current = false), here && e.preventDefault())}
+          onDrop={drop}
+          onDragLeave={(e) => {
+            left.current = outside(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY)
+            if (left.current && dnd?.over) setDnd({ from: dnd.from })
+          }}
         >
           {slots.map((s, i) => {
             const run = runs(s)
             const reason = run.text
+            const on = here && !here.gap && here.i === i
+            const mark = on ? ' is-over' : here?.gap && here.i === i ? ' drop-t' : ''
             return (
               <div
                 key={i}
                 role="listitem"
                 tabIndex={0}
-                className={`slot-row${i === 0 ? ' def' : ''}${run.off ? ' off' : ''}`}
+                className={`slot-row${i === 0 ? ' def' : ''}${run.off ? ' off' : ''}${dnd?.from === i ? ' is-source' : ''}${mark}`}
                 draggable
                 title={run.tip || undefined}
                 aria-label={`${i + 1}: ${slotLabel(src(s), s)}${reason ? ` (${[reason, run.tip].filter(Boolean).join(': ')})` : ''}`}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  setDrag(false)
-                  const d = data(e)
-                  if (d.model) put(i, d.model)
-                  else if (d.slot !== null) move(d.slot, i)
-                }}
-                onDragStart={(e) => (
-                  e.dataTransfer.setData('text/x-dd-slot', String(i)),
-                  (e.dataTransfer.effectAllowed = 'move'),
-                  (left.current = false),
-                  setDrag(true)
-                )}
-                onDragEnd={(e) => (setDrag(false), e.dataTransfer.dropEffect === 'none' && left.current && remove(i))}
+                onDragOver={(e) => over(e, i)}
+                onDragStart={(e) => (start(e, i), (e.dataTransfer.effectAllowed = 'move'), (left.current = false))}
+                onDragEnd={(e) => (setDnd(null), e.dataTransfer.dropEffect === 'none' && left.current && remove(i))}
                 onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) })}
                 onKeyDown={(e) => {
                   const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
@@ -641,8 +663,19 @@ export function Loadout({
                     lg
                   />
                   <div className="grow">
-                    <div className={i === 0 ? 'trunc strong' : 'trunc'}>{nameOf(src(s), s)}</div>
-                    {reason && <div className={`xs trunc ${run.off ? 'warn' : 'muted'}`}>{reason}</div>}
+                    {on && model ? (
+                      <>
+                        <div className="trunc muted">
+                          <del>{nameOf(src(s), s)}</del>
+                        </div>
+                        <div className="xs trunc">{nameOf(src(model), model)}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className={i === 0 ? 'trunc strong' : 'trunc'}>{nameOf(src(s), s)}</div>
+                        {reason && <div className={`xs trunc ${run.off ? 'warn' : 'muted'}`}>{reason}</div>}
+                      </>
+                    )}
                   </div>
                 </div>
                 <span className="meta">{[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ')}</span>
@@ -662,16 +695,14 @@ export function Loadout({
           })}
           {slots.length < MAX_SLOTS && (
             <div
-              className={`drop-zone${drag ? ' is-over' : ''}`}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
+              className={`drop-zone${here?.i === slots.length && model ? ' is-over' : ''}`}
+              onDragOver={(e) => {
+                if (!model) return
                 e.preventDefault()
-                setDrag(false)
-                const d = data(e)
-                if (d.model) put(slots.length, d.model)
+                if (here?.i !== slots.length) setDnd({ from: model, over: { i: slots.length, gap: true } })
               }}
             >
-              {drag ? t('loadout.drop') : t('loadout.empty')}
+              {model ? t('loadout.drop') : t('loadout.empty')}
             </div>
           )}
           <span className="xs muted">{t('loadout.keys', { slot: SLOT_KEY })}</span>
@@ -705,17 +736,19 @@ export function Loadout({
                           <div className="meta px-3">{m.provider}</div>
                         )}
                         <div
-                          className={`line-row inset${inSlot ? ' on' : ''}`}
+                          className={`line-row inset${inSlot ? ' on' : ''}${model && same(model, s) ? ' is-source' : ''}`}
                           draggable
                           title={one ? m.id : `${m.id}\n${on.join(', ')}`}
-                          onDragStart={(e) => (
-                            e.dataTransfer.setData('text/x-dd-model', JSON.stringify(s)),
-                            (e.dataTransfer.effectAllowed = 'copy'),
-                            setDrag(true)
-                          )}
-                          onDragEnd={() => setDrag(false)}
+                          onDragStart={(e) => (start(e, s), (e.dataTransfer.effectAllowed = 'copy'))}
+                          onDragEnd={() => setDnd(null)}
                         >
                           <span className="hstack gap-2">
+                            <span className="drag-handle">
+                              <Icon
+                                name="grip"
+                                size={14}
+                              />
+                            </span>
                             <ProvDot
                               agent={a}
                               lg
