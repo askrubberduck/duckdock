@@ -132,6 +132,7 @@ export function mapClaudeMessage(
     plans?: Map<number, { id: string; json: string; sent: number }> // plan files' Writes being streamed, by block index
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
     at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
+    said?: string // the turn's last main-thread text the model wrote
   },
 ): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -222,8 +223,10 @@ export function mapClaudeMessage(
       return x
     }
     for (const b of m.message.content) {
-      if (b.type === 'text') out.push({ type: 'assistant_text', text: b.text, ...p, ...once() })
-      else if (b.type === 'thinking' && b.thinking) out.push({ type: 'thinking', text: b.thinking, ...p, ...once() })
+      if (b.type === 'text') {
+        if (!p && m.message.model !== '<synthetic>') cost.said = b.text // the CLI's own error text stays an error
+        out.push({ type: 'assistant_text', text: b.text, ...p, ...once() })
+      } else if (b.type === 'thinking' && b.thinking) out.push({ type: 'thinking', text: b.thinking, ...p, ...once() })
       else if (b.type === 'tool_use') {
         const locations = locationsOf(b.input)
         out.push({
@@ -398,9 +401,10 @@ export function mapClaudeMessage(
       cost.limitMessage
       ?? (m.subtype !== 'success'
         ? `${m.subtype} ${m.errors.join('; ')}`.trim()
-        : m.is_error
+        : m.is_error && m.result !== cost.said // the CLI may flag a turn with its own last text and no cause: no error
           ? m.result || 'API error'
           : undefined)
+    cost.said = undefined
     if (problem && !stop)
       out.push(limitOrError(`claude: ${problem}`, { confirmed: !!cost.limitMessage, resetAt: cost.limitReset }))
     cost.limitMessage = cost.limitReset = undefined

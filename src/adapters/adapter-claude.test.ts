@@ -1329,6 +1329,12 @@ test('claude results: an API error is an error event; a resumed total starts at 
     { type: 'error', message: 'claude: API Error: 529 overloaded' },
     { type: 'turn_complete', costUsd: 0.5 },
   ])
+  // A turn the CLI flags with the model's own last text and no cause: that text shows once, as the answer.
+  const said = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Done.' }] } }
+  mapClaudeMessage(said as any, cost)
+  expect(mapClaudeMessage(result({ is_error: true, result: 'Done.' }), cost).some((e) => e.type === 'error')).toBe(
+    false,
+  )
   // A background agent's answer after the turn opens none.
   expect(
     mapClaudeMessage(
