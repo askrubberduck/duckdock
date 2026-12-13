@@ -309,15 +309,8 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await act(async () => q.props.answer([['Yes']]))
       await m.settle()
       await gone('ENG-163')
-      // a running one's acts: on its card and in its menu; Open ticket the ticket page
-      expect(await m.acts('ENG-169')).toEqual([
-        'Stop',
-        'Class: light',
-        'Class: standard',
-        'Class: deep',
-        'Open ticket',
-        'Halt',
-      ])
+      // a running one's acts: on its card (its class a select) and in its menu; Open ticket the ticket page
+      expect(await m.acts('ENG-169')).toEqual(['Stop', 'Open ticket', 'Halt'])
       expect(await m.menu('ENG-169')).toEqual([
         'Stop',
         'Class: light',

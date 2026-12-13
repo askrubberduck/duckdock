@@ -471,18 +471,22 @@ export function AppearancePage() {
           >
             {'$ git status\nOn branch main  0O 1lI {}[]'}
           </pre>
-          <label className="field">
-            <span>{t('settings.app.scrollback')}</span>
+          <Row
+            id="scrollback"
+            title={t('settings.app.scrollback')}
+            desc={t('settings.app.scrollbackHint')}
+          >
             <input
               className="input"
               name="scrollback"
               type="number"
+              aria-label={t('settings.app.scrollback')}
               min={100}
               step={1000}
               value={p.scrollback}
               onChange={(e) => e.target.valueAsNumber > 0 && setPrefs({ scrollback: e.target.valueAsNumber })}
             />
-          </label>
+          </Row>
         </Sec>
       )}
     </>

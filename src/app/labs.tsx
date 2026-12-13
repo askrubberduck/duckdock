@@ -40,7 +40,6 @@ export function Labs({ close }: { close: () => void }) {
         <button
           type="button"
           className="btn solid"
-          autoFocus
           onClick={close}
         >
           {t('labs.done')} <kbd>esc</kbd>

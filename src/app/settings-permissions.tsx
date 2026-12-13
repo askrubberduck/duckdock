@@ -34,7 +34,7 @@ import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
-import { AutoField, Err, Loading, Mark, Over, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Loading, Mark, Over, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
@@ -330,8 +330,10 @@ export function PermissionsPage({
           title={t('perm.reviewer')}
           note={t('perm.reviewerNote')}
         >
-          <div className="hrow gap-2">
-            <span className="muted">{t('perm.reviewerModel')}</span>
+          <Row
+            id="reviewerModel"
+            title={t('perm.reviewerModel')}
+          >
             {over(
               own?.review?.model !== undefined,
               configLabel(inh.review, hs.typesafe?.model),
@@ -348,9 +350,12 @@ export function PermissionsPage({
               }),
             )}
             {!(own?.review?.model ?? inh.review) && <span className="muted">{t('perm.reviewerOff')}</span>}
-          </div>
-          <div className="hrow gap-2">
-            <span className="muted">{t('perm.agentRounds')}</span>
+          </Row>
+          <Row
+            id="agentRounds"
+            title={t('perm.agentRounds')}
+            desc={t('perm.agentRoundsNote')}
+          >
             {over(
               own?.review?.agentRounds !== undefined,
               String(inh.agentRounds),
@@ -359,6 +364,7 @@ export function PermissionsPage({
               t('perm.agentRounds'),
               <AutoField
                 label=""
+                aria-label={t('perm.agentRounds')}
                 type="number"
                 min={1}
                 value={own?.review?.agentRounds === undefined ? '' : String(own.review.agentRounds)}
@@ -367,8 +373,7 @@ export function PermissionsPage({
                 save={(x) => s.go(() => write(roundsPatch(x ? Number(x) : null)))}
               />,
             )}
-          </div>
-          <p className="muted">{t('perm.agentRoundsNote')}</p>
+          </Row>
           {(app || isRemote) && (
             <>
               <table className="table">

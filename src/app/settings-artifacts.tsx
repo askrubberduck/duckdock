@@ -179,11 +179,11 @@ export function ArtifactsPage({
                   />
                 </Row>
                 <Err e={copyS.err} />
-                <Sec
+                <Row
                   id="artifactDir"
                   title={t('settings.project.artifactDir')}
-                  head={<Mark s={dirS} />}
-                  className="row"
+                  desc={t('settings.project.artifactDirHint')}
+                  mark={<Mark s={dirS} />}
                 >
                   <AutoField
                     label=""
@@ -192,10 +192,9 @@ export function ArtifactsPage({
                     name="artifactDir"
                     value={dock.artifactDir ?? ''}
                     placeholder={ARTIFACT_DIR}
-                    hint={t('settings.project.artifactDirHint')}
                     save={(v) => dirS.go(() => save({ artifactDir: v || null }))}
                   />
-                </Sec>
+                </Row>
                 <Err e={dirS.err} />
                 <Row
                   id="commentWake"

@@ -109,6 +109,8 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
   const reload = () => (void vault.load(), loadViews())
   const [sub, setSub] = useState<'vars' | 'files' | 'eff'>('vars')
   const [adding, setAdding] = useState(false)
+  // the list emptied: its own add form shows, so the head's one closes
+  useEffect(() => void (rows.length || setAdding(false)), [rows.length])
   const [eff, setEff] = useState(() => state.hosts.find((h) => h.connected)?.name ?? state.hosts[0]?.name ?? '')
   const effH = state.hosts.find((h) => h.name === eff) ?? state.hosts[0]
   const files_ = (vault.v?.entries ?? []).filter((e) => e.kind === 'file')
@@ -124,7 +126,8 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
     <>
       <div className="spread gap-4">
         <span className="xs muted">{t('env.intro')}</span>
-        {can.secrets && sub === 'vars' && (
+        {/* none yet: the add form is already open below */}
+        {can.secrets && sub === 'vars' && rows.length > 0 && (
           <button
             type="button"
             className="btn solid sm"

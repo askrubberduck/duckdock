@@ -118,9 +118,6 @@
   position: relative;
   z-index: var(--z-raise);
 }
-.wcard-foot > .meta {
-  max-width: 50%;
-}
 /* drag and drop: the columns a drop would act in, the rest dimmed; a card whose action is under way */
 .work .col.drop-ok {
   outline: 1px dashed var(--border-strong);

@@ -18,6 +18,7 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
+import { Select } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 // The inspector (factory.html): the floor's right column; head its mono line, title its name in bold.
@@ -28,6 +29,7 @@ export function drawer(
   card: string,
   children: ReactNode,
   title?: string,
+  act?: ReactNode,
 ) {
   return (
     <aside
@@ -47,6 +49,7 @@ export function drawer(
           <div className="mono xs muted trunc">{head}</div>
           {title && <b>{title}</b>}
         </div>
+        {act}
         <IconButton
           icon="x"
           className="close"
@@ -121,7 +124,8 @@ export function ticketCard({
           ? chat(i.reviewer)
           : undefined
       : undefined
-  const steps = stepsOf(i, p.log)
+  const steps = stepsOf(i, p.log),
+    run = chat(i.session) // its chat: one Open chat in the head
   const ws = itemWorkspace(p.host, i)?.id,
     shown = ws ? tab : 'log'
   return drawer(
@@ -139,17 +143,38 @@ export function ticketCard({
           aria-label={t('factory.insp.acts')}
           data-acts
         >
-          {acts.map((x) => (
-            <button
-              key={x.label}
-              className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
-              title={x.title}
-              disabled={x.disabled}
-              onClick={() => x.act()}
-            >
-              {x.label}
-            </button>
-          ))}
+          {acts.map((x, n) =>
+            x.cls ? (
+              // the class acts as one select, where the first stood
+              acts.findIndex((y) => y.cls) === n && (
+                <span
+                  key="class"
+                  className="hstack gap-1"
+                >
+                  <span className="meta">{t('factory.class')}</span>
+                  <Select
+                    label={t('factory.class')}
+                    value={i.class ?? ''}
+                    options={[
+                      { value: i.class ?? '', label: i.class ?? t('factory.classNone') },
+                      ...acts.flatMap((y) => (y.cls ? [{ value: y.cls, label: y.cls }] : [])),
+                    ]}
+                    onChange={(c) => acts.find((y) => y.cls === c)?.act()}
+                  />
+                </span>
+              )
+            ) : (
+              <button
+                key={x.label}
+                className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
+                title={x.title}
+                disabled={x.disabled}
+                onClick={() => x.act()}
+              >
+                {x.label}
+              </button>
+            ),
+          )}
         </div>
       )}
       {!i.writes && (
@@ -267,5 +292,13 @@ export function ticketCard({
       )}
     </>,
     titleOf(i),
+    run && (
+      <button
+        className="btn sm"
+        onClick={() => openChat(run)}
+      >
+        {t('work.openChat')}
+      </button>
+    ),
   )
 }

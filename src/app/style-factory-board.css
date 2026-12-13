@@ -12,8 +12,13 @@
   top: calc(-1 * var(--sp-4));
   z-index: var(--z-sticky);
   flex-wrap: wrap;
+  align-content: flex-start;
   padding-top: var(--sp-2);
   background: var(--bg);
+}
+/* a column's phases go on a second line, so every head's name sits on one baseline */
+.bgrid > .col-h > .meta + .meta {
+  flex-basis: 100%;
 }
 /* a project's row head: across the board, at its left as it scrolls */
 .bgrid > .fold-row {
@@ -29,8 +34,12 @@
   gap: var(--sp-2);
   min-width: 0;
   min-height: 44px;
-  padding: var(--sp-2);
+  padding: var(--sp-1);
   background: var(--surface-1);
+}
+/* a narrow column keeps a title's words on a line */
+.bcell > .card.tight {
+  padding-inline: var(--sp-2);
 }
 .bcell:empty {
   background: transparent;
