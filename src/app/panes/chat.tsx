@@ -432,7 +432,7 @@ export const chatBody = (
                 ws={cur.session.workspace.id}
                 openFile={openFile}
               >
-                <QuestionShown.Provider value={!!quest}>
+                <QuestionShown.Provider value={quest?.id}>
                   <TicketScope items={lane?.items}>
                     <LineItem.Provider value={lane?.item}>
                       <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>

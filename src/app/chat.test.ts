@@ -289,7 +289,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     type: 'approval_request',
     id: 'p',
     tool: CODEX_PLAN,
-    input: { plan: '# Plan: Edit it\n\n## Steps\n\n1. **edit** it' },
+    input: { plan: '# Plan: Edit `it`\r\n\n## Steps\n\n1. **edit** it' },
   } as const
   const chat = (...more: AgentEvent[]) =>
     renderToString(
@@ -315,7 +315,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     )
   expect(chat()).toContain('<strong>edit</strong>')
   expect(chat()).not.toContain('&quot;plan&quot;')
-  // its # heading is the head's title, not a second heading in the body; a ## section stays
+  // its # heading is the head's title as plain text, not a second heading in the body; a ## section stays
   expect(chat()).toContain('Plan · Edit it · 1 step')
   expect(chat()).not.toContain('<h1')
   expect(chat()).toContain('<h2')

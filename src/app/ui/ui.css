@@ -1263,38 +1263,6 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
     visibility: inherit;
   }
 }
-/* In a sidebar row they lie over the row's right end, on the row's ground: the name keeps its width and nothing moves
-   when they show. Each is one --h-xs square, side by side from the right (a row has three at most). */
-@media (hover: hover) {
-  html:not(.phone, .tablet) .nav-it:has(> .reveal) {
-    position: relative;
-  }
-  html:not(.phone, .tablet) .nav-it > .reveal {
-    position: absolute;
-    top: 50%;
-    translate: 0 -50%;
-    width: var(--h-xs);
-    padding: 0;
-    justify-content: center;
-    background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
-  }
-  html:not(.phone, .tablet) .nav-it.on > .reveal {
-    background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
-  }
-  html:not(.phone, .tablet) .nav-it > .reveal:hover {
-    background:
-      linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--hover), var(--hover)), var(--surface-1);
-  }
-  html:not(.phone, .tablet) .nav-it > .reveal:nth-last-child(1 of .reveal) {
-    right: var(--sp-3);
-  }
-  html:not(.phone, .tablet) .nav-it > .reveal:nth-last-child(2 of .reveal) {
-    right: calc(var(--sp-3) + var(--h-xs));
-  }
-  html:not(.phone, .tablet) .nav-it > .reveal:nth-last-child(3 of .reveal) {
-    right: calc(var(--sp-3) + 2 * var(--h-xs));
-  }
-}
 /* Chev (icons.tsx): the disclosure mark */
 .chev {
   display: inline-flex;

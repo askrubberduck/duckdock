@@ -858,8 +858,10 @@ export function Sidebar({
                       )}
                       <Chev />
                     </span>
-                    {mine.length > 0 && <span className="meta">{mine.length}</span>}
-                    {dots(() => userGroupMenu(g))}
+                    <span className="ws-end">
+                      {mine.length > 0 && <span className="meta">{mine.length}</span>}
+                      <span className="ws-acts">{dots(() => userGroupMenu(g))}</span>
+                    </span>
                   </div>
                   {!g.collapsed && mine.map(wsLine)}
                   {!g.collapsed
@@ -919,6 +921,19 @@ export function Sidebar({
               boardN = bd.p.boardYou ?? 0,
               boardOn = board.on === key(bd.h.name, bd.p.id),
               boardTip = boardN ? `${t('board.title')} · ${tn('side.boardYou', boardN)}` : t('board.title')
+            const boardBtn = lab('board') && (
+              <button
+                type="button"
+                className={`btn ghost sm${boardN ? ' accent' : ''}${boardOn ? ' on' : ''}`}
+                title={boardTip}
+                aria-label={boardTip}
+                aria-pressed={boardOn}
+                onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
+              >
+                <Icon name="board" />
+                {boardN > 0 && boardN}
+              </button>
+            )
             // the project file waiting for approval: the one trust state the sidebar shows
             const ask = g.on.find((x) => x.p.trustColor === 'yellow')
             // the chats layout's history: its folder workspace's, on the first connected host that has one
@@ -992,46 +1007,38 @@ export function Sidebar({
                     )}
                   </span>
                   <span className="meta trunc">{g.on.map((x) => x.h.name).join(', ')}</span>
-                  {!open && (
-                    <Marks
-                      on={g.on.map(({ h, p }) => ({
-                        host: h.name,
-                        sessions: h.sessions.filter((s) => s.workspace.projectId === p.id),
-                      }))}
-                    />
-                  )}
-                  {!open && n > 0 && <span className="meta">{n}</span>}
-                  {lab('board') && (
-                    <button
-                      type="button"
-                      className={`btn ghost sm${boardN ? ' accent' : ' reveal'}${boardOn ? ' on' : ''}`}
-                      title={boardTip}
-                      aria-label={boardTip}
-                      aria-pressed={boardOn}
-                      onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
-                    >
-                      <Icon name="board" />
-                      {boardN > 0 && boardN}
-                    </button>
-                  )}
-                  {chats
-                    ? g.on.some((x) => x.h.connected) && (
-                        <IconButton
-                          icon="plus"
-                          className="reveal"
-                          label={`${t('cmd.newChat')} (${kbd('n')})`}
-                          onClick={(e) => (e.stopPropagation(), newChat(g))}
-                        />
-                      )
-                    : addable(g).length > 0 && (
-                        <IconButton
-                          icon="plus"
-                          className="reveal"
-                          label={t('side.newWsTip')}
-                          onClick={(e) => (e.stopPropagation(), newWs(g))}
-                        />
-                      )}
-                  {dots(() => groupMenu(g))}
+                  {/* the hover actions cover this cell from its right edge; a board with posts stays beside it */}
+                  <span className="ws-end">
+                    {!open && (
+                      <Marks
+                        on={g.on.map(({ h, p }) => ({
+                          host: h.name,
+                          sessions: h.sessions.filter((s) => s.workspace.projectId === p.id),
+                        }))}
+                      />
+                    )}
+                    {!open && n > 0 && <span className="meta">{n}</span>}
+                    <span className="ws-acts">
+                      {!boardN && boardBtn}
+                      {chats
+                        ? g.on.some((x) => x.h.connected) && (
+                            <IconButton
+                              icon="plus"
+                              label={`${t('cmd.newChat')} (${kbd('n')})`}
+                              onClick={(e) => (e.stopPropagation(), newChat(g))}
+                            />
+                          )
+                        : addable(g).length > 0 && (
+                            <IconButton
+                              icon="plus"
+                              label={t('side.newWsTip')}
+                              onClick={(e) => (e.stopPropagation(), newWs(g))}
+                            />
+                          )}
+                      {dots(() => groupMenu(g))}
+                    </span>
+                  </span>
+                  {boardN > 0 && boardBtn}
                 </div>
                 {open
                   && (chats ? (

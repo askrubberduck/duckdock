@@ -669,9 +669,12 @@ const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.m
 // A plan's leading # heading goes to its head (planHead), so the body drops it; its "Plan:" goes, as the head says it.
 // A ## or lower heading is a section, and stays.
 export function planDoc(plan: string): { title?: string; body: string } {
-  const m = /^\s*#[ \t]+(.+?)[ \t#]*(?:\n|$)/.exec(plan)
+  const m = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(plan)
   if (!m) return { body: plan }
-  const title = m[1]!.replace(/^(plan|план)(?!\p{L})\s*[:—–-]?\s*/iu, '')
+  const title = m[1]!
+    .replace(/^(plan|план)(?!\p{L})\s*[:—–-]?\s*/iu, '')
+    // the head is plain text: code, emphasis and strike marks go, a snake_case word keeps its _
+    .replace(/(`+)(.+?)\1|(\*\*?|~~)(.+?)\3|(?<![\p{L}\d])(__?)(.+?)\5(?![\p{L}\d])/gu, (...g) => g[2] ?? g[4] ?? g[6])
   return { ...(title && { title }), body: plan.slice(m[0].length) }
 }
 // A plan block's head: "Plan · its title · 3 steps", once answered with its outcome: "· approved" (this chat runs it),

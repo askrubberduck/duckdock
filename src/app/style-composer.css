@@ -239,7 +239,7 @@ a.inline-att {
 }
 /* Note under the text (what auto permissions mean), in --warn */
 .dock-note {
-  padding: 0 14px 6px 48px;
+  padding: 0 var(--composer-text-x) 6px 48px;
   font-size: var(--t-xs);
   color: var(--warn);
 }
@@ -248,7 +248,7 @@ a.inline-att {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3) var(--sp-2) 14px;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2) var(--composer-text-x);
   font-size: var(--t-xs);
   color: var(--fg-muted);
   container-type: inline-size;
@@ -274,7 +274,11 @@ a.inline-att {
   min-width: 0;
   overflow: hidden;
 }
-.dock-foot .hint {
+/* the hint fills what the group has left; its text's width does not hold the group open */
+.dock-foot .grp > .hint {
+  flex: 1 1 0;
+  contain: inline-size;
+  text-align: right;
   white-space: nowrap;
 }
 @container (max-width: 420px) {

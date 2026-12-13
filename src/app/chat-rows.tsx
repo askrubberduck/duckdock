@@ -170,15 +170,15 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
   branch_switch: 'refresh',
 }
 
-// Whether the chat's question card (chat-composer.tsx QuestionCard) shows under the transcript: the chat pane's, while
-// no approval waits. A view without it (a subchat read beside, an approval first) shows the questions in the block.
-export const QuestionShown = createContext(false)
+// The question the chat's question card (chat-composer.tsx QuestionCard) shows under the transcript: the chat pane's,
+// while no approval waits. Any other block (an older one cut short, a view without the card) shows its questions.
+export const QuestionShown = createContext<Ev<'question'>['id'] | undefined>(undefined)
 
 // The agent's questions in the feed (a rule at the left, as a plan's; accent while it waits). Open, with the card below:
 // one line, the card shows the questions. Else each question and, once answered, its answer under it.
 export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
   const ans = end?.answers,
-    card = useContext(QuestionShown) && !end
+    card = useContext(QuestionShown) === e.id && !end
   return (
     <div className={`decision ${end ? 'settled' : 'question'} qa-done`}>
       <div className="hrow gap-2">
