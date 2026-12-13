@@ -158,7 +158,7 @@ export function FileView({
             {url && <OriginalLink url={url} />}
             {!isRemote && ( // the Mac's editor
               <IconButton
-                icon="arrowUpRight"
+                icon="pencil"
                 label={
                   prefs().editor === 'custom'
                     ? t('menu.openEditor')

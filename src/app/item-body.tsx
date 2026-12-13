@@ -174,7 +174,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       <div className="msg-out">
         <div className="msg-head">
           <Icon
-            name="arrowUpRight"
+            name="forward"
             size={12}
           />
           <span>

@@ -49,6 +49,7 @@ import { keyOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
+import { useAsk } from './hooks/use-ask.ts'
 import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -456,12 +457,13 @@ export function EventCard({ c }: { c: Card }) {
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const [text, setText] = useState(''),
     [busy, setBusy] = useState(false),
-    [asking, setAsking] = useState<ReturnType<typeof dropAsk> | null>(null) // its Drop, asked first
+    asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${lane.item.state}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
   if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
   const note: { note?: string } = text.trim() ? { note: text } : {},
-    acts = resolveActs(i)
+    acts = resolveActs(i),
+    asking = asks.live()
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
   const fire: Act = (m, p) => (
     setBusy(true),
@@ -496,7 +498,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
                 className={x === 'drop' ? 'btn danger sm' : primary ? 'btn sm solid' : 'btn sm'}
                 onClick={() => {
                   const go = () => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })
-                  if (x === 'drop') setAsking(dropAsk(i.key, go))
+                  if (x === 'drop') asks.ask(dropAsk(i.key, go))
                   else void go()
                 }}
               >
@@ -510,7 +512,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           text={asking.text}
           label={asking.label}
           act={asking.act}
-          close={() => setAsking(null)}
+          close={asks.close}
         />
       )}
       {n.k === 'answer' && compact && (

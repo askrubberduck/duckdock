@@ -71,7 +71,7 @@
 /* a post's acts show on hover (always on touch); one going on from the post above has no author line, its acts over its
    corner */
 @media (hover: hover) {
-  .post:not(:hover, :focus-within) > .post-head .post-acts {
+  html:not(.phone, .tablet) .post:not(:hover, :focus-within) > .post-head .post-acts {
     opacity: 0;
   }
 }

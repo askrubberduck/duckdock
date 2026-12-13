@@ -77,7 +77,7 @@ export const days = (ts: number, n: number) => {
 const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime() // local
 const SERIES = 8 // the dataviz palette's categorical slots; the rest fold into "other"
 const ROWS = 15 // the table's rows shown before "more"
-const STATE_ICON = { removed: 'circleX', external: 'arrowUpRight' } as const // a project's state, before its name
+const STATE_ICON = { removed: 'circleX', external: 'globe' } as const // a project's state, before its name
 // The axis top: v rounded up to 1, 2 or 5 of its power of ten, so the ticks read $0, $250, $500.
 const nice = (v: number) => {
   if (!(v > 0)) return 0

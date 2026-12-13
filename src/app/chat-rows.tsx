@@ -598,7 +598,7 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; status?: 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="trans-line">
     <span className="hstack">
-      <Icon name="arrowUpRight" />
+      <Icon name="forward" />
       {open ? (
         <button
           className="link"

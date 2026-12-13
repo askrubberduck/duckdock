@@ -41,7 +41,6 @@ import {
   OFF_LINE,
   type FactoryItem,
   type FactoryKind,
-  type FactoryState,
   type GateVerdict,
   type Params,
   type ProjectId,
@@ -70,6 +69,7 @@ import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
+import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
@@ -156,11 +156,11 @@ export function Factory({
   const [more, setMore] = useState(false) // the open card's details
   const [tab, setTab] = useState<CardTab>('log') // the open card's tab
   const [allYou, setAllYou] = useState(false) // the YOU strip opened past its first entries
-  // Kill, Drop and Stop ask first: no call undoes them (a dropped item comes back only as a new run). k, st: its item
-  // and the state it was asked in; the item gone or moved on since, the question goes.
+  // Kill, Drop and Stop ask first: no call undoes them (a dropped item comes back only as a new run). k: its item;
+  // the item gone or moved on since, the question goes (useAsk).
   type Ask = { text: string; label: string; act: () => unknown }
-  const [asking, setAsking] = useState<(Ask & { k: string; st?: FactoryState }) | null>(null)
-  const ask = (k: string, a: Ask) => setAsking({ ...a, k, st: byK.get(k)?.i.state })
+  const asks = useAsk<Ask & { k: string }>((a) => byK.get(a.k)?.i.state)
+  const ask = (k: string, a: Ask) => asks.ask({ ...a, k })
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
@@ -236,9 +236,7 @@ export function Factory({
   const withPc = (x: ScreenTok): Tok => ({ ...x, pc: pc.get(x.p)! })
   const toks: Tok[] = s.toks.map(withPc),
     byK = new Map(toks.map((x) => [x.k, x]))
-  // the asked item still on the screen, in the state it was asked in
-  const live = asking && byK.get(asking.k)?.i.state === asking.st ? asking : null
-  useEffect(() => void (asking && !live && setAsking(null)))
+  const live = asks.live()
   const openUsageChat = (k: string) => {
     const tok = toks.find((x) => x.k === k)
     const chat = tok?.i.usageLimit && chatOf(tok.p.host, tok.i, tok.i.usageLimit.session)
@@ -1130,7 +1128,7 @@ export function Factory({
           text={live.text}
           label={live.label}
           act={live.act}
-          close={() => setAsking(null)}
+          close={asks.close}
         />
       )}
     </section>

@@ -307,7 +307,13 @@ export function chatActs(m: ChatActsModel) {
       )
     // its delete asks first, over the queue's list: the list shows the queue as it is now
     if (action !== 'delete') return void go()
-    setPop((p) => ({ k: 'choose', text: t('queue.deleteAsk'), at: Date.now(), opts: { y: go }, ...(p && { up: p }) }))
+    setPop((p) => ({
+      k: 'choose',
+      text: t('queue.deleteAsk'),
+      at: Date.now(),
+      opts: { y: () => (setPop((q) => q?.up ?? null), go()) },
+      ...(p && { up: p }),
+    }))
   }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.

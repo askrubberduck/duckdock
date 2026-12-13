@@ -60,7 +60,7 @@ import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
 import { FactoryMark, factoryRow } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
-import { Chev, Icon } from './ui/icons.tsx'
+import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, ProjectIcon, Resizer, Stat } from './ui/ui.tsx'
 
@@ -1186,8 +1186,12 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
               className="lim-ag"
               role="img"
               aria-label={AGENT_NAME[agent]}
-              style={{ background: `var(--agent-${agent})` }}
-            />
+            >
+              <AgentGlyph
+                agent={agent}
+                size={12}
+              />
+            </span>
             <span className={`mbar${pct >= 80 ? ' hi' : ''}`}>
               <i style={{ width: `${pct}%` }} />
             </span>
