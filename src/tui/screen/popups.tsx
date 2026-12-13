@@ -52,7 +52,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Running, 'ended' | 'head' | 'task' | 'taskIdx' | 'taskKey' | 'taskOut' | 'taskRows'>
   & Pick<Prompts, 'apReq' | 'pendList'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
-  & Pick<Slash, 'slashList'>
+  & Pick<Slash, 'slashList' | 'mentionList'>
   & Pick<Composer, 'slashErr'>
   & Pick<Board, 'posts' | 'items' | 'views' | 'target' | 'channels'> & {
     cols: number
@@ -100,6 +100,7 @@ export function popupView(m: PopupViewModel) {
     setPop,
     slashErr,
     slashList,
+    mentionList,
     head,
     slashRows,
     slotLabel,
@@ -701,8 +702,8 @@ export function popupView(m: PopupViewModel) {
     )
   } else if (pop?.k === 'form') {
     const fields = formFields(pop)
-    const menu =
-      formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + 1 + (slashErr ? 1 : 0) : 0
+    const n = slashList.length || mentionList.length, // slashRows: the commands, else the @ or # candidates
+      menu = formPrompt(pop) && n ? Math.min(SLASH_MAX, n) + 1 + (slashErr ? 1 : 0) : 0
     keysHint = formPrompt(pop)
       ? t(pop.ws ? 'tui.formPromptKeysNew' : 'tui.formPromptKeys')
       : pop.ws

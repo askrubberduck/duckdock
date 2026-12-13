@@ -62,11 +62,11 @@ export const fileTagsIn = (text: string, chats: ReadonlyMap<string, SessionId>) 
 // The snapshots a chat's message gets (hostd sessions-refs.ts); the tags after them stay plain text.
 export const REFS_MAX = 20
 // The names a chat's message tags a chat by: the origin's chats on other hosts, then the live ones of its project but
-// itself (a local name wins). hostd, the composers and the sent message read the same set.
+// itself (a local name wins; none: a new chat). hostd, the composers and the sent message read the same set.
 export const refNames = (
   chats: readonly Session[],
   remote: readonly Pick<Session, 'id' | 'handle' | 'aliases'>[],
-  self: SessionId,
+  self: SessionId | undefined,
   project: ProjectId,
 ) => chatNames([...remote, ...chats.filter((c) => liveIn(c, project) && c.id !== self)])
 export type MessageRef = { from: number; to: number } & (
