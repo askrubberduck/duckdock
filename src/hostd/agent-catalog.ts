@@ -4,6 +4,7 @@
 import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
+import { byEffort } from '../client/models.ts'
 import { sha256 } from '../kit.ts'
 import {
   HostError,
@@ -95,7 +96,9 @@ export function createAgentCatalog(o: {
     }
     const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model))
     if (effort !== undefined && m && !m.efforts.includes(effort)) {
-      throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(', ')}` : ''}`)
+      throw new Error(
+        `${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${byEffort(m.efforts).join(', ')}` : ''}`,
+      )
     }
     if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`)
   }

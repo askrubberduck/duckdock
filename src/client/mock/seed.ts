@@ -123,7 +123,7 @@ export const MODELS: Record<AgentKind, ModelInfo[]> = {
     {
       id: 'grok-4.7',
       name: 'Grok 4.7',
-      efforts: ['low', 'medium', 'high', 'xhigh'],
+      efforts: ['xhigh', 'high', 'medium', 'low'], // grok lists the highest first
       defaultEffort: 'high',
       isDefault: true,
     },

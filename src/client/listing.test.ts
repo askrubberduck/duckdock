@@ -10,7 +10,7 @@ test('a refused listing is not asked again on every render, only after LIST_RETR
   const call = (async () => {
     calls++
     if (fail) throw new Error('refused')
-    return { models: [{ id: 'm' }] }
+    return { models: [{ id: 'm', name: 'M', efforts: [] }] }
   }) as unknown as Client['call']
   const t0 = Date.now()
   for (let i = 0; i < 100; i++) modelsOf(call, 'h', 'claude', asProjectId('p'), t0) // renders while in flight

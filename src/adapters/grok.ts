@@ -259,7 +259,7 @@ export const listModels: ListModels = async (o) => {
     return {
       id: m.modelId,
       name: m.name,
-      efforts: efforts.map((e) => e.id).reverse(), // grok lists the highest first
+      efforts: efforts.map((e) => e.id),
       ...(def && { defaultEffort: def }),
       ...(m.modelId === modelState.currentModelId && { isDefault: true }),
     }

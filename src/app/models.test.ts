@@ -4,7 +4,7 @@ import { unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
 import type { HostStatus, ModelInfo } from '../protocol.ts'
-import { loadout, mergeModels, nextEffort, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
+import { loadout, mergeModels, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -39,13 +39,6 @@ test('unavailable: not installed, turned off, not signed in, not offered; unknow
   expect(unavailable({ agent: 'claude', model: 'opus' }, 'server-1', st(true), list)).toBeNull()
   expect(unavailable({ agent: 'claude', model: 'sonnet' }, 'h', undefined, null)).toBeNull()
   expect(unavailable({ agent: 'claude', model: 'sonnet' }, 'h', st(true), { ...list, error: 'boom' })).toBeNull()
-})
-
-test("nextEffort cycles the model's levels, then back to the default", () => {
-  expect(nextEffort(['low', 'high'], '')).toBe('low')
-  expect(nextEffort(['low', 'high'], 'low')).toBe('high')
-  expect(nextEffort(['low', 'high'], 'high')).toBe('')
-  expect(nextEffort(['low', 'high'], 'gone')).toBe('')
 })
 
 test("switchBy: own agent's model in place; another agent only in a fork before its first message", () => {

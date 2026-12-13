@@ -29,6 +29,7 @@ import { hub } from './hub-domain.ts'
 import { installs } from './installs-domain.ts'
 import { layouts } from './layout-domain.ts'
 import { lists } from './lists-domain.ts'
+import { byEffort } from './models.ts'
 import { hostMoves } from './moves-domain.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
@@ -312,7 +313,15 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
     && void (listing.delete(f), scope.emit('hosts.models', { host, key, at: Date.now(), ...x }).catch(report))
   void call(host, 'agent.models', { agent, ...(project && { project }) }) // its answer lands after the render
     .then(
-      (r) => put({ r: { models: r.models, options: r.options, error: r.error } }),
+      // the agents list levels in their own orders; the menus show them from the lowest up
+      (r) =>
+        put({
+          r: {
+            models: r.models.map((m) => ({ ...m, efforts: byEffort(m.efforts) })),
+            options: r.options,
+            error: r.error,
+          },
+        }),
       (e: unknown) => put({ err: msg(e) }),
     )
 }
