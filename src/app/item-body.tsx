@@ -783,7 +783,9 @@ function ItemBody({
           l: ReturnType<Link> | undefined | '' =
             to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
-          <div className={`decision ${!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'settled'}`}>
+          <div
+            className={`decision ${!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'settled plan-done'}`}
+          >
             <Row
               at={openKey(i)}
               dflt={!i.decision}

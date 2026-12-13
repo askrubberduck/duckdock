@@ -836,7 +836,8 @@ kbd {
 }
 
 /* An open human decision in the stream: no box, no fill, one 2px left rule in its role's colour:
-   approval --accent, question --fg, plan --mode-plan, aside (/btw) and settled --border-strong. */
+   approval --accent, question --fg, plan --mode-plan, aside (/btw) and settled --border-strong. A plan approved or
+   handed off keeps --mode-plan; one denied and handed to nobody goes --border. */
 .decision {
   display: flex;
   flex-direction: column;
@@ -858,6 +859,9 @@ kbd {
 }
 .decision.denied {
   border-left-color: var(--border);
+}
+.decision.plan-done {
+  border-left-color: var(--mode-plan);
 }
 .decision details {
   display: flex;
