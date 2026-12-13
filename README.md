@@ -106,6 +106,12 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 - `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent: the host's own value, else the one its
   vault's source sent. Both stay in 0600 files on the host, not encrypted. A client shows no value. Without a hub, your
   client carries the vault's values from your machine to the hosts. Agent output is redacted before it is stored.
+- The vault stores its secrets and files as plain text. Two threats open the whole vault:
+  - a copy of the source's disk: a VPS snapshot, a Time Machine backup, a copy of `~/.duckdock`;
+  - a break-in on the source.
+- With any encryption, the entries for the source itself stay as plain text in its `secrets.json`. Its hostd reads
+  them there.
+- To protect the vault, encrypt the source's disk and its backups.
 - Setup and teardown scripts run unasked, so they run without secrets.
 
 ## duckdock's MCP server
