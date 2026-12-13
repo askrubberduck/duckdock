@@ -1580,11 +1580,6 @@ export const en = {
   'chat.bypassTip':
     'bypass: the agent edits files and runs commands without asking. Change it here, or the default in Settings › Agents',
   'chat.bypassFirst': 'Bypass: the agent edits files and runs commands without asking. To stop it, pick ask below.',
-  'composer.hint': 'Shift+Tab plan · ! shell',
-  'composer.hintPlan': 'Shift+Tab exit',
-  'composer.hintNew': 'Shift+Tab plan',
-  'composer.hintShell': '! shell',
-  'chat.composeHintBack': 'Shift+Enter newline · Esc back to the chat',
   'confirm.trusted':
     "Trust {name}'s project file as is, later edits included? Its scripts and env will apply without review.",
   'first.title': 'Start with duckdock',

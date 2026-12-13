@@ -251,10 +251,8 @@ a.inline-att {
   padding: var(--sp-1) var(--sp-3) var(--sp-2) var(--composer-text-x);
   font-size: var(--t-xs);
   color: var(--fg-muted);
-  container-type: inline-size;
 }
-/* The foot's parts never overlap. The hint gives way first: it truncates, then hides. Then the model chip truncates.
-   + and the send or stop square stay whole. */
+/* The foot's parts never overlap: the model chip truncates; + and the send or stop square stay whole. */
 .dock-foot .grp {
   display: inline-flex;
   align-items: center;
@@ -273,18 +271,6 @@ a.inline-att {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-}
-/* the hint fills what the group has left; its text's width does not hold the group open */
-.dock-foot .grp > .hint {
-  flex: 1 1 0;
-  contain: inline-size;
-  text-align: right;
-  white-space: nowrap;
-}
-@container (max-width: 420px) {
-  .dock-foot .hint {
-    display: none;
-  }
 }
 /* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
 .btn.perm-chip,

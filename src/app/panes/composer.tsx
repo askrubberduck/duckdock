@@ -194,9 +194,6 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           reviewer={reviewer}
         />
       }
-      hint={
-        cur ? t('chat.composeHintBack') : planMode ? t(newPlan ? 'composer.hintPlan' : 'composer.hintNew') : undefined
-      }
       model={
         <ModelMenu
           call={call}
@@ -343,13 +340,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         ) : (
           <PermLabel mode={cur.session.permission} />
         )
-      }
-      hint={
-        bang
-          ? undefined
-          : AGENT_TRAITS[cur.session.agent].plan
-            ? t(cur.session.plan ? 'composer.hintPlan' : 'composer.hint')
-            : t('composer.hintShell')
       }
       model={
         !bang && (
