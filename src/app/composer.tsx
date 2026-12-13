@@ -80,6 +80,12 @@ export function Composer({
           <div
             className={`dock-ctx-line${ctxLevel ? ` ${ctxLevel}` : ''}`}
             style={mode ? undefined : { width: `${ctxPct}%` }} // a mode's tint spans the line (style-composer.css)
+            role="meter"
+            aria-label={t('ctx.title')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(ctxPct)}
+            aria-valuetext={t('ctx.tip', { pct: Math.round(ctxPct) })}
           />
         )}
         {slash.popup}
@@ -89,7 +95,13 @@ export function Composer({
             className="prompt-glyph"
             tabIndex={-1}
             disabled={!plan || mode === 'shell'}
-            title={plan ? t(plan.on ? 'chat.planOff' : 'chat.planMode') : undefined}
+            title={
+              mode === 'shell'
+                ? t('shell.mode')
+                : plan
+                  ? t(plan.on ? 'chat.planOff' : 'chat.planMode')
+                  : t('chat.noPlanMode')
+            }
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => plan && mode !== 'shell' && plan.set(!plan.on)}
           >

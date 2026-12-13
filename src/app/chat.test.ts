@@ -426,7 +426,9 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const rows = [
     ...html.matchAll(/<details class="tool-step[^"]*"><summary class="[^"]*"(?: title="[^"]*")?>(.*?)<\/summary>/g),
   ].map((m) =>
-    m[1]!.replace(/<!-- -->/g, '').replace(/^<span class="hstack mono">(<span class="hstack err flex-none">)?/, ''),
+    m[1]!
+      .replace(/<!-- -->/g, '')
+      .replace(/^<span class="hstack mono">(<span class="hstack err flex-none"[^>]*>)?/, ''),
   )
   // icons by a path of theirs: the fold's chevron (thinking), x (a failed step), pencil
   const icon = (r: string, d: string) => r.includes('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
@@ -538,7 +540,7 @@ test("a background task's end: the chat's background mark or x, a title of its o
       .replace(/^<span class="hstack mono">/, '')
   expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><span class="flex-none">Background task<\/span>/) // MARK_LOOK.bg
   expect(row(html(true))).toMatch(
-    /^<span class="hstack err flex-none"><svg[^>]*><path d="M18 6 6 18".*<span class="flex-none">Background task<\/span>/,
+    /^<span class="hstack err flex-none"[^>]*><svg[^>]*><path d="M18 6 6 18".*<span class="flex-none">Background task<\/span>/,
   )
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')

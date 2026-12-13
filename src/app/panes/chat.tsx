@@ -240,6 +240,7 @@ export const windowBanners = (
         <button
           className="btn sm"
           disabled={!wsRow.host.connected}
+          title={wsRow.host.connected ? undefined : t('chat.hostOffline', { host: wsRow.host.name })}
           onClick={() => restoreWs(wsRow.host, wsRow.ws)}
         >
           {t('side.restore')}
@@ -260,6 +261,7 @@ export const chatBanners = (
         <button
           className="btn sm"
           disabled={!cur.host.connected}
+          title={cur.host.connected ? undefined : t('chat.hostOffline', { host: cur.host.name })}
           onClick={() => restoreChat(cur.host, cur.session)}
         >
           {t('side.restore')}

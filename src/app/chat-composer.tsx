@@ -590,7 +590,7 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
       <button
         className="btn ghost"
         aria-expanded={open}
-        title={t(open ? 'todos.hide' : 'todos.show')}
+        title={[now?.text, t(open ? 'todos.hide' : 'todos.show')].filter(Boolean).join('\n')}
         onClick={() => setOpen(!open)}
       >
         {now && (

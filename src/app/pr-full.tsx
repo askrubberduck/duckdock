@@ -205,7 +205,12 @@ export function PrFull({
                     name="file"
                     size={12}
                   />
-                  <span className="mono grow trunc">{f.path}</span>
+                  <span
+                    className="mono grow trunc"
+                    title={f.path}
+                  >
+                    {f.path}
+                  </span>
                   <Stat
                     add={f.added}
                     del={f.removed}

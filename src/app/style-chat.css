@@ -170,18 +170,15 @@
 .msg-out {
   align-self: flex-end;
   max-width: 80%;
-  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
   padding: var(--sp-2) var(--sp-3);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
-/* to the factory (DD-172): ⚡ and an accent edge */
-.msg-out.fac {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
+/* to the factory (DD-172): its ⚡ */
 .msg-out.fac .glyph {
-  color: var(--accent-text);
+  color: var(--fg);
   font-family: var(--font-mono);
 }
 .msg-out.fac > .link {
@@ -195,7 +192,7 @@
 .say-tags {
   display: flex;
   gap: var(--sp-1);
-  color: var(--accent-text);
+  color: var(--fg);
   font-family: var(--font-mono);
 }
 .msg-body {
@@ -238,8 +235,13 @@
   background: var(--agent-grok);
 }
 .turn + .working,
-.chat-col > .working {
+.chat-col > .working,
+.chat-col > .live-off > .working {
   margin-top: calc(-1 * var(--sp-6));
+}
+/* a part of the transcript's log that it does not read out (chat.tsx): no box of its own */
+.live-off {
+  display: contents;
 }
 /* a step (chat-rows.tsx Row): its tool line, a click opens its input, output or diff under it */
 summary.tool-line {
@@ -275,7 +277,7 @@ summary.tool-line:hover {
 .mk-run {
   flex: none;
   display: inline-flex;
-  color: var(--ok);
+  color: var(--fg-muted);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .tool-step > :is(.decided, .log, .think-body) {
@@ -311,7 +313,7 @@ summary.tool-line:hover {
   flex-direction: column;
   height: min(60vh, 480px);
   margin-top: var(--sp-1);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border); /* a rendered file: without it, it merges with the transcript's text */
   overflow: hidden;
 }
 .tool-view > .md-view {
@@ -341,8 +343,7 @@ summary.tool-line:hover {
   display: grid;
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface-2);
 }
 .todos .hd {
   display: flex;
@@ -382,7 +383,7 @@ summary.tool-line:hover {
   color: var(--fg);
 }
 .todo.active .g {
-  color: var(--accent);
+  font-weight: 600;
 }
 .todo.pending {
   color: var(--fg-muted);
@@ -400,7 +401,6 @@ summary.tool-line:hover {
   flex-shrink: 0;
 }
 .todo-strip .todos {
-  background: var(--surface-2);
   max-height: 40vh;
   overflow: auto;
 }
@@ -446,6 +446,11 @@ summary.tool-line:hover {
 }
 .composer > .strip-note.warn {
   color: var(--warn);
+}
+/* a notice that wraps (the MCP servers): its lines read as one strip */
+.composer > .strip-note.wrap {
+  line-height: var(--lh-sm);
+  padding-block: var(--sp-1);
 }
 .composer > .strip-note button.link {
   color: inherit;
@@ -543,7 +548,7 @@ summary.tool-line:hover {
 .clock {
   font-variant-numeric: tabular-nums;
 }
-.working > .clock {
+.working > .tick {
   margin-left: auto; /* at the row's right, in the steps' time column */
   color: var(--fg);
 }
@@ -593,7 +598,7 @@ button.link.omitted {
   flex: none;
   width: 64px;
   height: 64px;
-  border-radius: 13%;
+  border-radius: 13%; /* the logo's own corner (logo.svg rx 24 of 187): the ring follows it */
   box-shadow: 0 0 0 1px var(--border-strong);
   background: url("../../assets/logo.svg") center / contain no-repeat;
 }
@@ -643,8 +648,7 @@ button.link.omitted {
   margin: 0 var(--sp-4) var(--sp-1);
   padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   min-height: 40px;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface-2);
 }
 .usage-limit-status > span,
 .usage-limit-history summary > span {
