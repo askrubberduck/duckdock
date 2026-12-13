@@ -3,7 +3,7 @@
 // and the missing-agent banner over it.
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
-import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
+import { AGENT_TRAITS, canSteerQueued, steersNow } from '../../agents.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
@@ -26,7 +26,7 @@ import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import type { OpenSettings } from '../main.tsx'
-import { ModelMenu, type Slot } from '../models.tsx'
+import { ModelMenu, steers, type Slot } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
 import { PermChip, PermLabel, planKey, type PlanPick } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
@@ -234,6 +234,8 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status)
+  // hostd's queue: Enter steers into the running turn, else it queues behind the turn (or the queue)
+  const now = steersNow(steers(), cur.session, cur.session.queue?.filter((q) => !q.sending).length ?? 0)
   const ctx = cur.session.context,
     pct = ctx ? ctxPct(ctx) : undefined
   return (
@@ -241,13 +243,13 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       {...composer}
       ctxPct={pct}
       ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
-      sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
+      sendTip={composer.sendTip ?? (isBusy ? t(now ? 'queue.steer' : 'queue.sendTip') : undefined)}
       rows={phone ? 1 : 2}
       placeholder={
         phone
           ? t('chat.placeholderPhone')
           : isBusy
-            ? t('queue.placeholder')
+            ? t(now ? 'queue.placeholderNow' : 'queue.placeholder')
             : cur.session.suggestion
               ? t('chat.suggestion', { text: cur.session.suggestion })
               : cur.session.plan

@@ -385,3 +385,8 @@ export const PLUGIN_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((
 // Whether a queued message can be sent right now: either the agent accepts mid-turn steering or no turn is running.
 export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>
   AGENT_TRAITS[s.agent].steersMidTurn || !midTurn(s.status)
+// The human's send mid-turn goes into the running turn: the steer setting is on (turn.ts steersOn), the agent takes one,
+// and no queued message waits before it (waiting: those not on their way, this send not counted). One on its way (a
+// steer) does not hold it: hostd sends it at that steer's commit. hostd's queue, the mock and the composer's hint.
+export const steersNow = (steer: boolean, s: Pick<Session, 'agent' | 'status'>, waiting: number) =>
+  steer && waiting === 0 && midTurn(s.status) && canSteerQueued(s)

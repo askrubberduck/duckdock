@@ -108,6 +108,7 @@ export type ClientUpdate =
       labs?: Lab[]
       off?: string[] // the hosts turned off
       groupSteps?: boolean // dock.json's; absent: on
+      steer?: boolean // dock.json's steer (turn.ts steersOn)
       dockCopy?: boolean // dock.json is another computer's copy: the shared settings are read-only
       browsers?: { id: string; name: string }[]
       version?: string

@@ -18,6 +18,7 @@ import { loadout } from '../client-schema.ts'
 import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
+import { steersOn } from '../protocol/turn.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
@@ -349,6 +350,8 @@ export async function dockIntoGroup(call: Client['call'], src: string, file = DO
 }
 // Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
 export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
+// The human's send mid-turn goes into the running turn (turn.ts steersOn): for the composer's hint.
+export const readSteer = (file = DOCK) => steersOn(readDock(file))
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
 export const dockRead = (file = DOCK): DockRead => {

@@ -57,6 +57,7 @@ type LinksState = {
   labs: Lab[]
   off: string[] // the hosts turned off (Settings › Hosts lists them)
   groupSteps: boolean
+  steer: boolean
   dockCopy?: boolean // a moved panel's copy of dock.json: the shared settings are read-only
   browsers: { id: string; name: string }[]
   version?: string
@@ -73,6 +74,7 @@ let links: LinksState = {
   labs: [],
   off: [],
   groupSteps: true,
+  steer: true,
   browsers: [],
 }
 let saveLinks = (_: Links) => {}
@@ -84,6 +86,8 @@ export const lab = (id: Lab) => links.labs.includes(id)
 export const terminals = () => !isRemote || !!links.term
 // Settings › Agents: a chat folds back-to-back steps (dock.json's).
 export const groupSteps = () => links.groupSteps
+// Settings › Agents: a send mid-turn goes into the running turn (dock.json's).
+export const steers = () => links.steer
 export const offHosts = () => links.off
 export function setLinks(v: Links) {
   links = { ...links, ...v }
@@ -113,6 +117,7 @@ export function syncLoadout(
       labs: u.labs ?? [],
       off: u.off ?? [],
       groupSteps: u.groupSteps ?? true,
+      steer: u.steer ?? true,
       dockCopy: u.dockCopy,
       browsers: u.browsers ?? [],
       version: u.version,

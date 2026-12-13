@@ -156,6 +156,7 @@ export async function main() {
         msg.labs,
         msg.off,
         msg.groupSteps,
+        msg.steer,
         msg.dockCopy,
         update,
       ),
