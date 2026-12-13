@@ -170,15 +170,18 @@ for await (const line of console) {
   if (m.method === "session/cancel") cancel();
   else if (m.method === "session/prompt")
     void prompt(m.id, m.params.prompt.find((b: { type: string; text?: string }) => b.type === "text")?.text ?? "");
-  else if (m.method === "session/new") out({
-      id: m.id,
-      result: {
-        sessionId: "s-1",
-        models: { currentModelId: "gemini-4-argon-high", availableModels: MODELS.map(([modelId, name]) => ({ modelId, name })) },
-      },
-    });
   else if (m.method === "session/resume" && m.params.sessionId === "gone")
     out({ id: m.id, error: { code: -32603, message: "Failed to read session gone" } });
+  // as agy 1.5.30, both list the models; FAKE_AGY_NO_MODELS: none
+  else if (m.method === "session/new" || m.method === "session/resume") out({
+      id: m.id,
+      result: {
+        sessionId: m.params.sessionId ?? "s-1",
+        ...(!process.env.FAKE_AGY_NO_MODELS && {
+          models: { currentModelId: "gemini-4-argon-high", availableModels: MODELS.map(([modelId, name]) => ({ modelId, name })) },
+        }),
+      },
+    });
   else if (m.method === "session/set_mode" && process.env.FAKE_AGY_FAIL_MODE === m.params.modeId)
     out({ id: m.id, error: { code: -32603, message: "mode switch refused" } });
   else if (m.method === "initialize") {

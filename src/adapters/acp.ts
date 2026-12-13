@@ -56,12 +56,13 @@ const TURN: ReadonlySet<unknown> = new Set([
   'plan',
 ])
 
-// A call's name as hostd reads it, with its input where that is not its rawInput.
 export type { AcpModel }
+// A call's name as hostd reads it, with its input where that is not its rawInput.
 export type AcpTool = string | { name: string; input: unknown }
-// duckdock's model and effort as the agent's model id, from the models the session lists (id), and back (of).
+// duckdock's model and effort as the agent's model id, from the models the session lists (id; undefined: the agent keeps
+// its model), and back (of).
 export interface AcpModelIds {
-  id(model: string, effort: string | undefined, listed: AcpModel[]): string
+  id(model: string, effort: string | undefined, listed: AcpModel[]): string | undefined
   of(id: string, listed: AcpModel[]): string
 }
 export type AcpNamedTool = Exclude<AcpTool, string> & { unwrapped?: true }
@@ -518,7 +519,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       if (!sessionId) throw new Error(`${h.label} session/new: no sessionId`)
       listed = r.models?.availableModels ?? []
       const current = r.models?.currentModelId ?? undefined
-      const want = model && (h.model?.id(model, effort, listed) ?? model)
+      const want = model && (h.model ? h.model.id(model, effort, listed) : model)
       if (want && want !== current) await call('session/set_model', { sessionId, modelId: want })
       agentModel = want ?? current
       model ??= current
@@ -702,7 +703,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       await ready
       if (!up) throw new Error(ended ?? `${h.name}: stopped`)
       const target = h.model ? (c.model ?? model) : c.model // an effort of its own model's id: that model again
-      const want = target && (h.model?.id(target, c.effort, listed) ?? target)
+      const want = target && (h.model ? h.model.id(target, c.effort, listed) : target)
       if (want && want !== agentModel) await call('session/set_model', { sessionId, modelId: want })
       if (want) agentModel = want
       if (c.model) model = h.model?.of(c.model, listed) ?? c.model

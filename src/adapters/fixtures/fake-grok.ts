@@ -33,6 +33,7 @@ const models = {
         ],
       },
     },
+    { modelId: 'grok-4.7-fast', name: 'Grok 4.7 Fast', _meta: { reasoningEfforts: [{ id: 'high' }, { id: 'low' }] } },
   ],
 }
 const end = (id: number, stopReason = 'end_turn', meta: { modelId?: string | null } = { modelId: 'grok-4.7' }) =>
