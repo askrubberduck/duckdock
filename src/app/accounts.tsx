@@ -29,13 +29,11 @@ export function Accounts({
   client,
   close,
   nav,
-  tabs,
   toHost,
 }: {
   client: Client
   close: () => void
   nav?: ReactNode
-  tabs?: ReactNode
   toHost: (agent: AgentKind, host: string) => void
 }) {
   const [rs, setRs] = useState<Record<string, Reading>>({})
@@ -55,7 +53,7 @@ export function Accounts({
     >
       <UsageBar
         nav={nav}
-        tabs={tabs}
+        title={t('usage.tab.accounts')}
         close={close}
       >
         <span className="hrow gap-3 xs muted">

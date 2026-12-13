@@ -246,7 +246,8 @@ export interface SideActions {
   peekSoon: (k: string, el: HTMLElement) => void
   unpeek: () => void
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
-  report: { on: boolean; open: () => void } // the usage report page
+  report: { on: boolean; open: () => void } // the Spend page
+  accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
   // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
@@ -341,6 +342,7 @@ export function Sidebar({
     unpeek,
     work,
     report,
+    accounts,
     factory,
     board,
   } = a
@@ -1115,7 +1117,7 @@ export function Sidebar({
       <div className="rail-foot">
         <Limits
           curHost={curHost}
-          openUsage={report.open}
+          open={accounts.open}
         />
         <div className="util-bar">
           <span className="icon-row">
@@ -1128,7 +1130,7 @@ export function Sidebar({
               icon="chart"
               className={report.on ? 'on' : ''}
               aria-pressed={report.on}
-              label={t('usage.title')}
+              label={t('usage.tab.report')}
               onClick={report.open}
             />
           </span>
@@ -1150,8 +1152,8 @@ export function Sidebar({
   )
 }
 
-// The rail's limits strip: the current host's first live window of each agent; a click opens Usage.
-function Limits({ curHost, openUsage }: { curHost: string; openUsage: () => void }) {
+// The rail's limits strip: the current host's first live window of each agent; a click opens the Accounts page.
+function Limits({ curHost, open }: { curHost: string; open: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
   const meters = AGENTS.flatMap((agent) => {
     // an agent's most used primary window: the one that runs out first
@@ -1167,8 +1169,8 @@ function Limits({ curHost, openUsage }: { curHost: string; openUsage: () => void
     <button
       type="button"
       className="limits-bar"
-      title={t('usage.title')}
-      onClick={openUsage}
+      title={t('usage.tab.accounts')}
+      onClick={open}
     >
       {meters.slice(0, 2).map(({ agent, w }) => {
         const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent ?? 0)))

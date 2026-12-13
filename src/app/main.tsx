@@ -624,7 +624,8 @@ function App({ client }: { client: WsClient }) {
     peekSoon,
     unpeek,
     work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
-    report: { on: overlay?.k === 'report' || overlay?.k === 'accounts', open: () => setOverlay({ k: 'report' }) },
+    report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
+    accounts: { on: overlay?.k === 'accounts', open: () => setOverlay({ k: 'accounts' }) },
     board: {
       on: overlay?.k === 'board' && !overlay.all ? key(overlay.host, overlay.project) : null,
       all: overlay?.k === 'board' && !!overlay.all,

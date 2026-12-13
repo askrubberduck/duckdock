@@ -27,8 +27,8 @@ export type Overlay =
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
   | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs.ts), by its key
   | { k: 'usage' } // the chat's usage popover
-  | { k: 'report' } // the Usage page (usage-page.tsx): every host's spend
-  | { k: 'accounts' } // its other tab: every host's agent accounts: plans, limits, billing
+  | { k: 'report' } // the Spend page (report.tsx): every host's spend
+  | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; all?: true } // a project's board (board.tsx); at: scrolled to; all: every project's (board-all.tsx), host and project its post's default
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: the agent's host row opens
