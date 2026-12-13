@@ -248,16 +248,16 @@ summary.tool-line {
 summary.tool-line:hover {
   color: var(--fg);
 }
-/* the line's result side shrinks first and gives way to the step's target */
-.tool-line > .meta {
-  flex-shrink: 4;
+/* the step's target left, its result right: the result's text takes at most a third and cuts with the target, so
+   neither goes; a time, an exit code or a +/- stays whole */
+.tool-line > :first-child {
+  margin-right: auto;
+}
+.tool-line > .meta.trunc {
   max-width: 35%;
 }
-/* an exit code and its time stay whole: the step's text gives way */
 .tool-line > .meta:not(.trunc) {
-  min-width: min-content;
-}
-.tool-line > .meta > .flex-none {
+  flex: none;
   white-space: nowrap;
 }
 /* a step's output: on hover or focus only, always on touch; an error's reason stays */
@@ -286,7 +286,7 @@ summary.tool-line:hover {
   color: var(--fg-muted);
   font: var(--t-code) / var(--lh-code) var(--font-mono);
 }
-.tool-step > .log.input {
+.tool-step > .log.args {
   color: var(--fg);
   overflow-wrap: anywhere;
 }
