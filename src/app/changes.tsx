@@ -241,10 +241,9 @@ export function ChangesList({
     return (
       <div
         key={`f${i}`}
-        className={`row${f === picked ? ' on' : ''}`}
-        style={depth ? { paddingLeft: `calc(${depth}em + var(--sp-2))` } : undefined}
+        className={`row list-row${f === picked ? ' on' : ''}`}
+        style={depth ? ({ '--depth': depth } as React.CSSProperties) : undefined}
         onClick={() => open(f.path)}
-        title={f.prev ? `${f.prev} → ${f.path}` : f.path}
         role="button"
         tabIndex={0}
         onKeyDown={(e) =>
@@ -258,6 +257,7 @@ export function ChangesList({
         <FileName
           f={f}
           dir={dir}
+          title={f.prev ? `${f.prev} → ${f.path}` : f.path}
         />
         {menu.dots(items)}
       </div>
@@ -301,13 +301,15 @@ export function ChangesList({
               r.kind === 'dir' ? (
                 <div
                   key={`d${r.path}`}
-                  className="row dir muted"
-                  style={r.depth ? { paddingLeft: `calc(${r.depth}em + var(--sp-2))` } : undefined}
+                  className="row list-row muted"
+                  style={r.depth ? ({ '--depth': r.depth } as React.CSSProperties) : undefined}
                 >
-                  <Icon
-                    name="folder"
-                    size={12}
-                  />
+                  <span className="list-mark">
+                    <Icon
+                      name="folder"
+                      size={12}
+                    />
+                  </span>
                   {r.name}
                 </div>
               ) : (
@@ -320,28 +322,36 @@ export function ChangesList({
   )
 }
 
-// A file's line: its status as a coloured dot (the letter for a screen reader), dir (dim), name and children at the
-// left, +N −M at the right. a dot's class is its role, the text role's fg. className: the left part's (a header's bold).
+// A file's line: its status as a coloured dot in the mark's slot (the letter for a screen reader), dir (dim), name and
+// children at the left, +N −M at the right. a dot's class is its role, the text role's fg. className: the left part's (a
+// header's bold). title: the path's tooltip, on the path itself (a tooltip of a full-width row shows at its edge).
 export const FileName = ({
   f,
   dir,
   className = '',
+  title,
   children,
 }: {
   f: ChangedFile
   dir: boolean
   className?: string
+  title?: string
   children?: ReactNode
 }) => (
   <>
     <span className={`hstack grow ${className}`.trim()}>
+      <span className="list-mark">
+        <span
+          className={`dot ${FILE_ROLE[f.status] === 'text' ? 'fg' : FILE_ROLE[f.status]}`}
+          role="img"
+          aria-label={f.status}
+          title={f.status}
+        />
+      </span>
       <span
-        className={`dot ${FILE_ROLE[f.status] === 'text' ? 'fg' : FILE_ROLE[f.status]}`}
-        role="img"
-        aria-label={f.status}
-        title={f.status}
-      />
-      <span className="fpath">
+        className="fpath"
+        title={title}
+      >
         {dir && f.dir && (
           <span dir="rtl">
             <bdi>{f.dir}/</bdi>

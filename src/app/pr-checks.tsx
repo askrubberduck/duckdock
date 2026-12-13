@@ -12,8 +12,12 @@ import { t } from '../i18n/index.ts'
 import type { PrCheck, ProjectId } from '../protocol.ts'
 import { Link, links } from './markdown.tsx'
 import { DOT, type PrActs } from './pr-parts.tsx'
+import { pressKeys } from './side.tsx'
+import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Empty, IconButton, OutputBlock } from './ui/ui.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
+import { Empty } from './ui/ui.tsx'
 
 // A failed check's message to the agent, its failed log's tail fenced below when there is one.
 export const checkMsg = (name: string, n: number, tail: string) =>
@@ -72,7 +76,8 @@ const STAMP = /^((?:[^\t\n]*\t){0,2})\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm
 // The finished checks' logs, by attempt: the panel's Checks tab opens again without a gh run for each failed one.
 const LOGS = ttlCache<Promise<{ tail: string }>>(10 * 60_000, 50)
 
-// Every check by state, failed first. Log opens its log tail (an Actions check; a failed one by itself), else its page.
+// Every check by state, failed first. A click opens its log tail under it (an Actions check; a failed one opens by
+// itself), else a link to its page.
 export function Checks({
   client,
   host,
@@ -138,7 +143,7 @@ export function Checks({
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
   const load = (c: PrCheck) => {
     const url = c.url
-    if (!url || logs[at(c)] !== undefined) return
+    if (!url || !c.actions || logs[at(c)] !== undefined) return
     const read = () => client.call(host, 'pr.checkLog', { project, url, all: c.state !== 'fail' })
     const log = c.state === 'pending' ? read() : LOGS.once(`${host}\0${project}\0${url}\0${at(c)}`, false, read)
     void log.then(
@@ -153,106 +158,98 @@ export function Checks({
     .map(at)
     .join('\n')
   useEffect(() => sorted.filter((c) => autoOpen.split('\n').includes(at(c))).forEach(load), [autoOpen])
-  // a row: its dot and name; at the right its time and Log (an Actions check: its tail below; another: its page), or a
-  // failed one's To chat and Run again
+  // a row (style: ui.css .list-row): its chevron, dot and name; at the right a failed one's To chat and Run again, else
+  // its time; its menu opens its page. A click opens its log under it (an Actions check's tail; another's: its page).
   return (
     <>
       {bulk}
       {sorted.length === 0 && <Empty>{t('pr.noChecks')}</Empty>}
-      {sorted.map((c) => {
-        const o = isOpen(c) && !!c.actions,
-          timing = checkTiming(c)
-        return (
-          <Fragment key={c.name}>
-            <div className="line-row">
-              <span className="hstack gap-2">
+      <div className="check-list">
+        {sorted.map((c) => {
+          const o = isOpen(c),
+            timing = checkTiming(c),
+            log = logs[at(c)],
+            toggle = () => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
+          return (
+            <Fragment key={c.name}>
+              <div
+                className="row list-row"
+                aria-expanded={o}
+                onClick={toggle}
+                {...pressKeys(toggle)}
+              >
+                <Chev />
                 <span
                   className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`}
                   role="img"
                   aria-label={t(`pr.check.${c.state}`)}
                   title={t(`pr.check.${c.state}`)}
                 />
-                <span className="trunc">{c.name}</span>
-              </span>
-              {c.state === 'fail' ? (
-                <span className="hstack gap-2 flex-none">
-                  {toChat(c)}
-                  {c.actions && c.url && (
-                    <button
-                      type="button"
-                      className="link xs"
-                      onClick={() => rerun(c.url)}
-                    >
-                      {t('pr.rerun')}
-                    </button>
+                <span className="trunc grow">{c.name}</span>
+                <span
+                  className="hstack gap-2 flex-none"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {c.state === 'fail' ? (
+                    <>
+                      {toChat(c)}
+                      {c.actions && c.url && (
+                        <button
+                          type="button"
+                          className="link xs"
+                          onClick={() => rerun(c.url)}
+                        >
+                          {t('pr.rerun')}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    timing && (
+                      <span className="meta">
+                        <Elapsed {...timing} />
+                      </span>
+                    )
                   )}
-                  {c.actions && (
-                    <button
-                      type="button"
-                      className="link xs check-log"
-                      aria-expanded={o}
-                      onClick={() => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))}
-                    >
-                      {t('pr.log')}
-                    </button>
-                  )}
+                  <MenuButton
+                    className="icon-btn dots reveal"
+                    label={t('menu.more')}
+                    items={() => [{ label: t('pr.openCheck'), disabled: !c.url, act: () => links.git(c.url!, host) }]}
+                  >
+                    <Icon name="more" />
+                  </MenuButton>
                 </span>
-              ) : (
-                <span className="meta flex-none">
-                  {timing && <Elapsed {...timing} />}
-                  {timing && c.url && ' · '}
-                  {/* an Actions check's Log shows its tail here (its page: ↗ in the tail's head); another's opens its page */}
-                  {c.url
-                    && (c.actions ? (
-                      <button
-                        type="button"
-                        className="link check-log"
-                        aria-expanded={o}
-                        onClick={() => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))}
-                      >
-                        {t('pr.log')}
-                      </button>
-                    ) : (
-                      <Link
-                        className="link"
-                        href={c.url}
-                        title={t('pr.openCheck')}
-                        kind="git"
-                        host={host}
-                      >
-                        {t('pr.log')}
-                      </Link>
-                    ))}
-                </span>
-              )}
-            </div>
-            {o && (
-              <OutputBlock
-                head={`${c.name} · ${t(`pr.check.${c.state}`)}`}
-                acts={
-                  <span className="hstack gap-2">
-                    {toChat(c)}
-                    {c.url && (
-                      <IconButton
-                        icon="arrowUpRight"
-                        label={t('pr.openCheck')}
-                        onClick={() => links.git(c.url!, host)}
+              </div>
+              {o && (
+                <div className="script-out">
+                  {c.actions && c.url ? (
+                    log === undefined ? (
+                      <div className="muted">{t('common.loading')}</div>
+                    ) : log ? (
+                      <LogView
+                        text={log.replace(STAMP, '$1')}
+                        onLink={(url) => links.git(url, host)}
                       />
-                    )}
-                    <IconButton
-                      icon="x"
-                      label={t('pr.closeLog')}
-                      onClick={() => setOpen((x) => ({ ...x, [c.name]: false }))}
-                    />
-                  </span>
-                }
-              >
-                {logs[at(c)]?.replace(STAMP, '$1') ?? t('common.loading')}
-              </OutputBlock>
-            )}
-          </Fragment>
-        )
-      })}
+                    ) : (
+                      <div className="muted">{t('panel.noOutput')}</div>
+                    )
+                  ) : c.url ? (
+                    <Link
+                      className="link"
+                      href={c.url}
+                      kind="git"
+                      host={host}
+                    >
+                      {t('pr.openCheck')}
+                    </Link>
+                  ) : (
+                    <div className="muted">{t('panel.noOutput')}</div>
+                  )}
+                </div>
+              )}
+            </Fragment>
+          )
+        })}
+      </div>
     </>
   )
 }

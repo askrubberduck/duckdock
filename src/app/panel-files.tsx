@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The panel's Files tab (the workspace's tree) and Artifacts tab (the chat's documents); a file opens in FileView.
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import { artName, openThreads } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
@@ -11,7 +11,7 @@ import type { Artifact, ArtifactThread, Workspace } from '../protocol.ts'
 import type { TabFile } from './file-view.tsx'
 import { Link } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { Empty } from './ui/ui.tsx'
 
@@ -38,55 +38,49 @@ function tree(files: string[]): Tree {
   return root
 }
 
-// A folder's rows are built only once it is opened: a big repo's tree costs what is shown.
+// A folder's rows are built only once it is opened: a big repo's tree costs what is shown. depth: its rows' indent
+// (ui.css .list-row --depth).
 function TreeView({
   t: node,
   prefix,
+  depth,
   open,
   menu,
 }: {
   t: Tree
   prefix: string
+  depth: number
   open: (path: string, pin?: boolean) => void
   menu: RowMenu
 }) {
   const [shown, setShown] = useState<Set<string>>(new Set())
   const entries = [...node].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)) // dirs first
   const flip = (name: string) => setShown((s) => (s.has(name) ? (s.delete(name), new Set(s)) : new Set(s.add(name))))
+  const style = depth ? ({ '--depth': depth } as React.CSSProperties) : undefined
   return (
     <>
       {entries.map(([name, sub]) =>
         sub ? (
-          <div
-            key={name}
-            className="dir"
-          >
+          <Fragment key={name}>
             <button
-              className="row"
+              className="row list-row"
+              style={style}
               aria-expanded={shown.has(name)}
               onClick={() => flip(name)}
             >
-              <Icon
-                name={shown.has(name) ? 'chevronDown' : 'chevronRight'}
-                size={12}
-              />
-              <Icon
-                name="folder"
-                size={14}
-              />
-              <span className="name trunc">{name}</span>
+              <Chev />
+              <span className="trunc">{name}</span>
             </button>
             {shown.has(name) && (
-              <div className="kids">
-                <TreeView
-                  t={sub}
-                  prefix={`${prefix}${name}/`}
-                  open={open}
-                  menu={menu}
-                />
-              </div>
+              <TreeView
+                t={sub}
+                prefix={`${prefix}${name}/`}
+                depth={depth + 1}
+                open={open}
+                menu={menu}
+              />
             )}
-          </div>
+          </Fragment>
         ) : (
           (() => {
             const path = prefix + name,
@@ -94,8 +88,8 @@ function TreeView({
             return (
               <div
                 key={name}
-                className="row file"
-                title={path}
+                className="row list-row"
+                style={style}
                 role="button"
                 tabIndex={0}
                 onClick={() => open(path)}
@@ -107,11 +101,18 @@ function TreeView({
                 }
                 {...menu.on(items)}
               >
-                <Icon
-                  name="file"
-                  size={14}
-                />
-                <span className="name trunc">{name}</span>
+                <span className="list-mark">
+                  <Icon
+                    name="file"
+                    size={14}
+                  />
+                </span>
+                <span
+                  className="trunc grow"
+                  title={path}
+                >
+                  {name}
+                </span>
                 {menu.dots(items)}
               </div>
             )
@@ -227,6 +228,7 @@ export function Files({
         <TreeView
           t={tree(list.files)}
           prefix=""
+          depth={0}
           open={(path, pin) => open({ path }, pin)}
           menu={menu}
         />

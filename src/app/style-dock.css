@@ -170,8 +170,7 @@
   align-self: stretch;
 }
 /* a file's tab: its name in mono */
-.tab.file > button,
-.files {
+.tab.file > button {
   font-family: var(--font-mono);
 }
 /* a long name is cut, as a chat tab's title, so it does not push the other tabs out of the row */
@@ -198,7 +197,7 @@
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
 }
 /* the panel's row: the turn's note under it; a wide base chip has its own line */
 .changes > .changes-tools {
@@ -225,11 +224,6 @@
   flex: 1;
   overflow: auto;
   padding: 0 0 var(--sp-1);
-}
-.diff-files .row {
-  min-height: var(--h-sm);
-  gap: var(--sp-1);
-  padding-inline: var(--sp-2);
 }
 /* All changes' bar (diff.html .subbar): the base and the count, then the view; 34px, small and muted */
 .subbar {
@@ -269,9 +263,6 @@
 }
 .fpath > .trunc {
   flex: 0 1 auto;
-}
-.diff-files .row.dir .icon {
-  color: var(--fg-muted);
 }
 /* a file's head (diff.html .file-hdr): CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state:
    the code scrolls under it. */
@@ -324,14 +315,8 @@
   min-height: 0;
   overflow: auto;
 }
-.files,
 .art-list {
   padding: var(--sp-1);
-}
-.files .row {
-  width: 100%;
-  gap: var(--sp-1);
-  text-align: left;
 }
 .art-row {
   all: unset;
@@ -352,19 +337,6 @@
 .art-row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-.files .row .icon {
-  flex: none;
-  color: var(--fg-muted);
-}
-.files .row.file {
-  padding-left: calc(var(--sp-2) + var(--sp-4));
-}
-.files .row .dots {
-  margin-left: auto;
-}
-.files .kids {
-  margin-left: var(--sp-3);
 }
 .fileview {
   display: flex;
@@ -443,16 +415,6 @@
   justify-content: space-between;
   gap: var(--sp-2);
 }
-/* a check's Log (pr-checks.tsx): a button that shows its log tail, in a text link's look */
-button.link.check-log {
-  color: var(--fg);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--border-strong);
-}
-button.link.check-log:hover {
-  text-decoration-color: var(--fg);
-}
 /* a script's state words, each after a dot */
 .run-state > * + *::before {
   content: "· ";
@@ -473,6 +435,13 @@ button.link.check-log:hover {
 .scripts > .section-label {
   margin: 0;
   padding: var(--sp-3) var(--sp-3) var(--sp-1);
+}
+/* a check's log under its row (pr-checks.tsx): the panel's list runs to the pane's edges */
+.panel-pane > .check-list {
+  margin-inline: calc(-1 * var(--sp-3));
+}
+.check-list > .script-out {
+  border-bottom: 0;
 }
 .scripts .log {
   max-height: 260px;
