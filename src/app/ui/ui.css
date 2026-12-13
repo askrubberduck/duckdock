@@ -215,7 +215,7 @@ kbd {
   color: var(--bg);
 }
 
-/* Accent: ONLY for confirming an open human decision */
+/* Accent: ONLY for confirming an open human decision, and the composer's Send */
 .btn.accent {
   background: var(--accent);
   border-color: var(--accent);
