@@ -454,12 +454,6 @@ html.phone .qm-hint:not(.important) {
   display: flex;
   flex-direction: column;
 }
-/* the new chat's line over the composer, in the composer's column */
-.compose > .empty-chat {
-  width: calc(100% - 2 * var(--sp-4));
-  max-width: var(--composer-max);
-  margin: var(--sp-6) auto 0;
-}
 /* the New workspace screen: its places scroll, the composer stays at the bottom */
 .compose > .composer {
   position: sticky;

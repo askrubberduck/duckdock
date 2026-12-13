@@ -392,21 +392,22 @@ export const chatBody = (
     <>
       {composing ? (
         <div className="compose">
-          {pendingSend ? (
+          {/* an open chat's transcript: the hint where an empty chat shows its own, the composer at the bottom. The New
+              workspace screen (new-chat-ws.html) has only the place over the composer */}
+          {(pendingSend || !place) && (
             <div className="chat-wrap">
               <div className="chat">
                 <div className="chat-col">
-                  <PendingBubble p={pendingSend} />
+                  {pendingSend ? (
+                    <PendingBubble p={pendingSend} />
+                  ) : (
+                    <div className="empty-chat">
+                      <span className="xs muted">{t('chat.listening')}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
-          ) : (
-            // the New workspace screen (new-chat-ws.html): no logo or heading, only the place over the composer
-            !place && (
-              <div className="empty-chat">
-                <span className="xs muted">{t('chat.listening')}</span>
-              </div>
-            )
           )}
           {!pendingSend && place}
           {composerEl}
