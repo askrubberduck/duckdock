@@ -16,7 +16,15 @@ import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import { type GroupId, HostError, type Method, type Notifications, type Params, type Result } from '../protocol.ts'
+import {
+  dockBefore010,
+  type GroupId,
+  HostError,
+  type Method,
+  type Notifications,
+  type Params,
+  type Result,
+} from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
@@ -152,7 +160,15 @@ export function createHub(
         if ((!d && !labs) || took.get(name) === now) return
         const sent = await Promise.allSettled([
           ...(labs ? [c.call(name, 'settings.labs', labs)] : []),
-          ...(d ? [c.call(name, 'settings.dock', { dock: d })] : []),
+          ...(d
+            ? [
+                c.call(name, 'settings.dock', { dock: d }).catch((e: unknown) => {
+                  const old = dockBefore010(d)
+                  if (!old) throw e
+                  return c.call(name, 'settings.dock', { dock: old })
+                }),
+              ]
+            : []),
         ])
         const bad = sent.find((r) => r.status === 'rejected')
         if (bad) throw bad.reason

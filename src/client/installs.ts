@@ -261,7 +261,8 @@ export const toInstall = (tool: string, x: { version?: string | null } | null | 
 
 // A tool's version on a host as both frontends show it: up to date (none), a newer one there (avail, tool.updates),
 // its op queued or running (run; run.queued) or failed (fail, its error), just done (DONE_MS), missing, or on a v1
-// where only v2 works. next: the version a run goes to; run: the op, for its log.
+// where only v2 works. next: the version a run goes to; run: the op, for its log; channel: the release channel an
+// agent's update follows (tool.updates channels).
 type VersionState = 'none' | 'avail' | 'run' | 'done' | 'fail' | 'missing' | 'v2'
 export function versionLook(
   host: string,
@@ -288,6 +289,7 @@ export function versionLook(
     state: s,
     current: x?.version ?? undefined,
     next: peekUpdates(host)?.latest[tool],
+    channel: isAgent(tool) ? peekUpdates(host)?.channels?.[tool]?.channel : undefined,
     error: run?.code === undefined ? undefined : (run.error ?? t('install.exit', { code: run.code })),
     run,
     left: s === 'done' ? DONE_MS - (now - S().doneAt[key]!) : undefined, // till done ends

@@ -62,7 +62,7 @@ const VERSION_MS = 3000
 const MISS_MS = 60_000
 const versions = ttlCache<Promise<string | null>>(Infinity, 100)
 const misses = ttlCache<true>(MISS_MS, 100)
-async function toolVersion(
+export async function toolVersion(
   tool: string,
   path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool,
   refresh = false,

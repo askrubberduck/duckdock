@@ -295,8 +295,23 @@ export interface AgentModule {
   // config files alone
   nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
   // The npm dist-tag that its own update follows, from its config (hostd/updates.ts distTag); none: latest
-  channel?: (env: Record<string, string | undefined>) => DistTag
+  channel?: (env: Record<string, string | undefined>) => AgentChannel
+  // Sets the release channel in its user config, every other key kept (AGENT_TRAITS.channel: the human picks it in
+  // duckdock); null: removes the one duckdock wrote (was), if it is still that. pin: the installed version, which a
+  // switch to stable keeps as the lowest it updates to. false: nothing to change.
+  setChannel?: (
+    env: Record<string, string | undefined>,
+    c: DistTag | null,
+    o: { was?: DistTag; pin?: string },
+  ) => boolean
 }
+// The release channel an agent follows: managed, its managed settings set it (duckdock's choice cannot win there);
+// error, hostd's last write of the human's choice failed (tool.updates channels).
+export type AgentChannel = { channel: DistTag; managed?: boolean; error?: string }
 // An agent's release channel, as its npm dist-tag.
-export type DistTag = 'latest' | 'stable'
+export const DIST_TAGS = ['latest', 'stable'] as const
+export type DistTag = (typeof DIST_TAGS)[number]
+// The human's pick of it in duckdock: unset, duckdock does not write it (the agent's own config decides).
+export const CHANNEL_PICKS = ['unset', ...DIST_TAGS] as const
+export type ChannelPick = (typeof CHANNEL_PICKS)[number]
 export type NativeMcp = { args?: string[]; env?: Record<string, string> }

@@ -502,6 +502,9 @@ export const en = {
   'install.missing': "{tool} on {host}: the install finished, but hostd doesn't find {tool} yet",
   'install.lost': 'install of {tool} on {host}: connection lost',
   'install.updateTip': 'Update {tool} on {host} to {version}, the way it was installed',
+  'install.updateTipChannel':
+    'Update {tool} on {host} to {version} from the {channel} channel, the way it was installed',
+  'install.versionChannel': '{version} · {channel} channel',
   'install.installing': 'Installing…',
   'install.queued': 'Queued',
   'install.terminal': 'Waits for your terminal',
@@ -2059,6 +2062,14 @@ export const en = {
   'agents.noFile': 'no file',
   'agents.onTip': 'Off: new chats and the factory do not use {agent} on {host}. Open chats go on.',
   'agents.hosts': 'Hosts',
+  'agents.updates': 'Updates',
+  'agents.channel': 'Update channel',
+  'agents.channelHint':
+    'Stable runs about a week behind. {agent} installs updates from this channel. Stable keeps the current version until stable catches up.',
+  'channel.unset': 'As in {agent}',
+  'agents.channelManaged': 'Managed settings on this host set {channel}. {agent} follows them.',
+  'channel.latest': 'Latest',
+  'channel.stable': 'Stable',
   'agents.permissionHint': 'What a new chat asks before it runs a tool.',
   'agents.keepWarm': 'Keep warm',
   'agents.keepWarmHint':

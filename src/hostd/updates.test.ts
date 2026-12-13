@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { channel } from '../adapters/claude.ts'
-import type { ToolStatus } from '../protocol.ts'
+import type { AgentChannel, ToolStatus } from '../protocol.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-updates-'))
-const latest = async () => 'latest' as const
+const latest = async () => ({ channel: 'latest' as const })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 // A file at dir/<real>, and a link to it at dir/bin/<name>: as `which` finds a tool.
 const tool = (name: string, real: string, body = '') => {
@@ -102,7 +102,11 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
     latest,
     get,
   )
-  expect(r).toEqual({ latest: { gh: '2.103.3', claude: '2.1.311', codex: '0.165.0' } })
+  // claude's channel beside: the one its own update follows
+  expect(r).toEqual({
+    latest: { gh: '2.103.3', claude: '2.1.311', codex: '0.165.0' },
+    channels: { claude: { channel: 'latest' } },
+  })
   expect(readFileSync(join(b, 'calls'), 'utf8').trim().split('\n')).toEqual([
     'update --quiet',
     'outdated --json=v2 --greedy-auto-updates',
@@ -133,7 +137,11 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
     latest,
     get,
   )
-  expect(v).toEqual({ latest: { gh: '2.104.0' }, error: 'claude: offline' })
+  expect(v).toEqual({
+    latest: { gh: '2.104.0' },
+    channels: { claude: { channel: 'latest' } },
+    error: 'claude: offline',
+  })
   expect(asked.sort()).toEqual([
     'https://github.com/cli/cli/releases/latest',
     'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags',
@@ -141,7 +149,7 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   ])
 })
 
-test("claude's channel: user settings, then the managed file, then its drop-ins in name order; latest when unset", () => {
+test("claude's channel: user settings, then the managed file, then its drop-ins in name order (managed: duckdock's cannot win); latest when unset", () => {
   const home = join(dir, 'claude-home'),
     sys = join(dir, 'claude-sys')
   mkdirSync(home)
@@ -149,7 +157,7 @@ test("claude's channel: user settings, then the managed file, then its drop-ins 
   const managed = join(sys, 'managed-settings.json'),
     env = { CLAUDE_CONFIG_DIR: home }
   const put = (f: string, c: unknown) => writeFileSync(f, c === null ? '' : JSON.stringify({ autoUpdatesChannel: c }))
-  const seen: string[] = []
+  const seen: AgentChannel[] = []
   for (const c of [null, 'beta', 'stable']) {
     put(join(home, 'settings.json'), c) // unset, a value claude does not know (as unset), stable
     seen.push(channel(env, managed))
@@ -159,15 +167,26 @@ test("claude's channel: user settings, then the managed file, then its drop-ins 
   put(join(sys, 'managed-settings.d/20-b.json'), 'stable')
   put(join(sys, 'managed-settings.d/10-a.json'), 'latest')
   seen.push(channel(env, managed))
-  expect(seen).toEqual(['latest', 'latest', 'stable', 'latest', 'stable'])
+  expect(seen).toEqual([
+    { channel: 'latest' },
+    { channel: 'latest' },
+    { channel: 'stable' },
+    { channel: 'latest', managed: true },
+    { channel: 'stable', managed: true },
+  ])
 })
 
 test("tool.updates: the installed version against the npm tag of the agent's channel", async () => {
   // npm's tags as on the bug's day: stable 2.1.332, latest 2.1.346.
   const get = (async (_: string) => Response.json({ stable: '2.1.332', latest: '2.1.346' })) as typeof fetch
   const offer = async (version: string, tag: 'latest' | 'stable', via?: ToolStatus['via']) =>
-    (await toolUpdates({ claude: { path: '/x/claude', version, ...(via && { via }) } }, async () => tag, get)).latest
-      .claude
+    (
+      await toolUpdates(
+        { claude: { path: '/x/claude', version, ...(via && { via }) } },
+        async () => ({ channel: tag }),
+        get,
+      )
+    ).latest.claude
   const npm = { by: 'npm', pkg: '@anthropic-ai/claude-code' } as const
   expect(
     await Promise.all([

@@ -5,7 +5,17 @@ import { spentText } from '../../client/models.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, limitModeOf, type AgentUsage, type HostSettings, type LimitMode } from '../../protocol.ts'
+import {
+  AGENTS,
+  channelOf,
+  CHANNEL_PICKS,
+  limitModeOf,
+  type AgentUsage,
+  type ChannelPick,
+  type DockSettings,
+  type HostSettings,
+  type LimitMode,
+} from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 import { limitRows, line } from './usage.ts'
@@ -23,7 +33,7 @@ export function accountsItems(
     usage: Usage
     hosts: HostState[]
     now: number
-    limits?: { dock: LimitMode; host: Record<string, HostSettings> }
+    limits?: { dock: LimitMode; agents?: DockSettings['agents']; host: Record<string, HostSettings> }
   },
   {
     call,
@@ -32,7 +42,7 @@ export function accountsItems(
     saveDock,
     reloadLimits,
   }: {
-    saveDock?: (mode: LimitMode) => Promise<unknown>
+    saveDock?: (patch: DockSettings) => Promise<unknown>
     reloadLimits?: (host: string) => Promise<unknown>
     call: Client['call']
     run: Run
@@ -92,7 +102,7 @@ export function accountsItems(
             left: t('usageLimit.all'),
             right: t(`usageLimit.mode.${limits.dock}`),
             keep: true,
-            run: () => run(saveDock(limits.dock === 'auto' ? 'manual' : 'auto')),
+            run: () => run(saveDock({ limitMode: limits.dock === 'auto' ? 'manual' : 'auto' })),
           },
           ...on.flatMap(({ name }) => {
             const hs = limits.host[name]
@@ -117,6 +127,44 @@ export function accountsItems(
                   }
                 })
               : []
+          }),
+          // The release channel (AGENT_TRAITS.channel): every host's, then each host's own; enter steps to the next one,
+          // a host's own last to every host's again
+          ...AGENTS.filter((a) => AGENT_TRAITS[a].channel).flatMap((agent): Item[] => {
+            const all = limits.agents?.[agent]?.channel ?? 'unset'
+            const name = (c: ChannelPick) => t(`channel.${c}`, { agent: AGENT_NAME[agent] })
+            const next = (c: ChannelPick) => CHANNEL_PICKS[(CHANNEL_PICKS.indexOf(c) + 1) % CHANNEL_PICKS.length]!
+            return [
+              line(`${t('agents.channel')} · ${AGENT_NAME[agent]}`),
+              {
+                left: t('settings.allHosts'),
+                right: name(all),
+                keep: true,
+                run: () =>
+                  run(saveDock({ agents: { [agent]: { channel: next(all) === 'unset' ? null : next(all) } } })),
+              },
+              ...on.flatMap(({ name: host }): Item[] => {
+                const hs = limits.host[host]
+                if (!hs) return []
+                const own = hs.agents?.[agent]?.channel
+                const resolved = name(channelOf({ agents: limits.agents }, hs, agent))
+                return [
+                  {
+                    left: `  ${host}`,
+                    right: own ? resolved : `${t('settings.asAllHosts')} · ${resolved}`,
+                    keep: true,
+                    run: () =>
+                      run(
+                        call(host, 'settings.setHost', {
+                          patch: {
+                            agents: { [agent]: { channel: own === CHANNEL_PICKS.at(-1) ? null : next(own ?? all) } },
+                          },
+                        }).then(() => reloadLimits(host)),
+                      ),
+                  },
+                ]
+              }),
+            ]
           }),
           // Keep warm: the default for the agent's new chats on the host
           line(t('agents.keepWarm')),

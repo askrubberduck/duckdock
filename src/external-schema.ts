@@ -35,6 +35,8 @@ export const subagentInput = z.looseObject(
 export const claudeSettingsEnv = obj({ env: z.record(z.string(), z.unknown()).nullish() })
 // A claude settings file's release channel: what its own update installs. Another value: as if unset.
 export const claudeChannel = obj({ autoUpdatesChannel: z.enum(['latest', 'stable']).nullish() })
+// A claude settings file whole, as hostd sets one key in it (claude.ts setChannel): every key kept, in its order.
+export const claudeSettingsFile = z.record(z.string(), z.unknown(), { error: 'a JSON object' })
 // claude's AskUserQuestion input as canUseTool gets it: what the question the human answers reads.
 export const claudeAskInput = obj({
   questions: list(

@@ -9,6 +9,7 @@ import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TY
 import type {
   AgentEvent,
   AgentKind,
+  DistTag,
   ChatKind,
   Child,
   ContextUsage,
@@ -978,6 +979,7 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; tasks?: boolean; subagents?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
+  channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>

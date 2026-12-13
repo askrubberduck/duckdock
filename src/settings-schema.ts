@@ -6,6 +6,7 @@ import { AGENT_TRAITS } from './agents.ts'
 import {
   AGENTS,
   DECIDE_QUESTIONS,
+  CHANNEL_PICKS,
   FACTORY_AUTO_FROM,
   FACTORY_KIND,
   FACTORY_KINDS,
@@ -174,8 +175,11 @@ const permissions = table({ rules })
 
 const limitMode = oneOf(['manual', 'auto'])
 export type LimitMode = z.infer<typeof limitMode>
+// The release channel that duckdock writes into the agent's config (AGENT_TRAITS.channel, protocol.ts channelOf)
+const channel = oneOf(CHANNEL_PICKS)
 const agentSettings = table({
   limitMode,
+  channel,
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
@@ -736,6 +740,7 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
   limitMode,
+  agents: z.partialRecord(z.enum(AGENTS), table({ channel }), TABLE), // every host's, under each host's own
   plan: bool, // new chats start in plan mode on every host; default true
   ...artifactKeys,
   stream: bool, // live text on every host; default false
@@ -767,6 +772,15 @@ export const dockSettings = table({
   env: sharedEnvSchema,
 })
 export type DockSettings = z.infer<typeof dockSettings>
+// dock.json as hostd takes it (settings.dock): a top-level key this build does not know (a newer client's) is left
+// out and named (knownDock), never a refusal of the rest. A known key's bad value still refuses.
+export const dockInput = dockSettings.loose()
+export const knownDock = (d: z.infer<typeof dockInput>): { dock: DockSettings; unknown: string[] } => {
+  const unknown = Object.keys(d).filter((k) => !Object.hasOwn(dockSettings.shape, k))
+  const dock = { ...d }
+  for (const k of unknown) delete dock[k]
+  return { dock, unknown }
+}
 
 type Issue = { path: PropertyKey[]; message: string }
 // A union's failure reads as its last option's: false | {…} as the table. One with no option tried (a discriminated

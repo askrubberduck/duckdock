@@ -1,7 +1,7 @@
 // The host's queue (host-ops.ts) in a real hostd: tool.install runs the tool's hidden install, finds the tool after
 // it, and every client hears each change (hostOps).
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -51,3 +51,45 @@ test('tool.install of a stand-in tool reaches ok, its log kept, and a hostOps ev
   )
   c.close()
 }, 30_000)
+
+test("the human's Claude Code channel goes into its user settings in the chats' env, every other key kept; stable pins the installed version; unset takes back duckdock's", async () => {
+  const home = await temp(),
+    conf = join(home, 'claude-conf'),
+    file = join(conf, 'settings.json')
+  const read = () => JSON.parse(readFileSync(file, 'utf8'))
+  mkdirSync(conf)
+  writeFileSync(file, '{\n    "model": "opus",\n    "env": { "A": "1" },\n    "z": [1]\n}\n')
+  // a claude on the host: hostd sets the channel only where the agent is there
+  const claude = join(home, 'claude')
+  writeFileSync(claude, '#!/bin/sh\necho "2.1.0 (Claude Code)"\n', { mode: 0o755 })
+  const c = await client((await start(home)).path)
+  // every host's stable; the host's own env moves Claude's config dir, as its chats get it
+  await c.call('settings.setHost', {
+    patch: { agents: { claude: { binary: claude, env: { CLAUDE_CONFIG_DIR: conf } } } },
+  })
+  await c.call('settings.dock', { dock: { agents: { claude: { channel: 'stable' } } } })
+  await until(() => readFileSync(file, 'utf8').includes('"stable"'))
+  expect(readFileSync(file, 'utf8')).toBe(
+    '{\n    "model": "opus",\n    "env": {\n        "A": "1"\n    },\n    "z": [\n        1\n    ],\n    "autoUpdatesChannel": "stable",\n    "minimumVersion": "2.1.0"\n}\n',
+  )
+  // the host's own wins over every host's; latest leaves the pin
+  await c.call('settings.setHost', { patch: { agents: { claude: { channel: 'latest' } } } })
+  await until(() => read().autoUpdatesChannel === 'latest')
+  expect(read()).toEqual({
+    model: 'opus',
+    env: { A: '1' },
+    z: [1],
+    autoUpdatesChannel: 'latest',
+    minimumVersion: '2.1.0',
+  })
+  // a higher pin of the human's stays
+  writeFileSync(file, JSON.stringify({ ...read(), minimumVersion: '3.0.0' }))
+  await c.call('settings.setHost', { patch: { agents: { claude: { channel: 'stable' } } } })
+  await until(() => read().autoUpdatesChannel === 'stable')
+  expect(read().minimumVersion).toBe('3.0.0')
+  // unset: the key duckdock wrote goes, every other key stays
+  await c.call('settings.setHost', { patch: { agents: { claude: { channel: 'unset' } } } })
+  await until(() => !('autoUpdatesChannel' in read()))
+  expect(read()).toEqual({ model: 'opus', env: { A: '1' }, z: [1], minimumVersion: '3.0.0' })
+  c.close()
+})

@@ -69,6 +69,7 @@ type HostDeps = Pick<
   trusted: <T>(project: ProjectId, r: T) => T
   mcpChanged: <T>(r: T, ...secrets: string[]) => T
   factorySeen: (all?: boolean) => void
+  channelsChanged: () => void // the agents' channels into their configs (server.ts)
 }
 
 // The host's own methods: its info and stop, tools, terminals, agents, usage, blobs, archive, settings and secrets.
@@ -102,6 +103,7 @@ export function hostHandlers(d: HostDeps) {
     trusted,
     mcpChanged,
     factorySeen,
+    channelsChanged,
     agentModels,
     agentCommands,
     agentUsage,
@@ -254,6 +256,7 @@ export function hostHandlers(d: HostDeps) {
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
       sessions.limitsChanged()
+      channelsChanged()
       factorySeen(true)
       const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
       broadcast('kits', { library: moved })
@@ -263,6 +266,7 @@ export function hostHandlers(d: HostDeps) {
     'settings.dock': (p) => {
       const r = mcpChanged(settings.setDock(p))
       sessions.limitsChanged()
+      channelsChanged()
       factorySeen(true)
       hub.copyChanged()
       return r
@@ -275,6 +279,7 @@ export function hostHandlers(d: HostDeps) {
     'settings.group': (p) => {
       const r = mcpChanged(settings.setGroup(p))
       factorySeen(true)
+      channelsChanged() // the shared env can move an agent's config dir
       return r
     },
     'settings.setLocal': settings.setLocal,

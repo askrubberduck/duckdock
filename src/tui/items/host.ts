@@ -407,7 +407,7 @@ function installRow(
       [
         [`${tool}  ${cur} `, C.text],
         [arrow, C.ok],
-        [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}`, C.dim],
+        [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}${v.channel ? ` · ${t(`channel.${v.channel}`)}` : ''}`, C.dim],
       ],
     ],
   }
