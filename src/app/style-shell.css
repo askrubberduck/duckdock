@@ -514,8 +514,10 @@ input.rename {
     opacity: 0;
   }
 }
+/* z-index: over the row's own controls, which .hit lifts to 1 (ui.css) */
 .ws-acts {
   position: absolute;
+  z-index: 2;
   top: 0;
   bottom: 0;
   right: 0;
