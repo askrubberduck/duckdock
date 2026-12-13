@@ -59,6 +59,12 @@
   flex-direction: column;
   min-height: 0;
 }
+/* a file and All changes in the main area follow the chat width (--chat-col), centred as the chat */
+:is(.fileview, .all-changes):not(.dock *, .ff-drawer *) {
+  width: 100%;
+  max-width: var(--chat-col);
+  margin-inline: auto;
+}
 /* the PR in the main area's tab (pr-full.tsx, pr-panel.html): its bar, the tabs, then the body that scrolls */
 .pr-page {
   flex: 1;
