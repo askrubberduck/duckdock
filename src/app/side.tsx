@@ -555,6 +555,16 @@ export function Sidebar({
     )
   }
 
+  // The row of a new workspace or chat while its screen is open: a real row's empty mark slot keeps its title in line.
+  const draftLine = (label: string) => (
+    <div className="nav-it indent ws on">
+      <span className="lead grow">
+        <MarkGlyph ring={false} />
+        <span className="trunc">{label}</span>
+      </span>
+    </div>
+  )
+
   // A chat's row (the chats layout): its mark, title, and at its end the branch of its workspace when that is not the
   // project's folder, with its PR; hover covers that with the age and the actions.
   const chatLine = (r: ChatRow) => {
@@ -1048,11 +1058,7 @@ export function Sidebar({
                     <>
                       {chats.length || drafting ? (
                         <>
-                          {drafting && (
-                            <div className="nav-it indent on">
-                              <span className="trunc">{t('cmd.newChat')}</span>
-                            </div>
-                          )}
+                          {drafting && draftLine(t('cmd.newChat'))}
                           {chats.map(chatLine)}
                         </>
                       ) : (
@@ -1085,11 +1091,7 @@ export function Sidebar({
                     </>
                   ) : live.length || newOn ? (
                     <>
-                      {newOn && (
-                        <div className="nav-it indent on">
-                          <span className="trunc">{t('newWs.crumb')}</span>
-                        </div>
-                      )}
+                      {newOn && draftLine(t('newWs.crumb'))}
                       {live.map(wsLine)}
                     </>
                   ) : (
