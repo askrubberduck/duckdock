@@ -125,21 +125,24 @@ pre code {
   padding: 0;
 }
 
+/* a key is text, never a box (the human, 2026-12-13): muted where the human reads it, faint beside a label */
 kbd {
   display: inline-block;
   font: 400 var(--t-xs) / var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  box-shadow: inset 0 -1px 0 var(--border);
-  padding: 0 5px;
 }
-.btn.accent kbd,
-.btn.solid kbd {
-  background: transparent;
+:is(.mi, .row, .btn) kbd {
+  color: var(--fg-faint);
+}
+.mi:is(:hover, .is-hover, .on) kbd,
+.row:is(:hover, .is-hover, .on) kbd,
+.btn:is(:hover, :focus-visible) kbd {
+  color: var(--fg-muted);
+}
+/* on a filled button: its own text colour, dimmed */
+.btn:is(.accent, .solid, .plan, .danger:active) kbd {
   color: inherit;
-  border-color: color-mix(in srgb, currentColor 45%, transparent);
-  box-shadow: none;
+  opacity: 0.7;
 }
 
 /* ---------- icons ---------- */
@@ -283,11 +286,6 @@ kbd {
   background: var(--mode-plan);
   border-color: var(--mode-plan);
   opacity: 0.9;
-}
-.btn.plan kbd {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--bg) 40%, transparent);
-  color: var(--bg);
 }
 .btn.sm.icon-only {
   width: var(--h-xs);
