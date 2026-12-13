@@ -10,7 +10,15 @@ import type {
   AgentImport,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { acpAdapter, mapAcpUpdate, type AcpPlanNotes, type AcpState, type AcpToolCall } from './acp.ts'
+import {
+  acpAdapter,
+  mapAcpUpdate,
+  type AcpModel,
+  type AcpModelIds,
+  type AcpPlanNotes,
+  type AcpState,
+  type AcpToolCall,
+} from './acp.ts'
 import { limitReset } from './usage-limit.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, adapters/acp.ts): its tool names, plan artifacts, quota text,
@@ -56,12 +64,72 @@ function planNotes(): AcpPlanNotes {
   return notes
 }
 
-// `agy models`: "id\tName" lines (after a "Fetching…" line on stderr). The effort is part of the id.
+// agy lists a model once for each thinking level, the level in its id and name: gemini-4-neon-high "Gemini 4 Neon
+// (High)". One model takes their place, its levels as its efforts; agyModel gives agy the full id back. An id without a
+// level (gemini-pro-orchestrator) stays as it is.
+const LEVELS = ['low', 'medium', 'high', 'xhigh']
+const LEVEL = new RegExp(`^(.+)-(${LEVELS.join('|')})$`)
+const LEVEL_NAME = new RegExp(`^(.+) \\((?:${LEVELS.join('|')})\\)$`, 'i')
+const split = (id: string) => {
+  const m = LEVEL.exec(id)
+  return m ? { model: m[1]!, effort: m[2] } : { model: id }
+}
+// The default level: medium (the human's decision); a model without it runs the middle of its levels, from the lowest up
+// (the lower of two).
+const middle = (levels: string[]) => {
+  const up = LEVELS.filter((l) => levels.includes(l))
+  return up.includes('medium') ? 'medium' : up[Math.floor((up.length - 1) / 2)]!
+}
+const fold = (listed: { id: string; name: string }[]): ModelInfo[] => {
+  const models: ModelInfo[] = []
+  for (const { id, name } of listed) {
+    const s = split(id),
+      n = LEVEL_NAME.exec(name)
+    if (!s.effort || !n) {
+      models.push({ id, name, efforts: [] })
+      continue
+    }
+    let m = models.find((x) => x.id === s.model)
+    if (!m) models.push((m = { id: s.model, name: n[1]!, efforts: [] }))
+    m.efforts.push(s.effort)
+  }
+  for (const m of models) if (m.efforts.length) m.defaultEffort = middle(m.efforts)
+  return models
+}
+// The folded models' levels, from the models session/new or session/resume lists.
+const levelsOf = (listed: AcpModel[]) =>
+  new Map(
+    fold(listed.map((m) => ({ id: m.modelId, name: m.name })))
+      .filter((m) => m.efforts.length)
+      .map((m) => [m.id, m.efforts]),
+  )
+// duckdock's model and effort as agy's id, and back. A folded model runs `${model}-${effort}`, its default level when
+// the effort is none of its levels. Any other id goes as it is: a model agy did not list, and a full id with no effort
+// of its own (a chat, slot or setting from before 0.10.0, when each level was its own model).
+const agyModel: AcpModelIds = {
+  id(model, effort, listed) {
+    const levels = levelsOf(listed).get(model)
+    if (!levels) {
+      const s = split(model),
+        own = s.effort && levelsOf(listed).get(s.model)
+      return own && effort && own.includes(effort) ? `${s.model}-${effort}` : model
+    }
+    return `${model}-${effort && levels.includes(effort) ? effort : middle(levels)}`
+  },
+  of(id, listed) {
+    const s = split(id)
+    return s.effort && levelsOf(listed).has(s.model) ? s.model : id
+  },
+}
+
+// `agy models`: "id\tName" lines (after a "Fetching…" line on stderr).
 const agyModels = (out: string): ModelInfo[] =>
-  out.split('\n').flatMap((l) => {
-    const [id, name] = l.split('\t')
-    return id?.trim() && name?.trim() ? [{ id: id.trim(), name: name.trim(), efforts: [] }] : []
-  })
+  fold(
+    out.split('\n').flatMap((l) => {
+      const [id, name] = l.split('\t').map((x) => x.trim())
+      return id && name ? [{ id, name }] : []
+    }),
+  )
 
 export const listModels: ListModels = async (o) => {
   const p = Bun.spawn([o.binary ?? 'agy', 'models'], {
@@ -169,7 +237,7 @@ export const antigravity: AdapterFactory = (opts) =>
     argv: (o) => [o.binary ?? 'agy', 'acp'],
     meta: (o) => (o.instructions ? { antigravity: { systemPrompt: { append: o.instructions } } } : undefined),
     toolName: nameOf,
-    effort: 'thought_level',
+    model: agyModel, // the effort is part of the model's id
     modes: { plan: 'plan', work: 'default' },
     planNotes,
     // agy ends a turn out of quota with its own text block: "⚠ Individual quota reached. … Resets in 18m4s."

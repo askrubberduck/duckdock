@@ -58,7 +58,13 @@ const grokModels = z.record(
 export type GrokModels = z.infer<typeof grokModels>
 export const acpResult = {
   // session/new's (sessionId) and session/resume's
-  session: obj({ sessionId: s.nullish(), models: obj({ currentModelId: s.nullish() }).nullish() }),
+  session: obj({
+    sessionId: s.nullish(),
+    models: obj({
+      currentModelId: s.nullish(),
+      availableModels: list(obj({ modelId: s, name: s })).nullish(),
+    }).nullish(),
+  }),
   permission: obj({ toolCall: acpToolCall, options: list(obj({ optionId: s, kind: s })) }),
   prompt: obj({
     stopReason: s.nullish(),
@@ -77,6 +83,7 @@ export const acpResult = {
   }),
 }
 export type AcpPromptResult = z.infer<typeof acpResult.prompt>
+export type AcpModel = NonNullable<NonNullable<z.infer<typeof acpResult.session>['models']>['availableModels']>[number]
 // grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), what initialize lists (its
 // models) and its files.
 export const grokResult = {
