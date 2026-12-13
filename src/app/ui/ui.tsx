@@ -307,17 +307,41 @@ export function Confirm({
   )
 }
 
+// Which ends of a sideways strip hide content: ui-tabs.css fades those ends.
+const edges = (el: HTMLElement) => {
+  el.toggleAttribute('data-more-l', el.scrollLeft > 1)
+  el.toggleAttribute('data-more-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+}
 // A row of underlined tabs that scrolls sideways (a mouse wheel too).
-export const Tabs = ({ label, className, children }: { label?: string; className?: string; children: ReactNode }) => (
-  <div
-    className={className ? `tabs ${className}` : 'tabs'}
-    role="tablist"
-    aria-label={label}
-    onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
-  >
-    {children}
-  </div>
-)
+export function Tabs({
+  label,
+  className,
+  children,
+  ...rest
+}: { label?: string; className?: string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  const ref = useRef<HTMLDivElement>(null)
+  // the strip or a tab changes size (a window, a title, a tab that came or went): its ends again
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => edges(el))
+    for (const x of [el, ...el.children]) ro.observe(x)
+    return () => ro.disconnect()
+  }, [children])
+  return (
+    <div
+      {...rest}
+      ref={ref}
+      className={className ? `tabs ${className}` : 'tabs'}
+      role="tablist"
+      aria-label={label}
+      onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
+      onScroll={(e) => edges(e.currentTarget)}
+    >
+      {children}
+    </div>
+  )
+}
 // One tab; close: a close button after it (its own focus stop), the tab and it underlined as one; extra: controls before the close.
 export function Tab({
   on,

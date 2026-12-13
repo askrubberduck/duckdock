@@ -259,7 +259,7 @@ test('the factory at 390 px: its views as tabs, the YOU strip on top; the board 
   ;(width(390), asRemote(true))
   const m = await mount(client)
   const tabs = () =>
-    all(m.find((e) => e.props.className === 'tabs bare'))
+    all(m.find((e) => e.props.className === 'bare'))
       .filter((e) => e.props.role === 'tab')
       .map((e) => [text(e.props.children), e.props['aria-selected']])
   expect(tabs()).toEqual([

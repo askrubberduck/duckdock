@@ -757,7 +757,7 @@ input.rename {
 .tabs > button {
   flex-shrink: 0;
 }
-/* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
+/* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: ui.tsx Tabs), the crumb gives way */
 .bar button,
 .rail-head button {
   white-space: nowrap;
