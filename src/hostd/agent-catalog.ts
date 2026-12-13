@@ -7,6 +7,7 @@ import { flights, ttlCache } from '../cache.ts'
 import { byEffort } from '../client/models.ts'
 import { sha256 } from '../kit.ts'
 import {
+  AGENTS,
   HostError,
   withCharge,
   type Account,
@@ -178,25 +179,47 @@ export function createAgentCatalog(o: {
   // An API key's spend, read fresh each time: never in usageCache.
   const withSpent = (agent: AgentKind, u: AgentUsage): AgentUsage =>
     u.account?.kind === 'apiKey' && u.account.id ? { ...u, spent: spentOf(db.raw, agent, u.account.id, Date.now()) } : u
-  function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
-    const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return withSpent(p.agent, hit)
-    const run = usageRuns.run(p.agent, () => {
-      const { env, binary, secrets } = settings.listEnv(p.agent)
-      const who = hostAccount(p.agent).catch(() => null)
-      return timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
+  const probe = (agent: AgentKind) =>
+    usageRuns.run(agent, () => {
+      const { env, binary, secrets } = settings.listEnv(agent)
+      const who = hostAccount(agent).catch(() => null)
+      const started = Date.now()
+      return timed(agent, (signal) => usager(agent)({ binary, env, cwd: home, signal }))
         .then(
           (u) => redact(u, secrets),
           (e) => ({ windows: [], error: failure(e, secrets) }),
         )
         .then(async (u: Omit<AgentUsage, 'fetchedAt'>) => withAccount(u, await who))
         .then((u) => {
+          // A live update that came while it read is newer than the read: it stays.
+          const now = usageCache.peek(agent)
+          if (now?.live && now.fetchedAt >= started) return now
           const r = shown({ ...u, fetchedAt: Date.now() })
-          usageCache.set(p.agent, r)
+          usageCache.set(agent, r)
           return r
         })
     })
-    return run.then((u) => withSpent(p.agent, u))
+  // A read behind the answer, off the caller's stack: every client gets its result.
+  const behind = (agent: AgentKind) =>
+    void Promise.resolve(agent)
+      .then(probe)
+      .then((u) => broadcast('usage', { agent, usage: withSpent(agent, u) }))
+      .catch((e: unknown) => console.warn(`duckdock hostd: usage read of ${agent}: ${String(e)}`))
+  // A stale reading answers at once and is read again behind it; refresh waits for the read.
+  function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
+    const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
+    if (hit && !p.refresh) {
+      if (Date.now() - hit.fetchedAt >= limits.usageTtl && !usageRuns.has(p.agent)) behind(p.agent)
+      return withSpent(p.agent, hit)
+    }
+    return probe(p.agent).then((u) => withSpent(p.agent, u))
+  }
+  // Every agent whose last reading showed a login or limits, read again (limits.usagePollMs), so a page opens fresh.
+  const pollUsage = () => {
+    for (const a of AGENTS) {
+      const u = usageCache.peek(a)
+      if (u && !u.error && (u.account?.id || u.windows.length) && !usageRuns.has(a)) behind(a)
+    }
   }
   // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
   // client; a good one reads the agent's usage again. Given up after LOGIN_MS; a stop ends those still open.
@@ -217,10 +240,7 @@ export function createAgentCatalog(o: {
       clearTimeout(late)
       signins.delete(id)
       broadcast('login', { id, ...redact(r, secrets) })
-      if (r.ok)
-        void Promise.resolve(agentUsage({ agent: p.agent, refresh: true })).then((usage) =>
-          broadcast('usage', { agent: p.agent, usage }),
-        )
+      if (r.ok) behind(p.agent)
     })
     return { id, url: l.url, ...(l.code && { code: l.code }), ...(l.send && { paste: true as const }) }
   }
@@ -255,8 +275,7 @@ export function createAgentCatalog(o: {
   function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) {
     const cached = usageCache.peek(agent),
       old = cached ?? { windows: [], fetchedAt: 0 }
-    if (!cached && !usageRuns.has(agent))
-      void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast('usage', { agent, usage }))
+    if (!cached && !usageRuns.has(agent)) behind(agent)
     const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null
     const windows = [
       ...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)),
@@ -282,6 +301,7 @@ export function createAgentCatalog(o: {
     noteCommands,
     agentProviders,
     agentUsage,
+    pollUsage,
     agentLogin,
     liveUsage,
     commandCache,

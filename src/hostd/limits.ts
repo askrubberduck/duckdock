@@ -15,6 +15,7 @@ export const limits = {
   modelsTtl: 10 * 60_000,
   modelsTimeout: 60_000,
   usageTtl: 60_000,
+  usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,
   hubLeaveMs: 5000, // how often a hub joins new connections and tries a dropped member's hub.leave
