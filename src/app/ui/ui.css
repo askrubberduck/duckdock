@@ -578,6 +578,7 @@ kbd {
 /* ScopeControl: the inherited value or the own control, and the one button that switches them */
 .scope-ctl {
   display: inline-flex;
+  flex-wrap: wrap; /* a phone's row: the link goes under the control */
   align-items: center;
   gap: var(--sp-2);
 }

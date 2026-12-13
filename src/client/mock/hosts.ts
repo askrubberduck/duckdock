@@ -19,7 +19,17 @@ import {
 } from '../../hostd/settings-layers.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
-import { AGENTS, agentOn, atWork, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRUST_MODES } from '../../protocol.ts'
+import {
+  AGENTS,
+  agentOn,
+  atWork,
+  channelOf,
+  KIT_LOG,
+  LOAD_HISTORY,
+  OP_DONE,
+  TERMINAL_MS,
+  TRUST_MODES,
+} from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -46,7 +56,7 @@ import {
   SECRET_REF,
   withCharge,
 } from '../../protocol.ts'
-import { dockSettings, parse, quoted } from '../../settings-schema.ts'
+import { dockInput, knownDock, parse, quoted } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
@@ -619,8 +629,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (r) (opsOf(host).delete(p.key), emit({ type: 'hostOps', host, ops: opList(host) }))
       return {}
     },
+    // channels: as hostd reads them back after it writes the human's (channelOf); an agent's own default is latest.
     'tool.updates': (host) => ({
       latest: host === 'local' ? { claude: '2.1.5', codex: '0.52.0' } : { claude: '2.1.5' },
+      channels: Object.fromEntries(
+        AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
+          const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)
+          return [a, { channel: c === 'unset' ? 'latest' : c }]
+        }),
+      ),
       fetchedAt: Date.now(),
     }),
     'settings.get': (host, p) => {
@@ -702,7 +719,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'settings.dock': (host, p) => {
-      const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
+      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // server.ts dispatch's parse, then hostd's setDock
       fromHub(host)
       setDock(host, d)
       mods()

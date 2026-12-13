@@ -10,6 +10,7 @@ import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
   AGENTS,
+  channelOf,
   ALIVE,
   type AdapterFactory,
   type AgentLogin,
@@ -30,6 +31,7 @@ import {
   isAgentMethod,
   LOAD_EVERY_MS,
   agentOn,
+  type AgentChannel,
   ONCE,
   settled,
   HostError,
@@ -51,7 +53,7 @@ import { ensureHome, openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { createHostOps } from './host-ops.ts'
-import { findTools, homeEnv } from './host-status.ts'
+import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createKitAgent } from './kit-agent.ts'
@@ -65,7 +67,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { pipeWrite, reloadPath, transcriptRoots, userHome } from './proc.ts'
+import { pipeWrite, reloadPath, transcriptRoots, userHome, which } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
@@ -84,7 +86,7 @@ import { type Broadcast, createSettings } from './settings.ts'
 import { sampleHist } from './system.ts'
 import type { termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
-import { createUpdates, distTag } from './updates.ts'
+import { createUpdates, readChannel, versionNumber } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
@@ -387,12 +389,19 @@ export async function startServer(
     broadcast('kits', { library: false }),
     hub.kitsChanged(false)
   )
-  // A tool's npm dist-tag (updates.ts distTag), from the config in the env that the agent's chats get (host-status.ts).
-  const tagOf = (t: Tool) =>
-    distTag(t, {
-      ...process.env,
-      ...(isAgent(t) && { ...homeEnv(settings.get({}).host, t), ...settings.listEnv(t).env }),
-    })
+  // The env that the agent's chats get (host-status.ts), where its config is.
+  const chatEnv = (a: AgentKind) => ({
+    ...process.env,
+    ...homeEnv(settings.get({}).host, a),
+    ...settings.listEnv(a).env,
+  })
+  // The last failure to write the human's channel into an agent's config (channelsChanged), by agent.
+  const chanErr = new Map<AgentKind, string>()
+  // A tool's channel (updates.ts readChannel), from the agent's config, with that failure.
+  const tagOf = async (t: Tool): Promise<AgentChannel> => {
+    const e = isAgent(t) ? chanErr.get(t) : undefined
+    return { ...(await readChannel(t, isAgent(t) ? chatEnv(t) : process.env)), ...(e && { error: e }) }
+  }
   // The host's one queue: tool installs and updates, the kits' calls and runs (host-ops.ts).
   const ops = createHostOps({
     changed: (l) => broadcast('hostOps', { ops: l }),
@@ -401,7 +410,7 @@ export async function startServer(
     status: async (t) => (await findTools(settings.get({}).host, true))[t],
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
-    tag: tagOf,
+    tag: async (t) => (await tagOf(t)).channel,
   })
   const markets = createMarketplaces({
     home,
@@ -725,6 +734,45 @@ export async function startServer(
   )
 
   const updates = createUpdates(() => findTools(settings.get({}).host), tagOf)
+  // Each agent's channel as the human set it (channelOf), into the agent's config, where the agent is on and installed;
+  // a write or a new failure drops the kept update check, as the channel picks what it offers. None set: the agent's
+  // config stays as it is. One at a time: a later setting's write goes after an earlier one's.
+  let channelsRun = Promise.resolve()
+  const channelsChanged = () =>
+    void (channelsRun = channelsRun
+      .then(async () => {
+        const host = db.settings('host'),
+          dock = db.settings('dock'),
+          wrote = db.settings('channels')
+        let changed = false
+        for (const a of AGENTS) {
+          const pick = AGENT_TRAITS[a].channel && agentOn(host, a) ? channelOf(dock, host, a) : 'unset'
+          // installed: its settings path, else on hostd's PATH (as host.status finds it)
+          const bin = host.agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe)
+          if (!bin || (pick === 'unset' && !wrote[a])) continue
+          const c = pick === 'unset' ? null : pick,
+            was = chanErr.get(a)
+          try {
+            const pin = c === 'stable' ? versionNumber(await toolVersion(a, bin)) : undefined
+            const did = (await modules[a]()).setChannel?.(chatEnv(a), c, { was: wrote[a], pin }) ?? false
+            // what duckdock wrote, so an unset takes back only that; none once it is unset
+            if (did || !c) {
+              changed ||= did
+              if (c) wrote[a] = c
+              else delete wrote[a]
+              db.setSettings('channels', wrote)
+            }
+            chanErr.delete(a)
+          } catch (e) {
+            chanErr.set(a, String((e as Error)?.message ?? e))
+            console.error(`duckdock hostd: ${chanErr.get(a)}`)
+          }
+          if (chanErr.get(a) !== was) changed = true
+        }
+        if (changed) updates.forget()
+      })
+      .catch((e: unknown) => console.error(`duckdock hostd: ${(e as Error)?.message ?? e}`)))
+  channelsChanged()
 
   // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
   // Only when they did: the servers, what they miss, the env they resolve over, or a secret one of them names (a
@@ -780,6 +828,7 @@ export async function startServer(
       trusted,
       mcpChanged,
       factorySeen,
+      channelsChanged,
       agentModels,
       agentCommands,
       agentUsage,

@@ -1,9 +1,9 @@
 // JSON-RPC methods of the host domain: name -> result (rpc.ts Methods).
 import type { SessionId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
-import type { AgentProvider, SlashCommand } from './adapter.ts'
+import type { AgentChannel, AgentProvider, SlashCommand } from './adapter.ts'
 import type { ArchiveFile, ArchiveStatus } from './archive.ts'
-import type { Tool } from './base.ts'
+import type { AgentKind, Tool } from './base.ts'
 import type {
   AgentUsage,
   GitSigning,
@@ -54,7 +54,14 @@ export interface HostMethods {
   // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
   // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 1 h;
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
-  'tool.updates': { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }
+  // channels: the release channel that each agent's own update follows, read back from its config, and the last
+  // failure to write the human's; none from an older hostd.
+  'tool.updates': {
+    latest: Partial<Record<Tool, string>>
+    channels?: Partial<Record<AgentKind, AgentChannel>>
+    fetchedAt: number
+    error?: string
+  }
   'host.system': HostSystem
   'host.procs': HostProcs
   'host.ports': { ports: WorkspacePort[] }

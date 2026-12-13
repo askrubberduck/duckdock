@@ -443,14 +443,18 @@ export function useMenus(d: {
                                                         usage: host.usage,
                                                         hosts: state.hosts,
                                                         now: Date.now(),
-                                                        limits: { dock: host.limitDock, host: host.limitHosts },
+                                                        limits: {
+                                                          dock: host.limitDock,
+                                                          agents: host.dockAgents,
+                                                          host: host.limitHosts,
+                                                        },
                                                       },
                                                       {
                                                         call,
                                                         run,
                                                         setPop,
-                                                        saveDock: (limitMode) =>
-                                                          facSettings.dock({ limitMode }).then(host.loadLimitDock),
+                                                        saveDock: (patch) =>
+                                                          facSettings.dock(patch).then(host.loadLimitDock),
                                                         reloadLimits: host.loadLimitHost,
                                                       },
                                                     )

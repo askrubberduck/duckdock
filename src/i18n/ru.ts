@@ -506,6 +506,9 @@ export const ru: Record<keyof typeof en, string> = {
   'install.missing': '{tool} на {host}: установка завершилась, но hostd пока не находит {tool}',
   'install.lost': 'установка {tool} на {host}: соединение потеряно',
   'install.updateTip': 'Обновить {tool} на {host} до {version} тем же способом, каким он установлен',
+  'install.updateTipChannel':
+    'Обновить {tool} на {host} до {version} из канала «{channel}» тем же способом, каким он установлен',
+  'install.versionChannel': '{version} · канал «{channel}»',
   'install.installing': 'Установка…',
   'install.queued': 'В очереди',
   'install.terminal': 'Ждёт вашего терминала',
@@ -2070,6 +2073,14 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.noFile': 'нет файла',
   'agents.onTip': 'Выключен: новые чаты и фабрика не используют {agent} на {host}. Открытые чаты работают.',
   'agents.hosts': 'Хосты',
+  'agents.updates': 'Обновления',
+  'agents.channel': 'Канал обновлений',
+  'agents.channelHint':
+    'Стабильный отстаёт примерно на неделю. {agent} ставит обновления из этого канала. Стабильный оставляет текущую версию, пока стабильный канал её не догонит.',
+  'channel.unset': 'Как в {agent}',
+  'agents.channelManaged': 'Управляемые настройки на этом хосте задают канал «{channel}». {agent} следует им.',
+  'channel.latest': 'Последний',
+  'channel.stable': 'Стабильный',
   'agents.permissionHint': 'О чём новый чат спросит перед запуском инструмента.',
   'agents.keepWarm': 'Держать кэш тёплым',
   'agents.keepWarmHint':

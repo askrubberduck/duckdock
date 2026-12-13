@@ -56,6 +56,7 @@ import {
   parse,
   projectSettings,
   syncedTrackers,
+  knownDock,
   unknownKey,
 } from '../settings-schema.ts'
 import { TRACKERS, type Trackers } from '../tickets.ts'
@@ -803,7 +804,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
-      put('dock', p.dock)
+      const { dock, unknown } = knownDock(p.dock)
+      if (unknown.length)
+        console.warn(`duckdock hostd: dock.json keys this hostd does not know, left out: ${unknown.join(', ')}`)
+      put('dock', dock)
       for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
       return {}
     },

@@ -5,7 +5,16 @@ import { join } from 'node:path'
 import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { type DistTag, type Params, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
+import {
+  type AgentChannel,
+  type AgentKind,
+  AGENTS,
+  type Params,
+  type Result,
+  type Tool,
+  type ToolStatus,
+  VERSION,
+} from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
@@ -29,11 +38,9 @@ export function viaOf(path: string): ToolStatus['via'] {
 }
 
 // Versions compare by their first dotted number ("gh version 2.103.2 (2026-…)" is 2.103.2); either without one: no.
-const nums = (v?: string | null) =>
-  /\d+(?:\.\d+)+/
-    .exec(v ?? '')?.[0]
-    .split('.')
-    .map(Number)
+// A version's first dotted number, as a version line names it.
+export const versionNumber = (v?: string | null) => /\d+(?:\.\d+)+/.exec(v ?? '')?.[0]
+const nums = (v?: string | null) => versionNumber(v)?.split('.').map(Number)
 export function newer(latest: string, installed?: string | null) {
   const a = nums(latest),
     b = nums(installed)
@@ -46,18 +53,20 @@ export function newer(latest: string, installed?: string | null) {
 const why = (e: unknown) =>
   (e as Error)?.name === 'TimeoutError' ? 'timed out' : String((e as Error)?.message ?? e).slice(0, 100)
 
-// The npm dist-tag that a tool's own update follows (AgentModule.channel): claude's stable channel serves an older
-// version than latest, and an offer of latest never installs. env: the one the agent's chats get, where its config is.
-export const distTag = async (t: Tool, env: Record<string, string | undefined>): Promise<DistTag> =>
-  (isAgent(t) && (await modules[t]()).channel?.(env)) || 'latest'
+// The release channel, as its npm dist-tag, that a tool's own update follows (AgentModule.channel): claude's stable
+// channel serves an older version than latest, and an offer of latest never installs. env: the one the agent's chats
+// get, where its config is.
+export const readChannel = async (t: Tool, env: Record<string, string | undefined>): Promise<AgentChannel> =>
+  (isAgent(t) && (await modules[t]()).channel?.(env)) || { channel: 'latest' }
 
-// get: tests' fetch; tag: each tool's dist-tag (distTag). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
+// get: tests' fetch; tag: each tool's channel (readChannel, with hostd's last write failure). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
 export async function toolUpdates(
   tools: Partial<Record<Tool, ToolStatus | null>>,
-  tag: (t: Tool) => Promise<DistTag>,
+  tag: (t: Tool) => Promise<AgentChannel>,
   get: typeof fetch = fetch,
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
   const latest: Partial<Record<Tool, string>> = {},
+    channels: Partial<Record<AgentKind, AgentChannel>> = {},
     errs: string[] = []
   const ask = (t: Tool, p: Promise<string>) =>
     p.then(
@@ -65,7 +74,7 @@ export async function toolUpdates(
       (e) => void errs.push(`${t}: ${why(e)}`),
     )
   const dist = async (t: Tool, pkg: string) => {
-    const [tg, r] = await Promise.all([
+    const [{ channel: tg }, r] = await Promise.all([
       tag(t),
       get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, {
         headers: UA,
@@ -132,18 +141,32 @@ export async function toolUpdates(
       })(),
     )
   }
+  // The channel each agent's update follows, as its config says now (duckdock's choice, or the managed settings' over it).
+  for (const a of AGENTS)
+    if (tools[a] && AGENT_TRAITS[a].channel)
+      asks.push(
+        tag(a).then(
+          (c) => void (channels[a] = c),
+          (e) => void errs.push(`${a}: ${why(e)}`),
+        ),
+      )
   await Promise.all(asks)
-  return { latest, ...(errs.length > 0 && { error: errs.join('; ') }) }
+  return {
+    latest,
+    ...(Object.keys(channels).length > 0 && { channels }),
+    ...(errs.length > 0 && { error: errs.join('; ') }),
+  }
 }
 
 // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it,
 // refresh or not. A check with an error is asked again next time, and drops an older cache; one that throws keeps it.
+// forget: the next ask checks again (an agent's channel changed).
 export function createUpdates(
   find: () => Promise<Parameters<typeof toolUpdates>[0]>,
   tag: Parameters<typeof toolUpdates>[1],
 ) {
   const cache = ttlCache<Promise<Result<'tool.updates'>>>(3600_000, 1)
-  return (p: Params<'tool.updates'>) => {
+  const ask = (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>
       find()
@@ -160,4 +183,5 @@ export function createUpdates(
     )
     return v
   }
+  return Object.assign(ask, { forget: () => cache.delete('updates') })
 }

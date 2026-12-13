@@ -63,10 +63,11 @@ export function Version({
     const id = setTimeout(() => tick((n) => n + 1), v.left)
     return () => clearTimeout(id)
   }, [v.left !== undefined])
+  const chan = v.channel && t(`channel.${v.channel}`)
   const num = (s: string | undefined, cls = '') => (
     <span
       className={`num ${cls}`}
-      title={s}
+      title={s && chan ? t('install.versionChannel', { version: s, channel: chan }) : s}
     >
       {s ? short(s) : '—'}
     </span>
@@ -88,36 +89,42 @@ export function Version({
   )
   const w = { tool, host, version: v.next ?? '' }
   return (
-    <span className={`ver ${v.state}`}>
-      {v.state === 'run' && v.run!.up ? num(v.next, 'pending') : num(v.current)}
-      {v.state === 'avail' && ring(t('install.updateTip', w), 'up', () => install(tool, { via: x!.via }))}
-      {v.state === 'v2' && ring(t('install.upgradeTip', w), 'up', () => install(tool))}
-      {v.state === 'missing' && ring(t('install.tip', w), 'down', () => install(tool))}
-      {v.state === 'run'
-        && ring(
-          v.run!.queued
-            ? t('install.queued')
-            : v.run!.terminal
-              ? t('install.terminal')
-              : v.run!.up
-                ? t('install.runTip', { ...w, from: v.current ?? '' })
-                : t('install.runInstallTip', w),
-          v.run!.up ? 'up' : 'down',
-          v.run!.show,
-          true,
+    <>
+      <span className={`ver ${v.state}`}>
+        {v.state === 'run' && v.run!.up ? num(v.next, 'pending') : num(v.current)}
+        {v.state === 'avail'
+          && ring(chan ? t('install.updateTipChannel', { ...w, channel: chan }) : t('install.updateTip', w), 'up', () =>
+            install(tool, { via: x!.via }),
+          )}
+        {v.state === 'v2' && ring(t('install.upgradeTip', w), 'up', () => install(tool))}
+        {v.state === 'missing' && ring(t('install.tip', w), 'down', () => install(tool))}
+        {v.state === 'run'
+          && ring(
+            v.run!.queued
+              ? t('install.queued')
+              : v.run!.terminal
+                ? t('install.terminal')
+                : v.run!.up
+                  ? t('install.runTip', { ...w, from: v.current ?? '' })
+                  : t('install.runInstallTip', w),
+            v.run!.up ? 'up' : 'down',
+            v.run!.show,
+            true,
+          )}
+        {v.state === 'fail'
+          && (v.run!.sudo // a retry stops at the password again: the terminal can ask for it
+            ? ring(v.error!, 'bang', v.run!.term)
+            : ring(t('install.failTip', { error: v.error! }), 'bang', () => void v.run!.retry()))}
+        {v.state === 'done' && (
+          <span
+            className="ok-ring"
+            title={t('install.done')}
+          >
+            <Ring glyph="check" />
+          </span>
         )}
-      {v.state === 'fail'
-        && (v.run!.sudo // a retry stops at the password again: the terminal can ask for it
-          ? ring(v.error!, 'bang', v.run!.term)
-          : ring(t('install.failTip', { error: v.error! }), 'bang', () => void v.run!.retry()))}
-      {v.state === 'done' && (
-        <span
-          className="ok-ring"
-          title={t('install.done')}
-        >
-          <Ring glyph="check" />
-        </span>
-      )}
-    </span>
+      </span>
+      {chan && <span className="ver-chan muted trunc">{chan}</span>}
+    </>
   )
 }

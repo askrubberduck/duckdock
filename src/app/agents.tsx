@@ -13,7 +13,7 @@ import { toInstall } from '../client/installs.ts'
 import { AGENT_NAME, TYPESAFE_NAME, agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginAuth, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
-import { loadModels, usePageRead } from '../client/scope.ts'
+import { loadModels, loadUpdates, peekUpdates, usePageRead } from '../client/scope.ts'
 import { ago, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, type MsgKey } from '../i18n/index.ts'
@@ -30,6 +30,9 @@ import {
   type HostStatus,
   type LimitMode,
   limitModeOf,
+  channelOf,
+  CHANNEL_PICKS,
+  type ChannelPick,
   planOn,
   steersOn,
   type ToolStatus,
@@ -126,6 +129,7 @@ export function AgentBody({
   const s = useSave()
   const sign = useSave()
   const limitS = useSave()
+  const chanS = useSave()
   const serverS = useSave()
   const warmS = useSave()
   const adv = useSave()
@@ -193,6 +197,12 @@ export function AgentBody({
   // the host's own, else every host's as saved
   const limit = limitModeOf(app, hs, a)
   const setLimit = (limitMode: LimitMode | null) => void limitS.go(() => setHost({ agents: { [a]: { limitMode } } }))
+  // The release channel: the host's own, else every host's; the one the agent follows, read back after hostd wrote it.
+  const allChan = app.agents?.[a]?.channel ?? 'unset'
+  const chan = channelOf(app, hs, a)
+  const follows = peekUpdates(host)?.channels?.[a]
+  const setChan = (channel: ChannelPick | null) =>
+    void chanS.go(() => setHost({ agents: { [a]: { channel } } }).then(() => loadUpdates(client, host)))
   const envRows = draft ?? rowsOf(cur.env)
   const envPatch = patch(cur.env, objOf(envRows))
   const a2 = AGENT_TRAITS[a].adv
@@ -382,6 +392,37 @@ export function AgentBody({
             </Over>
           </Row>
           <Err e={limitS.err} />
+          {traits.channel && (
+            <>
+              <Row
+                id="channel"
+                title={t('agents.channel')}
+                hint={
+                  chan !== 'unset' && follows?.managed && follows.channel !== chan
+                    ? t('agents.channelManaged', { agent: AGENT_NAME[a], channel: t(`channel.${follows.channel}`) })
+                    : undefined
+                }
+                mark={<Mark s={chanS} />}
+              >
+                <Over
+                  own={cur.channel !== undefined}
+                  inherited={t(`channel.${allChan}`, { agent: AGENT_NAME[a] })}
+                  label={t('agents.channel')}
+                  onOwn={() => setChan(chan)}
+                  onInherit={() => setChan(null)}
+                >
+                  <Seg
+                    name={`${a}-channel`}
+                    label={t('agents.channel')}
+                    value={cur.channel ?? chan}
+                    onChange={setChan}
+                    options={channels(a)}
+                  />
+                </Over>
+              </Row>
+              <Err e={chanS.err || (follows?.error ?? '')} />
+            </>
+          )}
           {a === 'codex' && (
             <>
               <Row
@@ -869,6 +910,8 @@ function HostAgent({
   )
 }
 
+const channels = (a: AgentKind) =>
+  CHANNEL_PICKS.map((value) => ({ value, label: t(`channel.${value}`, { agent: AGENT_NAME[a] }) }))
 const limitModes = () =>
   (['manual', 'auto'] as const).map((value) => ({
     value,
@@ -917,7 +960,8 @@ export function AgentsPage({
     groupS = useSave(),
     styleS = useSave(),
     steerS = useSave(),
-    limitS = useSave()
+    limitS = useSave(),
+    chanS = useSave()
   const [open, setOpen] = useState<string | null>(row ?? null) // the open host row: none till the human opens one, or a link's
   const { sts, ask } = useHostStatuses(client)
   const st = sts[host]?.st ?? null
@@ -1101,6 +1145,40 @@ export function AgentsPage({
           </Tab>
         ))}
       </Tabs>
+      {isAgent(agent) && AGENT_TRAITS[agent].channel && (
+        <Sec
+          id="updates"
+          title={t('agents.updates')}
+          head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
+        >
+          <fieldset
+            className="host-page"
+            disabled={!dock || dockBad}
+          >
+            <Row
+              id="channel"
+              title={t('agents.channel')}
+              desc={t('agents.channelHint', { agent: AGENT_NAME[agent] })}
+              mark={<Mark s={chanS} />}
+            >
+              <Seg
+                name={`${agent}-channel`}
+                label={t('agents.channel')}
+                value={dock?.agents?.[agent]?.channel ?? 'unset'}
+                onChange={(channel) =>
+                  chanS.go(() =>
+                    saveDock({ agents: { [agent]: { channel: channel === 'unset' ? null : channel } } }).then(() =>
+                      Promise.all(state.hosts.filter((o) => o.connected).map((o) => loadUpdates(client, o.name))),
+                    ),
+                  )
+                }
+                options={channels(agent)}
+              />
+            </Row>
+            <Err e={chanS.err} />
+          </fieldset>
+        </Sec>
+      )}
       {agent === 'typesafe' ? (
         <TypeSafeHosts
           client={client}

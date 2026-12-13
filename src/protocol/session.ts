@@ -1,7 +1,7 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
-import type { McpTrouble, NativeAt } from './adapter.ts'
+import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryItem } from './factory-item.ts'
@@ -388,6 +388,17 @@ export function permissionsOf(dock: DockSettings | undefined, host: HostSettings
 }
 export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: AgentKind) =>
   host.agents?.[agent]?.limitMode ?? dock.limitMode ?? 'manual'
+// The release channel that duckdock sets for the agent on the host: its own, else every host's; unset (the default):
+// the agent's config decides.
+export const channelOf = (dock: DockSettings, host: HostSettings, agent: AgentKind): ChannelPick =>
+  host.agents?.[agent]?.channel ?? dock.agents?.[agent]?.channel ?? 'unset'
+// dock.json for a hostd that refuses it whole for a key it does not know (agents): sent again without it. undefined:
+// nothing of that kind in it. Shim: before 0.10.0.
+export const dockBefore010 = (d: DockSettings): DockSettings | undefined => {
+  if (!d.agents) return undefined
+  const { agents: _, ...rest } = d
+  return rest
+}
 export interface UsageLimit {
   seq: number // the usage_limit history event and the identity checked by both actions
   resetAt: number | null

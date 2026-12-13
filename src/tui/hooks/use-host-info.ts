@@ -24,6 +24,7 @@ import {
   AGENTS,
   type AgentKind,
   type AgentUsage,
+  type DockSettings,
   type GroupId,
   type HostInfo as Info,
   type HostSettings,
@@ -65,9 +66,11 @@ export function useHostInfo(m: HostInfoModel) {
   const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
   const [limitHosts, setLimitHosts] = useState<Record<string, HostSettings>>({})
   const [limitDock, setLimitDock] = useState<'manual' | 'auto'>('manual')
+  const [dockAgents, setDockAgents] = useState<DockSettings['agents']>()
   const loadLimitDock = () => {
     const file = dockRead()
     setLimitDock(file && 'dock' in file ? (file.dock.limitMode ?? 'manual') : 'manual')
+    setDockAgents(file && 'dock' in file ? file.dock.agents : undefined)
   }
   const loadLimitHost = (host: string) =>
     readSettings(call, host).then((v) => setLimitHosts((m) => ({ ...m, [host]: v.host })))
@@ -208,6 +211,7 @@ export function useHostInfo(m: HostInfoModel) {
     uKey,
     limitHosts,
     limitDock,
+    dockAgents,
     loadLimitHost,
     loadLimitDock,
     sys,

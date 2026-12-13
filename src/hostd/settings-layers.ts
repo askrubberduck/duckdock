@@ -193,7 +193,8 @@ export const effective = (
   repo?: ProjectSettings,
 ): EffectiveSettings & { pushUpstream: boolean } => {
   const { factory: _, spawn: _s, ...h } = host
-  const { factory: _f, mcp: _m, repos: _r, spawn: _a, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
+  // the app's mcp: the host's servers (createSettings mcp); its agents: hostd's alone (channelOf)
+  const { factory: _f, mcp: _m, repos: _r, spawn: _a, agents: _g, ...a } = app
   const {
     factory: own,
     spawn: _o,

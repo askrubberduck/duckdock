@@ -272,6 +272,11 @@
   white-space: nowrap;
   font-family: var(--font-mono);
 }
+/* the channel that an agent's update follows, a line under the number: the column is too narrow for both */
+.ver-chan {
+  display: block;
+  font: 400 var(--t-xs) / var(--lh-xs) var(--font-sans);
+}
 .ver.run .ring {
   color: var(--fg-muted);
 }
