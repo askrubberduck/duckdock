@@ -82,8 +82,8 @@ export function createQueue(cx: Deps, mods: () => Ctx, c: Core, later: Later) {
       if (!q) throw new HostError('stale', 'the queued message is gone')
       if (p.action !== 'steer') {
         takeQueued(host, s, q.id)
-        const n = q.refs.length + q.docs.length
-        return p.action === 'edit' ? { text: q.text, ...(n && { droppedAttachments: n }) } : {}
+        if (p.action === 'delete') return {}
+        return { text: q.text, ...(q.refs.length && { images: q.refs }), ...(q.docs.length && { files: q.docs }) }
       }
       notReleased(s)
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')

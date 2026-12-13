@@ -440,6 +440,7 @@ export function App({ deps }: { deps: AppDeps }) {
     inputRef: comp.inputRef,
     onText: comp.onText,
     setDraft: comp.setDraft,
+    putBack: comp.putBack,
     setAsideTo: comp.setAsideTo,
   })
   const actsWs = wsActs({

@@ -2,6 +2,7 @@ import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
 import { uploaded } from '../../client/attach.ts'
+import type { takenBack } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
@@ -181,6 +182,21 @@ export function useComposer(m: ComposerModel) {
     ta.gotoBufferEnd()
     setBang(isShell(text)) // setText of the same text fires no change
     setSlash(isShell(text) ? null : slashAt(text, text.length))
+  }
+  // A queued message taken back (client/attach.ts takenBack): its text at once at k's draft's end, its tags numbered
+  // anew; each file joins as read gives it. read's answer: how many did not come.
+  function putBack(
+    k: Key,
+    b: ReturnType<typeof takenBack>,
+    read: (got: (i: number, a: LocalAtt) => void) => Promise<number>,
+  ) {
+    const was = drafts.current.get(k) ?? ''
+    let n = picN.current.get(k) ?? 0
+    const ns = b.refs.map(() => (n = freeN(n + 1, was)))
+    picN.current.set(k, n)
+    const s = b.text(ns)
+    setDraft(k, was.trim() ? `${was.trimEnd()}\n\n${s}` : s)
+    return read((i, a) => setAtts(k, [...(attsRef.current.get(k) ?? []), { ...a, n: ns[i]! }]))
   }
   // Text the composer would take whole that is only file paths (dragged files) attaches them instead. true: it did.
   // None readable (too big): said, and the text stays text. first: runs before the first attach (submit's clear).
@@ -487,6 +503,7 @@ export function useComposer(m: ComposerModel) {
     setSlashShut,
     compose,
     setDraft,
+    putBack,
     attachPath,
     histKey,
     onText,

@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { uploaded } from '../../client/attach.ts'
+import { readBack, takenBack, uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
@@ -563,12 +563,19 @@ export function chatActs(deps: ChatDeps) {
     if (!r) return
     const k = r.key
     return run(
-      deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action }).then((res) => {
+      deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action }).then(async (res) => {
         if (action !== 'edit' || res.text === undefined) return
         const added = res.text
-        deps.setDraft(k, (was) => (was.trim() ? `${was.trimEnd()}\n\n${added}` : added))
+        const b = takenBack({ ...res, text: added })
         deps.input.current?.focus()
-        if (res.droppedAttachments) notify(tn('queue.droppedAtts', res.droppedAttachments))
+        if (res.droppedAttachments) notify(tn('queue.droppedAtts', res.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
+        // at the draft's end, after a blank line
+        const write = (s: string) => deps.setDraft(k, (was) => (was.trim() ? `${was.trimEnd()}\n\n${s}` : s))
+        if (!b.refs.length) return write(added)
+        const lost = await deps.att.putBack(k, b, write, (got) =>
+          readBack(deps.call, r.host.name, r.session.id, b.refs, got),
+        )
+        if (lost) notify(tn('queue.droppedAtts', lost))
       }),
     )
   }

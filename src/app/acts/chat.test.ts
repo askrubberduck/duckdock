@@ -347,7 +347,7 @@ test('a mid-turn send marks pendingSend as queued and rolls back draft on failur
 })
 
 test('queueAct edit appends to the live draft rather than overwriting text typed during the RPC', async () => {
-  const gate = Promise.withResolvers<{ text: string; droppedAttachments?: number }>()
+  const gate = Promise.withResolvers<{ text: string }>()
   let liveDraft = 'old draft'
   let focused = 0
   const h = sendHarness(liveDraft)
@@ -362,7 +362,7 @@ test('queueAct edit appends to the live draft rather than overwriting text typed
   } as unknown as ChatDeps
   const p = chatActs(deps).queueAct('q1', 'edit')
   liveDraft = 'typed during rpc'
-  gate.resolve({ text: 'returned from queue', droppedAttachments: 1 })
+  gate.resolve({ text: 'returned from queue' })
   await p
   expect(liveDraft).toBe('typed during rpc\n\nreturned from queue')
   expect(focused).toBe(1)
