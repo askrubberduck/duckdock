@@ -15,7 +15,7 @@ import { type TicketOps } from '../hooks/use-tickets.ts'
 import { type LaneData } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
 import { resolveOpts } from './lane-answer.ts'
-import { type SetPop, type Run, type Pop } from './pop.ts'
+import { sure, type SetPop, type Run, type Pop } from './pop.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
 export type Line = { host: string; project: ProjectId }
@@ -105,7 +105,9 @@ export function lanePop(
           ...(need === 'dispute' && {
             k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
             d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
-            ...(stoppable(i!) && { s: () => go(call(host, 'factory.stop', q)) }),
+            ...(stoppable(i!) && {
+              s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), () => go(call(host, 'factory.stop', q))),
+            }),
           }),
           ...(need === 'delivered' && {
             a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),

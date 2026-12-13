@@ -364,13 +364,16 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   await send(h, '/queue')
   await h.until('queue popup open again', (s) => s.includes('Queued (1)') && s.includes('d delete'))
   await h.keys('d')
+  await h.until('its confirm', (s) => s.includes('Remove the message from the queue?'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('y')
   await h.until('deleted from queue', (s) => s.includes('No queued messages'))
   await h.keys('Escape')
   await h.until('queue strip gone', (s) => !s.includes('◷ Queued'))
 })
 
 // /btw asks an aside (Session.aside): its card shows over the composer with the mock's reply, and the chat's
-// transcript gets no message; a bare /btw gives the card's keys, and d removes it.
+// transcript gets no message; a bare /btw gives the card's keys, and d removes it after a y.
 test('/btw shows a side question as a card out of the chat; d dismisses it', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
@@ -386,6 +389,9 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
   await h.until('its keys', (s) => s.includes('f follow up · r return · k keep · d dismiss'))
   h.later(400) // CONFIRM_DELAY
   await h.keys('d')
+  await h.until('its confirm', (s) => s.includes('Dismiss the side question?'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('y')
   await h.until('no card', (s) => !s.includes('⑂ Side question'))
 })
 
