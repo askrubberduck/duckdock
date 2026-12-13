@@ -9,6 +9,7 @@ import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace, Project, ProjectId, PullRequest } from '../../protocol.ts'
+import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -33,6 +34,7 @@ import { ok } from '../notices.ts'
 import { OpenAsk, linkVia } from '../open-ask.tsx'
 import type { Overlay, SignInAsk } from '../overlay.ts'
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
+import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'
 import { WsPeek } from '../side.tsx'
@@ -40,7 +42,6 @@ import { SignInDialog } from '../sign-in.tsx'
 import { copy, tauri } from '../tauri.ts'
 import { Menu, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
-import { UsagePage } from '../usage-page.tsx'
 import { Work } from '../work.tsx'
 export type BoardsModel = {
   client: WsClient
@@ -198,16 +199,27 @@ export const boards = (
         )}
       </Boundary>
     )}
-    {(overlay?.k === 'report' || overlay?.k === 'accounts') && (
+    {overlay?.k === 'report' && (
       <Boundary
-        key="usage-page"
+        key="report"
         className="work"
         close={() => setOverlay(null)}
       >
-        <UsagePage
+        <Report
           client={client}
-          tab={overlay.k}
-          setTab={(k) => setOverlay({ k })}
+          close={() => setOverlay(null)}
+          nav={nav}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'accounts' && (
+      <Boundary
+        key="accounts"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Accounts
+          client={client}
           close={() => setOverlay(null)}
           nav={nav}
           toHost={(agent, host) => setOverlay({ k: 'settings', tab: 'agents', host, agent, row: true })}

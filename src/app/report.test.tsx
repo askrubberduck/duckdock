@@ -4,12 +4,11 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
 import type { UsageReport } from '../protocol.ts'
-import { Accounts, planSummary } from './accounts.tsx'
+import { planSummary } from './accounts.tsx'
 import type { WsClient } from './app-types.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { days, periods, Report, series } from './report.tsx'
 import { Select } from './ui/menu.tsx'
-import { UsagePage, type UsageTab } from './usage-page.tsx'
 
 fakeDocument()
 // The report's calendar and sums, one table each: periods cover the range (empty ones too); days are calendar days
@@ -191,48 +190,4 @@ test('a refetch shows a loading cue over the old numbers; a filter keeps each ke
   } finally {
     r.renderer.destroy()
   }
-})
-
-test('the Usage page keeps the report mounted behind the accounts tab, and mounts it only once asked for', async () => {
-  let el: ReactNode,
-    setTab = (_: UsageTab) => {}
-  const went: string[] = []
-  function Host({ first }: { first: UsageTab }) {
-    const [tab, set] = useState(first)
-    setTab = set
-    el = UsagePage({
-      client: {} as WsClient,
-      tab,
-      setTab: set,
-      close: () => {},
-      toHost: (agent, host) => void went.push(`${agent}@${host}`),
-    })
-    return <text>x</text>
-  }
-  // the report's place: shown, hidden (its filters live on), or none
-  const report = () => {
-    const x = all(el).find((e) => e.type === Report)
-    return x && (x.props.hidden ? 'hidden' : 'shown')
-  }
-  const accounts = () => all(el).find((e) => e.type === Accounts)
-  for (const [first, at] of [
-    ['report', ['shown', 'hidden', 'shown']],
-    ['accounts', [undefined, 'shown', 'hidden']],
-  ] as const) {
-    const r = await testRender(<Host first={first} />, { width: 20, height: 2 })
-    try {
-      const seen = [report()]
-      const other = first === 'report' ? 'accounts' : 'report'
-      for (const tab of [other, first] as const) {
-        await act(async () => setTab(tab))
-        seen.push(report())
-        expect(!!accounts()).toBe(tab === 'accounts')
-      }
-      expect(seen).toEqual([...at])
-    } finally {
-      r.renderer.destroy()
-    }
-  }
-  accounts()!.props.toHost('codex', 'duck')
-  expect(went).toEqual(['codex@duck'])
 })

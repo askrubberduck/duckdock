@@ -86,6 +86,7 @@ async function render() {
       factory: { on: false, fv: 'floor', n: { needs: 0, gate: 0 }, open() {} },
       work: { n: 3, on: false, open() {} },
       report: { on: false, open() {} },
+      accounts: { on: false, open() {} },
     } as any,
     { get: (o, k) => o[k] ?? (() => undefined) },
   )

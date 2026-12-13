@@ -102,15 +102,15 @@ function cell(rs: HostRow[], c: Exclude<Col, 'key'>): number {
             : x.costUsd
 }
 
-// The Usage page's head (usage.html .head) on the kit topbar: its title and scope, the tabs, the tab's own acts, Close.
+// The head (usage.html .head) of the Spend and the Accounts pages on the kit topbar: its title and scope, the page's own acts, Close.
 export const UsageBar = ({
   nav,
-  tabs,
+  title,
   close,
   children,
 }: {
   nav?: ReactNode
-  tabs?: ReactNode
+  title: string
   close: () => void
   children?: ReactNode
 }) => (
@@ -120,14 +120,13 @@ export const UsageBar = ({
   >
     <div className="hrow gap-2">
       {nav}
-      <div className="hrow gap-3 items-baseline">
-        <h1 className="title">{t('usage.title')}</h1>
+      <div className="hrow gap-3 items-baseline usage-title">
+        <h1 className="title">{title}</h1>
         <span className="xs muted">{t('report.allHosts')}</span>
       </div>
-      {children}
+      {children && <div className="hrow gap-2 usage-acts">{children}</div>}
     </div>
     <div className="hrow gap-3">
-      {tabs}
       <IconButton
         icon="x"
         label={`${t('settings.close')} (esc)`}
@@ -137,19 +136,7 @@ export const UsageBar = ({
   </header>
 )
 
-export function Report({
-  client,
-  close,
-  nav,
-  tabs,
-  hidden,
-}: {
-  client: WsClient
-  close: () => void
-  nav?: ReactNode
-  tabs?: ReactNode // the Usage page's (usage-page.tsx)
-  hidden?: boolean // behind its other tab
-}) {
+export function Report({ client, close, nav }: { client: WsClient; close: () => void; nav?: ReactNode }) {
   const today = midnight(ymd(Date.now()))
   const [range, setRange] = useState<'7' | '30' | '90' | 'custom'>('30')
   const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) })
@@ -195,10 +182,10 @@ export function Report({
   }, [from, to, by, tick])
   // A host's first history scan fills in while we look.
   useEffect(() => {
-    if (hidden || !m?.scanning.length) return
+    if (!m?.scanning.length) return
     const timer = setTimeout(() => setTick((n) => n + 1), 3000)
     return () => clearTimeout(timer)
-  }, [m, hidden])
+  }, [m])
 
   const all = m?.rows ?? []
   const acct = (agent: string, id: string) => m?.accounts.find((a) => a.agent === agent && a.id === id)
@@ -304,12 +291,11 @@ export function Report({
     <section
       className={`work report${stale ? ' stale' : ''}`}
       aria-label={t('usage.tab.report')}
-      hidden={hidden}
       aria-busy={stale}
     >
       <UsageBar
         nav={nav}
-        tabs={tabs}
+        title={t('usage.tab.report')}
         close={close}
       />
       <div className="report-body">
