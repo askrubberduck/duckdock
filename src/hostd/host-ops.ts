@@ -4,7 +4,16 @@
 import { join } from 'node:path'
 
 import { installCmd, installResult, type Installable, SUDO_EXIT, updateCmd } from '../install-cmd.ts'
-import { type HostOp, KIT_LOG, type KitAsk, OP_DONE, type Params, TERMINAL_MS, type ToolStatus } from '../protocol.ts'
+import {
+  type DistTag,
+  type HostOp,
+  KIT_LOG,
+  type KitAsk,
+  OP_DONE,
+  type Params,
+  TERMINAL_MS,
+  type ToolStatus,
+} from '../protocol.ts'
 import { limits } from './limits.ts'
 import { killGroup, userHome } from './proc.ts'
 import { redactStream, secretLines } from './redact.ts'
@@ -198,7 +207,8 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
 // An op's end as its run says it.
 type End = Pick<HostOp, 'state' | 'code'>
 // env: an install's env (floorplan's: the claude home its chats get); status: the tool as host.status finds it;
-// reload: hostd's login PATH read again; updated: the update check run again. exec, termMs: tests' fake and bound.
+// reload: hostd's login PATH read again; updated: the update check run again; tag: the npm dist-tag an npm update
+// installs (updates.ts distTag). exec, termMs: tests' fake and bound.
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]
@@ -206,6 +216,7 @@ export function createHostOps(o: {
   status: (t: Installable) => Promise<ToolStatus | null>
   reload: () => Promise<void>
   updated: () => Promise<unknown>
+  tag: (t: Installable) => Promise<DistTag>
   exec?: typeof exec
   termMs?: number
 }) {
@@ -261,7 +272,8 @@ export function createHostOps(o: {
   async function argvOf(t: Installable, up: boolean) {
     const env = o.env(t)
     const via = up ? (await o.status(t))?.via : undefined
-    const argv = (hidden: boolean) => (up ? updateCmd(t, via, { hidden }) : installCmd(t, { hidden }))
+    const tag = via?.by === 'npm' ? await o.tag(t) : undefined
+    const argv = (hidden: boolean) => (up ? updateCmd(t, via, { hidden, tag }) : installCmd(t, { hidden }))
     const pre = Object.entries(env).map(([k, v]) => `${k}=${v}`)
     const term = argv(false)
     return { env, hidden: argv(true), term: term && [...(pre.length ? ['env', ...pre] : []), ...term] }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Socket } from 'bun'
 
 import { adapterOf, loginOf, modules } from '../adapters/index.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
@@ -37,6 +37,7 @@ import {
   secretRef,
   type Workspace,
   type ProjectId,
+  type Tool,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
@@ -83,7 +84,7 @@ import { type Broadcast, createSettings } from './settings.ts'
 import { sampleHist } from './system.ts'
 import type { termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
-import { createUpdates } from './updates.ts'
+import { createUpdates, distTag } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
@@ -386,6 +387,12 @@ export async function startServer(
     broadcast('kits', { library: false }),
     hub.kitsChanged(false)
   )
+  // A tool's npm dist-tag (updates.ts distTag), from the config in the env that the agent's chats get (host-status.ts).
+  const tagOf = (t: Tool) =>
+    distTag(t, {
+      ...process.env,
+      ...(isAgent(t) && { ...homeEnv(settings.get({}).host, t), ...settings.listEnv(t).env }),
+    })
   // The host's one queue: tool installs and updates, the kits' calls and runs (host-ops.ts).
   const ops = createHostOps({
     changed: (l) => broadcast('hostOps', { ops: l }),
@@ -394,6 +401,7 @@ export async function startServer(
     status: async (t) => (await findTools(settings.get({}).host, true))[t],
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
+    tag: tagOf,
   })
   const markets = createMarketplaces({
     home,
@@ -716,7 +724,7 @@ export async function startServer(
     { unref: true },
   )
 
-  const updates = createUpdates(() => findTools(settings.get({}).host))
+  const updates = createUpdates(() => findTools(settings.get({}).host), tagOf)
 
   // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
   // Only when they did: the servers, what they miss, the env they resolve over, or a secret one of them names (a

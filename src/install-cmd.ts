@@ -6,7 +6,7 @@
 // node-free: the app bundles it.
 import { AGENT_TRAITS, isAgent } from './agents.ts'
 import type { Manager } from './install-argv.ts'
-import type { AgentKind, Tool, ToolStatus } from './protocol.ts'
+import type { AgentKind, DistTag, Tool, ToolStatus } from './protocol.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
 // and runs it. The vendors' `curl … | sh`, but a failed download stops here instead of piping nothing into a shell
@@ -167,13 +167,18 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays with
-// its installer (npm's goes to ~/.local where npm's own prefix is closed).
-export function updateCmd(t: Installable, via?: ToolStatus['via'], { hidden }: Hidden = {}): string[] | null {
+// its installer (npm's goes to ~/.local where npm's own prefix is closed). tag: the npm dist-tag it follows
+// (hostd/updates.ts distTag).
+export function updateCmd(
+  t: Installable,
+  via?: ToolStatus['via'],
+  { hidden, tag = 'latest' }: Hidden & { tag?: DistTag } = {},
+): string[] | null {
   const a =
     via?.by === 'brew'
       ? ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
       : via?.by === 'npm'
-        ? ['sh', '-c', `${BREW_PATH}; ${npmPrefix()}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
+        ? ['sh', '-c', `${BREW_PATH}; ${npmPrefix()}; exec npm i -g "$1@$2"`, 'sh', via.pkg, tag] // npm may be brew's node
         : isAgent(t)
           ? agentUpdate(t)
           : t === 'gh'

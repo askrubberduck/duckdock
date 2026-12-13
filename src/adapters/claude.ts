@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
@@ -21,7 +21,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 
 import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
-import { claudeAskInput, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
+import { claudeAskInput, claudeChannel, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { agentHome, claudeJson, which } from '../hostd/proc.ts'
 import {
   MCP_UNASKED,
@@ -45,6 +45,7 @@ import {
   type SubagentStart,
   type UsageWindow,
   type AgentModule,
+  type DistTag,
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
@@ -331,27 +332,34 @@ const MANAGED =
   process.platform === 'darwin'
     ? '/Library/Application Support/ClaudeCode/managed-settings.json'
     : '/etc/claude-code/managed-settings.json'
+// Each settings file that parses with schema, in the order given; a file not there, not JSON or not of the schema: none,
+// as the CLI reads none either.
+function settingsOf<T>(files: string[], schema: { safeParse: (x: unknown) => { data?: T } }): T[] {
+  return files.flatMap((f) => {
+    try {
+      const d = schema.safeParse(JSON.parse(readFileSync(f, 'utf8'))).data
+      return d ? [d] : []
+    } catch {
+      return []
+    }
+  })
+}
 // The CLI's default subagent model, as it reads it: CLAUDE_CODE_SUBAGENT_MODEL in the chat's env or in the env of a
 // settings file it loads (user, the repo's when trusted, managed: the later wins). FORCE (on): it runs every start
 // but a fork, whatever model the start or its type names. ponytail: a model mix the server sets in the CLI is not
 // seen here; read it when the SDK reports the effective subagent model.
 function subagentDefault(o: Pick<AdapterStart, 'env' | 'cwd' | 'trusted'>) {
-  const env: Record<string, unknown> = { ...process.env, ...o.env },
-    files = [
+  const env: Record<string, unknown> = { ...process.env, ...o.env }
+  // Not managed-settings.d, unlike channel: its files are not read here yet.
+  for (const s of settingsOf(
+    [
       join(configDir({ ...process.env, ...o.env }), 'settings.json'),
       ...(o.trusted ? [join(o.cwd, '.claude/settings.json'), join(o.cwd, '.claude/settings.local.json')] : []),
       MANAGED,
-    ]
-  for (const f of files) {
-    const json = (() => {
-      try {
-        return JSON.parse(readFileSync(f, 'utf8')) as unknown
-      } catch {
-        return null // none there, or not JSON: the CLI reads none either
-      }
-    })()
-    Object.assign(env, claudeSettingsEnv.safeParse(json).data?.env)
-  }
+    ],
+    claudeSettingsEnv,
+  ))
+    Object.assign(env, s.env)
   const m = typeof env.CLAUDE_CODE_SUBAGENT_MODEL === 'string' ? env.CLAUDE_CODE_SUBAGENT_MODEL.trim() : ''
   return {
     model: m && m !== 'inherit' && m !== 'default' ? m : undefined,
@@ -1026,6 +1034,26 @@ const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
   ]
 }
 
+// The release channel that `claude update` and its auto-update follow (autoUpdatesChannel, latest when unset): the user
+// settings, then the managed file and its managed-settings.d/*.json in name order; the later wins. hostd runs the update
+// from the home dir, so no project's file counts. ponytail: server-managed and MDM policies are not read; read them if
+// an organization sets the channel there.
+export const channel = (env: Record<string, string | undefined>, managed = MANAGED): DistTag => {
+  const dir = `${managed.slice(0, -'.json'.length)}.d`
+  let drop: string[] = []
+  try {
+    drop = readdirSync(dir)
+      .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
+      .sort()
+      .map((f) => join(dir, f))
+  } catch {} // no drop-in dir
+  return (
+    settingsOf([join(configDir(env), 'settings.json'), managed, ...drop], claudeChannel)
+      .map((s) => s.autoUpdatesChannel)
+      .findLast((c) => !!c) ?? 'latest'
+  )
+}
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: claude,
@@ -1041,4 +1069,5 @@ export const module: AgentModule = {
   usage: listUsage,
   login,
   importer,
+  channel,
 }

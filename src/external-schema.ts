@@ -1,5 +1,5 @@
 // External responses (D6): the shared rules of every src/external-*-schema.ts, and the inputs no such file holds yet
-// (subagent and hook inputs, nvidia-smi, the site, claude's settings env, ask input and claude.ai content). Only the fields the code reads; one read with ?. or ?? is nullish here; objects are not
+// (subagent and hook inputs, nvidia-smi, the site, claude's settings env and channel, ask input and claude.ai content). Only the fields the code reads; one read with ?. or ?? is nullish here; objects are not
 // strict, so a vendor's extra fields pass.
 import { z } from 'zod'
 
@@ -33,6 +33,8 @@ export const subagentInput = z.looseObject(
 )
 // A claude settings file's env (user, project, local, managed): where the human may set the default subagent model.
 export const claudeSettingsEnv = obj({ env: z.record(z.string(), z.unknown()).nullish() })
+// A claude settings file's release channel: what its own update installs. Another value: as if unset.
+export const claudeChannel = obj({ autoUpdatesChannel: z.enum(['latest', 'stable']).nullish() })
 // claude's AskUserQuestion input as canUseTool gets it: what the question the human answers reads.
 export const claudeAskInput = obj({
   questions: list(

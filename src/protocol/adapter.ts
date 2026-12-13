@@ -294,5 +294,9 @@ export interface AgentModule {
   // Its TUI's args and env that add these MCP servers to its own for one run (nativeCmd); none: it reads them from its
   // config files alone
   nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
+  // The npm dist-tag that its own update follows, from its config (hostd/updates.ts distTag); none: latest
+  channel?: (env: Record<string, string | undefined>) => DistTag
 }
+// An agent's release channel, as its npm dist-tag.
+export type DistTag = 'latest' | 'stable'
 export type NativeMcp = { args?: string[]; env?: Record<string, string> }
