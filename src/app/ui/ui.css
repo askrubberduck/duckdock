@@ -42,6 +42,21 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
+/* xterm 6 draws its own 14px scrollbar (inline sizes): the same 6px thumb on the right edge */
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 6px !important;
+  background: transparent !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  left: 0 !important;
+  width: 6px !important;
+  border-radius: 0;
+  background: var(--scroll-thumb) !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover,
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active {
+  background: var(--scroll-thumb-hover) !important;
+}
 
 body {
   margin: 0;
