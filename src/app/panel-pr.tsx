@@ -45,7 +45,10 @@ export function PrHead({
     [, role, words] = prVerdict(pr, sum, failed),
     openGh = (p: PullRequest) => links.git(p.url, host)
   return (
-    <div className="topbar chrome">
+    <div
+      className="topbar chrome"
+      data-tone={role}
+    >
       <span className="hstack gap-2 grow">
         <SplitAction
           title={`${pr.title} · ${t('pr.openPr')}`}
