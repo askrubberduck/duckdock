@@ -3043,6 +3043,7 @@ export const en = {
   'ticket.cat.started': 'started',
   'ticket.cat.done': 'done',
   'ticket.cat.canceled': 'canceled',
+  'link.browser': '(opens in a browser)',
   'ticket.link.factory': 'factory: {state}',
   'ticket.link.open': 'click: the ticket panel',
   'ticket.link.tip': 'click: the ticket panel · ⌘-click: {tracker}',

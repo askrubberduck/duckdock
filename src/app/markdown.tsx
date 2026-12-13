@@ -128,7 +128,7 @@ export function TicketText({ s }: { s: string }) {
 }
 
 // A link that opens by its kind (links): through host, the chat's (LinkHost) when not given. stop: the
-// row around it does not take the click.
+// row around it does not take the click. A web link ends in ↗ and tells a screen reader that it leaves the app.
 export function Link({
   href,
   title,
@@ -164,6 +164,13 @@ export function Link({
       }}
     >
       {children}
+      <span
+        className="ext"
+        aria-hidden="true"
+      >
+        ↗
+      </span>
+      <span className="vh">{t('link.browser')}</span>
     </a>
   )
 }

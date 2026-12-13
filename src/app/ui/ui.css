@@ -5,6 +5,16 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  /* tracking by the element's own size, in steps halfway between the type sizes: --tr-xs up to --t-xs, 0 for body,
+     --tr-lg from --t-lg (tokens.css) */
+  letter-spacing: calc(
+    clamp(0px, ((var(--t-xs) + var(--t-sm)) / 2 - 1em) * 1000, var(--tr-xs)) +
+      clamp(var(--tr-lg), ((var(--t-md) + var(--t-lg)) / 2 - 1em) * 1000, 0px)
+  );
+}
+/* monospace text and the terminal keep their cells: no tracking */
+:is(.xterm, code, kbd, pre, .mono),
+:is(.xterm, code, kbd, pre, .mono) * {
   letter-spacing: 0;
 }
 html,
@@ -78,6 +88,25 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* text for a screen reader alone; a copy leaves it out */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}
+/* a web link's mark (markdown.tsx Link): it leaves the app. A tight row (a port, a PR number, a row with its own globe)
+   shows no glyph: .no-ext */
+.ext {
+  margin-left: 0.2em;
+  user-select: none;
+}
+.no-ext > .ext {
+  display: none;
 }
 
 a.link,
@@ -1221,14 +1250,33 @@ kbd {
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* Reduced motion: nothing moves. Animations show their last frame, transitions keep only colour and opacity, at their own
+   short durations. A live mark (a spinner, a running dot or sweep, a progress fill) keeps its cue as a slow fade in place. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property:
+      opacity, color, background-color, border-color, outline-color, box-shadow, fill, stroke !important;
     scroll-behavior: auto !important;
+  }
+  .spin,
+  .ver .arc,
+  .dot.running,
+  .dot.pulse,
+  .mk-run,
+  .skel-bar,
+  .send-prog.indet > i,
+  .lp::after,
+  :is(.chat-tab:is(.mk-working, .mk-bg), .tab.run)::after {
+    animation: pulse 2s ease-in-out infinite !important;
+  }
+  /* the sweep and the indefinite bar, still: across the whole edge */
+  .send-prog.indet > i,
+  :is(.chat-tab:is(.mk-working, .mk-bg), .tab.run)::after {
+    width: 100% !important;
   }
 }
 

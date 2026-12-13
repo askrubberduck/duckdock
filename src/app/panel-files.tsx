@@ -152,7 +152,7 @@ export function Artifacts({
               key={a.path}
               href={a.path}
               kind="host"
-              className="art-row"
+              className="art-row no-ext"
             >
               <Icon
                 name="globe"

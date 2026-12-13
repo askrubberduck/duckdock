@@ -10,7 +10,7 @@ import { msg, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { PrCheck, ProjectId } from '../protocol.ts'
-import { links } from './markdown.tsx'
+import { Link, links } from './markdown.tsx'
 import { DOT, type PrActs } from './pr-parts.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Empty, IconButton, OutputBlock } from './ui/ui.tsx'
@@ -213,14 +213,15 @@ export function Checks({
                         {t('pr.log')}
                       </button>
                     ) : (
-                      <a
+                      <Link
                         className="link"
                         href={c.url}
                         title={t('pr.openCheck')}
-                        onClick={(e) => (e.preventDefault(), links.git(c.url!, host))}
+                        kind="git"
+                        host={host}
                       >
                         {t('pr.log')}
-                      </a>
+                      </Link>
                     ))}
                 </span>
               )}

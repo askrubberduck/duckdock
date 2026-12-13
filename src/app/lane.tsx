@@ -373,7 +373,7 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
         kind="git"
         host={host}
       >
-        {t('lane.review.chat')} ↗
+        {t('lane.review.chat')}
       </Link>
     )}
   </>
@@ -420,6 +420,7 @@ export function EventCard({ c }: { c: Card }) {
           <Link
             href={c.url}
             kind="git"
+            className="no-ext"
             stop
           >
             {prNum(c.url)}
@@ -429,6 +430,7 @@ export function EventCard({ c }: { c: Card }) {
           <Link
             href={c.url}
             kind="git"
+            className="no-ext"
             stop
           >
             {c.url.replace(/^https:\/\/github\.com\//, '')}

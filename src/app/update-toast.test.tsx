@@ -58,7 +58,7 @@ test('quiet chats: Update installs now; × hides this version only', () => {
   expect(r.html).toContain('href="https://duckdock.dev/changelog#v0.9.3"') // What changed: its notes on the site
   expect(Object.keys(r.press)).toEqual(['Обновить', 'Скрыть до следующей версии'])
   // What changed is an app link (Settings › Links, no host), not the webview's _blank
-  expect(r.follow).toEqual({ 'Что изменилось ↗': 'https://duckdock.dev/changelog#v0.9.3 app' })
+  expect(r.follow).toEqual({ 'Что изменилось': 'https://duckdock.dev/changelog#v0.9.3 app' })
   r.press['Обновить']!()
   expect(installs).toEqual(['0.9.3 cask'])
   render().press['Скрыть до следующей версии']!()

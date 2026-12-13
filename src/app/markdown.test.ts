@@ -13,18 +13,22 @@ test("links: only http(s) gets an href (mailto stays text); images never load; a
   const h = html(
     '[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)',
   )
-  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok</a>')
+  expect(h).toContain(
+    '<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok<span class="ext" aria-hidden="true">↗</span><span class="vh">(opens in a browser)</span></a>',
+  )
   expect(h).toContain('<span title="mailto:a@b.c">mail</span>')
   expect(h).not.toMatch(/href="(javascript|data|file|JAVASCRIPT)/i)
   expect(h).toContain(' js ')
   expect(h).not.toContain('<img')
-  expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>')
+  expect(h).toContain(
+    '<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic<span class="ext" aria-hidden="true">↗</span><span class="vh">(opens in a browser)</span></a>',
+  )
   // LinkHost: a click opens it through the chat's host
   const hosted = renderToStaticMarkup(
     createElement(LinkHost.Provider, { value: 'server-1' }, createElement(Markdown, { text: '[ok](https://e.com/x)' })),
   )
   expect(hosted).toContain(
-    '<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>',
+    '<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok<span class="ext" aria-hidden="true">↗</span><span class="vh">(opens in a browser)</span></a>',
   )
 })
 

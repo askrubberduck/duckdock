@@ -3054,6 +3054,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ticket.cat.started': 'в работе',
   'ticket.cat.done': 'готово',
   'ticket.cat.canceled': 'отменено',
+  'link.browser': '(откроется в браузере)',
   'ticket.link.factory': 'фабрика: {state}',
   'ticket.link.open': 'клик — панель билета',
   'ticket.link.tip': 'клик — панель билета · ⌘-клик — {tracker}',

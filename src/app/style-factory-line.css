@@ -76,7 +76,7 @@ button.tok {
   filter: grayscale(1);
   opacity: 0.6;
 }
-/* A station's quiet loop while it works (none with reduced motion) */
+/* A station's quiet loop while it works (reduced motion: a slow fade, ui.css) */
 .lp {
   display: inline-block;
   position: relative;
