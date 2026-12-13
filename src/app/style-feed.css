@@ -92,6 +92,35 @@
   border-bottom: none;
   padding: var(--sp-1) 0;
 }
+/* the stream's rhythm: a post has room around it, a step between its head, body and replies */
+.feed-stream > .post {
+  gap: var(--sp-2);
+  padding: var(--sp-4) 0;
+}
+.feed-stream > .post:first-child {
+  padding-top: 0;
+}
+.feed-stream > .post:has(+ .post.cont) {
+  border-bottom: none;
+  padding-bottom: var(--sp-2);
+}
+.feed-stream .thread {
+  margin-top: var(--sp-2);
+}
+/* a quiet line (a chat came or left, a reminder): one row; its title shrinks, its event and time stay whole (over .xs.muted's text-wrap) */
+.feed .feed-sys {
+  max-width: 780px;
+  padding: var(--sp-1) 0;
+  white-space: nowrap;
+}
+/* a run of quiet lines sits apart from the posts around it */
+.feed-stream > .post + .feed-sys {
+  margin-top: var(--sp-2);
+}
+.feed-stream > .feed-sys + .post {
+  margin-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
 .thread > .link {
   align-self: flex-start;
 }
