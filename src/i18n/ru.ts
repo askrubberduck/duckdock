@@ -375,6 +375,7 @@ export const ru: Record<keyof typeof en, string> = {
   'queue.droppedAtts':
     '{n} вложение не перенесено при редактировании|{n} вложения не перенесены при редактировании|{n} вложений не перенесены при редактировании',
   'queue.placeholder': 'сообщение (Enter — в очередь)',
+  'queue.placeholderNow': 'сообщение (Enter — отправить сейчас)',
   'queue.sendTip': 'Поставить в очередь',
   'queue.cmd': 'управлять очередью сообщений этого чата',
   'queue.empty': 'В очереди нет сообщений',

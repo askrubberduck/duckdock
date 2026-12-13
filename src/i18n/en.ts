@@ -371,6 +371,7 @@ export const en = {
   'queue.attCount': '{n} attachment|{n} attachments',
   'queue.droppedAtts': '{n} attachment removed with edit|{n} attachments removed with edit',
   'queue.placeholder': 'message (Enter to queue)',
+  'queue.placeholderNow': 'message (Enter sends now)',
   'queue.sendTip': 'Queue message',
   'queue.cmd': 'manage queued messages for this chat',
   'queue.empty': 'No queued messages',

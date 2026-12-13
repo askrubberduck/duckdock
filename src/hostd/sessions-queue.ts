@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
-import { canSteerQueued } from '../agents.ts'
+import { canSteerQueued, steersNow } from '../agents.ts'
 import {
   canDrain,
   HostError,
   isKind,
   MAX_QUEUED,
-  midTurn,
   QUEUE_PREVIEW,
   queueHolds,
   shelved,
@@ -136,16 +135,15 @@ export function createMessageQueue({
     notify(s.id)
     // behind a steer before its commit: it goes at that commit (owed), in order. Only this one rides it: one more
     // before that commit (three rows) waits for the turn's end, and the order holds.
-    if (!calm && db.queued(s.id).length === 2 && delivering.has(s.id) && steerable(s)) owed.set(s.id, id)
+    if (!calm && delivering.has(s.id) && steersNow(steers(), sent(s), db.queued(s.id).length - 2)) owed.set(s.id, id)
     else if (calm || !steerAlone(s)) drain(s.id)
     return {}
   }
-  const steerable = (s: Session) =>
-    steers() && midTurn(sendStatus(s)) && canSteerQueued({ agent: s.agent, status: sendStatus(s) })
+  const sent = (s: Session) => ({ agent: s.agent, status: sendStatus(s) })
   // steer on: alone in the queue, it goes into the running turn as the human's steer would send it
   const steerAlone = (s: Session) => {
     const rows = db.queued(s.id)
-    if (rows.length !== 1 || delivering.has(s.id) || !steerable(s)) return false
+    if (delivering.has(s.id) || !steersNow(steers(), sent(s), rows.length - 1)) return false
     void deliver(s.id, rows[0]!, undefined, true).catch(() => {})
     return true
   }
