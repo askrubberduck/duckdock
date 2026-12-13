@@ -17,6 +17,7 @@ export function QueueStrip({
   limited,
   canSteer,
   disabled,
+  offline,
   onAct,
 }: {
   items: readonly QueuedMessage[]
@@ -25,6 +26,7 @@ export function QueueStrip({
   limited?: boolean
   canSteer: boolean
   disabled: boolean
+  offline?: string // the reason in a disabled button's title
   onAct: (id: string, action: QueueAction) => void
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
@@ -88,7 +90,8 @@ export function QueueStrip({
           const long = isLong(item.text, item.truncated)
           const open = expanded.has(item.id)
           const atts = item.attachments ?? []
-          const off = disabled || sending
+          const off = disabled || sending,
+            why = disabled ? offline : undefined
           return (
             <div
               key={item.id}
@@ -97,6 +100,7 @@ export function QueueStrip({
               <span className="vstack gap-1 grow">
                 <span
                   className={`${open ? 'qm-text' : 'trunc'}${sending ? ' muted' : ''}`}
+                  title={open ? undefined : item.text || undefined}
                   onClick={long ? () => toggle(item.id) : undefined}
                 >
                   <span className="meta queue-num">{sending ? <span className="spin" /> : idx + 1}</span>
@@ -128,6 +132,7 @@ export function QueueStrip({
                     type="button"
                     className="btn sm"
                     disabled={off}
+                    title={why}
                     aria-label={t('queue.steer')}
                     onClick={() => onAct(item.id, 'steer')}
                   >
@@ -138,7 +143,7 @@ export function QueueStrip({
                   type="button"
                   className="icon-btn"
                   disabled={off}
-                  title={t('queue.edit')}
+                  title={why ?? t('queue.edit')}
                   aria-label={t('queue.edit')}
                   onClick={() => onAct(item.id, 'edit')}
                 >
@@ -152,6 +157,7 @@ export function QueueStrip({
                   label={t('queue.delete')}
                   className="danger"
                   disabled={off}
+                  title={why ?? t('queue.delete')}
                   onClick={() => onAct(item.id, 'delete')}
                 />
               </span>
@@ -165,7 +171,10 @@ export function QueueStrip({
             aria-live="polite"
           >
             <span className="vstack gap-1 grow">
-              <span className="trunc muted">
+              <span
+                className="trunc muted"
+                title={pending.text}
+              >
                 <span className="meta queue-num">
                   <span className="spin" />
                 </span>

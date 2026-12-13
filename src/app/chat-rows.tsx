@@ -149,11 +149,22 @@ export function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
       <Icon name={STEP_ICON[l.kind]} />
     </span>
   ) : l.state === 'ask' ? (
-    <b className="mk-bang trunc">!</b>
+    <b
+      className="mk-bang trunc"
+      role="img"
+      title={t('chat.waiting')}
+      aria-label={t('chat.waiting')}
+    >
+      !
+    </b>
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : l.state === 'err' ? (
-    <span className="hstack err flex-none">
+    <span
+      className="hstack err flex-none"
+      role="img"
+      aria-label={t('chat.turnFailed')}
+    >
       <Icon name="x" />
     </span>
   ) : (

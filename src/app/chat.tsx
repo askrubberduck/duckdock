@@ -455,13 +455,20 @@ export function Chat({
     return () => (document.removeEventListener('visibilitychange', look), mark(false))
   }, [k, hidden, beside])
   useEffect(() => (pinned(k, stuck), () => pinned(k, false)), [k, stuck])
+  // The log reads out rows added live, never history: it is silent until the first render with events and while a
+  // page of older ones comes in or shows.
+  const [liveFor, setLiveFor] = useState<Key | null>(null)
+  useEffect(() => void (liveFor !== k && events.length && !older.current && setLiveFor(k)))
   const hasOlder = olderOf(k)
   const loadOlder = () => {
     if (older.current || !events[0]) return
     const first = events[0].seq
     older.current = { h: el.current!.scrollHeight, first }
+    setLiveFor(null)
     // nothing came (refused): done; else the render with them keeps the view (the store renders them later)
-    void loadOlderOf(k).finally(() => void (state.events.get(k)?.[0]?.seq === first && (older.current = null)))
+    void loadOlderOf(k).finally(
+      () => void (state.events.get(k)?.[0]?.seq === first && ((older.current = null), setLiveFor(k))),
+    )
   }
   const onScroll = () => {
     const c = el.current!
@@ -494,7 +501,14 @@ export function Chat({
               ref={el}
               onScroll={onScroll}
             >
-              <div className="chat-col">
+              {/* a log: new rows are read out, a streaming row's text changes are not */}
+              <div
+                className="chat-col"
+                role="log"
+                aria-live={liveFor === k ? 'polite' : 'off'}
+                aria-busy={liveFor !== k || undefined}
+                aria-relevant="additions"
+              >
                 {hasOlder && !cleared.hidden && (
                   <button
                     className="link older"
@@ -506,7 +520,7 @@ export function Chat({
                 {cleared.hidden > 0 && (
                   <button
                     className="link older"
-                    onClick={cleared.show}
+                    onClick={() => (setLiveFor(null), cleared.show())}
                   >
                     {tn('chat.earlier', cleared.hidden)}
                   </button>
@@ -514,7 +528,7 @@ export function Chat({
                 {cleared.rewound > 0 && (
                   <button
                     className="link older"
-                    onClick={cleared.toggleRewound}
+                    onClick={() => (setLiveFor(null), cleared.toggleRewound())}
                   >
                     {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
                   </button>
@@ -617,7 +631,15 @@ export function Chat({
                           </Fragment>
                         ))}
                         {cardsAt(shown.length)}
-                        {live && <LiveRows k={k} />}
+                        {live && (
+                          // read out once done, as a new row, not while it streams
+                          <div
+                            className="live-off"
+                            aria-live="off"
+                          >
+                            <LiveRows k={k} />
+                          </div>
+                        )}
                         <TurnFooter
                           turn={turn}
                           prev={prev}
@@ -642,42 +664,70 @@ export function Chat({
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
                 {asides}
                 {busy && !loading && (
-                  <div className="working">
-                    {status !== 'working' ? <b className="mk-bang">!</b> : <span className="spin" />}
-                    {step?.at !== undefined ? (
-                      <>
+                  // its own status, not a row of the log; it reads out each change, so its clocks and files do not
+                  <div
+                    className="live-off"
+                    aria-live="off"
+                  >
+                    <div
+                      className="working"
+                      role="status"
+                    >
+                      {status !== 'working' ? <b className="mk-bang">!</b> : <span className="spin" />}
+                      {step?.at !== undefined ? (
+                        <>
+                          <span
+                            className="cursor working-step trunc"
+                            title={step.text}
+                          >{`${step.text}…`}</span>{' '}
+                          <span
+                            className="tick"
+                            aria-live="off"
+                          >
+                            <Elapsed
+                              key={step.at}
+                              from={since(step.at)}
+                            />
+                          </span>
+                        </>
+                      ) : status === 'working' ? (
                         <span
-                          className="cursor working-step trunc"
-                          title={step.text}
-                        >{`${step.text}…`}</span>{' '}
-                        <Elapsed
-                          key={step.at}
-                          from={since(step.at)}
-                        />
-                      </>
-                    ) : status === 'working' ? (
-                      <span className="cursor working-text trunc">{workingText(turn)}</span>
-                    ) : (
-                      <>
-                        {t('chat.waiting')} <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />
-                      </>
-                    )}
-                    {tips && (
-                      <div className="working-tip">
-                        ⎿ {t('work.tip')}: {tips[turn % tips.length]}
-                      </div>
-                    )}
-                    {status === 'working' && (
-                      <div className="working-time">
-                        <Elapsed from={lastStart} />
-                        {turnStat && turnStat.stat.length > 0 && (
-                          <LiveFiles
-                            at={turnStat}
-                            changes={changes}
-                          />
-                        )}
-                      </div>
-                    )}
+                          className="cursor working-text trunc"
+                          title={workingText(turn)}
+                        >
+                          {workingText(turn)}
+                        </span>
+                      ) : (
+                        <>
+                          {t('chat.waiting')}{' '}
+                          <span
+                            className="tick"
+                            aria-live="off"
+                          >
+                            <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />
+                          </span>
+                        </>
+                      )}
+                      {tips && (
+                        <div className="working-tip">
+                          ⎿ {t('work.tip')}: {tips[turn % tips.length]}
+                        </div>
+                      )}
+                      {status === 'working' && (
+                        <div
+                          className="working-time"
+                          aria-live="off"
+                        >
+                          <Elapsed from={lastStart} />
+                          {turnStat && turnStat.stat.length > 0 && (
+                            <LiveFiles
+                              at={turnStat}
+                              changes={changes}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
                 {status === 'released' && (

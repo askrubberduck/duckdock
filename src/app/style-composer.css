@@ -20,6 +20,7 @@
   margin-inline: auto;
 }
 .dock-comp {
+  --glyph-w: 24px; /* the mode glyph's box: its column and the note's inset follow it */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -89,19 +90,19 @@
 }
 .dock-main {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr);
+  gap: var(--sp-2);
   align-items: start;
   padding: var(--sp-3) var(--composer-text-x) var(--sp-2);
 }
 .prompt-glyph {
-  width: 24px;
-  height: 24px;
+  width: var(--glyph-w);
+  height: var(--glyph-w);
   min-height: 0;
   padding: 0;
   display: inline-grid;
   place-items: center;
-  font: 600 13px/1 var(--font-mono);
+  font: 600 var(--t-sm) / 1 var(--font-mono);
   color: var(--fg);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -110,8 +111,10 @@
 .prompt-glyph:hover:not(:disabled) {
   border-color: var(--fg);
 }
+/* no plan mode: muted, its title says why; a mode's tint below wins */
 .prompt-glyph:disabled {
   opacity: 1;
+  color: var(--fg-muted);
   cursor: default;
 }
 .dock-comp.plan .prompt-glyph {
@@ -131,7 +134,7 @@
   max-height: 40vh;
   overflow-y: auto;
   padding-top: 1px;
-  font: 400 var(--t-sm) / 22px var(--font-sans);
+  font: 400 var(--t-sm) / var(--lh-md) var(--font-sans);
   color: var(--fg);
   outline: none;
   white-space: pre-wrap;
@@ -148,8 +151,8 @@
   pointer-events: none;
 }
 .dock-text::highlight(tag) {
-  color: var(--accent-text);
-  text-decoration: underline dotted color-mix(in srgb, var(--accent-text) 50%, transparent);
+  color: var(--fg-muted);
+  text-decoration: underline dotted var(--fg-muted);
 }
 /* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
 ::highlight(reply-pending) {
@@ -163,11 +166,11 @@
 .inline-att {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-1);
   height: 20px;
   max-width: 260px;
   margin: 1px 0;
-  padding: 0 5px;
+  padding: 0 var(--sp-1);
   vertical-align: middle;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -233,7 +236,7 @@ a.inline-att {
   border: none;
   background: transparent;
   color: var(--fg-faint);
-  font: 400 12px/1 var(--font-sans);
+  font: 400 var(--t-code) / 1 var(--font-sans);
   cursor: pointer;
 }
 .att-x:hover {
@@ -246,7 +249,7 @@ a.inline-att {
 }
 /* Note under the text (what auto permissions mean), in --warn */
 .dock-note {
-  padding: 0 var(--composer-text-x) 6px 48px;
+  padding: 0 var(--composer-text-x) var(--sp-1) calc(var(--composer-text-x) + var(--glyph-w) + var(--sp-2)); /* under the text, past the glyph */
   font-size: var(--t-xs);
   color: var(--warn);
 }
@@ -263,7 +266,7 @@ a.inline-att {
 .dock-foot .grp {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   min-width: 0;
 }
 .dock-foot > .grp:last-child {
@@ -348,7 +351,7 @@ a.inline-att {
 .ctx-pop {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-2);
   width: 296px;
   padding: var(--sp-3);
   background: var(--bg);
@@ -360,7 +363,7 @@ a.inline-att {
 .ctx-sec {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-1);
   padding-top: var(--sp-2);
   border-top: 1px solid var(--border);
 }
@@ -391,7 +394,7 @@ a.inline-att {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 .pace-bar {
   position: relative;

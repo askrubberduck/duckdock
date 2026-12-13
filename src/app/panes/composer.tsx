@@ -262,7 +262,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         <>
           {cur.session.newSettings && <div className="strip-note trunc">{t('chat.newSettings')}</div>}
           {!!cur.session.mcp?.length && (
-            <div className="strip-note warn trunc">
+            <div className="strip-note warn wrap">
               {'MCP: '}
               {cur.session.mcp.map((x, i) => (
                 <Fragment key={x.name}>
@@ -271,9 +271,10 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
                     className="link"
                     disabled={!cur.host.connected}
                     title={[
+                      !cur.host.connected && t('chat.hostOffline', { host: cur.host.name }),
                       t(mcpText(x), { name: x.name }),
                       x.error,
-                      t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart'),
+                      cur.host.connected && t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart'),
                     ]
                       .filter(Boolean)
                       .join('\n')}
@@ -318,6 +319,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             limited={!!cur.session.limit}
             canSteer={canSteerQueued(cur.session)}
             disabled={!cur.host.connected}
+            offline={t('chat.hostOffline', { host: cur.host.name })}
             onAct={queueAct}
           />
         </>
