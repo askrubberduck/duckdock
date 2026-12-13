@@ -157,7 +157,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   return composing && at ? (
     <Composer
       {...composer}
-      rows={phone ? 1 : 4}
+      rows={phone ? 1 : 2}
       strip={
         handoff && (
           <PlanFrom
