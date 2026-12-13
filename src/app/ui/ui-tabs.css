@@ -21,7 +21,9 @@
 .tabs::-webkit-scrollbar {
   display: none;
 }
+/* positioned: the running sweep and the drop line (style-shell.css) sit on the tab's own box */
 .tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
