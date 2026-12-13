@@ -251,15 +251,36 @@ a.inline-att {
   padding: var(--sp-1) var(--sp-3) var(--sp-2) 14px;
   font-size: var(--t-xs);
   color: var(--fg-muted);
+  container-type: inline-size;
 }
+/* The foot's parts never overlap. The hint gives way first: it truncates, then hides. Then the model chip truncates.
+   + and the send or stop square stay whole. */
 .dock-foot .grp {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
+.dock-foot > .grp:last-child {
+  flex: 1 1 0;
+  min-width: auto; /* the ring and the send square: never under them */
+  justify-content: flex-end;
+}
+.dock-foot .grp > * {
+  flex: none;
+}
+.dock-foot .grp > :is(.model-chip, .trunc) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
 .dock-foot .hint {
   white-space: nowrap;
+}
+@container (max-width: 420px) {
+  .dock-foot .hint {
+    display: none;
+  }
 }
 /* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
 .btn.perm-chip,
