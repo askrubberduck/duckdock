@@ -439,7 +439,7 @@ export const en = {
   'ap.hidden':
     '{n} more character of this request is not shown; allowing grants it too|{n} more characters of this request are not shown; allowing grants them too',
   'ap.waiting': '{n} more chat waiting →|{n} more chats waiting →',
-  'ap.keysHint': 'Esc, then the button keys',
+  'ap.keysHint': 'In the text box, press Esc first',
   'ap.denyStopTip': 'Denies this request and stops the turn: the agent does not go on',
   'ap.tool': 'Allow {tool}?',
   'ap.kitSave': 'Save this kit to your library? It goes to a host only after you approve it on the Kits page.',

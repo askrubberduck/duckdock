@@ -668,10 +668,7 @@ button.link.omitted {
     flex-basis: 100%;
   }
 }
-/* A built-in subagent beside its chat (panes/sub.tsx NativeBody): its steps, and its note in place of a composer. */
-.native-body {
-  padding: var(--sp-3) var(--sp-3);
-}
+/* A built-in subagent beside its chat (panes/sub.tsx NativeBody): its note in place of a composer. */
 .native-box {
   margin: var(--sp-2);
 }

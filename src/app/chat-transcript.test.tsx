@@ -409,7 +409,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
   ])
   expect(asked).not.toContain('msg-out fac')
-  expect(asked).toContain('<span class="flex-none">to the factory</span>')
+  expect(asked).toContain('<span class="trunc">to the factory</span>')
 
   const turned = page(
     [

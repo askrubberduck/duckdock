@@ -145,6 +145,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         onClick={() => approve('stop', ask.id)}
       >
         {t('ev.denyStopBtn')}
+        {keys && <kbd>s</kbd>}
       </button>
       {ask.always && (
         <button
@@ -185,6 +186,7 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
           ]}
         >
           {t('ap.always')}
+          {keys && <kbd>a</kbd>}
           {' ▾'}
         </MenuButton>
       </span>
@@ -199,6 +201,7 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
       onClick={session || rule}
     >
       {session ? t('ap.alwaysScope', { scope: ask.always! }) : t('perm.always')}
+      {keys && <kbd>a</kbd>}
     </button>
   )
 }

@@ -414,7 +414,7 @@ html:is(.phone, .tablet) .topbar {
   gap: 2px;
 }
 /* the queue over the dock, a plain list: its head, then a row a message, hairlines between, text on the composer's
-   14px text edge */
+   text edge */
 .queue {
   display: flex;
   flex-direction: column;
@@ -425,7 +425,7 @@ html:is(.phone, .tablet) .topbar {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 5px 14px;
+  padding: 5px var(--composer-text-x);
   border-bottom: 1px solid var(--border);
   font-size: var(--t-xs);
 }
@@ -466,7 +466,8 @@ html:is(.phone, .tablet) .topbar {
   color: var(--fg-muted);
   font-size: var(--t-xs);
 }
-.tool-line b {
+/* the step's target; the approval's ! keeps its own colour */
+.tool-line b:not(.mk-bang) {
   color: var(--fg);
 }
 .quote {
@@ -534,13 +535,13 @@ html:is(.phone, .tablet) .topbar {
   background: var(--surface-1);
 }
 /* Work tray: subagents and tasks above the composer, a plain line. A ghost button's text lands on the composer's
-   14px text edge */
+   text edge */
 .tray-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: 2px calc(14px - var(--sp-2));
+  padding: 2px calc(var(--composer-text-x) - var(--sp-2));
   font-size: var(--t-xs);
 }
 .step-it {
