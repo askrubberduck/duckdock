@@ -663,7 +663,6 @@ export function Sidebar({
           card={hostCard}
         />
         <span className="grow" />
-        {curH && <ProcsButton h={curH} />}
         {browse && (
           <IconButton
             icon="globe"
@@ -1133,6 +1132,7 @@ export function Sidebar({
               label={t('usage.tab.report')}
               onClick={report.open}
             />
+            {curH && <ProcsButton h={curH} />}
           </span>
           <span className="icon-row">
             <IconButton

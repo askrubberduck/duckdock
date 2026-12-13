@@ -13,7 +13,7 @@ import { IconButton } from './ui/ui.tsx'
 
 const FEW = 10 // rows shown before Show more
 
-// The title bar's resources button: the host's duckdock processes, their cpu and memory, read every 2 s while open.
+// The sidebar foot's resources button: the host's duckdock processes, their cpu and memory, read every 2 s while open.
 export function ProcsButton({ h }: { h: HostState }) {
   const [open, setOpen] = useState(false)
   return (
@@ -81,6 +81,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
   return (
     <Popover
       anchor={(el) => el.parentElement!.getBoundingClientRect()}
+      side="up"
       close={close}
       role="dialog"
       aria-label={t('procs.title')}
