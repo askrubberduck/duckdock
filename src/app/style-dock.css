@@ -8,7 +8,7 @@
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--bg);
 }
 /* ◇ a checker, as in the feed */
 .child-mark.t-6 {
@@ -25,7 +25,12 @@
   flex-shrink: 1;
   min-height: 0;
   border-left: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--bg);
+}
+/* the side columns sit on the page's ground, as the chat: lines part them, only a hovered or selected row lights.
+   A bar's chrome fill (main-area.tsx marks a group without the focus, panel-pr.tsx its head) stays off here. */
+:is(.right, .subpane) .chrome {
+  background: var(--bg);
 }
 /* the way back shows only where the parent is out of sight: a tab, or a narrow window's slot over the chat */
 .subhead .sub-back:not(.in-tab) {
@@ -501,10 +506,9 @@
   min-height: 0;
   flex-direction: column;
 }
-/* its head (main.html .dock-head): a tab row's height, on surface-1 */
+/* its head (main.html .dock-head): a tab row's height, on the column's ground */
 .pane-group.dock > .bar {
   min-height: var(--h-tab);
-  background: var(--surface-1);
 }
 /* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
 :is(.dock, .pane-group).min > :not(.bar) {
