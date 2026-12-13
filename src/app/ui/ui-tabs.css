@@ -23,6 +23,17 @@
 .tabs::-webkit-scrollbar {
   display: none;
 }
+/* a scrolled strip fades out over 24px at each end that hides tabs (ui.tsx Tabs sets data-more-l/-r); an end with
+   nothing past it stays clean. A tab under the fade still takes clicks. */
+.tabs[data-more-l] {
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+.tabs[data-more-r] {
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+.tabs[data-more-l][data-more-r] {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
 /* positioned: the running sweep and the drop line (style-shell.css) sit on the tab's own box */
 .tab {
   position: relative;

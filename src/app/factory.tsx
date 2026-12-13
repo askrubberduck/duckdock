@@ -73,7 +73,7 @@ import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { IconButton, Tabs } from './ui/ui.tsx'
 
 export interface Enqueue {
   host: string
@@ -692,10 +692,9 @@ export function Factory({
               return { value: pk, label: `${p ? p.name : t('factory.projects.all')} ${n}${you ? ' ●' : ''}` }
             })}
           />
-          <div
-            className="tabs bare"
+          <Tabs
+            className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
-            role="tablist"
           >
             {(['floor', 'board', 'lessons'] as const).map((v) => (
               <button
@@ -708,7 +707,7 @@ export function Factory({
                 {t(`factory.tab.${v}`)}
               </button>
             ))}
-          </div>
+          </Tabs>
         </div>
         <div className="hrow gap-2">
           <button

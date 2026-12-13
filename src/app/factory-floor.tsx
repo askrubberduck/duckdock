@@ -16,6 +16,7 @@ import { chipDrag, chipOf } from './factory-pool.ts'
 import { reduced } from './prefs.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon } from './ui/icons.tsx'
+import { Tabs } from './ui/ui.tsx'
 
 // Render functions, not components: the screen's tests read their elements (factory-harness.tsx); their state is the
 // screen's (FloorUi, BoardUi).
@@ -374,11 +375,7 @@ export function board({
       className="vstack"
       data-board
     >
-      <div
-        className="tabs"
-        role="tablist"
-        data-cols
-      >
+      <Tabs data-cols>
         {cols.map((c) => (
           <button
             key={c}
@@ -391,7 +388,7 @@ export function board({
             <span className="meta">{n(c)}</span>
           </button>
         ))}
-      </div>
+      </Tabs>
       <div
         className="bgrid"
         data-col={col}

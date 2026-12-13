@@ -19,7 +19,7 @@ import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
 import { Select } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Tabs } from './ui/ui.tsx'
 
 // The inspector (factory.html): the floor's right column; head its mono line, title its name in bold.
 export function drawer(
@@ -184,10 +184,7 @@ export function ticketCard({
         </div>
       )}
       {ws && (
-        <div
-          className="tabs"
-          role="tablist"
-        >
+        <Tabs>
           {(['log', 'diff'] as const).map((v) => (
             <button
               key={v}
@@ -199,7 +196,7 @@ export function ticketCard({
               {t(`factory.card.${v}`)}
             </button>
           ))}
-        </div>
+        </Tabs>
       )}
       {ws && shown === 'diff' && (
         <CardDiff
