@@ -509,7 +509,26 @@ const P = {
   zap: (
     <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
   ),
-  width: (
+  // the chat width (panes/bar.tsx): the arrow between two bars, close or far; full has no bars
+  widthNarrow: (
+    <>
+      <path d="M6 5v14" />
+      <path d="M18 5v14" />
+      <path d="M9.5 12h5" />
+      <path d="m11.5 10-2 2 2 2" />
+      <path d="m12.5 10 2 2-2 2" />
+    </>
+  ),
+  widthMedium: (
+    <>
+      <path d="M2 5v14" />
+      <path d="M22 5v14" />
+      <path d="M6 12h12" />
+      <path d="m9 9-3 3 3 3" />
+      <path d="m15 9 3 3-3 3" />
+    </>
+  ),
+  widthFull: (
     <>
       <path d="m18 8 4 4-4 4" />
       <path d="M2 12h20" />

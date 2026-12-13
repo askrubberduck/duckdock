@@ -84,6 +84,7 @@ export type BarActions = {
 }
 
 const WIDTHS = ['narrow', 'medium', 'full'] as const
+const WIDTH_ICON = { narrow: 'widthNarrow', medium: 'widthMedium', full: 'widthFull' } as const
 export type PhoneTab = 'chat' | 'changes' | 'files' | 'run'
 // Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
 const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
@@ -251,7 +252,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
           {/* the chat column's width (Settings › Appearance), one step a click */}
           {!phone && (
             <IconButton
-              icon="width"
+              icon={WIDTH_ICON[prefs().chatWidth]}
               label={`${t('settings.app.chatWidth')}: ${t(`bar.width.${prefs().chatWidth}`)}`}
               onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length]! })}
             />
