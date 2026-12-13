@@ -110,7 +110,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       <div
         key={p.id}
         data-post={p.id}
-        className={`hrow gap-2 xs muted${cls}`}
+        className={`feed-sys hrow gap-2 xs muted${cls}`}
       >
         <Icon
           name="bell"
