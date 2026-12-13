@@ -6,16 +6,11 @@
 .btn.perm-chip.warn .att-ic {
   color: var(--warn);
 }
-/* Send: square solid sm button; turns solid when the textarea has text */
+/* Send: square accent sm button; Stop in its place keeps the outline */
 .btn.send-btn {
   width: var(--h-xs);
   height: var(--h-xs);
   padding: 0;
-}
-.dock-comp:has(textarea:not(:placeholder-shown)) .send-btn {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
 }
 .composer {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);

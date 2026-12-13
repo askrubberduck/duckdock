@@ -154,7 +154,7 @@ export function Composer({
             {ring}
             {sending ? (
               <button
-                className="btn solid sm send-btn sending"
+                className="btn accent sm send-btn sending"
                 disabled
                 aria-busy="true"
                 title={t('chat.sending')}
@@ -168,7 +168,7 @@ export function Composer({
             ) : (
               stop || (
                 <button
-                  className="btn solid sm send-btn"
+                  className="btn accent sm send-btn"
                   disabled={(!text.trim() && !att.atts.length && !bare) || sendOff}
                   title={sendTip ?? t('chat.send')}
                   aria-label={t('chat.send')}
