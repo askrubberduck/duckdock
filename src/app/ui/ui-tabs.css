@@ -9,6 +9,8 @@
   border-bottom: 1px solid var(--border);
   flex: none;
   overflow-x: auto;
+  /* a tab is 1px taller than the strip's box (its bar covers the border): no vertical scroll for that pixel */
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .tabs.bare {
