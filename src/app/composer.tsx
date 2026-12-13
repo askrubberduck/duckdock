@@ -9,8 +9,8 @@ import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
 // A composer, a new chat's or a chat's (the design's Command Dock): its mode glyph and text with the command menu and
-// its attachments as chips in it, then the foot: the + menu, model and chips (what differs per kind) left; the key hint,
-// context ring and Send (stop: a chat's Stop in its place) right. onKey runs after the command menu; true takes the key.
+// its attachments as chips in it, then the foot: the + menu, model and chips (what differs per kind) left; the context
+// ring and Send (stop: a chat's Stop in its place) right. onKey runs after the command menu; true takes the key.
 export function Composer({
   warn,
   strip,
@@ -39,7 +39,6 @@ export function Composer({
   ctxPct,
   ctxLevel,
   ring,
-  hint,
 }: {
   warn?: React.ReactNode
   strip?: React.ReactNode
@@ -68,7 +67,6 @@ export function Composer({
   ctxPct?: number // 0..100 fill for the 2px top context hairline
   ctxLevel?: '' | 'warn' | 'err'
   ring?: React.ReactNode // the context ring, right in the foot
-  hint?: string // the foot's key hint
 }) {
   const glyph = mode === 'plan' ? 'P' : mode === 'shell' ? '!' : '›'
   return (
@@ -153,7 +151,6 @@ export function Composer({
             {chips}
           </span>
           <span className="grp">
-            {hint && <span className="meta hint trunc">{hint}</span>}
             {ring}
             {sending ? (
               <button

@@ -1591,11 +1591,6 @@ export const ru: Record<keyof typeof en, string> = {
     'bypass: агент правит файлы и запускает команды, не спрашивая. Сменить можно здесь, а умолчание — в Настройки › Агенты',
   'chat.bypassFirst':
     'Bypass: агент правит файлы и запускает команды без вопросов. Чтобы его остановить, выберите ask ниже.',
-  'composer.hint': 'Shift+Tab — план · ! — шелл',
-  'composer.hintPlan': 'Shift+Tab — выйти',
-  'composer.hintNew': 'Shift+Tab — план',
-  'composer.hintShell': '! — шелл',
-  'chat.composeHintBack': 'Shift+Enter — новая строка · Esc — назад к чату',
   'confirm.trusted':
     'Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.',
   'first.title': 'Начните с duckdock',
