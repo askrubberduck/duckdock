@@ -403,8 +403,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
               fg={C.err}
               flexShrink={0}
             >
-              {' '}
-              {t('side.setupFailed')} ✕
+              {' ✕'}
             </text>
           ) : null}
           {w.running ? (
