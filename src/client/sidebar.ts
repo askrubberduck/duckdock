@@ -116,8 +116,8 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
   )
 }
 
-// The sidebar's shared "Archived" section, group by group: its archived workspaces (hostd's order), then the archived
-// chats (s) of its live workspaces, newest first; a chat in an archived workspace goes with its workspace. A group in
+// The sidebar's shared "Archived" section: every group's archived workspaces and the archived chats (s) of its live
+// workspaces, in one list, latest archived first; a chat in an archived workspace goes with its workspace. A group in
 // the chats layout (chats) keeps its archived chats in its chat history instead (workspace.history).
 export interface ArchivedRow {
   h: HostState
@@ -127,17 +127,17 @@ export interface ArchivedRow {
   s?: Session
 }
 export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => false): ArchivedRow[] =>
-  gs.flatMap((g) => [
-    ...groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
-    ...(chats(g) ? [] : g.on)
-      .flatMap(({ h, p }) =>
+  gs
+    .flatMap((g): ArchivedRow[] => [
+      ...groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
+      ...(chats(g) ? [] : g.on).flatMap(({ h, p }) =>
         h.sessions.flatMap((s) => {
           const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace
           return s.archivedAt && w.projectId === p.id && !w.archivedAt ? [{ h, p, w, s, at: s.archivedAt }] : []
         }),
-      )
-      .sort((a, b) => b.at - a.at),
-  ])
+      ),
+    ])
+    .sort((a, b) => b.at - a.at)
 
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead.

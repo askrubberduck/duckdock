@@ -131,7 +131,7 @@ export function reveal(id: string) {
   const archived = id.startsWith('w:') ? w?.archivedAt : s?.archivedAt && !w?.archivedAt
   if (w) folds.set(archived ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
 }
-// A host's archive row's rows (client/sidebar.ts archivedRows): its archived workspaces, then its archived chats.
+// A host's archive row's rows (client/sidebar.ts archivedRows): its archived workspaces and chats, latest first.
 const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: p.id, name: p.name, on: [{ h, p }] })))
 
 // Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first, or in the chats layout its
