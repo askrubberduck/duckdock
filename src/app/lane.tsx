@@ -190,27 +190,30 @@ export function KindPin({
 // mine: the chat runs the item, its feed holds the answer; another chat on the ticket's branch answers on the Ticket tab.
 export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine: boolean }) {
   return (
+    // the whole row opens for a pointer; its button (whose click bubbles here) for the keyboard, Answer beside it
     <div
       className="lane-pin"
-      role="button"
-      tabIndex={0}
       title={t('lane.pinTip')}
       onClick={open}
-      onKeyDown={(e) => e.key === 'Enter' && open()}
       data-ticket={pin.key}
     >
-      <b className="mono">{pin.key}</b>
-      <span className="tt trunc">{pin.title}</span>
-      {pin.pips && <Pips ps={pin.pips} />}
-      {pin.criteria && <span className="muted">{t('lane.criteria', pin.criteria)}</span>}
-      {pin.blockers.map((b) => (
-        <span
-          key={b}
-          className="badge line err"
-        >
-          {BLOCKED_GLYPH} {b}
-        </span>
-      ))}
+      <button
+        type="button"
+        className="pin-open"
+      >
+        <b className="mono">{pin.key}</b>
+        <span className="tt trunc">{pin.title}</span>
+        {pin.pips && <Pips ps={pin.pips} />}
+        {pin.criteria && <span className="muted">{t('lane.criteria', pin.criteria)}</span>}
+        {pin.blockers.map((b) => (
+          <span
+            key={b}
+            className="badge line err"
+          >
+            {BLOCKED_GLYPH} {b}
+          </span>
+        ))}
+      </button>
       <span className="grow" />
       {pin.need && (
         <PinNeed

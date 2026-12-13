@@ -1,9 +1,9 @@
 // The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume, autopass,
 // the Watch and Decide models, its settings).
-import { haltText } from '../../client/lane.ts'
+import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
 import { configLabel } from '../../client/models.ts'
 import { t } from '../../i18n/index.ts'
-import type { GateConfig } from '../../protocol.ts'
+import { rankable, type FactoryItem, type GateConfig } from '../../protocol.ts'
 import { sameFamily, type FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
@@ -72,3 +72,21 @@ export const chipMenu = (
   { put }: { put: (p: FactoryProject) => void },
 ): MenuItems =>
   projects.map((p) => ({ label: t('factory.pool.putIn', { project: p.name }), title: key, act: () => put(p) }))
+
+// A queued ticket's place in its project's queue without a drag (factory.rank's before): up, down, to the top; an end
+// disables its own. Not in the queue: none.
+export const rankMenu = (
+  { items, i }: { items: FactoryItem[]; i: FactoryItem },
+  { rank }: { rank: (before: string | null) => void },
+): MenuItems => {
+  if (!rankable(i)) return []
+  const up = rankBefore(items, i, -1),
+    down = rankBefore(items, i, 1),
+    top = queueIn(items, i.project)[0]!
+  return [
+    { label: t('factory.moveUp'), disabled: up === undefined, act: () => rank(up ?? null) },
+    { label: t('factory.moveDown'), disabled: down === undefined, act: () => rank(down ?? null) },
+    { label: t('factory.moveTop'), disabled: top === i, act: () => rank(top.key) },
+    null,
+  ]
+}

@@ -166,7 +166,12 @@ export function Checks({
           <Fragment key={c.name}>
             <div className="line-row">
               <span className="hstack gap-2">
-                <span className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`} />
+                <span
+                  className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`}
+                  role="img"
+                  aria-label={t(`pr.check.${c.state}`)}
+                  title={t(`pr.check.${c.state}`)}
+                />
                 <span className="trunc">{c.name}</span>
               </span>
               {c.state === 'fail' ? (
@@ -181,35 +186,42 @@ export function Checks({
                       {t('pr.rerun')}
                     </button>
                   )}
-                  {c.actions && !o && (
-                    <a
-                      className="link xs"
-                      href={c.url}
-                      aria-expanded={false}
-                      onClick={(e) => (e.preventDefault(), setOpen((x) => ({ ...x, [c.name]: true })), load(c))}
+                  {c.actions && (
+                    <button
+                      type="button"
+                      className="link xs check-log"
+                      aria-expanded={o}
+                      onClick={() => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))}
                     >
                       {t('pr.log')}
-                    </a>
+                    </button>
                   )}
                 </span>
               ) : (
                 <span className="meta flex-none">
                   {timing && <Elapsed {...timing} />}
                   {timing && c.url && ' · '}
-                  {c.url && (
-                    <a
-                      className="link"
-                      href={c.url}
-                      title={c.actions ? undefined : t('pr.openCheck')}
-                      aria-expanded={c.actions ? o : undefined}
-                      onClick={(e) => (
-                        e.preventDefault(),
-                        c.actions ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c)) : links.git(c.url!, host)
-                      )}
-                    >
-                      {t('pr.log')}
-                    </a>
-                  )}
+                  {/* an Actions check's Log shows its tail here (its page: ↗ in the tail's head); another's opens its page */}
+                  {c.url
+                    && (c.actions ? (
+                      <button
+                        type="button"
+                        className="link check-log"
+                        aria-expanded={o}
+                        onClick={() => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))}
+                      >
+                        {t('pr.log')}
+                      </button>
+                    ) : (
+                      <a
+                        className="link"
+                        href={c.url}
+                        title={t('pr.openCheck')}
+                        onClick={(e) => (e.preventDefault(), links.git(c.url!, host))}
+                      >
+                        {t('pr.log')}
+                      </a>
+                    ))}
                 </span>
               )}
             </div>

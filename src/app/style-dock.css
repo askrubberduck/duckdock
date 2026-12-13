@@ -419,6 +419,24 @@
   background: var(--bg);
   font: var(--t-sm)/var(--lh-sm) var(--font-sans);
 }
+/* a dock terminal's row: the whole row opens it (ui.css .hit), its end button sits beside its name and state */
+.term-show {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+/* a check's Log (pr-checks.tsx): a button that shows its log tail, in a text link's look */
+button.link.check-log {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--border-strong);
+}
+button.link.check-log:hover {
+  text-decoration-color: var(--fg);
+}
 /* a script's state words, each after a dot */
 .run-state > * + *::before {
   content: "· ";

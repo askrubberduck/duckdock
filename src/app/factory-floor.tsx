@@ -424,7 +424,14 @@ export function board({
                 />
                 <span className="ink">{p.name}</span>
                 <span className="meta">{mine.length}</span>
-                {you && <span className="dot accent" />}
+                {you && (
+                  <span
+                    className="dot accent"
+                    role="img"
+                    aria-label={t('factory.journal.needs')}
+                    title={t('factory.journal.needs')}
+                  />
+                )}
               </button>
             ),
             ...(off
@@ -461,6 +468,7 @@ export function board({
                           className="card tight dashed"
                           style={pcOf(b.pc)}
                           data-backlog={b.x.key}
+                          aria-haspopup="menu"
                           draggable
                           title={t('factory.pool.dragHint')}
                           onDragStart={(e) => (
@@ -469,6 +477,10 @@ export function board({
                             setTimeout(() => setDrag(chipDrag(b.origin, b.x.key)))
                           )}
                           onDragEnd={() => setDrag('')}
+                          onClick={(e) => {
+                            const r = e.currentTarget.getBoundingClientRect()
+                            backMenu(b, { x: r.left, y: r.bottom })
+                          }}
                           onContextMenu={(e) => (e.preventDefault(), backMenu(b, { x: e.clientX, y: e.clientY }))}
                         >
                           <span className="hstack meta">

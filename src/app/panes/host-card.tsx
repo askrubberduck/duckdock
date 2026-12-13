@@ -36,7 +36,7 @@ export function HostCard({
 }) {
   const { client, pickChat, install, settings } = acts
   const { reconnect, restart, restartLabel, browser } = hostActs(h, acts)
-  const { dot } = hostSt(h)
+  const { dot, word } = hostSt(h)
   const load = useHostLoad(h.name, 'system', h.connected)?.load ?? []
   const ports = useHostLoad(h.name, 'ports', h.connected)?.ports ?? []
   useEffect(() => {
@@ -62,7 +62,12 @@ export function HostCard({
       className="host-card"
     >
       <header>
-        <span className={`dot ${dot}`} />
+        <span
+          className={`dot ${dot}`}
+          role="img"
+          aria-label={word}
+          title={word}
+        />
         <span className="name trunc">{h.name}</span>
         {h.connected ? (
           h.version && (
@@ -74,7 +79,13 @@ export function HostCard({
             </span>
           )
         ) : (
-          <span className="muted">{h.downSince ? <Elapsed from={h.downSince} /> : hostSt(h).word}</span>
+          // its state word only shows: the dot names it
+          <span
+            className="muted"
+            aria-hidden={!h.downSince || undefined}
+          >
+            {h.downSince ? <Elapsed from={h.downSince} /> : word}
+          </span>
         )}
         <span className="acts">
           {newer.length > 0 && (

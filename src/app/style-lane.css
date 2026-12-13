@@ -12,6 +12,16 @@
   overflow: hidden;
   cursor: pointer;
 }
+/* its key and title: the button that opens the ticket, in the pin's own look */
+.pin-open {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: inherit;
+}
 .lane-pin .tt {
   max-width: 300px;
   color: var(--fg);

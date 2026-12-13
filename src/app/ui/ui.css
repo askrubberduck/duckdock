@@ -187,7 +187,7 @@ kbd {
   border-color: var(--fg);
   box-shadow: none;
 }
-.btn:focus-visible {
+.btn:is(:focus-visible, .hit:has(.hit-main:focus-visible)) {
   outline: 1px solid var(--fg);
   outline-offset: 2px;
 }
@@ -1020,6 +1020,37 @@ kbd {
     .place-row,
     .open-split .open-main
   ):active:not(:disabled, [aria-disabled="true"], .off, .on):not(:has(:is(button, input, a, textarea, select):active)) {
+  background: var(--active);
+}
+/* Hit: a row or a chip that one button acts for (.hit-main). The button's ::after covers the frame, so a press anywhere
+   on it is that button's; the frame's other controls sit above it. The frame shows the button's focus ring and press. */
+.hit {
+  position: relative;
+}
+.hit-main {
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  font-weight: inherit;
+  text-align: inherit;
+}
+.hit-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+:where(.hit :is(button, a, input, textarea, select, [tabindex]):not(.hit-main)) {
+  position: relative;
+  z-index: 1;
+}
+.hit:has(.hit-main:focus-visible) {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+.hit-main:focus-visible {
+  outline: none;
+}
+.hit:has(.hit-main:active):not(.on, .off) {
   background: var(--active);
 }
 /* LineRow: a ruled row of a list or a card (system.css .line-row); dense in a tight list, inset inside a framed list */

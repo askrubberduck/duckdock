@@ -310,6 +310,12 @@ html:not(.tablet) .statusbar {
 .btn.ghost.crumb {
   min-width: 0;
 }
+/* the workspace crumb's name: the button that opens its summary, in the crumb's own look */
+.crumb-open {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
 /* a workspace's or chat's row (side.tsx): off line faint, released muted, unread bold, asking in the accent */
 .nav-it.off {
   color: var(--fg-faint);
@@ -858,6 +864,15 @@ input.rename {
 /* the rail's host switcher (main.html .host-pop, side-hosts.tsx): a filter, the counts, a row per host */
 .host-pop {
   width: 264px;
+}
+/* a host's switch button: the whole row switches (ui.css .hit), its reconnect and status buttons beside it */
+.host-pick {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }
 /* the newer duckdock's offer (footer.tsx updateToast): bottom right, above the status bar; the other toasts stay top */
 .uptoast {

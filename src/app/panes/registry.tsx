@@ -398,25 +398,24 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
             {d.mine.map((x) => (
               <div
                 key={x.tid}
-                className="line-row inset"
-                role="button"
-                onClick={() => d.show(x.tid)}
+                className="line-row inset hit"
               >
-                <span className="strong trunc">{d.nameOf(x)}</span>
-                <span className="muted trunc">
-                  {[x.host, wsLabel(ws)].join(' · ')}
-                  <TermState row={d.rowOf(x)} />
-                </span>
-                <span
-                  className="flex-none"
-                  onClick={(e) => e.stopPropagation()}
+                <button
+                  type="button"
+                  className="term-show hit-main"
+                  onClick={() => d.show(x.tid)}
                 >
-                  <IconButton
-                    icon="x"
-                    label={t('term.end')}
-                    onClick={() => d.close(x)}
-                  />
-                </span>
+                  <span className="strong trunc">{d.nameOf(x)}</span>
+                  <span className="muted trunc">
+                    {[x.host, wsLabel(ws)].join(' · ')}
+                    <TermState row={d.rowOf(x)} />
+                  </span>
+                </button>
+                <IconButton
+                  icon="x"
+                  label={t('term.end')}
+                  onClick={() => d.close(x)}
+                />
               </div>
             ))}
           </div>

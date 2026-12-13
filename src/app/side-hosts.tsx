@@ -13,24 +13,27 @@ import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
-// A host's chats by mark (the tablet's status bar shows the same), or why it is off line.
+// A host's chats by mark (the tablet's status bar shows the same), or why it is off line (shown only: the row's dot
+// names it).
 const HostMarks = ({ h }: { h?: HostState }) =>
   h && (
     <span
       className="meta hstack gap-2 flex-none"
       title={h.error}
     >
-      {h.connected
-        ? markCounts(h).map(({ m, n }) => (
-            <span
-              key={m}
-              className="hstack gap-1"
-            >
-              <MarkGlyph m={m} />
-              {n}
-            </span>
-          ))
-        : hostSt(h).word}
+      {h.connected ? (
+        markCounts(h).map(({ m, n }) => (
+          <span
+            key={m}
+            className="hstack gap-1"
+          >
+            <MarkGlyph m={m} />
+            {n}
+          </span>
+        ))
+      ) : (
+        <span aria-hidden>{hostSt(h).word}</span>
+      )}
     </span>
   )
 
@@ -49,7 +52,7 @@ export function HostSwitch({
 }) {
   const [at, setAt] = useState<DOMRect | null>(null),
     [q, setQ] = useState(''),
-    [sub, setSub] = useState<{ items: MenuItems; at: DOMRect } | null>(null)
+    [sub, setSub] = useState<{ label: string; items: MenuItems; at: DOMRect } | null>(null)
   const close = () => (setAt(null), setQ(''), setSub(null))
   const all = at ? items() : [],
     cut = all.indexOf(null),
@@ -64,6 +67,14 @@ export function HostSwitch({
       className="menu host-pop"
       role="dialog"
       aria-label={t('cmd.hosts')}
+      onKeyDown={(e) => {
+        // ↑ ↓ step through the hosts and the actions under them, from the filter too
+        if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return
+        const xs = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-pick]')],
+          n = xs.findIndex((x) => x === document.activeElement)
+        xs.at(e.key === 'ArrowDown' ? (n + 1) % xs.length : n <= 0 ? -1 : n - 1)?.focus()
+        e.preventDefault()
+      }}
     >
       <div className="menu-search">
         <input
@@ -81,26 +92,30 @@ export function HostSwitch({
         {off > 0 && <span className="err">{t('side.offline', { n: off })}</span>}
       </div>
       {hosts.map((it) => (
+        // a row: the host's button switches to it; its reconnect and status buttons sit beside it
         <div
           key={it!.label}
-          role="menuitemradio"
-          aria-checked={it!.checked}
-          tabIndex={0}
           title={it!.title}
-          className={`mi${it!.checked ? ' on' : ''}`}
-          onClick={() => (close(), it!.act?.())}
-          onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (close(), it!.act?.())}
+          className={`mi hit${it!.checked ? ' on' : ''}`}
         >
-          <span className="hstack gap-2 grow">
-            {it!.glyph}
-            <span className="mono trunc">{it!.label}</span>
-          </span>
-          <HostMarks h={state.hosts.find((h) => h.name === it!.label)} />
+          <button
+            type="button"
+            className="host-pick hit-main"
+            data-pick
+            aria-current={it!.checked || undefined}
+            onClick={() => (close(), it!.act?.())}
+          >
+            <span className="hstack gap-2 grow">
+              {it!.glyph}
+              <span className="mono trunc">{it!.label}</span>
+            </span>
+            <HostMarks h={state.hosts.find((h) => h.name === it!.label)} />
+          </button>
           {it!.end}
           <IconButton
             icon="activity"
             label={t('cmd.status')}
-            onClick={(e) => (e.stopPropagation(), card(it!.label, at), close())}
+            onClick={() => (card(it!.label, at), close())}
           />
         </div>
       ))}
@@ -108,22 +123,25 @@ export function HostSwitch({
       {rest.map(
         (it) =>
           it && (
-            <div
+            <button
               key={it.label}
-              role="menuitem"
-              tabIndex={0}
+              type="button"
               className="mi"
+              data-pick
+              aria-haspopup={it.sub ? 'menu' : undefined}
+              aria-expanded={it.sub ? sub?.label === it.label : undefined}
               onClick={(e) =>
-                it.sub ? setSub({ items: it.sub, at: e.currentTarget.getBoundingClientRect() }) : (close(), it.act?.())
+                it.sub
+                  ? setSub({ label: it.label, items: it.sub, at: e.currentTarget.getBoundingClientRect() })
+                  : (close(), it.act?.())
               }
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.click()}
             >
               <span className="hstack gap-2 grow">
                 {it.glyph}
                 <span>{it.label}</span>
               </span>
               {it.sub && <Icon name="chevronRight" />}
-            </div>
+            </button>
           ),
       )}
       {sub && (
@@ -150,7 +168,13 @@ export function HostSwitch({
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => (at ? close() : setAt(e.currentTarget.getBoundingClientRect()))}
       >
-        {curH && <span className={`dot ${hostSt(curH).dot}`} />}
+        {curH && (
+          <span
+            className={`dot ${hostSt(curH).dot}`}
+            role="img"
+            aria-label={hostSt(curH).word}
+          />
+        )}
         <span className="mono strong trunc">{curHost}</span>
         {otherN > 0 && <span className="badge-need">{otherN}</span>}
         <Icon
