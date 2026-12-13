@@ -370,10 +370,6 @@ input.rename {
   color: var(--accent-fg);
   font: 600 8px/1 var(--font-sans);
 }
-/* a chat tab with an unread reply: bold, whatever its most urgent mark; one that asks keeps the accent */
-.chat-tab.unread .tt {
-  font-weight: 600;
-}
 .chat-tab.tt-text .tt {
   color: var(--fg);
 }
