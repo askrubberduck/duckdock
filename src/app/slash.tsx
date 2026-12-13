@@ -1,14 +1,22 @@
 /** @jsxImportSource react */
 // The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands;
-// while it is an @ or # word in a chat's composer, what it may name (client/complete.ts), in the same popup.
+// while it is an @ or # word in a chat's or a new chat's composer, what it may name (client/complete.ts), in the same popup.
 import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
-import { complete, mentionAt, pickMention, tagSpans, useMentions, type Mention } from '../client/complete.ts'
+import {
+  complete,
+  mentionAt,
+  pickMention,
+  tagSpans,
+  useMentions,
+  type Mention,
+  type MentionAt,
+} from '../client/complete.ts'
 import { askSlash, builtins, peekSlash, slashAt, slashKey, slashMatches, type SlashSrc } from '../client/slash.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Session, SlashCommand } from '../protocol.ts'
+import type { SlashCommand } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { Icon } from './ui/icons.tsx'
@@ -23,7 +31,7 @@ export function useSlash(
   src: Src | undefined,
   text: string,
   setText: (s: string) => void,
-  chat?: Session, // the chat whose composer this is: @ and # complete
+  dest?: MentionAt, // where the composer's message goes, a chat's or a new chat's: @ and # complete
 ) {
   const key = host && src ? slashKey(host, src) : ''
   const [cmds, setCmds] = useState<SlashCommand[]>([])
@@ -69,9 +77,9 @@ export function useSlash(
       : []
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
   const c = Math.min(caret, text.length),
-    word = ((w) => w && `${w.mark}${w.q}`)(chat && !at ? mentionAt(text, c) : null) || undefined
+    word = ((w) => w && `${w.mark}${w.q}`)(dest && !at ? mentionAt(text, c) : null) || undefined
   const [adding, setAdding] = useState(false) // the + menu is open: its search reads the candidates too
-  const can = useMentions(call, host, chat, !!word || text.includes('@') || adding) // a tag typed or recalled: files to mark
+  const can = useMentions(call, host, dest, !!word || text.includes('@') || adding) // a tag typed or recalled: files to mark
   const comp = (can && word !== shut && complete(text, c, can)) || null,
     refs = comp?.items ?? []
   const pickRef = (m: Mention) => {
@@ -199,7 +207,7 @@ export function useSlash(
     onKey,
     onSelect,
     marks: can ? tagSpans(text, can) : [],
-    refs: chat ? { find, put, open: setAdding } : undefined,
+    refs: dest ? { find, put, open: setAdding } : undefined,
   }
 }
 

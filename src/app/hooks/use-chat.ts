@@ -1,5 +1,6 @@
 import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
+import { chatAt } from '../../client/complete.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { peekStatus } from '../../client/scope.ts'
@@ -131,7 +132,7 @@ export function useChat({
       : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
     text,
     setText,
-    composing ? undefined : cur?.session,
+    composing ? project && { project: project.id, ...(wsRow && { ws: wsRow.ws.id }) } : cur && chatAt(cur.session),
   )
   const agent = pickSel.agent
   const hostSettings = hostView && hostView.host

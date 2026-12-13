@@ -892,6 +892,7 @@ export function App({ deps }: { deps: AppDeps }) {
     formPrompt: form.formPrompt,
     submitForm: form.submitForm,
     slashList: slash.slashList,
+    mentionList: slash.mentionList,
     slashErr: comp.slashErr,
   })
   const { approval, status } = statusView({

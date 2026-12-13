@@ -10,6 +10,7 @@ import {
   refsIn,
   type BoardChat,
   type MessageRef,
+  type ProjectId,
   type Session,
   type SessionId,
   type WorkspaceId,
@@ -96,24 +97,28 @@ export function tagSpans(text: string, src: MentionSrc) {
     .map((r): [number, number] => [r.from, r.to])
 }
 
-// What a chat's message may name, as hostd reads it at send: its project's other live chats, the origin's on other
-// hosts, its workspace's files and its project's listed tickets. on: a word is typed; the reads go out as it opens.
-export function useMentions(call: Client['call'], host: string | undefined, s: Session | undefined, on: boolean) {
-  const ws = s?.workspace.id,
-    project = s?.workspace.projectId
+// Where a composer's message goes: its project, its workspace (none: a new one, no files yet) and the chat (none: a new
+// chat, its first message).
+export type MentionAt = { project: ProjectId; ws?: WorkspaceId; self?: SessionId }
+export const chatAt = (s: Session): MentionAt => ({ project: s.workspace.projectId, ws: s.workspace.id, self: s.id })
+// What a message may name, as hostd reads it at send: its project's other live chats, the origin's on other hosts, its
+// workspace's files and its project's listed tickets. on: a word is typed; the reads go out as it opens.
+export function useMentions(call: Client['call'], host: string | undefined, at: MentionAt | undefined, on: boolean) {
+  const ws = at?.ws,
+    project = at?.project
   useEffect(() => {
-    if (!on || !host || !ws || !project) return
-    void readHost(call, host, 'files', { ws }).catch(() => {})
+    if (!on || !host || !project) return
+    if (ws) void readHost(call, host, 'files', { ws }).catch(() => {})
     void readHost(call, host, 'remote', { project }).catch(() => {})
-  }, [on, host, ws])
+  }, [on, host, ws, project])
   const files = useDomainValue('hosts', (x) => (host && ws ? x.by[host]?.reads[readKey('files', { ws })]?.v : null))
   const remote = useDomainValue('hosts', (x) =>
     host && project ? x.by[host]?.reads[readKey('remote', { project })]?.v : null,
   )
-  if (!s || !project) return null
+  if (!project) return null
   const h = state.hosts.find((x) => x.name === host),
     origin = h?.projects.find((p) => p.id === project)?.approvedOrigin,
-    names = refNames(h?.sessions ?? [], remote ?? [], s.id, project)
+    names = refNames(h?.sessions ?? [], remote ?? [], at?.self, project)
   return {
     chats: h?.sessions.filter((x) => names.get(x.id) === x.id) ?? [],
     ws,

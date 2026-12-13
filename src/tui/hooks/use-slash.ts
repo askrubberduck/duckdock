@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
+import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import { labsTyped } from '../../client/labs.ts'
 import { readLabs } from '../../client/prefs.ts'
 import {
@@ -18,7 +18,7 @@ import { t } from '../../i18n/index.ts'
 import { type AgentKind } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
-import { formProject, isShell } from '../nav.ts'
+import { formProject, isShell, wsChoices } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Composer } from './use-composer.ts'
 import { type ChatForm } from './use-form.tsx'
@@ -26,7 +26,7 @@ import { type Nav } from './use-nav.ts'
 import { type Prompts } from './use-prompts.ts'
 
 // The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own; in the composer an @
-// or # word's candidates (client/complete.ts) in the same menu.
+// or # word's candidates (client/complete.ts) in the same menu, and in the form's message.
 const TAG_HL = 1 // the composer's tag highlights, as one ref
 type SlashModel = Pick<ChatForm, 'formPrompt'>
   & Pick<Nav, 'cur' | 'focus' | 'pop' | 'popRef'>
@@ -124,7 +124,14 @@ export function useSlash(m: SlashModel) {
   const [ment, setMent] = useState<{ text: string; caret: number } | null>(null)
   const [mentShut, setMentShut] = useState<string | null>(null) // the word esc closed it at
   const [tagged, setTagged] = useState(false) // the composer's text holds an @: its files and remote chats get read
-  const can = useMentions(call, cur?.host.name, cur?.session, !!ment || tagged)
+  // the form's: its project, and its workspace unless a new one
+  const formWs = formSlash && wsChoices(ask!.host).find((c) => c.label === formSlash.values.workspace)?.id
+  const can = useMentions(
+    call,
+    ask?.host,
+    formSlash ? formProj && { project: formProj, ...(formWs && { ws: formWs }) } : cur && chatAt(cur.session),
+    !!ment || tagged,
+  )
   const canRef = useRef(can)
   canRef.current = can
   // The tags hostd reads, as a ticket link looks (markup.link.label), set on the textarea itself: no render a key.
@@ -161,11 +168,7 @@ export function useSlash(m: SlashModel) {
     return (
       (can
         && w
-        && !formSlash
-        && !pop
-        && focus === 'composer'
-        && !asking
-        && !questing
+        && (formSlash || (!pop && focus === 'composer' && !asking && !questing))
         && mentShut !== s.slice(w.from, c)
         && complete(s, c, can))
       || null
@@ -186,7 +189,7 @@ export function useSlash(m: SlashModel) {
     const q = at?.q ?? null,
       list = q === slashQ ? slashList : slashOf(q, !!at && !at.whole),
       idx = q === slashQ ? slashIdx : 0
-    if (!ta || !at || !list.length) return !form && !!ta && mentionKey(id, s, caret(ta))
+    if (!ta || !at || !list.length) return !!ta && mentionKey(ta, id, s, caret(ta))
     const enter = id === 'return' || id === 'kpenter'
     if (enter && list.some((c) => c.name === q)) return false // complete already: submit sends it
     if (id === 'down' || id === 'up') setSlashIdx((i) => (i + (id === 'down' ? 1 : list.length - 1)) % list.length)
@@ -201,10 +204,9 @@ export function useSlash(m: SlashModel) {
     else return false
     return true
   }
-  function mentionKey(id: string, s: string, c: number) {
-    const ta = inputRef.current,
-      m = mentionOf(s, c)
-    if (!ta || !m) return false
+  function mentionKey(ta: NonNullable<typeof inputRef.current>, id: string, s: string, c: number) {
+    const m = mentionOf(s, c)
+    if (!m) return false
     const enter = id === 'return' || id === 'kpenter',
       n = m.items.length
     if (id === 'down' || id === 'up') setSlashIdx((i) => (i + (id === 'down' ? 1 : n - 1)) % n)
@@ -223,7 +225,8 @@ export function useSlash(m: SlashModel) {
   function reslash() {
     if (formPrompt(popRef.current)) {
       const fa = formRef.current
-      return void setSlash(fa ? slashAt(fa.plainText, caret(fa)) : null)
+      setSlash(fa ? slashAt(fa.plainText, caret(fa)) : null)
+      return void setMent(fa && mentionAt(fa.plainText, caret(fa)) ? { text: fa.plainText, caret: caret(fa) } : null)
     }
     const ta = inputRef.current
     const shell = !ta || !cur || isShell(drafts.current.get(cur.key))
