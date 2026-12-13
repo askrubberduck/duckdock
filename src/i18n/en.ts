@@ -2204,7 +2204,7 @@ export const en = {
   'tui.btwKeys': 'f follow up · r return · k keep · d dismiss · o open · esc · on the newest side question',
   'tui.btwTo': '→ side question · esc cancels',
   'run.waitSub': 'waits for subchat «{title}»',
-  'run.subsWork': '{n} subchat running|{n} subchats running',
+  'run.subsWork': '{n} running',
   'run.subsAsk': '{n} waits for you|{n} wait for you',
   'run.subAsks': 'waits for you',
   'tasks.subs': 'Subchats',

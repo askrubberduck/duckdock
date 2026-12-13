@@ -111,7 +111,7 @@ test("a chat's children: each kind in its group, by state then newest first, cou
   ])
   expect(childRow(l.groups[0]!.rows[3]!, chat).note).toBe('side question · claude · idle')
   expect(childRow(l.groups[1]!.rows[8]!, chat).note).toBe('stopped · 0 tool uses')
-  expect(childChip(l)).toBe('waits for subchat «Port it» · 1 waits for you · 4 failed · 5 subchats running')
+  expect(childChip(l)).toBe('waits for subchat «Port it» · 1 waits for you · 4 failed · 5 running')
   // Archive finished takes the done and failed ones, not a subchat the human wrote to; a hidden subagent is not listed
   const own = s({ id: 'mine', parent: 'c', child: { own: true, from: 0, costUsd: 0 } })
   const kept = childList({ sessions: [...sessions, own] }, chat, es, { hidden: ['ok', 't-gone'] })
@@ -128,7 +128,7 @@ test("a chat's children: each kind in its group, by state then newest first, cou
   // none of them active: how many there are; no children: no groups
   setLang('ru')
   expect(childChip({ count: { asks: 0, failed: 0, running: 0, done: 5 } })).toBe('5 подчатов')
-  expect(childChip({ count: { asks: 0, failed: 0, running: 2, done: 1 } })).toBe('2 подчата работают')
+  expect(childChip({ count: { asks: 0, failed: 0, running: 2, done: 1 } })).toBe('2 работают')
   setLang('en')
   expect(childList({ sessions: [chat] }, s({ id: 'c' }), []).groups).toEqual([])
 })

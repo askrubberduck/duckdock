@@ -2216,7 +2216,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.btwKeys': 'f уточнить · r вернуть · k оставить · d убрать · o открыть · esc · для новейшего вопроса',
   'tui.btwTo': '→ побочный вопрос · esc отмена',
   'run.waitSub': 'ждёт ответа подчата «{title}»',
-  'run.subsWork': '{n} подчат работает|{n} подчата работают|{n} подчатов работают',
+  'run.subsWork': '{n} работает|{n} работают|{n} работают',
   'run.subsAsk': '{n} ждёт вас|{n} ждут вас|{n} ждут вас',
   'run.subAsks': 'ждёт вас',
   'tasks.subs': 'Подчаты',
