@@ -202,7 +202,7 @@ test("antigravity MCP names: the longest server that fits is the tool's", () => 
 test('antigravity: session/new takes the MCP servers and the project prompt; a turn per prompt, with its usage', () =>
   withAgy(async (sent) => {
     const c = agyChat({
-      model: 'gemini-3.8-flash-low',
+      model: 'gemini-3.8-flash-low', // a full id from before 0.10.0, when each level was its own model: it runs as it is
       instructions: 'Be brief.',
       mcp: { command: 'duckdock', args: ['mcp'], env: { DUCKDOCK_MCP_TOKEN: 't' } },
       servers: { gh: { command: 'duckdock', args: ['mcp', '--relay', 'gh'], env: {} } },
@@ -215,8 +215,8 @@ test('antigravity: session/new takes the MCP servers and the project prompt; a t
       { type: 'assistant_text', text: 'hi there' },
       {
         type: 'turn_complete',
-        model: 'gemini-3.8-flash-low',
-        usage: [{ model: 'gemini-3.8-flash-low', tokens: { in: 10, out: 2, cacheRead: 5, cacheWrite: 0 } }],
+        model: 'gemini-3.8-flash',
+        usage: [{ model: 'gemini-3.8-flash', tokens: { in: 10, out: 2, cacheRead: 5, cacheWrite: 0 } }],
       },
     ])
     expect(a.agentSessionId).toBe('s-1')
@@ -507,12 +507,54 @@ for (const how of ['interrupt', 'stop'] as const)
       expect((await sent()).some((m) => m.method === 'session/prompt')).toBe(false)
     }))
 
-test("antigravity models: agy models' id\\tname lines", async () => {
+test("antigravity models: agy models' id\\tname lines, a model's levels as its efforts, medium else the middle", async () => {
   expect((await withAgy(() => listAgyModels({ cwd: tmpdir() }))).models).toEqual([
-    { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', efforts: [] },
-    { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', efforts: [] },
+    { id: 'gemini-4-argon', name: 'Gemini 4 Argon', efforts: ['high', 'low'], defaultEffort: 'low' },
+    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', efforts: ['high', 'medium', 'low'], defaultEffort: 'medium' },
+    { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)', efforts: [] },
   ])
 })
+
+test("antigravity: the effort goes in agy's model id, from the models session/new lists; never as thought_level", () =>
+  withAgy(async (sent) => {
+    const c = agyChat({ model: 'gemini-4-argon' }) // no effort: its default, the lower middle of low and high
+    const a = await c.start
+    expect((await c.turn(a, 'hi')).at(-1)).toMatchObject({
+      type: 'turn_complete',
+      model: 'gemini-4-argon',
+      usage: [{ model: 'gemini-4-argon' }],
+    })
+    await a.configure!({ model: 'gemini-4-argon', effort: 'high' })
+    await a.configure!({ model: 'gemini-4-argon', effort: 'xhigh' }) // not one of its levels: the default
+    await a.configure!({ model: 'gemini-3.8-flash' })
+    await a.configure!({ effort: 'low' }) // the chat's model, at that level
+    await a.configure!({ model: 'gemini-pro-orchestrator' })
+    await a.stop()
+    const ms = await sent()
+    expect(ms.filter((m) => m.method === 'session/set_model').map((m) => m.params.modelId)).toEqual([
+      'gemini-4-argon-low',
+      'gemini-4-argon-high',
+      'gemini-4-argon-low',
+      'gemini-3.8-flash-medium',
+      'gemini-3.8-flash-low',
+      'gemini-pro-orchestrator',
+    ])
+    expect(ms.some((m) => m.method === 'session/set_config_option')).toBe(false)
+  }))
+
+test("antigravity: a chat with agy's own model reads it back without the level; a session that lists none sends the id", () =>
+  withAgy(async (sent) => {
+    const c = agyChat({})
+    const a = await c.start
+    expect((await c.turn(a, 'hi')).at(-1)).toMatchObject({ type: 'turn_complete', model: 'gemini-4-argon' })
+    await a.stop()
+    const r = await agyChat({ resume: 'c-9' }).start // agy's resume answer here lists no models
+    await r.configure!({ model: 'gemini-4-argon', effort: 'high' })
+    await r.stop()
+    expect((await sent()).filter((m) => m.method === 'session/set_model').map((m) => m.params.modelId)).toEqual([
+      'gemini-4-argon',
+    ])
+  }))
 
 test('antigravity plan: RequestFeedback artifacts yield proposal on end_turn; false, cancelled and readOnly do not', () =>
   withAgy(async () => {

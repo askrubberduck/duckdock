@@ -116,8 +116,14 @@ export const MODELS: Record<AgentKind, ModelInfo[]> = {
     { id: 'opencode/cat-jam-free', name: 'Cat Jam Free', provider: 'OpenCode', efforts: E },
   ],
   antigravity: [
-    { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', efforts: [] },
-    { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', efforts: [] },
+    {
+      id: 'gemini-4-argon',
+      name: 'Gemini 4 Argon',
+      efforts: ['high', 'xhigh', 'medium', 'low'],
+      defaultEffort: 'medium',
+    },
+    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', efforts: ['medium', 'high', 'low'], defaultEffort: 'medium' },
+    { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)', efforts: [] },
   ],
   grok: [
     {

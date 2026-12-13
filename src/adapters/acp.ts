@@ -4,6 +4,7 @@ import {
   acpPeek,
   acpResult,
   acpUpdateParams,
+  type AcpModel,
   type AcpPromptResult,
   type AcpUpdate,
 } from '../external-acp-schema.ts'
@@ -56,7 +57,13 @@ const TURN: ReadonlySet<unknown> = new Set([
 ])
 
 // A call's name as hostd reads it, with its input where that is not its rawInput.
+export type { AcpModel }
 export type AcpTool = string | { name: string; input: unknown }
+// duckdock's model and effort as the agent's model id, from the models the session lists (id), and back (of).
+export interface AcpModelIds {
+  id(model: string, effort: string | undefined, listed: AcpModel[]): string
+  of(id: string, listed: AcpModel[]): string
+}
 export type AcpNamedTool = Exclude<AcpTool, string> & { unwrapped?: true }
 const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>): AcpNamedTool =>
   typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : { ...t, unwrapped: true }
@@ -232,7 +239,8 @@ export interface AcpAsk {
 
 // An ACP agent's own parts. name: its errors' prefix; label: its CLI in messages; argv: its ACP server; meta:
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
-// session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
+// session/set_config_option configId of the effort; model: an agent whose effort is part of its model id (no effort then);
+// modes: its plan and work modes' ids; planNotes:
 // its plan proposals; quota: its text that ends a turn out of quota; broken: its text that ends a turn because the
 // process cannot run another (the turn is an exit, not a turn_complete); limitReset: when a limit with no reset of its own
 // ends (null: unknown); env: over the chat's own; edits: it
@@ -247,7 +255,8 @@ interface AcpHooks {
   argv: (o: AdapterStart) => string[]
   meta: (o: AdapterStart) => object | undefined
   toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, unwrapped?: AcpNamedTool) => AcpTool
-  effort: string
+  effort?: string
+  model?: AcpModelIds
   modes: { plan: string; work: string }
   planNotes?: (st: AcpState) => AcpPlanNotes
   quota?: RegExp
@@ -297,6 +306,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   const notes: AcpPlanNotes = h.planNotes?.(st) ?? { note() {}, proposal: undefined, reset() {} }
   let sessionId = opts.resume ?? ''
   let model = opts.model,
+    agentModel: string | undefined, // the id the agent runs (h.model's id of model and effort)
+    listed: AcpModel[] = [],
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
   let wanted = plan // the mode the human is in or asked for; the agent's own word ends no plan of one that asks (h.edits)
@@ -505,10 +516,15 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       if (stopped) return
       sessionId = r.sessionId ?? sessionId
       if (!sessionId) throw new Error(`${h.label} session/new: no sessionId`)
-      if (model && model !== r.models?.currentModelId) await call('session/set_model', { sessionId, modelId: model })
-      else if (!model) model = r.models?.currentModelId ?? undefined
+      listed = r.models?.availableModels ?? []
+      const current = r.models?.currentModelId ?? undefined
+      const want = model && (h.model?.id(model, effort, listed) ?? model)
+      if (want && want !== current) await call('session/set_model', { sessionId, modelId: want })
+      agentModel = want ?? current
+      model ??= current
+      if (model && h.model) model = h.model.of(model, listed)
       if (stopped) return
-      if (effort) await call('session/set_config_option', { sessionId, configId: h.effort, value: effort })
+      if (effort && h.effort) await call('session/set_config_option', { sessionId, configId: h.effort, value: effort })
       if (stopped) return
       if (plan || opts.resume) await setMode(plan)
       if (stopped) return
@@ -685,9 +701,12 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     async configure(c) {
       await ready
       if (!up) throw new Error(ended ?? `${h.name}: stopped`)
-      if (c.model && c.model !== model) await call('session/set_model', { sessionId, modelId: c.model })
-      if (c.model) model = c.model
-      if (c.effort && c.effort !== effort)
+      const target = h.model ? (c.model ?? model) : c.model // an effort of its own model's id: that model again
+      const want = target && (h.model?.id(target, c.effort, listed) ?? target)
+      if (want && want !== agentModel) await call('session/set_model', { sessionId, modelId: want })
+      if (want) agentModel = want
+      if (c.model) model = h.model?.of(c.model, listed) ?? c.model
+      if (c.effort && c.effort !== effort && h.effort)
         await call('session/set_config_option', { sessionId, configId: h.effort, value: c.effort })
       effort = c.effort
       const on = !!c.plan || !!opts.readOnly

@@ -7,9 +7,18 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
+// agy's listing: a model once for each thinking level, and one without a level.
+const MODELS = [
+  ["gemini-4-argon-high", "Gemini 4 Argon (High)"],
+  ["gemini-4-argon-low", "Gemini 4 Argon (Low)"],
+  ["gemini-3.8-flash-high", "Gemini 3.8 Flash (High)"],
+  ["gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)"],
+  ["gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)"],
+  ["gemini-pro-orchestrator", "Orchestrator (Carbon)"],
+];
 if (args[0] === "models") {
   console.error("Fetching available models...");
-  console.log("gemini-4-argon-high\tGemini 4 Argon (High)\ngemini-3.8-flash-low\tGemini 3.8 Flash (Low)");
+  console.log(MODELS.map((m) => m.join("\t")).join("\n"));
   process.exit(0);
 }
 const log = (m: unknown) => process.env.FAKE_AGY_LOG && appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(m) + "\n");
@@ -161,7 +170,13 @@ for await (const line of console) {
   if (m.method === "session/cancel") cancel();
   else if (m.method === "session/prompt")
     void prompt(m.id, m.params.prompt.find((b: { type: string; text?: string }) => b.type === "text")?.text ?? "");
-  else if (m.method === "session/new") out({ id: m.id, result: { sessionId: "s-1", models: { currentModelId: "gemini-4-argon-medium" } } });
+  else if (m.method === "session/new") out({
+      id: m.id,
+      result: {
+        sessionId: "s-1",
+        models: { currentModelId: "gemini-4-argon-high", availableModels: MODELS.map(([modelId, name]) => ({ modelId, name })) },
+      },
+    });
   else if (m.method === "session/resume" && m.params.sessionId === "gone")
     out({ id: m.id, error: { code: -32603, message: "Failed to read session gone" } });
   else if (m.method === "session/set_mode" && process.env.FAKE_AGY_FAIL_MODE === m.params.modeId)
