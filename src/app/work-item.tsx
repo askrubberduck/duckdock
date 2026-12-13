@@ -36,6 +36,7 @@ import type { PullRequest, Session, TodoItem } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
+import { useAsk } from './hooks/use-ask.ts'
 import { Findings, Pips, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
@@ -83,7 +84,7 @@ export function Item({
   const lists = useFactoryLists(client, up, lab('factory'))
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [asking, setAsking] = useState<ReturnType<typeof dropAsk> | null>(null) // a Drop, asked first
+  const asks = useAsk<ReturnType<typeof dropAsk>>(() => i && `${i.key}/${i.state}`) // a Drop, asked first
   // E: Edit, outside a field
   useEffect(() => {
     if (!v || editing) return
@@ -134,7 +135,8 @@ export function Item({
   const reviews = useReviews(client, host, i, hasPr(i, log))?.v
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
-    need = i && needKind(i)
+    need = i && needKind(i),
+    asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
   const reviewer = i && chatOf(i.reviewer)
@@ -433,7 +435,7 @@ export function Item({
                               <button
                                 key={x}
                                 className={x === 'drop' ? 'btn danger sm' : k === 0 ? 'btn sm solid' : 'btn sm'}
-                                onClick={() => (x === 'drop' ? setAsking(dropAsk(i.key, go)) : go())}
+                                onClick={() => (x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go())}
                               >
                                 {resolveLabel(i, x)}
                               </button>
@@ -444,7 +446,7 @@ export function Item({
                             text={asking.text}
                             label={asking.label}
                             act={asking.act}
-                            close={() => setAsking(null)}
+                            close={asks.close}
                           />
                         )}
                         {(need === 'ask' || need === 'watch') && chatOf(i.session) && (
@@ -631,7 +633,7 @@ export function Item({
                               >
                                 {t('page.evidence')}{' '}
                                 <Icon
-                                  name="arrowUpRight"
+                                  name="messageSquare"
                                   size={12}
                                 />
                               </button>

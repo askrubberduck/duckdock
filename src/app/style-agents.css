@@ -109,6 +109,9 @@
 .modal.prov-modal .pick-list {
   height: 50vh;
 }
+.prov-modal button.row {
+  width: 100%;
+}
 .prov-modal .row-chev {
   display: inline-flex;
   color: var(--fg-muted);

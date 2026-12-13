@@ -264,7 +264,7 @@ summary.tool-line:hover {
 }
 /* a step's output: on hover or focus only, always on touch; an error's reason stays */
 @media (hover: hover) {
-  .tool-line:not(:hover, :focus-within) .out {
+  html:not(.phone, .tablet) .tool-line:not(:hover, :focus-within) .out {
     display: none;
   }
 }

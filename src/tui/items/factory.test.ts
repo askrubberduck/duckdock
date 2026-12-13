@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts'
 import { state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { cardOf, factoryItems, factoryLayout, paint, screenOf, type FactoryActions } from './factory.ts'
@@ -31,7 +32,7 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   return {
-    setPop: (p) => void (p && typeof p !== 'function' && pops.push(p)),
+    setPop: (p) => void ((p = typeof p === 'function' ? p(pops.at(-1) ?? null) : p) && pops.push(p)),
     call: (...a) => (
       calls.push(a),
       Promise.resolve(a[1] === 'workspace.list' ? [] : a[1] === 'factory.list' ? list([]) : { id: 'w1' }) as never
@@ -160,6 +161,17 @@ test("the card's gate: the app's verdict keys k d c r, c's note asked; its class
   expect(Object.keys(card(factoryItem(p1, 'FP-1', 'proposed', 0, { writes: w })).c.opts)).toEqual(
     expect.not.arrayContaining(['r']),
   )
+  // kill, drop and stop ask first: no call goes out on the key alone
+  for (const [st, k, ask] of [
+    ['proposed', 'k', 'factory.killAsk'],
+    ['waiting-human', 'd', 'factory.dropAsk'],
+    ['working', 'x', 'factory.stopAsk'],
+  ] as const) {
+    const x = card(factoryItem(p1, 'DD-1', st, 0))
+    await pick(x.c, k)
+    expect(x.pops.at(-1)).toMatchObject({ k: 'choose', text: t(ask, { key: 'DD-1' }) })
+    expect(x.calls).toEqual([])
+  }
 })
 test("the card's D: its workspace's changes, by workspace, only while its host lists it unarchived (M17)", () => {
   const ws = asWorkspaceId('w9'),

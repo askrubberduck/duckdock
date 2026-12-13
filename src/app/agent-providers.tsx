@@ -350,8 +350,9 @@ function AddProvider({
     const opened = open === p.id
     return (
       <div key={p.id}>
-        <div
+        <button
           className={`row${opened ? ' on' : ''}`}
+          aria-expanded={opened}
           onClick={() => setOpen(opened ? null : p.id)}
         >
           <span className={`row-chev${opened ? ' open' : ''}`}>
@@ -373,7 +374,7 @@ function AddProvider({
               {t('providers.connected')}
             </span>
           )}
-        </div>
+        </button>
         {opened && (
           <div className="prov-form">
             {p.env[0] && (

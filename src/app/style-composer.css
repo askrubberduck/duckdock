@@ -535,7 +535,7 @@ html.phone .qm-hint:not(.important) {
 }
 /* a task's stop: on hover or focus; always on touch, where no hover shows it */
 @media (hover: hover) {
-  .tasks-pop .hrow:not(:hover) > .task-stop:not(:focus-within) {
+  html:not(.phone, .tablet) .tasks-pop .hrow:not(:hover) > .task-stop:not(:focus-within) {
     visibility: hidden;
   }
 }

@@ -19,7 +19,7 @@ const buttons = (n: ReactNode): ReactElement<any>[] =>
       : buttons((n.props as any).children)
 
 // The children chip's list: its groups' headings, a row a child (a click opens it beside, ⌘-click in a tab), its own
-// buttons (↗ a tab; a chat child archives; a subagent shows in the chat, continues in a subchat, hides, a background
+// buttons (open in a tab; a chat child archives; a subagent shows in the chat, continues in a subchat, hides, a background
 // one stops), then a new subchat. A subagent whose call is not loaded is off: it has no pane. Archive finished leads
 // while a child is done or failed, not one the human wrote to; it takes those, and shows its progress while it runs. A
 // hidden subagent is not listed. A subchat has no subchat of its own.

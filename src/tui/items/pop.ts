@@ -21,9 +21,15 @@ export type Cur = NonNullable<ReturnType<typeof selectedRow>>
 export type SetPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => void
 export type Run = (p: Promise<unknown>) => unknown
 // A choice's pick that cannot be undone asks first; it nests under that choice, so another key goes back to it. y acts
-// and closes that choice too: it shows the state from before.
+// and closes that choice too: it shows the state from before. Call it from a choice's opts only.
 export const sure = (setPop: SetPop, text: string, act: () => unknown) =>
-  setPop({ k: 'choose', text, at: Date.now(), opts: { y: () => (setPop((p) => p?.up?.up ?? null), act()) } })
+  setPop((p) => ({
+    k: 'choose',
+    text,
+    at: Date.now(),
+    opts: { y: () => (setPop((q) => q?.up?.up ?? null), act()) },
+    ...(p && { up: p }),
+  }))
 
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 // The factory settings' agent pick (modelPick, as the chat's model menu): head, choices that are no agent's model (a

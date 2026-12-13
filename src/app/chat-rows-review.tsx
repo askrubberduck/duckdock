@@ -14,6 +14,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type Review } from '../protocol.ts'
 import { HostDown } from './chat-cards.tsx'
 import { type Link } from './chat-rows.tsx'
+import { Icon } from './ui/icons.tsx'
 
 // What a review card does (main.tsx): a finding's file opens the diff there; dismiss asks workspace.review_dismiss.
 export const ReviewAct = createContext<
@@ -77,7 +78,11 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
                 className="link mono xs"
                 onClick={() => act?.open(f.file)}
               >
-                {`${f.file}:${f.line} ↗`}
+                {`${f.file}:${f.line} `}
+                <Icon
+                  name="diff"
+                  size={12}
+                />
               </button>
             </span>
             {f.state !== 'open' && <span className="xs muted">{findingNote(f)}</span>}
