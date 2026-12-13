@@ -166,8 +166,10 @@ export default function ChangesView({
   const [lit, setLit] = useState<string | null>(null) // the header just scrolled to: it flashes
   const view = useRef<CodeViewHandle<Mark, undefined>>(null)
   const jumped = useRef(false) // the first jump is instant: the view just opened
+  // a phone, or a chat width below full (the diff takes it: style-dock.css), has no room for two sides
   const phone = usePhone(),
-    style = phone ? 'unified' : (prefs().diffStyle ?? 'unified') // a phone has no room for two sides
+    oneCol = phone || prefs().chatWidth !== 'full',
+    style = oneCol ? 'unified' : (prefs().diffStyle ?? 'unified')
   const acts = useRef<Acts>(null!)
   acts.current = {
     open: setBox,
@@ -305,7 +307,7 @@ export default function ChangesView({
             </span>
           )}
         </span>
-        {!phone && (
+        {!oneCol && (
           <Seg
             name="diffStyle"
             value={style}
