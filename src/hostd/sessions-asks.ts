@@ -92,6 +92,12 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
   const attsOf = (p: Atts): Atts | undefined =>
     p.images?.length || p.files?.length ? { images: p.images, files: p.files } : undefined
   const attached = (a?: Atts) => a && { text: 'Attachments for my comment on the plan.', ...a }
+  // The deny reaches the agent before them: it is told they come, or it answers a comment whose files it has not seen.
+  // An agent that takes no message mid-turn gets them only after its turn: it is not told to wait.
+  const attsFollow = (midTurn: boolean) =>
+    midTurn
+      ? 'My attachments for this comment come in the next message. Wait for them before you answer.'
+      : 'My attachments for this comment come after this turn.'
   async function answerProposal(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
     const plan = planOf(ev)
     if (!plan) throw new HostError('stale', 'the full plan is unavailable')
@@ -369,16 +375,18 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
       if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
       if (said && !reason && !steer) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
-      const a = await l.adapter
-      a.approve(p.id, decision, steer ? undefined : p.message, p.to || p.stop ? true : undefined)
+      const a = await l.adapter,
+        atts = attsOf(p),
+        midTurn = AGENT_TRAITS[must(p.session).agent].steersMidTurn,
+        told = atts ? [p.message, attsFollow(midTurn)].filter(Boolean).join('\n\n') : p.message
+      a.approve(p.id, decision, steer ? undefined : told, p.to || p.stop ? true : undefined)
       if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
       if (p.stop) await turns.interrupt({ session: p.session }) // as the human's interrupt: queue, shells, the other asks
       // A plan's allow message or its comment's attachments go into the turn the answer goes on with; an agent that
       // takes no message mid-turn gets them after the turn, from the queue.
-      const later = steer ? { text: steer } : attached(attsOf(p))
+      const later = steer ? { text: steer } : attached(atts)
       if (later) {
-        const s = db.get(p.session)
-        const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
+        const via: Via = midTurn ? {} : { queue: true }
         await turns.send({ session: p.session, ...later }, via)
       }
       return {}

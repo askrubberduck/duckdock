@@ -185,6 +185,8 @@ describe('a plan', () => {
     )
     await c.call('session.approve', { session: s.id, id: 'p1', decision: 'deny', message: 'see this', images })
     expect(m.seen.sends).toEqual(['go', 'Attachments for my comment on the plan.'])
+    // the deny reaches the agent first: it waits for the images instead of answering without them (2026-12-12)
+    expect(m.seen.told.at(-1)).toMatch(/^see this\n\nMy attachments for this comment come in the next message/)
     const row = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
     expect([row.status, row.queue]).toEqual(['working', undefined])
     const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
