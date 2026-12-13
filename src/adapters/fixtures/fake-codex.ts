@@ -8,6 +8,7 @@
 // turn started: its item/completed, failed with exit code 143. A turn/start whose text is "hang" starts a turn that only
 // turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay.
 // hooks/list lists the PreToolUse hook of a thread's thread/start config, trusted once its hooks.state names the hash.
+// FAKE_CODEX_STEER_LATE=n: the first n turn/steer wait; the n-th ends the turn, then each of them is refused (no turn).
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,6 +31,7 @@ const results: Record<string, unknown> = {
 };
 const threads: Record<string, { turns: unknown[] }> = process.env.FAKE_CODEX_THREADS ? await Bun.file(process.env.FAKE_CODEX_THREADS).json() : {};
 let starts = 0;
+const late: number[] = [];
 const configs: Record<string, any> = {};
 const HOOK = "/<session-flags>/config.toml:pre_tool_use:0:0";
 for await (const line of console) {
@@ -52,6 +54,13 @@ for await (const line of console) {
     const trusted = h?.state?.[HOOK]?.trusted_hash === "sha256:fake";
     const hooks = h ? [{ key: HOOK, source: "sessionFlags", eventName: "preToolUse", currentHash: "sha256:fake", trustStatus: trusted ? "trusted" : "untrusted" }] : [];
     console.log(JSON.stringify({ id: m.id, result: { data: [{ cwd: "/x", hooks, warnings: [], errors: [] }] } }));
+    continue;
+  }
+  if (m.method === "turn/steer" && late.length < Number(process.env.FAKE_CODEX_STEER_LATE ?? 0)) {
+    late.push(m.id);
+    if (late.length < Number(process.env.FAKE_CODEX_STEER_LATE)) continue;
+    console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "tu-1", items: [], status: "completed", error: null } } }));
+    for (const id of late) console.log(JSON.stringify({ id, error: { code: -32600, message: "no active turn to steer" } }));
     continue;
   }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];

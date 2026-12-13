@@ -56,6 +56,8 @@ export function createMessageQueue({
   attachments,
 }: QueueDeps) {
   const delivering = new Map<SessionId, string>() // the row on its way
+  const settling = new Map<SessionId, number>() // the human's sends past their commit, not yet the agent's
+  const owed = new Map<SessionId, string>() // steer on: the row queued behind a steer before its commit, to go at it
   const paused = new Set<SessionId>()
   const cuts = new Map<SessionId, number>() // each pause's count: a delivery started before one goes no further
 
@@ -78,7 +80,7 @@ export function createMessageQueue({
     const s = db.get(id)
     return !!s && queueHolds({ status: sendStatus(s), queued: db.queued(id).length })
   }
-  const drains = (s: Session, rows: number, busy = delivering.has(s.id)) =>
+  const drains = (s: Session, rows: number, busy = delivering.has(s.id) || settling.has(s.id)) =>
     !down()
     && !shelved(s)
     && canDrain({ status: s.status, queued: rows, paused: paused.has(s.id), limited: limited(s.id), delivering: busy })
@@ -131,29 +133,34 @@ export function createMessageQueue({
     })()
     paused.delete(s.id) // the human's new message: their go
     notify(s.id)
-    // steer on: alone in the queue, it goes into the running turn as the human's steer would send it
-    const rows = db.queued(s.id)
-    if (
-      !calm
-      && steers()
-      && rows.length === 1
-      && !delivering.has(s.id)
-      && midTurn(sendStatus(s))
-      && canSteerQueued({ agent: s.agent, status: sendStatus(s) })
-    )
-      void deliver(s.id, rows[0]!, undefined, true).catch(() => {})
-    else drain(s.id)
+    // behind a steer before its commit: it goes at that commit (owed), in order. Only this one rides it: one more
+    // before that commit (three rows) waits for the turn's end, and the order holds.
+    if (!calm && db.queued(s.id).length === 2 && delivering.has(s.id) && steerable(s)) owed.set(s.id, id)
+    else if (calm || !steerAlone(s)) drain(s.id)
     return {}
   }
+  const steerable = (s: Session) =>
+    steers() && midTurn(sendStatus(s)) && canSteerQueued({ agent: s.agent, status: sendStatus(s) })
+  // steer on: alone in the queue, it goes into the running turn as the human's steer would send it
+  const steerAlone = (s: Session) => {
+    const rows = db.queued(s.id)
+    if (rows.length !== 1 || delivering.has(s.id) || !steerable(s)) return false
+    void deliver(s.id, rows[0]!, undefined, true).catch(() => {})
+    return true
+  }
 
-  // Sends row through send's own path: still is asked at its commit. It is on its way till the agent's receipt, so a
-  // turn's end meanwhile drains nothing. Failed before the commit, the row stays and the queue pauses, saying why (a
-  // busy refusal leaves the queue as it was); failed after it, the turn's error says it and the queue pauses. A stop
-  // or an error since its start (cuts) drops it at the commit. handed: the commit's own news (a steer's answer).
+  // Sends row through send's own path: still is asked at its commit. Till the agent's receipt a turn's end drains
+  // nothing. steer: the human sent it (Send now, or the steer setting): it is on its way (delivering) only till its
+  // commit, then settling till the receipt, so the human's next one goes at once though claude's receipt waits for
+  // its running tool. Failed before the commit, the row stays and the queue pauses, saying why (a busy refusal leaves
+  // the queue as it was); failed after it, the turn's error says it and the queue pauses. A stop or an error since its
+  // start (cuts) drops it at the commit. handed: the commit's own news (the answer to the human's Send now).
   async function deliver(id: SessionId, row: QueuedRow, rid?: string, steer = false, handed?: () => void) {
     const cut = cuts.get(id) ?? 0
     let given = false
     delivering.set(id, row.id)
+    const off = () => delivering.get(id) === row.id && delivering.delete(id) // a later steer's stays
+    let settles = false
     notify(id)
     const waits = () => db.queued(id).some((r) => r.id === row.id)
     const still = () => {
@@ -169,7 +176,17 @@ export function createMessageQueue({
             ...(steer && { steer: true as const }),
             handed: () => {
               given = true
-              if (steer) paused.delete(id) // the human's go, once it went
+              if (steer) {
+                paused.delete(id) // the human's go, once it went
+                off()
+                settles = true
+                settling.set(id, (settling.get(id) ?? 0) + 1)
+                const next = owed.get(id),
+                  s = db.get(id)
+                owed.delete(id)
+                // only that row, alone in the queue now: a stop, a delete or an edit since leaves it to the queue
+                if (s && next && db.queued(id).every((r) => r.id === next)) steerAlone(s)
+              }
               handed?.()
             },
           },
@@ -184,7 +201,13 @@ export function createMessageQueue({
       }
       throw e
     } finally {
-      delivering.delete(id)
+      off()
+      if (!given) owed.delete(id) // no commit: the row stays ahead of it, the queue's order holds
+      if (settles) {
+        const n = settling.get(id)! - 1
+        if (n) settling.set(id, n)
+        else settling.delete(id)
+      }
       if (db.has(id)) (notify(id), drain(id))
     }
   }
@@ -198,6 +221,7 @@ export function createMessageQueue({
 
   function pause(id: SessionId) {
     cuts.set(id, (cuts.get(id) ?? 0) + 1)
+    owed.delete(id)
     if (paused.has(id) || !db.queued(id).length) return
     paused.add(id)
     notify(id)
@@ -206,6 +230,7 @@ export function createMessageQueue({
   // tell: false where the caller broadcasts the chat itself, or it goes.
   const clear = (id: SessionId, tell = true) => {
     paused.delete(id)
+    owed.delete(id)
     const rows = db.clearQueue(id)
     drop(id, rows)
     if (rows.length && tell) notify(id)

@@ -642,6 +642,20 @@ test("codex subagent check: the thread starts with its spawn_agent hook, trusted
   expect(off.starts.map((p) => p.config?.hooks)).toEqual([undefined])
 })
 
+test('codex: two steers that the turn ends before both reach codex in order, in the turn the first starts', async () => {
+  const file = join(await temp(), 'log')
+  const { a } = await fakeCodex({}, { FAKE_CODEX_LOG: file, FAKE_CODEX_STEER_LATE: '2' })
+  try {
+    void a.send('hang')
+    await Promise.all([a.send('A'), a.send('B')])
+    const sent = (await jsonl(file)).filter((m) => m.method === 'turn/start' || m.method === 'turn/steer')
+    expect(sent.map((m) => m.params.input[0].text)).toEqual(['hang', 'A', 'B', 'A', 'B'])
+    expect(sent.slice(0, 4).map((m) => m.method)).toEqual(['turn/start', 'turn/steer', 'turn/steer', 'turn/start'])
+  } finally {
+    await a.stop()
+  }
+})
+
 test('codex: /review starts a review; /skill sends the skill with the text', async () => {
   const dir = await temp()
   const { a, done } = await fakeCodex({ trusted: true }, { FAKE_CODEX_LOG: join(dir, 'log') })

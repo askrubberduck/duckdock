@@ -340,6 +340,7 @@ export const codex: AdapterFactory = async (opts) => {
   let stopped = false
   let threadId = ''
   let turn: Promise<string> | null = null // resolves to the active turn id
+  let steered: Promise<unknown> = Promise.resolve() // the last steer's turn/steer, once it is called
   const pending = new Map<string, (d: ApprovalDecision, stop?: boolean) => void>()
   const kids = new Set<string>() // a shared server's threads this chat's sub-agents started (connect's adopt)
   const others = new Map<string, string>() // the sub-agents' running turns: thread -> turn id
@@ -857,17 +858,20 @@ export const codex: AdapterFactory = async (opts) => {
           },
         )
       }
-      return quiet(
-        turn
-          // The turn never started: its failure is reported (begin); the text is not sent as a turn of its own.
-          .then(async (expectedTurnId) =>
-            call('turn/steer', { threadId, input: await input(text, images), expectedTurnId }).then(
-              () => {},
-              // Turn finished between our check and the steer: start a new one.
-              (e): Promise<void> | void => (turn ? (fail(e), Promise.reject(e)) : adapter.send(text, images)),
-            ),
-          ),
+      // The turn never started: its failure is reported (begin); the text is not sent as a turn of its own. Steers are
+      // called in the order sent: one whose input takes longer (a /skill's list) lets no later one pass it.
+      const into = turn
+      const ready = Promise.all([into, input(text, images), steered])
+      const steer = ready.then(([expectedTurnId, inp]) =>
+        call('turn/steer', { threadId, input: inp, expectedTurnId }).then(
+          () => {},
+          // The turn finished between our check and the steer: sent again, it starts a new one or steers the one an
+          // earlier steer started meanwhile. Only the same turn's refusal fails.
+          (e): Promise<void> | void => (turn === into ? (fail(e), Promise.reject(e)) : adapter.send(text, images)),
+        ),
       )
+      steered = ready.catch(() => {})
+      return quiet(steer)
     },
     // A background terminal: codex kills it (thread/backgroundTerminals/terminate), and its item/completed ends the task;
     // a sub-agent: its running turn is interrupted.
