@@ -219,7 +219,7 @@ html:not(.tablet) .statusbar {
   content: "";
   position: absolute;
   inset: 0 calc((100% - 2px) / 2);
-  background: var(--fg);
+  background: var(--accent);
 }
 .resizer.at-top:hover::after,
 .resizer.at-top:focus-visible::after {
@@ -643,6 +643,24 @@ input.rename {
 .pane-group > .bar > .tabs {
   flex: 1;
 }
+/* a strip at the bar's end takes the bar's padding as its own, so its tabs scroll and fade up to the border, as the
+   main strip's (.tabs.px-4) do */
+:is(.pane-group, .dock, .panel) > .bar > .tabs:first-child {
+  margin-left: calc(-1 * var(--sp-3));
+  padding-left: var(--sp-3);
+}
+/* the left and right panel toggles: open shows by the icon's colour; a fill only under the pointer */
+.icon-btn.panel-toggle:is(.on, [aria-pressed="true"]):not(:hover) {
+  background: transparent;
+}
+/* a group's fold before its tabs: as far from the first tab as from the bar's edge */
+:is(.pane-group, .dock, .panel) > .bar > .fold:first-child {
+  margin-right: calc(var(--sp-3) - var(--sp-1));
+}
+:is(.pane-group, .dock, .panel) > .bar > .tabs:last-child {
+  margin-right: calc(-1 * var(--sp-3));
+  padding-right: var(--sp-3);
+}
 /* a group's body; while a tab drags, its drop cover over it (split.tsx Drop, panes-split.html 3): the zone under the
    pointer where the pane would go, as the sidebar's drop target */
 .pane-body {
@@ -832,7 +850,7 @@ input.rename {
   align-items: center;
   justify-content: space-between;
   min-height: 34px;
-  padding: 0 var(--sp-2);
+  padding: 0 var(--sp-3); /* the rail head's and the bars' edge, not the kit's sp-2 */
 }
 /* the rail's host switcher (main.html .host-pop, side-hosts.tsx): a filter, the counts, a row per host */
 .host-pop {

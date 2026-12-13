@@ -706,7 +706,7 @@ function App({ client }: { client: WsClient }) {
   const sideToggle = (
     <IconButton
       icon={phone ? 'menu' : 'panelLeft'}
-      className={`side-toggle${leftOpen ? ' on' : ''}${menuAlert ? ' alert' : ''}`}
+      className={`side-toggle panel-toggle${leftOpen ? ' on' : ''}${menuAlert ? ' alert' : ''}`}
       aria-pressed={leftOpen}
       label={t('bar.left')}
       onClick={drawers.toggleLeft}

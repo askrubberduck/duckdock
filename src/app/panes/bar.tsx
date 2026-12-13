@@ -229,7 +229,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
               )}
             </>
           )}
-        <div className="hstack gap-2 flex-none">
+        <div className="icon-row flex-none">
           {wsRow && (
             <MenuButton
               className="icon-btn ws-menu"
@@ -260,7 +260,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
           {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
           <IconButton
             icon="panelRight"
-            className={rightOpen && !phone ? 'on' : ''}
+            className={`panel-toggle${rightOpen && !phone ? ' on' : ''}`}
             aria-pressed={phone ? undefined : rightOpen}
             disabled={!wsRow}
             label={t('bar.side')}
@@ -574,7 +574,7 @@ function WsSummaryCrumb({
   wsMenu: BarActions['wsMenu']
 }) {
   const [open, setOpen] = useState(false)
-  // the project muted, the workspace (or the chat) bold, the branch as meta
+  // the project muted, the workspace (or the chat) bold; the branch is in its popover
   const pname = project?.name ?? '?',
     title = chatsView
       ? composing || !cur
@@ -615,7 +615,6 @@ function WsSummaryCrumb({
               <span className="muted">{chatsView ? `${pname} ›` : `${pname} /`}</span> <b>{title}</b>
             </>
           )}
-          {!chatsView && ws.branch && ws.branch !== title && <span className="meta"> {ws.branch}</span>}
         </span>
         {wsRow.ws.review
           && (() => {
