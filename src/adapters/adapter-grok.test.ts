@@ -549,9 +549,27 @@ test('models come from initialize, with their efforts', async () => {
   try {
     expect((await listModels({ cwd: tmpdir() })).models).toEqual([
       { id: 'grok-4.7', name: 'Grok 4.7', efforts: ['high', 'low'], defaultEffort: 'high', isDefault: true },
+      { id: 'grok-4.7-fast', name: 'Grok 4.7 Fast', efforts: ['high', 'low'] },
     ])
   } finally {
     spy.mockRestore()
+  }
+})
+
+test('the model goes as session/set_model, the effort as reasoning_effort, at start and on a change', async () => {
+  const c = await chat({ model: 'grok-4.7', effort: 'low' })
+  try {
+    await c.a.configure!({ model: 'grok-4.7-fast', effort: 'high' })
+    const sets = (await c.log()).filter(
+      (m) => m.method === 'session/set_model' || m.method === 'session/set_config_option',
+    )
+    expect(sets.map((m) => [m.method, m.params])).toEqual([
+      ['session/set_config_option', { sessionId: 'g-1', configId: 'reasoning_effort', value: 'low' }],
+      ['session/set_model', { sessionId: 'g-1', modelId: 'grok-4.7-fast' }],
+      ['session/set_config_option', { sessionId: 'g-1', configId: 'reasoning_effort', value: 'high' }],
+    ])
+  } finally {
+    await c.stop()
   }
 })
 

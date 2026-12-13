@@ -80,13 +80,13 @@ const middle = (levels: string[]) => {
   const up = LEVELS.filter((l) => levels.includes(l))
   return up.includes('medium') ? 'medium' : up[Math.floor((up.length - 1) / 2)]!
 }
-const fold = (listed: { id: string; name: string }[]): ModelInfo[] => {
+const fold = (listed: { id: string; name?: string | null }[]): ModelInfo[] => {
   const models: ModelInfo[] = []
   for (const { id, name } of listed) {
     const s = split(id),
-      n = LEVEL_NAME.exec(name)
+      n = LEVEL_NAME.exec(name ?? '')
     if (!s.effort || !n) {
-      models.push({ id, name, efforts: [] })
+      models.push({ id, name: name || id, efforts: [] })
       continue
     }
     let m = models.find((x) => x.id === s.model)
@@ -108,6 +108,7 @@ const levelsOf = (listed: AcpModel[]) =>
 // of its own (a chat, slot or setting from before 0.10.0, when each level was its own model).
 const agyModel: AcpModelIds = {
   id(model, effort, listed) {
+    if (!listed.length) return undefined // a session that lists no models: agy keeps its model, not a bare id it refuses
     const levels = levelsOf(listed).get(model)
     if (!levels) {
       const s = split(model),

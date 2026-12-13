@@ -542,17 +542,21 @@ test("antigravity: the effort goes in agy's model id, from the models session/ne
     expect(ms.some((m) => m.method === 'session/set_config_option')).toBe(false)
   }))
 
-test("antigravity: a chat with agy's own model reads it back without the level; a session that lists none sends the id", () =>
+test("antigravity: agy's own model reads back without the level; a resume maps the effort; no listing keeps agy's model", () =>
   withAgy(async (sent) => {
     const c = agyChat({})
     const a = await c.start
     expect((await c.turn(a, 'hi')).at(-1)).toMatchObject({ type: 'turn_complete', model: 'gemini-4-argon' })
     await a.stop()
-    const r = await agyChat({ resume: 'c-9' }).start // agy's resume answer here lists no models
-    await r.configure!({ model: 'gemini-4-argon', effort: 'high' })
+    const r = await agyChat({ resume: 'c-9' }).start
+    await r.configure!({ model: 'gemini-4-argon', effort: 'high' }) // agy's current id: not sent
+    await r.configure!({ model: 'gemini-4-argon', effort: 'low' })
     await r.stop()
+    const n = await agyChat({ model: 'gemini-4-argon', effort: 'high', env: { FAKE_AGY_NO_MODELS: '1' } }).start
+    await n.configure!({ model: 'gemini-3.8-flash' })
+    await n.stop()
     expect((await sent()).filter((m) => m.method === 'session/set_model').map((m) => m.params.modelId)).toEqual([
-      'gemini-4-argon',
+      'gemini-4-argon-low',
     ])
   }))
 

@@ -62,7 +62,7 @@ export const acpResult = {
     sessionId: s.nullish(),
     models: obj({
       currentModelId: s.nullish(),
-      availableModels: list(obj({ modelId: s, name: s })).nullish(),
+      availableModels: list(obj({ modelId: s, name: s.nullish() })).nullish(), // a bad entry stops no start
     }).nullish(),
   }),
   permission: obj({ toolCall: acpToolCall, options: list(obj({ optionId: s, kind: s })) }),
