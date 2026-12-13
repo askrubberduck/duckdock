@@ -111,6 +111,9 @@
   --lh-md: 22px;
   --t-lg: 20px;
   --lh-lg: 26px;
+  /* tracking: small text opens a little, headings close a little, body stays 0 (ui.css picks one by an element's size) */
+  --tr-xs: 0.01em;
+  --tr-lg: -0.01em;
 
   --sp-1: 4px;
   --sp-2: 8px;
@@ -325,4 +328,64 @@
 }
 :root[data-chat-width="medium"] {
   --chat-col: 1100px;
+}
+
+/* The system's accessibility settings. :root:root ties the dark blocks and wins by its place: keep these blocks last.
+   So one block serves both themes where the value mixes theme tokens. */
+@media (prefers-contrast: more) {
+  :root:root {
+    --border: color-mix(in srgb, var(--border-strong) 70%, var(--bg));
+    --fg-muted: color-mix(in srgb, var(--fg) 85%, var(--bg));
+    --hover: color-mix(in srgb, var(--fg) 12%, transparent);
+    --selected: color-mix(in srgb, var(--fg) 18%, transparent);
+    --active: color-mix(in srgb, var(--fg) 24%, transparent);
+  }
+}
+/* Reduced transparency: the backdrops go solid, in the colour they had over --bg */
+@media (prefers-reduced-transparency: reduce) {
+  :root:root {
+    --overlay: #adaba8;
+    --scrim: #000000;
+  }
+  :root:root[data-theme="dark"] {
+    --overlay: #090909;
+  }
+}
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root:root:not([data-theme="light"]) {
+    --overlay: #090909;
+  }
+}
+/* Forced colors (Windows high contrast) paint every fill as Canvas: a selected row, a pressed button, a field's focus
+   and a menu's highlight get a system-colour outline (a focused one keeps its focus ring); status dots and meter fills keep their own colours. */
+@media (forced-colors: active) {
+  :is(
+    .row.on,
+    .nav-it.on,
+    .mi.on,
+    .chip.on,
+    .card.on,
+    .tok.on,
+    .q-opt.on,
+    .ls-item.open > .ls-row,
+    .tab:is(.on, [aria-current="page"]),
+    :is(.btn, .icon-btn):is(.on, [aria-pressed="true"])
+  ):not(:focus-visible) {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px;
+  }
+  .mi.is-hover,
+  :is(.input, .textarea, .combo input):focus {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px;
+  }
+  :is(button, [role="button"], .hit-main):active:not(:disabled) {
+    outline: 2px solid ButtonText !important;
+    outline-offset: -2px;
+  }
+  .dot,
+  .mk-bang,
+  .mbar > i {
+    forced-color-adjust: none;
+  }
 }

@@ -5,14 +5,13 @@
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
-/* Limits line at the rail foot: mini meters per window */
+/* Limits line at the rail foot: mini meters per window; the foot's top rule is the one divider */
 .limits-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
   padding: 6px var(--sp-3);
-  border-bottom: 1px solid var(--border);
   font-size: var(--t-xs);
   color: var(--fg-muted);
   cursor: pointer;
@@ -43,7 +42,7 @@
   background: var(--fg-muted);
 }
 .mbar.hi > i {
-  background: var(--accent);
+  background: var(--warn);
 }
 
 .app {
@@ -392,7 +391,7 @@ input.rename {
   color: var(--ok);
 }
 /* running, in a mark's slot: a dot that lights, one period; background tasks after the turn grey, to tell them from a
-   turn, and three times the period: the same pass, a longer rest. Reduced motion: a still dot. */
+   turn, and three times the period: the same pass, a longer rest. Reduced motion: a slow fade (ui.css). */
 .dot.running {
   --c: var(--ok);
   animation: lit 2.8s ease-out infinite;
@@ -725,7 +724,7 @@ input.rename {
 } /* a reviewer (review or factory), after the chat it checks */
 /* running (a chat's turn, a terminal's program): a bar sweeping the tab's bottom edge, over the shown tab's underline;
    its ends clear, so on the shown tab they fade into the underline. Background tasks alone: the same bar, grey
-   (reduced motion: a still one) */
+   (reduced motion: a slow fade across the edge, ui.css) */
 :is(.chat-tab:is(.mk-working, .mk-bg), .tab.run)::after {
   content: "";
   position: absolute;

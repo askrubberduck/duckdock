@@ -165,6 +165,12 @@
   font: var(--t-xs)/var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
+/* a field's error (settings-host-factory.tsx): its own line under the field */
+.fac-err {
+  display: block;
+  flex-basis: 100%;
+  order: 1;
+}
 .fac-in {
   width: 112px;
   height: var(--h-sm);

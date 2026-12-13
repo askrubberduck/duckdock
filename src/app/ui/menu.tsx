@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom'
 import { fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { imeKey } from '../keys.ts'
+import { reduced } from '../prefs.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Empty, InBody } from './ui.tsx'
 
@@ -58,7 +59,7 @@ export function frameOf(w: Window): Frame {
 }
 // Where a w × h popover goes at anchor a inside frame f: below it, above it (up) or beside it (right). Above or below,
 // the other way when that has more room and this one is short; room: the height it gets (its max-height when shorter
-// than it is).
+// than it is); side: where it went (beside with no room on the right: left).
 export function place(a: Box, w: number, h: number, f: Frame, side = 'down') {
   const beside = side === 'right',
     below = f.B - (beside ? a.top : a.bottom),
@@ -67,20 +68,24 @@ export function place(a: Box, w: number, h: number, f: Frame, side = 'down') {
   const room = Math.max(0, Math.min(f.B - f.T, beside ? f.B - f.T : up ? above : below)), // an anchor off the frame: all of it
     fit = Math.min(h, room)
   let left = beside ? a.right : a.left
-  if (left + w > f.R) left = Math.max(f.L, beside ? a.left - w : f.R - w)
+  const flip = left + w > f.R
+  if (flip) left = Math.max(f.L, beside ? a.left - w : f.R - w)
   const top = Math.max(f.T, Math.min(beside ? a.top : up ? a.top - fit : a.bottom, f.B - fit))
-  return { left, top, room }
+  return { left, top, room, side: beside ? (flip ? 'left' : 'right') : up ? 'up' : 'down' }
 }
 // A popover's element placed at anchor a in window w (Popover; phone-harness places its frames' the same way): as tall
-// as its content and its own CSS cap allow, no taller than the room it gets.
+// as its content and its own CSS cap allow, no taller than the room it gets. data-side: the side it went, which its
+// entrance moves from (ui-overlay.css).
 export function placePop(el: HTMLElement, a: Box, side: string, w: Window) {
   el.style.maxHeight = ''
   const r = el.getBoundingClientRect(),
     p = place(a, r.width, r.height, frameOf(w), side)
   if (r.height > p.room) el.style.maxHeight = `${p.room}px`
   Object.assign(el.style, { left: `${p.left}px`, top: `${p.top}px` })
+  el.dataset.side = p.side
 }
 
+const ENTER: Record<string, string> = { down: '0 -2px', up: '0 2px', right: '-2px 0', left: '2px 0' }
 // A floating surface (position: fixed) at its anchor, flipped to stay on screen: below it (a dropdown), beside it (side
 // "right": a submenu) or above it (side "up"). anchor as a function: read from the popover's element once mounted (its
 // parent's box). It closes on Esc and, unless nested (a submenu, which its root covers), on a press outside it (an
@@ -121,6 +126,15 @@ export function Popover({
     if (stretch) el.style.width = `${a.width}px`
     placePop(el, a, side, window)
   })
+  // the entrance, once placed: from the side it went; reduced motion, a fade alone
+  useLayoutEffect(() => {
+    const el = ref.current!,
+      from = ENTER[el.dataset.side ?? 'down']
+    el.animate?.([reduced() ? { opacity: 0 } : { opacity: 0, translate: from, scale: 0.98 }, {}], {
+      duration: 100,
+      easing: 'ease',
+    })
+  }, [])
   useLayoutEffect(() => {
     const el = ref.current!
     if (focus && !el.contains(document.activeElement)) el.focus()

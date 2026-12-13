@@ -163,18 +163,35 @@
   cursor: default;
 }
 
-/* dry 100ms entrance for floating layers */
-.menu,
+/* dry 100ms entrance for floating layers. A popover (.pop) enters by menu.tsx Popover's animate, from the side that
+   placePop found (data-side): a starting style would apply while placePop measures it. No exit: React removes the layer
+   at once. Reduced motion keeps the fade only (ui.css). */
+.menu:not(.pop),
 .dialog {
+  transform-origin: top left;
   transition:
     opacity 100ms ease,
-    transform 100ms ease;
+    translate 100ms ease,
+    scale 100ms ease;
+}
+.dialog {
+  transform-origin: top center;
+}
+.pop {
+  transform-origin: top left;
+}
+.pop[data-side="up"] {
+  transform-origin: bottom left;
+}
+.pop[data-side="left"] {
+  transform-origin: top right;
 }
 @starting-style {
-  .menu,
+  .menu:not(.pop),
   .dialog {
     opacity: 0;
-    transform: translateY(-2px);
+    translate: 0 -2px;
+    scale: 0.98;
   }
 }
 
@@ -292,15 +309,6 @@
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   outline: none;
-  transition:
-    opacity 100ms ease,
-    transform 100ms ease;
-}
-@starting-style {
-  .pop {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
 }
 /* Menu item parts: its label, a check column in a radio menu, a second line, an aside, its own actions */
 .mi {

@@ -5,7 +5,7 @@
 // app (All hosts) to the app layer (serve's dock.json, every host's), or on a repository's page to its layer (dock.json's
 // repos); ↺ writes null. A value the trusted project file sets is the file's to change. "host only" drops the project
 // column; the app layer has none, nor on or the host's wip.
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import {
   configPatch,
@@ -130,7 +130,30 @@ export function FactoryPage({
   }
   const list = useFactoryList(client, host)?.v
   const s = useSave()
-  const [bad, setBad] = useState('')
+  // a field's error, by the field's id: shown under that field
+  const [bad, setBad] = useState<Record<string, string>>({})
+  const flag = (id: string, e = '') =>
+    setBad((b) => {
+      if ((b[id] ?? '') === e) return b
+      const { [id]: _, ...rest } = b
+      return e ? { ...rest, [id]: e } : rest
+    })
+  const uid = useId()
+  const invalid = (id: string) => ({
+    'aria-invalid': !!bad[id] || undefined,
+    'aria-describedby': bad[id] ? `${uid}${id}` : undefined,
+  })
+  const errLine = (id: string) =>
+    bad[id] && (
+      <span
+        className="xs err fac-err"
+        id={`${uid}${id}`}
+      >
+        {bad[id]}
+      </span>
+    )
+  // the key row of the last write: its saved mark shows there; any other write's, at the page's top
+  const [at, setAt] = useState('')
   const [open, setOpen] = useState('') // copy: the key row with its editors open
   const [adds, setAdds] = useState<Record<LineTask, AgentConfig>>({
     code: { agent: 'claude' },
@@ -152,13 +175,14 @@ export function FactoryPage({
             : client.call(host, 'settings.setHost', { patch })
     return p.then(reload)
   }
-  const write = (layer: Layer, patch: unknown) => (setBad(''), s.go(() => put(layer, patch)))
+  const write = (layer: Layer, patch: unknown, row = '') => (setAt(row), s.go(() => put(layer, patch)))
   const unsafe = proj?.trustMode === 'unsafe'
   const stopsOf = (k: FacKey, layer: Layer) => !!pid && layer === 'local' && resetStops(got!, k.path, unsafe)
   // One key's edit (null: reset) in a layer.
   const save = (k: FacKey, layer: Layer, x: unknown) => {
     const to = { host, project: pid || undefined, k, layer, x, seen: stopsOf(k, layer) }
-    setBad('')
+    setAt(rowId(k))
+    flag(`${rowId(k)}:${layer}`)
     void s.go(() => writeKey(client.call, to, v!, (patch) => put(layer, patch), reload))
   }
   const edited: Layer = pid ? (copy?.repo ? 'repo' : 'local') : top
@@ -207,7 +231,7 @@ export function FactoryPage({
         </>
       )
     if (k.kind === 'gate') {
-      const patch = (c: GateConfig | null) => void write(layer, configPatch(k, layer === 'app', c))
+      const patch = (c: GateConfig | null) => void write(layer, configPatch(k, layer === 'app', c), rowId(k))
       return (
         <>
           {gateMenu((own ?? inh) as GateConfig | false | undefined, patch, aria)}
@@ -228,45 +252,54 @@ export function FactoryPage({
           ]}
         />
       )
+    const id = `${rowId(k)}:${layer}`
     const commit = (text: string) => {
       const x = text.trim()
+      const val = x ? valueOf(k, x) : null
+      if (val === undefined) return flag(id, t('factorySettings.bad', { key: k.path }))
+      flag(id)
       if (x === shown(own)) return
-      if (!x) return set(null)
-      const val = valueOf(k, x)
-      if (val === undefined) return setBad(t('factorySettings.bad', { key: k.path }))
-      if (shown(val) !== shown(own)) set(val)
+      if (val === null || shown(val) !== shown(own)) set(val)
     }
     // a list: Enter is a line, a value's end; leaving it writes, as ⌘/Ctrl+Enter and Esc do (the page's Esc would
     // close it with the text unsaved)
     if (k.kind === 'list')
       return (
-        <textarea
+        <>
+          <textarea
+            key={shown(own)}
+            aria-label={aria}
+            {...invalid(id)}
+            className={`textarea fac-in mono brief${own === undefined ? ' inh' : ''}`}
+            rows={2}
+            defaultValue={shown(own)}
+            placeholder={shown(inh)}
+            spellCheck={false}
+            onBlur={(e) => commit(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' && !(e.key === 'Enter' && (e.metaKey || e.ctrlKey))) return
+              e.preventDefault()
+              e.currentTarget.blur()
+            }}
+          />
+          {errLine(id)}
+        </>
+      )
+    return (
+      <>
+        <input
           key={shown(own)}
           aria-label={aria}
-          className={`textarea fac-in mono brief${own === undefined ? ' inh' : ''}`}
-          rows={2}
+          {...invalid(id)}
+          className={`input fac-in mono${own === undefined ? ' inh' : ''}`}
           defaultValue={shown(own)}
           placeholder={shown(inh)}
           spellCheck={false}
           onBlur={(e) => commit(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape' && !(e.key === 'Enter' && (e.metaKey || e.ctrlKey))) return
-            e.preventDefault()
-            e.currentTarget.blur()
-          }}
+          onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)}
         />
-      )
-    return (
-      <input
-        key={shown(own)}
-        aria-label={aria}
-        className={`input fac-in mono${own === undefined ? ' inh' : ''}`}
-        defaultValue={shown(own)}
-        placeholder={shown(inh)}
-        spellCheck={false}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)}
-      />
+        {errLine(id)}
+      </>
     )
   }
 
@@ -390,6 +423,7 @@ export function FactoryPage({
               )
             )}
             {stops && canEdit && !text && <div className="warn">{t('factorySettings.resetStops')}</div>}
+            {at === rowId(k) && <Mark s={s} />}
           </span>
         </div>
       </div>
@@ -636,20 +670,30 @@ export function FactoryPage({
   const auto = v && autoOf(v)
   const rules = auto && (edited === 'repo' ? auto.under : auto.list)
   const setRules = (xs: AutoRule[]) => void write(edited, autoPatch(xs))
-  const capCell = (r: AutoRule, i: number, xs: AutoRule[], f: AutoCap) => (
-    <input
-      key={`${i}:${r[f] ?? ''}`}
-      aria-label={`${i + 1} · ${t(`factorySettings.auto.${f}`)}`}
-      className="input fac-in mono"
-      defaultValue={r[f] ?? ''}
-      placeholder={t('factorySettings.auto.noCap')}
-      spellCheck={false}
-      onBlur={(e) => {
-        const n = autoCap(f, e.currentTarget.value)
-        if (n === undefined) return setBad(t('factorySettings.bad', { key: `auto.${f}` }))
-        if (n !== (r[f] ?? null)) setRules(xs.map((x, j) => (j === i ? withCap(x, f, n) : x)))
-      }}
-    />
+  // a move or a removal renumbers the rules: their cap fields' errors go
+  const renumber = (xs: AutoRule[]) => (
+    setBad((b) => Object.fromEntries(Object.entries(b).filter(([id]) => !id.startsWith('auto.')))),
+    setRules(xs)
+  )
+  const capCell = (r: AutoRule, i: number, xs: AutoRule[], f: AutoCap, id = `auto.${i}.${f}`) => (
+    <>
+      <input
+        key={`${i}:${r[f] ?? ''}`}
+        aria-label={`${i + 1} · ${t(`factorySettings.auto.${f}`)}`}
+        {...invalid(id)}
+        className="input fac-in mono"
+        defaultValue={r[f] ?? ''}
+        placeholder={t('factorySettings.auto.noCap')}
+        spellCheck={false}
+        onBlur={(e) => {
+          const n = autoCap(f, e.currentTarget.value)
+          if (n === undefined) return flag(id, t('factorySettings.bad', { key: `auto.${f}` }))
+          flag(id)
+          if (n !== (r[f] ?? null)) setRules(xs.map((x, j) => (j === i ? withCap(x, f, n) : x)))
+        }}
+      />
+      {errLine(id)}
+    </>
   )
 
   // A role's cell in a layer: its own model and brief, editable; a project's over another layer's starts from that one.
@@ -730,7 +774,7 @@ export function FactoryPage({
   return (
     <>
       {copy ? (
-        <Mark s={s} />
+        !at && <Mark s={s} />
       ) : (
         <div className="hrow gap-2 fac-pick">
           {!app && <b>{t('factorySettings.project')}</b>}
@@ -739,7 +783,7 @@ export function FactoryPage({
               name="factory-project"
               label={t('factorySettings.project')}
               value={pid}
-              onChange={(v) => (setBad(''), setPid(projects.find((p) => p.id === v)?.id ?? ''))}
+              onChange={(v) => (setBad({}), setAt(''), setPid(projects.find((p) => p.id === v)?.id ?? ''))}
               options={[
                 ...projects.map((p) => ({ value: p.id, label: p.name })),
                 { value: '', label: t('factorySettings.hostOnly') },
@@ -747,7 +791,7 @@ export function FactoryPage({
             />
           )}
           <span className="grow" />
-          <Mark s={s} />
+          {!at && <Mark s={s} />}
         </div>
       )}
       {!copy && (
@@ -767,7 +811,7 @@ export function FactoryPage({
       {!h.connected && !copy && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
       {pid && untrusted && <div className="banner warn">{t('factorySettings.untrusted')}</div>}
       {v?.warning && <div className="banner warn">{v.warning}</div>}
-      <Err e={s.err || bad} />
+      <Err e={s.err} />
       <Err
         e={h.connected ? err : ''}
         retry={reload}
@@ -860,18 +904,18 @@ export function FactoryPage({
                             icon="arrowUp"
                             label={t('factorySettings.pool.up')}
                             disabled={!i}
-                            onClick={() => setRules(moved(rules, i, -1))}
+                            onClick={() => renumber(moved(rules, i, -1))}
                           />
                           <IconButton
                             icon="arrowDown"
                             label={t('factorySettings.pool.down')}
                             disabled={i === rules.length - 1}
-                            onClick={() => setRules(moved(rules, i, 1))}
+                            onClick={() => renumber(moved(rules, i, 1))}
                           />
                           <IconButton
                             icon="trash"
                             label={t('factorySettings.auto.remove')}
-                            onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                            onClick={() => renumber(rules.filter((_, j) => j !== i))}
                           />
                         </td>
                       </tr>

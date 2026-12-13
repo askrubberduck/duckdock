@@ -11,7 +11,7 @@ import { t } from '../../i18n/index.ts'
 import { INSTALLABLE, type Installable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
 import { hostActs, markCounts, type HostActions } from '../items/host.tsx'
-import { links } from '../markdown.tsx'
+import { Link } from '../markdown.tsx'
 import { hostSt, MarkGlyph } from '../marks.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { HostLoad } from '../ui/host-load.tsx'
@@ -140,14 +140,16 @@ export function HostCard({
             ))}
             <span className="ports">
               {ports.map((p) => (
-                <a
+                <Link
                   key={p.port}
                   href={portUrl(p)}
+                  kind="host"
+                  host={h.name}
+                  className="no-ext"
                   title={`${t('menu.openListening', { port: p.port })} · ${p.name}`}
-                  onClick={(e) => (e.preventDefault(), links.host(portUrl(p), h.name))}
                 >
                   :{p.port}
-                </a>
+                </Link>
               ))}
             </span>
           </div>

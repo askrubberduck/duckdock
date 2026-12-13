@@ -167,7 +167,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
               href={notesUrl(latest)}
               kind="app"
             >
-              {t('selfUpdate.notes')} ↗
+              {t('selfUpdate.notes')}
             </Link>
           </span>
         )}

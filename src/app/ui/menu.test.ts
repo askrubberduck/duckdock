@@ -21,6 +21,7 @@ test('a popover is placed inside the frame, on the side with room, no taller tha
     left: 8,
     top: 63,
     room: 197,
+    side: 'up',
   })
   expect(place({ left: 8, right: 80, top: 70, bottom: 100 }, 200, 120, f, 'down')).toMatchObject({ top: 100 })
   expect(place({ left: 8, right: 80, top: 300, bottom: 330 }, 200, 120, f, 'down')).toMatchObject({ top: 180 }) // flipped

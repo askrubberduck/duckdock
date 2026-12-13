@@ -481,6 +481,7 @@ export function Board({
                       href={pr.url}
                       kind="git"
                       host={host}
+                      className="no-ext"
                     >
                       #{pr.n}
                     </Link>

@@ -1,10 +1,11 @@
 /* dialogs (ui.tsx Dialog) */
-/* PlacePicker: where a new chat runs */
+/* PlacePicker: where a new chat runs. One rule under the group's label; rows part by space, not by rules. */
 .place-list {
   display: flex;
   flex-direction: column;
+  gap: var(--sp-1);
+  padding-top: var(--sp-1);
   border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
 }
 .place-row {
   display: flex;
@@ -13,11 +14,7 @@
   gap: var(--sp-3);
   min-height: 36px;
   padding: 0 var(--sp-2);
-  border-top: 1px solid var(--border);
   cursor: pointer;
-}
-.place-row:first-child {
-  border-top: none;
 }
 .place-row:hover {
   background: var(--hover);

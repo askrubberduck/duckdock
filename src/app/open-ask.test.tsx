@@ -47,7 +47,7 @@ test("an agent's open_ask is a card with the chat's host link; a paired device c
     )
   const html = card()
   expect(text(html)).toBe(
-    'The agent asks you to open a link dev-box http://localhost:5173/login The login form after the fix. Open Decline You choose how it opens',
+    'The agent asks you to open a link dev-box http://localhost:5173/login ↗ (opens in a browser) The login form after the fix. Open Decline You choose how it opens',
   )
   expect(html).toContain(`href="${e.url}"`)
   expect(html).toContain('data-host="dev-box"')
