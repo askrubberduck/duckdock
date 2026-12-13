@@ -548,7 +548,7 @@ test('models come from initialize, with their efforts', async () => {
   const spy = fake()
   try {
     expect((await listModels({ cwd: tmpdir() })).models).toEqual([
-      { id: 'grok-4.7', name: 'Grok 4.7', efforts: ['low', 'high'], defaultEffort: 'high', isDefault: true },
+      { id: 'grok-4.7', name: 'Grok 4.7', efforts: ['high', 'low'], defaultEffort: 'high', isDefault: true },
     ])
   } finally {
     spy.mockRestore()

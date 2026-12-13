@@ -102,6 +102,15 @@ export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
     .filter(Boolean)
     .join(' · ')
 
+// Effort levels from the lowest up: every model menu lists a model's levels in this order. A level not named here goes
+// last, in the agent's own order.
+const EFFORT_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+const rank = (e: string) => {
+  const i = EFFORT_RANK.indexOf(e)
+  return i < 0 ? EFFORT_RANK.length : i
+}
+export const byEffort = (efforts: string[]) => efforts.toSorted((a, b) => rank(a) - rank(b))
+
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {
   const all = ['', ...efforts]
