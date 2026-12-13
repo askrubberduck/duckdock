@@ -306,7 +306,7 @@ test("session.configure refuses before persisting: bad opencode id, an effort th
   h.close()
 })
 
-test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, failures redacted', async () => {
+test('agent.usage: cached 60 s per agent, a stale one read again behind it, refresh re-asks, one run in flight, failures redacted', async () => {
   const seen: { env?: Record<string, string>; cwd: string }[] = []
   let fail = false
   const h = await hostd(fakeModels, undefined, fake, async (o) => {
@@ -332,8 +332,10 @@ test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, fa
   expect(seen).toHaveLength(1)
   await h.call('agent.usage', { agent: 'codex' })
   expect(seen).toHaveLength(2) // per agent
+  // A stale reading answers at once; the read behind it reaches every client.
   limits.usageTtl = 0
-  await h.call('agent.usage', { agent: 'claude' })
+  expect(await h.call<AgentUsage>('agent.usage', { agent: 'claude' })).toEqual(a)
+  await until(() => h.notes.find((n) => n.method === 'usage' && n.params.agent === 'claude'), 3000, 'usage note')
   expect(seen).toHaveLength(3)
   limits.usageTtl = 60_000
   await h.call('secret.set', { name: 'KEY', value: 'sk-very-secret-2' })
@@ -343,6 +345,21 @@ test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, fa
   expect(r).toMatchObject({ windows: [], error: 'denied for ${secret:KEY}' })
   expect(seen.at(-1)!.env?.KEY).toBe('sk-very-secret-2') // hostd resolves it; nothing returns it
   await expect(h.call('agent.usage', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
+  h.close()
+})
+
+test('agent.usage: hostd reads a logged-in agent again by itself (usagePollMs)', async () => {
+  limits.usagePollMs = 100
+  const h = await hostd()
+  const a = await h.call<AgentUsage>('agent.usage', { agent: 'claude' })
+  await until(
+    () =>
+      h.notes.find(
+        (n) => n.method === 'usage' && n.params.agent === 'claude' && n.params.usage.fetchedAt > a.fetchedAt,
+      ),
+    3000,
+    'polled usage',
+  )
   h.close()
 })
 

@@ -577,6 +577,7 @@ export async function startServer(
     noteCommands,
     agentProviders,
     agentUsage,
+    pollUsage,
     agentLogin,
     liveUsage,
     commandCache,
@@ -712,6 +713,7 @@ export async function startServer(
     }
   }
   life.every(2000, () => factorySeen(), { unref: true })
+  life.every(limits.usagePollMs, pollUsage, { unref: true })
   life.every(PRUNE_MS, prune, { unref: true }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
