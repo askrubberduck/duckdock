@@ -100,7 +100,12 @@ export function PrAction({
 }
 
 // A GitHub role's status dot (ui.css .dot); none: hollow.
-export const DOT: Partial<Record<string, string>> = { 'gh-success': 'ok', 'gh-attention': 'warn', 'gh-danger': 'err' }
+export const DOT: Partial<Record<string, string>> = {
+  'gh-success': 'ok',
+  'gh-attention': 'warn',
+  'gh-danger': 'err',
+  'gh-done': 'gh-merged',
+}
 
 // What the PR views do; the panel and the PR tab get the same (main.tsx prActs). refresh: the panel's (tick + 1),
 // which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no send buttons).

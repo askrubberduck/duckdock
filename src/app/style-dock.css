@@ -8,7 +8,7 @@
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface-1);
 }
 /* ◇ a checker, as in the feed */
 .child-mark.t-6 {
@@ -25,12 +25,28 @@
   flex-shrink: 1;
   min-height: 0;
   border-left: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface-1);
 }
-/* the side columns sit on the page's ground, as the chat: lines part them, only a hovered or selected row lights.
-   A bar's chrome fill (main-area.tsx marks a group without the focus, panel-pr.tsx its head) stays off here. */
-:is(.right, .subpane) .chrome {
-  background: var(--bg);
+/* the side columns sit on one ground, the sidebar's: lines part them, only a hovered or selected row lights. A bar's
+   chrome fill (main-area.tsx marks a group without the focus), the Run list and a terminal take the column's. */
+:is(.right, .subpane) :is(.chrome, .scripts, .term) {
+  background: transparent;
+}
+/* the PR's head tinted by its status (look.ts PR_STATUS_ROLE); a draft's and an open one's untinted */
+:is(.right, .subpane) .topbar[data-tone] {
+  background: color-mix(in srgb, var(--tone, transparent) 12%, transparent);
+}
+.topbar[data-tone="gh-success"] {
+  --tone: var(--gh-success);
+}
+.topbar[data-tone="gh-attention"] {
+  --tone: var(--gh-attention);
+}
+.topbar[data-tone="gh-danger"] {
+  --tone: var(--gh-danger);
+}
+.topbar[data-tone="gh-done"] {
+  --tone: var(--gh-done);
 }
 /* the way back shows only where the parent is out of sight: a tab, or a narrow window's slot over the chat */
 .subhead .sub-back:not(.in-tab) {
