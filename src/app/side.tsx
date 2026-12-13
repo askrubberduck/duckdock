@@ -90,7 +90,8 @@ const Marks = ({ on }: { on: { host: string; sessions: Session[] }[] }) => {
   ) : null
 }
 // A workspace row's hover card, right of the row: its full name (the row truncates it; skipped when it is the branch),
-// branch with its PR and diff, its most urgent chat in words, agent, age, its ticket, and that chat's last reply lines when its
+// branch with its PR and diff, its most urgent chat in words, agent, age, its ticket, its setup while it runs or after it
+// failed (the row shows only an icon), and that chat's last reply lines when its
 // events are already loaded (never read for this).
 export function WsPeek({
   h,
@@ -147,6 +148,11 @@ export function WsPeek({
             </span>
           )}
           {tk && <TicketBadge x={tk} />}
+        </div>
+      )}
+      {w.setup && w.setup.state !== 'ok' && (
+        <div className={w.setup.state === 'failed' ? 'err' : 'muted'}>
+          {t('dock.setup')}: {setupText(w.setup)}
         </div>
       )}
       {line && <div className="peek-line">{line}</div>}
@@ -484,25 +490,25 @@ export function Sidebar({
         )}
         {w.setup?.state === 'failed' && (
           <span
-            className="badge err"
+            className="err"
             title={t('side.setupFailedTip', { state: setupText(w.setup) })}
+            aria-label={t('side.setupFailedTip', { state: setupText(w.setup) })}
             {...pressKeys(showWsRun)}
             onClick={(e) => (e.stopPropagation(), showWsRun())}
           >
             <Icon
-              name="x"
-              size={10}
+              name="circleX"
+              size={12}
             />
-            {t('side.setupFailed')}
           </span>
         )}
         {w.setup?.state === 'running' && (
           <span
-            className="muted"
-            title={t('side.setupRunningTip')}
-          >
-            {t('side.setupRunning')}
-          </span>
+            className="spin muted"
+            role="img"
+            title={`${t('dock.setup')}: ${setupText(w.setup)}`}
+            aria-label={`${t('dock.setup')}: ${setupText(w.setup)}`}
+          />
         )}
         {w.running ? (
           <span
