@@ -161,11 +161,9 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
         <Tab
           on={on === 'run'}
           onClick={() => phoneTab?.('run')}
-          title={t('dock.run')}
-          aria-label={t('dock.run')}
         >
           {wsRow.ws.running ? <span className="dot ok" /> : null}
-          <Icon name="play" />
+          {t('dock.run')}
         </Tab>
       </Tabs>
     </>
