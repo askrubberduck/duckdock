@@ -271,6 +271,9 @@
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
   box-shadow: inset 2px 0 0 var(--fg);
 }
+.diff-head:active:not(:has(:is(button, input, a, textarea, select):active)) {
+  background: linear-gradient(var(--active), var(--active)), var(--surface-1);
+}
 /* the file just scrolled to */
 .diff-head.lit {
   animation: head-lit 1.6s ease-out;
@@ -326,6 +329,9 @@
 }
 .art-row:hover {
   background: var(--hover);
+}
+.art-row:active {
+  background: var(--active);
 }
 .art-row:focus-visible {
   outline: 2px solid var(--ring);

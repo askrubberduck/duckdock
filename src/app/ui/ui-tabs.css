@@ -113,9 +113,12 @@ html:is(.phone, .tablet) .tabs {
 .tab > button[role="tab"]:focus-visible {
   outline-offset: 2px;
 }
-/* close shows on the current tab, on hover and on keyboard focus; its slot stays, so no tab changes width */
-.tabs .tab:not(.on, :hover, :focus-within) > .tab-x {
-  visibility: hidden;
+/* close shows on the current tab, on hover and on keyboard focus, always on touch (its 44px floor: style-phone.css);
+   its slot stays, so no tab changes width */
+@media (hover: hover) {
+  html:not(.phone, .tablet) .tabs .tab:not(.on, :hover, :focus-within) > .tab-x {
+    visibility: hidden;
+  }
 }
 .tab > .pin {
   display: grid;

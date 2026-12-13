@@ -21,6 +21,9 @@
   background: var(--hover);
   color: var(--fg);
 }
+.limits-bar:active {
+  background: var(--active);
+}
 .lim-item {
   display: inline-flex;
   align-items: center;

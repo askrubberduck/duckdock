@@ -194,20 +194,6 @@
   line-height: 1.35;
   font-weight: 600;
 }
-.open-split .open-more {
-  width: 26px;
-  border: none;
-  border-left: 1px solid var(--border);
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-  display: inline-grid;
-  place-items: center;
-}
-.open-split .open-more:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
 
 /* prov-dot: an agent's colour square (ModelChip); grok has no kit colour, its token is the app's */
 .prov-dot {
@@ -549,19 +535,6 @@ html:is(.phone, .tablet) .topbar {
   align-items: baseline;
   gap: var(--sp-2);
   font-size: var(--t-xs);
-}
-.sub-it {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  cursor: pointer;
-}
-.sub-it:hover {
-  border-color: var(--border-strong);
-  background: var(--hover);
 }
 /* a plan's prose and its steps */
 .plan-prose {

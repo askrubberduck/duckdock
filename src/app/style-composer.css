@@ -232,6 +232,10 @@ a.inline-att {
   color: var(--fg);
   background: var(--hover);
 }
+/* a press shows at once, on touch too */
+:is(.prompt-glyph, .att-x, .ctx-ring-btn, .inline-att.act):active:not(:disabled, [aria-disabled="true"], .off) {
+  background: var(--active);
+}
 /* Note under the text (what auto permissions mean), in --warn */
 .dock-note {
   padding: 0 var(--composer-text-x) 6px 48px;
@@ -518,12 +522,11 @@ html.phone .qm-hint:not(.important) {
 .tasks-pop > :not(.panel-head) {
   margin-inline: var(--sp-1);
 }
-.task-stop {
-  visibility: hidden;
-}
-.tasks-pop .hrow:hover > .task-stop,
-.task-stop:focus-within {
-  visibility: visible;
+/* a task's stop: on hover or focus; always on touch, where no hover shows it */
+@media (hover: hover) {
+  .tasks-pop .hrow:not(:hover) > .task-stop:not(:focus-within) {
+    visibility: hidden;
+  }
 }
 .task-row[aria-pressed="true"] {
   background: var(--surface-2);

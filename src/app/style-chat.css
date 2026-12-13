@@ -260,9 +260,11 @@ summary.tool-line:hover {
 .tool-line > .meta > .flex-none {
   white-space: nowrap;
 }
-/* a step's output: on hover or focus only; an error's reason stays */
-.tool-line:not(:hover, :focus-within) .out {
-  display: none;
+/* a step's output: on hover or focus only, always on touch; an error's reason stays */
+@media (hover: hover) {
+  .tool-line:not(:hover, :focus-within) .out {
+    display: none;
+  }
 }
 /* a duckdock act's mark (tools.ts duckGlyph) and the running mark, in the icon's slot */
 .tool-line .glyph {
@@ -432,6 +434,10 @@ summary.tool-line:hover {
 .run-line:hover {
   color: var(--fg);
   background: var(--hover);
+}
+/* a press shows at once, on touch too */
+:is(summary.tool-line, .run-line):active:not(:disabled, [aria-disabled="true"], .off) {
+  background: var(--active);
 }
 .composer > .strip-note {
   max-width: var(--composer-max);
