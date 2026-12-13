@@ -464,7 +464,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         head={head}
       >
         {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
-        {open && !ch && input !== undefined && (
+        {/* a read shown as its view: the head names the file, its input says no more */}
+        {open && !ch && !(at && shown) && input !== undefined && (
           <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
         {open
