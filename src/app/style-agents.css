@@ -200,9 +200,36 @@ details.adv[open] > summary {
 .slot-row.off {
   opacity: 0.55;
 }
-/* the model list's own height */
-.catalog {
-  max-height: 360px;
+/* the slots stay in view while the catalog scrolls with the page, so a model drags in from any row */
+.builder > :first-child {
+  position: sticky;
+  top: 0;
+}
+/* a drag: the source fades; the slot it drops on gets the accent, the gap it drops into a line (style-shell.css
+   .project.drop-t) */
+:is(.slot-row, .line-row).is-source {
+  opacity: 0.38;
+}
+.slot-row.is-over {
+  border-color: var(--accent);
+}
+.slot-row.drop-t {
+  position: relative;
+}
+.slot-row.drop-t::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--sp-1) - 1px);
+  height: 2px;
+  background: var(--accent);
+}
+.catalog .line-row[draggable] {
+  cursor: grab;
+}
+.catalog .line-row:not(:hover) .drag-handle {
+  visibility: hidden;
 }
 .att-peek .meta b {
   color: var(--fg);
@@ -253,6 +280,9 @@ details.adv[open] > summary {
 @media (max-width: 960px) {
   .builder {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .builder > :first-child {
+    position: static;
   }
   .meter-row {
     grid-template-columns: 100px 72px 52px 1fr;
