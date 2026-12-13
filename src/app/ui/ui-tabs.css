@@ -49,7 +49,10 @@
 .tab[aria-current="page"] {
   color: var(--fg);
   border-bottom-color: var(--fg);
-  font-weight: 600;
+}
+/* bold by a stroke, not font-weight: a heavier face is wider, and a tab must keep its width when it opens */
+:is(.tab.on, .tab[aria-current="page"], .chat-tab.unread .tt) {
+  -webkit-text-stroke: 0.35px currentColor;
 }
 .tab-x {
   display: inline-flex;
