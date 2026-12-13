@@ -248,8 +248,10 @@ export const tilde = (host: string, p: string) => {
   return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
 }
 
+// A tool input's one line, cut at 60 characters with "…" as toolArg's.
+const cut60 = (s: string) => s.replace(/^(.{60}).+/s, '$1…')
 export function summary(input: unknown): string {
-  if (typeof input === 'string') return input.slice(0, 60)
+  if (typeof input === 'string') return cut60(input)
   if (input && typeof input === 'object') {
     const o = input as Record<string, unknown>
     const v =
@@ -260,7 +262,7 @@ export function summary(input: unknown): string {
       ?? o.url
       ?? o.description
       ?? Object.values(o).find((x) => typeof x === 'string')
-    if (typeof v === 'string') return (v === o.command ? shownCommand(v) : v).split('\n')[0]!.slice(0, 60)
+    if (typeof v === 'string') return cut60((v === o.command ? shownCommand(v) : v).split('\n')[0]!)
   }
   return ''
 }

@@ -66,7 +66,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
   return {
     age:
       on && from !== undefined ? (
-        <span className="flex-none">
+        <span className="meta flex-none">
           <Elapsed from={since(from)} />
         </span>
       ) : null,
@@ -81,7 +81,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 }
 
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
-  ms === undefined ? null : <span className={`flex-none${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
+  ms === undefined ? null : <span className={`meta flex-none${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // also: runs on the click too (a user message remembers its files).
 // className: reveal, unless its row reveals it as a whole.
@@ -408,49 +408,47 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         {denied(x.decision) && <span className="err flex-none">{decision}</span>}
         {!compact && x.ans?.by && x.ans.message && <span className="muted trunc">· {x.ans.message}</span>}
       </span>
-      <span className="hstack meta">
-        {live.age
-          ?? (l.state === 'cut' ? (
-            <span className="trunc">{t('chat.interrupted')}</span>
-          ) : (
-            !compact
-            && !ch
-            && !(s.act && !s.error)
-            && !(s.error && !why)
-            && (why || read || out) && (
-              <span className={`trunc${why || read ? '' : ' out'}`}>
-                {why ? (
-                  <>
-                    <span className="err">{why}</span>
-                    {shell && x.result && ' ·'}
-                  </>
-                ) : read ? (
-                  read
-                ) : (
-                  <>
-                    {first}
-                    {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                  </>
-                )}
-              </span>
-            )
-          ))}
-        {shell && x.result && (
-          <RunEnd
-            ms={s.ms}
-            ok={!s.isError}
-            code={exitCode(out)}
-          />
-        )}
-        {ch && (
-          <Stat
-            className="flex-none"
-            title={ch.path}
-            add={ch.add}
-            del={ch.del}
-          />
-        )}
-      </span>
+      {live.age
+        ?? (l.state === 'cut' ? (
+          <span className="meta trunc">{t('chat.interrupted')}</span>
+        ) : (
+          !compact
+          && !ch
+          && !(s.act && !s.error)
+          && !(s.error && !why)
+          && (why || read || out) && (
+            <span className={`meta trunc${why || read ? '' : ' out'}`}>
+              {why ? (
+                <>
+                  <span className="err">{why}</span>
+                  {shell && x.result && ' ·'}
+                </>
+              ) : read ? (
+                read
+              ) : (
+                <>
+                  {first}
+                  {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                </>
+              )}
+            </span>
+          )
+        ))}
+      {shell && x.result && (
+        <RunEnd
+          ms={s.ms}
+          ok={!s.isError}
+          code={exitCode(out)}
+        />
+      )}
+      {ch && (
+        <Stat
+          className="meta flex-none"
+          title={ch.path}
+          add={ch.add}
+          del={ch.del}
+        />
+      )}
     </>
   )
   return (
@@ -466,7 +464,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
         {/* a read shown as its view: the head names the file, its input says no more */}
         {open && !ch && !(at && shown) && input !== undefined && (
-          <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
+          <pre className="log args">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
         {open
           && (ch ? (
@@ -549,21 +547,19 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
         <span className="flex-none">{t('step.shell')}</span>
         <b className="trunc">{i.e.command}</b>
       </span>
-      <span className="hstack meta">
-        {live.age ?? (
-          <span className="trunc">
-            {first || t('panel.noOutput')}
-            {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-          </span>
-        )}
-        {end && (
-          <RunEnd
-            ms={end.ts - i.e.ts}
-            ok={!bad}
-            code={end.exitCode}
-          />
-        )}
-      </span>
+      {live.age ?? (
+        <span className="meta trunc">
+          {first || t('panel.noOutput')}
+          {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+        </span>
+      )}
+      {end && (
+        <RunEnd
+          ms={end.ts - i.e.ts}
+          ok={!bad}
+          code={end.exitCode}
+        />
+      )}
     </>
   )
   return rest.length ? (

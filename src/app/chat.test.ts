@@ -438,8 +438,8 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const text = rows.map((r) => r.replace(/(<span class="chev">)?<svg.*?<\/svg>(<\/span>)?/, ''))
   expect(text).toEqual([
     '<span class="xs flex-none">Thought</span><span class="xs trunc">I should check the rules first.</span>',
-    '<span class="trunc">Check gh-stack</span><b class="trunc"></b></span><span class="hstack meta"><span class="flex-none err">✕ exit 128 · 1.0s</span></span>',
-    '<span class="flex-none">Update</span><b class="trunc">a.ts</b></span><span class="hstack meta"><span class="flex-none" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span></span>',
+    '<span class="trunc">Check gh-stack</span><b class="trunc"></b></span><span class="meta flex-none err">✕ exit 128 · 1.0s</span>',
+    '<span class="flex-none">Update</span><b class="trunc">a.ts</b></span><span class="meta flex-none" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ])
   expect(html).toContain('<summary class="tool-line" title="1.0s">') // a step's duration, call to result
   expect(html).toContain('<div class="think-body">')
@@ -506,7 +506,7 @@ test('a step done with no output and one an interrupt cut read apart', () => {
       }),
     ).match(/<details class="tool-step[^"]*"><summary[^>]*>(.*?)<\/summary>/)![1]!
   expect(row({ type: 'tool_result', id: 'g', output: '', isError: false })).not.toContain('interrupted')
-  expect(row()).toContain('<span class="trunc">interrupted</span>')
+  expect(row()).toContain('<span class="meta trunc">interrupted</span>')
 })
 
 test("a background task's end: the chat's background mark or x, a title of its own, no done or failed word; never a dot", () => {
@@ -588,7 +588,7 @@ test('a step row: a refusal says so, an allow goes to its tooltip; its output on
       .replace(/<svg.*?<\/svg>/, ''),
   ])
   expect(rows[0]).toEqual([expect.stringMatching(/^allowed · /), expect.not.stringContaining('allowed')])
-  expect(rows[0]![1]).toContain('<span class="trunc out">ok</span>') // the first output line: on hover or focus
+  expect(rows[0]![1]).toContain('<span class="meta trunc out">ok</span>') // the first output line: on hover or focus
   expect(rows[1]![1]).toContain('<span class="err flex-none">never allowed this session</span>')
   expect(rows[2]![1]).toMatch(/^<b class="flex-none">Subagent<\/b>/)
   expect(rows[2]![1]).not.toMatch(/\bdone\b/)
@@ -772,8 +772,8 @@ test('a running command: its age and live lines, named by its row alone; ended, 
       'idle',
     )
     expect(done).not.toContain('log live')
-    expect(done).toContain('<span class="flex-none err">✕ exit 2 · 1.0s</span>')
-    expect(done).toContain('<span class="flex-none">1.0s</span>')
+    expect(done).toContain('<span class="meta flex-none err">✕ exit 2 · 1.0s</span>')
+    expect(done).toContain('<span class="meta flex-none">1.0s</span>')
   } finally {
     state.outputs.clear()
   }
@@ -915,7 +915,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
   })
   expect(emptyRead).toContain('<span class="flex-none">Read</span>')
   expect(emptyRead).not.toContain('Read 0 lines')
-  expect(emptyRead).toContain('<span class="hstack meta"></span>') // no line count, no output line
+  expect(emptyRead).not.toContain('class="meta') // no line count, no output line
 
   const fullRead = render(
     {
@@ -927,7 +927,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→one\n     2→two\n',
   )
-  expect(fullRead).toContain('<span class="trunc">Read 2 lines</span>')
+  expect(fullRead).toContain('<span class="meta trunc">Read 2 lines</span>')
 
   const skill = render({
     type: 'tool_call',
@@ -950,7 +950,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     '     1→---\n     2→name: caveman-help\n',
   )
   expect(claudeSkillRead).toContain('<span class="trunc">caveman-help</span>')
-  expect(claudeSkillRead).toContain('<span class="trunc">Read 2 lines</span>')
+  expect(claudeSkillRead).toContain('<span class="meta trunc">Read 2 lines</span>')
   expect(claudeSkillRead).not.toContain('1→---')
 
   const inst = render({
