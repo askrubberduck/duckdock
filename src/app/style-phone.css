@@ -364,6 +364,15 @@ html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
+/* send and interrupt: a thumb's size, the one control of the composer used at every turn */
+html.phone .composer .send-btn {
+  width: 36px;
+  height: 36px;
+}
+/* its halves grow to the floor: a fixed height would let them spill */
+html:is(.phone, .tablet) .split-btn {
+  height: auto;
+}
 :where(html.phone, html.tablet) :where(.chat, .composer, .nav-it .lead) :where(button, a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins */
@@ -470,7 +479,7 @@ html.tablet.slim .settings-nav .found {
   display: contents;
 }
 html.tablet.slim .settings-nav .rail-lbl,
-html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
+html:is(.phone, .tablet) .nav-it.ws .ws-acts > :not(:last-child) {
   display: none;
 }
 html.tablet.slim .settings-nav .nav-it {
@@ -560,6 +569,7 @@ html.phone .report > .topbar {
 html.phone .app.phone kbd,
 html.phone .app.phone .decision-actions > .muted,
 html.phone .decision > .meta,
+html.phone .decision.strip > .decision-head .meta,
 html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;

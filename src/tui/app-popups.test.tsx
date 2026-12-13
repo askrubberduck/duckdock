@@ -96,7 +96,7 @@ test('the running line above the composer opens the tasks popup with ↓', async
   const h = await appHarness()
   // the chat's background agent is a child: on the children line, not the running one
   await h.until('the line', (s) =>
-    /│ ⑂ 1 works\s+│\n.*│ \S 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s),
+    /│ ⑂ 1 running\s+│\n.*│ \S 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s),
   )
   await h.keys('C-s')
   await h.until(

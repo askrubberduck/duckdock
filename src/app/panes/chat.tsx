@@ -32,7 +32,7 @@ import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { LineItem } from '../chat-rows-board.tsx'
 import { ReviewAct } from '../chat-rows-review.tsx'
-import { ChatFiles, Deliver, OpenEvent, PendingBubble } from '../chat-rows.tsx'
+import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import type { FileView, TabFile } from '../file-view.tsx'
@@ -321,6 +321,30 @@ function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chat
   )
 }
 
+// What a chat's rows read from where they show: its host's files (a read's image), links and a file's tab. The chat
+// pane and a built-in subagent's pane (sub.tsx NativeBody) share it.
+export function ChatScope({
+  call,
+  host,
+  ws,
+  openFile,
+  children,
+}: {
+  call: WsClient['call']
+  host: string
+  ws: Session['workspace']['id']
+  openFile: ChatBodyActions['openFile']
+  children: ReactNode
+}) {
+  return (
+    <ChatFiles.Provider value={{ call, host, ws }}>
+      <OpenFile.Provider value={openFile}>
+        <LinkHost.Provider value={host}>{children}</LinkHost.Provider>
+      </OpenFile.Provider>
+    </ChatFiles.Provider>
+  )
+}
+
 export const chatBody = (
   {
     overlay,
@@ -402,130 +426,129 @@ export const chatBody = (
         <Boundary key={cur.key}>
           <HostDown.Provider value={hostDown}>
             <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
-              <ChatFiles.Provider value={{ call, host: cur.host.name, ws: cur.session.workspace.id }}>
-                <OpenFile.Provider value={openFile}>
-                  <LinkHost.Provider value={cur.host.name}>
-                    <TicketScope items={lane?.items}>
-                      <LineItem.Provider value={lane?.item}>
-                        <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                          <ReviewAct.Provider
-                            value={{
-                              open: (path) => showChanges(path),
-                              dismiss: (finding, reason) =>
-                                run(
-                                  call(cur.host.name, 'workspace.review_dismiss', {
-                                    session: cur.session.id,
-                                    finding,
-                                    reason,
-                                  }),
-                                ),
-                            }}
+              <ChatScope
+                call={call}
+                host={cur.host.name}
+                ws={cur.session.workspace.id}
+                openFile={openFile}
+              >
+                <QuestionShown.Provider value={quest?.id}>
+                  <TicketScope items={lane?.items}>
+                    <LineItem.Provider value={lane?.item}>
+                      <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                        <ReviewAct.Provider
+                          value={{
+                            open: (path) => showChanges(path),
+                            dismiss: (finding, reason) =>
+                              run(
+                                call(cur.host.name, 'workspace.review_dismiss', {
+                                  session: cur.session.id,
+                                  finding,
+                                  reason,
+                                }),
+                              ),
+                          }}
+                        >
+                          <ChatLive
+                            row={cur}
+                            pending={!!pending}
                           >
-                            <ChatLive
-                              row={cur}
-                              pending={!!pending}
-                            >
-                              {({ events, held, session }) => (
-                                <Deliver.Provider
-                                  value={{
-                                    keyed: held?.id,
-                                    act: (id, deliver) =>
-                                      run(
-                                        call(cur.host.name, 'session.deliver', {
-                                          session: cur.session.id,
-                                          id,
-                                          deliver,
-                                        }),
+                            {({ events, held, session }) => (
+                              <Deliver.Provider
+                                value={{
+                                  keyed: held?.id,
+                                  act: (id, deliver) =>
+                                    run(
+                                      call(cur.host.name, 'session.deliver', {
+                                        session: cur.session.id,
+                                        id,
+                                        deliver,
+                                      }),
+                                    ),
+                                  edit: (id, text) =>
+                                    run(
+                                      call(cur.host.name, 'session.deliver', {
+                                        session: cur.session.id,
+                                        id,
+                                        deliver: false,
+                                      }).then(() =>
+                                        setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
                                       ),
-                                    edit: (id, text) =>
-                                      run(
-                                        call(cur.host.name, 'session.deliver', {
-                                          session: cur.session.id,
-                                          id,
-                                          deliver: false,
-                                        }).then(() =>
-                                          setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
-                                        ),
-                                      ),
+                                    ),
+                                }}
+                              >
+                                <Chat
+                                  key={cur.key}
+                                  k={cur.key}
+                                  lane={lane ? laneFeed(lane, events) : undefined}
+                                  events={events}
+                                  loading={!events.length && session.lastSeq > 0}
+                                  agent={cur.session.agent}
+                                  status={cur.session.status}
+                                  ws={wsLabel(wsRow!.ws)}
+                                  dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                                  approve={approve}
+                                  changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
+                                  link={chatLink}
+                                  from={cur.session.handoffFrom}
+                                  turnStat={session.turnStat}
+                                  pendingSend={pendingSend}
+                                  asides={asides}
+                                  fork={forkAt(cur)}
+                                  retry={retry || undefined}
+                                  image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                                  file={(id) =>
+                                    call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                      download(call, cur.host.name, r.token),
+                                    )
+                                  }
+                                  strip={pending?.id}
+                                  quote={quote}
+                                  hidden={!!overlay && overlay.k !== 'usage'}
+                                  beside={beside}
+                                  asking={cur.session.asking}
+                                  answerAsk={(text) => {
+                                    // the card's the call itself (refused: its text stays), the error shown aside
+                                    const a = cur.session.asking
+                                      ? call(cur.host.name, 'factory.answer', {
+                                          project: cur.session.asking.project,
+                                          key: cur.session.asking.key,
+                                          text,
+                                        })
+                                      : Promise.reject(new Error(t('factory.answerGone')))
+                                    void run(a)
+                                    return a
                                   }}
-                                >
-                                  <Chat
-                                    key={cur.key}
-                                    k={cur.key}
-                                    lane={lane ? laneFeed(lane, events) : undefined}
-                                    events={events}
-                                    loading={!events.length && session.lastSeq > 0}
-                                    agent={cur.session.agent}
-                                    status={cur.session.status}
-                                    ws={wsLabel(wsRow!.ws)}
-                                    dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                                    approve={approve}
-                                    changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
-                                    link={chatLink}
-                                    from={cur.session.handoffFrom}
-                                    turnStat={session.turnStat}
-                                    pendingSend={pendingSend}
-                                    asides={asides}
-                                    fork={forkAt(cur)}
-                                    retry={retry || undefined}
-                                    image={(id) =>
-                                      call(cur.host.name, 'session.image', { session: cur.session.id, id })
-                                    }
-                                    file={(id) =>
-                                      call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                                        download(call, cur.host.name, r.token),
-                                      )
-                                    }
-                                    strip={pending?.id}
-                                    quote={quote}
-                                    hidden={!!overlay && overlay.k !== 'usage'}
-                                    beside={beside}
-                                    asking={cur.session.asking}
-                                    answerAsk={(text) => {
-                                      // the card's the call itself (refused: its text stays), the error shown aside
-                                      const a = cur.session.asking
-                                        ? call(cur.host.name, 'factory.answer', {
-                                            project: cur.session.asking.project,
-                                            key: cur.session.asking.key,
-                                            text,
-                                          })
-                                        : Promise.reject(new Error(t('factory.answerGone')))
-                                      void run(a)
-                                      return a
-                                    }}
-                                  />
-                                </Deliver.Provider>
-                              )}
-                            </ChatLive>
-                          </ReviewAct.Provider>
-                        </OpenEvent.Provider>
-                      </LineItem.Provider>
-                    </TicketScope>
-                  </LinkHost.Provider>
-                  {pending && (
-                    <ApprovalStrip
-                      key={pending.id}
-                      ask={pending}
-                      approve={approve}
-                      plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
-                      waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                      stopped={cur?.session.autoStop}
-                    />
-                  )}
-                  {quest && (
-                    <QuestionCard
-                      key={`${cur.key}/${quest.id}`}
-                      q={quest}
-                      answer={(answers) =>
-                        cur.host.connected
-                        && run(
-                          call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }),
-                        )
-                      }
-                    />
-                  )}
-                </OpenFile.Provider>
-              </ChatFiles.Provider>
+                                />
+                              </Deliver.Provider>
+                            )}
+                          </ChatLive>
+                        </ReviewAct.Provider>
+                      </OpenEvent.Provider>
+                    </LineItem.Provider>
+                  </TicketScope>
+                </QuestionShown.Provider>
+                {pending && (
+                  <ApprovalStrip
+                    key={pending.id}
+                    ask={pending}
+                    approve={approve}
+                    plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
+                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                    stopped={cur?.session.autoStop}
+                  />
+                )}
+                {quest && (
+                  <QuestionCard
+                    key={`${cur.key}/${quest.id}`}
+                    q={quest}
+                    answer={(answers) =>
+                      cur.host.connected
+                      && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                    }
+                  />
+                )}
+              </ChatScope>
             </SaveRule.Provider>
           </HostDown.Provider>
           <TodosLive row={cur} />

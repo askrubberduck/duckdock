@@ -38,7 +38,6 @@ export function Composer({
   bare,
   ctxPct,
   ctxLevel,
-  ctxAt,
   ring,
   hint,
 }: {
@@ -68,7 +67,6 @@ export function Composer({
   bare?: boolean // it may go with no text (a plan handed off)
   ctxPct?: number // 0..100 fill for the 2px top context hairline
   ctxLevel?: '' | 'warn' | 'err'
-  ctxAt?: number // auto-compact threshold tick (0..100)
   ring?: React.ReactNode // the context ring, right in the foot
   hint?: string // the foot's key hint
 }) {
@@ -81,18 +79,10 @@ export function Composer({
         className={`dock-comp${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}${sending ? ' sending' : ''}${sentPulse ? ' sent' : ''}`}
       >
         {ctxPct !== undefined && (
-          <>
-            <div
-              className={`dock-ctx-line${ctxLevel ? ` ${ctxLevel}` : ''}`}
-              style={mode ? undefined : { width: `${ctxPct}%` }} // a mode's tint spans the line (style-composer.css)
-            />
-            {ctxAt !== undefined && (
-              <div
-                className="dock-ctx-tick"
-                style={{ left: `${ctxAt}%` }}
-              />
-            )}
-          </>
+          <div
+            className={`dock-ctx-line${ctxLevel ? ` ${ctxLevel}` : ''}`}
+            style={mode ? undefined : { width: `${ctxPct}%` }} // a mode's tint spans the line (style-composer.css)
+          />
         )}
         {slash.popup}
         <div className="dock-main">

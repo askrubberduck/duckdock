@@ -72,7 +72,7 @@
   top: -2px;
   left: 0;
   height: 2px;
-  background: var(--fg);
+  background: var(--fg-muted);
   pointer-events: none;
   transition:
     width var(--dur) var(--ease),
@@ -84,14 +84,6 @@
 .dock-ctx-line.err {
   background: var(--err);
 }
-.dock-ctx-tick {
-  position: absolute;
-  top: -3px;
-  width: 1.5px;
-  height: 4px;
-  background: var(--fg-muted);
-  pointer-events: none;
-}
 .dock-comp.plan .dock-ctx-line {
   width: 100%;
   background: var(--mode-plan);
@@ -100,15 +92,12 @@
   width: 100%;
   background: var(--mode-shell);
 }
-.dock-comp:is(.plan, .shell) .dock-ctx-tick {
-  display: none;
-}
 .dock-main {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
-  padding: var(--sp-3) 14px var(--sp-2);
+  padding: var(--sp-3) var(--composer-text-x) var(--sp-2);
 }
 .prompt-glyph {
   width: 24px;
@@ -250,7 +239,7 @@ a.inline-att {
 }
 /* Note under the text (what auto permissions mean), in --warn */
 .dock-note {
-  padding: 0 14px 6px 48px;
+  padding: 0 var(--composer-text-x) 6px 48px;
   font-size: var(--t-xs);
   color: var(--warn);
 }
@@ -259,18 +248,43 @@ a.inline-att {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3) var(--sp-2) 14px;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2) var(--composer-text-x);
   font-size: var(--t-xs);
   color: var(--fg-muted);
+  container-type: inline-size;
 }
+/* The foot's parts never overlap. The hint gives way first: it truncates, then hides. Then the model chip truncates.
+   + and the send or stop square stay whole. */
 .dock-foot .grp {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.dock-foot .hint {
+.dock-foot > .grp:last-child {
+  flex: 1 1 0;
+  min-width: auto; /* the ring and the send square: never under them */
+  justify-content: flex-end;
+}
+.dock-foot .grp > * {
+  flex: none;
+}
+.dock-foot .grp > :is(.model-chip, .trunc) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+/* the hint fills what the group has left; its text's width does not hold the group open */
+.dock-foot .grp > .hint {
+  flex: 1 1 0;
+  contain: inline-size;
+  text-align: right;
   white-space: nowrap;
+}
+@container (max-width: 420px) {
+  .dock-foot .hint {
+    display: none;
+  }
 }
 /* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
 .btn.perm-chip,
@@ -470,6 +484,10 @@ html.phone .qm-hint:not(.important) {
   position: sticky;
   bottom: 0;
   background: var(--bg);
+}
+/* as a chat: the places sit on the composer, at the bottom */
+.compose > .new-place {
+  margin-top: auto;
 }
 /* the work tray over the dock: as wide as the dock; with nothing in its head, not shown */
 .composer > .tray {

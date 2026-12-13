@@ -10,7 +10,7 @@ import { AGENT_NAME, ctxSize, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, s
 import { loopback } from '../client/loopback.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../client/store.ts'
-import { planHead } from '../client/tools.ts'
+import { planDoc, planHead } from '../client/tools.ts'
 import {
   type Item,
   type Ev,
@@ -795,7 +795,7 @@ function ItemBody({
                 </>
               }
             >
-              <Markdown text={plan} />
+              <Markdown text={planDoc(plan).body} />
               <div className="icon-row reveal">
                 <CopyBtn
                   className=""

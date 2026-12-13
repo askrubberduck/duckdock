@@ -509,11 +509,11 @@ input.rename {
   visibility: hidden;
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
-.nav-it.ws.on .ws-acts {
+.nav-it.on .ws-acts {
   background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
 }
-.nav-it.ws:hover .ws-acts,
-.nav-it.ws:focus-within .ws-acts {
+.nav-it:hover .ws-acts,
+.nav-it:focus-within .ws-acts {
   visibility: visible;
 }
 .ws-acts > .reveal {

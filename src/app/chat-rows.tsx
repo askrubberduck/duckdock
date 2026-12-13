@@ -153,7 +153,7 @@ export function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : l.state === 'err' ? (
-    <span className="hstack err">
+    <span className="hstack err flex-none">
       <Icon name="x" />
     </span>
   ) : (
@@ -170,17 +170,22 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
   branch_switch: 'refresh',
 }
 
-// The agent's questions in the feed: each under its header chip and, once answered, its answer (a rule at the left, as
-// a plan's; accent while it waits).
+// The question the chat's question card (chat-composer.tsx QuestionCard) shows under the transcript: the chat pane's,
+// while no approval waits. Any other block (an older one cut short, a view without the card) shows its questions.
+export const QuestionShown = createContext<Ev<'question'>['id'] | undefined>(undefined)
+
+// The agent's questions in the feed (a rule at the left, as a plan's; accent while it waits). Open, with the card below:
+// one line, the card shows the questions. Else each question and, once answered, its answer under it.
 export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
-  const ans = end?.answers
+  const ans = end?.answers,
+    card = useContext(QuestionShown) === e.id && !end
   return (
     <div className={`decision ${end ? 'settled' : 'question'} qa-done`}>
       <div className="hrow gap-2">
         {!end ? (
           <>
             {tn('q.asked', e.questions.length)}
-            <span className="meta">{t('q.below')}</span>
+            {card && <span className="meta">{t('q.below')}</span>}
           </>
         ) : (
           <>
@@ -189,22 +194,19 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
           </>
         )}
       </div>
-      {e.questions.map((x, j) => (
-        <div
-          key={j}
-          className="qa-row"
-        >
-          <span
-            className="muted trunc"
-            title={x.text}
-          >{`${j + 1}. ${x.header || x.text}`}</span>
-          {ans ? (
-            <b>{x.secret ? '••••••' : ans[j]?.join(', ')}</b>
-          ) : (
-            <span className="muted">{x.header ? x.text : ''}</span>
-          )}
-        </div>
-      ))}
+      {!card
+        && e.questions.map((x, j) => (
+          <div
+            key={j}
+            className="qa-row"
+          >
+            <span className="muted">
+              {x.header && <span className="meta">{`${x.header} · `}</span>}
+              {x.text}
+            </span>
+            {ans && <b>{`→ ${x.secret ? '••••••' : ans[j]?.join(', ')}`}</b>}
+          </div>
+        ))}
     </div>
   )
 }
@@ -398,7 +400,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
     <>
       <span className="hstack mono">
         <Mark l={l} />
-        <span className="flex-none">{s.title}</span>
+        {/* a shell step's description is its title and has no preview: it is the part that gives way */}
+        <span className={s.preview ? 'flex-none' : 'trunc'}>{s.title}</span>
         <b className="trunc">
           <TicketText s={s.preview} />
         </b>
@@ -461,7 +464,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         head={head}
       >
         {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
-        {open && !ch && input !== undefined && (
+        {/* a read shown as its view: the head names the file, its input says no more */}
+        {open && !ch && !(at && shown) && input !== undefined && (
           <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
         {open

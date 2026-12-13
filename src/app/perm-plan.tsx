@@ -118,7 +118,7 @@ export const usePlanDefault = (
   )[0]
 export type PlanPick = '' | 'on' | 'off'
 export type PlanToggle = { on: boolean; set: (on: boolean) => void }
-// The dock's "read-only" while plan mode is on (the + menu, the glyph or ⇧Tab turns it on); a click turns it off.
+// The dock's "Plan" while plan mode is on (the + menu, the glyph or ⇧Tab turns it on); a click turns it off.
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
@@ -127,7 +127,7 @@ export const PlanBadge = ({ on, set }: PlanToggle) =>
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => set(false)}
     >
-      {t('composer.readOnly')}
+      {t('chat.planMode')}
     </button>
   )
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>

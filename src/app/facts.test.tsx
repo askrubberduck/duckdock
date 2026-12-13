@@ -133,25 +133,26 @@ test('an approval strip has one Always: a menu with both, a plain button with on
   const both = strip(ask('rm -rf build'), true)
   expect(both).toContain('data-always="a1"><button type="button" class="btn sm"')
   expect(both).toContain('aria-haspopup="menu"')
-  expect(both).toContain(`>${t('ap.always')} ▾</button>`)
+  expect(both).toContain(`>${t('ap.always')}<kbd>a</kbd> ▾</button>`)
   expect(both).not.toContain(t('perm.always')) // no second Always
   expect(both).toContain(t('ev.neverBtn'))
   const rule = strip(ask(), true)
-  expect(rule).toContain(`data-always="a1">${t('perm.always')}</button>`)
+  expect(rule).toContain(`data-always="a1">${t('perm.always')}<kbd>a</kbd></button>`)
   expect(rule).not.toContain(t('ev.neverBtn'))
-  // the hint names only the keys that act: a where an Always shows
-  expect(both).toContain(t('ap.keysHint', { keys: 'y / n / s / a' }))
+  const session = strip(ask('rm -rf build'), false)
+  expect(session).toMatch(
+    new RegExp(`data-always="a1"[^>]*>${t('ap.alwaysScope', { scope: 'rm -rf build' })}<kbd>a</kbd></button>`),
+  )
+  expect(session).not.toContain('aria-haspopup="menu"')
+  // each key the strip answers to is a chip on its button: a only where an Always shows
+  const keys = (html: string) => [...html.matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])
+  expect(keys(both)).toEqual(['y', 'a', 'n', 's'])
   const edit = renderToString(
     createElement(
       SaveRule.Provider,
       { value: async () => {} },
       createElement(ApprovalStrip, { ask: { ...ask(), tool: 'mcp__duckdock__ticket_edit' }, approve: () => {} }),
     ),
-  ).replaceAll('<!-- -->', '')
-  expect(edit).toContain(t('ap.keysHint', { keys: 'y / n / s' })) // a ticket_edit has no Always
-  const session = strip(ask('rm -rf build'), false)
-  expect(session).toMatch(
-    new RegExp(`data-always="a1"[^>]*>${t('ap.alwaysScope', { scope: 'rm -rf build' })}</button>`),
   )
-  expect(session).not.toContain('aria-haspopup="menu"')
+  expect(keys(edit)).toEqual(['y', 'n', 's']) // a ticket_edit has no Always
 })

@@ -25,7 +25,7 @@ import {
   stepOf,
 } from '../client/steps.ts'
 import { isAgentTool, key, report, sessionOf, summary } from '../client/store.ts'
-import { changeAt, planHead, disputeState, toolArg, toolLabel } from '../client/tools.ts'
+import { changeAt, planDoc, planHead, disputeState, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
   type Group,
@@ -485,7 +485,7 @@ export const Entry = memo(
                 flexShrink={0}
               >
                 <Md
-                  text={plan}
+                  text={planDoc(plan).body}
                   syntax={syntax}
                 />
               </box>

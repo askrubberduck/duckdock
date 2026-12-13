@@ -289,7 +289,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     type: 'approval_request',
     id: 'p',
     tool: CODEX_PLAN,
-    input: { plan: '## Steps\n\n1. **edit** it' },
+    input: { plan: '# Plan: Edit `it`\r\n\n## Steps\n\n1. **edit** it' },
   } as const
   const chat = (...more: AgentEvent[]) =>
     renderToString(
@@ -315,11 +315,14 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     )
   expect(chat()).toContain('<strong>edit</strong>')
   expect(chat()).not.toContain('&quot;plan&quot;')
-  expect(chat()).toContain('Plan · 1 step')
+  // its # heading is the head's title as plain text, not a second heading in the body; a ## section stays
+  expect(chat()).toContain('Plan · Edit it · 1 step')
+  expect(chat()).not.toContain('<h1')
+  expect(chat()).toContain('<h2')
   expect(chat()).toMatch(/<div class="decision plan"><details open/)
-  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('Plan · 1 step · denied')
+  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('Plan · Edit it · 1 step · denied')
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
-    /<details><summary><span class="chev">.*?<\/span>Plan · 1 step · approved</,
+    /<details><summary><span class="chev">.*?<\/span>Plan · Edit it · 1 step · approved</,
   )
   const html = renderToString(
     createElement(ApprovalStrip, {
@@ -422,7 +425,9 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   )
   const rows = [
     ...html.matchAll(/<details class="tool-step[^"]*"><summary class="[^"]*"(?: title="[^"]*")?>(.*?)<\/summary>/g),
-  ].map((m) => m[1]!.replace(/<!-- -->/g, '').replace(/^<span class="hstack mono">(<span class="hstack err">)?/, ''))
+  ].map((m) =>
+    m[1]!.replace(/<!-- -->/g, '').replace(/^<span class="hstack mono">(<span class="hstack err flex-none">)?/, ''),
+  )
   // icons by a path of theirs: the fold's chevron (thinking), x (a failed step), pencil
   const icon = (r: string, d: string) => r.includes('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
   expect([icon(rows[0]!, 'm9 18 6-6-6-6'), icon(rows[1]!, 'M18 6 6 18'), icon(rows[2]!, 'M21.174')]).toEqual([
@@ -433,7 +438,7 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const text = rows.map((r) => r.replace(/(<span class="chev">)?<svg.*?<\/svg>(<\/span>)?/, ''))
   expect(text).toEqual([
     '<span class="xs flex-none">Thought</span><span class="xs trunc">I should check the rules first.</span>',
-    '<span class="flex-none">Check gh-stack</span><b class="trunc"></b></span><span class="hstack meta"><span class="flex-none err">✕ exit 128 · 1.0s</span></span>',
+    '<span class="trunc">Check gh-stack</span><b class="trunc"></b></span><span class="hstack meta"><span class="flex-none err">✕ exit 128 · 1.0s</span></span>',
     '<span class="flex-none">Update</span><b class="trunc">a.ts</b></span><span class="hstack meta"><span class="flex-none" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span></span>',
   ])
   expect(html).toContain('<summary class="tool-line" title="1.0s">') // a step's duration, call to result
@@ -533,7 +538,7 @@ test("a background task's end: the chat's background mark or x, a title of its o
       .replace(/^<span class="hstack mono">/, '')
   expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><span class="flex-none">Background task<\/span>/) // MARK_LOOK.bg
   expect(row(html(true))).toMatch(
-    /^<span class="hstack err"><svg[^>]*><path d="M18 6 6 18".*<span class="flex-none">Background task<\/span>/,
+    /^<span class="hstack err flex-none"><svg[^>]*><path d="M18 6 6 18".*<span class="flex-none">Background task<\/span>/,
   )
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')
@@ -931,7 +936,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
     locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
   })
-  expect(skill).toContain('<span class="flex-none">caveman-help</span>')
+  expect(skill).toContain('<span class="trunc">caveman-help</span>')
   expect(skill).not.toContain('Read 0 lines')
 
   const claudeSkillRead = render(
@@ -944,7 +949,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→---\n     2→name: caveman-help\n',
   )
-  expect(claudeSkillRead).toContain('<span class="flex-none">caveman-help</span>')
+  expect(claudeSkillRead).toContain('<span class="trunc">caveman-help</span>')
   expect(claudeSkillRead).toContain('<span class="trunc">Read 2 lines</span>')
   expect(claudeSkillRead).not.toContain('1→---')
 

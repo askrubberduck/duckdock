@@ -280,6 +280,8 @@ kbd {
   font-weight: 600;
 }
 .btn.plan:hover:not(:disabled) {
+  background: var(--mode-plan);
+  border-color: var(--mode-plan);
   opacity: 0.9;
 }
 .btn.plan kbd {

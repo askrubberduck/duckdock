@@ -23,6 +23,7 @@ import { prefs, setPrefs } from '../prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
 import { ChatPane, type ChatStateDeps, type ChatViewActions, type ChatViewModel, type ChatPanes } from './chat-pane.tsx'
+import { ChatScope } from './chat.tsx'
 
 // What App lends each chat pane (chat-pane.tsx ChatPane, a child's here): its state's deps, the composer focus and keys,
 // and the acts on children.
@@ -156,57 +157,63 @@ export function childHead(m: HeadModel, a: HeadActions) {
   )
 }
 
-// A built-in subagent (Labs' subagents), read-only: its own steps as its Agent card shows them, and in place of a
-// composer a note and Stop, where its task can stop. k: its parent's chat.
+// A built-in subagent (Labs' subagents), read-only: its own steps laid out as a chat's, and in place of a composer a
+// note and Stop, where its task can stop. k: its parent's chat; scope: its rows' host, as a chat's (a read's image).
 export function NativeBody({
   k,
   parent,
   call,
   n,
   stop,
+  scope,
 }: {
   k: Key
   parent: Session
   call: string // its Agent (or Workflow) call
   n: ReturnType<typeof subagentOf>
   stop: (task: string) => Promise<unknown>
+  scope: Omit<Parameters<typeof ChatScope>[0], 'children'>
 }) {
   const [open, setOpen] = useState(new Map<OpenKey, boolean>())
   const running = !!n && callRuns(n.x.result, midTurn(parent.status), { bg: taskRuns(k, call) }),
     task = parent.tasks?.find((x) => x.tool === call && x.status === 'running')
   return (
     <>
-      <div className="chat native-body">
-        <ChatKey.Provider value={k}>
-          <Opens.Provider
-            value={{
-              isOpen: (at, dflt) => open.get(at) ?? dflt,
-              toggle: (at, shown) => setOpen((m) => new Map(m).set(at, !shown)),
-            }}
-          >
-            {n ? (
-              <div className="group-body">
-                <div className="muted">{n.line}</div>
-                {n.why && <div className="muted">{n.why}</div>}
-                {n.sub.map((i) => (
-                  <ItemView
-                    key={i.seq}
-                    i={i}
-                    running={running}
-                  />
-                ))}
-                {running && (
-                  <LiveRows
-                    k={k}
-                    parent={call}
-                  />
+      <div className="chat">
+        <div className="chat-col">
+          <ChatScope {...scope}>
+            <ChatKey.Provider value={k}>
+              <Opens.Provider
+                value={{
+                  isOpen: (at, dflt) => open.get(at) ?? dflt,
+                  toggle: (at, shown) => setOpen((m) => new Map(m).set(at, !shown)),
+                }}
+              >
+                {n ? (
+                  <section className="turn">
+                    <div className="muted">{n.line}</div>
+                    {n.why && <div className="muted">{n.why}</div>}
+                    {n.sub.map((i) => (
+                      <ItemView
+                        key={i.seq}
+                        i={i}
+                        running={running}
+                      />
+                    ))}
+                    {running && (
+                      <LiveRows
+                        k={k}
+                        parent={call}
+                      />
+                    )}
+                  </section>
+                ) : (
+                  <p className="muted">{t('sub.notLoaded')}</p>
                 )}
-              </div>
-            ) : (
-              <p className="muted">{t('sub.notLoaded')}</p>
-            )}
-          </Opens.Provider>
-        </ChatKey.Provider>
+              </Opens.Provider>
+            </ChatKey.Provider>
+          </ChatScope>
+        </div>
       </div>
       <div className="info-strip native-box">
         <span className="muted">{t('sub.nativeNote')}</span>
@@ -270,6 +277,7 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChatPan
         call={c.call}
         n={n}
         stop={(task) => d.call(host, 'session.stopTask', { session: s.id, task })}
+        scope={{ call: d.call, host, ws: s.workspace.id, openFile: d.viewActs.openFile }}
       />
     )
   const into = () => d.setFocus('sub' in c ? place : null) // a subagent has no composer to take the keys

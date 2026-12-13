@@ -152,6 +152,7 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --chat-col: none;
   --composer-max: 780px; /* the composer dock, centred, whatever the chat width (--chat-col) */
+  --composer-text-x: 14px; /* the composer's text inset: the queue and the work tray line up on it */
   --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5953' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {

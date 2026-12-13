@@ -666,10 +666,22 @@ const relayLines = (o: Record<string, unknown>) => {
 export { planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
 const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
-// A plan block's head: "Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
-// off" (the chat of the approval_resolved's to runs it) or "· denied".
+// A plan's leading # heading goes to its head (planHead), so the body drops it; its "Plan:" goes, as the head says it.
+// A ## or lower heading is a section, and stays.
+export function planDoc(plan: string): { title?: string; body: string } {
+  const m = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(plan)
+  if (!m) return { body: plan }
+  const title = m[1]!
+    .replace(/^(plan|план)(?!\p{L})\s*[:—–-]?\s*/iu, '')
+    // the head is plain text: code, emphasis and strike marks go, a snake_case word keeps its _
+    .replace(/(`+)(.+?)\1|(\*\*?|~~)(.+?)\3|(?<![\p{L}\d])(__?)(.+?)\5(?![\p{L}\d])/gu, (...g) => g[2] ?? g[4] ?? g[6])
+  return { ...(title && { title }), body: plan.slice(m[0].length) }
+}
+// A plan block's head: "Plan · its title · 3 steps", once answered with its outcome: "· approved" (this chat runs it),
+// "· handed off" (the chat of the approval_resolved's to runs it) or "· denied".
 export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId; by?: string }) {
   const n = planSteps(plan),
+    title = planDoc(plan).title,
     deny = ans?.decision === 'deny',
     how =
       ans
@@ -682,7 +694,7 @@ export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: 
               ? 'ap.planDenied'
               : 'ap.planApproved',
       )
-  return `${t('ap.planTitle')}${n ? ` · ${tn('count.steps', n)}` : ''}${how ? ` · ${how}` : ''}`
+  return `${t('ap.planTitle')}${title ? ` · ${title}` : ''}${n ? ` · ${tn('count.steps', n)}` : ''}${how ? ` · ${how}` : ''}`
 }
 // The chats this one's plans were handed off to: their handoff events show on the plan's block, not as rows.
 export const handedTo = (es: readonly SessionEvent[]) =>

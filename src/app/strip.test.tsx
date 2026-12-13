@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { key, state } from '../client/store.ts'
 import { subagentOf } from '../client/subagents.ts'
+import { asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { childHead, NativeBody } from './panes/sub.tsx'
@@ -158,7 +159,14 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
           },
           { call: () => new Promise(none), setOverlay: none, close: none, back: none, detach: none, pin: none },
         )}
-        {NativeBody({ k, parent, call: 'ag1', n, stop: async (x) => void stopped.push(x) })}
+        {NativeBody({
+          k,
+          parent,
+          call: 'ag1',
+          n,
+          stop: async (x) => void stopped.push(x),
+          scope: { call: () => new Promise(none), host: 'local', ws: asWorkspaceId('w'), openFile: none },
+        })}
       </>
     )
     return <text>pane</text>
