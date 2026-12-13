@@ -248,7 +248,7 @@ test("a chats-layout project's history is its last row, with or without chats; n
 test("a new chat being written (no chat yet) is its project's first row, selected; the open chat is not", () => {
   const html = render(hc, chatActs, { draft: 'local/f-notes' }),
     n = block(html, 'notes'),
-    row = `<div class="nav-it indent on">`
+    row = `<div class="nav-it indent ws on">`
   expect(n.indexOf(row)).toBeGreaterThan(-1)
   expect(n.indexOf(row)).toBeLessThan(n.indexOf('Vacation plan'))
   expect(n).toContain(`<span class="trunc">${t('cmd.newChat')}</span>`)

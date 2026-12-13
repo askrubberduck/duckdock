@@ -305,6 +305,10 @@ export const fileTabs = (
         className={`file${x.preview ? ' preview' : ''}${o.className ? ` ${o.className}` : ''}`}
         title={f.path}
       >
+        <Icon
+          name="file"
+          size={14}
+        />
         <span className="trunc">{n}</span>
         {dir && <span className="muted"> {dir}</span>}
       </Tab>,
