@@ -96,8 +96,14 @@ export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObj
 
 const CHANGE = { A: 'new', D: 'deleted', M: 'change', R: 'rename-pure' } as const
 export const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
-// The window's background, not the theme's (the theme sets these on :host in an earlier layer).
-export const CSS = ':host { --diffs-light-bg: var(--bg); --diffs-dark-bg: var(--bg); }'
+// The window's background, not the theme's (the theme sets these on :host in an earlier layer). The "N unmodified
+// lines" bar is a flat full-width line on that ground, as the kit's .diff-hunk; its height and margins stay the
+// library's, which its virtual layout counts on.
+export const CSS = `:host { --diffs-light-bg: var(--bg); --diffs-dark-bg: var(--bg); --diffs-bg-separator-override: var(--bg); }
+[data-separator] { font-family: var(--font-mono); }
+[data-separator-wrapper] { padding-inline: 0; box-shadow: inset 0 -1px var(--border); }
+[data-separator] * { border-radius: 0; }
+[data-separator-content], [data-expand-button] { color: var(--fg-muted); font-size: var(--t-xs); }`
 // Whole lines (0: no cut, no highlight limit); the pool's value wins over a view's, so both take it.
 const tokenizeMaxLineLength = 0
 // Cmd/Ctrl+F stays the browser's: the library's find panel is not ours.

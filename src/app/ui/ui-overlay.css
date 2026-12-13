@@ -246,6 +246,11 @@
   gap: var(--sp-2);
   pointer-events: none;
 }
+/* the main area's tab row (layout/main-area.tsx: the bar's, or a group's) with a tab: under it too, so they do not cover
+   the tabs; a page's own tabs do not count (:where keeps the phone's place) */
+:where(.app:has(> .main > .tabs .tab, > .main .pane-group > .bar > .tabs .tab)) > .toasts {
+  top: calc(max(var(--titlebar-h), var(--h-bar) + var(--sp-2)) + var(--h-tab) + var(--sp-1));
+}
 .toast {
   pointer-events: auto;
   max-width: 420px;

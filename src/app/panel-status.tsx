@@ -86,12 +86,7 @@ function Sync({
         {st.branch ?? t('git.detached')}
         {up && <span className="muted"> → {up}</span>}
       </Ctx>
-      {st.branch !== null && st.upstream !== undefined && (
-        <Ctx label={t('git.sync')}>
-          {s ? `↑${s.ahead} ↓${s.behind} ` : null}
-          {state}
-        </Ctx>
-      )}
+      {st.branch !== null && st.upstream !== undefined && <Ctx label={t('git.sync')}>{state}</Ctx>}
       {st.head && (
         <Ctx
           label={t('git.head')}
