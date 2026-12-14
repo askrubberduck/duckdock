@@ -875,14 +875,13 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  height: var(--h-md);
+  height: 26px;
   padding: 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
   font: 400 var(--t-xs) / 1 var(--font-mono);
   color: var(--fg-muted);
 }
-.output-head:has(+ pre[hidden]) {
-  border-bottom: 0;
+.output .output-head + pre {
+  padding-top: var(--sp-1);
 }
 .output-head > .btn[aria-expanded] {
   font: inherit;

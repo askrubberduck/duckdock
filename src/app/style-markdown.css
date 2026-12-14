@@ -13,9 +13,9 @@
   white-space: normal;
   pointer-events: none;
 }
-html:not(.phone) .chat .turn > .prose {
-  font-size: var(--t-md);
-  line-height: 1.55;
+html:not(.phone) .chat :is(.turn > .prose, .user-msg) {
+  font-size: var(--t-sm);
+  line-height: 1.5;
 }
 .prose {
   font-size: var(--t-sm);

@@ -25,15 +25,19 @@
   display: flex;
   flex-direction: column;
   background: var(--surface-1);
-  border-top: 2px solid var(--border-strong);
-  border-bottom: 1px solid var(--border);
+  /* Reserve the progress track so mode changes do not move the text. */
+  border-top: 2px solid transparent;
   transition:
     background var(--dur) var(--ease),
     border-color var(--dur) var(--ease);
 }
 .dock-comp:focus-within,
 .dock-comp.sending {
-  background: var(--bg);
+  background: var(--surface-2);
+}
+.dock-comp:focus-within .prompt-glyph {
+  border-color: var(--fg);
+  color: var(--fg);
 }
 .dock-comp.plan {
   border-top-color: var(--mode-plan);
@@ -60,7 +64,7 @@
     border-top-color: var(--fg);
   }
   100% {
-    border-top-color: var(--border-strong);
+    border-top-color: transparent;
   }
 }
 .dock-ctx-line {
