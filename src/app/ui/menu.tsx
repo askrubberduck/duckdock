@@ -212,10 +212,36 @@ export function Menu({
 
   const live = items.flatMap((x, i) => (x && !x.disabled ? [i] : []))
   const openSub = (i: number) => setOpen({ i, at: rows.current[i]!.getBoundingClientRect() })
+  // A context menu can appear under a stationary pointer. Only motion expresses hover intent.
+  const submenu = open && items[open.i]
+  const pending = useRef<{ row: number; timer: number } | null>(null)
+  const cancelHover = () => {
+    if (pending.current) window.clearTimeout(pending.current.timer)
+    pending.current = null
+  }
+  useEffect(() => cancelHover, [])
+  const hover = (i: number) => {
+    if (pending.current?.row === i || (open?.i === i && idx === i)) return
+    cancelHover()
+    setIdx(i)
+    const item = items[i]
+    if (!open && (!item?.sub || item.disabled)) return
+    // Keep the current submenu while the pointer crosses a neighbour on its way there.
+    const timer = window.setTimeout(() => {
+      pending.current = null
+      if (item?.sub && !item.disabled && rows.current[i]) openSub(i)
+      else setOpen(null)
+    }, 150)
+    pending.current = { row: i, timer }
+  }
   const pick = (i: number) => {
+    cancelHover()
     const it = items[i]
     if (!it || it.disabled) return
-    if (it.sub) return openSub(i)
+    if (it.sub) {
+      setIdx(i)
+      return openSub(i)
+    }
     if (!it.keep) close()
     it.act?.()
   }
@@ -235,6 +261,7 @@ export function Menu({
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         e.stopPropagation()
+        cancelHover()
         const k = e.key
         if (k === 'ArrowDown' || k === 'ArrowUp') {
           const n = live.indexOf(idx)
@@ -262,7 +289,13 @@ export function Menu({
             aria-label={it.bare ? it.label : undefined}
             title={it.title ?? (it.bare ? it.label : undefined)}
             className={`mi${i === idx ? ' is-hover' : ''}${it.checked ? ' on' : ''}${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}`}
-            onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))}
+            onMouseMove={(e) => {
+              if (e.movementX || e.movementY) hover(i)
+            }}
+            onMouseLeave={() => {
+              if (pending.current && open) setIdx(open.i)
+              cancelHover()
+            }}
             onClick={(e) => (it.alt && !it.disabled && (e.metaKey || e.ctrlKey) ? (close(), it.alt()) : pick(i))}
           >
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
@@ -295,10 +328,10 @@ export function Menu({
           />
         ),
       )}
-      {open && (
+      {open && submenu?.sub && !submenu.disabled && (
         <Menu
           anchor={open.at}
-          items={items[open.i]!.sub!}
+          items={submenu.sub}
           close={close}
           back={() => (rows.current[open.i]?.parentElement?.focus(), setOpen(null))}
         />

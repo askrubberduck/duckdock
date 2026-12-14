@@ -2322,6 +2322,7 @@ export const en = {
   'sub.archiving': 'Archiving {n}/{all}',
   'sub.archivedN': 'Archived {n}|Archived {n}',
   'sub.hide': 'Hide',
+  'sub.tabClick': '{mod}click opens in a tab',
   'sub.tab': 'Open in a tab',
   'sub.readOnly': 'read-only',
   'sub.native': 'built-in',

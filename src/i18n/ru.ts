@@ -2331,6 +2331,7 @@ export const ru: Record<keyof typeof en, string> = {
   'sub.checks': 'Проверки',
   'sub.aside': 'побочный вопрос',
   'sub.archive': 'Архивировать',
+  'sub.tabClick': '{mod}клик открывает во вкладке',
   'sub.tab': 'Открыть во вкладке',
   'sub.archiveDone': 'Архивировать завершённые',
   'sub.archiving': 'Архивирую {n}/{all}',

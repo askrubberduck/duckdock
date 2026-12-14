@@ -50,6 +50,10 @@
 .mi.danger {
   color: var(--err);
 }
+.menu > .mi-sep:has(+ .mi.danger) {
+  flex: none;
+  margin-block: var(--sp-1);
+}
 .mi-sep {
   height: 1px;
   background: var(--border);
