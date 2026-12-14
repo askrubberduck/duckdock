@@ -85,8 +85,9 @@ export function paletteItems(
       id: `${group}${key(h.name, w.id)}`,
       group,
       label: `${p?.name ?? '?'} › ${wsLabel(w)}`,
-      hint: `${h.name}${w.branch ? ` · ${w.branch}` : ''}`,
-      keywords: `${h.name} ${w.name}`,
+      title: wsLabel(w),
+      context: [p?.name ?? '?', w.branch, h.name].filter(Boolean).join(' · '),
+      keywords: `${h.name} ${w.name} ${w.branch ?? ''}`,
       run: () => pickWs(h.name, w.id),
       glyph: (
         <MarkGlyph
@@ -121,7 +122,10 @@ export function paletteItems(
               id: `c${x.key}`,
               group: t('pal.chats'),
               label: hitPath(x),
-              hint: `${x.host.name} · ${AGENT_NAME[x.session.agent]} · ${ago(now - x.at)}`,
+              title: x.session.title,
+              context: `${x.project.name} / ${wsLabel(x.ws)} · ${x.host.name}`,
+              aside: AGENT_NAME[x.session.agent],
+              asideSub: ago(now - x.at),
               glyph: (
                 <MarkGlyph
                   m={x.mark}
@@ -145,7 +149,9 @@ export function paletteItems(
         id: `${t('pal.workspaces')}${x.key}`,
         group: t('pal.workspaces'),
         label: hitPath(x),
-        hint: `${x.host.name}${x.ws.branch ? ` · ${x.ws.branch}` : ''}${x.at ? ` · ${ago(now - x.at)}` : ''}`,
+        title: wsLabel(x.ws),
+        context: [x.project.name, x.ws.branch, x.host.name].filter(Boolean).join(' · '),
+        ...(x.at ? { aside: ago(now - x.at) } : {}),
         glyph: (
           <MarkGlyph
             m={x.mark}
@@ -169,7 +175,8 @@ export function paletteItems(
               id: `pr${h.name}/${p.id}#${x.number}`,
               group: t('pal.prs'),
               label: `#${x.number} ${x.title}`,
-              hint: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
+              title: `#${x.number} ${x.title}`,
+              context: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
               glyph: <span className={`dot ${prRole(x)}`} />,
               keywords: `${h.name} ${p.name} ${x.head} ${x.author} pr`,
               run: () =>

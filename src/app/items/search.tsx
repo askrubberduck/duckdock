@@ -31,7 +31,9 @@ const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void,
   id: `m${x.id}`,
   group,
   label: hitPath(x.x),
-  hint: `${x.x.host.name} · ${AGENT_NAME[x.x.session.agent]} · ${ago(now - x.m.ts)}${x.archived ? ` · ${t('side.archivedTag')}` : ''}`,
+  title: hitPath(x.x), // project › workspace › chat: hits of same-titled chats differ
+  aside: AGENT_NAME[x.x.session.agent],
+  asideSub: `${x.archived ? `${t('side.archivedTag')} · ` : ''}${ago(now - x.m.ts)}`,
   glyph: (
     <MarkGlyph
       m={x.x.mark}

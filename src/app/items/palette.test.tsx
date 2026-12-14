@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { Project } from '../../protocol.ts'
 import { paletteItems, type PaletteActions } from './palette.tsx'
@@ -49,4 +51,19 @@ test('a host down offers its settings only', () => {
   const did: string[] = []
   for (const x of paletteItems('', model, acts(did))) x.run()
   expect(did).toEqual(['settings box p1', 'host box'])
+})
+
+test("the palette on the mock: each chat row's context names its project and host; a branch finds its workspace", () => {
+  state.hosts = createMockClient().hosts()
+  const items = paletteItems('', model, acts([]))
+  const chats = items.filter((x) => x.group === t('pal.chats'))
+  expect(chats.length).toBeGreaterThan(1)
+  for (const x of chats) {
+    const s = state.hosts
+      .flatMap((h) => h.sessions.map((s) => ({ h, s })))
+      .find(({ h, s }) => x.id.endsWith(`${h.name}/${s.id}`))!
+    expect([x.title, x.context?.endsWith(` · ${s.h.name}`)]).toEqual([s.s.title, true])
+  }
+  const ws = paletteItems('eng-142', model, acts([])).find((x) => x.group === t('pal.workspaces'))
+  expect(ws?.context).toContain('eng-142')
 })
