@@ -242,7 +242,7 @@ html:not(.tablet) .statusbar {
   border-right: 1px solid var(--border);
 }
 html:not(.phone, .tablet) .side.rail {
-  width: clamp(260px, 19vw, 292px);
+  width: 260px;
 }
 .rail-head {
   display: flex;
@@ -339,27 +339,57 @@ html:not(.phone, .tablet) .side.rail {
 .side .meta {
   font-size: 12px;
 }
-.side .ws.on {
-  box-shadow: inset 2px 0 var(--fg);
-}
 .side .ws .ws-open {
   min-width: 0;
-  overflow: hidden;
   text-align: left;
+  font: inherit;
 }
-.side .ws .ws-open > span {
-  overflow: hidden;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-  text-align: left;
+.ws-open > .trunc {
+  display: block;
 }
 .nav-it.ws {
-  padding-block: 5px;
   position: relative;
+  margin-inline: var(--sp-2);
+  width: calc(100% - 2 * var(--sp-2));
+  padding-inline: var(--sp-1-5);
+}
+html:not(.phone, .tablet) .nav-it.ws {
+  min-height: 28px;
+}
+.side .nav-it.ws.on:not(.unread, .mk-input) {
+  font-weight: 400;
+}
+.side .rail-lbl {
+  font: 400 11px/18px var(--font-mono);
+  color: var(--fg-muted);
+  padding-inline: var(--sp-4);
+}
+.side .rail-search {
+  position: relative;
+  padding-inline: var(--sp-2);
+}
+.side .rail-search::before {
+  position: absolute;
+  left: var(--sp-4);
+  content: "›";
+  pointer-events: none;
+  color: var(--accent-text);
+  font: 600 14px var(--font-mono);
+}
+.side .rail-search .input {
+  padding-left: var(--sp-6);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.side .rail-search .input:not(:focus, :hover) {
+  border-color: var(--border);
+  background: var(--bg);
+}
+.side :is(.rail-search, .rail-group) {
+  border: 0;
+}
+.side .rail-group:first-child .nav-it > .lead {
+  font-weight: 600;
 }
 /* a workspace just created, pinned or moved: lit, then fading to its normal look */
 .side .flash {
@@ -451,7 +481,7 @@ input.rename {
   }
 }
 .project + .project {
-  margin-top: 6px;
+  margin-top: 10px;
 }
 .project:is(.drop-t, .drop-b) {
   position: relative;
@@ -473,12 +503,11 @@ input.rename {
 .project.archived {
   margin-top: var(--sp-4);
 }
-/* a project's head (side.tsx): the chevron only on hover or focus (its slot kept, so the name stays), always on touch;
-   its hosts give way before its name */
-@media (hover: hover) {
-  .project > .nav-it:not(:hover, :focus-visible, :has(:focus-visible)) .chev {
-    visibility: hidden;
-  }
+.proj-title {
+  font: 700 var(--t-md)/20px var(--font-mono);
+}
+.project > [aria-expanded="true"] > .lead > .chev {
+  transform: rotate(90deg);
 }
 .proj-hosts {
   flex-shrink: 1000;
@@ -933,7 +962,7 @@ input.rename {
 
 .side .nav-it.needs-row {
   height: auto;
-  padding-block: var(--sp-1-5);
+  padding-block: var(--sp-1);
   align-items: flex-start;
 }
 .needs-row .lead {
@@ -945,19 +974,11 @@ input.rename {
   display: grid;
   min-width: 0;
   line-height: 18px;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .needtext strong {
-  font-weight: 550;
+  font-weight: 500;
 }
 .needtext small {
   font-size: 12px;
   color: var(--fg-muted);
-}
-.needtext :is(strong, small) {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }

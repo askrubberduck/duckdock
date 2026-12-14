@@ -62,7 +62,7 @@ import { FactoryMark, factoryRow } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
-import { IconButton, ProjectIcon, Resizer, Stat } from './ui/ui.tsx'
+import { IconButton, Resizer, Stat } from './ui/ui.tsx'
 
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
@@ -465,7 +465,7 @@ export function Sidebar({
               onBlur={unpeek}
               onKeyDown={(e) => e.key === 'Escape' && unpeek()}
             >
-              <span className={byBranch(p, w) ? 'muted' : undefined}>{byBranch(p, w) ? w.branch : label}</span>
+              <span className={byBranch(p, w) ? 'trunc muted' : 'trunc'}>{byBranch(p, w) ? w.branch : label}</span>
             </button>
           )}
         </span>
@@ -780,7 +780,7 @@ export function Sidebar({
                   className="nav-it needs-row"
                   onClick={() => pickChat(h.name, s)}
                   {...pressKeys(() => pickChat(h.name, s))}
-                  title={`${h.name} · ${p.name} · ${s.title || s.id}\n${why}`}
+                  title={`${h.name} · ${p.name} · ${context || wsLabel(w)} · ${s.title || s.id}\n${why}`}
                 >
                   <span className="lead">
                     <MarkGlyph
@@ -788,8 +788,8 @@ export function Sidebar({
                       ask={askOf(s)}
                     />
                     <span className="needtext">
-                      <strong>{s.title || wsLabel(w)}</strong>
-                      <small>
+                      <strong className="trunc">{s.title || wsLabel(w)}</strong>
+                      <small className="trunc">
                         {reason} · {p.name}
                         {context && context !== p.name && context !== (s.title || wsLabel(w)) && ` / ${context}`}
                       </small>
@@ -993,7 +993,7 @@ export function Sidebar({
                   aria-expanded={open}
                 >
                   <span className="lead grow">
-                    <ProjectIcon name={g.name} />
+                    <Chev />
                     {renaming === pid ? (
                       <Rename
                         value={g.name}
@@ -1009,7 +1009,7 @@ export function Sidebar({
                       />
                     ) : (
                       <span
-                        className="trunc"
+                        className="proj-title trunc"
                         onDoubleClick={(e) => (
                           e.stopPropagation(),
                           press(), // its first click folded or opened it: back as it was
@@ -1023,7 +1023,6 @@ export function Sidebar({
                     {side.some((x) => x !== g && x.name === g.name) && (
                       <span className="muted trunc">{tilde(h0.name, p0.path)}</span>
                     )}
-                    <Chev />
                     {ask && (
                       <TrustIcon
                         p={ask.p}
