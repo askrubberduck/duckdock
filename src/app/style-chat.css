@@ -16,6 +16,9 @@
   min-width: 160px;
 }
 /* a card's head muted once it is closed */
+.chat .decision:has(.url-actions) {
+  border-left-color: var(--border-strong);
+}
 .decision.settled > .decision-head {
   color: var(--fg-muted);
 }
@@ -38,7 +41,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-8);
+  gap: var(--sp-6);
 }
 .turn {
   display: flex;
