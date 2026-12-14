@@ -1088,8 +1088,6 @@ html:is(.phone, .tablet) .topbar {
 }
 .rail .ws.on.mk-input .ws-open {
   color: var(--fg);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .rail .ws.on .ticket-badge {
   color: var(--fg);
