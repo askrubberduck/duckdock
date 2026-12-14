@@ -30,7 +30,7 @@ function theme(bg = '--bg') {
     background: v(bg),
     foreground: v('--fg'),
     cursor: v('--fg'),
-    cursorAccent: v('--bg'),
+    cursorAccent: v(bg),
     selectionBackground: v('--accent'),
     ...Object.fromEntries(
       ANSI.flatMap((c, i) => [

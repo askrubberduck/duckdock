@@ -325,10 +325,8 @@ html:not(.phone, .tablet) .side.rail {
   align-items: center;
   height: 100%;
 }
-/* a workspace's or chat's row (side.tsx): off line faint, released muted, unread bold, asking in the accent */
-.nav-it.off {
-  color: var(--fg-faint);
-}
+/* a workspace's or chat's row (side.tsx): offline and released muted, unread bold, asking in the accent */
+.nav-it.off,
 .nav-it.ws.st-released {
   color: var(--fg-muted);
 }
@@ -357,6 +355,16 @@ html:not(.phone, .tablet) .side.rail {
 }
 html:not(.phone, .tablet) .nav-it.ws {
   min-height: 28px;
+}
+@media (prefers-contrast: more) {
+  .side .nav-it.ws.on {
+    outline: 1px solid var(--fg);
+    outline-offset: -1px;
+  }
+}
+.side .nav-it.ws.on {
+  background: var(--row-selected);
+  box-shadow: inset 2px 0 var(--accent);
 }
 .side .nav-it.ws.on:not(.unread, .mk-input) {
   font-weight: 400;
@@ -591,7 +599,7 @@ input.rename {
   background: linear-gradient(var(--hover), var(--hover)), var(--surface-1);
 }
 .nav-it.on .ws-acts {
-  background: linear-gradient(var(--selected), var(--selected)), var(--surface-1);
+  background: var(--row-selected);
 }
 .nav-it:hover .ws-acts,
 .nav-it:focus-within .ws-acts {

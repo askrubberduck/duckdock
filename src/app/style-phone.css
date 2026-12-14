@@ -395,6 +395,31 @@ html.phone .main > .topbar > .crumb-wrap,
 html.phone .run-kinds {
   display: none;
 }
+/* Let the title and file name take their own lines before either gets squeezed. */
+html.phone .chat .decision-head,
+html.phone .chat .decision-title {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html.phone .chat .decision-head > .meta {
+  max-width: 100%;
+}
+html.phone .chat .decision-actions :is(.btn:not(.ghost), .art-orig) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}
+html:is(.phone, .tablet) .side .rail-search .input {
+  font-size: 16px;
+}
+html:is(.phone, .tablet) .side .rail-lbl {
+  font-size: 12px;
+}
+html.phone .settings-body .setting-row:not(.compact, .fac-row) {
+  row-gap: var(--sp-2);
+}
 html.phone .tab {
   max-width: 180px;
 }
