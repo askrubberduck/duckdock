@@ -19,7 +19,7 @@ import { setLinks, syncLoadout } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { sidePane } from './panes/side.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
-import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
+import { focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { HostKeep, OverviewTab } from './settings-host.tsx'
 import { EnvAll } from './settings-vault.tsx'
@@ -392,18 +392,6 @@ test("a paired device: an event's part not shown says so, with no open (session.
     null,
     `${t('diff.revert')}…`,
   ])
-})
-
-// iOS 26 standalone's web view cut a status bar short of the bottom (WebKit 313800): the screenshot's 797 of 844.
-test('the cut web view: standalone, keyboard down, short of the screen by more than 20, either way up', () => {
-  const at = (e: Partial<CutEvent>) =>
-    cut({ standalone: true, kb: false, width: 390, inner: 797, screen: [390, 844], ...e })
-  expect(at({})).toBe(true)
-  expect(at({ inner: 844 })).toBe(false) // edge to edge
-  expect(at({ standalone: false })).toBe(false) // a browser tab: its toolbars
-  expect(at({ kb: true, inner: 450 })).toBe(false) // the keyboard
-  expect(at({ width: 844, inner: 343 })).toBe(true) // on its side: the short side the full height
-  expect(at({ width: 844, inner: 390 })).toBe(false)
 })
 
 // The keyboard told from the visual viewport's events (kbNext): each a sequence a device goes through, and html.kb after each.

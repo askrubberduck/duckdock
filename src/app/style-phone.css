@@ -18,35 +18,12 @@ html.kb {
   --inset-b: 0px;
   --frame-h: var(--vvh, 100dvh);
 }
-/* html.cut (phone.tsx cut): iOS ends the web view above the home bar; the strip below takes the canvas's colour
-   (html's background, not body's: the chat keeps --bg). On a phone it is the composer's, which runs to that edge. */
-html.cut {
-  --inset-b: 0px;
-}
-html.phone.cut {
-  background: var(--surface-1);
-}
 html:is(.phone, .tablet) {
   background: var(--surface-1);
 }
 html.phone {
   background: var(--bg);
   --band: 0px;
-}
-/* iOS 26 blurs a home-screen app's top edge unless a short fixed bar sits there: this solid strip under the status bar
-   is that bar */
-@media (display-mode: standalone) {
-  html.phone body::before {
-    content: "";
-    position: fixed;
-    z-index: var(--z-raise);
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--safe-t);
-    background: var(--bg);
-    pointer-events: none;
-  }
 }
 html.tablet {
   --touch: 44px;
@@ -456,6 +433,13 @@ html.phone .todo-strip .todos {
    targets; no key hints */
 html.phone .composer {
   padding: var(--sp-1) 0 0;
+}
+/* the chat's composer pads the home bar in its own colour (its focus and mode tints too), not the app */
+html.phone .dock-comp {
+  padding-bottom: var(--inset-b);
+}
+html.phone .app:not(.pane-side):has(.dock-comp) {
+  padding-bottom: 0;
 }
 html.phone .dock-main {
   padding-block: var(--sp-2) var(--sp-1);

@@ -215,6 +215,10 @@ function apply(p: Prefs) {
     if (p.theme === 'system') delete el.dataset.theme
     else el.dataset.theme = p.theme
     el.dataset.chatWidth = p.chatWidth
+    // the status bar's colour (a home-screen app): the page's ground in the theme just set; none before the sheet
+    // loads, so serve's default stays
+    const bg = globalThis.getComputedStyle?.(el).getPropertyValue('--bg').trim() // a test's document may have none
+    if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
     // the desktop window's zoom; tokens.css keeps the title bar at screen size (a browser zooms itself)
     if (tauri) el.style.setProperty('--zoom', String(p.zoom / 100))
   }

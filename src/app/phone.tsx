@@ -54,23 +54,9 @@ const editable = (e: Element | null) =>
   !!e
   && (e.matches('textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range])')
     || (e as HTMLElement).isContentEditable)
-// iOS 26 standalone (WebKit bug 313800) ends the web view a status bar's height above the screen's bottom edge: the home
-// bar is in that strip, out of the page's reach, so no bottom inset is due. A browser tab's toolbars shorten the
-// viewport too: standalone only. The keyboard's height is no cut. Phones only: an iPad's Split View window has its own
-// shape, not the screen's, so its full height is not known from the screen.
-export type CutEvent = { standalone: boolean; kb: boolean; width: number; inner: number; screen: [number, number] }
-export const cut = (e: CutEvent) => {
-  const [a, b] = e.screen,
-    full = e.width > e.inner ? Math.min(a, b) : Math.max(a, b)
-  return e.standalone && !e.kb && full - e.inner > 20
-}
-const standalone = () =>
-  !!globalThis.matchMedia?.('(display-mode: standalone)').matches
-  || (navigator as Navigator & { standalone?: boolean }).standalone === true
-
 // The page's state for the stylesheet (main.tsx's effect, the pairing screen's; returns its undo): html.phone or
 // html.tablet (and html.slim below WIDE), and on either the visual viewport as --vvh/--vvt (the keyboard shrinks it, not 100dvh) and html.kb while the keyboard is
-// up (kbNext); the stylesheet sizes to --vvh only then (iOS 26 standalone's stops short of the screen's bottom edge).
+// up (kbNext); the stylesheet sizes to --vvh only then.
 // The document is held at the top: what it scrolled to a focused field stayed scrolled once the keyboard went.
 export function phoneDoc(d: Device) {
   const root = document.documentElement,
@@ -91,17 +77,6 @@ export function phoneDoc(d: Device) {
     root.style.setProperty('--vvh', `${vv.height}px`)
     root.style.setProperty('--vvt', `${vv.offsetTop ?? 0}px`)
     root.classList.toggle('kb', s.kb)
-    root.classList.toggle(
-      'cut',
-      d === 'phone'
-        && cut({
-          standalone: standalone(),
-          kb: s.kb,
-          width: innerWidth,
-          inner: innerHeight,
-          screen: [globalThis.screen?.width ?? 0, globalThis.screen?.height ?? 0], // none in tests: no cut
-        }),
-    )
     root.classList.toggle('slim', d === 'tablet' && innerWidth < WIDE)
   }
   let later: ReturnType<typeof setTimeout> | undefined
@@ -117,6 +92,6 @@ export function phoneDoc(d: Device) {
     clearTimeout(later)
     root.style.removeProperty('--vvh')
     root.style.removeProperty('--vvt')
-    root.classList.remove('phone', 'tablet', 'slim', 'kb', 'cut')
+    root.classList.remove('phone', 'tablet', 'slim', 'kb')
   }
 }
