@@ -48,7 +48,7 @@ const MIN: [RegExp, number][] = [
   [/^--fg$/, 90],
   [/^--syntax-/, 60],
   [/^--fg-muted$/, 60],
-  [/^--(accent-text|ok|warn|err)$/, 60],
+  [/^--(accent-text|ok|warn|err|mode-plan|mode-shell)$/, 60],
   // Agents keep their official brand colors (the human, 2026-12-04), so they get the non-text floor.
   [/^--agent-[\w-]+$/, 30],
   [/^--fg-faint$/, 30],
@@ -80,7 +80,7 @@ for (const [scheme, t, grounds] of [
     const keys = [...light.m.keys()] // the light block names every token; dark overrides colors
     for (const [re, min] of MIN) for (const k of keys.filter((k) => re.test(k))) check(k, min, grounds)
     for (const k of keys.filter((k) => k.startsWith('--series-'))) check(k, 30, ['--bg'])
-    if (lc(t.get('--accent-fg'), t.get('--accent')) < 60) low.push('--accent-fg on --accent < 60')
+    check('--accent-fg', 60, ['--accent', '--accent-hover', '--accent-active'])
     // A word on --err uses --bg. Dark --err is a light pink, so --accent-fg on it is not a text pair.
     if (lc(t.get('--bg'), t.get('--err')) < 60) low.push('--bg on --err < 60')
     // GitHub's colors: words only on a state's fill; the plain ones are glyphs (the non-text floor)

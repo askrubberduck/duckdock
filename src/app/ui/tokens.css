@@ -4,19 +4,19 @@
 :root {
   color-scheme: light;
   /* bg = chat/content, 1 = chrome (sidebar, panel, code), 2 = raised/inset (cards, inputs, wells, user bubble) */
-  --bg: #fbfaf8;
-  --surface-1: #f2f0ec;
-  --surface-2: #ebe8e2;
-  --border: #dfdcd4;
-  --border-strong: #9c978d;
-  --fg: #1b1a18;
+  --bg: #ffffff;
+  --surface-1: #f5f5f7;
+  --surface-2: #ebebef;
+  --border: #e3e3e8;
+  --border-strong: #96969e;
+  --fg: #1c1c1e;
   --syntax-call: #57309b;
   --syntax-keyword: #822379;
   --syntax-op: #095864;
-  --fg-hover: #33312d;
-  --fg-active: #0c0b0a;
-  --fg-muted: #5c5953;
-  --fg-faint: #8f8b82; /* decoration, placeholders and disabled only, never readable text */
+  --fg-hover: #333338;
+  --fg-active: #0c0c0e;
+  --fg-muted: #52525a;
+  --fg-faint: #8e8e96; /* decoration, placeholders and disabled only, never readable text */
   --accent: #c84b11;
   --accent-hover: #ab3e0c;
   --accent-active: #8e3309;
@@ -159,36 +159,36 @@
   --chat-col: none;
   --composer-max: 780px; /* the composer dock, centred, whatever the chat width (--chat-col) */
   --composer-text-x: 14px; /* the composer's text inset: the queue and the work tray line up on it */
-  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5953' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2352525a' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #151514;
-    --surface-1: #1d1c1a;
-    --surface-2: #272522;
-    --border: #2f2d29;
-    --border-strong: #827d74;
-    --fg: #f3f1ec;
+    --bg: #1c1c1e;
+    --surface-1: #161618;
+    --surface-2: #232326;
+    --border: #303035;
+    --border-strong: #85858d;
+    --fg: #f5f5f7;
     --syntax-call: #cfbaff;
     --syntax-keyword: #edafff;
     --syntax-op: #68dff4;
-    --fg-hover: #dcd8cf;
+    --fg-hover: #dcdce1;
     --fg-active: #ffffff;
-    --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */
-    --fg-faint: #9e988e; /* APCA Lc -46.2 on --bg */
+    --fg-muted: #bfbfc7;
+    --fg-faint: #9999a1;
     --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
     --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
-    --accent: #ff985c; /* APCA Lc -60.2 on --bg, +61.6 with --accent-fg */
+    --accent: #ff985c;
     --accent-hover: #ffaa78;
-    --accent-active: #e88448;
+    --accent-active: #ffc399;
     --accent-text: #ffa26b;
-    --accent-fg: #151514;
+    --accent-fg: #1c1c1e;
     --ok: #5fd38d;
     --warn: #f0be52;
-    --err: #ff99a4; /* APCA Lc -62.3 on --bg */
-    --mode-plan: #84b9ff; /* APCA Lc -62.3 on --bg, +63.6 with --bg */
-    --mode-shell: #f69bbd; /* APCA Lc -62.2 on --bg, +63.6 with --bg */
+    --err: #ff99a4;
+    --mode-plan: #84b9ff;
+    --mode-shell: #f69bbd;
     --agent-claude: #d97757;
     --agent-codex: #7a9dff;
     --agent-opencode: #8e8b84;
@@ -226,7 +226,7 @@
     --ansi-12: #92bfff;
     --ansi-13: #d0b0ff;
     --ansi-14: #6fd8e0;
-    --ansi-15: #f3f1ec;
+    --ansi-15: #f5f5f7;
     --syn-kw: #c099ff;
     --syn-ty: #6ee09e;
     --syn-str: #ff9c6b;
@@ -244,36 +244,36 @@
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
     --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
-    --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfbfc7' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #151514;
-  --surface-1: #1d1c1a;
-  --surface-2: #272522;
-  --border: #2f2d29;
-  --border-strong: #827d74;
-  --fg: #f3f1ec;
+  --bg: #1c1c1e;
+  --surface-1: #161618;
+  --surface-2: #232326;
+  --border: #303035;
+  --border-strong: #85858d;
+  --fg: #f5f5f7;
   --syntax-call: #cfbaff;
   --syntax-keyword: #edafff;
   --syntax-op: #68dff4;
-  --fg-hover: #dcd8cf;
+  --fg-hover: #dcdce1;
   --fg-active: #ffffff;
-  --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */
-  --fg-faint: #9e988e; /* APCA Lc -46.2 on --bg */
+  --fg-muted: #bfbfc7;
+  --fg-faint: #9999a1;
   --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
   --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
-  --accent: #ff985c; /* APCA Lc -60.2 on --bg, +61.6 with --accent-fg */
+  --accent: #ff985c;
   --accent-hover: #ffaa78;
-  --accent-active: #e88448;
+  --accent-active: #ffc399;
   --accent-text: #ffa26b;
-  --accent-fg: #151514;
+  --accent-fg: #1c1c1e;
   --ok: #5fd38d;
   --warn: #f0be52;
-  --err: #ff99a4; /* APCA Lc -62.3 on --bg */
-  --mode-plan: #84b9ff; /* APCA Lc -62.3 on --bg, +63.6 with --bg */
-  --mode-shell: #f69bbd; /* APCA Lc -62.2 on --bg, +63.6 with --bg */
+  --err: #ff99a4;
+  --mode-plan: #84b9ff;
+  --mode-shell: #f69bbd;
   --agent-claude: #d97757;
   --agent-codex: #7a9dff;
   --agent-opencode: #8e8b84;
@@ -311,7 +311,7 @@
   --ansi-12: #92bfff;
   --ansi-13: #d0b0ff;
   --ansi-14: #6fd8e0;
-  --ansi-15: #f3f1ec;
+  --ansi-15: #f5f5f7;
   --syn-kw: #c099ff;
   --syn-ty: #6ee09e;
   --syn-str: #ff9c6b;
@@ -329,7 +329,7 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
   --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
-  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfb9ae' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfbfc7' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 :root[data-chat-width="narrow"] {
