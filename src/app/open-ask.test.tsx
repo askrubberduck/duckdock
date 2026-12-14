@@ -47,12 +47,12 @@ test("an agent's open_ask is a card with the chat's host link; a paired device c
     )
   const html = card()
   expect(text(html)).toBe(
-    'The agent asks you to open a link dev-box http://localhost:5173/login ↗ (opens in a browser) The login form after the fix. Open Decline You choose how it opens',
+    'The agent asks you to open a link dev-box http://localhost:5173/login ↗ (opens in a browser) The login form after the fix. Decline Open You choose how it opens',
   )
   expect(html).toContain(`href="${e.url}"`)
   expect(html).toContain('data-host="dev-box"')
   asRemote(true)
   const remote = card()
   expect(remote).not.toContain('href=')
-  expect(text(remote)).toEndWith('Copy link Decline An address on dev-box: open it on your computer')
+  expect(text(remote)).toEndWith('Decline Copy link An address on dev-box: open it on your computer')
 }, 15_000)

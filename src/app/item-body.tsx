@@ -331,18 +331,18 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
       {declined ? (
         <span className="xs muted">{t('chat.openAskDeclined')}</span>
       ) : (
-        <div className="decision-actions">
-          <button
-            className="btn accent sm"
-            onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
-          >
-            {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
-          </button>
+        <div className="decision-actions url-actions">
           <button
             className="btn sm"
             onClick={() => setDeclined(true)}
           >
             {t('chat.openAskDecline')}
+          </button>
+          <button
+            className="btn accent sm"
+            onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
+          >
+            {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
           </button>
           <span className="xs muted">{hint}</span>
         </div>
