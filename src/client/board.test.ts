@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
-import type { AgentEvent, FactoryState, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, FactoryState, Post, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
+  foldQuiet,
+  tagName,
   boardRows,
   boardRuns,
   chatViewName,
@@ -252,4 +254,45 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
     'reads',
     'in',
   ])
+})
+
+test("foldQuiet: 3+ chat notes in a row fold; a reply, another note, project or a gap breaks the run; tagName keeps a gone chat's title", () => {
+  const f = { author: { kind: 'factory' as const }, tags: [{ kind: 'chat' as const, ref: asSessionId('c1') }] }
+  const gone = (id: string, ts: number, o: Partial<Post> = {}) =>
+    p(id, ts, { ...f, note: 'gone', text: `chat ${id}`, ...o })
+  const shape = (posts: Post[]) =>
+    foldQuiet(threads(posts, { k: 'all' })).map((x) =>
+      'note' in x ? `${x.note}:${x.posts.map((y) => y.id).join('')}` : x.post.id,
+    )
+  const m = 60_000
+  for (const [posts, want] of [
+    [
+      [gone('a', 1), gone('b', 2)],
+      ['a', 'b'],
+    ],
+    [
+      [gone('a', 1), gone('b', 2), gone('c', 3), p('d', 4)],
+      ['gone:abc', 'd'],
+    ],
+    [
+      [gone('a', 1), gone('b', 2), p('r', 3, { parent: 'b' }), gone('c', 4), gone('d', 5)],
+      ['a', 'b', 'c', 'd'],
+    ],
+    [
+      [gone('a', 1), gone('b', 2), gone('c', 3, { note: 'hatch' }), gone('d', 4)],
+      ['a', 'b', 'c', 'd'],
+    ],
+    [
+      [gone('a', 1), gone('b', 2), gone('c', 3, { project: asProjectId('p2') })],
+      ['a', 'b', 'c'],
+    ],
+    [
+      [gone('a', 0), gone('b', 5 * m), gone('c', 11 * m)],
+      ['a', 'b', 'c'],
+    ],
+  ] as const)
+    expect(shape([...posts])).toEqual([...want])
+  expect(tagName(gone('a', 1), 'c1')).toBe('chat a')
+  expect(tagName(gone('a', 1), 'c1', 'Live title')).toBe('Live title')
+  expect(tagName(p('x', 1), 'c1')).toBe('c1')
 })

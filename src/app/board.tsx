@@ -31,6 +31,7 @@ import {
   readChannels,
   sayOnBoard,
   useBoardPage,
+  foldQuiet,
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { useFactoryList } from '../client/factory-reads.ts'
@@ -50,7 +51,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { postRow, type PostDeps } from './board-post.tsx'
+import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
@@ -253,9 +254,18 @@ export function Board({
 
   // The feed: each thread's post, then its last replies (the rest: a link to the thread). A post goes on from the
   // thread above only when that one has no replies.
-  const rows = feedThreads.map(({ post: p, replies }, i) => {
-    const above = feedThreads[i - 1],
-      prev = above && !above.replies.length ? above.post : undefined,
+  const rows = foldQuiet(feedThreads).map((x, i, all) => {
+    if ('note' in x)
+      return (
+        <FoldRow
+          key={x.posts[0]!.id}
+          f={x}
+          d={d}
+        />
+      )
+    const { post: p, replies } = x,
+      above = all[i - 1]
+    const prev = above && !('note' in above) && !above.replies.length ? above.post : undefined,
       more = replies.length - REPLIES_SHOWN
     return postRow(
       p,

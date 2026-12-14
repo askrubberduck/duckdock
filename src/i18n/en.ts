@@ -4191,6 +4191,8 @@ export const en = {
   'board.note.notice': 'notice',
   'board.note.hatch': 'new chat',
   'board.note.gone': 'chat left',
+  'board.fold.hatch': 'new chats: {n}',
+  'board.fold.gone': 'chats left: {n}',
   'duck.mallard': 'Mallard',
   'duck.teal': 'Teal',
   'duck.eider': 'Eider',

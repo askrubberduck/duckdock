@@ -1,5 +1,7 @@
 import {
   chatViewName,
+  foldQuiet,
+  tagName,
   humanIn,
   labelsOf,
   pickedOf,
@@ -244,7 +246,7 @@ export function boardItems(
   const item = (p: Post, pad: string, open: () => unknown): Item => {
     const at = where?.(p),
       sessions = at?.sessions ?? all,
-      title = (id: string) => sessions.find((s) => s.id === id)?.title || id
+      title = (id: string) => tagName(p, id, sessions.find((s) => s.id === id)?.title)
     const a = p.author,
       muted = a.kind === 'chat' && !!sessions.find((s) => s.id === a.id)?.muted,
       to = p.tags.flatMap((x) => (x.kind === 'chat' ? [`${title(x.ref)}${p.woke.includes(x.ref) ? ' ✓' : ''}`] : []))
@@ -286,8 +288,35 @@ export function boardItems(
       view: open,
     }
   }
-  return ths.flatMap(({ post, replies }) => {
-    const all = () => view([post, ...replies]),
+  return foldQuiet(ths).flatMap((x): Item[] => {
+    if ('note' in x) {
+      const first = x.posts[0]!,
+        last = x.posts.at(-1)!,
+        at = where?.(first),
+        span = clock(first.ts) === clock(last.ts) ? clock(first.ts) : `${clock(first.ts)}–${clock(last.ts)}`,
+        n = t(x.note === 'gone' ? 'board.fold.gone' : 'board.fold.hatch', { n: x.posts.length })
+      return [
+        {
+          id: first.id,
+          left: n,
+          right: '',
+          lines: [
+            [
+              [
+                cut(
+                  `${clock(first.ts).padEnd(cw)} ${at ? `${at.name} ` : ''}${t('board.factory')} · ${n} › ${span}`,
+                  w,
+                ),
+                C.dim,
+              ],
+            ],
+          ],
+          view: () => view(x.posts),
+        },
+      ]
+    }
+    const { post, replies } = x,
+      all = () => view([post, ...replies]),
       more = replies.length - REPLIES_SHOWN
     return [
       item(post, '', all),

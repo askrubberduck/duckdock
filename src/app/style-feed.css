@@ -128,9 +128,29 @@
 .feed-stream > .post + .feed-sys {
   margin-top: var(--sp-2);
 }
-.feed-stream > .feed-sys + .post {
+.feed-stream > .feed-sys + .post,
+.feed-stream > .fold-list + .post {
   margin-top: var(--sp-2);
   border-top: 1px solid var(--border);
+}
+/* a run of chat notes folded into one line (FoldRow): a click lists them under it */
+.feed .feed-fold {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.feed .feed-fold:hover {
+  color: var(--fg);
+}
+.feed .fold-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--sp-1) 18px;
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border);
 }
 .thread > .link {
   align-self: flex-start;
