@@ -543,7 +543,6 @@ export function AddProject({
           >
             {t('common.cancel')}
           </button>
-          <span className="grow" />
           <button
             type="button"
             className="btn solid"
@@ -702,7 +701,6 @@ export function AddProject({
           >
             {t('common.cancel')}
           </button>
-          <span className="grow" />
           <button
             type="button"
             className="btn solid"

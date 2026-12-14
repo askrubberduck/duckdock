@@ -535,7 +535,7 @@ export function RuleEditor({
           </div>
         </details>
       )}
-      <div className="hrow justify-end">
+      <div className="hrow justify-end gap-2">
         <button
           type="button"
           className="btn ghost"

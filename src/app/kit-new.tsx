@@ -279,7 +279,7 @@ export function KitEdit({
           </KitSide>
         </aside>
       </div>
-      <footer className="wiz-foot">
+      <footer className="wiz-foot kit-actions">
         <button
           className="btn ghost"
           type="button"

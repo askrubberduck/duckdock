@@ -623,7 +623,7 @@ html.phone .report > .topbar {
   row-gap: var(--sp-1);
 }
 html.phone .app.phone kbd,
-html.phone .app.phone .decision-actions > .muted,
+html.phone .app.phone .decision-actions:not(.url-actions) > .muted,
 html.phone .decision > .meta,
 html.phone .decision.strip > .decision-head .meta,
 html.phone .decision-actions > .grow,

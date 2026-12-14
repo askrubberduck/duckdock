@@ -371,3 +371,7 @@
 .prep-main .alias-sub {
   padding: 0 var(--sp-2) var(--sp-3) var(--sp-8);
 }
+
+.wiz-foot.kit-actions {
+  justify-content: flex-end;
+}
