@@ -619,6 +619,9 @@ const CUT_LINES = 12
 function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [hl, setHl] = useState<{ code: string; lines: Line[] } | null>(null)
   const [full, setFull] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const diff = lang === 'diff'
+  const folded = diff && collapsed
   const long = code.split('\n').length > CUT_LINES
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -646,14 +649,26 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
       ref={el}
     >
       <div className="output-head">
-        <span>{lang}</span>
+        {diff ? (
+          <button
+            className="btn ghost sm"
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => setCollapsed((x) => !x)}
+          >
+            <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
+            {lang}
+          </button>
+        ) : (
+          <span>{lang}</span>
+        )}
         <IconButton
           icon="copy"
           label={t('chat.copy')}
           onClick={() => copy(code)}
         />
       </div>
-      <pre>
+      <pre hidden={folded}>
         {lines ? (
           <>
             {lines.map((l, i) => (
@@ -675,7 +690,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
           code
         )}
       </pre>
-      {long && !full && (
+      {long && !full && !folded && (
         <button
           type="button"
           className="btn ghost sm output-all"

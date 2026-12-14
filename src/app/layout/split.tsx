@@ -14,7 +14,18 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { groups, isDockGroup, isGroup, type Group, type Layout, type Side, type Split } from '../../client/layout.ts'
+import {
+  dockPane,
+  groups,
+  isDock,
+  isPanel,
+  isDockGroup,
+  isGroup,
+  type Group,
+  type Layout,
+  type Side,
+  type Split,
+} from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import { Resizer } from '../ui/ui.tsx'
 
@@ -60,6 +71,22 @@ function Node({ l, path = [], group, resize, size: sizeDock }: SplitProps & { l:
       0,
       shut.findIndex((x, i) => !x && !fixed[i]),
     )
+  // Only the default right column has a panel group above a Run group.
+  const [panel, dock] = l.kids
+  const autoRun =
+    !path.length
+    && l.dir === 'col'
+    && l.kids.length === 2
+    && panel
+    && isGroup(panel)
+    && panel.panes.every(isPanel)
+    && !panel.fold
+    && dock
+    && isGroup(dock)
+    && dock.panes.every(isDock)
+    && dock.active === dockPane('run')
+    && dock.px === undefined
+    && !dock.fold
   const set = (i: number) => (px: number | undefined) => {
     const k = l.kids[i]!
     if (fixed[i] && isGroup(k)) return sizeDock?.(k.active, px)
@@ -80,7 +107,7 @@ function Node({ l, path = [], group, resize, size: sizeDock }: SplitProps & { l:
       {l.kids.map((k, i) => (
         <div
           key={i}
-          className={`pane-kid${fixed[i] && i !== rest ? ' dock-kid' : ''}`}
+          className={`pane-kid${fixed[i] && i !== rest ? ' dock-kid' : ''}${autoRun && i === 1 ? ' auto-run' : ''}`}
           style={
             shut[i]
               ? { flex: 'none' }
