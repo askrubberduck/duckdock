@@ -39,14 +39,27 @@ export function Palette({
   const { found } = useMessageSearch(call, 'best', q)
   const msgs = messageItems(found, { open: opener(close, pickChat), all })
   return (
-    <PickList
-      items={names(msgs)}
-      q={q}
-      setQ={setQ}
-      placeholder={t('pal.placeholder')}
-      empty={searchable(q) && !found.waiting ? t('pal.emptyMessages') : t('pal.empty')}
-      onPick={(x) => (close(), x.run())}
-    />
+    <>
+      <PickList
+        items={names(msgs)}
+        q={q}
+        setQ={setQ}
+        placeholder={t('pal.placeholder')}
+        empty={searchable(q) && !found.waiting ? t('pal.emptyMessages') : t('pal.empty')}
+        onPick={(x) => (close(), x.run())}
+      />
+      <footer className="pal-keys">
+        <span>
+          <kbd>↑↓</kbd> {t('pal.keyMove')}
+        </span>
+        <span>
+          <kbd>↵</kbd> {t('pal.keyOpen')}
+        </span>
+        <span>
+          <kbd>esc</kbd> {t('pal.keyClose')}
+        </span>
+      </footer>
+    </>
   )
 }
 

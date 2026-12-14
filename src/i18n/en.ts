@@ -1686,6 +1686,9 @@ export const en = {
   'menu.projectSettings': 'Project settings',
   'menu.showChanges': 'Show changes',
 
+  'pal.keyMove': 'Move',
+  'pal.keyOpen': 'Open',
+  'pal.keyClose': 'Close',
   'pal.placeholder': 'Find a chat, message, workspace, project, host or action…',
   'pal.empty': 'Nothing found. A path starting with / or ~ adds a project.',
   'pal.decisionsFind': 'Find a decision: #41, DD-5, gate…',

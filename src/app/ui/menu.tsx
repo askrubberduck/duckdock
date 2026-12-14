@@ -525,6 +525,12 @@ export interface PickItem {
   disabled?: boolean
   extra?: ReactNode
   sub?: ReactNode // a second line under the label (a message hit's snippet)
+  // The palette's two-line row (main-p2.html): title in place of the label on its first line, context (or sub) on its
+  // second, aside and asideSub at the right. label and keywords still find and rank it.
+  title?: string
+  context?: string
+  aside?: string
+  asideSub?: string
 }
 
 // Matched characters of s (the fuzzy() subsequence, first fit) in bold.
@@ -532,6 +538,15 @@ function hl(s: string, q: string): ReactNode {
   if (!q) return s
   let j = 0
   return [...s].map((ch, i) => (j < q.length && ch.toLowerCase() === q[j] ? (j++, (<b key={i}>{ch}</b>)) : ch))
+}
+
+// A part of a two-line row: q's first run in it marked. A fuzzy match marks nothing: its scattered letters over two
+// lines read as noise.
+// Under two letters marks nothing; a string whose lower case changes its length is left plain.
+const hlPart = (s: string, q: string): ReactNode => {
+  const l = s.toLowerCase(),
+    i = q.length > 1 && l.length === s.length ? l.indexOf(q) : -1
+  return i < 0 ? s : [s.slice(0, i), <b key="q">{s.slice(i, i + q.length)}</b>, s.slice(i + q.length)]
 }
 
 // A label starting with q first, then one with a word starting with it, then containing it, then the fuzzy rest. Groups
@@ -638,16 +653,38 @@ export function PickList<T extends PickItem>({
               role="option"
               aria-selected={n === i}
               aria-disabled={x.disabled}
-              className={`row ${x.cls ?? ''}${x.disabled ? ' off' : ''}${n === i ? ' is-hover' : ''}`}
+              aria-label={
+                x.title === undefined ? undefined : [x.title, x.context, x.aside, x.asideSub].filter(Boolean).join(', ')
+              }
+              className={`row ${x.cls ?? ''}${x.title !== undefined ? ' two' : ''}${x.disabled ? ' off' : ''}${n === i ? ' is-hover' : ''}`}
               onMouseMove={() => n !== i && setIdx(n)}
               onClick={() => !x.disabled && onPick(x)}
             >
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
-              <span className="name trunc">
-                {hl(x.label, f)}
-                {x.hint && <span className="muted"> {x.hint}</span>}
-                {x.sub && <span className="sub trunc">{x.sub}</span>}
-              </span>
+              {x.title !== undefined ? (
+                <>
+                  <span className="name">
+                    <span className="trunc">{hlPart(x.title, f)}</span>
+                    {x.context ? (
+                      <span className="sub trunc">{hlPart(x.context, f)}</span>
+                    ) : (
+                      x.sub && <span className="sub trunc">{x.sub}</span>
+                    )}
+                  </span>
+                  {(x.aside || x.asideSub) && (
+                    <span className="aside">
+                      <span>{x.aside}</span>
+                      <span>{x.asideSub}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="name trunc">
+                  {hl(x.label, f)}
+                  {x.hint && <span className="muted"> {x.hint}</span>}
+                  {x.sub && <span className="sub trunc">{x.sub}</span>}
+                </span>
+              )}
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}
               {x.extra}

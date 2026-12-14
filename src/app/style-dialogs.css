@@ -185,3 +185,43 @@
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
 }
+/* main-p2.html: the palette's two-line rows (a chat, a workspace, a message, a PR): the title, its context under it,
+   the agent and the age at the right; a short line of its keys under the list */
+.pick-list .row.two {
+  align-items: flex-start;
+  padding-block: var(--sp-1);
+}
+.pick-list .row.two > .glyph {
+  min-height: var(--lh-sm);
+  display: flex;
+  align-items: center;
+}
+.pick-list .row.two > .name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.pick-list .row.two .sub b {
+  color: var(--fg);
+}
+.pick-list .row > .aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--t-xs);
+  line-height: var(--lh-sm);
+}
+.pal-keys {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+html.phone .pal-keys {
+  display: none;
+}

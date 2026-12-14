@@ -1696,6 +1696,9 @@ export const ru: Record<keyof typeof en, string> = {
   'menu.projectSettings': 'Настройки проекта',
   'menu.showChanges': 'Показать изменения',
 
+  'pal.keyMove': 'Перейти',
+  'pal.keyOpen': 'Открыть',
+  'pal.keyClose': 'Закрыть',
   'pal.placeholder': 'Найти чат, сообщение, воркспейс, проект, хост или действие…',
   'pal.empty': 'Ничего не найдено. Путь, начинающийся с / или ~, добавит проект.',
   'pal.decisionsFind': 'Найти решение: #41, DD-5, gate…',
