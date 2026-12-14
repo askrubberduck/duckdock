@@ -504,9 +504,8 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   s.renderer.destroy()
 })
 
-// A run script is one row: its title (else its id), status, time and last output line; its command and log show once
-// the row is clicked, the log's URLs as links.
-test("a run script's row shows its title and last line, collapsed; a click expands it to the command and the linked log", () => {
+// Keep ports accessible beside the disclosure. The linked log opens with its command and timing.
+test('a collapsed run row shows its title and offers the last line as a hint; a click expands it to the command and the linked log', () => {
   const dev = {
     name: 'dev',
     title: 'Dev server',
@@ -533,15 +532,17 @@ test("a run script's row shows its title and last line, collapsed; a click expan
     host: 'local',
     changed: () => changed++,
     ...p,
+    portActions: <button type="button">:3000</button>,
     log: 'booting\nready on http://localhost:3000/a.\n\n',
   }
   const row = () => <ScriptRow {...props} />
   const click = () =>
     all(ScriptRow(props))
-      .find((e) => e.props.className === 'line-row inset')!
+      .find((e) => e.props.className === 'run-details')!
       .props.onClick()
   let html = renderToStaticMarkup(row())
   expect(html).toContain('Dev server')
+  expect(html).toContain('</button><span class="run-ports"><button type="button">:3000</button>')
   expect(html).toContain('title="ready on http://localhost:3000/a."') // the last non-empty line
   expect(html).not.toContain('bun run dev')
   expect(html).not.toContain('term-log')
