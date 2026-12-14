@@ -77,6 +77,8 @@ for (const [scheme, t, grounds] of [
       const worst = on.map((g) => signedLc(t.get(k), t.get(g))).reduce((a, b) => (Math.abs(a) < Math.abs(b) ? a : b))
       if (!(Math.abs(worst) >= min)) low.push(`${k} Lc ${worst.toFixed(1)} < ${min}`)
     }
+    check('--fg', 90, ['--row-selected'])
+    for (const name of ['--fg-hover', '--fg-muted', '--accent-text']) check(name, 60, ['--row-selected'])
     const keys = [...light.m.keys()] // the light block names every token; dark overrides colors
     for (const [re, min] of MIN) for (const k of keys.filter((k) => re.test(k))) check(k, min, grounds)
     for (const k of keys.filter((k) => k.startsWith('--series-'))) check(k, 30, ['--bg'])

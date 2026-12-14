@@ -91,6 +91,7 @@
   --hover: color-mix(in srgb, var(--fg) 7%, transparent);
   --active: color-mix(in srgb, var(--fg) 14%, transparent);
   --selected: color-mix(in srgb, var(--fg) 10%, transparent);
+  --row-selected: var(--surface-2);
   --scroll-thumb: color-mix(in srgb, var(--fg) 24%, transparent);
   --scroll-thumb-hover: color-mix(in srgb, var(--fg) 46%, transparent);
   --overlay: rgb(20 18 14 / 0.34);
@@ -168,6 +169,7 @@
     --bg: #1c1c1e;
     --surface-1: #161618;
     --surface-2: #232326;
+    --row-selected: #29292c;
     --border: #303035;
     --border-strong: #85858d;
     --fg: #f5f5f7;
@@ -253,6 +255,7 @@
   --bg: #1c1c1e;
   --surface-1: #161618;
   --surface-2: #232326;
+  --row-selected: #29292c;
   --border: #303035;
   --border-strong: #85858d;
   --fg: #f5f5f7;
