@@ -454,7 +454,7 @@ export function Sidebar({
             // the row's action: a press anywhere on the row is this button's (ui.css .hit)
             <button
               type="button"
-              className="ws-open hit-main trunc"
+              className="ws-open hit-main"
               aria-current={k === wsKey ? 'page' : undefined}
               aria-describedby={card?.k === k ? 'ws-peek' : undefined}
               onClick={() => pickWs(h.name, w.id)}
@@ -465,7 +465,7 @@ export function Sidebar({
               onBlur={unpeek}
               onKeyDown={(e) => e.key === 'Escape' && unpeek()}
             >
-              {byBranch(p, w) ? <span className="muted">{w.branch}</span> : label}
+              <span className={byBranch(p, w) ? 'muted' : undefined}>{byBranch(p, w) ? w.branch : label}</span>
             </button>
           )}
         </span>

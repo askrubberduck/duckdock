@@ -295,11 +295,23 @@ export const chatBanners = (
     {view === 'chat'
       && !composing
       && cur
-      && pins(kindLine(cur.session, cur.host.sessions, lane), lane, chatLink, () => showPanel('ticket'))}
+      && pins(
+        kindLine(cur.session, cur.host.sessions, lane),
+        lane,
+        chatLink,
+        () => showPanel('ticket'),
+        wsRow && wsLabel(wsRow.ws),
+      )}
   </>
 )
 // A line chat's kind line in its pin's place; a human chat's checkers above its ticket's pin. ticket: the Ticket tab.
-function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chatLink'], ticket: () => void) {
+function pins(
+  line: KindLine | null,
+  lane: Lane | null,
+  chatLink: ChatActs['chatLink'],
+  ticket: () => void,
+  heading?: string,
+) {
   return (
     <>
       {line && (
@@ -313,6 +325,7 @@ function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chat
       {lane && !line?.glyph && (
         <LanePin
           pin={lane.pin}
+          heading={heading}
           mine={lane.mine}
           open={ticket}
         />
@@ -481,12 +494,12 @@ export const chatBody = (
                                 <Chat
                                   key={cur.key}
                                   k={cur.key}
-                                  lane={lane ? laneFeed(lane, events) : undefined}
+                                  lane={lane ? laneFeed(lane, events, wsLabel(wsRow!.ws)) : undefined}
                                   events={events}
                                   loading={!events.length && session.lastSeq > 0}
                                   agent={cur.session.agent}
                                   status={cur.session.status}
-                                  ws={wsLabel(wsRow!.ws)}
+                                  ws={lane && lane.pin.title === wsLabel(wsRow!.ws) ? '' : wsLabel(wsRow!.ws)}
                                   dir={tilde(cur.host.name, cur.session.workspace.dir)}
                                   approve={approve}
                                   changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's

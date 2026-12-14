@@ -308,13 +308,3 @@ fieldset.p-remote {
   margin: 0;
   min-width: 0;
 }
-/* settings-p2.html: the nav's group labels lead; the search field shows its frame
-   only in focus */
-.settings-nav .rail-lbl {
-  color: var(--fg);
-  font-weight: 600;
-}
-.settings-nav .rail-search .input:not(:focus, :hover) {
-  border-color: transparent;
-  background: var(--surface-2);
-}

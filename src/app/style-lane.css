@@ -268,3 +268,7 @@ html.phone .pair-screen main {
   min-height: 0;
   overflow-y: auto;
 }
+
+html:not(.phone, .tablet) .pin-open .repeated-title {
+  display: none;
+}

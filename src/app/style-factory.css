@@ -211,11 +211,11 @@
   white-space: nowrap;
 }
 .src:is(.app, .host) {
-  color: var(--tag-2);
+  color: var(--fg);
   background: color-mix(in srgb, var(--tag-2) 13%, transparent);
 }
 .src.repo {
-  color: var(--tag-1);
+  color: var(--fg);
   background: color-mix(in srgb, var(--tag-1) 13%, transparent);
 }
 .src.file {

@@ -402,9 +402,12 @@
 .pick-list .row kbd {
   margin-left: auto;
 }
+.pick .row small {
+  font-size: 12px;
+}
 .pick-group {
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
-  font: 400 var(--t-xs) / var(--lh-xs) var(--font-sans);
+  font: 400 12px / var(--lh-xs) var(--font-sans);
   color: var(--fg-muted);
 }
 .pick-group-note {

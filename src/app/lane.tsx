@@ -189,7 +189,7 @@ export function KindPin({
 }
 
 // mine: the chat runs the item, its feed holds the answer; another chat on the ticket's branch answers on the Ticket tab.
-export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine: boolean }) {
+export function LanePin({ pin, open, mine, heading }: { heading?: string; pin: Pin; open: () => void; mine: boolean }) {
   return (
     // the whole row opens for a pointer; its button (whose click bubbles here) for the keyboard, Answer beside it
     <div
@@ -203,7 +203,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
         className="pin-open"
       >
         <b className="mono">{pin.key}</b>
-        <span className="tt trunc">{pin.title}</span>
+        <span className={pin.title === heading ? 'tt trunc repeated-title' : 'tt trunc'}>{pin.title}</span>
         {pin.pips && <Pips ps={pin.pips} />}
         {pin.criteria && <span className="muted">{t('lane.criteria', pin.criteria)}</span>}
         {pin.blockers.map((b) => (
@@ -247,7 +247,7 @@ const Mark = ({ pass }: { pass?: boolean }) => {
   return <span className={m.role}>{m.glyph}</span>
 }
 
-export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
+export function TaskCard({ task, item, heading }: { heading?: string; task: Task; item?: FactoryItem }) {
   return (
     <div
       className="card flush ecard tick"
@@ -264,7 +264,7 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
         </span>
       </div>
       <div className="eb">
-        <h3>{task.title}</h3>
+        {task.title !== heading && <h3>{task.title}</h3>}
         {task.body && (
           <Fold>
             <Markdown text={task.body} />
@@ -776,13 +776,14 @@ function Brief({ text }: { text: string }) {
 // The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last (the chat running the
 // item's only: the others on its branch have the pin), and a run's opening brief (the first user message carrying the
 // prompt's first line) folded.
-export function laneFeed(lane: Lane, events: SessionEvent[]) {
+export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
   const seq = briefOf(lane, events),
     u = events.find((e) => e.seq === seq)
   return {
     head: lane.task ? (
       <TaskCard
         task={lane.task}
+        heading={heading}
         item={lane.item}
       />
     ) : undefined,
