@@ -95,7 +95,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  min-height: 120px;
+  min-height: 104px;
+  padding: var(--sp-2) 10px;
+  gap: 6px;
 }
 .work .card.need {
   box-shadow: inset 2px 0 var(--accent);

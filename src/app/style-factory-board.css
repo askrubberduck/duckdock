@@ -22,6 +22,7 @@
 }
 /* a project's row head: across the board, at its left as it scrolls */
 .bgrid > .fold-row {
+  font: 600 var(--t-sm)/var(--lh-sm) var(--font-mono);
   grid-column: 1 / -1;
   position: sticky;
   left: 0;
@@ -39,7 +40,8 @@
 }
 /* a narrow column keeps a title's words on a line */
 .bcell > .card.tight {
-  padding-inline: var(--sp-2);
+  padding: var(--sp-2);
+  gap: 6px;
 }
 .bcell:empty {
   background: transparent;
