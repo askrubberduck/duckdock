@@ -771,22 +771,28 @@ export function Sidebar({
             {needs.map(({ h, p, w, s, m }) => {
               const ask = m === 'input' && pendingApproval(key(h.name, s.id)),
                 q = m === 'input' && !ask && pendingQuestion(key(h.name, s.id))
+              const context = ticketOf(p.approvedOrigin, w.branch)?.key ?? (byBranch(p, w) ? w.branch : wsLabel(w))
+              const reason = ask ? t('status.needs-approval') : q ? t('notify.question') : t(`mark.${m}`)
               const why = ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)
               return (
                 <div
                   key={key(h.name, s.id)}
-                  className="nav-it"
+                  className="nav-it needs-row"
                   onClick={() => pickChat(h.name, s)}
                   {...pressKeys(() => pickChat(h.name, s))}
-                  title={`${h.name} · ${s.title || s.id}\n${why}`}
+                  title={`${h.name} · ${p.name} · ${s.title || s.id}\n${why}`}
                 >
                   <span className="lead">
                     <MarkGlyph
                       m={m}
                       ask={askOf(s)}
                     />
-                    <span className="trunc">
-                      {p.name} / {byBranch(p, w) ? <span className="mono">{w.branch}</span> : wsLabel(w)}
+                    <span className="needtext">
+                      <strong>{s.title || wsLabel(w)}</strong>
+                      <small>
+                        {reason} · {p.name}
+                        {context && context !== p.name && context !== (s.title || wsLabel(w)) && ` / ${context}`}
+                      </small>
                     </span>
                   </span>
                   <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>

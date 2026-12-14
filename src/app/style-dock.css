@@ -536,11 +536,14 @@
 .right.strip {
   width: var(--h-bar);
   min-width: 0;
-  align-items: center;
+  align-items: stretch;
+  overflow-y: auto;
   gap: var(--sp-1);
   padding-top: var(--sp-1-5);
 }
 .right.strip > .tabs {
+  flex: none;
+  height: auto;
   flex-direction: column;
   overflow: hidden;
 }
@@ -550,7 +553,9 @@
 }
 .right.strip .tabs button.tab {
   writing-mode: vertical-rl;
-  min-height: 0;
-  min-width: var(--h-bar);
+  flex: none;
+  height: auto;
+  min-width: 0;
+  width: 100%;
   padding: var(--sp-3) 0;
 }
