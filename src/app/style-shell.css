@@ -8,6 +8,7 @@
 /* Limits line at the rail foot: mini meters per window; the foot's top rule is the one divider */
 .limits-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
@@ -24,6 +25,8 @@
   background: var(--active);
 }
 .lim-item {
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 5px;

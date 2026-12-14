@@ -1191,7 +1191,7 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
           <span
             key={`${agent}-${w.label}`}
             className="lim-item"
-            title={AGENT_NAME[agent]}
+            title={t('usage.meterUsed', { agent: AGENT_NAME[agent], pct, period: windowLabel(w.label) })}
           >
             <span
               className="lim-ag"
@@ -1206,8 +1206,8 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
             <span className={`mbar${pct >= 80 ? ' hi' : ''}`}>
               <i style={{ width: `${pct}%` }} />
             </span>
-            <span className="mono">
-              {pct}% {windowLabel(w.label, true)}
+            <span className="mono trunc">
+              {pct}% · {windowLabel(w.label)}
             </span>
           </span>
         )

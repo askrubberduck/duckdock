@@ -203,6 +203,8 @@ export function Checks({
                         </button>
                       )}
                     </>
+                  ) : c.state === 'pending' && !timing ? (
+                    <span className="meta">{t('pr.check.pending')}</span>
                   ) : (
                     timing && (
                       <span className="meta">
