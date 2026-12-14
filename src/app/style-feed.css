@@ -1,5 +1,6 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
 .post-author {
+  overflow-wrap: anywhere;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -74,6 +75,10 @@
   html:not(.phone, .tablet) .post:not(:hover, :focus-within) > .post-head .post-acts {
     opacity: 0;
   }
+}
+.post:has(+ .post.cont) {
+  border-bottom: 0;
+  padding-bottom: var(--sp-1);
 }
 .post.cont {
   position: relative;
