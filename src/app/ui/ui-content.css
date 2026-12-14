@@ -106,8 +106,10 @@
   all: unset;
   display: inline-grid;
   place-items: center;
-  width: var(--h-2xs);
-  height: var(--h-2xs);
+  /* Keep the glyph centred in the list's 16px track. */
+  justify-self: center;
+  width: var(--h-sm);
+  height: var(--h-sm);
   cursor: pointer;
 }
 .ls-open:focus-visible,
