@@ -661,6 +661,9 @@ input.rename {
   min-height: 96px;
   max-height: calc(100% - 200px);
 }
+.right .pane-kid.dock-kid.auto-run {
+  height: min(50%, max(240px, calc(var(--run-rows, 0px) + var(--h-tab) + 1px)));
+}
 .pane-split.pane-row > .pane-kid + .pane-kid {
   border-left: 1px solid var(--border);
 }

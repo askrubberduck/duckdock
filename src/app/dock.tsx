@@ -2,7 +2,7 @@
 // The dock, for the selected workspace: Run (setup and teardown, then the run scripts), Ports and terminal tabs, each a
 // tmux session in the workspace dir. On a desktop its tabs are panes of the workspace's tree (dock:<kind>, term:<n>),
 // a group under the panel's by default (layout/main-area.tsx); a phone's pane shows it here (Dock).
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { useSlowTick, useTick } from '../client/clock.ts'
 import { DOCK_KINDS, dockPane } from '../client/layout.ts'
@@ -505,12 +505,28 @@ export function Scripts({
     log: logs[name],
   })
 
+  // Measure only the initial rows. Opening logs or streaming output must not move the splitter.
+  const scripts = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = scripts.current
+    const pane = el?.closest<HTMLElement>('.dock-kid')
+    if (!el || !pane) return
+    const rows = el.querySelectorAll<HTMLElement>(':scope > .line-row, :scope > .section-label')
+    const height = Array.from(rows).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+    pane.style.setProperty('--run-rows', height + 'px')
+    return () => {
+      pane.style.removeProperty('--run-rows')
+    }
+  }, [host, ws.id, list?.length, err])
   if (err) return <div className="pad err">{err}</div>
   if (!list) return <Empty>{t('common.loading')}</Empty>
   // setup and teardown first, as the run scripts' rows; teardown runs only as the workspace goes, so it has no action
   const setup = ws.setup
   return (
-    <div className="scripts">
+    <div
+      className="scripts"
+      ref={scripts}
+    >
       <h4 className="section-label">{t('dock.setup')}</h4>
       <ScriptRow
         {...row('setup')}

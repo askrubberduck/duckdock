@@ -881,6 +881,20 @@ kbd {
   font: 400 var(--t-xs) / 1 var(--font-mono);
   color: var(--fg-muted);
 }
+.output-head:has(+ pre[hidden]) {
+  border-bottom: 0;
+}
+.output-head > .btn[aria-expanded] {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+html:is(.phone, .tablet) .output-head:has([aria-expanded]) {
+  height: 44px;
+}
+html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
+  min-height: 44px;
+}
 .output pre {
   margin: 0;
   padding: var(--sp-3);

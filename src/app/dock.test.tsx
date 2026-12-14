@@ -328,9 +328,9 @@ test("the column and the dock keep the stylesheet's size, or their dragged px, i
           group={(g) => <i>{g.active}</i>}
           resize={() => {}}
         />,
-      ).match(/<div class="pane-kid dock-kid"[^>]*>/)![0]
+      ).match(/<div class="pane-kid dock-kid(?: auto-run)?"[^>]*>/)![0]
     expect([dock(), dock(300)]).toEqual([
-      '<div class="pane-kid dock-kid">',
+      '<div class="pane-kid dock-kid auto-run">',
       '<div class="pane-kid dock-kid" style="height:300px">',
     ])
   } finally {
