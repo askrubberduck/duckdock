@@ -35,6 +35,8 @@ export interface WorkspaceMethods {
   'project.rename': Project
   // The host's projects in the order the human dragged them: ids get their index as rank, the rest lose theirs.
   'project.order': {}
+  // A project's workspaces in the order the human dragged them: ids get their index as rank, the project's rest lose theirs.
+  'workspace.order': {}
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
   // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
   // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into

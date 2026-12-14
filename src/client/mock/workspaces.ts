@@ -376,6 +376,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       emit({ type: 'hosts', host }) // every project of the host
       return {}
     },
+    'workspace.order': (host, p) => {
+      proj(host, p.project)
+      for (const id of p.ids)
+        if (ws(host, id).projectId !== p.project) throw new Error(`no workspace ${id} in project ${p.project}`)
+      for (const w of H(host).workspaces.filter((x) => x.projectId === p.project)) {
+        const i = p.ids.indexOf(w.id)
+        if (i < 0) delete w.rank
+        else w.rank = i
+      }
+      emit({ type: 'hosts', host }) // every workspace of the project, and the chats that share their rows
+      return {}
+    },
     'workspace.create': (host, p) => {
       if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
         throw new Error('pr takes a worktree workspace and no branch') // hostd's makeWorkspace

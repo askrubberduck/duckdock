@@ -255,6 +255,20 @@ test("F20: Undo of an ungroup, then of the group's delete: the group back in its
     ['g1', ['h/a', 'h/b']],
     ['g2', []],
   ])
+  // A drag within its place: at moves it among the others, in a group and in the pins.
+  s.apply(
+    b(
+      'app',
+      13,
+      { t: 'place', key: 'h/b', where: 'g1', at: 0 },
+      { t: 'place', key: 'h/p', where: 'pin' },
+      { t: 'place', key: 'h/q', where: 'pin' },
+      { t: 'place', key: 'h/q', where: 'pin', at: 0 },
+      { t: 'place', key: 'h/p', where: 'pin' }, // without at: stays
+    ),
+  )
+  expect(s.snapshot().shelf.groups[1]!.members).toEqual(['h/b', 'h/a'])
+  expect(s.snapshot().shelf.pins).toEqual(['h/q', 'h/p'])
 })
 
 test('F16: a deleted draft stays in the snapshot as "" with its rev', () => {

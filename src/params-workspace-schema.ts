@@ -28,6 +28,7 @@ import {
   token,
   view,
   workspace,
+  workspaceId,
   ws,
 } from './params-base-schema.ts'
 import { FORGE_KINDS, MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
@@ -67,6 +68,7 @@ export const WORKSPACE_PARAMS = {
   }),
   'project.rename': P({ ...id, name: name100 }),
   'project.order': P({ ids: z.array(projectId, { error: 'an array' }).max(10_000) }),
+  'workspace.order': P({ ...project, ids: z.array(workspaceId, { error: 'an array' }).max(10_000) }),
   'workspace.create': P({
     ...rid,
     ...project,

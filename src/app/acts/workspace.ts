@@ -257,7 +257,11 @@ export function workspaceActs(deps: WorkspaceDeps) {
       o?.k === 'work' || o?.k === 'report' || o?.k === 'accounts' || o?.k === 'factory' || o?.k === 'board' ? null : o,
     )
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
-  const putWs = (k: string, to: Place) => (shelfOp({ t: 'place', key: k, where: to }), deps.flashWs(k))
+  // at: its index among the place's other members (all hosts'), from a drop on a row; absent: the end.
+  const putWs = (k: string, to: Place, at?: number) => (
+    shelfOp({ t: 'place', key: k, where: to, ...(at !== undefined && { at }) }),
+    deps.flashWs(k)
+  )
   const editGroup = (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) =>
     shelfOp({ t: 'group.edit', id, ...p })
   return {

@@ -525,12 +525,6 @@ export const btwOf = (text: string) => {
 export const lastActive = (_host: string, s: Session) => s.activeAt ?? s.createdAt
 export const wsActive = (h: HostState, w: Workspace) =>
   Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)))
-// Within each project, the most recently active workspace first (sort is stable: ties keep hostd's order).
-export const byActivity = (h: HostState, wss: Workspace[]) =>
-  wss
-    .map((w) => [w, wsActive(h, w)] as const)
-    .sort((a, b) => b[1] - a[1])
-    .map(([w]) => w)
 
 // The finder (TUI ctrl+k, app palette): every chat, and every workspace, matched against its title, workspace label,
 // name and branch, project and host. Best field first: exact, then prefix (of the field or a word in it), substring,

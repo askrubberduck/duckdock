@@ -145,7 +145,8 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   }
   function place(key: string, where: string | null, at?: number) {
     const now = placeOf.get(key)
-    if (where === 'pin' ? now?.kind === 'pin' : where !== null && now?.group_id === where) return
+    // Already there: with at, it moves to at among the others (a drag within the place); without, it stays.
+    if (at === undefined && (where === 'pin' ? now?.kind === 'pin' : where !== null && now?.group_id === where)) return
     if (where === null || (where !== 'pin' && !hasGroup(where)))
       return void db.run('DELETE FROM placement WHERE key = ?', [key]) // a deleted group: unplaced
     const group = where === 'pin' ? null : where
