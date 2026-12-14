@@ -3250,7 +3250,7 @@ export const en = {
   'work.fold': 'Fold {col}',
   'work.st.draft': 'draft PR',
   'work.st.noReview': 'no review requested',
-  'work.st.failed': 'turn failed · {title}',
+  'work.st.failed': 'turn failed',
   'work.st.idleAhead': 'idle · {n} commit, no PR|idle · {n} commits, no PR',
   'work.st.idle': 'idle, no commits yet',
   'work.pend.merge': 'Merging #{n}…',
