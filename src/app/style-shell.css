@@ -176,6 +176,7 @@ html:not(.tablet) .statusbar {
   overflow-wrap: anywhere;
 }
 .banner.flat {
+  padding-inline: var(--sp-4);
   border-width: 0 0 1px;
 }
 /* banners that stack above the chat: one line each, the text cut before the action */

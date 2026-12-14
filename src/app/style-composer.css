@@ -31,6 +31,9 @@
     background var(--dur) var(--ease),
     border-color var(--dur) var(--ease);
 }
+.dock-comp:has(.dock-ctx-line):not(.plan, .shell, .drop) {
+  border-top-color: var(--border);
+}
 .dock-comp:focus-within,
 .dock-comp.sending {
   background: var(--surface-2);
@@ -62,9 +65,6 @@
 @keyframes dock-sent {
   0% {
     border-top-color: var(--fg);
-  }
-  100% {
-    border-top-color: transparent;
   }
 }
 .dock-ctx-line {
@@ -485,12 +485,27 @@ html.phone .qm-hint:not(.important) {
 }
 /* the work tray over the dock: as wide as the dock; with nothing in its head, not shown */
 .composer > .tray {
+  background: var(--surface-1);
   width: 100%;
   max-width: var(--composer-max);
   margin: 0 auto;
 }
-.tray:not(:has(.tray-head > *)) {
+.tray:not(:has(.tray-head > :not(.tray-context))) {
   display: none;
+}
+@container (max-width: 460px) {
+  .tray-head > .tray-context {
+    display: none;
+  }
+}
+.tray-head > .tray-context {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer:has(.dock-comp:is(:focus-within, .sending)) > .tray {
+  background: var(--surface-2);
 }
 .tray-head > .btn {
   flex: none;
