@@ -201,6 +201,35 @@ const authorKey = (a: PostAuthor) =>
 export const groupHead = (prev: Post | undefined, p: Post) =>
   !prev || authorKey(prev.author) !== authorKey(p.author) || p.ts - prev.ts > GROUP_MS
 
+// A chat tag's name: the live chat's title, else a chat note's own text (the title the chat had when it came or left).
+export const tagName = (p: Post, ref: string, live?: string) =>
+  live || (p.note && CHAT_NOTES.includes(p.note) ? factoryBody(p.text) : '') || ref
+
+// FOLD_MIN or more chat notes in a row (one note, one project, no replies, GROUP_MS apart at most) fold into one row.
+export const FOLD_MIN = 3
+export type QuietFold = { note: FactoryNote; posts: Post[] }
+export function foldQuiet(ths: readonly Thread[]): (Thread | QuietFold)[] {
+  const out: (Thread | QuietFold)[] = []
+  const chatNote = (x: Thread) =>
+    !x.replies.length && x.post.note && CHAT_NOTES.includes(x.post.note) ? x.post.note : undefined
+  for (let i = 0; i < ths.length;) {
+    const note = chatNote(ths[i]!)
+    let j = i + 1
+    while (
+      note
+      && j < ths.length
+      && chatNote(ths[j]!) === note
+      && ths[j]!.post.project === ths[i]!.post.project
+      && ths[j]!.post.ts - ths[j - 1]!.post.ts <= GROUP_MS
+    )
+      j++
+    if (note && j - i >= FOLD_MIN) out.push({ note, posts: ths.slice(i, j).map((x) => x.post) })
+    else out.push(...ths.slice(i, j))
+    i = j
+  }
+  return out
+}
+
 // What a post is, as both frontends draw it. call: a line chat's factory_* call (verdict and dispute as their cards,
 // any other as its fields); note: a factory message, its body (the prefix gone) folded under one line, a reminder
 // quiet (no body); text: anything else.

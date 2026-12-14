@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // One board post as the feed and the thread draw it: its mark and head (unless it goes on from the one above), what it
 // is (postView), the options it offers the human, its acts on hover.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
-import { groupHead, labelsOf, postView, tagsYou, who } from '../client/board.ts'
+import { groupHead, labelsOf, postView, type QuietFold, tagName, tagsYou, who } from '../client/board.ts'
 import { DUCK_GRID, DUCK_PALETTE, duckOf } from '../client/ducks.ts'
 import { clock, fullTime } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
@@ -80,9 +80,9 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           <span
             key={`c:${x.ref}`}
             className="mention hstack gap-1"
-            title={d.chat(x.ref)?.title || x.ref}
+            title={tagName(p, x.ref, d.chat(x.ref)?.title)}
           >
-            <span className="trunc">{d.chat(x.ref)?.title || x.ref}</span>
+            <span className="trunc">{tagName(p, x.ref, d.chat(x.ref)?.title)}</span>
             {p.woke.includes(x.ref) && (
               <span className="ok">
                 <Icon
@@ -284,5 +284,72 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       )}
       {replies}
     </article>
+  )
+}
+
+// A run of chat notes (foldQuiet) as one quiet line: its count and time span; a click lists each chat with its time.
+export function FoldRow({ f, d }: { f: QuietFold; d: PostDeps }) {
+  const [open, setOpen] = useState(false)
+  const first = f.posts[0]!,
+    last = f.posts.at(-1)!
+  const span = clock(first.ts) === clock(last.ts) ? clock(first.ts) : `${clock(first.ts)}–${clock(last.ts)}`
+  return (
+    <>
+      <button
+        type="button"
+        data-post={first.id}
+        className="feed-sys feed-fold hrow gap-2 xs muted"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon
+          name="bell"
+          size={11}
+        />
+        {d.where?.(first)}
+        {t('board.factory')}
+        <span>{t(f.note === 'gone' ? 'board.fold.gone' : 'board.fold.hatch', { n: f.posts.length })}</span>
+        <Icon
+          name={open ? 'chevronDown' : 'chevronRight'}
+          size={11}
+        />
+        <span
+          className="t"
+          title={fullTime(first.ts)}
+        >
+          {span}
+        </span>
+      </button>
+      {open && (
+        <div className="fold-list">
+          {f.posts.map((p) => (
+            <div
+              key={p.id}
+              data-post={p.id}
+              className="feed-sys hrow gap-2 xs muted"
+            >
+              {p.tags.flatMap((x) =>
+                x.kind === 'chat'
+                  ? [
+                      <span
+                        key={x.ref}
+                        className="mention trunc"
+                      >
+                        {tagName(p, x.ref, d.chat(x.ref)?.title)}
+                      </span>,
+                    ]
+                  : [],
+              )}
+              <span
+                className="t"
+                title={fullTime(p.ts)}
+              >
+                {clock(p.ts)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   )
 }

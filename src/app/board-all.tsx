@@ -16,6 +16,7 @@ import {
   youOpen,
   type FeedScope,
   sayOnBoard,
+  foldQuiet,
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { clock } from '../client/look.ts'
@@ -24,7 +25,7 @@ import { useFeedAll } from '../client/use-feed-all.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { postRow, type PostDeps } from './board-post.tsx'
+import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { scopeMenu } from './items/board.ts'
 import { isMod, kbd, MAC } from './keys.ts'
@@ -159,8 +160,17 @@ export function BoardAll({
   // A post goes on from the one above only in the same project.
   const prevOf = (p: Post, above: Post | undefined) =>
     above && where.get(above.id) === where.get(p.id) ? above : undefined
-  const rows = feedThreads.map(({ post: p, replies }, i) => {
-    const above = feedThreads[i - 1],
+  const rows = foldQuiet(feedThreads).map((x, i, all) => {
+    if ('note' in x)
+      return (
+        <FoldRow
+          key={x.posts[0]!.id}
+          f={x}
+          d={dOf(x.posts[0]!)}
+        />
+      )
+    const { post: p, replies } = x,
+      above = ((a) => (a && !('note' in a) ? a : undefined))(all[i - 1]),
       more = replies.length - REPLIES_SHOWN,
       d = dOf(p)
     return postRow(

@@ -4203,6 +4203,8 @@ export const ru: Record<keyof typeof en, string> = {
   'board.note.notice': 'уведомление',
   'board.note.hatch': 'новый чат',
   'board.note.gone': 'чат ушёл',
+  'board.fold.hatch': 'новых чатов: {n}',
+  'board.fold.gone': 'чатов ушло: {n}',
   'duck.mallard': 'Кряква',
   'duck.teal': 'Чирок',
   'duck.eider': 'Гага',
