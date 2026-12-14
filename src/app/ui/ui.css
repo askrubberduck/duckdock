@@ -223,7 +223,7 @@ kbd {
     color var(--dur) ease;
 }
 .btn:hover:not(:disabled) {
-  background: var(--surface-1);
+  background: var(--hover);
   border-color: var(--fg);
 }
 .btn:active:not(:disabled) {
@@ -688,7 +688,7 @@ kbd {
 }
 .chip:hover {
   border-color: var(--fg);
-  background: var(--surface-1);
+  background: var(--hover);
 }
 .chip.on {
   background: var(--selected);
