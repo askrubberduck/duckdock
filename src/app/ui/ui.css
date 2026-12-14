@@ -697,9 +697,12 @@ kbd {
 }
 
 /* ---------- 4. aligned 2-column settings row ---------- */
+:root {
+  --setting-columns: minmax(220px, 320px) minmax(0, 1fr);
+}
 .setting-row {
   display: grid;
-  grid-template-columns: minmax(220px, 320px) 1fr;
+  grid-template-columns: var(--setting-columns);
   gap: var(--sp-6);
   align-items: center;
   padding: var(--sp-2) 0;

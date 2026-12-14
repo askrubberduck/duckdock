@@ -44,6 +44,21 @@
   width: min(640px, 92vw);
   padding: var(--sp-2);
 }
+.modal.palette .row[aria-selected="true"] {
+  background: var(--selected);
+  box-shadow: inset 2px 0 var(--accent-text);
+  color: var(--fg);
+}
+.modal.palette .row[aria-selected="true"] :is(.sub, .aside, small) {
+  color: var(--fg-hover);
+}
+html:not(.phone, .tablet) .modal.palette .row:not(.two) {
+  min-height: 28px;
+}
+.modal.palette .row.two {
+  padding-block: 3px;
+  line-height: 18px;
+}
 .modal.palette .pick-list {
   max-height: none;
   min-height: 0;
