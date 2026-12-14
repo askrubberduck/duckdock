@@ -133,7 +133,7 @@
   justify-content: flex-end;
 }
 .ls-item.off > .ls-row .ls-cell {
-  opacity: 0.5;
+  color: var(--fg-muted);
 }
 .ls-st .muted,
 .ls-st .ok {
@@ -333,4 +333,7 @@
 }
 .ver .ok-ring .trk {
   stroke: var(--ok);
+}
+.ls-item.off > .ls-row .ls-name {
+  font-style: italic;
 }

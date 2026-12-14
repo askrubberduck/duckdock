@@ -1658,3 +1658,8 @@ h3,
 .empty p {
   text-wrap: pretty;
 }
+
+:is(.rail-search, .settings, .pick, .work-filters, .modal) input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}

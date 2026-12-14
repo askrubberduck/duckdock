@@ -45,3 +45,10 @@ paths:
   (MIT): `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/<name>.svg`. If Lobe has no such logo, take
   it from simple-icons (CC0). Copy only the path's `d` into `src/app/ui/icons.tsx` (agents: `AGENT_MARK`). Add no
   dependency.
+
+## Contrast audits
+
+- Use APCA-W3 0.0.98G for contrast audits. Follow the per-role thresholds in `src/app/ui/tokens.test.ts`.
+- Measure the rendered foreground against its actual background after blending transparent layers. Check both themes and interaction states.
+- Record signed Lc, font size and weight. Compare absolute Lc with the threshold for the element's role.
+- Check readability at the rendered size. Flag unresolved backgrounds for visual review. Check that status remains clear without colour.

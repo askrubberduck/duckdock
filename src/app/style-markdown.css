@@ -131,3 +131,9 @@ html:not(.phone) .chat .turn > .prose {
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
 }
+
+.art-orig,
+.art-orig .ext {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
