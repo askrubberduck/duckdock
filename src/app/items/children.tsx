@@ -6,7 +6,7 @@ import { CHILD_GROUP, type ChildRow, type childList } from '../../client/child-l
 import { childRow } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
-import { kbd } from '../keys.ts'
+import { kbd, MOD } from '../keys.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -53,6 +53,7 @@ export function childMenu({ chat, list, archiving }: ChildMenuModel, a: ChildMen
         ),
       disabled: !opens,
       act: () => a.open(r),
+      title: opens ? t('sub.tabClick', { mod: MOD }) : undefined,
       alt: () => a.tab(r),
       end: (
         <span className="mi-acts">
