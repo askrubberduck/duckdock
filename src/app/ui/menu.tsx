@@ -57,6 +57,11 @@ export function frameOf(w: Window): Frame {
   const r = probe.getBoundingClientRect()
   return { L: r.left + 4, R: r.right - 4, T: r.top + 4, B: r.bottom - 4 }
 }
+// stretch's width: the anchor's, no wider than the frame (a full-width composer beside a notch)
+export const stretchW = (aw: number, w: Window) => {
+  const f = frameOf(w)
+  return Math.min(aw, f.R - f.L)
+}
 // Where a w × h popover goes at anchor a inside frame f: below it, above it (up) or beside it (right). Above or below,
 // the other way when that has more room and this one is short; room: the height it gets (its max-height when shorter
 // than it is); side: where it went (beside with no room on the right: left).
@@ -123,7 +128,7 @@ export function Popover({
       at = typeof anchor === 'function' ? anchor(el) : anchor
     const a = at instanceof DOMRect ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 }
     el.style.left = '-9999px'
-    if (stretch) el.style.width = `${a.width}px`
+    if (stretch) el.style.width = `${stretchW(a.width, window)}px`
     placePop(el, a, side, window)
   })
   // the entrance, once placed: from the side it went; reduced motion, a fade alone

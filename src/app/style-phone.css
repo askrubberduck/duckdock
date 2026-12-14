@@ -33,18 +33,17 @@ html.phone {
   background: var(--bg);
   --band: 0px;
 }
-/* iOS 26 blurs a home-screen app's top edge, the head under the status bar too, unless a fixed bar sits there. A
-   status-bar-tall strip (#970) did not stop it: this one spans the status bar and the head, under the page, so the head
-   paints over it. A hypothesis until a device shows it. */
+/* iOS 26 blurs a home-screen app's top edge unless a short fixed bar sits there: this solid strip under the status bar
+   is that bar */
 @media (display-mode: standalone) {
   html.phone body::before {
     content: "";
     position: fixed;
-    z-index: -1;
+    z-index: var(--z-raise);
     top: 0;
     left: 0;
     right: 0;
-    height: calc(var(--safe-t) + var(--h-bar));
+    height: var(--safe-t);
     background: var(--bg);
     pointer-events: none;
   }
@@ -437,13 +436,13 @@ html.phone .dock-comp {
   border-bottom: 0;
 }
 html.phone .dock-main {
-  padding-top: var(--sp-2);
+  padding-block: var(--sp-2) var(--sp-1);
 }
 html.phone .dock-text {
   min-height: var(--lh-md);
 }
 html.phone .dock-foot {
-  padding-top: 0;
+  padding-block: 0 var(--sp-1);
 }
 html.phone .phone-back {
   display: inline-flex;

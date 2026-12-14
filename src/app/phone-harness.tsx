@@ -15,7 +15,7 @@ import { asProjectId } from '../ids.ts'
 import { all } from './factory-harness.tsx'
 import { fakeDocument } from './fake-dom.ts'
 import { WIDE } from './phone.tsx'
-import { frameOf, place, placePop } from './ui/menu.tsx'
+import { frameOf, place, placePop, stretchW } from './ui/menu.tsx'
 import { Work } from './work.tsx'
 
 fakeDocument()
@@ -268,6 +268,7 @@ export async function layout(
     })
     .join('')}<pre id="out"></pre>
 <script>${frameOf}
+const stretchW = ${stretchW}
 ${place}
 ${placePop}
 addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(selectors)}, over = ${JSON.stringify(COVERS)}, layers = ${JSON.stringify(FULL_SCREEN.join())}, screens = ${JSON.stringify(FULL_SCREEN.slice(1).join())};
@@ -276,7 +277,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
   for (const f of document.querySelectorAll("iframe")) { const d = f.contentDocument, w = d.defaultView, boxes = {};
     for (const p of d.querySelectorAll(".pop")) { // a popover at its anchor (its parent's box), as menu.tsx places it
       const a = p.parentElement.getBoundingClientRect();
-      if (p.dataset.stretch) p.style.width = a.width + "px";
+      if (p.dataset.stretch) p.style.width = stretchW(a.width, w) + "px";
       placePop(p, a, p.dataset.side || "down", w); }
     for (const e of d.querySelectorAll(${JSON.stringify(PORTALED)})) d.body.append(e); // in body, as the app portals them
     const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
