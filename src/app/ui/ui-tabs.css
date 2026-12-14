@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-4);
-  height: 36px;
+  height: var(--h-tab);
   border-bottom: 1px solid var(--border);
   flex: none;
   overflow-x: auto;
@@ -39,8 +39,8 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
+  gap: var(--sp-1-5);
+  height: var(--h-tab);
   padding: 0;
   border: none;
   border-bottom: 2px solid transparent;
@@ -62,15 +62,26 @@
   border-bottom-color: var(--fg);
 }
 /* bold by a stroke, not font-weight: a heavier face is wider, and a tab must keep its width when it opens */
-:is(.tab.on, .tab[aria-current="page"], .chat-tab.unread .tt) {
+:is(.tab.on, .tab[aria-current="page"]) {
+  -webkit-text-stroke: 0.2px currentColor;
+}
+.chat-tab.unread .tt {
   -webkit-text-stroke: 0.35px currentColor;
+}
+.chat-tab.on {
+  border-bottom-color: var(--accent-text);
+}
+.tab .meta {
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 0;
 }
 .tab-x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  flex: none;
   padding: 0;
   border: none;
   background: transparent;
@@ -89,7 +100,7 @@
 .tabs {
   flex: 0 1 auto;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--h-tab);
 }
 /* on touch (phone.tsx: html.phone, html.tablet) a tab is 44px high: the row grows to hold it, as .topbar does */
 html:is(.phone, .tablet) .tabs {
@@ -101,7 +112,7 @@ html:is(.phone, .tablet) .tabs {
   align-items: center;
   justify-content: center;
   min-height: var(--h-md);
-  gap: 6px;
+  gap: var(--sp-1-5);
   height: 100%;
   padding: 0;
   border: 0;

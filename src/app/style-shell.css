@@ -319,6 +319,8 @@ html:not(.phone, .tablet) .side.rail {
 }
 /* the workspace crumb's name: the button that opens its summary, in the crumb's own look */
 .crumb-open {
+  min-width: 0;
+  font-size: var(--t-sm);
   display: inline-flex;
   align-items: center;
   height: 100%;
@@ -683,6 +685,10 @@ input.rename {
   justify-content: flex-start;
   gap: var(--sp-1);
 }
+/* The containing bar already draws the shared rule. */
+:is(.pane-group, .dock, .panel) > .bar > .tabs {
+  border-bottom: 0;
+}
 .pane-group > .bar > .tabs {
   flex: 1;
 }
@@ -776,9 +782,10 @@ input.rename {
 .tab.run {
   overflow: hidden;
 }
-/* released, or its host away: faint, whatever its mark, and no sweep */
+/* Released or offline tabs keep readable text and a distinct style without the running sweep. */
 .chat-tab:is(.away, .st-released) {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
+  font-style: italic;
 }
 .chat-tab:is(.away, .st-released)::after {
   content: none;
