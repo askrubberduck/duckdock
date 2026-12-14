@@ -352,10 +352,11 @@ export function Sec({
   )
 }
 
-// A row's hint is one short line (the design's setting-label): a text of more sentences shows its first, the rest in a
-// fold under it.
+// A row's hint shows whole. Only a long instruction (over LONG characters, of more sentences) shows its first sentence
+// and folds the rest under More (settings-p2.html).
+const LONG = 240
 const hintOf = (x: ReactNode) => {
-  const i = typeof x === 'string' ? x.search(/[.!?] \S/) : -1
+  const i = typeof x === 'string' && x.length > LONG ? x.search(/[.!?] \S/) : -1
   if (typeof x !== 'string' || i < 0) return <span className="xs muted">{x}</span>
   const text = x
   return (
@@ -369,7 +370,8 @@ const hintOf = (x: ReactNode) => {
   )
 }
 
-// A settings row: its title, one grey line, an optional hint line, the control on one axis right, a hairline under it.
+// A settings row: its title, an optional grey line and hint, the control on one axis right. Three looks by what it
+// holds (settings-p2.html): simple (title and control: a tighter row), with a hint, extended (a mark, warnings).
 // mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's);
 // wide: a long control (a form, a list) under the title.
 export function Row({
@@ -398,7 +400,7 @@ export function Row({
     <section
       ref={ref}
       id={`sec-${id}`}
-      className={wide ? 'setting-row wide' : 'setting-row'}
+      className={`setting-row${wide ? ' wide' : ''}${desc || hint || mark ? '' : ' simple'}`}
     >
       <div className="setting-label">
         <b>

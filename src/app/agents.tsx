@@ -1053,7 +1053,6 @@ export function AgentsPage({
           <Row
             id="style"
             title={t('settings.style')}
-            desc={t('settings.styleAll')}
             mark={<Mark s={styleS} />}
           >
             <Seg

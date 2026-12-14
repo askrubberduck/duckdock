@@ -702,12 +702,22 @@ kbd {
   grid-template-columns: minmax(220px, 320px) 1fr;
   gap: var(--sp-6);
   align-items: center;
-  padding: var(--sp-3) 0;
+  padding: var(--sp-2) 0;
+}
+/* settings-p2.html: no line between related rows (a section's line and space part the groups); a row of a title and
+   its control alone sits tighter */
+.setting-row.simple {
+  padding: var(--sp-1) 0;
+}
+/* outside the settings pages (the factory's key list, a modal's compact rows) a row keeps its hairline */
+.setting-row:is(.fac-row, .compact):not(:first-of-type, .first) {
   border-top: 1px solid var(--border);
+}
+.setting-row.fac-row {
+  padding-block: var(--sp-3);
 }
 .setting-row:first-of-type,
 .setting-row.first {
-  border-top: none;
   padding-top: 0;
 }
 .setting-row.compact {

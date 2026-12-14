@@ -117,7 +117,6 @@ export function GeneralPage({
       <Row
         id="tips"
         title={t('settings.app.tips')}
-        desc={t('settings.app.tipsHint')}
       >
         <Switch
           name="tips"
@@ -409,7 +408,6 @@ export function AppearancePage() {
         <Row
           id="chatWidth"
           title={t('settings.app.chatWidth')}
-          desc={t('settings.app.chatWidthHint')}
         >
           <Seg
             name="chatWidth"
@@ -455,7 +453,6 @@ export function AppearancePage() {
           <Row
             id="fontFamily"
             title={t('settings.app.fontFamily')}
-            desc={t('settings.app.fontFamilyHint')}
           >
             <Select
               label={t('settings.app.fontFamily')}
