@@ -10,6 +10,9 @@
   --border: #dfdcd4;
   --border-strong: #9c978d;
   --fg: #1b1a18;
+  --syntax-call: #57309b;
+  --syntax-keyword: #822379;
+  --syntax-op: #095864;
   --fg-hover: #33312d;
   --fg-active: #0c0b0a;
   --fg-muted: #5c5953;
@@ -167,6 +170,9 @@
     --border: #2f2d29;
     --border-strong: #827d74;
     --fg: #f3f1ec;
+    --syntax-call: #cfbaff;
+    --syntax-keyword: #edafff;
+    --syntax-op: #68dff4;
     --fg-hover: #dcd8cf;
     --fg-active: #ffffff;
     --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */
@@ -249,6 +255,9 @@
   --border: #2f2d29;
   --border-strong: #827d74;
   --fg: #f3f1ec;
+  --syntax-call: #cfbaff;
+  --syntax-keyword: #edafff;
+  --syntax-op: #68dff4;
   --fg-hover: #dcd8cf;
   --fg-active: #ffffff;
   --fg-muted: #bfb9ae; /* APCA Lc -64.1 on --bg, -62.0 on --surface-2 */

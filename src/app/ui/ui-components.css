@@ -1081,3 +1081,17 @@ html:is(.phone, .tablet) .topbar {
 .gauge i.mark:not(.on) {
   opacity: 0.75;
 }
+
+.rail .nav-it.on > .meta,
+.rail .ws.on .ws-open .muted {
+  color: var(--fg-hover);
+}
+.rail .ws.on.mk-input .ws-open {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rail .ws.on .pr-badge[role="img"] {
+  color: var(--fg);
+  background: var(--surface-2);
+}

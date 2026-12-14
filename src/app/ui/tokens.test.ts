@@ -27,7 +27,7 @@ const Y = (hex: string) => {
   const y = 0.2126729 * r ** 2.4 + 0.7151522 * g ** 2.4 + 0.072175 * b ** 2.4
   return y < 0.022 ? y + (0.022 - y) ** 1.414 : y
 }
-const lc = (txt: string, bg: string) => {
+const signedLc = (txt: string, bg: string) => {
   const t = Y(txt),
     b = Y(bg)
   if (Math.abs(b - t) < 0.0005) return 0
@@ -39,12 +39,14 @@ const lc = (txt: string, bg: string) => {
     const s = (b ** 0.65 - t ** 0.62) * 1.14
     o = s > -0.1 ? 0 : s + 0.027
   }
-  return Math.abs(Math.round(o * 1000) / 10) // to 0.1, as the reference script reports it
+  return Math.round(o * 1000) / 10 // to 0.1, as the reference script reports it
 }
 
 // --fg-muted is secondary text (APCA 60), not body (75): at 75 dark muted lands next to --fg and the chat loses its hierarchy.
+const lc = (txt: string, bg: string) => Math.abs(signedLc(txt, bg))
 const MIN: [RegExp, number][] = [
   [/^--fg$/, 90],
+  [/^--syntax-/, 60],
   [/^--fg-muted$/, 60],
   [/^--(accent-text|ok|warn|err)$/, 60],
   // Agents keep their official brand colors (the human, 2026-12-04), so they get the non-text floor.
@@ -72,8 +74,8 @@ for (const [scheme, t, grounds] of [
   test(`${scheme}: every text token clears its APCA Lc over every ground`, () => {
     const low: string[] = []
     const check = (k: string, min: number, on: readonly string[]) => {
-      const worst = Math.min(...on.map((g) => lc(t.get(k), t.get(g))))
-      if (worst < min) low.push(`${k} Lc ${worst.toFixed(1)} < ${min}`)
+      const worst = on.map((g) => signedLc(t.get(k), t.get(g))).reduce((a, b) => (Math.abs(a) < Math.abs(b) ? a : b))
+      if (!(Math.abs(worst) >= min)) low.push(`${k} Lc ${worst.toFixed(1)} < ${min}`)
     }
     const keys = [...light.m.keys()] // the light block names every token; dark overrides colors
     for (const [re, min] of MIN) for (const k of keys.filter((k) => re.test(k))) check(k, min, grounds)

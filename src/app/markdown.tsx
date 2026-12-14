@@ -580,16 +580,45 @@ class Fallback extends Component<{ text: string; children: ReactNode }, { failed
 }
 
 type Line = { content: string; htmlStyle?: Record<string, string> }[]
+// Pierre uses the same punctuation grey in both themes. Resolve its palette against the chat surface.
+const syntax = new Map(
+  Object.entries({
+    '#636363': 'fg-muted',
+    '#199F43': 'ok',
+    '#5ECC71': 'ok',
+    '#D5512F': 'err',
+    '#FF855E': 'err',
+    '#D32A61': 'err',
+    '#FF678D': 'err',
+    '#A631BE': 'syntax-keyword',
+    '#D568EA': 'syntax-keyword',
+    '#693ACF': 'syntax-call',
+    '#9D6AFB': 'syntax-call',
+    '#08C0EF': 'syntax-op',
+    '#1CA1C7': 'syntax-op',
+    '#D5901C': 'warn',
+    '#D47628': 'accent-text',
+  }),
+)
 const MAX = { lines: 1500, bytes: 100_000 }
 async function highlight(code: string, lang: string): Promise<Line[]> {
   const { getSharedHighlighter } = await import('@pierre/diffs')
   const h = await getSharedHighlighter({ themes: ['pierre-light', 'pierre-dark'], langs: [lang as never] })
   // defaultColor false: each token carries --shiki-light/--shiki-dark; prose CSS picks one per scheme
-  return h.codeToTokens(code, {
+  const lines = h.codeToTokens(code, {
     lang: lang as never,
     themes: { light: 'pierre-light', dark: 'pierre-dark' },
     defaultColor: false,
   }).tokens
+  for (const line of lines)
+    for (const { htmlStyle } of line) {
+      if (!htmlStyle) continue
+      for (const key of ['--shiki-light', '--shiki-dark']) {
+        const token = syntax.get(htmlStyle[key] ?? '')
+        if (token) htmlStyle[key] = `var(--${token})`
+      }
+    }
+  return lines
 }
 
 // Highlights run one per task, so a chat opening with many code blocks never tokenizes them all in one long task
