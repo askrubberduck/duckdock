@@ -551,7 +551,13 @@ export function Chat({
                 {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>
-                      {AGENT_NAME[agent]} · <span className="mono">{ws}</span>
+                      {AGENT_NAME[agent]}
+                      {ws && (
+                        <>
+                          {' '}
+                          · <span className="mono">{ws}</span>
+                        </>
+                      )}
                     </b>
                     <span className="xs muted">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</span>
                   </div>

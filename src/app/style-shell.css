@@ -241,6 +241,9 @@ html:not(.tablet) .statusbar {
   background: var(--surface-1);
   border-right: 1px solid var(--border);
 }
+html:not(.phone, .tablet) .side.rail {
+  width: clamp(260px, 19vw, 292px);
+}
 .rail-head {
   display: flex;
   align-items: center;
@@ -258,6 +261,10 @@ html:not(.tablet) .statusbar {
   padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--border);
   flex: none;
+}
+.rail-search .input:not(:focus, :hover) {
+  border-color: transparent;
+  background: var(--surface-2);
 }
 .rail-search .input {
   flex: 1;
@@ -286,8 +293,9 @@ html:not(.tablet) .statusbar {
 }
 .rail-lbl {
   padding: var(--sp-1) var(--sp-3);
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
 }
 /* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
 [data-tauri] .rail-head {
@@ -328,7 +336,29 @@ html:not(.tablet) .statusbar {
 .nav-it.ws.mk-input {
   color: var(--accent-text);
 }
+.side .meta {
+  font-size: 12px;
+}
+.side .ws.on {
+  box-shadow: inset 2px 0 var(--fg);
+}
+.side .ws .ws-open {
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+}
+.side .ws .ws-open > span {
+  overflow: hidden;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .nav-it.ws {
+  padding-block: 5px;
   position: relative;
 }
 /* a workspace just created, pinned or moved: lit, then fading to its normal look */
