@@ -3199,8 +3199,6 @@ export const en = {
   'accounts.hide': 'Hide',
   'accounts.show': 'Show',
   'accounts.hidden': 'Hidden · {n}',
-  'accounts.today': 'Today',
-  'accounts.month': 'Month',
   'accounts.set': 'Set',
   'accounts.chargeSet': 'Set the next charge date',
   'accounts.chargeAsk': 'Next charge date of {who}: YYYY-MM-DD. Empty: the estimate.',

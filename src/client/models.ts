@@ -178,13 +178,20 @@ export function windowPace(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label)
   return s && w.resetsAt ? Math.min(1, Math.max(0, 1 - (w.resetsAt - now) / s.ms)) : null
 }
+// A window's state against its time: spent, used ahead of the time passed, else null.
+export function paceState(w: UsageWindow, now = Date.now()): 'done' | 'ahead' | null {
+  if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return 'done'
+  const p = windowPace(w, now)
+  return p !== null && (w.usedPercent ?? 0) > p * 100 ? 'ahead' : null
+}
 // The line under a window's meter: the limit hit, use ahead of the time passed, or the time passed.
 export function paceText(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label),
-    p = windowPace(w, now)
-  if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return t('usage.exhausted')
+    p = windowPace(w, now),
+    st = paceState(w, now)
+  if (st === 'done') return t('usage.exhausted')
   if (!s || p === null) return ''
-  if ((w.usedPercent ?? 0) > p * 100) return t('usage.ahead')
+  if (st === 'ahead') return t('usage.ahead')
   return tn(s.unit === 'h' ? 'usage.passedH' : 'usage.passedD', Math.floor(p * s.n), { of: s.n })
 }
 // The line for usage without windows: its error, but "after a reply" for none or the plan limits not read yet

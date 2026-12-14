@@ -129,4 +129,16 @@ test("accounts over hosts: one entry per account, its freshest reading and every
     { host: 'b', agent: 'claude', u: key(2, 2, 20, true) },
   ])
   expect(k!.spent).toEqual({ day: 3, month: 30, unpriced: true })
+  // a hide on one host holds when a fresher host missed it (it was offline at the hide)
+  const hid = (fetchedAt: number, hidden: boolean): AgentUsage => ({
+    account: { id: 'me@x', kind: 'subscription', ...(hidden && { hidden: true as const }) },
+    windows: [],
+    fetchedAt,
+  })
+  const at = (old: boolean, fresh: boolean) =>
+    accountsOf([
+      { host: 'a', agent: 'claude', u: hid(1, old) },
+      { host: 'b', agent: 'claude', u: hid(2, fresh) },
+    ])[0]!.hidden
+  expect([at(true, false), at(false, true), at(false, false)]).toEqual([true, true, undefined])
 })

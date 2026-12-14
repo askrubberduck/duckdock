@@ -3212,8 +3212,6 @@ export const ru: Record<keyof typeof en, string> = {
   'accounts.hide': 'Скрыть',
   'accounts.show': 'Показать',
   'accounts.hidden': 'Скрытые · {n}',
-  'accounts.today': 'Сегодня',
-  'accounts.month': 'Месяц',
   'accounts.set': 'Указать',
   'accounts.chargeSet': 'Указать дату следующего списания',
   'accounts.chargeAsk': 'Дата следующего списания {who}: ГГГГ-ММ-ДД. Пусто: оценка.',

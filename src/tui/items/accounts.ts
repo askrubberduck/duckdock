@@ -107,12 +107,12 @@ export function accountsItems(
         ...(hideable(e)
           ? [
               {
-                left: `  ${t(a?.hidden ? 'accounts.show' : 'accounts.hide')}`,
+                left: `  ${t(e.hidden ? 'accounts.show' : 'accounts.hide')}`,
                 right: '',
                 keep: true,
                 run: () =>
                   run(
-                    setHidden({ hosts: () => hosts, call }, key, !a?.hidden).then(() =>
+                    setHidden({ hosts: () => hosts, call }, key, !e.hidden).then(() =>
                       Promise.all(hs.map((h) => reread(h, agent))),
                     ),
                   ),
@@ -122,9 +122,9 @@ export function accountsItems(
       ]
     })
   const entries = accountsOf(shown)
-  const hidden = entries.filter((e) => e.u?.account?.hidden)
+  const hidden = entries.filter((e) => e.hidden)
   const rows = [
-    ...rowsOf(entries.filter((e) => !e.u?.account?.hidden)),
+    ...rowsOf(entries.filter((e) => !e.hidden)),
     ...(hidden.length ? [line(t('accounts.hidden', { n: hidden.length }), C.dim), ...rowsOf(hidden)] : []),
   ]
   const loading = rs.some((r) => !r.u)

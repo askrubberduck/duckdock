@@ -16,7 +16,7 @@ import {
   type Reading,
 } from '../client/accounts.ts'
 import { AGENT_NAME, usd } from '../client/look.ts'
-import { creditsText, paceText, resetText, usageNote, windowLabel, windowPace } from '../client/models.ts'
+import { creditsText, paceState, paceText, resetText, usageNote, windowLabel, windowPace } from '../client/models.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type UsageWindow } from '../protocol.ts'
@@ -86,7 +86,7 @@ export function Accounts({
           ]
         : []
     })
-  const hidden = entries.filter((e) => e.u?.account?.hidden)
+  const hidden = entries.filter((e) => e.hidden)
   const notes = [
     offline.length > 0 && t('accounts.offline', { hosts: offline.join(', ') }),
     none.length > 0 && t('accounts.none', { list: none.map((r) => `${AGENT_NAME[r.agent]} (${r.host})`).join(', ') }),
@@ -135,7 +135,7 @@ export function Accounts({
           <p className="muted">{t('accounts.empty')}</p>
         ) : (
           <>
-            {groups(entries.filter((e) => !e.u?.account?.hidden))}
+            {groups(entries.filter((e) => !e.hidden))}
             {hidden.length > 0 && (
               <details className="acc-hidden">
                 <summary>{t('accounts.hidden', { n: hidden.length })}</summary>
@@ -186,9 +186,9 @@ export function AccountRow({
           <button
             type="button"
             className="btn ghost sm acc-act"
-            onClick={() => onHide(!a?.hidden)}
+            onClick={() => onHide(!e.hidden)}
           >
-            {t(a?.hidden ? 'accounts.show' : 'accounts.hide')}
+            {t(e.hidden ? 'accounts.show' : 'accounts.hide')}
           </button>
         )}
       </div>
@@ -223,16 +223,17 @@ function Limits({ e }: { e: AccountEntry }) {
     return (
       <>
         {e.spent && (
-          <>
-            <Figure
-              name={t('accounts.today')}
-              value={usd(e.spent.day)}
-            />
-            <Figure
-              name={t('accounts.month')}
-              value={usd(e.spent.month)}
-            />
-          </>
+          <div className="acc-win">
+            <Name text={t('ctx.spent30')} />
+            <span />
+            <span />
+            <span className="acc-rs acc-fig">{usd(e.spent.month)}</span>
+            <span className="acc-pace">
+              {[t('ctx.spent24', { n: usd(e.spent.day) }), e.spent.unpriced && t('report.unpriced')]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
         )}
         <p className="acc-none">
           {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
@@ -256,31 +257,45 @@ function Limits({ e }: { e: AccountEntry }) {
         />
       ))}
       {c && (
-        <div className="acc-win">
-          <span>{t('usage.credits')}</span>
-          {cpct === null ? <span /> : <Bar pct={cpct} />}
+        <div className={`acc-win${cpct !== null && cpct >= 100 ? ' err' : ''}`}>
+          <Name text={t('usage.credits')} />
+          {cpct === null ? (
+            <span />
+          ) : (
+            <Bar
+              pct={cpct}
+              label={t('usage.credits')}
+            />
+          )}
           <span className="acc-pct">{cpct === null ? '' : `${Math.round(cpct)}%`}</span>
-          <span className="acc-rs">{creditsText(c)}</span>
-          <span className="acc-pace" />
+          <span className="acc-rs" />
+          <span className="acc-pace trunc">{creditsText(c)}</span>
         </div>
       )}
     </>
   )
 }
 
-const done = (w: UsageWindow) => w.status === 'rejected' || (w.usedPercent ?? 0) >= 100
+// A row's name in the label column, cut to one line.
+const Name = ({ text }: { text: string }) => (
+  <span
+    className="trunc"
+    title={text}
+  >
+    {text}
+  </span>
+)
 
 // A window: name, bar (its hairline where the window's time is), percent, reset; the pace under the bar. Red only
 // when spent; a use ahead of the time colours its words, not the bar.
 function Window({ w }: { w: UsageWindow }) {
-  const at = windowPace(w)
-  const ahead = at !== null && (w.usedPercent ?? 0) > at * 100
+  const st = paceState(w)
   return (
-    <div className={`acc-win${done(w) ? ' err' : ahead ? ' fast' : ''}`}>
-      <span>{windowLabel(w.label)}</span>
+    <div className={`acc-win${st === 'done' ? ' err' : st === 'ahead' ? ' fast' : ''}`}>
+      <Name text={windowLabel(w.label)} />
       <Bar
         pct={w.usedPercent ?? 0}
-        at={at}
+        at={windowPace(w)}
         label={windowLabel(w.label)}
       />
       <span className="acc-pct">{w.usedPercent === null ? '—' : `${w.usedPercent}%`}</span>
@@ -290,7 +305,7 @@ function Window({ w }: { w: UsageWindow }) {
   )
 }
 
-const Bar = ({ pct, at, label }: { pct: number; at?: number | null; label?: string }) => (
+const Bar = ({ pct, at, label }: { pct: number; at?: number | null; label: string }) => (
   <span
     className="acc-bar"
     role="meter"
@@ -302,15 +317,6 @@ const Bar = ({ pct, at, label }: { pct: number; at?: number | null; label?: stri
     <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
     {at != null && <b style={{ left: `${at * 100}%` }} />}
   </span>
-)
-
-const Figure = ({ name, value }: { name: string; value: string }) => (
-  <div className="acc-win">
-    <span>{name}</span>
-    <span />
-    <span />
-    <span className="acc-rs acc-fig">{value}</span>
-  </div>
 )
 
 // The last row: the billing fact, its date in the reset column; Change (Set) and Reset for a date the human keeps.
@@ -355,6 +361,7 @@ function Billing({ e, onCharge }: { e: AccountEntry; onCharge?: (date: string) =
               <button
                 type="button"
                 className="link"
+                title={t('accounts.chargeSet')}
                 onClick={() => setEdit(true)}
               >
                 {t(bill ? 'accounts.edit' : 'accounts.set')}
