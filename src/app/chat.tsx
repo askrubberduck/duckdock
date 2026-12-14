@@ -270,6 +270,12 @@ function cardPath(shown: readonly (readonly (Item | Group | Thread)[])[], id: st
   return card ?? row
 }
 
+// Hide an edge as soon as the last pixel there is visible. Sticky scrolling has a larger threshold.
+function chatEdges(el: HTMLElement) {
+  el.toggleAttribute('data-more-top', el.scrollTop > 1)
+  el.toggleAttribute('data-more-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+}
+
 export function Chat({
   k,
   events,
@@ -470,8 +476,20 @@ export function Chat({
       () => void (state.events.get(k)?.[0]?.seq === first && ((older.current = null), setLiveFor(k))),
     )
   }
+  useLayoutEffect(() => {
+    const c = el.current
+    if (!c || typeof ResizeObserver === 'undefined') return
+    const edges = new ResizeObserver(() => {
+      c.parentElement?.style.setProperty('--chat-gutter', `${c.offsetWidth - c.clientWidth}px`)
+      chatEdges(c)
+    })
+    edges.observe(c)
+    if (c.firstElementChild) edges.observe(c.firstElementChild)
+    return () => edges.disconnect()
+  }, [])
   const onScroll = () => {
     const c = el.current!
+    chatEdges(c)
     const atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40
     if (!atEnd && stuck) seen.current = events.length
     if (atEnd !== stuck) setStuck(atEnd)

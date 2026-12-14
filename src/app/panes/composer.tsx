@@ -310,6 +310,14 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
                 connected={cur.host.connected}
                 session={cur.session}
               />
+              {pct !== undefined && !phone && (
+                <span
+                  aria-hidden="true"
+                  className="tray-context muted"
+                >
+                  {t('ctx.title')} {pct}%
+                </span>
+              )}
             </div>
           </div>
           <QueueStrip

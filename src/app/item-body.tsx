@@ -343,6 +343,7 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
             onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
           >
             {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
+            {!stuck && mode === 'ask' && '…'}
           </button>
           <span className="xs muted">{hint}</span>
         </div>

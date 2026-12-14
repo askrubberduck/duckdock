@@ -36,6 +36,28 @@
   overscroll-behavior: contain;
   padding: var(--sp-6) var(--sp-4);
 }
+/* The fades sit outside the scrolling log and leave the scrollbar and jump button clear. */
+@media (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+  .chat-wrap:has(> .chat[data-more-top])::before,
+  .chat-wrap:has(> .chat[data-more-bottom])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0 var(--chat-gutter, 0px);
+    height: var(--sp-4);
+    z-index: 1;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--bg) 50%, transparent);
+    backdrop-filter: blur(3px);
+  }
+  .chat-wrap::before {
+    top: 0;
+    mask-image: linear-gradient(black, transparent);
+  }
+  .chat-wrap::after {
+    bottom: 0;
+    mask-image: linear-gradient(transparent, black);
+  }
+}
 .chat-col {
   max-width: var(--chat-col);
   margin: 0 auto;
