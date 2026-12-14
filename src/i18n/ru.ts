@@ -3264,7 +3264,7 @@ export const ru: Record<keyof typeof en, string> = {
   'work.fold': 'Свернуть «{col}»',
   'work.st.draft': 'черновик PR',
   'work.st.noReview': 'ревью не запрошено',
-  'work.st.failed': 'ход упал · {title}',
+  'work.st.failed': 'ход упал',
   'work.st.idleAhead':
     'простаивает · {n} коммит, без PR|простаивает · {n} коммита, без PR|простаивает · {n} коммитов, без PR',
   'work.st.idle': 'простаивает, коммитов пока нет',

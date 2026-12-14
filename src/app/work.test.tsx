@@ -94,6 +94,12 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   const html = renderToStaticMarkup(el as ReactElement)
   expect(html).toContain('$4.00') // ENG-142's two branches
   expect(html).toContain('idle, no commits yet') // ENG-142's status in words
+  // A tracker state that repeats the column goes (ENG-142's In Progress), another stays (API-91's In Review in Needs you);
+  // a merged card does not say merged again.
+  const card = (k: string) => renderToStaticMarkup(all(el).find((e) => e.props['data-key'] === k) as ReactElement)
+  expect(card('ENG-142')).not.toContain('In Progress')
+  expect(card('API-91')).toContain('In Review')
+  expect(card('pr:o:github.com/me/demo#40')).not.toContain('>merged<')
   // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
   const opts = all(el)
     .find((e) => e.type === Select)!
@@ -102,7 +108,9 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
 
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Fix the login redirect loop')!
+      .find(
+        (e) => e.props.className === 'wcard-title' && e.props.children.props.children === 'Fix the login redirect loop',
+      )!
       .props.onClick(),
   )
   await frame()
@@ -121,7 +129,10 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   await frame()
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'wcard-title' && e.props.children === 'Harden the session cookie flags')!
+      .find(
+        (e) =>
+          e.props.className === 'wcard-title' && e.props.children.props.children === 'Harden the session cookie flags',
+      )!
       .props.onClick(),
   )
   await frame()

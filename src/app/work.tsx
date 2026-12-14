@@ -22,6 +22,7 @@ import {
   type Column,
   type WorkWs,
 } from '../client/work.ts'
+import { en } from '../i18n/en.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { RepoMap, Ticket } from '../tickets-shared.ts'
@@ -306,7 +307,9 @@ export function Work({
         .filter((w) => !w.pr)
         .map((w) => w.ws.diff?.ahead ?? 0),
     )
-    if (c.column === 'merged') return t('pr.state.merged')
+    // a chat's title only where it says more than the card's own
+    const of = (s: Session) => (s.title && s.title !== title(c) ? ` · ${s.title}` : '')
+    if (c.column === 'merged') return '' // the column says it
     if (c.column === 'review')
       return [
         pr!.draft ? t('work.st.draft') : pr!.review ? t(`pr.review.${pr!.review}`) : t('work.st.noReview'),
@@ -316,11 +319,11 @@ export function Work({
         .join(' · ')
     if (c.column === 'needs')
       return ask
-        ? `${t('status.needs-approval')} · ${ask.title}`
+        ? t('status.needs-approval') + of(ask)
         : err
-          ? t('work.st.failed', { title: err.title })
+          ? t('work.st.failed') + of(err)
           : tn('work.st.idleAhead', ahead)
-    if (c.column === 'progress') return busy ? `${t('status.working')} · ${busy.title}` : t('work.st.idle')
+    if (c.column === 'progress') return busy ? t('status.working') + of(busy) : t('work.st.idle')
     return ''
   }
   const [colOpen, setColOpen] = useState<Partial<Record<Column, boolean>>>({})
@@ -586,7 +589,7 @@ export function Work({
                       chat = ws && urgentChat(ws.host.name, ws.sessions),
                       id = c.ticket?.key ?? (c.key.includes(':') ? (ws?.ws.branch ?? ws?.ws.name) : c.key),
                       status = [
-                        c.ticket?.state,
+                        !sameAsCol(c.ticket?.state, col) && c.ticket?.state,
                         why(c) || (!ws && c.column === 'backlog' ? t('work.noWorkspace') : ''),
                         c.costUsd !== undefined && cardUsd(c),
                       ].filter(Boolean),
@@ -614,7 +617,7 @@ export function Work({
                           className="wcard-title"
                           onClick={() => setItem(c.key)}
                         >
-                          {title(c)}
+                          <span title={title(c)}>{title(c)}</span>
                         </button>
                         {menu.dots(() => cardMenu(c))}
                         <div className={`xs${pend ? ' muted' : tone}`}>
@@ -638,7 +641,7 @@ export function Work({
                               )}
                               {d.added || d.removed ? (
                                 <>
-                                  {' · '}
+                                  {status.length || (pr?.state === 'open' && pr.checks) ? ' · ' : ''}
                                   <Stat
                                     add={d.added}
                                     del={d.removed}
@@ -699,6 +702,10 @@ export function Work({
     </section>
   )
 }
+
+// A tracker state that only repeats its column's name ("In Progress" in In progress), in either language.
+const sameAsCol = (state: string | undefined, col: Column) =>
+  !!state && [en[`work.col.${col}`], t(`work.col.${col}`)].some((x) => x.toLowerCase() === state.toLowerCase())
 
 // the column's state colour, as the sidebar's mark for it
 const COL_DOT: Record<Column, string> = {
