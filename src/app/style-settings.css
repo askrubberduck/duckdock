@@ -48,7 +48,7 @@ html.tablet.slim .settings-nav .rail-head {
 }
 /* the settings head: the page's wider inset */
 .settings-main > .topbar {
-  padding: 0 var(--sp-6);
+  padding: 0 var(--sp-8);
 }
 .settings-body {
   flex: 1;
@@ -58,6 +58,16 @@ html.tablet.slim .settings-nav .rail-head {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+/* Tighten consecutive fields without changing the space around section headings. */
+html:not(.phone) .settings-body > .setting-row:not(.compact, .fac-row) + .setting-row:not(.compact, .fac-row) {
+  margin-top: calc(var(--sp-2) - var(--sp-4));
+}
+html:not(.phone) .settings-body .section > .setting-row:not(.compact, .fac-row) + .setting-row:not(.compact, .fac-row) {
+  margin-top: calc(var(--sp-2) - var(--sp-3));
+}
+.settings-main button.link {
+  min-height: var(--h-sm);
 }
 .settings-body > :not(.modal-bg) {
   width: 100%;

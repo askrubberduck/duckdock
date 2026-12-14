@@ -1609,6 +1609,11 @@ input[type="radio"] {
   height: var(--h-2xs);
   color: var(--c);
 }
+.trust.icon-btn {
+  width: var(--h-sm);
+  height: var(--h-sm);
+  margin-inline: calc((var(--h-2xs) - var(--h-sm)) / 2);
+}
 .trust.ok {
   --c: var(--ok);
 }
