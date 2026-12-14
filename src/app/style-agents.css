@@ -131,30 +131,8 @@
   padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
   border-bottom: 1px solid var(--border);
 }
-/* a limit window: its name, gauge, percent and reset in fixed columns, so the rows line up; its pace under the gauge */
-.meter-row {
-  display: grid;
-  grid-template-columns: var(--label-w) 72px 52px 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  align-items: center;
-}
-.meter-row:is(.warn, .err) .meter-label,
 .level:is(.warn, .err) .lcd {
   color: var(--c);
-}
-.meter-row .lcd {
-  justify-self: end;
-  font-size: var(--t-md);
-}
-.meter-reset {
-  justify-self: end;
-}
-.meter-under {
-  grid-column: 2 / -1;
-}
-.meter-credits {
-  padding-top: var(--sp-2);
-  border-top: 1px dashed var(--border);
 }
 .exe {
   display: flex;
@@ -286,9 +264,6 @@ details.adv[open] > summary {
   }
   .builder > :first-child {
     position: static;
-  }
-  .meter-row {
-    grid-template-columns: 100px 72px 52px 1fr;
   }
 }
 .section > .seg {

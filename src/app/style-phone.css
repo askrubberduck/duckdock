@@ -627,17 +627,30 @@ html.phone .report > .topbar .usage-acts > * {
 html.phone .report > .topbar .usage-acts::-webkit-scrollbar {
   display: none;
 }
-/* an account's limits: the name gets the room, the reset and the pace go under it */
-html.phone .report-plan-grid {
-  grid-template-columns: minmax(0, 1fr);
+/* an account's window: name and percent, the bar under them, then the pace and the reset */
+html.phone .acc {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-html.phone .plan-card .meter-row {
-  grid-template-columns: minmax(0, 1fr) 64px 44px;
-  row-gap: 2px;
+html.phone .acc-win {
+  grid-template-rows: auto 10px auto;
 }
-html.phone .plan-card .meter-row > :is(.meter-reset, .meter-under) {
-  grid-column: 1 / -1;
-  justify-self: start;
+html.phone .acc-win > :nth-child(1) {
+  grid-area: 1 / 1;
+}
+html.phone .acc-win > .acc-pct {
+  grid-area: 1 / 2;
+}
+html.phone .acc-win > .acc-bar {
+  grid-area: 2 / 1 / 3 / -1;
+}
+html.phone .acc-win > .acc-pace {
+  grid-area: 3 / 1;
+}
+html.phone .acc-win > .acc-rs {
+  grid-area: 3 / 2;
+}
+html.phone .acc-win > .acc-fig {
+  grid-area: 1 / 2;
 }
 html.phone .report > .topbar {
   flex-wrap: wrap;

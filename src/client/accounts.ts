@@ -67,16 +67,26 @@ export const billingText = (p: BillingParts) => `${p.label} ${p.date}`
 // "default_claude_max_20x" → "claude max 20x".
 export const tierText = (tier: string) => tier.replace(/^default_/, '').replaceAll('_', ' ')
 
-// The human's charge day of an account (key agent:id) on every connected host, as account names are; "" drops it.
-export const setCharge = (client: Pick<Client, 'hosts' | 'call'>, key: string, charge: string) =>
+// The human's facts of an account (key agent:id) on every connected host, as account names are; null drops one.
+const setAccount = (
+  client: Pick<Client, 'hosts' | 'call'>,
+  key: string,
+  patch: { charge?: string | null; hidden?: true | null },
+) =>
   Promise.allSettled(
     client
       .hosts()
       .filter((h) => h.connected)
-      .map((h) =>
-        client.call(h.name, 'settings.setHost', { patch: { accounts: { [key]: { charge: charge || null } } } }),
-      ),
+      .map((h) => client.call(h.name, 'settings.setHost', { patch: { accounts: { [key]: patch } } })),
   )
+// The charge day; "" drops it (the estimate again).
+export const setCharge = (client: Pick<Client, 'hosts' | 'call'>, key: string, charge: string) =>
+  setAccount(client, key, { charge: charge || null })
+// Hide an account on the accounts page, or show it again.
+export const setHidden = (client: Pick<Client, 'hosts' | 'call'>, key: string, hidden: boolean) =>
+  setAccount(client, key, { hidden: hidden || null })
+// An account the page offers to hide: one it knows by id (its key is agent:id, as the host's settings).
+export const hideable = (e: AccountEntry) => !!e.u?.account?.id && e.key === `${e.agent}:${e.u.account.id}`
 // A local date as YYYY-MM-DD (a date input's value).
 export const ymd = (ts: number) => {
   const d = new Date(ts)

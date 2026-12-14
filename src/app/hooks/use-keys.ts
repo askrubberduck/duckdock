@@ -124,7 +124,7 @@ export function useKeys(
         && ov
         && ov.k !== 'settings'
         && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
-        && !t.closest?.('.report-table input, .plan-card input, .q-card, .add-new')
+        && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
         return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
       if (ov || inTerm) return
