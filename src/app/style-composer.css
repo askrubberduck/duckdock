@@ -130,7 +130,7 @@
 /* the text (chip-text.tsx): its chips inline; it grows to 40% of the window */
 .dock-text {
   position: relative;
-  min-height: 44px;
+  min-height: calc(var(--rows, 1) * var(--lh-md) + 2 * var(--sp-1));
   max-height: 40vh;
   overflow-y: auto;
   padding-top: 1px;

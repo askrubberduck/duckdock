@@ -234,8 +234,7 @@ export function ChipText({
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
         spellCheck
-        // border-box counts the padding in min-height; the line height is --lh-md, as .dock-text sets it
-        style={{ minHeight: `calc(${rows} * var(--lh-md) + 2 * var(--sp-1))` }}
+        style={{ '--rows': rows } as React.CSSProperties} // .dock-text's min-height counts its lines
         onInput={(ev) => !(ev.nativeEvent as InputEvent).isComposing && input_()}
         onCompositionEnd={input_}
         onKeyDown={(ev) => {
