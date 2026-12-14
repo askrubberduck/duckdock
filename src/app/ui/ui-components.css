@@ -1091,7 +1091,7 @@ html:is(.phone, .tablet) .topbar {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.rail .ws.on .pr-badge[role="img"] {
+.rail .ws.on .ticket-badge {
   color: var(--fg);
   background: var(--surface-2);
 }

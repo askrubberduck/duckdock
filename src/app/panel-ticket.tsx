@@ -14,7 +14,7 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
   const label = 'state' in x ? t('ticket.chip', { key: x.key, state: x.state }) : x.key
   return (
     <span
-      className="badge pr-badge"
+      className="badge pr-badge ticket-badge"
       role="img"
       aria-label={label}
       title={'title' in x ? `${label} · ${x.title}` : label}
