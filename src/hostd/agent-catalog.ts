@@ -266,6 +266,7 @@ export function createAgentCatalog(o: {
         ...(org && { org }),
         ...(role && { role }),
         ...(billing && { billing }),
+        ...(own?.hidden && { hidden: true as const }),
       },
     }
   }

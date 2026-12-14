@@ -374,8 +374,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (p.refresh) usage.delete(`${host}/${p.agent}`)
       const u = usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent),
         a = u.account
-      const charge = a?.id && hostSettings.get(host)?.accounts?.[`${p.agent}:${a.id}`]?.charge
-      return a && charge ? { ...u, account: { ...a, billing: withCharge(a.billing, charge, Date.now()) } } : u
+      const own = a?.id ? hostSettings.get(host)?.accounts?.[`${p.agent}:${a.id}`] : undefined
+      return a && (own?.charge || own?.hidden)
+        ? {
+            ...u,
+            account: {
+              ...a,
+              billing: withCharge(a.billing, own.charge, Date.now()),
+              ...(own.hidden && { hidden: true as const }),
+            },
+          }
+        : u
     },
     // hostd's sign-ins (AGENT_LOGIN). One with a device code (codex): the page and the code; signed in 4 s later
     // unless cancelled. One without (claude): its code page; a code signs it in, "bad" fails as claude says.

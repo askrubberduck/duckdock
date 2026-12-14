@@ -511,7 +511,8 @@ export const hostSettings = table({
   branchPrefix, // default "duckdock/"
   shell: str, // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
   // the human's facts of an account; key: `${agent}:${id}`. name: the usage report's; charge: a day the plan is
-  // charged (YYYY-MM-DD), monthly from it, for a login that tells none (claude's)
+  // charged (YYYY-MM-DD), monthly from it, for a login that tells none (claude's); hidden: the accounts page folds it
+  // into its hidden section
   accounts: z.record(
     rule<string>('keyed agent:id', (k) => /^[a-z]+:.+$/.test(k as string)),
     z.strictObject(
@@ -521,6 +522,7 @@ export const hostSettings = table({
           'a date YYYY-MM-DD',
           (v) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)),
         ).optional(),
+        hidden: bool.optional(),
       },
       TABLE,
     ),

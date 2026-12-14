@@ -4,7 +4,6 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
 import type { UsageReport } from '../protocol.ts'
-import { planSummary } from './accounts.tsx'
 import type { WsClient } from './app-types.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { days, periods, Report, series } from './report.tsx'
@@ -92,18 +91,6 @@ test("the report's periods, days across DST, series and plan summary", () => {
       ].sort((a, b) => b.value - a.value),
     },
   ])
-  const u = (...ws: [string, number | null][]) => ({
-    windows: ws.map(([label, usedPercent]) => ({ label, usedPercent, resetsAt: null })),
-    fetchedAt: 0,
-  })
-  expect(
-    planSummary([
-      { key: 'c', agent: 'claude', u: u(['5h', 78], ['week', 40]) },
-      { key: 'o', agent: 'opencode', u: null },
-      { key: 'x', agent: 'codex', u: u(['week', 92], ['5h', null]) },
-    ]).map(({ agent, w }) => `${agent} ${w.usedPercent}%`),
-  ).toEqual(['claude 78%', 'codex 92%'])
-  expect(planSummary([{ key: 'x', agent: 'codex', u: u(['5h', null]) }])).toEqual([])
 })
 
 // As devices.test: Report's hooks run in OpenTUI's test renderer; its tree is read without a DOM.

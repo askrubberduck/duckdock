@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import type { AccountEntry } from '../client/accounts.ts'
+import { accountsOf, hideable, type AccountEntry } from '../client/accounts.ts'
 import type { AgentUsage } from '../protocol.ts'
-import { AccountCard } from './usage.tsx'
+import { AccountRow } from './accounts.tsx'
 
 const DAY = 86_400_000
 const card = (account: NonNullable<AgentUsage['account']>) => {
@@ -15,7 +15,7 @@ const card = (account: NonNullable<AgentUsage['account']>) => {
     u: { account, windows: [{ label: 'week', usedPercent: 11, resetsAt: null }], fetchedAt: Date.now() },
   }
   return renderToStaticMarkup(
-    <AccountCard
+    <AccountRow
       e={e}
       toHost={() => {}}
       onCharge={() => {}}
@@ -46,4 +46,22 @@ test('a paid-until date already past is a stale token: the next charge, unknown,
   expect(past).not.toContain('Paid until')
   expect(past).toContain('>Change<')
   expect(ahead).toContain('>Paid until<')
+})
+
+test('an account known by id offers Hide, a hidden one Show; one without an id offers neither', () => {
+  const html = (account: NonNullable<AgentUsage['account']>) => {
+    const [e] = accountsOf([{ host: 'local', agent: 'claude', u: { account, windows: [], fetchedAt: 1 } }])
+    return renderToStaticMarkup(
+      <AccountRow
+        e={e!}
+        toHost={() => {}}
+        onHide={hideable(e!) ? () => {} : undefined}
+      />,
+    )
+  }
+  expect(html({ id: 'me', kind: 'subscription' })).toContain('>Hide<')
+  expect(html({ id: 'me', kind: 'subscription', hidden: true })).toContain('>Show<')
+  const anon = html({ kind: 'subscription' })
+  expect(anon).not.toContain('>Hide<')
+  expect(anon).not.toContain('>Show<')
 })

@@ -57,8 +57,16 @@ export interface UsageWindow {
 }
 // What an agent's account reports about plan limits and balance (agent.usage). No model call makes it.
 export interface AgentUsage {
-  // id: the account's (Account.id), so a client tells one account seen from two hosts; plan: its name ("Ultra").
-  account?: { id?: string; plan?: string; email?: string; name?: string; kind: Account['kind'] } & AccountPlan
+  // id: the account's (Account.id), so a client tells one account seen from two hosts; plan: its name ("Ultra");
+  // hidden: the human hid it on the accounts page (HostSettings.accounts).
+  account?: {
+    id?: string
+    plan?: string
+    email?: string
+    name?: string
+    kind: Account['kind']
+    hidden?: true
+  } & AccountPlan
   windows: UsageWindow[]
   credits?: {
     balance?: string

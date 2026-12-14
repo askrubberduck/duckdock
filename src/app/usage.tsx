@@ -1,9 +1,8 @@
 /** @jsxImportSource react */
-// An agent's plan usage: its meters, the context chip and the plan card (settings, report, the chat).
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+// An agent's plan usage: the settings row, the context chip and the accounts page's reader.
+import { useEffect, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { useElapsed } from '../client/clock.ts'
 import { goodUsage } from '../client/host-domain.ts'
 import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
@@ -46,7 +45,7 @@ export function useUsage(
 }
 
 // When the usage was read; live: usage notifications keep it current.
-const updatedText = (u: AgentUsage) =>
+export const updatedText = (u: AgentUsage) =>
   t('usage.updated', {
     time: clock(u.fetchedAt),
   }) + (u.live ? ` · ${t('usage.live')}` : '')
@@ -62,45 +61,6 @@ function WindowGauge({ w }: { w: UsageWindow }) {
       mark={pace}
       markTip={pace === null ? undefined : t('usage.passedShare', { n: Math.round(pace * 100) })}
     />
-  )
-}
-
-// The accounts card's limits: a row a window (name, gauge, percent, reset), its pace under the gauge; then the credits.
-function Meters({ u }: { u: AgentUsage }) {
-  const c = u.credits
-  const pct = c && c.used !== undefined && c.limit ? (c.used / c.limit) * 100 : null
-  return (
-    <>
-      {u.windows.map((w) => (
-        <div
-          key={w.label}
-          className={`meter-row level ${level(w)}`}
-        >
-          <span className="meter-label">{windowLabel(w.label)}</span>
-          <WindowGauge w={w} />
-          <Lcd pct={w.usedPercent} />
-          <span className="meter-reset muted">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
-          <span className="meter-under muted">{paceText(w)}</span>
-        </div>
-      ))}
-      {c && (
-        <div
-          className={`meter-row meter-credits level ${pct === null ? '' : level({ label: '', usedPercent: pct, resetsAt: null })}`}
-        >
-          <span className="meter-label">{t('usage.credits')}</span>
-          {pct !== null ? (
-            <Gauge
-              pct={pct}
-              label={t('usage.credits')}
-              className="thin"
-            />
-          ) : (
-            <span />
-          )}
-          <span className="meter-under muted">{creditsText(c)}</span>
-        </div>
-      )}
-    </>
   )
 }
 
@@ -390,7 +350,7 @@ const limitsTip = (u: AgentUsage | null) => {
 }
 
 // An agent's console: a host link, through the host whose account it is.
-const consoleOf = (a: AgentKind, host: string | undefined) => {
+export const consoleOf = (a: AgentKind, host: string | undefined) => {
   const site = AGENT_TRAITS[a].console
   return (
     <Link
@@ -506,146 +466,6 @@ export function UsageReader({
   const [u, get] = useUsage(client, host, agent, connected)
   useEffect(() => onUsage(u, get), [u])
   return null
-}
-
-// One account on the accounts page: who, its plan and billing, the hosts logged in to it, its limits.
-// toHost: a host's agent settings; onCharge: the human's next charge date ("" drops it); offered for a subscription the page knows by id.
-export function AccountCard({
-  e,
-  refresh,
-  toHost,
-  onCharge,
-}: {
-  e: AccountEntry
-  refresh?: () => void
-  toHost: (host: string) => void
-  onCharge?: (date: string) => void
-}) {
-  const [edit, setEdit] = useState(false)
-  const u = e.u,
-    a = u?.account
-  const who = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
-  const [before, after] = t('accounts.hosts', { hosts: '\0' }).split('\0')
-  const bill = a?.billing && billingParts(a.billing, Date.now())
-  const charge = onCharge && a?.kind === 'subscription' && a.id ? onCharge : undefined
-  const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
-  return (
-    <div className="card plan-card">
-      <div className="hrow gap-2">
-        <b>{AGENT_NAME[e.agent]}</b>
-        {a?.plan && <span className="badge">{a.plan}</span>}
-        <span className="muted trunc">{a?.name ?? a?.email ?? ''}</span>
-        <span className="grow" />
-        {refresh && (
-          <IconButton
-            icon="refresh"
-            label={t('common.refresh')}
-            onClick={refresh}
-          />
-        )}
-      </div>
-      <div className="muted">
-        {who && `${who} · `}
-        {before}
-        {e.hosts.map((h, i) => (
-          <Fragment key={h}>
-            {i > 0 && ', '}
-            <button
-              type="button"
-              className="link mono"
-              title={t('accounts.toAgent', { agent: AGENT_NAME[e.agent], host: h })}
-              onClick={() => toHost(h)}
-            >
-              {h}
-            </button>
-          </Fragment>
-        ))}
-        {after}
-        {u && ` · ${updatedText(u)}`}
-      </div>
-      {u
-        && (a?.kind === 'apiKey' ? (
-          <p className="muted">
-            {e.spent && `${spentText(e.spent).line} · `}
-            {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
-          </p>
-        ) : (
-          <>
-            <Meters u={u} />
-            {u.error && !u.windows.length && <p className="muted">{usageNote(u)}</p>}
-          </>
-        ))}
-      {(bill || charge) && (
-        <div className="hrow gap-2 plan-card-foot">
-          <span className="muted">{bill?.label ?? t('accounts.charge')}</span>
-          {edit && charge ? (
-            <ChargeInput
-              value={a?.billing?.next !== undefined ? ymd(a.billing.next) : ''}
-              saved={set}
-              done={(d) => (setEdit(false), d !== undefined && charge(d))}
-            />
-          ) : (
-            <>
-              <span className="mono">{bill?.date ?? '—'}</span>
-              {a?.billing?.estimated && (
-                <span
-                  className="badge"
-                  title={t('accounts.estimate')}
-                >
-                  {t('accounts.estimateTag')}
-                </span>
-              )}
-            </>
-          )}
-          <span className="grow" />
-          {charge && !edit && (
-            <>
-              {set && (
-                <button
-                  type="button"
-                  className="link muted"
-                  onClick={() => charge('')}
-                >
-                  {t('accounts.reset')}
-                </button>
-              )}
-              <button
-                type="button"
-                className="link"
-                onClick={() => setEdit(true)}
-              >
-                {t('accounts.edit')}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// The charge date in place, from the current one: Enter or leaving it saves it (a saved date: only a change), Esc
-// cancels (done(undefined)).
-function ChargeInput({ value, saved, done }: { value: string; saved: boolean; done: (d?: string) => void }) {
-  const off = useRef(false) // closed already: a blur after Enter or Esc saves nothing
-  const end = (d?: string) => void (off.current || ((off.current = true), done(d)))
-  return (
-    <input
-      className="input"
-      type="date"
-      autoFocus
-      aria-label={t('accounts.charge')}
-      defaultValue={value}
-      onKeyDown={(x) => {
-        if (x.key === 'Escape') end()
-        if (x.key === 'Enter') x.currentTarget.blur()
-      }}
-      onBlur={(x) => {
-        const d = x.currentTarget.value
-        end(d && !(saved && d === value) ? d : undefined)
-      }}
-    />
-  )
 }
 
 // The row's usage: its fullest plan window.

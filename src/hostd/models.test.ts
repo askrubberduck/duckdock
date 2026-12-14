@@ -390,6 +390,14 @@ test("agent.usage: the login's id, name and plan facts win over the adapter's pl
     const v = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
     expect(v.account).toMatchObject({ name: 'Main', billing: { estimated: false } })
     expect(new Date(v.account!.billing!.next!).getUTCDate()).toBe(11)
+    expect(v.account!.hidden).toBeUndefined()
+    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { hidden: true } } } })
+    const hid = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
+    expect(hid.account).toMatchObject({ hidden: true, name: 'Main', billing: { estimated: false } })
+    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { hidden: null } } } })
+    expect(
+      (await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })).account!.hidden,
+    ).toBeUndefined()
     h.close()
   } finally {
     Object.assign(accountProbe, { claudeStatus, claudeProfile })
