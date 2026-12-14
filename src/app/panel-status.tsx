@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_NAME, syncState, usd } from '../client/look.ts'
-import { ago, state, notifyError } from '../client/store.ts'
+import { ago, state, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind, type Workspace, type WorkspaceStatus } from '../protocol.ts'
@@ -34,6 +34,7 @@ function Sync({
   ws,
   st,
   done,
+  stale,
   confirm,
 }: {
   client: Client
@@ -41,6 +42,7 @@ function Sync({
   ws: Workspace
   st: WorkspaceStatus
   done: () => void
+  stale: boolean
   confirm: Confirm
 }) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -75,7 +77,7 @@ function Sync({
           ))}
           <button
             className="btn sm"
-            disabled={!!busy}
+            disabled={stale || !!busy}
             onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
           >
             {t('git.abort')}
@@ -90,7 +92,7 @@ function Sync({
       {st.head && (
         <Ctx
           label={t('git.head')}
-          title={st.head.subject}
+          title={st.head.sha.slice(0, 7) + ' ' + st.head.subject + ' · ' + ago(Date.now() - st.head.at)}
         >
           <span className="muted">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
           <span className="muted">· {ago(Date.now() - st.head.at)}</span>
@@ -103,7 +105,7 @@ function Sync({
         <div className="hrow flex-wrap pane-acts">
           <button
             className="btn sm"
-            disabled={!!busy}
+            disabled={stale || !!busy}
             onClick={() => go('fetch')}
           >
             <Icon
@@ -114,7 +116,7 @@ function Sync({
           </button>
           <button
             className={`btn sm${s?.behind ? ' solid' : ''}`}
-            disabled={!!busy || !up || !!st.op}
+            disabled={stale || !!busy || !up || !!st.op}
             onClick={() => go('pull')}
           >
             <Icon
@@ -126,7 +128,7 @@ function Sync({
           </button>
           <button
             className={`btn sm${s?.ahead || !up ? ' solid' : ''}`}
-            disabled={!!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
+            disabled={stale || !!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
             title={s?.behind && s.ahead ? t('git.pullFirst') : undefined}
             onClick={() => go('push')}
           >
@@ -148,7 +150,7 @@ export function Status({
   client,
   host,
   ws,
-  st,
+  st: current,
   err,
   done,
   confirm,
@@ -162,21 +164,48 @@ export function Status({
   confirm: Confirm
 }) {
   useEffect(() => void (err && notifyError(err)), [err])
-  if (!st) return <Empty>{t('common.loading')}</Empty>
+  // useLoad clears its value on failure. Only this read-only view keeps the last successful snapshot.
+  const [last, setLast] = useState<{ host: string; id: Workspace['id']; data: WorkspaceStatus }>()
+  useEffect(() => {
+    if (current) setLast({ host, id: ws.id, data: current })
+  }, [host, ws.id, current])
+  const st = current ?? (!!err && last?.host === host && last.id === ws.id ? last.data : null)
+  const failure = !!err && (
+    <div
+      role="alert"
+      className="banner err flex-wrap"
+    >
+      <span className="grow">
+        {st && <b>{t('panel.stale')} </b>}
+        {msg(err)}
+      </span>
+      <button
+        className="btn sm"
+        onClick={done}
+      >
+        {t('tab.retry')}
+      </button>
+    </div>
+  )
+  if (!st) return failure || <Empty>{t('common.loading')}</Empty>
   const n = (x: number | null) => (x === null ? '—' : String(x))
   // The chats as they are now (the host's live rows, as the sidebar's); st only for their cost.
   const ss = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === ws.id) ?? []
   return (
-    <div className="panel-pane">
+    <div className="panel-pane status-pane">
+      {failure}
+      {(st.branch || st.origin || st.head) && <h4 className="section-label">{t('panel.syncTitle')}</h4>}
       <Sync
         client={client}
         host={host}
         ws={ws}
         st={st}
+        stale={!!err}
         done={done}
         confirm={confirm}
       />
       <div className="section">
+        <h4 className="section-label">{t('common.workspace')}</h4>
         <Ctx label={t('common.mode')}>{ws.mode}</Ctx>
         <Ctx
           label={t('panel.dir')}
@@ -189,9 +218,11 @@ export function Status({
             <Ctx label={t('panel.base')}>
               {st.baseBranch ?? '—'} <span className="muted">{st.baseSha?.slice(0, 8)}</span>
             </Ctx>
-            <Ctx label={t('panel.aheadBehind')}>
-              ↑{n(st.ahead)} ↓{n(st.behind)}
-            </Ctx>
+            {(st.ahead !== null || st.behind !== null) && (
+              <Ctx label={t('panel.aheadBehind')}>
+                {t('panel.commitDelta', { ahead: n(st.ahead), behind: n(st.behind) })}
+              </Ctx>
+            )}
           </>
         )}
         <Ctx label={t('panel.dirty')}>
@@ -210,20 +241,26 @@ export function Status({
       <div className="section">
         <span className="section-label">{t('panel.chats')}</span>
         {!ss.length && <span className="xs muted">{t('panel.none')}</span>}
-        {ss.map((s) => (
-          <div
-            key={s.id}
-            className="ctx-row xs"
-          >
-            <span className="trunc">
-              <span className="mono muted">{s.id}</span> {s.title}
-            </span>
-            <span className="muted flex-none">
-              {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
-              {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
-            </span>
-          </div>
-        ))}
+        {ss.map((s) => {
+          const cost = prefs().showCost ? st.sessions.find((x) => x.id === s.id)?.costUsd : undefined
+          return (
+            <div
+              key={s.id}
+              className="ctx-row xs"
+            >
+              <span
+                className="trunc"
+                title={s.title ? s.title + ' · ' + s.id : s.id}
+              >
+                {s.title || s.id}
+              </span>
+              <span className="muted flex-none">
+                {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
+                {prefs().showCost ? ` · ${cost == null ? '—' : usd(cost)}` : ''}
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

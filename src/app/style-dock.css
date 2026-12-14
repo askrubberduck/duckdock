@@ -420,10 +420,9 @@
   grid-template-columns: minmax(0, 1fr) auto 56px;
   align-items: center;
   padding-inline: var(--sp-3);
-  border-bottom: 1px solid var(--border);
   min-height: var(--h-lg);
 }
-.run-row:hover {
+.run-details:hover {
   background: var(--hover);
 }
 .run-details {
@@ -448,6 +447,12 @@
   gap: var(--sp-1);
   overflow-x: auto;
   max-width: 92px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.run-ports > * {
+  flex: none;
+  scroll-snap-align: start;
 }
 html:is(.phone, .tablet) .run-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -455,22 +460,71 @@ html:is(.phone, .tablet) .run-row {
 html:is(.phone, .tablet) .run-details {
   min-height: 44px;
 }
-.panel-pane .ctx-row {
-  min-height: 28px;
+.right .pane-group > .bar > .tabs {
+  gap: var(--sp-3);
+}
+.status-pane {
+  gap: 0;
+  padding-inline: var(--sp-4);
+  container-type: inline-size;
+}
+.status-pane .section {
+  border: 0;
+  gap: 0;
+  padding-top: var(--sp-4);
+}
+.status-pane .pane-acts {
+  border: 0;
+  padding-top: var(--sp-2);
+}
+.status-pane .ctx-row {
+  display: grid;
+  grid-template-columns: min(35%, 112px) minmax(0, 1fr);
+  min-height: 26px;
   align-items: center;
 }
-.panel-pane .ctx-row > .mono {
-  font-size: var(--t-xs);
+.status-pane .ctx-row > * {
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.panel-pane .section-label,
-.scripts > .section-label {
+.status-pane .ctx-row:not(.xs) > :first-child::first-letter,
+.status-pane .section-label::first-letter {
+  text-transform: uppercase;
+}
+.status-pane .ctx-row > .mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.status-pane .ctx-row.xs {
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+}
+.status-pane .section-label {
+  color: var(--fg);
+  margin: 0 0 var(--sp-1);
+  font: 700 13px/20px var(--font-mono);
+}
+@container (max-width:300px) {
+  .status-pane .ctx-row.xs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block: var(--sp-1);
+  }
+}
+
+.panel-pane:not(.status-pane) .section-label {
   font: 500 var(--t-xs)/18px var(--font-mono);
   color: var(--fg-muted);
+}
+.scripts > .section-label {
+  font: 700 var(--t-xs)/18px var(--font-mono);
+  color: var(--fg);
 }
 .panel :is(.list-row, .ctx-row) .meta {
   font-variant-numeric: tabular-nums;
 }
 .run-state {
+  font-variant-numeric: tabular-nums;
   text-align: right;
   padding-right: var(--sp-1);
 }

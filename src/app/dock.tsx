@@ -304,6 +304,7 @@ type RowProps = {
   name: string
   dot: string
   state: string
+  succeeded?: boolean
   host: string
   changed: () => void
   note?: ReactNode
@@ -320,6 +321,7 @@ export function ScriptRow({
   name,
   dot,
   state,
+  succeeded,
   host,
   changed,
   note,
@@ -361,7 +363,9 @@ export function ScriptRow({
             {dot !== SCRIPT_ROLE.failed && programWord(said) ? (
               <Said s={said} />
             ) : (
-              <span className={dot === SCRIPT_ROLE.failed ? 'err' : undefined}>{state}</span>
+              <span className={dot === SCRIPT_ROLE.failed ? 'err' : undefined}>
+                {succeeded ? t('script.ready') : state}
+              </span>
             )}
           </span>
         </button>
@@ -456,6 +460,7 @@ export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
   command: s.command,
   dot: dotOf(scriptPhase(s)),
   state: scriptState(s),
+  succeeded: scriptPhase(s) === 'ok',
   time:
     s.startedAt === undefined ? undefined : s.running ? (
       <Elapsed from={s.startedAt} />
@@ -464,7 +469,7 @@ export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
     ),
 })
 
-// Two groups: setup and teardown, then the run scripts. The log fetched via script.log replaces what
+// Two groups: run scripts, then setup and teardown. The log fetched via script.log replaces what
 // streamed in before it: one socket keeps order, so later chunks arrive after the reply and append.
 export function Scripts({
   client,

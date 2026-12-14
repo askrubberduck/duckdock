@@ -40,7 +40,7 @@ export type PanelProps = {
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
   confirm: Confirm
   st: WorkspaceStatus | null
-  stErr: unknown // the failure itself, for notifyError
+  stErr: unknown // the failure itself, for the Status panel
   branch: string | null | undefined
   thePr?: PullRequest
   stack: PullRequest[] | null
