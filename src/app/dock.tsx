@@ -31,10 +31,10 @@ import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
-import { pressKeys } from './side.tsx'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
+import { Chev } from './ui/icons.tsx'
 import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs } from './ui/ui.tsx'
 
 type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
@@ -307,65 +307,78 @@ type RowProps = {
   host: string
   changed: () => void
   note?: ReactNode
+  portActions?: ReactNode
   time?: ReactNode
   log?: string
   command?: string
   actions?: ReactNode
   said?: ProgramStatus // its own word on its state (Workspace.scriptStatus)
 }
-// One script (main.html .run-row): a dot while it runs, its name bold and its ports; under them its state, time and last
-// output line; its action at the end. A click shows its command and log.
-export function ScriptRow({ id, name, dot, state, host, changed, note, time, log, command, actions, said }: RowProps) {
+// The disclosure and the script controls are sibling buttons with separate keyboard actions.
+export function ScriptRow({
+  id,
+  name,
+  dot,
+  state,
+  host,
+  changed,
+  note,
+  portActions,
+  time,
+  log,
+  command,
+  actions,
+  said,
+}: RowProps) {
   const open = opened.has(id)
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed())
   const last = lastLine(log)
   return (
     <>
-      <div
-        className="line-row inset"
-        onClick={toggle}
-        {...pressKeys(toggle)}
-        aria-expanded={open}
-        title={t('script.details')}
-      >
-        <div className="grow">
-          <div className="hrow">
-            {dot && (
-              <span
-                className={`dot ${dot}`}
-                role="img"
-                title={state}
-                aria-label={state}
-              />
-            )}
-            <b className="trunc">{name}</b>
-            {note}
-          </div>
-          <div className="meta hrow run-state">
-            <span className={dot === SCRIPT_ROLE.failed ? 'err' : undefined}>{state}</span>
-            {time && <span>{time}</span>}
-            <Said s={said} />
-            {last && (
-              <span
-                className="trunc"
-                title={last}
-              >
-                {last}
-              </span>
-            )}
-          </div>
-        </div>
-        {actions && (
+      <div className="run-row">
+        <button
+          type="button"
+          className="run-details"
+          onClick={toggle}
+          aria-expanded={open}
+          title={t('script.details')}
+        >
+          <Chev />
           <span
-            className="hrow gap-1 flex-none"
-            onClick={(e) => e.stopPropagation()}
+            className={`dot ${dot}`}
+            aria-hidden="true"
+          />
+          <span
+            className="trunc mono"
+            title={name}
           >
-            {actions}
+            {name}
           </span>
-        )}
+          <span
+            className="run-state trunc meta"
+            title={last || state}
+          >
+            {dot !== SCRIPT_ROLE.failed && programWord(said) ? (
+              <Said s={said} />
+            ) : (
+              <span className={dot === SCRIPT_ROLE.failed ? 'err' : undefined}>{state}</span>
+            )}
+          </span>
+        </button>
+        <span className="run-ports">{portActions}</span>
+        <span className="run-actions hrow gap-1">{actions}</span>
       </div>
       {open && (
         <div className="script-out">
+          <div className="hrow flex-wrap xs muted">
+            <b className="mono">{name}</b>
+            {note}
+          </div>
+          <div className="hrow flex-wrap meta">
+            {state}
+            <Said s={said} />
+            {time}
+          </div>
           {command && (
             <div className="hrow gap-1">
               <code
@@ -511,7 +524,7 @@ export function Scripts({
     const el = scripts.current
     const pane = el?.closest<HTMLElement>('.dock-kid')
     if (!el || !pane) return
-    const rows = el.querySelectorAll<HTMLElement>(':scope > .line-row, :scope > .section-label')
+    const rows = el.querySelectorAll<HTMLElement>(':scope > .run-row, :scope > .section-label')
     const height = Array.from(rows).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
     pane.style.setProperty('--run-rows', height + 'px')
     return () => {
@@ -520,13 +533,40 @@ export function Scripts({
   }, [host, ws.id, list?.length, err])
   if (err) return <div className="pad err">{err}</div>
   if (!list) return <Empty>{t('common.loading')}</Empty>
-  // setup and teardown first, as the run scripts' rows; teardown runs only as the workspace goes, so it has no action
+  // Teardown runs only when the workspace goes, so it has no action.
   const setup = ws.setup
   return (
     <div
       className="scripts"
       ref={scripts}
     >
+      <h4 className="section-label">{t('dock.scripts')}</h4>
+      {!list.length && <Empty>{t('panel.noRun')}</Empty>}
+      {list.map((s) => (
+        <ScriptRow
+          key={s.name}
+          {...row(s.name)}
+          {...runRow(s, now, ws.scriptStatus?.[s.name])}
+          note={s.default && <span className="muted">{t('common.default')}</span>}
+          portActions={
+            s.running
+            && ports
+              .filter((p) => p.script === s.name)
+              .map((p) => (
+                <SplitAction
+                  key={p.port}
+                  title={t('ports.copy')}
+                  onClick={() => copyPort(client, host, p)}
+                  extTitle={t('ports.open')}
+                  onExternal={() => links.host(portUrl(p), host)}
+                >
+                  :{p.port}
+                </SplitAction>
+              ))
+          }
+          actions={<RunStop {...{ running: s.running, run: () => run(s.name), stop: () => stop([s.name]) }} />}
+        />
+      ))}
       <h4 className="section-label">{t('dock.setup')}</h4>
       <ScriptRow
         {...row('setup')}
@@ -553,41 +593,8 @@ export function Scripts({
       <ScriptRow
         {...row('teardown')}
         {...runRow({ name: 'teardown', command: '', default: false, running: false }, now)}
-        note={<span className="muted trunc">{t('panel.teardownNote')}</span>}
+        note={<span className="muted">{t('panel.teardownNote')}</span>}
       />
-      <h4 className="section-label">{t('dock.scripts')}</h4>
-      {!list.length && <Empty>{t('panel.noRun')}</Empty>}
-      {list.map((s) => (
-        <ScriptRow
-          key={s.name}
-          {...row(s.name)}
-          {...runRow(s, now, ws.scriptStatus?.[s.name])}
-          note={
-            <>
-              {s.default && <span className="muted">{t('common.default')}</span>}
-              {s.running
-                && ports
-                  .filter((p) => p.script === s.name)
-                  .map((p) => (
-                    <span
-                      key={p.port}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <SplitAction
-                        title={t('ports.copy')}
-                        onClick={() => copyPort(client, host, p)}
-                        extTitle={t('ports.open')}
-                        onExternal={() => links.host(portUrl(p), host)}
-                      >
-                        :{p.port}
-                      </SplitAction>
-                    </span>
-                  ))}
-            </>
-          }
-          actions={<RunStop {...{ running: s.running, run: () => run(s.name), stop: () => stop([s.name]) }} />}
-        />
-      ))}
     </div>
   )
 }
