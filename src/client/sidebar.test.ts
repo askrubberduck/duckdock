@@ -240,11 +240,14 @@ test('Add to host offers only hosts the project is not on, whichever host the si
   expect(everywhere(hosts, demo).on.map((x) => x.h.name)).toEqual(['local', 'server-1'])
 })
 
-test("a host's folder workspace (its main) leads the group's rows, made before or after the worktrees", () => {
+test("a group's rows: the dragged ones by rank, then the host's folder workspace (its main), then by creation", () => {
   const p = proj('1', '/a/web')
   const main = { ...ws('m', p), mode: 'folder' as const }
-  const g = groups([host('local', [p], [ws('w1', p), main, ws('w2', p)])])[0]!
-  expect(groupWss(g).map((x) => x.w.id)).toEqual([asWorkspaceId('m'), asWorkspaceId('w1'), asWorkspaceId('w2')])
+  const rows = (...wss: Workspace[]) => groupWss(groups([host('local', [p], wss)])[0]!).map((x) => x.w.id)
+  expect(rows(ws('w1', p), main, ws('w2', p))).toEqual(['m', 'w1', 'w2'].map(asWorkspaceId))
+  expect(rows(ws('w1', p), main, { ...ws('w2', p), rank: 1 }, { ...ws('w3', p), rank: 0 })).toEqual(
+    ['w3', 'w2', 'm', 'w1'].map(asWorkspaceId),
+  )
 })
 
 test('quiet: only folder workspaces with no marked chat (archived ones aside); a worktree or a mark wakes it', () => {

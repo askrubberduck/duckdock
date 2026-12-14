@@ -496,7 +496,8 @@ input.rename {
 .project:is(.drop-t, .drop-b) {
   position: relative;
 }
-.project:is(.drop-t, .drop-b)::before {
+.project:is(.drop-t, .drop-b)::before,
+.nav-it.ws:is(.drop-t, .drop-b)::before {
   content: "";
   position: absolute;
   left: var(--sp-2);
@@ -509,6 +510,12 @@ input.rename {
 }
 .project.drop-b::before {
   bottom: -2px;
+}
+.nav-it.ws.drop-t::before {
+  top: -1px;
+}
+.nav-it.ws.drop-b::before {
+  bottom: -1px;
 }
 .project.archived {
   margin-top: var(--sp-4);

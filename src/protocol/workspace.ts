@@ -71,6 +71,7 @@ export interface Workspace {
   createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows.
   archivedAt?: number // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
   feedOff?: true // board.workspaceOff: its chats are out of the feed
+  rank?: number // its place among the project's workspaces as the human dragged them (workspace.order); absent: after those
   movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none

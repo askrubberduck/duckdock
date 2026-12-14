@@ -101,7 +101,7 @@ test('a stopped hostd reads its DB no more: the diffs its start queued are dropp
   }
 })
 
-test('project.order: the listed projects take their index as rank, the rest none; a restart keeps them', async () => {
+test('project.order and workspace.order: the listed ones take their index as rank, the rest none; a restart keeps them', async () => {
   const home = await temp()
   const first = await start(home)
   const c = await client(first.path)
@@ -112,6 +112,13 @@ test('project.order: the listed projects take their index as rank, the rest none
   ]
   await expect(c.call('project.order', { ids: [b.id, 'nope'] })).rejects.toThrow('nope')
   await c.call('project.order', { ids: [d.id, a.id] })
+  const [wa, wb] = [
+    await c.call<Workspace>('workspace.create', { project: a.id, mode: 'folder' }),
+    await c.call<Workspace>('workspace.create', { project: b.id, mode: 'folder' }),
+  ]
+  await expect(c.call('workspace.order', { project: a.id, ids: [wb.id] })).rejects.toThrow(wb.id) // another project's
+  await c.call('workspace.order', { project: b.id, ids: [wb.id] })
+  await c.call('workspace.order', { project: a.id, ids: [wa.id] }) // b's rank stays: another project
   c.close()
   await first.stop()
   const c2 = await client((await start(home)).path)
@@ -120,6 +127,10 @@ test('project.order: the listed projects take their index as rank, the rest none
     [a.id, 1],
     [b.id, undefined],
     [d.id, 0],
+  ])
+  expect((await c2.call<Workspace[]>('workspace.list', {})).map((w) => [w.id, w.rank])).toEqual([
+    [wa.id, 0],
+    [wb.id, 0],
   ])
 })
 

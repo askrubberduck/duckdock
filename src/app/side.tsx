@@ -18,6 +18,7 @@ import {
   urgentChat,
   type UserGroup,
   type waitingOf,
+  wsOrder,
 } from '../client/sidebar.ts'
 import { openTodos, todoCount } from '../client/steps.ts'
 import {
@@ -233,7 +234,7 @@ export interface SideActions {
   userGroupMenu: (g: UserGroup) => MenuItems
   editGroup: (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) => void
   newGroup: (k?: string) => void
-  putWs: (k: string, to: Place) => void
+  putWs: (k: string, to: Place, at?: number) => void
   wsAt: (k: string) => Placed[]
   projWss: (g: Group) => Placed[]
   projOpen: (g: Group) => boolean // unfolded: as the human set it, else not quiet
@@ -374,7 +375,7 @@ export function Sidebar({
       (e.dataTransfer.effectAllowed = 'move'),
       setTimeout(() => setOver(''))
     ),
-    onDragEnd: () => setOver(null),
+    onDragEnd: () => (setOver(null), setLine(null)),
   })
   const dropOn = (id: string, to: Place) => ({
     onDragOver: (e: React.DragEvent) => over !== null && (e.preventDefault(), over !== id && setOver(id)),
@@ -407,6 +408,44 @@ export function Sidebar({
         void run(call(host, 'project.order', { ids: on.filter((x) => x.h.name === host).map((x) => x.p.id) }))
     },
   }
+  // A workspace dragged onto another's row: dropped before it, or after it past its middle. In a pin or group it takes
+  // that place among all the place's members (every host's); in a project, among the host's workspaces of that project
+  // (workspace.order). From elsewhere, the project row's drop puts it back in its project.
+  const [line, setLine] = useState<{ k: string; after: boolean } | null>(null)
+  const dropRow = (h: HostState, p: Project, k: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (over === null) return
+      e.preventDefault()
+      const r = e.currentTarget.getBoundingClientRect(),
+        after = e.clientY > r.top + r.height / 2
+      if (line?.k !== k || line.after !== after) setLine({ k, after })
+    },
+    onDragLeave: (e: React.DragEvent) =>
+      !e.currentTarget.contains(e.relatedTarget as Node) && line?.k === k && setLine(null),
+    onDrop: (e: React.DragEvent) => {
+      const d = e.dataTransfer.getData(DND),
+        after = !!line?.after
+      setLine(null)
+      if (!d) return
+      e.preventDefault()
+      e.stopPropagation() // the place's own drop would put it at the end
+      setOver(null)
+      if (d === k) return
+      const s = shelf(),
+        to = placeOf(s, k)
+      if (to !== null) {
+        const ms = (to === 'pin' ? s.pins : s.groups.find((g) => g.id === to)!.members).filter((m) => m !== d)
+        return putWs(d, to, ms.indexOf(k) + (after ? 1 : 0))
+      }
+      const mine = h.workspaces.filter((w) => w.projectId === p.id).sort(wsOrder),
+        dw = mine.find((w) => key(h.name, w.id) === d)
+      if (placeOf(s, d) !== null) putWs(d, null)
+      if (!dw) return // another host's or project's: back to its own project only
+      const ids = mine.filter((w) => w !== dw).map((w) => w.id)
+      ids.splice(ids.findIndex((id) => key(h.name, id) === k) + (after ? 1 : 0), 0, dw.id)
+      void run(call(h.name, 'workspace.order', { project: p.id, ids }))
+    },
+  })
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch
   // A workspace's row (a project's or a group's), draggable. Its end: the ticket and the PR (plain badges: their tabs are
@@ -428,9 +467,10 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`nav-it indent ws hit${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}`}
+        className={`nav-it indent ws hit${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}${line?.k === k ? (line.after ? ' drop-b' : ' drop-t') : ''}`}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
+        {...dropRow(h, p, k)}
         onPointerEnter={(e) => e.pointerType === 'mouse' && peekSoon(k, e.currentTarget)}
         onPointerLeave={unpeek}
         onPointerDown={unpeek}

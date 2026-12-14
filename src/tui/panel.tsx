@@ -15,10 +15,9 @@ import {
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, prsError, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
-import { archivedRows, hostProjects } from '../client/sidebar.ts'
+import { archivedRows, hostProjects, wsOrder } from '../client/sidebar.ts'
 import {
   ago,
-  byActivity,
   changed,
   askOf,
   chatMark,
@@ -150,10 +149,7 @@ export function wsRows(q: string): Row[] {
           )
           return { p, n: cs.length, rows: () => (cs.length ? cs.map(chatRow) : [noChats(p)]) }
         }
-        const wss = byActivity(
-          h,
-          h.workspaces.filter((w) => !w.archivedAt && hit(p, w)),
-        ).sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder'))
+        const wss = h.workspaces.filter((w) => !w.archivedAt && hit(p, w)).sort(wsOrder)
         return { p, n: wss.length, rows: () => wss.map((w) => wsRow(h, p, w)) }
       })
       .filter(({ p, n }) => !q || n || fuzzy(q, `${h.name} ${p.name}`))

@@ -63,6 +63,7 @@ export function workspaceHandlers({
     'project.remove': sessions.projectRemove,
     'project.rename': sessions.projectRename,
     'project.order': sessions.projectOrder,
+    'workspace.order': sessions.workspaceOrder,
     'project.setTrust': (p: Params<'project.setTrust'>) => trusted(p.project, settings.setTrust(p)),
     'project.branches': sessions.projectBranches,
     'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),

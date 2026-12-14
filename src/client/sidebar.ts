@@ -59,13 +59,18 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
   return [...m.values()]
 }
 
-// A group's workspaces from every host, in host order, each host's folder workspace (its main) first, then oldest first
-// (hostd lists them by creation): an order activity never changes, so ⌘1…9 keep their targets.
+// A project's workspaces on one host: the ones the human dragged by their rank (workspace.order), then the folder
+// workspace (its main), then oldest first (sort is stable: hostd lists them by creation). Activity never changes it, so
+// ⌘1…9 keep their targets.
+export const wsOrder = (a: Workspace, b: Workspace) =>
+  (a.rank ?? Infinity) - (b.rank ?? Infinity) || +(b.mode === 'folder') - +(a.mode === 'folder')
+
+// A group's workspaces from every host, in host order, each host's in wsOrder.
 export const groupWss = (g: Group) =>
   g.on.flatMap(({ h, p }) =>
     h.workspaces
       .filter((w) => w.projectId === p.id)
-      .sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder'))
+      .sort(wsOrder)
       .map((w) => ({ h, p, w })),
   )
 

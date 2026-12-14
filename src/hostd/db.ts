@@ -75,6 +75,7 @@ type WorkspaceRow = WorkspaceCols & {
   setup: string | null
   diff: string | null
   ticket_todos: string | null
+  rank: number | null
 }
 type SessionRow = {
   id: SessionId
@@ -178,7 +179,8 @@ export function openDb(home: string) {
       ticket_todos TEXT,
       base_branch TEXT,
       created_at INTEGER,
-      feed_off INTEGER NOT NULL DEFAULT 0
+      feed_off INTEGER NOT NULL DEFAULT 0,
+      rank INTEGER
     )
   `,
   )
@@ -824,6 +826,11 @@ export function openDb(home: string) {
       db.query('UPDATE workspaces SET archived_at = ? WHERE id = ?').run(at, id),
     setMovedTo: (id: WorkspaceId, to: Workspace['movedTo'] | null) =>
       db.query('UPDATE workspaces SET moved_to = ? WHERE id = ?').run(to ? JSON.stringify(to) : null, id),
+    // workspace.order: the listed ones take their index, the project's others none.
+    setWorkspaceRanks: db.transaction((project: ProjectId, ids: WorkspaceId[]) => {
+      db.query('UPDATE workspaces SET rank = NULL WHERE project_id = ?').run(project)
+      ids.forEach((id, i) => db.query('UPDATE workspaces SET rank = ? WHERE id = ?').run(i, id))
+    }),
     removeWorkspace: (id: WorkspaceId) => db.query('DELETE FROM workspaces WHERE id = ?').run(id),
     scriptProcs: () => db.query<{ pgid: number; started: string }, Bind>('SELECT * FROM script_procs').all(),
     addScriptProc: (pgid: number, started: string) =>
@@ -1030,4 +1037,5 @@ const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   ...(r.diff && r.archived_at == null && { diff: JSON.parse(r.diff) }),
   ...(r.review && { review: JSON.parse(r.review) }),
   ...(r.feed_off && { feedOff: true as const }),
+  ...(r.rank != null && { rank: r.rank }),
 })
