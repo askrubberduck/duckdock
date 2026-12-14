@@ -112,7 +112,7 @@ const MANIFEST = JSON.stringify({
   ],
 })
 const HEAD =
-  '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n'
+  '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="theme-color" content="#1c1c1e" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n'
 
 export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`)
