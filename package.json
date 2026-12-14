@@ -26,8 +26,8 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.337",
     "@askrubberduck/eddy": "0.4.8",
-    "@opentui/core": "^0.9.13",
-    "@opentui/react": "^0.9.13",
+    "@opentui/core": "^0.9.17",
+    "@opentui/react": "^0.9.17",
     "@pierre/diffs": "1.7.2",
     "@pierre/theme": "2.1.0",
     "@xterm/addon-fit": "0.11.0",
@@ -42,8 +42,8 @@
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   }
