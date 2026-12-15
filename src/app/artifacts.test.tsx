@@ -16,6 +16,7 @@ import { FileView, type TabFile } from './file-view.tsx'
 import { ItemView } from './item-body.tsx'
 import { Markdown, OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
+import { Artifacts } from './panel-files.tsx'
 import { Panel } from './panel-fixture.tsx'
 import { tabBodies } from './panes/chat.tsx'
 
@@ -73,6 +74,25 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   const html = panel()
   expect(html).toMatch(/aria-selected="true" class="tab on">Artifacts <span class="meta">1<\/span>/)
   expect(text(html)).toMatch(/Logging notes \S+ published · README\.md/)
+
+  // A file name already shown as the title leaves only its directory on the second line.
+  const documents = text(
+    renderToStaticMarkup(
+      <Artifacts
+        list={[
+          { kind: 'auto', path: 'summary.md', at: e.ts },
+          { kind: 'auto', path: 'docs/design.html', at: e.ts },
+          { kind: 'published', path: 'build/report.md', title: 'report.md', at: e.ts },
+        ]}
+        open={() => {}}
+      />,
+    ),
+  )
+  expect(documents.match(/summary\.md/g)).toHaveLength(1)
+  expect(documents.match(/design\.html/g)).toHaveLength(1)
+  expect(documents.match(/report\.md/g)).toHaveLength(1)
+  expect(documents).toContain('· docs/')
+  expect(documents).toContain('· build/')
 
   const asked: TabFile[] = []
   const card = renderToStaticMarkup(

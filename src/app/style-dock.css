@@ -29,8 +29,11 @@
 }
 /* the side columns sit on one ground, the sidebar's: lines part them, only a hovered or selected row lights. A bar's
    chrome fill (main-area.tsx marks a group without the focus), the Run list and a terminal take the column's. */
-:is(.right, .subpane) :is(.chrome, .scripts, .term) {
+:is(.right, .subpane) :is(.chrome, .scripts) {
   background: transparent;
+}
+:is(.right, .subpane) .term {
+  --term-bg: var(--surface-1);
 }
 /* the PR's head tinted by its status (look.ts PR_STATUS_ROLE); a draft's and an open one's untinted */
 :is(.right, .subpane) .topbar[data-tone] {
@@ -316,17 +319,18 @@
   overflow: auto;
 }
 .art-list {
-  padding: var(--sp-1);
+  padding-block: var(--sp-1);
 }
 .art-row {
   all: unset;
   box-sizing: border-box;
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  width: 100%;
   padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
+}
+/* Keep the dock highlight inset without moving the 12px content axis. */
+:is(.list-row, .art-row, .run-row) {
+  margin-inline: var(--sp-1);
+  width: calc(100% - 2 * var(--sp-1));
 }
 .art-row:hover {
   background: var(--hover);
@@ -419,10 +423,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 56px;
   align-items: center;
-  padding-inline: var(--sp-3);
+  padding-inline: var(--sp-2);
   min-height: var(--h-lg);
 }
-.run-details:hover {
+.run-row:hover {
   background: var(--hover);
 }
 .run-details {
@@ -563,7 +567,8 @@ html:is(.phone, .tablet) .run-details {
 .term {
   flex: 1;
   min-height: 0;
-  background: var(--bg);
+  --term-bg: var(--bg);
+  background: var(--term-bg);
 }
 /* on xterm's own element: FitAddon subtracts its padding, not its parent's, so the parent's right side lost its room */
 .term > .xterm {
@@ -611,6 +616,7 @@ html:is(.phone, .tablet) .run-details {
   width: 140px;
 }
 .log.term-log {
+  --term-bg: var(--surface-1);
   width: 100%;
   min-width: 0;
   max-height: none;
