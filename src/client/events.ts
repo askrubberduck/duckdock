@@ -3,7 +3,7 @@
 // store.ts imports this module back: read its imports inside functions only, never at load.
 import { t } from '../i18n/index.ts'
 import type { Params, SessionEvent, SessionId } from '../protocol.ts'
-import { notify, notifyError } from './notices.ts'
+import { notify, readEnded } from './notices.ts'
 import { beside, bump, rows, state, taskRuns, type Slice } from './store.ts'
 import { key, type Client, type Key } from './types.ts'
 
@@ -137,10 +137,11 @@ export function loadOlder(k: Key): Promise<void> {
       .then(
         (evs) => {
           if (state.events.get(k)?.[0]?.seq !== first.seq) return // trimmed meanwhile: the page would leave a gap
+          readEnded(`load:events:${k}`)
           append(k, evs, false)
           bump(`chat:${k}`)
         },
-        (err: Error) => void notifyError(err),
+        (err: Error) => readEnded(`load:events:${k}`, err),
       )
       .finally(() => loading.delete(k))
   loading.set(k, p)

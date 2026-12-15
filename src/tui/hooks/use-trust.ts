@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 
 import { readHost } from '../../client/scope.ts'
+import { readEnded } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { asProjectId } from '../../ids.ts'
 import { type SettingsView, type ProjectId } from '../../protocol.ts'
-import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type TrustModel = Pick<Nav, 'at' | 'pop' | 'view'> & { call: Client['call'] }
@@ -25,7 +25,11 @@ export function useTrust(m: TrustModel) {
   useEffect(() => {
     if (!trustKey) return
     const i = trustKey.lastIndexOf('/')
-    void run(loadTrust(trustKey.slice(0, i), asProjectId(trustKey.slice(i + 1)))) // its own key's
+    const cause = `load:trust:${trustKey}`
+    loadTrust(trustKey.slice(0, i), asProjectId(trustKey.slice(i + 1))).then(
+      () => readEnded(cause),
+      (e: unknown) => readEnded(cause, e),
+    ) // its own key's
   }, [trustKey])
   const trustV = trust?.for === trustKey ? trust.v : null
 

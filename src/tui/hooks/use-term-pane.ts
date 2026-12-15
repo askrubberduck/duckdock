@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { reattach } from '../../client/reattach.ts'
 import { pickTerm, useTerms } from '../../client/scope.ts'
-import { msg, notify } from '../../client/store.ts'
+import { msg, notify, readEnded } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type SessionId, type WorkspaceId } from '../../protocol.ts'
@@ -101,7 +101,12 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
         if (dropped()) return
         const argv = await nativeArgv(call, host, s, () => !dropped())
         if (!argv || dropped()) return end(-1) // left: none that runs elsewhere takes the chat back
-        go({ host, native: { id: s.id, argv, ended: (code) => void run(inLine(() => end(code))) } })
+        const cause = `native:${host}/${s.id}`
+        readEnded(cause)
+        go({
+          host,
+          native: { id: s.id, argv, ended: (code) => void inLine(() => end(code)).catch((e) => readEnded(cause, e)) },
+        })
       }),
     )
   }

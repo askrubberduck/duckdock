@@ -6,7 +6,7 @@ import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
 import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { type Key, notifyAct, state } from '../../client/store.ts'
-import { useViewEnds } from '../../client/views.ts'
+import { useViewEnds, viewCause } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
@@ -39,8 +39,12 @@ export function useWatch({
   useViewEnds(client, viewsOn, ({ host, at, v, target, ws }) =>
     v.state === 'failed'
       ? viewFailed(host, v.name, target, v.log ?? '')
-      : notifyAct(t('view.toastReady', { name: v.name, key: target }), 'ok', t('view.open'), () =>
-          links.view({ host, name: v.name, target, at, ws }),
+      : notifyAct(
+          t('view.toastReady', { name: v.name, key: target }),
+          'ok',
+          t('view.open'),
+          () => links.view({ host, name: v.name, target, at, ws }),
+          viewCause(host, target, v.name),
         ),
   )
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and

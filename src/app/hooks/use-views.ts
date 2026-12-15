@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { notifyAct } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
-import { lastLine } from '../../client/views.ts'
+import { lastLine, viewCause } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import { lab } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
@@ -14,8 +14,12 @@ export function useViews({ setOverlay }: { setOverlay: Dispatch<SetStateAction<O
   // paired device: a view is a port forwarded to the Mac (url.forward).
   const viewsOn = lab('views') && !isRemote
   const viewFailed = (host: string, name: string, key: string, log: string) =>
-    notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
-      setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
+    notifyAct(
+      t('view.toastFailed', { name, key, line: lastLine(log) }),
+      'error',
+      t('view.log'),
+      () => setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
+      viewCause(host, key, name),
     )
   const viewsOf = (h: HostState, projectId: string) =>
     viewsOn ? (h.projects.find((p) => p.id === projectId)?.views ?? []) : []

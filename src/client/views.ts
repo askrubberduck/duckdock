@@ -26,3 +26,5 @@ export function useViewEnds(client: Pick<Client, 'on'>, on: boolean, say: (e: Vi
 }
 // A failure's log, its last line for a toast.
 export const lastLine = (log = '') => log.trim().split('\n').at(-1) ?? ''
+// A view build's toasts share it: its ready replaces its failed.
+export const viewCause = (host: string, target: string, name: string) => `view:${host}/${target}/${name}`

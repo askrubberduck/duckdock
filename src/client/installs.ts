@@ -9,7 +9,7 @@ import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
 import { peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
-import { ANSI, changed, msg, notify, notifyAct } from './store.ts'
+import { ANSI, changed, clear, msg, notify, notifyAct, notifyError } from './store.ts'
 import type { Client } from './types.ts'
 
 // A frontend's steps, one set for all its ops (followOps): a failed run's log shown (by its key), or the old way, in a
@@ -99,7 +99,7 @@ async function ended(
   if (op.state === 'ok') {
     scope.emit('installs.done', { key, at: Date.now() }).catch(report)
     if (quiet) return
-    notify(t(`${k}.ok`, { tool, host }), 'ok')
+    notify(t(`${k}.ok`, { tool, host }), 'ok', { cause: `install:${key}` })
     if (op.kind === 'update') await loadUpdates(c, host)
     return refreshStatus(c.call, host)
   }
@@ -112,7 +112,13 @@ async function ended(
   changed()
   const x = installOf(key)
   if (!x?.error || quiet) return // dropped meanwhile, or a terminal run's
-  notifyAct(x.error, 'error', t(x.sudo ? 'install.openTerm' : 'install.showLog'), x.sudo ? x.term : x.show)
+  notifyAct(
+    x.error,
+    'error',
+    t(x.sudo ? 'install.openTerm' : 'install.showLog'),
+    x.sudo ? x.term : x.show,
+    `install:${key}`,
+  )
 }
 // A host's ops as hostd said them (host.ops, a hostOps event): an older answer changes nothing; one that ends toasts.
 // One that ended before this client saw it (its first connect) ends quietly; a late answer of a host off line is dropped.
@@ -179,7 +185,9 @@ export function followOps(c: Pick<Client, 'call' | 'on' | 'hosts'>, s: Steps) {
 export async function install(c: Pick<Client, 'call'>, host: string, tool: Installable, up: Up) {
   if (installing(installKey(host, tool))) return
   client = c
-  await c.call(host, 'tool.install', { tool, ...(up && { up: true }) }).catch((e: unknown) => notify(msg(e), 'error'))
+  await c
+    .call(host, 'tool.install', { tool, ...(up && { up: true }) })
+    .catch((e: unknown) => notifyError(e, 'error', { cause: `install:${installKey(host, tool)}` }))
 }
 
 // An install or update in the human's terminal (run: the app's tab, the TUI suspended; its exit, -1 when it did not
@@ -247,6 +255,7 @@ export async function selfUpgrade(
 }
 // The failed run dropped (its toast or log closed for good, or its terminal run taken): a host's op from hostd too.
 export function dropInstall(key: string) {
+  clear(`install:${key}`)
   if (key === SELF && self) return void ((self = undefined), changed())
   const x = S().ops[key]
   if (!x || !OP_DONE.has(x.op.state)) return

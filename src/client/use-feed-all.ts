@@ -15,23 +15,22 @@ const copyKey = (c: Copy) => `${c.host}/${c.project}`
 export function useFeedAll(
   client: Pick<Client, 'on' | 'call'>,
   scopes: readonly FeedScope[] | null,
-  { term = (p: Post) => p, fail = () => {} }: { term?: (p: Post) => Post; fail?: (e: unknown) => void } = {},
+  { term = (p: Post) => p }: { term?: (p: Post) => Post } = {},
 ) {
   const at = scopes?.map((s) => `${s.key}=${[s, ...s.on].map(copyKey).join(',')}`).join(' ') ?? ''
   const keys = [...new Set((scopes ?? []).flatMap((s) => s.on.map(copyKey)))]
   useEffect(() => {
     if (!scopes) return
-    let live = true
     followBoard(client)
     const seen = (c: Copy) => void client.call(c.host, 'board.seen', { project: c.project }).catch(() => {})
     const offs = scopes
       .flatMap((s) => s.on)
       .map((c) => {
-        readBoard(client.call, c.host, c.project).catch((e) => live && fail(e))
+        void readBoard(client.call, c.host, c.project)
         seen(c)
         return onPost(c.host, c.project, (p, fresh) => void (toastable(p, fresh) && seen(c)))
       })
-    return () => void ((live = false), offs.forEach((off) => off()))
+    return () => offs.forEach((off) => off())
   }, [at])
   // each copy's page in the board domain (board.ts): a copy opened before shows its last page at once
   const pages = useDomainValue('board', (s) => s.pages)

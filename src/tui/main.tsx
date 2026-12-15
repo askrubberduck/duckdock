@@ -106,7 +106,7 @@ const stateDb = openState(),
   shared = synced(stateDb, logActivity)
 connect(client, shared.seen)
 stateDb.watch(shared.remote)
-if (stateDb.readonly) notify(`✕ ${t('tui.stateNewer')}`)
+if (stateDb.readonly) notify(`✕ ${t('tui.stateNewer')}`, undefined, { cause: 'state-newer' }) // stays all the run
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile()
 function flushState() {
   flushSeen()

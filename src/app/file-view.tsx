@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { readFile, readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { artQuote } from '../client/quotes.ts'
-import { notifyError } from '../client/store.ts'
+import { notifyError, readEnded } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
@@ -122,9 +122,9 @@ export function FileView({
     let live = true
     setFile((f) => (f?.path === path ? f : null))
     readFile(client.call, host, ws.id, path).then(
-      (r) => live && ((read.current = want), setFile(r)),
+      (r) => live && ((read.current = want), setFile(r), readEnded(`load:file:${host}/${ws.id}/${path}`)),
       // none read yet: the tab closes; else mid-edit (a rewrite by rename), the shown one stays
-      (e) => live && !read.current && (close(), notifyError(e)),
+      (e) => live && !read.current && (close(), readEnded(`load:file:${host}/${ws.id}/${path}`, e)),
     )
     return () => void (live = false)
   }, [want, active])

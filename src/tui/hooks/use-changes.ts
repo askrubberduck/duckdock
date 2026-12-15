@@ -11,11 +11,11 @@ import {
   pickOnChatSwitch,
 } from '../../client/changes.ts'
 import { diffBases, defaultPick } from '../../client/prs.ts'
-import { state, loadPrs, notify } from '../../client/store.ts'
+import { state, loadPrs, notify, readEnded } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type DiffCommit, type WorkspaceStatus } from '../../protocol.ts'
-import { LOAD_DELAY, run } from '../nav.ts'
+import { LOAD_DELAY } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
 import { type Nav } from './use-nav.ts'
 
@@ -83,13 +83,15 @@ export function useChanges(m: ChangesModel) {
     // Debounced: arrowing through rows loads only the one it stops on.
     const timer = setTimeout(
       () =>
-        run(
-          call(at.h.name, 'workspace.diff', {
-            id: w.id,
-            ...(diffPick ? diffParams(diffPick, cur?.session.id) : diffBase !== undefined && { base: diffBase }),
-          }).then(({ patch, stat, commits }) => {
+        void call(at.h.name, 'workspace.diff', {
+          id: w.id,
+          ...(diffPick ? diffParams(diffPick, cur?.session.id) : diffBase !== undefined && { base: diffBase }),
+        }).then(
+          ({ patch, stat, commits }) => {
+            readEnded(`load:diff:${at.h.name}/${w.id}`)
             if (live) (setDiff({ for: diffKey, files: changedFiles(patch, stat) }), setCommits(commits))
-          }),
+          },
+          (e: unknown) => readEnded(`load:diff:${at.h.name}/${w.id}`, e),
         ),
       LOAD_DELAY,
     )

@@ -264,7 +264,11 @@ export function Settings({
       || (page.k === 'factory' && !lab('factory')))
   // HOST_ROWS' app-layer form reads a connected host's settings: the screen's, else any up
   const appH = h?.connected ? h : (state.hosts.find((x) => x.connected) ?? h)
-  useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
+  // its page unmounted with the draft: a data loss, so it stays until closed
+  useEffect(
+    () => void (gone && dirty && notify(t('settings.lost'), 'error', { cause: `settings:${host}/${page.k}` })),
+    [gone],
+  )
   // A repo's page opens on its copy on the screen's host, else on its first host's, on its Overview tab.
   const toRepo = (g: Group) => {
     const o = g.on.find((x) => x.h.name === host) ?? g.on[0]!

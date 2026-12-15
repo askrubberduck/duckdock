@@ -34,7 +34,7 @@ import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
 import { report, scope, useDomainValue } from './scope.ts'
 import { groups } from './sidebar.ts'
-import { ANSI, rows } from './store.ts'
+import { ANSI, readEnded, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client, HostState } from './types.ts'
 
@@ -448,17 +448,18 @@ export const pageKey = (host: string, project: ProjectId) => `${host}/${project}
 let boardN = 0 // a read's number: only the latest read of a page lands
 
 // board.list of a project into its page: the posts pushed meanwhile stay in. A failure keeps the page, marks it loaded
-// and rejects: the caller tells the human (the app's notifyError, the TUI's run, the feed's fail).
-export function readBoard(call: Client['call'], host: string, project: ProjectId) {
+// and says so in a toast, which the next good read clears.
+export function readBoard(call: Client['call'], host: string, project: ProjectId): Promise<void> {
   const k = pageKey(host, project),
     n = ++boardN
   scope.emit('board.ask', { k, n }).catch(report)
   return call(host, 'board.list', { project }).then(
-    (ps) => (hold(ps), void scope.emit('board.listed', { k, n, posts: ps }).catch(report), ps),
-    (e: unknown) => {
-      scope.emit('board.listed', { k, n }).catch(report)
-      throw e
-    },
+    (ps) => (
+      hold(ps),
+      readEnded(`load:board:${k}`),
+      void scope.emit('board.listed', { k, n, posts: ps }).catch(report)
+    ),
+    (e: unknown) => (readEnded(`load:board:${k}`, e), void scope.emit('board.listed', { k, n }).catch(report)),
   )
 }
 // channel.list of a project into its page; a failure keeps the page's.
