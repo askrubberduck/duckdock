@@ -72,7 +72,7 @@ export function useStoredPanes({
       const plain =
         panesOf(tree).every((p) => chatOf(p) || isSide(p))
         && JSON.stringify(tree) === JSON.stringify(fit(DEFAULT.tree, new Set(), panesOf(tree)))
-      if (w && !gone(w) && (l.chat || !plain || l.width || l.strip))
+      if (!gone(w) && (l.chat || !plain || l.width || l.strip))
         out[w] = { ...l, side: undefined, tree, focus: refocused(l, tree, name(l.focus) ?? '') }
     }
     layoutPref.save(out)
@@ -86,7 +86,7 @@ export function useStoredPanes({
       f = cur.current.tree
     const gone = panesOf(s.tree).filter((p) => isSide(p) && !groupOf(f, p)),
       want = panesOf(f).filter((p) => isSide(p) && !groupOf(s.tree, p))
-    if (!k || (!gone.length && !want.length)) return
+    if (!gone.length && !want.length) return
     const left = gone.reduce(close, s.tree),
       tree = fit(left, new Set(panesOf(left)), want)
     commit({ ...s, tree, focus: refocused(s, tree) })

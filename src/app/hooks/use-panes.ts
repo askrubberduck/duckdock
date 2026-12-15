@@ -71,9 +71,11 @@ export function usePanes({
   const k = wsKey ?? ''
   const ids = wsTabs.map((x) => `t${x.id}`)
   const tops = new Set(chats)
+  // no workspace (the New workspace screen): no stored layout, and commit stores none. A child pane kept in a shared
+  // one would hide the place picker (layout/main-area.tsx composeIn).
+  const mine = (wsKey && by[k]) || DEFAULT
   // a dock or a panel tab counts as live here while it is in the tree: final() drops an ended or a missing one. A panel
   // tab of a kind the panel does not have (panelOf) is not: this is where it goes.
-  const mine = by[k] ?? DEFAULT
   const kept = panesOf(mine.tree).filter((p) => isDock(p) || !!panelOf(p) || (!!childOf(p) && !paneGone(p)))
   let early = fitted(mine, new Set([...ids, ...kept]), chats, ids)
   // the selected chat, picked elsewhere (the sidebar, a notification, a key), shows focused
@@ -93,7 +95,7 @@ export function usePanes({
   cur.current = early
   const commit = (next: WsLayout) => {
     cur.current = next
-    void scope.emit('layouts.set', { ...scope.read('layouts').by, [k]: next }).catch(report)
+    if (wsKey) void scope.emit('layouts.set', { ...scope.read('layouts').by, [k]: next }).catch(report)
   }
   // a tab not in the tree yet (being opened): shown on the next render, which has it (its setTabs went first); not
   // there then (another workspace's), dropped, so it never takes the view later
@@ -105,7 +107,7 @@ export function usePanes({
   })
   // the chat the selection focused, kept for coming back (layout-domain.ts lastChatOf); a hidden column's mark dropped
   useEffect(() => {
-    if (k && ((early.chat && by[k]?.chat !== early.chat) || hid)) commit(early)
+    if ((early.chat && by[k]?.chat !== early.chat) || hid) commit(early)
   })
   useStoredPanes({ k, wsRow, by, tabs, restore: late.restore, cur, commit })
   // Focuses p in next: a workspace's own chat focused is the selected one (layout-domain.ts focusIn), the new chat's
