@@ -351,11 +351,13 @@ html:not(.phone, .tablet) .side.rail {
 .ws-open > .trunc {
   display: block;
 }
+/* a project's second level: full-width rows, the glyph under the project's name (12 px pad + chevron + gap) */
 .nav-it.ws {
   position: relative;
-  margin-inline: var(--sp-2);
-  width: calc(100% - 2 * var(--sp-2));
-  padding-inline: var(--sp-1-5);
+  padding: 0 var(--sp-3) 0 var(--sp-8);
+}
+.side .nav-it.indent:not(.ws) {
+  padding-left: var(--sp-8);
 }
 html:not(.phone, .tablet) .nav-it.ws {
   min-height: 28px;
