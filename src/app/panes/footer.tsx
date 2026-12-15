@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { checkTitle } from '../../client/children.ts'
 import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
-import { dismiss, noticeActs, notify, state } from '../../client/store.ts'
+import { dismiss, hold, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -308,6 +308,8 @@ export const toasts = () => (
           key={x.id}
           className={`toast ${x.level}`}
           role={x.level === 'error' ? 'alert' : undefined}
+          onMouseEnter={() => hold(x.id, true)}
+          onMouseLeave={() => hold(x.id, false)}
         >
           <Icon name={x.level === 'error' ? 'alert' : x.level === 'ok' ? 'check' : 'info'} />
           <span className="grow">

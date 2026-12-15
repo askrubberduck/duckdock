@@ -1,4 +1,4 @@
-// Toasts: the store's notices (errors until dismissed, the rest gone after 6 s, repeats counted), the newest three
+// Toasts: the store's notices (notices.ts says how long each stays; repeats counted), the newest three
 // shown. The store drops what expires or is dismissed; this copy by id keeps it for the notices history (⋯ menu).
 import { type Notice, state, notify, notifyAct } from '../client/store.ts'
 import { t } from '../i18n/index.ts'

@@ -1,7 +1,8 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import type { Notice } from '../client/store.ts'
-import { shown, sync } from './notices.ts'
+import type { Client, ClientUpdate } from '../client/types.ts'
+import { notices, shown, sync } from './notices.ts'
 
 const n = (id: number, text: string, level: Notice['level'] = 'info', count = 1): Notice => ({
   id,
@@ -41,4 +42,47 @@ test("a notice is in the log at once, not only after the store's next frame (a r
   const id = notify('✕ login failed')
   expect(shown(notices()).map((x) => x.text)).toContain('login failed')
   dismiss(id) // the store is shared with the other test files
+})
+
+test('calls on a down host count on one toast, which goes when the host is back', async () => {
+  const { connect, notifyError, state } = await import('../client/store.ts')
+  const { HostError } = await import('../protocol.ts')
+  let up = false
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const client = {
+    hosts: () => [{ name: 'box', connected: up, projects: [], workspaces: [], sessions: [] }],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async () => [],
+  } as unknown as Client
+  const hosts = () => fns.forEach((fn) => fn({ type: 'hosts' }))
+  state.notices = []
+  connect(client)
+  hosts()
+  for (let i = 0; i < 3; i++) notifyError(new HostError('disconnected', 'box is disconnected', 'box'))
+  await Bun.sleep(0)
+  expect(shown(notices()).map((x) => [x.text, x.count])).toEqual([['box is disconnected', 3]])
+  up = true
+  hosts()
+  await Bun.sleep(0)
+  hosts()
+  expect(shown(notices())).toEqual([])
+})
+
+test('an action error goes after 15 s; hover holds it', async () => {
+  const { hold, notify, state } = await import('../client/store.ts')
+  jest.useFakeTimers()
+  try {
+    state.notices = []
+    const a = notify('✕ push failed'),
+      b = notify('✕ merge failed')
+    hold(b, true)
+    jest.advanceTimersByTime(15_100)
+    expect(state.notices.map((x) => x.id)).toEqual([b])
+    hold(b, false)
+    jest.advanceTimersByTime(15_100)
+    expect(state.notices.map((x) => x.id)).not.toContain(a)
+    expect(state.notices).toEqual([])
+  } finally {
+    jest.useRealTimers()
+  }
 })
