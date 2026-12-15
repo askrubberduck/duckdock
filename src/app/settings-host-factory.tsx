@@ -4,8 +4,8 @@
 // slots are each host's own (the app layer has neither): capacity writes a host group's to each connected host of the
 // group. A project's own factory keys, roles, merge, auto-pass rules and the rest of the pools are the repo settings
 // file's alone.
-import { type From, policyOf } from '../client/factory-keys.ts'
-import { FAC_ON, type FacOn, setOnHosts, useCapacity } from '../client/factory-reads.ts'
+import { type From, OWN_CLEAR, policyOf } from '../client/factory-keys.ts'
+import { FAC_ON, type FacOn, putHosts, setOnHosts, useCapacity, useOwnPolicy } from '../client/factory-reads.ts'
 import { configOf, slotOf } from '../client/models.ts'
 import { usePageRead } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -52,6 +52,7 @@ export function FactoryPage({
   const put = (patch: unknown) => (app ? app(patch) : client.call(host, 'settings.setHost', { patch })).then(reload)
   const write = (patch: unknown) => void s.go(() => put(patch))
   const p = v && policyOf(v, !!app)
+  const own = useOwnPolicy()
   return (
     <>
       <div className="hrow gap-2">
@@ -95,6 +96,18 @@ export function FactoryPage({
               options={withCur(ROUNDS, p.retries).map((x) => ({ value: x, label: x }))}
             />
           </Row>
+          {app && !!own.length && (
+            <div className="spread">
+              <span className="xs muted">{t('factorySettings.own', { hosts: own.join(', ') })}</span>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => void s.go(() => putHosts(client.call, own, OWN_CLEAR))}
+              >
+                {t('factorySettings.ownClear')}
+              </button>
+            </div>
+          )}
         </section>
       )}
       {p && (

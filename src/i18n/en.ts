@@ -2767,6 +2767,8 @@ export const en = {
   'factorySettings.slots.busy': '{busy} / {total} busy',
   'factorySettings.slots.off': 'off',
   'factorySettings.slots.except': 'Exceptions: {hosts}',
+  'factorySettings.own': 'Hosts with their own builder, reviewers or rounds: {hosts}',
+  'factorySettings.ownClear': 'Clear on hosts',
   'factorySettings.slots.manage': 'Open hosts',
   'factorySettings.pool.remove': 'Remove',
   'settings.page.factory': 'Factory',

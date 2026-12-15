@@ -2780,6 +2780,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.slots.busy': '{busy} / {total} заняты',
   'factorySettings.slots.off': 'выкл.',
   'factorySettings.slots.except': 'Исключения: {hosts}',
+  'factorySettings.own': 'Свои строитель, ревьюеры или раунды у хостов: {hosts}',
+  'factorySettings.ownClear': 'Сбросить на хостах',
   'factorySettings.slots.manage': 'Открыть хосты',
   'factorySettings.pool.remove': 'Убрать',
   'settings.page.factory': 'Фабрика',
