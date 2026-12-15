@@ -332,8 +332,16 @@
   margin-inline: var(--sp-1);
   width: calc(100% - 2 * var(--sp-1));
 }
-.art-row:hover {
-  background: var(--hover);
+/* The translucent hover over the rail misses the body text contrast floor. */
+:is(.row.list-row, .art-row):hover:not(:active),
+.row.list-row:hover:has(button:active),
+.run-row:hover {
+  background: var(--surface-2);
+}
+@media (prefers-contrast: more) {
+  :is(.row.list-row, .art-row, .run-row):hover {
+    box-shadow: inset 0 0 0 1px var(--fg-muted);
+  }
 }
 .art-row:active {
   background: var(--active);
@@ -426,9 +434,7 @@
   padding-inline: var(--sp-2);
   min-height: var(--h-lg);
 }
-.run-row:hover {
-  background: var(--hover);
-}
+
 .run-details {
   display: grid;
   grid-template-columns: 16px 8px minmax(0, 1fr) minmax(0, 34%);
