@@ -88,7 +88,8 @@ function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
 
 export type AgentTab = AgentKind | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'typesafe']
-const shortVersion = (v: string) => v.match(/\d+(\.\d+)+/)?.[0] ?? v
+// grok's brew build names its public release after its own number: "grok 2.0.21 (…, public 1.0.112)".
+const shortVersion = (v: string) => /public (\d+(?:\.\d+)+)/.exec(v)?.[1] ?? /\d+(?:\.\d+)+/.exec(v)?.[0] ?? v
 
 // One host's sections of an agent, under its open row: its sign-in choice, usage, defaults, paths and env. A fieldset
 // disables them while the host is offline.
