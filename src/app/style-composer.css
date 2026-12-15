@@ -6,11 +6,23 @@
 .btn.perm-chip.warn .att-ic {
   color: var(--warn);
 }
-/* Send: square accent sm button; Stop in its place keeps the outline */
+/* Send: square accent sm button; Stop in its place is a filled muted button with a filled square */
 .btn.send-btn {
   width: var(--h-xs);
   height: var(--h-xs);
   padding: 0;
+}
+.btn.send-btn.stop {
+  background: var(--fg-muted);
+  border-color: var(--fg-muted);
+  color: var(--bg);
+}
+.btn.send-btn.stop:hover:not(:disabled) {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+.btn.send-btn.stop .icon {
+  fill: currentColor;
 }
 .composer {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
@@ -490,18 +502,8 @@ html.phone .qm-hint:not(.important) {
   max-width: var(--composer-max);
   margin: 0 auto;
 }
-.tray:not(:has(.tray-head > :not(.tray-context))) {
+.tray:not(:has(.tray-head > *)) {
   display: none;
-}
-@container (max-width: 460px) {
-  .tray-head > .tray-context {
-    display: none;
-  }
-}
-.tray-head > .tray-context {
-  flex: none;
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
 }
 
 .composer:has(.dock-comp:is(:focus-within, .sending)) > .tray {
