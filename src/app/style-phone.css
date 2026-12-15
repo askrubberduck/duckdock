@@ -426,6 +426,15 @@ html.phone .run-total,
 html.phone .decision-actions > .ghost {
   display: block;
 }
+/* a notice over the composer: its text in line with the chat's */
+html.phone .composer > .strip-note {
+  margin-inline: var(--sp-3);
+}
+/* a reply's code block wraps: a sideways scroll is hard to see and to do on a phone */
+html.phone .output pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 html.phone .todo-strip {
   width: calc(100% - 2 * var(--sp-3));
 }
