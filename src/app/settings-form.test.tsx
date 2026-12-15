@@ -18,7 +18,6 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ProjectsPage } from './settings-fleet.tsx'
-import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { ForgeSignin, Trackers } from './settings-integrations.tsx'
@@ -28,7 +27,7 @@ import { ProjectPage, type Sub } from './settings-project.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { ListRow } from './ui/list.tsx'
-import { ConfirmDialog, Switch, Tab } from './ui/ui.tsx'
+import { ConfirmDialog, Tab } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -57,7 +56,7 @@ test("a save on the project page leaves what it has no field for alone: [factory
   setLinks({ labs: ['factory'] })
   let el: ReactNode,
     saved: unknown,
-    sub: Sub = 'factory',
+    sub: Sub = 'overview',
     redraw = () => {}
   function Host() {
     const [, bump] = useState(0)
@@ -112,8 +111,8 @@ test("a save on the project page leaves what it has no field for alone: [factory
       run: { dev: null, serve: { command: 'bun dev', title: 'Dev server', default: false } },
     },
   })
-  // Git's edit goes with the Scripts' ones in one save; Overview and Factory between them keep it
-  for (const x of ['git', 'overview', 'factory', 'git'] as const) {
+  // Git's edit goes with the Scripts' ones in one save; Overview between them keeps it
+  for (const x of ['git', 'overview', 'git'] as const) {
     await act(async () => ((sub = x), redraw()))
     await settle(r)
   }
@@ -439,7 +438,7 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
     const copies = r.find((e) => e.props.name === 'copy')[0]!.props
     expect(copies.options.map((o: { label: string }) => o.label)).toEqual(['local', 'server-1'])
     expect(copies.value).toBe('server-1/p5')
-    // its tabs, Overview by default and for a section of no tab (Factory's, its lab off)
+    // its tabs, Overview by default and for a section of no tab (the Factory tab's, gone)
     expect(tabs(r)).toEqual([
       [t('settings.repo.overview'), true],
       [t('settings.repo.git'), false],
@@ -740,129 +739,6 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
   }
 })
 
-test("a repo's Factory tab writes its repository's layer: on, off and a gate's Off false, ↺ null, roles, a held pool from its own list; \"on this host only\" the local one", async () => {
-  setLinks({ labs: ['factory'] })
-  const mock = createMockClient(() => ({})),
-    was = state.hosts
-  state.hosts = mock.hosts()
-  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
-  const sent: unknown[] = []
-  let d: DockSettings = {} // dock.json: the patches merged
-  const calls: unknown[] = []
-  const call = ((h: string, m: string, x: unknown) => (
-    m.startsWith('settings.set') && calls.push([m, x]),
-    mock.call(h, m as never, x as never)
-  )) as never
-  let page: ReactNode, fac: ReactNode
-  function Page() {
-    page = ProjectPage({
-      sub: 'factory',
-      client: { call, on: () => () => {} } as never,
-      host: 'local',
-      p,
-      workspaces: 0,
-      removed() {},
-      toEnv() {},
-      toChats() {},
-      dock: async (x) => (sent.push(x), (d = merge(d, x) as DockSettings)),
-      layer: d,
-    })
-    const f = all(page).find((e) => e.type === FactoryPage)
-    fac = f && FactoryPage(f.props) // its hooks under this one: the page's tree, read
-    return <text>page</text>
-  }
-  const r = await testRender(
-    <Ctx.Provider value={{ guard: (go: () => void) => go() } as never}>
-      <Page />
-    </Ctx.Provider>,
-    { width: 20, height: 2 },
-  )
-  const on = (col: string) => all(fac).find((e) => e.type === Switch && e.props['aria-label'] === `on · ${col}`)!
-  // a key's row reads as text till its Change
-  const change = async (k: string) => {
-    await act(async () =>
-      all(fac)
-        .find((e) => e.props['aria-label'] === `${t('archive.own')}: ${k}`)!
-        .props.onClick(),
-    )
-    await settle(r, 40)
-  }
-  const flip = async (col: string, checked: boolean) => {
-    await act(async () => on(col).props.onChange({ target: { checked } }))
-    await settle(r, 40)
-  }
-  try {
-    await settle(r, 40)
-    // The copy's local layer sets [factory]: "On <host> only" first, its local layer.
-    expect(all(page).find((e) => e.props.name === 'layer')!.props.value).toBe('here')
-    await change('on')
-    await flip(t('factorySettings.project'), true)
-    expect(calls).toEqual([['settings.setLocal', { project: p.id, patch: { factory: { on: true } } }]])
-    await act(async () =>
-      all(page)
-        .find((e) => e.props.name === 'layer')!
-        .props.onChange(''),
-    )
-    await settle(r, 40)
-    const repo = t('factorySettings.from.repo')
-    await flip(repo, true)
-    await flip(repo, false)
-    await act(async () =>
-      all(fac)
-        .find((e) => e.props['aria-label'] === t('factorySettings.clearRepo'))!
-        .props.onClick(),
-    )
-    await settle(r, 40)
-    expect(sent).toEqual([
-      { repos: { 'github.com/me/demo': { factory: { on: true } } } },
-      { repos: { 'github.com/me/demo': { factory: { on: false } } } },
-      { repos: { 'github.com/me/demo': { factory: { on: null } } } },
-    ])
-    expect(calls.length).toBe(1)
-    // Held here (untrusted, not opted in): two pool adds each start from the repo's own list, not the effective one.
-    const btn = (text: string) => all(fac).find((e) => e.type === 'button' && [e.props.children].flat()[0] === text)!
-    const base = all(fac)
-      .filter((e) => e.props['data-entry'] !== undefined)
-      .map((e) => e.props['data-entry'])
-    sent.length = 0
-    await act(async () => btn(t('factorySettings.pool.add.review')).props.onClick())
-    await settle(r, 40)
-    await act(async () => btn(t('factorySettings.pool.add.review')).props.onClick())
-    await settle(r, 40)
-    const pools = sent.map((x: any) => x.repos['github.com/me/demo'].factory.tasks.review.length)
-    expect(pools).toEqual([base.length + 1, base.length + 2])
-    const poolHead = all(fac).find((e) => e.props.id === 'factory-review')!.props.head
-    expect(all(poolHead).some((e) => e.props.children === t('factorySettings.notApplied'))).toBe(true)
-    // A role and a gate's Off go to the repo layer too: Off is false, over the host's.
-    sent.length = 0
-    await act(async () =>
-      all(fac)
-        .find((e) => e.props['aria-label'] === t('factorySettings.role.name'))!
-        .props.onChange({ target: { value: 'qa' } }),
-    )
-    await settle(r, 40)
-    await act(async () => btn(t('factorySettings.role.add')).props.onClick())
-    await settle(r, 40)
-    await change('decide.model')
-    await act(async () =>
-      all(fac)
-        .find((e) => e.props.note === `decide.model · ${repo}`)!
-        .props.head.find((x: { id: string }) => x.id === 'off')
-        .pick(),
-    )
-    await settle(r, 40)
-    expect(sent).toEqual([
-      { repos: { 'github.com/me/demo': { roles: { qa: { agent: 'claude', brief: '' } } } } },
-      { repos: { 'github.com/me/demo': { factory: { decide: { model: false } } } } },
-    ])
-    expect(calls.length).toBe(1)
-  } finally {
-    r.renderer.destroy()
-    state.hosts = was
-    setLinks({ labs: [] })
-  }
-})
-
 test("All hosts reads dock.json (dock.get, then its updates), not the host's copy; missing while a host has one: Take writes it, a save asks first; unparseable: said, locked, no values", async () => {
   const mock = createMockClient(() => ({ branchPrefix: 'host/' })), // the host's stored copy
     was = state.hosts
@@ -1039,7 +915,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
     }
     const is = (ok: (e: ReactElement<any>) => boolean) => (all: [ReactElement<any>, boolean][]) =>
       all.filter(([e]) => ok(e)).map(([, o]) => o)
-    const forms = is((e) => e.type === LocalForm || e.type === FactoryPage),
+    const forms = is((e) => e.type === LocalForm),
       pick = is((e) => e.props.name === 'layer'),
       remote = is((e) => e.props.id === 'remote' || 'remotes' in e.props)
     const form = (all: [ReactElement<any>, boolean][]) => {
@@ -1047,17 +923,15 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
       expect(o.length).toBeGreaterThan(0)
       return [...new Set(o)]
     }
-    for (const sub of ['git', 'factory'] as const) {
-      const p = await mount(sub)
-      try {
-        await p.layer('')
-        expect([pick(p.all()), form(p.all())]).toEqual([[false], [true]]) // the repository's layer: locked
-        if (sub === 'git') expect(remote(p.all())).toEqual([false]) // the copy's own, whatever the layer
-        await p.layer('here')
-        expect([pick(p.all()), form(p.all())]).toEqual([[false], [false]]) // the local layer: usable
-      } finally {
-        p.done()
-      }
+    const p = await mount('git')
+    try {
+      await p.layer('')
+      expect([pick(p.all()), form(p.all())]).toEqual([[false], [true]]) // the repository's layer: locked
+      expect(remote(p.all())).toEqual([false]) // the copy's own, whatever the layer
+      await p.layer('here')
+      expect([pick(p.all()), form(p.all())]).toEqual([[false], [false]]) // the local layer: usable
+    } finally {
+      p.done()
     }
     const h = await mount('overview')
     try {

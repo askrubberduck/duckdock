@@ -4,212 +4,85 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
+import { createMockClient } from '../client/mock.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { all, html, label, settle } from './factory-harness.tsx'
+import { all, settle } from './factory-harness.tsx'
 import { ModelMenu } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { Select } from './ui/menu.tsx'
-import { IconButton, Switch } from './ui/ui.tsx'
+import { Seg } from './ui/menu.tsx'
+import { Switch } from './ui/ui.tsx'
 
-const view = {
-  host: {
-    factory: { maxTurns: 40, tasks: { review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } },
-    roles: { architect: { agent: 'claude', brief: 'owns hostd' } },
-  },
-  local: { factory: { maxUsd: 12 }, roles: { qa: { agent: 'claude', brief: 'tests' } } },
-  file: { factory: { stallTurns: 6 } },
-  from: {
-    'factory.maxTurns': 'host',
-    'factory.maxUsd': 'local',
-    'factory.stallTurns': 'file',
-    'factory.tasks.review': 'host',
-    'roles.architect': 'host',
-    'roles.qa': 'local',
-  },
-  effective: { factory: { maxTurns: 40, maxUsd: 12, stallTurns: 6 } },
-  trust: { state: 'trusted' },
-  source: 'file',
-}
-const h = {
-  name: 'local',
-  connected: true,
-  projects: [{ id: 'p1', name: 'duck', path: '/r/duck', trustMode: 'ask', trustColor: 'green' }],
-  workspaces: [],
-  sessions: [],
-}
-
-test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume each write their one call', async () => {
-  const calls: [string, unknown][] = []
+// The Factory page (the human's, 2026-12-15): each policy row writes its one patch to the app layer; on and the slots
+// are each host's own, written to each connected host of a group (its Enabled).
+test('Factory page: each row writes its one call; a group switch writes on to each host of the group', async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const sent: unknown[] = []
   const client = {
-    call: async (_: string, m: string, p: unknown) => (
-      calls.push([m, p]),
-      m === 'settings.get'
-        ? view
-        : m === 'factory.list'
-          ? {
-              items: [],
-              providers: [{ key: 'codex:a', agent: 'codex', account: 'a', until: 0, reason: 'x', waits: 1 }],
-            }
-          : {}
+    call: (h: string, m: string, p: unknown) => (
+      m.startsWith('settings.set') && sent.push([h, m, p]),
+      mock.call(h, m as never, p as never)
     ),
     on: () => () => {},
   } as never
   let el: ReactNode
   function Host() {
-    el = FactoryPage({ client, h: h as never, init: 'p1' })
+    el = FactoryPage({ client, h: state.hosts[0]!, app: async (p) => void sent.push(p), dock: {} })
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const find = (f: (e: ReactElement<any>) => boolean, scope: ReactNode = el) => all(scope).find(f)!
-  const row = (k: string) => find((e) => e.props['data-row'] === k)
-  const btn = (scope: ReactNode, text: string) =>
-    find((e) => (e.type === 'button' && label(e) === text) || (e.type === IconButton && e.props.label === text), scope)
-  const sent = async (f: () => void) => {
-    calls.length = 0
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
+  const aria = (type: unknown, label: string) => find((e) => e.type === type && e.props['aria-label'] === label)
+  const writes = async (f: () => void) => {
+    sent.length = 0
     await act(async () => f())
-    await settle(r)
-    return calls.filter(([m]) => m.startsWith('settings.set') || m === 'factory.providerResume')
+    await settle(r, 40)
+    return [...sent]
   }
-  await settle(r)
-  expect(calls[0]).toEqual(['settings.get', { project: 'p1' }])
-
-  expect(['maxUsd', 'maxTurns', 'stallTurns', 'retries'].map((k) => row(k).props['data-from'])).toEqual([
-    'local',
-    'host',
-    'file',
-    'default',
-  ])
-  expect(html(row('stallTurns'))).toContain(t('factorySettings.editFile'))
-  expect(all(row('stallTurns')).filter((e) => e.type === 'input').length).toBe(1) // the host's; the file's is read-only
-
-  // no layer merges: the merge rows are text with the reason, no editor
-  for (const k of ['merge.signoff@project', 'merge.admin@project']) {
-    expect(html(row(k))).toContain(t('factorySettings.mergeOff'))
-    expect(all(row(k)).some((e) => e.type === Switch || e.type === Select || e.type === 'button')).toBe(false)
+  try {
+    await settle(r, 40)
+    const builder = find((e) => e.type === ModelMenu && e.props.note === t('factorySettings.row.builder'))
+    expect(await writes(() => builder.props.set({ agent: 'codex', model: '' }))).toEqual([
+      { factory: { tasks: { code: [{ agent: 'codex' }] } } },
+    ])
+    const rounds = find((e) => e.type === Seg && e.props.name === 'factory-retries')
+    expect(await writes(() => rounds.props.onChange('3'))).toEqual([{ factory: { retries: 3 } }])
+    // checks are each project's: a hint, no control
+    expect(all(find((e) => e.props.id === 'factory-check')).some((e) => e.type === Switch)).toBe(false)
+    // off: every reviewer off (an empty list would fall back to the default ones); on: the same reviewers on again
+    const review = aria(Switch, t('factorySettings.row.review'))
+    expect(review.props.checked).toBe(true)
+    const [off] = (await writes(() => review.props.onChange({ target: { checked: false } }))) as any[]
+    expect(off.factory.tasks.review.length).toBeGreaterThan(0)
+    expect(off.factory.tasks.review.every((e: { off?: boolean }) => e.off)).toBe(true)
+    const [on] = (await writes(() => review.props.onChange({ target: { checked: true } }))) as any[]
+    expect(on.factory.tasks.review.map((e: { agent: string }) => e.agent)).toEqual(
+      off.factory.tasks.review.map((e: { agent: string }) => e.agent),
+    )
+    expect(on.factory.tasks.review.some((e: { off?: boolean }) => e.off)).toBe(false)
+    // the capacity table, its hooks under a host of its own
+    const slots = find((e) => typeof e.type === 'function' && 's' in e.props && 'toHosts' in e.props)
+    let table: ReactNode
+    function Table() {
+      table = (slots.type as (p: object) => ReactNode)(slots.props)
+      return <text>slots</text>
+    }
+    const r2 = await testRender(<Table />, { width: 20, height: 2 })
+    await settle(r2, 40)
+    const group = all(table).find(
+      (e) => e.type === Seg && e.props.label?.endsWith(`: ${t('factorySettings.slots.enabled')}`),
+    )!
+    const row = (await writes(() => group.props.onChange('off'))) as any[]
+    r2.renderer.destroy()
+    expect(row.length).toBeGreaterThan(0)
+    expect(row.every((x) => up.includes(x[0]) && x[1] === 'settings.setHost' && x[2].patch.factory.on === false)).toBe(
+      true,
+    )
+  } finally {
+    r.renderer.destroy()
+    state.hosts = was
   }
-
-  expect(await sent(() => btn(row('maxUsd'), t('factorySettings.reset')).props.onClick())).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { maxUsd: null } } }],
-  ])
-  const hostIn = find((e) => e.type === 'input' && e.props['aria-label']?.endsWith('host'), row('maxTurns'))
-  expect(await sent(() => hostIn.props.onBlur({ currentTarget: { value: '50' } }))).toEqual([
-    ['settings.setHost', { patch: { factory: { maxTurns: 50 } } }],
-  ])
-  const [, onHere] = all(row('on')).filter((e) => e.type === Switch) // host, project
-  expect(onHere!.props.checked).toBe(true)
-  expect(await sent(() => onHere!.props.onChange({ target: { checked: false } }))).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { on: false } } }],
-  ])
-
-  const codex = find((e) => e.props['data-entry'] === 'codex')
-  expect(find((e) => e.props['data-provider'] === 'codex:a', codex)).toBeDefined() // out: its Resume on its entry
-  expect(await sent(() => btn(codex, t('factorySettings.pool.down')).props.onClick())).toEqual([
-    [
-      'settings.setLocal',
-      {
-        project: 'p1',
-        patch: { factory: { tasks: { review: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } },
-      },
-    ],
-  ])
-  expect(await sent(() => btn(codex, t('factory.providerResume')).props.onClick())).toEqual([
-    ['factory.providerResume', { key: 'codex:a' }],
-  ])
-
-  // Every agent pick is the chat's ModelMenu, its value one AgentConfig: a pool entry's, the add row's.
-  const menu = (note: string, scope: ReactNode = el) =>
-    find((e) => e.type === ModelMenu && e.props.note === note, scope)
-  expect(
-    await sent(() => menu(`2 · ${t('factorySettings.pool.model')}`).props.set({ agent: 'claude', model: '' })),
-  ).toEqual([
-    [
-      'settings.setLocal',
-      { project: 'p1', patch: { factory: { tasks: { review: [{ agent: 'codex' }, { agent: 'claude' }] } } } },
-    ],
-  ])
-  await act(async () =>
-    menu(t('factorySettings.group.review')).props.set({ agent: 'codex', model: 'gpt-5', fast: true }),
-  )
-  await settle(r)
-  expect(await sent(() => btn(el, t('factorySettings.pool.add.review')).props.onClick())).toEqual([
-    [
-      'settings.setLocal',
-      {
-        project: 'p1',
-        patch: {
-          factory: {
-            tasks: {
-              review: [
-                { agent: 'codex' },
-                { agent: 'claude', model: 'opus' },
-                { agent: 'codex', model: 'gpt-5', fast: true },
-              ],
-            },
-          },
-        },
-      },
-    ],
-  ])
-
-  // A gate: claude's models only, Off and TypeSafe above them. Off writes false in the project and on the host (over the
-  // layers under it); only the app layer's off removes it.
-  const [hostDecide, hereDecide] = all(row('decide.model')).filter((e) => e.type === ModelMenu)
-  expect(hereDecide!.props.agents).toEqual(['claude'])
-  const head = (m: ReactElement<any>, id: string) => m.props.head.find((x: { id: string }) => x.id === id)
-  expect(await sent(() => head(hereDecide!, 'off').pick())).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
-  ])
-  expect(await sent(() => head(hostDecide!, 'off').pick())).toEqual([
-    ['settings.setHost', { patch: { factory: { decide: { model: false } } } }],
-  ])
-  expect(await sent(() => head(hereDecide!, 'typesafe').pick())).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],
-  ])
-  expect(await sent(() => hereDecide!.props.set({ agent: 'claude', model: 'haiku', fast: true }))).toEqual([
-    [
-      'settings.setLocal',
-      { project: 'p1', patch: { factory: { decide: { model: { agent: 'claude', model: 'haiku', fast: true } } } } },
-    ],
-  ])
-
-  const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)
-  await act(async () => input(t('factorySettings.role.name')).props.onChange({ target: { value: 'sec' } }))
-  await settle(r)
-  await act(async () => input(t('factorySettings.role.brief')).props.onChange({ target: { value: 'auth' } }))
-  await settle(r)
-  expect(await sent(() => btn(el, t('factorySettings.role.add')).props.onClick())).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { roles: { sec: { agent: 'claude', brief: 'auth' } } } }],
-  ])
-  const qa = find((e) => e.props['data-role'] === 'qa')
-  expect(await sent(() => btn(qa, t('factorySettings.role.remove')).props.onClick())).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { roles: { qa: null } } }],
-  ])
-  r.renderer.destroy()
-})
-
-test('a merge row of the local layer says, by its reset, that the reset turns automatic merging off', async () => {
-  const merging = { on: true, merge: { signoff: 'always' } }
-  const v = {
-    host: {},
-    local: { factory: merging },
-    from: { 'factory.merge': 'local', 'factory.merge.signoff': 'local' },
-    effective: { factory: merging },
-    source: null,
-  }
-  let el: ReactNode
-  function Host() {
-    const client = {
-      call: async (_: string, m: string) => (m === 'settings.get' ? v : {}),
-      on: () => () => {},
-    } as never
-    el = FactoryPage({ client, h: { ...h, name: 'merging' } as never, init: 'p1' })
-    return <text>page</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await settle(r)
-  const row = (k: string) => all(el).find((e) => e.props['data-row'] === k)
-  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.resetStops'))
-  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.reset'))
-  expect(html(row('merge.admin@project'))).not.toContain(t('factorySettings.resetStops'))
-  r.renderer.destroy()
 })

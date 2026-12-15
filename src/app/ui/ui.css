@@ -712,12 +712,9 @@ kbd {
 .setting-row.simple {
   padding: var(--sp-1) 0;
 }
-/* outside the settings pages (the factory's key list, a modal's compact rows) a row keeps its hairline */
-.setting-row:is(.fac-row, .compact):not(:first-of-type, .first) {
+/* outside the settings pages (a modal's compact rows) a row keeps its hairline */
+.setting-row.compact:not(:first-of-type, .first) {
   border-top: 1px solid var(--border);
-}
-.setting-row.fac-row {
-  padding-block: var(--sp-3);
 }
 .setting-row:first-of-type,
 .setting-row.first {

@@ -2,8 +2,8 @@
 // Settings screen (⌘,): full screen. On the left search and pages in groups: app (this browser, every host), agents,
 // work, projects (one row per repo across hosts, sidebar.ts's groups; a page in tabs, SUBS, a copy picked in its head),
 // hosts (one page each, in tabs: overview, ssh, behaviour; then the hub), host groups and access. Per-host pages
-// (PER_HOST) show a row per host (HOST_ROWS, an All hosts form above on APP_ROWS) or a host picker in the head, whose
-// All hosts edits the app layer (APP_LAYER); a pick never switches the app's current host. Atomic values (segments,
+// (PER_HOST) show a row per host (HOST_ROWS, an All hosts form above on APP_ROWS); a pick never switches the app's
+// current host. Factory edits the app layer, its hosts' slots each host's. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
@@ -64,10 +64,8 @@ const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
 export type PageK = (typeof PAGES)[number]
-// Pages of one host's data till their app layer lands: a host picker in the head.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'factory', 'git']
-// Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
-const APP_LAYER: readonly Page['k'][] = ['factory']
+// Pages of each host's data.
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git']
 const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
@@ -82,7 +80,7 @@ const shown = (ks: readonly PageK[]) =>
       !(isRemote && REMOTE_OFF.includes(k))
       && (k !== 'factory' || lab('factory'))
       && (k !== 'mcp' || lab('mcp'))
-      && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
+      && (!!state.hosts.length || (k !== 'models' && k !== 'factory' && !PER_HOST.includes(k))),
   )
 // A host's tabs: no ssh for local (no ssh config) or on a phone (the Mac's file).
 const tabsOf = (host: string): HostTab[] =>
@@ -167,9 +165,6 @@ export function Settings({
       ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id, sub: subOf(init.sec) }
       : { k: 'general' }
   })
-  // The project the host's Factory page opens on: a deep link's.
-  const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
-  const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
@@ -245,7 +240,7 @@ export function Settings({
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save
-  const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
+  const appLayer = page.k === 'factory' && !isRemote ? saveDock : undefined
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
   const onFile =
@@ -261,7 +256,7 @@ export function Settings({
   const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
   // Models' Task routing tab: the app layer's tasks (dock.json), not on a phone
   const routing = !!h && !!layer && !isRemote && (lab('tasks') || lab('factory'))
-  const hostPage = page.k === 'repo' || page.k === 'host' || perHost
+  const hostPage = page.k === 'repo' || page.k === 'host' || page.k === 'factory' || perHost
   const gone =
     hostPage
     && ((HOST_ROWS.includes(page.k) ? !state.hosts.length : !h)
@@ -288,7 +283,7 @@ export function Settings({
       open={(g, o) => go({ k: 'repo', key: g.key, id: o.p.id, sub: 'chats' }, o.h.name)}
     />
   )
-  const subs = (Object.keys(SUBS) as Sub[]).filter((x) => x !== 'factory' || lab('factory'))
+  const subs = Object.keys(SUBS) as Sub[]
   const sub = page.k === 'repo' && subs.includes(page.sub) ? page.sub : 'overview'
   // Every page, a per-host one of every host, for search; a pick switches the host.
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
@@ -442,21 +437,6 @@ export function Settings({
         {items(ks)}
       </div>
     )
-  // A per-host page's host, in its head: switching keeps the page.
-  const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
-    <Select
-      label={t('common.host')}
-      value={appLayer ? '' : host}
-      onChange={(v) => (v ? (setDock(false), go(page, v)) : setDock(true))}
-      options={[
-        ...(APP_LAYER.includes(page.k) && !isRemote ? [{ value: '', label: t('settings.allHosts') }] : []),
-        ...state.hosts.map((x) => ({
-          value: x.name,
-          label: x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`,
-        })),
-      ]}
-    />
-  )
   const title =
     page.k === 'repo' ? (
       repo && <span className="mono">{repoName(repo)}</span>
@@ -550,7 +530,6 @@ export function Settings({
             />
           )}
           <h1 className="title trunc grow">{title}</h1>
-          {picker}
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
@@ -1018,12 +997,11 @@ export function Settings({
                   )}
                   {page.k === 'factory' && (
                     <FactoryPage
-                      key={appLayer ? '' : host}
                       client={client}
                       h={h!}
-                      init={facPick}
                       app={appLayer}
                       dock={layer}
+                      toHosts={() => go({ k: 'hosts' })}
                     />
                   )}
                   {page.k === 'repo' && proj && (

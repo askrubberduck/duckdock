@@ -397,7 +397,7 @@ html:is(.phone, .tablet) .side .rail-search .input {
 html:is(.phone, .tablet) .side .rail-lbl {
   font-size: 12px;
 }
-html.phone .settings-body .setting-row:not(.compact, .fac-row) {
+html.phone .settings-body .setting-row:not(.compact) {
   row-gap: var(--sp-2);
 }
 html.phone .tab {

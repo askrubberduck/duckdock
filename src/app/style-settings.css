@@ -70,10 +70,10 @@ html.tablet.slim .settings-nav .rail-head {
   gap: var(--sp-4);
 }
 /* Tighten consecutive fields without changing the space around section headings. */
-html:not(.phone) .settings-body > .setting-row:not(.compact, .fac-row) + .setting-row:not(.compact, .fac-row) {
+html:not(.phone) .settings-body > .setting-row:not(.compact) + .setting-row:not(.compact) {
   margin-top: calc(var(--sp-2) - var(--sp-4));
 }
-html:not(.phone) .settings-body .section > .setting-row:not(.compact, .fac-row) + .setting-row:not(.compact, .fac-row) {
+html:not(.phone) .settings-body .section > .setting-row:not(.compact) + .setting-row:not(.compact) {
   margin-top: calc(var(--sp-2) - var(--sp-3));
 }
 .settings-main button.link {
@@ -255,11 +255,6 @@ fieldset.p-remote {
   border: 0;
   padding-bottom: 0;
 }
-/* Factory layer inheritance chain (settings-host-factory.tsx): the layer that the page edits */
-.fac-legend .cur > .src {
-  outline: 1px solid var(--fg);
-  outline-offset: 1px;
-}
 /* a row's hint past its first sentence (settings-kit Row) */
 .setting-more > summary {
   width: fit-content;
@@ -277,15 +272,6 @@ fieldset.p-remote {
 /* Environment (settings-vault.tsx): one hairline under its tabs and the Effective tab's host */
 .env-tabs {
   border-bottom: 1px solid var(--border);
-}
-/* Factory settings (settings-host-factory.tsx): a key's lowercase label starts with a capital; the advanced fold */
-.fac-row .setting-label > b::first-letter {
-  text-transform: uppercase;
-}
-.fac-adv > summary {
-  width: fit-content;
-  padding: var(--sp-2) 0;
-  cursor: pointer;
 }
 /* Settings › Permissions (settings-permissions.tsx): the flow's four steps, the rule's examples side by side, the rule
    that the probe hits */

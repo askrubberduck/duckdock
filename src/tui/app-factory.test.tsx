@@ -304,32 +304,23 @@ test("a ticket's f: the readiness card; p puts it on the line, open blockers alo
   await h.until('queued', (s) => s.includes('✓ ENG-142 · queued'))
 })
 
-// The host popup's factory settings (its lab on): a project value set, then reset to the host's (settings.setLocal).
-test("factory settings from the host popup: a project value set, then reset to the host's", async () => {
+// The host popup's factory settings (its lab on), as the app's page: a host group's slots, set on each of its hosts.
+test("factory settings from the host popup: the policy rows, then a group's slots on its hosts", async () => {
   const h = await appHarness({ prefs: { labs: ['factory'] } })
   await h.until('the workspaces', (s) => s.includes('Request loggin'))
   await h.keys('Tab', 'H')
   await h.until('the host popup', (s) => s.includes('Factory settings'))
   await h.type('Factory settings')
   await h.keys('Enter')
-  await h.until('its rows', (s) => s.includes('Factory settings · local') && /turns per task\s+30\*/.test(s))
-  const local = () => h.calls.filter(([, m]) => m === 'settings.setLocal').map(([, , p]) => p)
-  await h.type('turns per task')
+  await h.until('its rows', (s) => s.includes('Factory settings · local') && /Review rounds\s+2/.test(s))
+  await h.type('Main · 2')
   await h.keys('Enter')
-  await h.until('its choice', (s) => s.includes('p project value · h host value'))
+  await h.until('its choice', (s) => s.includes('a By project'))
   h.later(400)
-  await h.keys('p')
-  await h.type('7')
-  await h.keys('Enter')
-  await h.until('the project value', (s) => /turns per task\s+30\*\s+7\s+local/.test(s))
-  await h.keys('Enter')
-  await h.until('its reset', (s) => s.includes("r Reset to the host's value"))
-  h.later(400)
-  await h.keys('r')
-  await h.until('back to the default', (s) => /turns per task\s+30\*\s+·\s+default/.test(s))
-  const project = (local()[0] as { project: string }).project
-  expect(local()).toEqual([
-    { project, patch: { factory: { maxTurns: 7 } } },
-    { project, patch: { factory: { maxTurns: null } } },
+  await h.keys('3')
+  await h.until('the slots', () => h.calls.some(([, m]) => m === 'settings.setHost'))
+  expect(h.calls.filter(([, m]) => m === 'settings.setHost').map(([host, , p]) => [host, p])).toEqual([
+    ['local', { patch: { factory: { wip: 3 } } }],
+    ['server-1', { patch: { factory: { wip: 3 } } }],
   ])
 })

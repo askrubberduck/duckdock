@@ -1,8 +1,16 @@
-import { moved } from '../../client/factory-keys.ts'
 import { STATUS_DEFAULT, STATUS_FIELDS, type StatusField } from '../../client/prefs.ts'
 import { t } from '../../i18n/index.ts'
 import { C } from '../views.tsx'
 import { type Item } from './pop.ts'
+
+// xs with item i moved by one place; at an end, xs.
+const moved = <T>(xs: T[], i: number, by: -1 | 1) => {
+  const j = i + by
+  if (j < 0 || j >= xs.length) return xs
+  const out = [...xs]
+  ;[out[i], out[j]] = [out[j]!, out[i]!]
+  return out
+}
 
 // /statusline: a row per field, the shown ones first in their order, each with the open chat's sample; space shows or
 // hides one, shift+↑↓ moves a shown one, r resets to the default. set writes the prefs and the line at once.

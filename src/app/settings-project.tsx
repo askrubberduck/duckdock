@@ -2,11 +2,9 @@
 // Settings › a project's copy on a host, in tabs (SUBS): Overview holds its trust and its removal, Git, Scripts and Chats
 // its layer's settings (LocalForm, one draft for every tab: it stays mounted while they switch); the trust icon the
 // sidebar shows. A copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this
-// host only" picks its local layer; one without edits the local layer alone. Its Factory tab is the host's Factory page
-// on this copy, its project column that layer.
+// host only" picks its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
-import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readHost } from '../client/scope.ts'
@@ -26,7 +24,6 @@ import {
   DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
-import { FactoryPage } from './settings-host-factory.tsx'
 import { useLoad, useSave, Sec, Mark, Err, Loading, Row, Ctx } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
@@ -86,23 +83,10 @@ export const SUBS = {
     'spawn',
     'tasks',
   ],
-  factory: [
-    'factory-line',
-    'factory-classes',
-    'factory-queue',
-    'factory-merge',
-    'factory-decide',
-    'factory-code',
-    'factory-review',
-    'factory-roles',
-  ],
 } as const
 export type Sub = keyof typeof SUBS
-// Factory only with its lab on.
 export const subOf = (sec?: string): Sub =>
-  (Object.keys(SUBS) as Sub[]).find(
-    (k) => (k !== 'factory' || lab('factory')) && (SUBS[k] as readonly string[]).includes(sec ?? ''),
-  ) ?? 'overview'
+  (Object.keys(SUBS) as Sub[]).find((k) => (SUBS[k] as readonly string[]).includes(sec ?? '')) ?? 'overview'
 
 // The keys each tab edits: the copy's local layer setting one opens that tab on "On <host> only".
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
@@ -122,7 +106,6 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
     'spawn',
     'tasks',
   ],
-  factory: [...FACTORY_SETTINGS],
 }
 
 const TRUST_ORDER: TrustMode[] = ['ask', 'trusted', 'unsafe']
@@ -602,16 +585,6 @@ export function ProjectPage({
               ).then(reload)
             }
             off={!up}
-          />
-        )}
-        {sub === 'factory' && lab('factory') && h && (
-          <FactoryPage
-            key={`${onHost}${!!v?.useRepo}`}
-            client={client}
-            h={h}
-            init={p.id}
-            copy={{ key: repo, label: copy, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
-            dock={layer}
           />
         )}
         {sub === 'overview' && (

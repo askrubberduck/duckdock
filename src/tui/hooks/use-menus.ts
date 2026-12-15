@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 import { archiveRoot } from '../../client/archive-run.ts'
 import { journal } from '../../client/decisions.ts'
+import { setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import {
   dockCopied,
@@ -367,18 +368,17 @@ export function useMenus(d: {
                                         ? factorySettingsItems(
                                             {
                                               host: m.host!,
-                                              providers: [],
+                                              view: facSettings.fs?.host === m.host ? facSettings.fs?.view : undefined,
+                                              groups: facSettings.groups,
                                               slots: loadout.slots,
-                                              ...(facSettings.fs?.host === m.host && facSettings.fs),
-                                              projects: facSettings.projectsOf(m.host!),
                                             },
                                             {
-                                              call,
                                               run,
                                               setPop,
                                               clock: Date.now,
-                                              load: (p, app, repo) => facSettings.load(m.host!, p, app, repo),
-                                              dock: facSettings.dock,
+                                              put: (patch) =>
+                                                facSettings.saveDock(patch).then(() => facSettings.load(m.host!)),
+                                              setHosts: (hosts, factory) => setOnHosts(call, hosts, factory),
                                             },
                                           )
                                         : m.kind === 'modelPick'
