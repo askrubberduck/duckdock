@@ -91,6 +91,7 @@ html:not(.phone) .chat :is(.turn > .prose, .user-msg) {
   font-size: 1em;
   background: var(--surface-2);
   padding: 0.05em 0.35em;
+  overflow-wrap: anywhere;
 }
 .prose hr {
   border: none;
