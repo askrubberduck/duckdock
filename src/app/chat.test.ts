@@ -758,9 +758,9 @@ test('a running command: its age and live lines, named by its row alone; ended, 
     )
     expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>')
     expect(run).toContain('<pre class="log live">building</pre>')
-    // the row names the running command; the working line does not repeat it, and keeps its tip
-    expect(run).not.toContain('working-step')
-    expect(run).toContain('working-tip')
+    // the row names the running command; the turn line does not repeat it: its spinner and the turn's clock
+    expect(run).not.toContain('npm test…')
+    expect(run).toContain('class="turn-spin"')
     const done = html(
       evs(
         { type: 'shell', id: 'sh', command: 'make' },

@@ -3,8 +3,9 @@ import { expect, test } from 'bun:test'
 import { createElement, isValidElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
+import { asSessionId } from '../ids.ts'
 import type { TodoItem } from '../protocol.ts'
-import { TodoStrip } from './chat-composer.tsx'
+import { Chat } from './chat.tsx'
 
 const list = (done: number): TodoItem[] =>
   ['Read the handler', 'Fix the guard', 'Run the tests'].map((text, i) => ({
@@ -12,18 +13,27 @@ const list = (done: number): TodoItem[] =>
     status: i < done ? 'done' : i === done ? 'active' : 'pending',
   }))
 
-test('composer strip: collapsed, the active item (else the next pending) and the count', () => {
-  const strip = renderToString(createElement(TodoStrip, { items: list(1) }))
-  expect(strip).toContain('◐</span>Fix the guard')
-  expect(strip).toContain('1/3')
-  expect(strip).not.toContain('class="todos"') // the list opens on a click
-  expect(
+// The task list lives in the turn line (DD, the human 2026-12-15): its count, and no strip above the composer.
+test('turn line: the task count while something is left, none after the turn', () => {
+  const html = (status: 'working' | 'idle', todos: TodoItem[]) =>
     renderToString(
-      createElement(TodoStrip, {
-        items: list(1).map((x) => ({ ...x, status: x.status === 'active' ? ('pending' as const) : x.status })),
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status,
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: [{ session: asSessionId('s'), seq: 1, ts: 1000, type: 'turn_start', turn: 1 }],
+        session: { todos },
       }),
-    ),
-  ).toContain('☐</span>Fix the guard')
+    )
+  expect(html('working', list(1))).toContain('tasks 1 of 3')
+  expect(html('working', list(3))).not.toContain('tasks') // all done
+  expect(html('idle', list(1))).not.toContain('class="working')
 })
 
 test("sidebar: a workspace row carries its chat's count while something is left", async () => {

@@ -348,28 +348,3 @@ export const callRuns = (
 ) => (bg || (!result && live)) && !asking
 // The last n lines of a running command's output (store.ts outputOf), trailing blank ones dropped.
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
-
-// The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
-// its row's title (stepOf, never the raw name), at: when it began; carded: a call or ! shell of this turn still
-// running, whose row already shows it: no tip under the working line.
-export function nowStep(
-  evs: SessionEvent[],
-  pending?: { name: string; at: number },
-): { text: string; at: number; carded?: true } | { text?: never; at?: never; carded: true } | undefined {
-  const named =
-    pending && !hiddenTool(pending.name)
-      ? { text: stepOf({ name: pending.name, input: {} }, undefined, undefined, true).title, at: pending.at }
-      : undefined
-  const ended = new Set<string>()
-  for (let i = evs.length - 1; i >= 0; i--) {
-    const e = evs[i]!
-    if (e.type === 'turn_start') break
-    if (e.type === 'tool_result' || e.type === 'shell_end') ended.add(e.id)
-    else if (
-      (e.type === 'shell' && !ended.has(e.id))
-      || (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name))
-    )
-      return named ? { ...named, carded: true } : { carded: true }
-  }
-  return named
-}

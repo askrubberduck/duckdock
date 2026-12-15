@@ -16,8 +16,6 @@ export const TERMS: Record<PageK, () => string[]> = {
     'English Русский language язык',
     t('settings.app.showCost'),
     'cost price usd $',
-    t('settings.app.tips'),
-    'tip hint совет',
     t('settings.app.openLinks'),
     'open links browser url',
     t('settings.app.openGitLinks'),

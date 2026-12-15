@@ -16,7 +16,7 @@ import { Icon } from './ui/icons.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
-// APP pages, for every host: this browser's prefs; General's language, tips and links: serve's prefs file, shared with
+// APP pages, for every host: this browser's prefs; General's language and links: serve's prefs file, shared with
 // the TUI (models.tsx links).
 const REPO = 'https://github.com/askrubberduck/duckdock'
 
@@ -112,17 +112,6 @@ export function GeneralPage({
           aria-label={t('settings.app.showCost')}
           checked={p.showCost}
           onChange={(e) => setPrefs({ showCost: e.target.checked })}
-        />
-      </Row>
-      <Row
-        id="tips"
-        title={t('settings.app.tips')}
-      >
-        <Switch
-          name="tips"
-          aria-label={t('settings.app.tips')}
-          checked={l.tips}
-          onChange={(e) => setLinks({ tips: e.target.checked })}
         />
       </Row>
       {!isRemote && ( // the Mac's editor

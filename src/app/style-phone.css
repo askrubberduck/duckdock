@@ -435,12 +435,6 @@ html.phone .output pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-html.phone .todo-strip {
-  width: calc(100% - 2 * var(--sp-3));
-}
-html.phone .todo-strip .todos {
-  max-height: 30vh;
-}
 /* the composer: full width to the bottom edge, one line, growing to 40% of the screen (the frame); Send and Stop full
    targets; no key hints */
 html.phone .composer {

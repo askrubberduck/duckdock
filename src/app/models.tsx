@@ -45,11 +45,10 @@ export function setLoadout(l: Slot[]) {
   changed()
   save(shared)
 }
-// Settings › General's language, tips, links and browser through the host, in the same file (serve sends them with the
+// Settings › General's language, links and browser through the host, in the same file (serve sends them with the
 // loadout, and the browsers installed on its machine).
 type LinksState = {
   lang: PrefLang
-  tips: boolean // a tip under the working line
   openLinks: OpenLinks
   openGitLinks: OpenLinks
   hostBrowser?: string
@@ -67,7 +66,6 @@ type LinksState = {
 }
 let links: LinksState = {
   lang: 'auto',
-  tips: true,
   openLinks: 'ask',
   openGitLinks: 'ask',
   browserProfile: 'host',
@@ -109,7 +107,6 @@ export function syncLoadout(
     if (u.type !== 'loadout') return
     links = {
       lang: u.lang ?? 'auto',
-      tips: u.tips ?? true,
       openLinks: u.openLinks ?? 'ask',
       openGitLinks: u.openGitLinks ?? 'ask',
       hostBrowser: u.hostBrowser,

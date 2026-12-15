@@ -61,7 +61,6 @@ const copyOpts = z.object({
 }) satisfies z.ZodType<CopyOpts>
 const links = z.object({
   lang: oneOf(PREF_LANGS).optional(),
-  tips: bool.optional(),
   openLinks: oneOf(OPEN_LINKS).optional(),
   openGitLinks: oneOf(OPEN_LINKS).optional(),
   hostBrowser: oneOf(BROWSER_IDS).optional(),

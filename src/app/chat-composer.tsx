@@ -6,7 +6,7 @@ import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState }
 import type { HandoffAt } from '../client/handoff.ts'
 import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
-import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
+import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
   askChanges,
@@ -578,35 +578,5 @@ export const TodoList = ({ items }: { items: TodoItem[] }) => (
     ))}
   </div>
 )
-
-// Above the composer while something on the list is left (steps.ts openTodos): the active item, else the next
-// pending, and the count; a click opens the whole list above it.
-export function TodoStrip({ items }: { items: TodoItem[] }) {
-  const [open, setOpen] = useState(false)
-  const now = currentTodo(items)
-  return (
-    <div className="todo-strip">
-      {open && <TodoList items={items} />}
-      <button
-        className="btn ghost"
-        aria-expanded={open}
-        title={[now?.text, t(open ? 'todos.hide' : 'todos.show')].filter(Boolean).join('\n')}
-        onClick={() => setOpen(!open)}
-      >
-        {now && (
-          <span className="cur trunc">
-            <span className="g">{TODO_GLYPH[now.status]}</span>
-            {now.text}
-          </span>
-        )}
-        <span className="n">{`${todoCount(items).done}/${items.length}`}</span>
-        <Icon
-          name="chevronDown"
-          size={12}
-        />
-      </button>
-    </div>
-  )
-}
 
 export type Approve = (d: Answer, id: string) => void

@@ -100,7 +100,6 @@ export type ClientUpdate =
       type: 'loadout'
       loadout?: Slot[]
       lang?: PrefLang
-      tips?: boolean
       openLinks?: OpenLinks
       openGitLinks?: OpenLinks
       hostBrowser?: string

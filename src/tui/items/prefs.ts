@@ -21,7 +21,6 @@ import { type Run, type SetPop, type Item } from './pop.ts'
 type PrefsModel = {
   lang: PrefLang
   envLang?: string // DUCKDOCK_LANG: it wins over the file's
-  tips: boolean
   openLinks: OpenLinks
   openGitLinks: OpenLinks
   host: { browser?: string; profile: BrowserProfile } // the browser through the host
@@ -103,12 +102,6 @@ export function prefsItems(
           run: () => (set({ lang: next(PREF_LANGS, m.lang) }), lang()),
         },
     ...(m.envLang ? [{ left: `  ${t('prefs.langEnv')}`, right: '', fg: C.dim, keep: true }] : []),
-    {
-      left: t('settings.app.tips'),
-      right: t(m.tips ? 'tui.on' : 'tui.off'),
-      keep: true,
-      run: () => set({ tips: !m.tips }),
-    },
     {
       left: t('settings.app.openLinks'),
       right: linksLabel(m.openLinks),

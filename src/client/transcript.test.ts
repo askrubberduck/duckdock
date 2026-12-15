@@ -24,6 +24,7 @@ import {
   planItem,
   type Item,
   type Tool,
+  turnLine,
 } from './transcript.ts'
 
 afterEach(() => setLang('en'))
@@ -879,4 +880,28 @@ test("only a chat's latest review card shows", () => {
     ['text', 2],
     ['review', 3],
   ])
+})
+
+// The turn line's state, one per case: the host offline wins, then the human's wait, then a retry or compaction going
+// on; background commands keep it after the turn.
+test('turn line: what the line at the transcript end shows', () => {
+  const todo: TodoItem[] = [{ text: 'a', status: 'active' }]
+  const [retry, compact, text] = evs(
+    { type: 'notice', kind: 'retry', text: 'stream closed', n: 2, of: 5 },
+    { type: 'notice', kind: 'compact', text: '' },
+    { type: 'assistant_text', text: 'hi' },
+  )
+  const cases: [Parameters<typeof turnLine>, ReturnType<typeof turnLine>][] = [
+    [[{ status: 'idle' }, true], undefined],
+    [[{ status: 'released', bg: 0 }, true], undefined],
+    [[{ status: 'working', todos: todo }, true, text], { k: 'work', todos: todo }],
+    [[{ status: 'working', todos: [{ text: 'a', status: 'done' }] }, true], { k: 'work' }],
+    [[{ status: 'working' }, true, retry], { k: 'retry', text: 'Retrying the request 2/5 · stream closed' }],
+    [[{ status: 'working' }, true, compact], { k: 'compact' }],
+    [[{ status: 'needs-approval' }, true], { k: 'ask', plan: false }],
+    [[{ status: 'needs-approval', planSeq: 4 }, true], { k: 'ask', plan: true }],
+    [[{ status: 'needs-approval' }, false], { k: 'off' }],
+    [[{ status: 'idle', bg: 2 }, true], { k: 'bg', n: 2 }],
+  ]
+  for (const [args, want] of cases) expect(turnLine(...args)).toEqual(want)
 })
