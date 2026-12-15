@@ -9,7 +9,8 @@ import {
 import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
-import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
+import { notify } from '../../client/notices.ts'
+import { pinned, hasOlder, loadOlder, release, state, type Key } from '../../client/store.ts'
 import { openKey, type Group, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'

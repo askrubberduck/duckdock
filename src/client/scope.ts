@@ -31,6 +31,8 @@ import { layouts } from './layout-domain.ts'
 import { lists } from './lists-domain.ts'
 import { byEffort } from './models.ts'
 import { hostMoves } from './moves-domain.ts'
+import { notices } from './notices-domain.ts'
+import { notify } from './notices.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
@@ -55,6 +57,7 @@ export const scope = createScope({
     layouts,
     installs,
     composers,
+    notices,
   ],
 })
 export const { useDomainValue } = createScopeHooks(scope)
@@ -403,19 +406,15 @@ export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
         .map((p) => p.pid),
     })
     .catch(report)
-// The frontend's toast for each heard port (store.ts notifyAct, passed in: store imports this module); open: the link
-// as this frontend opens a host's.
-export function useScriptPorts(
-  say: (text: string, level: 'ok', label: string, run: () => void) => void,
-  open: (url: string, host: string) => void,
-) {
+// A toast for each heard port; open: the link as this frontend opens a host's.
+export function useScriptPorts(open: (url: string, host: string) => void) {
   const heard = useDomainValue('scriptPorts', (s) => s.heard)
   useEffect(() => {
     if (!heard.length) return
     for (const x of heard)
-      say(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', t('ports.open'), () =>
-        open(portUrl(x.port), x.host),
-      )
+      notify(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', {
+        act: { label: t('ports.open'), run: () => open(portUrl(x.port), x.host) },
+      })
     scope.emit('scriptPorts.said', { n: heard.length }).catch(report)
   }, [heard])
 }

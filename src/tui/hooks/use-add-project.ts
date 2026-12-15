@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 
+import { notify } from '../../client/notices.ts'
 import { forgeRepos, repoMade, repoOn } from '../../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
-import { msg, notify, state } from '../../client/store.ts'
+import { msg, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { dirName, FORGES, ghShorthand, isKind, type Project, REPO_FORGES, type Result } from '../../protocol.ts'

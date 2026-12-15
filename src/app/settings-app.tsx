@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 
 import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
-import { msg, notify, notifyError } from '../client/store.ts'
+import { notify } from '../client/notices.ts'
+import { msg } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
 import { MOD } from './keys.ts'
@@ -186,7 +187,7 @@ export function GeneralPage({
                           : t('selfUpdate.none', { version: l.version ?? '' }),
                         u ? 'info' : 'ok',
                       ),
-                    (e) => notifyError(e),
+                    (e) => notify(e),
                   )
                 }
               >
@@ -341,7 +342,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
         [
           ['approval', t('settings.app.notifyApproval')],
           ['turn', t('settings.app.notifyTurn')],
-          ['error', t('settings.app.notifyError')],
+          ['error', t('settings.app.notify')],
           ['script', t('settings.app.notifyScript')],
           ['board', t('settings.app.notifyBoard')],
         ] as const

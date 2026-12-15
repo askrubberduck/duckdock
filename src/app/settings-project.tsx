@@ -6,10 +6,11 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readHost } from '../client/scope.ts'
 import { spawnUnder } from '../client/spawn.ts'
-import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
+import { msg, state, removeProjectText } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -310,7 +311,7 @@ export function ProjectPage({
     lackShared = lacking(v?.app?.env, v?.sharedMissing)
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
-    buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notifyError)
+    buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notify)
   // Git, Scripts and Chats: what this build's hostd sends and the layer's own values; a hostd before 0.9.0 sends no text fields.
   const formTab = sub === 'git' || sub === 'scripts' || sub === 'chats',
     under = v?.under?.local.scripts && v.under,

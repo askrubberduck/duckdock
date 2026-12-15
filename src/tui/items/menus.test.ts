@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { createMockClient, mockLimits } from '../../client/mock.ts'
+import { live } from '../../client/notices.ts'
 import { connect, key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -19,7 +20,7 @@ import { usageItems } from './usage.ts'
 const none = () => {}
 // The demo, its hosts the store's as the TUI's; its open chat (local's "add request logging"); the calls made, the
 // last call a row ran (ran) and the popup it opened (top). The store's hosts and notices are put back after each test.
-const was = { hosts: state.hosts, notices: state.notices }
+const was = { hosts: state.hosts, notices: live() }
 afterEach(() => void Object.assign(state, was))
 function demo() {
   const mock = createMockClient()
@@ -283,7 +284,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
   expect(compact.right).toBe('/compact')
   compact.run!() // the chat works: refused
   const top = d.top()
-  expect(top?.k === 'choose' ? top.text : state.notices.at(-1)?.text).toMatch(
+  expect(top?.k === 'choose' ? top.text : live().at(-1)?.text).toMatch(
     /The agent summarizes|Compact once the turn is over/,
   )
   const project = d.cur.session.workspace.projectId

@@ -1,6 +1,6 @@
 import { projectInherit } from '../../client/look.ts'
+import { notify } from '../../client/notices.ts'
 import { spawnUnder } from '../../client/spawn.ts'
-import { notify } from '../../client/store.ts'
 import { tasksUnder } from '../../client/tasks.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

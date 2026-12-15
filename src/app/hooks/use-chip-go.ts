@@ -1,8 +1,9 @@
-// The chat's chips and cards as App wires them: a line comment into the draft, a chip's click (its diff or file, its
-// reply to edit), and an artifact's comment.
 import { useEffect, useState } from 'react'
 
 import type { LineRange } from '../../client/line-threads.ts'
+// The chat's chips and cards as App wires them: a line comment into the draft, a chip's click (its diff or file, its
+// reply to edit), and an artifact's comment.
+import { notify } from '../../client/notices.ts'
 import type { Chip } from '../../client/quotes.ts'
 import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -11,7 +12,6 @@ import type { Row } from '../app-types.ts'
 import type { Focus } from '../diff.tsx'
 import type { TabFile } from '../file-view.tsx'
 import type { ShowChanges } from '../main.tsx'
-import { ok } from '../notices.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
 import type { ChatState } from './use-chat.ts'
 import { draftId } from './use-draft-threads.ts'
@@ -40,7 +40,7 @@ export function useChipGo({
   // on its lines until it goes (file: the file view's, else the diff's).
   const comment = (path: string, range: LineRange, text: string, file?: true) => {
     quotes.comment({ path, range, text, ...(file && { file }) })
-    ok(t('diff.commentAdded'))
+    notify(t('diff.commentAdded'), 'ok')
   }
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
   const [focus, setFocus] = useState<Focus>(null)
@@ -72,7 +72,10 @@ export function useChipGo({
     return {
       session: to,
       ...(open && { add: quotes.add }),
-      reply: (quote, text) => (quotes.reply({ quote, text }, key(host, to)), open || ok(t('chat.replyAdded'))),
+      reply: (quote, text) => (
+        quotes.reply({ quote, text }, key(host, to)),
+        open || notify(t('chat.replyAdded'), 'ok')
+      ),
     }
   }
   return { comment, goChip, focus, replyEdit, setReplyEdit, artComment }

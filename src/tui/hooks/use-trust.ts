@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 
+import { clear, notify } from '../../client/notices.ts'
 import { readHost } from '../../client/scope.ts'
-import { readEnded } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { asProjectId } from '../../ids.ts'
 import { type SettingsView, type ProjectId } from '../../protocol.ts'
@@ -27,8 +27,8 @@ export function useTrust(m: TrustModel) {
     const i = trustKey.lastIndexOf('/')
     const cause = `load:trust:${trustKey}`
     loadTrust(trustKey.slice(0, i), asProjectId(trustKey.slice(i + 1))).then(
-      () => readEnded(cause),
-      (e: unknown) => readEnded(cause, e),
+      () => clear(cause),
+      (e: unknown) => void notify(e, 'error', { cause }),
     ) // its own key's
   }, [trustKey])
   const trustV = trust?.for === trustKey ? trust.v : null

@@ -5,10 +5,11 @@
 // screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
+import { notify, run } from '../client/notices.ts'
 import { forgeName } from '../client/prs.ts'
 import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
-import { loadPrs, loadTickets, notify, state, waits, wsLabel, notifyError, run } from '../client/store.ts'
+import { loadPrs, loadTickets, state, waits, wsLabel } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import {
@@ -105,7 +106,7 @@ export function Work({
       .then(reload)
       .then(
         () => g.on.forEach(({ p }) => p.approvedOrigin && void loadTickets(client.tickets.list, p.approvedOrigin)),
-        (e: Error) => notifyError(e),
+        (e: Error) => notify(e),
       )
 
   const starts = (c: Card) =>

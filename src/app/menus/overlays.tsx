@@ -4,7 +4,8 @@
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { localUrl } from '../../client/loopback.ts'
-import { key, wsLabel, run } from '../../client/store.ts'
+import { run, notify } from '../../client/notices.ts'
+import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -30,7 +31,6 @@ import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } f
 import { links } from '../markdown.tsx'
 import { lab } from '../models.tsx'
 import { MoveModal } from '../move-modal.tsx'
-import { ok } from '../notices.ts'
 import { OpenAsk, linkVia } from '../open-ask.tsx'
 import type { Overlay, SignInAsk } from '../overlay.ts'
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
@@ -426,7 +426,7 @@ export const dialogs = (
         done={(to, w, warn) => (
           shelfOp({ t: 'rekey', from: key(overlay.host, overlay.ws.id), to: key(to, w.id) }),
           setOverlay(null),
-          ok([t('move.done', { name: wsLabel(overlay.ws), host: to }), ...warn].join(' · ')),
+          notify([t('move.done', { name: wsLabel(overlay.ws), host: to }), ...warn].join(' · '), 'ok'),
           pickWs(to, w.id)
         )}
       />

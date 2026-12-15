@@ -10,7 +10,7 @@ import { offer } from '../client/update-offer.ts'
 import { setLang } from '../i18n/index.ts'
 import type { Session } from '../protocol.ts'
 import { Link } from './markdown.tsx'
-import { updateToast } from './panes/footer.tsx'
+import { Toast, updateToast } from './panes/footer.tsx'
 import { asRemote } from './tauri.ts'
 
 const chat = (id: string, title: string, status: Session['status']) =>
@@ -38,6 +38,7 @@ function buttons(n: ReactNode, out: Record<string, () => void> = {}, links: Reco
   const click = e.props.onClick,
     text = () => e.props.label ?? renderToStaticMarkup(<>{e.props.children}</>)
   if (e.type === Link) links[text()] = `${e.props.href} ${e.props.kind ?? 'host'}`
+  else if (e.type === Toast) return buttons(Toast(e.props as Parameters<typeof Toast>[0]), out, links)
   else if (click) out[text()] = () => click({ preventDefault() {} })
   for (const c of [e.props.children].flat()) buttons(c, out, links)
   return out

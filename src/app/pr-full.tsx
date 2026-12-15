@@ -5,8 +5,9 @@
 import { useState } from 'react'
 
 import { prState } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { prOf, forgeName, prPage } from '../client/prs.ts'
-import { ago, notify, notifyError } from '../client/store.ts'
+import { ago } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { forgeCan, type Params, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
@@ -51,7 +52,7 @@ export function PrFull({
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
       () => (again(), acts.refresh(), true),
-      (e: unknown) => (notifyError(e), false),
+      (e: unknown) => (notify(e), false),
     )
   const closePr = () =>
     (draft.trim() ? act('pr.comment', { body: draft }) : Promise.resolve(true)).then(

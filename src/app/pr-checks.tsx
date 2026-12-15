@@ -5,8 +5,9 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
 import { CHECK_ROLE } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { checkTiming } from '../client/prs.ts'
-import { msg, notify, notifyError } from '../client/store.ts'
+import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { PrCheck, ProjectId } from '../protocol.ts'
@@ -53,7 +54,7 @@ function useSendChecks(
           notify(why === undefined ? t('pr.fixSent') : t('pr.fixSentNoLog', { why }), 'ok')
         }),
       )
-      .catch((e) => notifyError(e))
+      .catch((e) => notify(e))
       .finally(() => setBusy(false))
   }
 }
@@ -99,7 +100,7 @@ export function Checks({
     void client
       .call(host, 'pr.rerun', { project, number: n, ...(url && { url }) })
       .then(() => notify(t('pr.reran'), 'ok'))
-      .catch((e) => notifyError(e))
+      .catch((e) => notify(e))
       .finally(() => acts.refresh()) // a rerun of several runs may fail after an earlier one started
   const fail = checks.filter((c) => c.state === 'fail')
   // two or more failed: each act for all, above the list

@@ -8,8 +8,9 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { journal, MAX_TEXT, type Batch, type Op } from '../client/journal.ts'
+import { dismiss, live } from '../client/notices.ts'
 import { openState } from '../client/state.ts'
-import { dismiss, state, versionOf } from '../client/store.ts'
+import { state, versionOf } from '../client/store.ts'
 import { createWsClient, offline } from '../client/ws.ts'
 import { startServer } from '../hostd/server.ts'
 import { t } from '../i18n/index.ts'
@@ -267,8 +268,8 @@ test('F12: an oversized paste is shown and told, not sent; the ops after it go t
   const p = await page(real.url),
     big = 'x'.repeat(MAX_TEXT + 1)
   p.setDrafts((m) => new Map(m).set('local/f12', big))
-  expect(state.notices.at(-1)?.text).toBe(t('shared.tooLong'))
-  dismiss(state.notices.at(-1)!.id) // the store is shared with the other test files
+  expect(live().at(-1)?.text).toBe(t('shared.tooLong'))
+  dismiss(live().at(-1)!.id) // the store is shared with the other test files
   expect(p.drafts().get('local/f12')).toBe(big)
   expect(p.sent).toEqual([])
   p.shelfOp({ t: 'place', key: 'local/w12', where: 'pin' })

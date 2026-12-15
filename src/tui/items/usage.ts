@@ -10,8 +10,9 @@ import {
   windowPace,
   windowTicks,
 } from '../../client/models.ts'
+import { notify } from '../../client/notices.ts'
 import { loadUsage } from '../../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, notify, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type AgentUsage } from '../../protocol.ts'

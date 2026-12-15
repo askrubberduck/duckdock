@@ -2,7 +2,7 @@
 // A ticket's acts and its edit form, on the Work item page and the phone.
 import { useState, type KeyboardEvent } from 'react'
 
-import { notify, notifyError } from '../client/store.ts'
+import { notify } from '../client/notices.ts'
 import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
@@ -38,7 +38,7 @@ export function TicketActs({
   const [busy, setBusy] = useState(false)
   const go = <T,>(p: Promise<T>, ok: (r: T) => void) => (
     setBusy(true),
-    void p.then(ok, (e) => notifyError(e)).finally(() => setBusy(false))
+    void p.then(ok, (e) => notify(e)).finally(() => setBusy(false))
   )
   const set = (f: 'title' | 'body' | 'parent') => (e: { target: { value: string } }) =>
     setDraft((d) => d && { ...d, [f]: e.target.value })
@@ -228,7 +228,7 @@ export function TicketEdit({
           if (r.wrote.length) notify(t('ticket.saved', { key: v.ticket.key }), 'ok')
           done()
         },
-        (x) => notifyError(x),
+        (x) => notify(x),
       )
       .finally(() => setBusy(false))
   }

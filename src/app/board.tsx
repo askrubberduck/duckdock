@@ -37,7 +37,8 @@ import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { AGENT_NAME, clock } from '../client/look.ts'
-import { state, run } from '../client/store.ts'
+import { run } from '../client/notices.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   MAX_MESSAGE,

@@ -5,6 +5,7 @@ import { journal } from '../../client/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
+import { notify } from '../../client/notices.ts'
 import {
   dockCopied,
   readDock,
@@ -18,7 +19,7 @@ import {
   writeStatusLine,
 } from '../../client/prefs.ts'
 import { type MsgRow } from '../../client/search.ts'
-import { dockHub, fuzzy, notify, state, type ChatPlace, wsLabel } from '../../client/store.ts'
+import { dockHub, fuzzy, state, type ChatPlace, wsLabel } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type useMessageSearch } from '../../client/use-search.ts'
 import { setLang, t } from '../../i18n/index.ts'

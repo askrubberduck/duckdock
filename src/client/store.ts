@@ -41,33 +41,12 @@ import {
   type Target,
 } from './events.ts'
 import { bindHosts } from './host-domain.ts'
-import {
-  checkHosts,
-  checkServe,
-  notify,
-  notifyError,
-  resetNotices,
-  serveRefused,
-  watchServe,
-  type Notice,
-} from './notices.ts'
+import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { peekPrs, peekTickets, scope } from './scope.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
 export { key, msg, wsLabel, type Key }
 export { allEvents, hasOlder, loadOlder, pinned, reach, release, turnSince } from './events.ts'
-export {
-  clear,
-  dismiss,
-  hold,
-  noticeActs,
-  notify,
-  notifyAct,
-  notifyError,
-  readEnded,
-  run,
-  type Notice,
-} from './notices.ts'
 
 export const state = {
   // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
@@ -77,14 +56,13 @@ export const state = {
   },
   set hosts(hs: HostState[]) {
     const at = Date.now()
-    scope.emit('hosts.order', { names: hs.map((h) => h.name), at }).catch(notifyError)
+    scope.emit('hosts.order', { names: hs.map((h) => h.name), at }).catch(notify)
     for (const host of hs)
-      scope.emit('hosts.snapshot', { host, at }).catch((e) => notifyError(e, 'error', { cause: `host:${host.name}` }))
+      scope.emit('hosts.snapshot', { host, at }).catch((e) => notify(e, 'error', { cause: `host:${host.name}` }))
   },
   events: new Map<Key, SessionEvent[]>(),
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
-  notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
@@ -127,11 +105,11 @@ const dropOutputs = (k: Key) => {
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)
 }
 
-// What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
+// What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen),
 // one chat's transcript (chat:k: events, pending, target), one session row's own fields (row:k), one chat's
 // streaming blocks and command tails (live:k), drafts (the app's composer drafts, app/shared.ts), app (anything
 // else: changed()).
-export type Slice = 'tree' | 'notices' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
+export type Slice = 'tree' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
 // would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
@@ -834,7 +812,7 @@ export function connect(client: Client, seen?: SeenStore) {
         if (current !== client || reading.get(k) !== mine) return // its host went down: read again once it is back
         reading.delete(k)
         subscribed.delete(k)
-        notifyError(err, 'info')
+        notify(err, 'info')
         if (retry) return
         retry = setTimeout(() => ((retry = undefined), current === client && sync()), wait)
         wait = Math.min(wait * 2, 30_000)
@@ -853,7 +831,7 @@ export function connect(client: Client, seen?: SeenStore) {
       before = state.hosts,
       was = u?.host && s ? sessionOf(key(u.host, s.id)) : undefined
     const whole = u?.host && !c && client.hosts().find((h) => h.name === u.host)
-    const failed = (e: unknown) => notifyError(e, 'error', { cause: `host:${u?.host}` })
+    const failed = (e: unknown) => notify(e, 'error', { cause: `host:${u?.host}` })
     if (u?.host && c) scope.emit('hosts.row', { host: u.host, change: c }).catch(failed)
     else if (whole) scope.emit('hosts.snapshot', { host: whole, at }).catch(failed)
     else state.hosts = client.hosts()
@@ -865,7 +843,6 @@ export function connect(client: Client, seen?: SeenStore) {
   }
   const sync = () => {
     checkServe()
-    checkHosts(state.hosts)
     if (seen && !saved)
       for (const h of state.hosts)
         if (h.connected && !seeded.has(h.name)) {

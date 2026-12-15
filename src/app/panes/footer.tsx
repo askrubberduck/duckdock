@@ -1,18 +1,20 @@
 /** @jsxImportSource react */
 // A tablet's status bar (hosts, each opens its card), the host card, the toasts and the update's offer.
-import type { Dispatch, SetStateAction } from 'react'
+import type { Dispatch, HTMLAttributes, ReactNode, SetStateAction } from 'react'
 
 import { checkTitle } from '../../client/children.ts'
 import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
-import { dismiss, hold, noticeActs, notify, state } from '../../client/store.ts'
+import { dismiss, hold, noticeActs, notify } from '../../client/notices.ts'
+import { useDomainValue } from '../../client/scope.ts'
+import { state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
 import { Link } from '../markdown.tsx'
 import { hostSt, MarkGlyph } from '../marks.tsx'
-import { notices, shown as shownNotices } from '../notices.ts'
+import { shown as shownNotices } from '../notices.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor } from '../ui/menu.tsx'
@@ -130,11 +132,13 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
   const { latest, chats } = o
   const now = o.k === 'hand' ? null : () => selfUpdate(latest, o.brew)
   return (
-    <div
+    <Toast
       className="uptoast"
       role="status"
+      icon={<Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />}
+      close={o.k !== 'wait' ? () => hide(latest) : undefined}
+      closeLabel={t('selfUpdate.hide')}
     >
-      <Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />
       <div className="vstack gap-1 grow">
         <span>{t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}</span>
         {o.k === 'wait' ? (
@@ -224,15 +228,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           </div>
         )}
       </div>
-      {o.k !== 'wait' && (
-        <IconButton
-          icon="x"
-          className="danger"
-          label={t('selfUpdate.hide')}
-          onClick={() => hide(latest)}
-        />
-      )}
-    </div>
+    </Toast>
   )
 }
 
@@ -243,18 +239,21 @@ function selfRun(x: Install, current?: string) {
     code = x.code,
     failed = code !== undefined
   return (
-    <div
+    <Toast
       className="uptoast"
       role={failed ? 'alert' : 'status'}
+      icon={
+        failed ? (
+          <Icon name="alert" />
+        ) : (
+          <span
+            className="spin"
+            aria-hidden
+          />
+        )
+      }
+      close={failed ? () => dropInstall(SELF) : undefined}
     >
-      {failed ? (
-        <Icon name="alert" />
-      ) : (
-        <span
-          className="spin"
-          aria-hidden
-        />
-      )}
       <div className="vstack gap-1 grow">
         <span>{failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}</span>
         <span className="muted">
@@ -284,54 +283,80 @@ function selfRun(x: Install, current?: string) {
           </div>
         )}
       </div>
-      {failed && (
+    </Toast>
+  )
+}
+
+// A toast's frame: its icon, what it says, its close. The notices, the update's offer and its run.
+export function Toast({
+  className,
+  icon,
+  role,
+  close,
+  closeLabel = t('toast.dismiss'),
+  children,
+  ...hover
+}: {
+  className: string
+  icon: ReactNode
+  role?: 'alert' | 'status'
+  close?: () => void
+  closeLabel?: string
+  children: ReactNode
+} & Pick<HTMLAttributes<HTMLDivElement>, 'onMouseEnter' | 'onMouseLeave'>) {
+  return (
+    <div
+      className={className}
+      role={role}
+      {...hover}
+    >
+      {icon}
+      {children}
+      {close && (
         <IconButton
           icon="x"
           className="danger"
-          label={t('toast.dismiss')}
-          onClick={() => dropInstall(SELF)}
+          label={closeLabel}
+          onClick={close}
         />
       )}
     </div>
   )
 }
 
-export const toasts = () => (
-  <>
+// The notices domain's live toasts, the newest three.
+export function Toasts() {
+  const list = useDomainValue('notices', (s) => s.list)
+  return (
     <div
       className="toasts"
       role="status"
       aria-live="polite"
     >
-      {shownNotices(notices()).map((x) => (
-        <div
+      {shownNotices(list).map((x) => (
+        <Toast
           key={x.id}
           className={`toast ${x.level}`}
+          icon={<Icon name={x.level === 'error' ? 'alert' : x.level === 'ok' ? 'check' : 'info'} />}
           role={x.level === 'error' ? 'alert' : undefined}
+          close={() => dismiss(x.id)}
           onMouseEnter={() => hold(x.id, true)}
           onMouseLeave={() => hold(x.id, false)}
         >
-          <Icon name={x.level === 'error' ? 'alert' : x.level === 'ok' ? 'check' : 'info'} />
           <span className="grow">
             {x.text}
             {x.count > 1 && <span className="badge">×{x.count}</span>}
           </span>
-          {noticeActs.has(x.id) && (
+          {x.act !== undefined && (
             <button
               className="btn sm"
-              onClick={() => (dismiss(x.id), noticeActs.get(x.id)!.run())}
+              onClick={() => (dismiss(x.id), noticeActs.get(x.id)?.())}
             >
-              {noticeActs.get(x.id)!.label}
+              {x.act}
             </button>
           )}
-          <IconButton
-            icon="x"
-            className="danger"
-            label={t('toast.dismiss')}
-            onClick={() => dismiss(x.id)}
-          />
-        </div>
+        </Toast>
       ))}
     </div>
-  </>
-)
+  )
+}

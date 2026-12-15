@@ -1,8 +1,9 @@
+import { run } from '../../client/notices.ts'
 // What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's head and Checks tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
 import { defaultPick } from '../../client/prs.ts'
-import { loadPrs, run } from '../../client/store.ts'
+import { loadPrs } from '../../client/store.ts'
 import type { Project } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'

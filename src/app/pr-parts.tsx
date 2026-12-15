@@ -5,8 +5,9 @@
 import { useRef, useState } from 'react'
 
 import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { holderOf, prOf, forgeName } from '../client/prs.ts'
-import { notify, wsLabel } from '../client/store.ts'
+import { wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {

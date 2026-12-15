@@ -2,6 +2,7 @@ import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
 import { handoffOf } from '../../client/handoff.ts'
+import { notify } from '../../client/notices.ts'
 import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
 import {
   rows,
@@ -12,7 +13,6 @@ import {
   waitingAfter,
   state,
   type Key,
-  notify,
 } from '../../client/store.ts'
 import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'

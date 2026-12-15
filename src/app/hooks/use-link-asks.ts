@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { linkWay } from '../../client/links.ts'
-import { run } from '../../client/store.ts'
+import { run } from '../../client/notices.ts'
 import type { WsClient } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'

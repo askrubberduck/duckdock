@@ -1,5 +1,5 @@
+import { notify } from '../client/notices.ts'
 import { readLabs } from '../client/prefs.ts'
-import { notify } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { lastLine, viewCause } from '../client/views.ts'
 import { t } from '../i18n/index.ts'

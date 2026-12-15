@@ -1035,7 +1035,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.notificationsNote': 'Десктоп-приложение, когда чат не на экране',
   'settings.app.notifyApproval': 'Запросы подтверждения',
   'settings.app.notifyTurn': 'Ход: готово',
-  'settings.app.notifyError': 'Ошибки агента',
+  'settings.app.notify': 'Ошибки агента',
   'settings.app.notifyBoard': 'Упоминания в ленте',
   'settings.app.notifyScript': 'Скрипт запуска: готово',
   'settings.app.language': 'Язык',

@@ -1,5 +1,6 @@
 import { MARK_LOOK } from '../../client/look.ts'
-import { noticeActs, pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { live as liveNotices, noticeActs } from '../../client/notices.ts'
+import { pendingApproval, pendingQuestion } from '../../client/store.ts'
 import { answersOf, ANSWER_KEY, type Answer } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import { type Acts } from '../acts.ts'
@@ -71,9 +72,9 @@ export function statusView(m: StatusViewModel) {
     : ''
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   // A notice with an action (a board post tagging the human: open the board) runs it on a click.
-  const note = noticeShown(state.notices),
-    nAct = note.n && noticeActs.get(note.n.id)
-  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ''}${nAct ? ` · ${nAct.label}` : ''}` : ''
+  const note = noticeShown(liveNotices()),
+    nAct = note.n?.act !== undefined ? noticeActs.get(note.n.id) : undefined
+  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ''}${nAct ? ` · ${note.n.act}` : ''}` : ''
   const shown = (b: Binding) => b.footer && live(b)
   // An open popup's keys are in its frame; the approval's (no popup) here.
   const keys =
@@ -178,6 +179,6 @@ export function statusView(m: StatusViewModel) {
           {cut(askLine, cols)}
         </text>
       ) : null,
-    status: filterLine ?? (nAct ? <Click click={nAct.run}>{line}</Click> : line),
+    status: filterLine ?? (nAct ? <Click click={nAct}>{line}</Click> : line),
   }
 }

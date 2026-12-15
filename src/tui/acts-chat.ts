@@ -5,13 +5,13 @@ import { chatFile, exportChat } from '../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
 import { handoffOf } from '../client/handoff.ts'
+import { notify } from '../client/notices.ts'
 import { withReply } from '../client/quotes.ts'
 import { hideSubs } from '../client/scope.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
   subagentBrief,
   returnable,
-  notify,
   hasOlder,
   canInterrupt,
   canResume,

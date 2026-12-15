@@ -32,9 +32,10 @@ import { type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
+import { clear, notify } from './notices.ts'
 import { report, scope, useDomainValue } from './scope.ts'
 import { groups } from './sidebar.ts'
-import { ANSI, readEnded, rows } from './store.ts'
+import { ANSI, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client, HostState } from './types.ts'
 
@@ -454,12 +455,11 @@ export function readBoard(call: Client['call'], host: string, project: ProjectId
     n = ++boardN
   scope.emit('board.ask', { k, n }).catch(report)
   return call(host, 'board.list', { project }).then(
-    (ps) => (
-      hold(ps),
-      readEnded(`load:board:${k}`),
-      void scope.emit('board.listed', { k, n, posts: ps }).catch(report)
+    (ps) => (hold(ps), clear(`load:board:${k}`), void scope.emit('board.listed', { k, n, posts: ps }).catch(report)),
+    (e: unknown) => (
+      notify(e, 'error', { cause: `load:board:${k}` }),
+      void scope.emit('board.listed', { k, n }).catch(report)
     ),
-    (e: unknown) => (readEnded(`load:board:${k}`, e), void scope.emit('board.listed', { k, n }).catch(report)),
   )
 }
 // channel.list of a project into its page; a failure keeps the page's.

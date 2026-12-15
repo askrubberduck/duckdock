@@ -16,8 +16,9 @@ import {
 } from '../client/changes.ts'
 import type { LineRange } from '../client/line-threads.ts'
 import { FILE_ROLE } from '../client/look.ts'
+import { clear, notify } from '../client/notices.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
-import { clear, notify, sessionOf, state, type Key } from '../client/store.ts'
+import { sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {

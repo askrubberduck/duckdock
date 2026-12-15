@@ -4,7 +4,8 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import { artName, openThreads } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
-import { ago, readEnded } from '../client/store.ts'
+import { clear, notify } from '../client/notices.ts'
+import { ago } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Artifact, ArtifactThread, Workspace } from '../protocol.ts'
@@ -229,7 +230,11 @@ export function Files({
   menu: RowMenu
 }) {
   const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
-  useEffect(() => readEnded(`load:files:${host}/${ws.id}`, failed), [failed, list])
+  useEffect(() => {
+    const cause = `load:files:${host}/${ws.id}`
+    if (failed) notify(failed, 'error', { cause })
+    else clear(cause)
+  }, [failed, list])
   return (
     <div className="files">
       {!list ? (

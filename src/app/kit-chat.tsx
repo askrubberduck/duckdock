@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
-import { notifyError, selectedRow } from '../client/store.ts'
+import { notify } from '../client/notices.ts'
+import { selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Params, Project, ProjectId, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -60,7 +61,7 @@ export function KitChat({
     setBusy(true)
     startKitChat(call, src, p.id, chatParams(src, p, m, ''), text).then(
       (s) => (close(), done(s)),
-      (e) => (notifyError(e), setBusy(false)),
+      (e) => (notify(e), setBusy(false)),
     )
   }
   const leave = () => busy || close() // a start under way keeps the dialog, as the other forms do

@@ -22,7 +22,7 @@ import {
   roundLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
-import { notifyError } from '../client/store.ts'
+import { notify } from '../client/notices.ts'
 import {
   briefOf,
   type Card,
@@ -92,7 +92,7 @@ export function useLane(
     client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as Params<typeof method>).then(
       () => void readFactory(client.call, host, project).catch(() => {}),
       (e: Error) => {
-        notifyError(e)
+        notify(e)
         throw e
       },
     )

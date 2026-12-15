@@ -5,8 +5,9 @@ import { createContext, Fragment, useContext, useEffect, useRef, useState, type 
 import { createPortal } from 'react-dom'
 
 import { hostLook } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { loadStatus, useDomainValue } from '../client/scope.ts'
-import { notify, msg } from '../client/store.ts'
+import { msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
@@ -47,7 +48,7 @@ export const empty = (p: unknown) => JSON.stringify(p) === '{}'
 // Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
 // stays meanwhile. err: the failure's message; the value is null then. failed: the failure itself (its kind, for
-// notifyError), kept while its message is the same.
+// notify), kept while its message is the same.
 export function useLoad<T>(
   fn: () => Promise<T>,
   deps: unknown[],

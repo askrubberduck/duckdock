@@ -3,8 +3,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { readFile, readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
+import { notify, clear } from '../client/notices.ts'
 import { artQuote } from '../client/quotes.ts'
-import { notifyError, readEnded } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
@@ -75,7 +75,7 @@ export function FileView({
   const said = (r: Promise<unknown>) =>
     r.then(
       () => (void readThreads(client.call, host, ws.id), true),
-      (e) => (notifyError(e), false),
+      (e) => (notify(e), false),
     )
   const newThread = (quote: string | undefined, text: string) =>
     said(
@@ -122,9 +122,9 @@ export function FileView({
     let live = true
     setFile((f) => (f?.path === path ? f : null))
     readFile(client.call, host, ws.id, path).then(
-      (r) => live && ((read.current = want), setFile(r), readEnded(`load:file:${host}/${ws.id}/${path}`)),
+      (r) => live && ((read.current = want), setFile(r), clear(`load:file:${host}/${ws.id}/${path}`)),
       // none read yet: the tab closes; else mid-edit (a rewrite by rename), the shown one stays
-      (e) => live && !read.current && (close(), readEnded(`load:file:${host}/${ws.id}/${path}`, e)),
+      (e) => live && !read.current && (close(), notify(e, 'error', { cause: `load:file:${host}/${ws.id}/${path}` })),
     )
     return () => void (live = false)
   }, [want, active])

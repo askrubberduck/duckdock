@@ -8,8 +8,9 @@ import { type GroupId, groupOf, type HostKit, type KitConflict, type Params } fr
 import { kitSource } from './kit-look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
 import type { HostMove, HostMoves } from './moves-domain.ts'
+import { notify } from './notices.ts'
 import { readGroups, readKitLib, readKits, readSettings, report, scope, setRefused, useDomainValue } from './scope.ts'
-import { msg, notifyError, state } from './store.ts'
+import { msg, state } from './store.ts'
 import type { Client } from './types.ts'
 
 export type Seen = NonNullable<Params<'kit.pending'>['seen']>
@@ -178,7 +179,7 @@ export function followMoves(
       if (e.from && groupOf(g, k.group) !== e.from) return cancelMove(host)
       await moveTo(c.call, host, e.to, e)
     } catch (err) {
-      notifyError(err)
+      notify(err)
     } finally {
       busy.delete(host)
     }

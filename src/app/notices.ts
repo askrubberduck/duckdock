@@ -1,29 +1,11 @@
-// Toasts: the store's notices (notices.ts says how long each stays; repeats counted), the newest three
-// shown. The store drops what expires or is dismissed; this copy by id keeps it for the notices history (⋯ menu).
-import { type Notice, state, notify, notifyAct } from '../client/store.ts'
+// The app's toasts: the newest three live ones of the notices domain (client/notices.ts), and Undo's.
+import { type Notice, notify } from '../client/notices.ts'
 import { t } from '../i18n/index.ts'
 
-export type Logged = Notice & { gone?: boolean }
-const SHOWN = 3
-const KEEP = 50
-
-export function sync(list: Logged[], from: Notice[]): Logged[] {
-  const live = new Map(from.map((x) => [x.id, x]))
-  const kept = list.map((x) => live.get(x.id) ?? (x.gone ? x : { ...x, gone: true }))
-  const known = new Set(list.map((x) => x.id))
-  return [...kept, ...from.filter((x) => !known.has(x.id))].slice(-KEEP)
-}
-// serve going away (offline): every call in flight fails and the store keeps a standing notice; the bar's banner says
+// serve going away (offline): every call in flight fails and the domain keeps a standing notice; the bar's banner says
 // it once
-export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !x.offline).slice(-SHOWN)
+export const shown = (list: Notice[]) => list.filter((x) => !x.gone && !x.offline).slice(-3)
 
-// Synced on read, not on the store's (per-frame) notification: a render in between would read a stale log and the
-// version it saw would then skip the re-render, leaving a new toast unshown.
-let log: Logged[] = [],
-  last: Notice[] | undefined
-export const notices = () => (state.notices !== last && ((last = state.notices), (log = sync(log, last))), log)
-
-export const ok = (text: string) => notify(text, 'ok') // a success toast (green)
-
-// A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
-export const undoable = (text: string, undo: () => void) => notifyAct(text, 'ok', t('toast.undo'), undo)
+// A done-at-once action's toast with Undo, in place of a confirm.
+export const undoable = (text: string, undo: () => void) =>
+  notify(text, 'ok', { act: { label: t('toast.undo'), run: undo } })

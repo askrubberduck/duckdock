@@ -1,5 +1,6 @@
+import { notify, run } from '../../client/notices.ts'
 // How App opens things outside it: an editor, a workspace's view.
-import { msg, notify, wsLabel, run } from '../../client/store.ts'
+import { msg, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

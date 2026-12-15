@@ -24,10 +24,11 @@ import {
   roundLine,
 } from '../client/lane.ts'
 import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { forgeName } from '../client/prs.ts'
 import { peekLists } from '../client/scope.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
-import { askOf, chatMark, state, notifyError } from '../client/store.ts'
+import { askOf, chatMark, state } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
@@ -107,7 +108,7 @@ export function Item({
   const act = (p: Promise<unknown>) =>
     void p.then(
       () => up.forEach((h) => void readFactory(client.call, h).catch(() => {})),
-      (e) => notifyError(e),
+      (e) => notify(e),
     )
 
   // a key's item, its subtasks' too: in one of the card's projects first (itemOf)

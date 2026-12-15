@@ -3,7 +3,8 @@
 import { t } from '../i18n/index.ts'
 import type { Workspace } from '../protocol.ts'
 import { refuseHub } from './kit-look.ts'
-import { key, notify, state, type Key } from './store.ts'
+import { notify } from './notices.ts'
+import { key, state, type Key } from './store.ts'
 import type { HostState } from './types.ts'
 
 type Host = Pick<HostState, 'name' | 'connected' | 'home' | 'sessions' | 'projects'>

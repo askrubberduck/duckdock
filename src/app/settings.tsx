@@ -15,9 +15,10 @@ import { useGroups } from '../client/kit-reads.ts'
 import { AGENT_NAME, fmtTime } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
+import { notify } from '../client/notices.ts'
 import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
-import { dockWaits, key, notify, state, notifyError } from '../client/store.ts'
+import { dockWaits, key, state } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -661,13 +662,13 @@ export function Settings({
                   cur={cur}
                   open={(x) => go({ k: 'host', tab: 'overview' }, x)}
                   add={isRemote ? undefined : () => guard(addHost)}
-                  enable={(x) => void client.enableHost(x, true).catch(notifyError)}
+                  enable={(x) => void client.enableHost(x, true).catch(notify)}
                   remove={setRmOff}
                 />
                 {rmOff && (
                   <ConfirmDialog
                     text={t('confirm.removeHostOff', { name: rmOff })}
-                    act={() => client.removeHost(rmOff).catch(notifyError)}
+                    act={() => client.removeHost(rmOff).catch(notify)}
                     close={() => setRmOff(null)}
                   />
                 )}
@@ -848,13 +849,13 @@ export function Settings({
                           remove={() =>
                             client.removeHost(host).then(
                               () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
-                              (e) => notifyError(e),
+                              (e) => notify(e),
                             )
                           }
                           disable={() =>
                             client.enableHost(host, false).then(
                               () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
-                              (e) => notifyError(e),
+                              (e) => notify(e),
                             )
                           }
                         />

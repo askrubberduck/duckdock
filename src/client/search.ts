@@ -5,7 +5,8 @@
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import { HIT_OFF, HIT_ON, SEARCH_MIN, SEARCH_PAGE, type MessageHit, type SearchMode } from '../protocol.ts'
-import { ANSI, askOf, chatMark, key, msg, notify, reach, rows, state, type Hit } from './store.ts'
+import { notify } from './notices.ts'
+import { ANSI, askOf, chatMark, key, msg, reach, rows, state, type Hit } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
 // A query that searches messages: SEARCH_MIN characters, and not a project path (the palette's addAt).

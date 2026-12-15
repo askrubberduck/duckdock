@@ -5,6 +5,7 @@ import { uploaded } from '../../client/attach.ts'
 import type { takenBack } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
+import { notify } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import { slashAt } from '../../client/slash.ts'
 import {
@@ -12,7 +13,6 @@ import {
   btwOf,
   lastLive,
   sessionOf,
-  notify,
   selectedRow,
   state,
   recall,

@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react'
 
 import { dockNone, saveAsk, takeFrom, type Take } from '../client/dock-take.ts'
+import { notify } from '../client/notices.ts'
 import type { DockRead } from '../client/prefs.ts'
 import { readSettings } from '../client/scope.ts'
-import { msg, notify, state } from '../client/store.ts'
+import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'

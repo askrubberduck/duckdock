@@ -2,8 +2,9 @@
 // The chat's running line: the session's live tasks (agents, commands) counted, opened to their output.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
+import { notify } from '../client/notices.ts'
 import { GROUP, pollTask, runningOf, summary, tasksOf, type Detail, type RunLine } from '../client/running.ts'
-import { key, notifyError, state } from '../client/store.ts'
+import { key, state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session } from '../protocol.ts'
@@ -57,7 +58,7 @@ export function RunningStrip({
   if (!all.length && !open) return null
   const close = () => (setOpen(false), setSel(undefined))
   const stop = (id: string) =>
-    client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))
+    client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notify(e))
   const text = out && task && out.for === task.id ? out.text : undefined
   const row = (x: Detail) => {
     const tk = x.task,

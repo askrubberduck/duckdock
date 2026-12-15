@@ -5,7 +5,8 @@ import { SUDO_EXIT } from '../install-cmd.ts'
 import { until } from '../test-hostd.ts'
 import { followOps, install, installing, installOf, logText, terminal } from './installs.ts'
 import { createMockClient, mockInstall } from './mock.ts'
-import { noticeActs, resetStore, state } from './store.ts'
+import { noticeActs, live } from './notices.ts'
+import { resetStore } from './store.ts'
 import type { ClientUpdate } from './types.ts'
 
 const run0 = mockInstall.run
@@ -13,8 +14,8 @@ afterEach(() => (resetStore(), (mockInstall.run = run0)))
 
 const NO_STEPS = { log() {}, term() {} }
 const last = () => {
-  const n = state.notices.at(-1)!
-  return [n.level, n.text, noticeActs.get(n.id)?.label]
+  const n = live().at(-1)!
+  return [n.level, n.text, n.act]
 }
 
 // The one decision after an op of the host's queue, for both frontends: running, then ok; failed keeps its log (Show
@@ -50,7 +51,7 @@ test("a hidden install: hostd's op, failed with its log, sudo, then a retry that
     'step\n20%\nno',
   ])
   expect(last()).toEqual(['error', t('install.fail', { tool, host, code: 1 }), t('install.showLog')])
-  noticeActs.get(state.notices.at(-1)!.id)!.run()
+  noticeActs.get(live().at(-1)!.id)!()
   expect(logs).toEqual([key])
 
   await installOf(key)!.retry()
@@ -59,7 +60,7 @@ test("a hidden install: hostd's op, failed with its log, sudo, then a retry that
   await until(failed)
   expect(installOf(key)?.sudo).toBe(true)
   expect(last()).toEqual(['error', t('install.sudo', { tool, host }), t('install.openTerm')])
-  const sudoTerm = noticeActs.get(state.notices.at(-1)!.id)!.run
+  const sudoTerm = noticeActs.get(live().at(-1)!.id)!
 
   await installOf(key)!.retry()
   await until(() => runs.length > 2)
@@ -116,12 +117,16 @@ test('a terminal run goes before a queued install and holds it till its exit rea
   ends[0]!(0)
   await until(() => installOf('server-1/tmux')?.terminal)
   expect(installOf('server-1/gh')?.queued).toBe(true)
-  const n = state.notices.length
+  const n = live().length
   exit(0)
   expect(await term).toEqual({ r: 'ok', code: 0 })
   expect(got[0]![2]?.startsWith('exec </dev/null')).toBe(false) // the terminal's argv
   await until(() => ends.length > 1)
-  expect(state.notices.slice(n).map((x) => x.text)).not.toContain(t('install.ok', { tool: 'tmux', host: 'server-1' }))
+  expect(
+    live()
+      .slice(n)
+      .map((x) => x.text),
+  ).not.toContain(t('install.ok', { tool: 'tmux', host: 'server-1' }))
   ends[1]!(0)
   await until(() => !installing('server-1/gh'))
   off()
@@ -149,18 +154,18 @@ test("another client's op takes this one's steps; a dropped host's ops go till i
   down = true
   tell({ type: 'hosts', host: 'server-1' })
   expect(installOf(key)).toBeUndefined()
-  const n = state.notices.length
+  const n = live().length
   end(1) // its hostOps event comes while the host is off line
   await until(() => c.call('server-1', 'host.ops', {}).then((l) => l.some((x) => x.state === 'failed')))
-  expect([installOf(key), state.notices.length]).toEqual([undefined, n])
+  expect([installOf(key), live().length]).toEqual([undefined, n])
 
   down = false
   tell({ type: 'hosts', host: 'server-1' })
   await until(() => installOf(key)?.log)
   expect(installOf(key)?.code).toBe(1)
-  expect(state.notices.length).toBe(n + 1)
+  expect(live().length).toBe(n + 1)
   expect(last()).toEqual(['error', t('install.fail', { tool: 'gh', host: 'server-1', code: 1 }), t('install.showLog')])
-  noticeActs.get(state.notices.at(-1)!.id)!.run()
+  noticeActs.get(live().at(-1)!.id)!()
   expect(logs).toEqual([key])
   off()
 })

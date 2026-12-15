@@ -30,7 +30,8 @@ import {
   reworkOk,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
-import { key, notify, state, type Key } from '../../client/store.ts'
+import { notify } from '../../client/notices.ts'
+import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {

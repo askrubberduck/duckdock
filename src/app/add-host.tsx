@@ -2,9 +2,10 @@
 // Add host: an alias from ~/.ssh/config or a new host block, checked and deployed.
 import { useEffect, useState } from 'react'
 
+import { notify } from '../client/notices.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { aliasOf } from '../client/sshconfig.ts'
-import { notify, msg } from '../client/store.ts'
+import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
 import {

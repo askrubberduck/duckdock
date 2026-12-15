@@ -1,38 +1,37 @@
 /** @jsxImportSource react */
 // Dialogs that show a log or a list: recent notices, a failed install's log, a view's failed build.
 import { installOf } from '../client/installs.ts'
-import { run } from '../client/store.ts'
+import { run } from '../client/notices.ts'
+import { useDomainValue } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
-import { notices } from './notices.ts'
 import { LogView } from './term.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 // Recent notices, newest first.
 export function Notices({ close }: { close: () => void }) {
+  const list = useDomainValue('notices', (s) => s.list)
   return (
     <Dialog onClose={close}>
       <h2 className="title">{t('cmd.notices')}</h2>
-      {!notices().length ? (
+      {!list.length ? (
         <p className="muted">{t('notices.empty')}</p>
       ) : (
         <div
           className="scroll-box px-3"
           style={{ maxHeight: '60vh' }}
         >
-          {notices()
-            .toReversed()
-            .map((x) => (
-              <div
-                key={x.id}
-                className="line-row dense items-start"
-              >
-                <span>
-                  <span className="meta">{new Date(x.ts).toLocaleTimeString()}</span>{' '}
-                  <span className={x.level === 'error' ? 'err' : undefined}>{x.text}</span>
-                </span>
-                {x.count > 1 && <span className="meta">×{x.count}</span>}
-              </div>
-            ))}
+          {list.toReversed().map((x) => (
+            <div
+              key={x.id}
+              className="line-row dense items-start"
+            >
+              <span>
+                <span className="meta">{new Date(x.ts).toLocaleTimeString()}</span>{' '}
+                <span className={x.level === 'error' ? 'err' : undefined}>{x.text}</span>
+              </span>
+              {x.count > 1 && <span className="meta">×{x.count}</span>}
+            </div>
+          ))}
         </div>
       )}
     </Dialog>
