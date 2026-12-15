@@ -231,7 +231,7 @@ export function createClient(
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
       new Promise<Result<M>>((res, rej) => {
-        if (!t) return rej(new HostError('disconnected', downText(name)))
+        if (!t) return rej(new HostError('disconnected', downText(name), name))
         const at = Date.now(),
           slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000)
         const done = () => {
@@ -476,7 +476,7 @@ export function createClient(
       skip = false
       if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs // 0: replace() wants it back at once
       upAt = 0
-      for (const p of pending.values()) p.rej(new HostError('disconnected', downText(name)))
+      for (const p of pending.values()) p.rej(new HostError('disconnected', downText(name), name))
       pending.clear()
       if (state.connected) {
         set({ connected: false })
@@ -660,7 +660,7 @@ export function createClient(
         return state
       },
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
-        if (!state.connected) throw new HostError('disconnected', downText(name))
+        if (!state.connected) throw new HostError('disconnected', downText(name), name)
         if (
           !info?.workspaceTickets
           && (method === 'workspace.setTicket'

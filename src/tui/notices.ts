@@ -1,4 +1,4 @@
-// The status line's notices (the store's, oldest first; it expires info and ok itself): the newest error until esc
+// The status line's notices (the store's, oldest first; it expires them itself): the newest error until esc
 // dismisses it (older errors count as replaced), else the newest info or ok. Each also goes to the activity log (@).
 import { dismiss, state, type Notice } from '../client/store.ts'
 

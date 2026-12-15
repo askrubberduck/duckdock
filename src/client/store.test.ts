@@ -708,11 +708,11 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   expect(moved(() => send({ type: 'hosts', host: h }))).toEqual(['tree']) // a host drop: downSince
 })
 
-test('notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50', () => {
+test('notices: levels, info and ok expire after 6 s, errors after 15 s, repeats count up, last 50', () => {
   jest.useFakeTimers()
   try {
     state.notices = []
-    const e = notify('✕ push failed')
+    notify('✕ push failed')
     notify('✕ push failed')
     notify('copied', 'ok')
     notify('archived')
@@ -724,7 +724,7 @@ test('notices: levels, errors stay until dismissed, info and ok expire after 6 s
     ])
     jest.advanceTimersByTime(6100)
     expect(state.notices.map((n) => n.text)).toEqual(['push failed'])
-    dismiss(e)
+    jest.advanceTimersByTime(9000)
     expect(state.notices).toEqual([])
     for (let i = 0; i < 60; i++) notify(`✕ e${i}`)
     expect(state.notices.length).toBe(50)
