@@ -1070,9 +1070,8 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 /* ListRow: a row of the panel's lists (Changes, Checks, Files): the bars' 12px inset, 28px, sans. Its mark (a status
    dot, an icon, a chevron) has a 16px slot; a tree's row indents 12px a level after it (--depth). Its end is .meta. */
 .list-row {
-  width: 100%;
   min-height: 28px;
-  padding: 0 var(--sp-3) 0 calc(var(--sp-3) * (1 + var(--depth, 0)));
+  padding: 0 var(--sp-2) 0 calc(var(--sp-2) + var(--sp-3) * var(--depth, 0));
   font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
   text-align: left;
 }

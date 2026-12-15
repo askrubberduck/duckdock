@@ -24,13 +24,14 @@ const CEILING = 16 << 20
 // xterm wants color values: the tokens are plain hex per scheme, so read the current ones. An opaque selection
 // color is made translucent by xterm itself.
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
-function theme(bg = '--bg') {
+function theme(box: HTMLElement) {
+  const bg = getComputedStyle(box).getPropertyValue('--term-bg').trim()
   const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
   return {
-    background: v(bg),
+    background: bg,
     foreground: v('--fg'),
     cursor: v('--fg'),
-    cursorAccent: v(bg),
+    cursorAccent: bg,
     selectionBackground: v('--accent'),
     ...Object.fromEntries(
       ANSI.flatMap((c, i) => [
@@ -66,14 +67,8 @@ export const ctrled = (d: string) =>
 // event xterm takes.
 // readOnly: keys other than copy pass by xterm (Esc, Tab, ⌘Enter keep working in a dialog); xterm would cancel them.
 // find: ⌘F (Ctrl+Shift+F off Mac).
-function mount(
-  box: HTMLElement,
-  o: ITerminalOptions & ITerminalInitOnlyOptions,
-  bg?: string,
-  readOnly = false,
-  find?: () => void,
-) {
-  const term = new Terminal({ ...o, theme: theme(bg), allowProposedApi: !!find }) // the search's marks need it
+function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions, readOnly = false, find?: () => void) {
+  const term = new Terminal({ ...o, theme: theme(box), allowProposedApi: !!find }) // the search's marks need it
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.open(box)
@@ -235,7 +230,6 @@ export function LogView({ text, rows = 16, onLink }: { text: string; rows?: numb
     const m = mount(
       el.current!,
       { fontFamily, fontSize, rows: 1, scrollback: SCROLLBACK, disableStdin: true, convertEol: true },
-      '--surface-1',
       true,
     )
     ref.current = { term: m.term, fit: m.fit, shown: '' }
@@ -264,7 +258,7 @@ export function LogView({ text, rows = 16, onLink }: { text: string; rows?: numb
     if (ref.current) (Object.assign(ref.current.term.options, { fontSize, fontFamily }), size())
   }, [fontSize, fontFamily])
   useEffect(() => {
-    const on = () => ref.current && (ref.current.term.options.theme = theme('--surface-1'))
+    const on = () => ref.current && el.current && (ref.current.term.options.theme = theme(el.current))
     on()
     DARK?.addEventListener('change', on)
     return () => DARK?.removeEventListener('change', on)
@@ -324,7 +318,6 @@ export function Term({
     const { term, fit, unmount } = mount(
       el.current!,
       { fontFamily, fontSize, scrollback: kept(scrollback), cursorBlink: true },
-      undefined,
       false,
       back && (() => setFind(true)),
     )
@@ -438,7 +431,7 @@ export function Term({
   }, [fontSize, fontFamily, scrollback])
 
   useEffect(() => {
-    const on = () => ref.current && (ref.current.term.options.theme = theme())
+    const on = () => ref.current && el.current && (ref.current.term.options.theme = theme(el.current))
     on()
     DARK?.addEventListener('change', on)
     return () => DARK?.removeEventListener('change', on)

@@ -146,8 +146,11 @@ export function Artifacts({
       ) : !list.length ? (
         <Empty>{t('panel.noArtifacts')}</Empty>
       ) : (
-        list.map((a) =>
-          a.kind === 'doc' ? (
+        list.map((a) => {
+          const name = artName(a)
+          const path =
+            a.path === name ? '' : name && a.path.endsWith('/' + name) ? a.path.slice(0, -name.length) : a.path
+          return a.kind === 'doc' ? (
             // a Claude Doc (artifacts.html 2b): no file here, the row opens its link as any chat link
             <Link
               key={a.path}
@@ -159,7 +162,7 @@ export function Artifacts({
                 name="globe"
                 size={14}
               />
-              <span className="name trunc">{artName(a)}</span>
+              <span className="name trunc">{name}</span>
               <span className="muted">{ago(Date.now() - a.at)}</span>
               <span className="sub">
                 <span className="accent">{t('panel.artifact.doc')}</span>
@@ -179,12 +182,21 @@ export function Artifacts({
                 name="file"
                 size={14}
               />
-              <span className="name trunc">{artName(a)}</span>
+              <span className="name trunc">{name}</span>
               <span className="muted">{ago(Date.now() - a.at)}</span>
               <span className="sub">
                 <span className={a.kind === 'published' ? 'accent' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
-                <span>·</span>
-                <span className="trunc">{a.path}</span>
+                {path && (
+                  <>
+                    <span>·</span>
+                    <span
+                      className="trunc"
+                      title={a.path}
+                    >
+                      {path}
+                    </span>
+                  </>
+                )}
                 {openThreads(threads, a.path) > 0 && (
                   <>
                     <span>·</span>
@@ -193,8 +205,8 @@ export function Artifacts({
                 )}
               </span>
             </button>
-          ),
-        )
+          )
+        })
       )}
     </div>
   )
