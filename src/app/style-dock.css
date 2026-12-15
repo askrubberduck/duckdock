@@ -324,13 +324,11 @@
 .art-row {
   all: unset;
   box-sizing: border-box;
-  padding: var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
 }
-/* Keep the dock highlight inset without moving the 12px content axis. */
 :is(.list-row, .art-row, .run-row) {
-  margin-inline: var(--sp-1);
-  width: calc(100% - 2 * var(--sp-1));
+  width: 100%;
 }
 /* The translucent hover over the rail misses the body text contrast floor. */
 :is(.row.list-row, .art-row):hover:not(:active),
@@ -431,7 +429,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 56px;
   align-items: center;
-  padding-inline: var(--sp-2);
+  padding-inline: var(--sp-3);
   min-height: var(--h-lg);
 }
 
