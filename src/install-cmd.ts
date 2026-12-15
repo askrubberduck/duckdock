@@ -72,13 +72,26 @@ const GH = [
   'mkdir -p "$HOME/.local/bin"; cp "$n/bin/gh" "$HOME/.local/bin/gh"; "$HOME/.local/bin/gh" --version',
 ].join('; ')
 
+// glab the same way: GitLab's release archive (bin/glab inside) and its checksums file, tar.gz on both OSes.
+const GLAB = [
+  'set -e',
+  'command -v curl >/dev/null || { echo "duckdock: installing glab needs curl"; exit 1; }',
+  'case $(uname -s) in Linux) o=linux ;; Darwin) o=darwin ;; *) echo "duckdock: no glab build for $(uname -s)"; exit 1 ;; esac',
+  'case $(uname -m) in x86_64|amd64) a=amd64 ;; arm64|aarch64) a=arm64 ;; i386|i686) a=386 ;; armv6*|armv7*) a=armv6 ;; *) echo "duckdock: no glab build for $(uname -m)"; exit 1 ;; esac',
+  `v=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://gitlab.com/gitlab-org/cli/-/releases/permalink/latest) || { echo "duckdock: could not reach gitlab.com"; exit 1; }; v=\${v##*/v}`,
+  `case $v in [0-9]*.[0-9]*) ;; *) echo "duckdock: could not find glab's latest release (got $v)"; exit 1 ;; esac`,
+  'n=glab_${v}_${o}_${a}.tar.gz; u=https://gitlab.com/gitlab-org/cli/-/releases/v$v/downloads; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cd "$d"',
+  'echo "duckdock: glab $v ($n) into ~/.local/bin"',
+  'curl -fsSLO "$u/$n"; curl -fsSLO "$u/checksums.txt"',
+  'grep " $n\\$" checksums.txt > sum || { echo "duckdock: $n is not in the release checksums"; exit 1; }',
+  'if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi',
+  'tar xzf "$n"; mkdir -p "$HOME/.local/bin"; cp bin/glab "$HOME/.local/bin/glab"; "$HOME/.local/bin/glab" --version',
+].join('; ')
+
 // Brew's dirs per OS, as in PKG: an ssh terminal has no login PATH.
 export const BREW_PATH =
   'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac'
 // With Homebrew on the host, brew installs it; else the vendor's way. Casks are macOS-only.
-// glab without Homebrew: GitLab ships no install script, only packages per system.
-const GLAB_PAGE =
-  'echo "duckdock: install GitLab CLI (glab) from https://gitlab.com/gitlab-org/cli#installation, then check again"; exit 1'
 const viaBrew = (pkg: string, cask = false) =>
   [
     BREW_PATH,
@@ -153,7 +166,7 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
       : t === 'gh'
         ? ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
         : t === 'glab'
-          ? ['sh', '-c', `${viaBrew('glab')}; ${GLAB_PAGE}`]
+          ? ['sh', '-c', `${viaBrew('glab')}; ${GLAB}`]
           : t === 'codegraph'
             ? ['sh', '-c', CODEGRAPH]
             : t === 'graphify'
@@ -183,7 +196,9 @@ export function updateCmd(
           ? agentUpdate(t)
           : t === 'gh'
             ? ['sh', '-c', GH]
-            : null
+            : t === 'glab'
+              ? ['sh', '-c', GLAB]
+              : null
   return a && quiet(a, hidden)
 }
 
