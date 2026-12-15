@@ -734,7 +734,10 @@ export function Chat({
                       )}
                       {tips && (
                         <div className="working-tip">
-                          ⎿ {t('work.tip')}: {tips[turn % tips.length]}
+                          <span>⎿</span>
+                          <span>
+                            {t('work.tip')}: {tips[turn % tips.length]}
+                          </span>
                         </div>
                       )}
                       {status === 'working' && (

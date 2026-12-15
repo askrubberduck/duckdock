@@ -572,6 +572,11 @@ summary.tool-line:hover {
   padding-left: var(--sp-1);
   color: var(--fg-muted);
 }
+/* a tip's wrapped lines start under its text, not under the ⎿ */
+.working-tip {
+  display: flex;
+  gap: var(--sp-1);
+}
 /* A live clock changes its text ~7 times a second: same-width digits keep its width, so its line does not move */
 .clock {
   font-variant-numeric: tabular-nums;
