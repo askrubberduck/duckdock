@@ -918,7 +918,7 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
   background: transparent;
 }
 .decision.question {
-  border-left-color: var(--fg);
+  border-left-color: var(--border-strong);
 }
 .decision.plan {
   border-left-color: var(--mode-plan);
