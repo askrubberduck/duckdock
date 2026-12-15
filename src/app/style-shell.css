@@ -672,14 +672,14 @@ input.rename {
 .mi > .tag {
   margin-right: var(--sp-1);
 }
-/* a chats-layout project's history (chat-history.tsx), its last row: its icon in the mark slot, its text on the names' column */
+/* a chats-layout project's history (chat-history.tsx), its last row: its icon starts on the names' column, as the chat titles */
 .proj-hist {
   min-height: var(--h-xs);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  padding: 0 var(--sp-3) 0 var(--ws-indent);
+  padding: 0 var(--sp-3) 0 var(--ws-text);
   border: 0;
   background: transparent;
   color: var(--fg-muted);
