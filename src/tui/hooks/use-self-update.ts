@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
+import { notify } from '../../client/notices.ts'
 import { pollSelfUpdate, selfUpdate } from '../../client/self-update.ts'
-import { notify } from '../../client/store.ts'
 import { type SelfUpdate } from '../../client/types.ts'
 import { due } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'

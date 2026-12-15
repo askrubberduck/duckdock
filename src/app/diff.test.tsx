@@ -4,6 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { live, setNotices } from '../client/notices.ts'
 import { bump, state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
@@ -81,7 +82,7 @@ test("useDiff: another workspace's diff is not shown while this one's loads", as
 // The app starting: the panel asks before its host is up. No toast stays behind; the diff comes once the host is back.
 test('useDiff: a host that is down gives no toast, and the diff is asked again once it is back', async () => {
   const had = state.hosts,
-    notices = state.notices
+    notices = live()
   state.hosts = [{ name: 'local', connected: false, projects: [], workspaces: [], sessions: [] }]
   let n = 0,
     got: unknown = null,
@@ -101,7 +102,7 @@ test('useDiff: a host that is down gives no toast, and the diff is asked again o
     await Bun.sleep(0)
   })
   expect(n).toBe(1)
-  expect(state.notices.filter((x) => x.text.includes('disconnected'))).toEqual([])
+  expect(live().filter((x) => x.text.includes('disconnected'))).toEqual([])
   state.hosts = [{ ...state.hosts[0]!, connected: true }]
   await act(async () => {
     rerender()
@@ -112,7 +113,7 @@ test('useDiff: a host that is down gives no toast, and the diff is asked again o
   expect(got).toMatchObject({ patch: '', stat: [] })
   s.renderer.destroy()
   state.hosts = had
-  state.notices = notices
+  setNotices(notices)
 })
 
 const PATCH = (more = '') => `${more}diff --git a/src/app/main.ts b/src/app/main.ts

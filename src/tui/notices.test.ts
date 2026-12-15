@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { notify, state, type Notice } from '../client/store.ts'
+import { notify, type Notice, live } from '../client/notices.ts'
 import { dismissShown, label, shown, take } from './notices.ts'
 
 const n = (id: number, text: string, level: Notice['level'], count = 1): Notice => ({ id, text, level, ts: 0, count })
@@ -25,8 +25,8 @@ test('store notices are logged once each, and esc dismisses every error but leav
   take((s) => log.push(s))
   take((s) => log.push(s))
   expect(log).toEqual(['✕ first', 'info'])
-  expect(label(shown(state.notices).n!)).toBe('✕ first ×2')
+  expect(label(shown(live()).n!)).toBe('✕ first ×2')
   expect(dismissShown()).toBe(true)
   expect(dismissShown()).toBe(false)
-  expect(shown(state.notices).n?.text).toBe('info')
+  expect(shown(live()).n?.text).toBe('info')
 })

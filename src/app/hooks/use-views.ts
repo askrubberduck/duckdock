@@ -1,7 +1,7 @@
 // The views lab: a workspace's views and their builds' ends as toasts.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { notifyAct } from '../../client/store.ts'
+import { notify } from '../../client/notices.ts'
 import type { HostState } from '../../client/types.ts'
 import { lastLine, viewCause } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
@@ -14,13 +14,13 @@ export function useViews({ setOverlay }: { setOverlay: Dispatch<SetStateAction<O
   // paired device: a view is a port forwarded to the Mac (url.forward).
   const viewsOn = lab('views') && !isRemote
   const viewFailed = (host: string, name: string, key: string, log: string) =>
-    notifyAct(
-      t('view.toastFailed', { name, key, line: lastLine(log) }),
-      'error',
-      t('view.log'),
-      () => setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
-      viewCause(host, key, name),
-    )
+    notify(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', {
+      act: {
+        label: t('view.log'),
+        run: () => setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
+      },
+      cause: viewCause(host, key, name),
+    })
   const viewsOf = (h: HostState, projectId: string) =>
     viewsOn ? (h.projects.find((p) => p.id === projectId)?.views ?? []) : []
   return { viewsOn, viewFailed, viewsOf }

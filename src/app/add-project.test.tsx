@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactElement, type ReactNode } from 'react'
 
+import { live, setNotices } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
@@ -159,7 +160,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
       git: true,
       approvedOrigin: `git@github.com:me/${name}.git`,
     }) as Project
-  state.notices = []
+  setNotices([])
   const v = await mount(
     'clone',
     {
@@ -190,7 +191,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
     )
   expect(words).toEqual([t('add.st.ok'), t('add.st.err'), t('add.st.ok')])
   expect(text(v.find((e) => e.props.className === 'banner err')?.props.children)).toContain('~/code/b exists already')
-  expect(state.notices).toEqual([]) // the dialog is open: its rows tell, no toast
+  expect(live()).toEqual([]) // the dialog is open: its rows tell, no toast
   v.done()
 })
 
@@ -218,7 +219,7 @@ test('New: project.create with the owner, then its first workspace opens', async
 })
 
 test('New: a GitHub failure is a toast, and the workspace still opens', async () => {
-  state.notices = []
+  setNotices([])
   const v = await mount('new', {
     'forge.repos': () => ({ owners: ['me'], repos: [] }),
     'project.create': () => ({ project: duck, repo: { error: 'HTTP 403' } }),
@@ -231,7 +232,7 @@ test('New: a GitHub failure is a toast, and the workspace still opens', async ()
   )
   await v.fire(() => v.primary().props.onClick())
   expect(v.calls.find(([m]) => m === 'project.create')?.[1].forge).toEqual({ kind: 'github', owner: 'me' })
-  expect(state.notices.map((n) => n.text)).toEqual([t('add.repoFailed', { error: 'HTTP 403', forge: 'GitHub' })])
+  expect(live().map((n) => n.text)).toEqual([t('add.repoFailed', { error: 'HTTP 403', forge: 'GitHub' })])
   expect(v.wss).toEqual(['w1'])
   v.done()
 })

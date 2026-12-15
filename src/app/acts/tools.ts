@@ -14,8 +14,8 @@ import {
 } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, type Steps, terminal } from '../../client/installs.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
+import { notify, run } from '../../client/notices.ts'
 import { loadUpdates } from '../../client/scope.ts'
-import { notify, notifyAct, notifyError, run } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
@@ -23,7 +23,6 @@ import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import type { OpenSettings } from '../main.tsx'
 import { hostBrowsing } from '../models.tsx'
-import { ok } from '../notices.ts'
 import type { Overlay, SignInAsk } from '../overlay.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import type { TabActs, TermTab } from './tabs.ts'
@@ -72,7 +71,7 @@ export function toolActs(deps: ToolDeps) {
             if (!deps.tabsRef.current.some((x) => x.id === id)) return // closed while it was checked
             if (r === 'lost') return notify(t('login.lost', { agent, host }), 'error')
             // Done: back where it was (the toast says so), not into Settings › Agents.
-            if (r === 'ok') return (ok(t('login.ok', { agent, host })), closeTab(id))
+            if (r === 'ok') return (notify(t('login.ok', { agent, host }), 'ok'), closeTab(id))
             patchTab(id, { retry: () => (closeTab(id), login(host, kind, device, target)) })
             notify(t(`login.${r}`, { agent, host, code }), 'error')
           })(),
@@ -96,7 +95,7 @@ export function toolActs(deps: ToolDeps) {
             if (!deps.tabsRef.current.some((x) => x.id === id)) return
             const r = await logoutDone(deps.client, host, kind, code, target)
             if (!deps.tabsRef.current.some((x) => x.id === id)) return
-            if (r === 'ok') return (ok(t('logout.ok', { agent, host })), closeTab(id))
+            if (r === 'ok') return (notify(t('logout.ok', { agent, host }), 'ok'), closeTab(id))
             patchTab(id, { retry: () => (closeTab(id), logout(host, kind, target)) })
             notify(t(`logout.${r}`, { agent, host, code }), 'error')
           })(),
@@ -139,7 +138,7 @@ export function toolActs(deps: ToolDeps) {
         patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up)) }),
         notify(t(`${k}.${r}`, { tool, host, code }), 'error')
       )
-    ok(t(`${k}.ok`, { tool, host }))
+    notify(t(`${k}.ok`, { tool, host }), 'ok')
     if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
     closeTab(id)
     deps.settings(isAgent(tool) ? 'agents' : 'host', {
@@ -158,7 +157,7 @@ export function toolActs(deps: ToolDeps) {
   const restart = (latest: string) =>
     tauri
       ? void tauri.invoke('relaunch').catch((e) => notify(String(e), 'error'))
-      : ok(t('selfUpdate.restartServe', { version: latest }))
+      : notify(t('selfUpdate.restartServe', { version: latest }), 'ok')
   // The same in a terminal tab; failed: the tab stays.
   function selfUpdateTerm(latest: string, brew: 'cask' | 'formula') {
     const id = openTab({
@@ -181,9 +180,10 @@ export function toolActs(deps: ToolDeps) {
   function checkUpdate() {
     void run(
       deps.client.checkUpdate().then((u) => {
-        if (!u) return ok(t('selfUpdate.none', { version: hostBrowsing().version ?? '' }))
+        if (!u) return notify(t('selfUpdate.none', { version: hostBrowsing().version ?? '' }), 'ok')
         const text = t('sbar.updateTip', { version: u.latest })
-        if (u.brew && !isRemote) notifyAct(text, 'info', t('selfUpdate.install'), () => selfUpdate(u.latest, u.brew!))
+        if (u.brew && !isRemote)
+          notify(text, 'info', { act: { label: t('selfUpdate.install'), run: () => selfUpdate(u.latest, u.brew!) } })
         else notify(byHand(u.latest))
       }),
     )
@@ -221,7 +221,7 @@ export function toolActs(deps: ToolDeps) {
       onExit: (code) => {
         if (code !== 0) return
         closeTab(id)
-        void deps.call(host, 'session.mcpRestart', { session: s.id, server }).catch(notifyError)
+        void deps.call(host, 'session.mcpRestart', { session: s.id, server }).catch(notify)
       },
     })
   }

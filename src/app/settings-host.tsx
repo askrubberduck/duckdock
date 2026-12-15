@@ -8,6 +8,7 @@ import { groupList, groupName, kitSource } from '../client/kit-look.ts'
 import { setHostGroup, useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
 import { loginAuth } from '../client/native.ts'
+import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
 import {
   readGroups,
@@ -18,7 +19,6 @@ import {
   useSettings,
   loadUpdates,
 } from '../client/scope.ts'
-import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -920,7 +920,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
   const runCheck = () => {
     startCheck(
       (step, signal) => client.checkSsh(dirty ? { raw } : { alias: host }, step, signal),
-      (e) => notifyError(e),
+      (e) => notify(e),
     )
   }
   return (
@@ -1003,7 +1003,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
               alias={host}
               term={ro ? `ssh ${host}` : cmdOf(raw)}
               identity={formOf(raw).key}
-              trust={(key) => client.trustSsh(dirty ? { raw } : { alias: host }, key).then(runCheck, notifyError)}
+              trust={(key) => client.trustSsh(dirty ? { raw } : { alias: host }, key).then(runCheck, notify)}
             />
           ) : (
             <small className="muted">{t('host.check.idle')}</small>

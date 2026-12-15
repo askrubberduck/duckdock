@@ -3,8 +3,8 @@
 import { useRef } from 'react'
 
 import type { LineThread } from '../../client/line-threads.ts'
+import { notify } from '../../client/notices.ts'
 import { prLineThreads } from '../../client/pr-threads.ts'
-import { notifyError } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import type { PrThread, ProjectId, PullRequest } from '../../protocol.ts'
 import { type PrActs, usePrView } from '../pr-parts.tsx'
@@ -31,7 +31,7 @@ export function usePrThreads(
     return c.pr && c.project
       ? run(c, c.project, c.pr.number).then(
           () => (c.acts?.refresh(), true),
-          (e: unknown) => (notifyError(e), false),
+          (e: unknown) => (notify(e), false),
         )
       : Promise.resolve(false)
   }

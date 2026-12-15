@@ -4,7 +4,8 @@
 import { useState } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
-import { key, type Key, run } from '../../client/store.ts'
+import { run } from '../../client/notices.ts'
+import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

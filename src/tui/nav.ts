@@ -1,7 +1,8 @@
 import { type TextareaRenderable, type KeyBinding as TextareaKeyBinding } from '@opentui/core'
 
+import { notify } from '../client/notices.ts'
 import { chatRows } from '../client/sidebar.ts'
-import { state, notify } from '../client/store.ts'
+import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, Session } from '../protocol.ts'

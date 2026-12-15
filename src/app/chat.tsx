@@ -9,12 +9,12 @@ import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
 import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { omittedOf, todoCount } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
   loadOlder as loadOlderOf,
   pendingApproval,
-  notify,
   isAgentTool,
   pinned,
   turnSince,

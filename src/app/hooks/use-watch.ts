@@ -5,7 +5,8 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
 import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
-import { type Key, notifyAct, state } from '../../client/store.ts'
+import { notify } from '../../client/notices.ts'
+import { type Key, state } from '../../client/store.ts'
 import { useViewEnds, viewCause } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
@@ -39,13 +40,10 @@ export function useWatch({
   useViewEnds(client, viewsOn, ({ host, at, v, target, ws }) =>
     v.state === 'failed'
       ? viewFailed(host, v.name, target, v.log ?? '')
-      : notifyAct(
-          t('view.toastReady', { name: v.name, key: target }),
-          'ok',
-          t('view.open'),
-          () => links.view({ host, name: v.name, target, at, ws }),
-          viewCause(host, target, v.name),
-        ),
+      : notify(t('view.toastReady', { name: v.name, key: target }), 'ok', {
+          act: { label: t('view.open'), run: () => links.view({ host, name: v.name, target, at, ws }) },
+          cause: viewCause(host, target, v.name),
+        }),
   )
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
@@ -61,9 +59,12 @@ export function useWatch({
         project =
           state.hosts.find((h) => h.name === u.host)?.projects.find((p) => p.id === u.project)?.name ?? u.project
       const text = u.text.split('\n')[0]!.slice(0, 120)
-      notifyAct(t('board.toast', { who, project, text }), 'info', t('board.open'), () =>
-        setOverlay({ k: 'board', host: u.host, project: u.project, at: u.id }),
-      )
+      notify(t('board.toast', { who, project, text }), 'info', {
+        act: {
+          label: t('board.open'),
+          run: () => setOverlay({ k: 'board', host: u.host, project: u.project, at: u.id }),
+        },
+      })
       if (prefs().notify.board && !document.hasFocus())
         invoke('notify', { title: `${who} · ${project}`, body: t('notify.board') })
     })

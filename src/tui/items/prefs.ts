@@ -9,8 +9,8 @@ import {
   type PrefLang,
   profileLabel,
 } from '../../client/look.ts'
+import { notify } from '../../client/notices.ts'
 import type { Links } from '../../client/prefs.ts'
-import { notify } from '../../client/store.ts'
 import { langOf, t } from '../../i18n/index.ts'
 import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, STYLE_DEFAULT, STYLES, steersOn } from '../../protocol.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'

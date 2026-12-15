@@ -13,10 +13,11 @@ import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
+import {} from '../client/notices.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
-import { key, marksOf, notifyAct, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
+import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type AgentKind, type PermissionMode, type Project, type WorkspaceId, type ProjectLayout } from '../protocol.ts'
@@ -81,7 +82,7 @@ import {
   type ChatPanes,
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
-import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
+import { type FooterActions, type FooterModel, statusBar, Toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
@@ -310,7 +311,7 @@ function App({ client }: { client: WsClient }) {
   const waiting = waitingAfter(null, cur?.key)
 
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
-  useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
+  useScriptPorts((url, host) => links.host(url, host)) // a script began to listen
   useEffect(() => bindForwards((id) => client.unforwardPort(id)), []) // a workspace port's forward, once it stops
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
@@ -1093,7 +1094,7 @@ function App({ client }: { client: WsClient }) {
 
         {statusBar(footerModel, footerActs)}
         {dialogs(dialogsModel, dialogsActs)}
-        {toasts()}
+        <Toasts />
         <ComposerSweep />
         {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
       </div>

@@ -5,9 +5,10 @@
 // its first workspace, and opens it. The tab is remembered.
 import { useEffect, useRef, useState } from 'react'
 
+import { notify } from '../client/notices.ts'
 import { forgeRepos, repoMade, repoOn } from '../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir, type Group } from '../client/sidebar.ts'
-import { msg, notify, notifyError, state, tilde } from '../client/store.ts'
+import { msg, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -25,7 +26,6 @@ import type { WsClient } from './app-types.ts'
 import { FolderPick, useFolders } from './folders.tsx'
 import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from './items/add-project.ts'
 import { isMod, keyChar, MAC, MOD } from './keys.ts'
-import { ok } from './notices.ts'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
@@ -143,7 +143,7 @@ export function AddProject({
   const go = (path: string) => {
     if (busy) return
     setBusy(true)
-    add(host, path).catch((e) => (notifyError(e), setBusy(false)))
+    add(host, path).catch((e) => (notify(e), setBusy(false)))
   }
   // Busy till done; closed meanwhile, the result is a toast.
   const run = (p: Promise<Project>) => {
@@ -152,9 +152,9 @@ export function AddProject({
     p.then(
       (x) =>
         void (alive.current
-          ? open(host, x).catch((e) => (notifyError(e), setBusy(false)))
-          : ok(t('side.cloned', { name: x.name, host }))),
-      (e) => (alive.current ? (setErr(e), setBusy(false)) : notifyError(e)),
+          ? open(host, x).catch((e) => (notify(e), setBusy(false)))
+          : notify(t('side.cloned', { name: x.name, host }), 'ok')),
+      (e) => (alive.current ? (setErr(e), setBusy(false)) : notify(e)),
     )
   }
   const clone = () => {
@@ -170,7 +170,7 @@ export function AddProject({
         && at.current.host === host
         && at.current.mode === 'folder'
         && (setNaming(null), set(host, `${path}/`, 'folder')),
-      (e) => notifyError(e),
+      (e) => notify(e),
     )
   }
 
@@ -186,7 +186,7 @@ export function AddProject({
     for (const [i, j] of jobs.entries()) {
       upd(i, { st: 'run' })
       await addToHost(call, j.g, host, j.path)?.then(
-        () => (upd(i, { st: 'ok' }), alive.current || ok(t('side.cloned', { name: j.name, host }))),
+        () => (upd(i, { st: 'ok' }), alive.current || notify(t('side.cloned', { name: j.name, host }), 'ok')),
         (e) => (
           upd(i, { st: 'err', err: msg(e) }),
           alive.current || notify(t('add.failed', { name: j.name, error: msg(e) }), 'error')
@@ -214,13 +214,13 @@ export function AddProject({
           g = repoMade(r)
         if (g && 'error' in g) notify(t('add.repoFailed', { error: g.error, forge: forgeName }), 'error')
         const w = await call(host, 'workspace.create', { project: p.id, mode: 'worktree' }).catch(
-          (e) => (notifyError(e), null),
+          (e) => (notify(e), null),
         )
-        if (stale()) ok(t('add.created', { name, host }))
+        if (stale()) notify(t('add.created', { name, host }), 'ok')
         else if (w) openWs(host, w.id)
         else await open(host, p) // the project's empty state offers a workspace
       },
-      (e) => (stale() ? notifyError(e) : (setErr(e), setBusy(false))),
+      (e) => (stale() ? notify(e) : (setErr(e), setBusy(false))),
     )
   }
 

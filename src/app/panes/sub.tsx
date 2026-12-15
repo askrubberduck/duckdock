@@ -6,8 +6,9 @@ import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStat
 
 import { checkOf, checkTitle, parentOf } from '../../client/children.ts'
 import { AGENT_NAME, subMarks } from '../../client/look.ts'
+import { notify, run } from '../../client/notices.ts'
 import { callRuns } from '../../client/steps.ts'
-import { key, notifyError, rows, run, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
+import { key, rows, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
 import { subagentOf } from '../../client/subagents.ts'
 import type { OpenKey } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
@@ -221,7 +222,7 @@ export function NativeBody({
           <Confirm
             danger
             label={t('tasks.stop')}
-            act={() => stop(task.id).catch((e: Error) => notifyError(e))}
+            act={() => stop(task.id).catch((e: Error) => notify(e))}
           />
         )}
       </div>

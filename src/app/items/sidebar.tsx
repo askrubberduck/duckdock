@@ -3,6 +3,7 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { run } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs.ts'
 import {
   type ArchivedRow,
@@ -12,7 +13,7 @@ import {
   type Group,
   type UserGroup,
 } from '../../client/sidebar.ts'
-import { key, rows, state, removeWsText, run } from '../../client/store.ts'
+import { key, rows, state, removeWsText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {

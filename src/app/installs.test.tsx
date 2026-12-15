@@ -3,8 +3,9 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { followOps, install, installing } from '../client/installs.ts'
 import { createMockClient, mockInstall } from '../client/mock.ts'
+import { noticeActs, live } from '../client/notices.ts'
 import { scope } from '../client/scope.ts'
-import { noticeActs, resetStore, state } from '../client/store.ts'
+import { resetStore } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
 import { html } from './factory-harness.tsx'
@@ -40,14 +41,14 @@ test('Version: queued, then a spinning ring while it installs; failed: the red r
   await until(() => ends.length > 1)
   expect(ring()).toContain(t('install.runInstallTip', { tool: 'graphify', host: 'server-1' }))
   ends[1]!(1)
-  await until(() => state.notices.at(-1)?.level === 'error')
+  await until(() => live().at(-1)?.level === 'error')
   const fail = t('install.fail', { tool: 'graphify', host: 'server-1', code: 1 })
   expect(ring()).not.toContain('aria-busy')
   expect(ring()).toContain('class="ver fail"')
   expect(ring()).toContain(t('install.failTip', { error: fail }))
-  const n = state.notices.at(-1)!
-  expect([n.level, n.text, noticeActs.get(n.id)?.label]).toEqual(['error', fail, t('install.showLog')])
-  noticeActs.get(n.id)!.run()
+  const n = live().at(-1)!
+  expect([n.level, n.text, n.act]).toEqual(['error', fail, t('install.showLog')])
+  noticeActs.get(n.id)!()
   expect(logs).toEqual(['server-1/graphify'])
   off()
 })

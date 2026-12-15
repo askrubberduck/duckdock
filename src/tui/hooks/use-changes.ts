@@ -10,8 +10,9 @@ import {
   liveTurn,
   pickOnChatSwitch,
 } from '../../client/changes.ts'
+import { notify, clear } from '../../client/notices.ts'
 import { diffBases, defaultPick } from '../../client/prs.ts'
-import { state, loadPrs, notify, readEnded } from '../../client/store.ts'
+import { state, loadPrs } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type DiffCommit, type WorkspaceStatus } from '../../protocol.ts'
@@ -88,10 +89,10 @@ export function useChanges(m: ChangesModel) {
           ...(diffPick ? diffParams(diffPick, cur?.session.id) : diffBase !== undefined && { base: diffBase }),
         }).then(
           ({ patch, stat, commits }) => {
-            readEnded(`load:diff:${at.h.name}/${w.id}`)
+            clear(`load:diff:${at.h.name}/${w.id}`)
             if (live) (setDiff({ for: diffKey, files: changedFiles(patch, stat) }), setCommits(commits))
           },
-          (e: unknown) => readEnded(`load:diff:${at.h.name}/${w.id}`, e),
+          (e: unknown) => void notify(e, 'error', { cause: `load:diff:${at.h.name}/${w.id}` }),
         ),
       LOAD_DELAY,
     )

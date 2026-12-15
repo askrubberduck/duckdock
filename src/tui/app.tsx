@@ -6,10 +6,11 @@ import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
+import {} from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
-import { useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, state, dockHub, notifyAct, key } from '../client/store.ts'
+import { subscribe, getVersion, state, dockHub, key } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
@@ -98,6 +99,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const { client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive } = deps,
     savedDrafts = shared.drafts
   useSyncExternalStore(subscribe, getVersion)
+  useDomainValue('notices', (s) => s.list) // the status line's notice
   useHostReads() // the menus' builders peek the hosts' answers
   useListReads() // and the PR and ticket listings
   const r = useRenderer()
@@ -122,7 +124,7 @@ export function App({ deps }: { deps: AppDeps }) {
       },
     },
   })
-  useScriptPorts(notifyAct, (url, host) => links.openLink(url, 'host', host)) // a script began to listen
+  useScriptPorts((url, host) => links.openLink(url, 'host', host)) // a script began to listen
   usePorts(nav.cur?.host.name, nav.cur?.session.workspace.id) // the open chat's host's: the palette's items render with them
   useLastChat({
     at: nav.at,

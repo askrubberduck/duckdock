@@ -3,7 +3,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_NAME, syncState, usd } from '../client/look.ts'
-import { ago, state, msg, notifyError, readEnded } from '../client/store.ts'
+import { notify, clear } from '../client/notices.ts'
+import { ago, state, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind, type Workspace, type WorkspaceStatus } from '../protocol.ts'
@@ -54,7 +55,7 @@ function Sync({
       .then(done, (e: Error) =>
         isKind(e, 'busy') && !force
           ? confirm(t('git.busyAsk', { why: e.message, op }), t('git.anyway'), () => go(op, true))
-          : void notifyError(e),
+          : void notify(e),
       )
       .finally(() => setBusy(null))
   }
@@ -163,7 +164,11 @@ export function Status({
   done: () => void
   confirm: Confirm
 }) {
-  useEffect(() => readEnded(`load:status:${host}/${ws.id}`, err ?? undefined), [err, current])
+  useEffect(() => {
+    const cause = `load:status:${host}/${ws.id}`
+    if (err) notify(err, 'error', { cause })
+    else clear(cause)
+  }, [err, current])
   // useLoad clears its value on failure. Only this read-only view keeps the last successful snapshot.
   const [last, setLast] = useState<{ host: string; id: Workspace['id']; data: WorkspaceStatus }>()
   useEffect(() => {

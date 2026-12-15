@@ -19,9 +19,10 @@ import {
   unavailable,
   type Slot,
 } from '../client/models.ts'
+import { notify } from '../client/notices.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks, PrefLang } from '../client/prefs.ts'
 import { loadModels, needStatus, peekModels, peekStatus, useUp } from '../client/scope.ts'
-import { changed, notify, msg, notifyError } from '../client/store.ts'
+import { changed, msg } from '../client/store.ts'
 import type { Client, HostState, SelfUpdate } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
@@ -102,7 +103,7 @@ export function syncLoadout(
   langSet?: () => unknown,
 ) {
   save = (l) => void client.setLoadout(l).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
-  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notifyError(e))
+  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(e))
   return client.on((u) => {
     if (u.type !== 'loadout') return
     links = {

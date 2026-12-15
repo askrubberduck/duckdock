@@ -1,9 +1,13 @@
 import { expect, jest, test } from 'bun:test'
 
-import type { Notice } from '../client/store.ts'
+import { dismiss, hold, live, notify, setNotices, type Notice } from '../client/notices.ts'
+import { scope } from '../client/scope.ts'
+import { connect } from '../client/store.ts'
 import type { Client, ClientUpdate } from '../client/types.ts'
 import { asWorkspaceId } from '../ids.ts'
-import { notices, shown, sync } from './notices.ts'
+import { shown } from './notices.ts'
+
+const notices = () => scope.read('notices').list
 
 const n = (id: number, text: string, level: Notice['level'] = 'info', count = 1): Notice => ({
   id,
@@ -13,40 +17,34 @@ const n = (id: number, text: string, level: Notice['level'] = 'info', count = 1)
   count,
 })
 
-test("the newest three of the store's notices are shown; one the store dropped stays in the history", () => {
-  let l = sync([], [n(1, 'a'), n(2, 'boom', 'error'), n(3, 'b'), n(4, 'c')])
-  expect(shown(l).map((x) => x.id)).toEqual([2, 3, 4])
-  l = sync(l, [n(2, 'boom', 'error', 2), n(4, 'c')]) // 1 and 3 expired, 2 repeated
-  expect(shown(l).map((x) => [x.id, x.count])).toEqual([
-    [2, 2],
-    [4, 1],
+test("the newest three of the store's notices are shown; one the store dropped stays in the history", async () => {
+  setNotices([])
+  const [a, boom, b, c] = [notify('a'), notify('✕ boom'), notify('b'), notify('c')]
+  expect(shown(notices()).map((x) => x.id)).toEqual([boom, b, c])
+  ;(dismiss(a), dismiss(b), notify('✕ boom')) // a and b expired; boom is not the newest, so it stacks
+  expect(notices().map((x) => [x.id, !!x.gone])).toEqual([
+    [a, true],
+    [boom, false],
+    [b, true],
+    [c, false],
+    [c + 1, false],
   ])
-  expect(l.map((x) => [x.id, !!x.gone])).toEqual([
-    [1, true],
-    [2, false],
-    [3, true],
-    [4, false],
-  ])
+  setNotices([])
 })
 
 test("serve going away is the banner's, not a toast", () => {
   expect(
-    shown(sync([], [{ ...n(1, 'serve is disconnected', 'error'), offline: true }, n(2, 'boom', 'error')])).map(
-      (x) => x.id,
-    ),
+    shown([{ ...n(1, 'serve is disconnected', 'error'), offline: true }, n(2, 'boom', 'error')]).map((x) => x.id),
   ).toEqual([2])
 })
 
 test("a notice is in the log at once, not only after the store's next frame (a render in between showed no toast)", async () => {
-  const { dismiss, notify } = await import('../client/store.ts')
-  const { notices } = await import('./notices.ts')
   const id = notify('✕ login failed')
   expect(shown(notices()).map((x) => x.text)).toContain('login failed')
   dismiss(id) // the store is shared with the other test files
 })
 
 test('calls on a down host count on one toast, which goes when the host is back', async () => {
-  const { connect, notifyError, state } = await import('../client/store.ts')
   const { HostError } = await import('../protocol.ts')
   let up = false
   const fns = new Set<(u: ClientUpdate) => void>()
@@ -56,10 +54,10 @@ test('calls on a down host count on one toast, which goes when the host is back'
     call: async () => [],
   } as unknown as Client
   const hosts = () => fns.forEach((fn) => fn({ type: 'hosts' }))
-  state.notices = []
+  setNotices([])
   connect(client)
   hosts()
-  for (let i = 0; i < 3; i++) notifyError(new HostError('disconnected', 'box is disconnected', 'box'))
+  for (let i = 0; i < 3; i++) notify(new HostError('disconnected', 'box is disconnected', 'box'))
   await Bun.sleep(0)
   expect(shown(notices()).map((x) => [x.text, x.count])).toEqual([['box is disconnected', 3]])
   up = true
@@ -70,26 +68,24 @@ test('calls on a down host count on one toast, which goes when the host is back'
 })
 
 test('an action error goes after 15 s; hover holds it', async () => {
-  const { hold, notify, state } = await import('../client/store.ts')
   jest.useFakeTimers()
   try {
-    state.notices = []
+    setNotices([])
     const a = notify('✕ push failed'),
       b = notify('✕ merge failed')
     hold(b, true)
     jest.advanceTimersByTime(15_100)
-    expect(state.notices.map((x) => x.id)).toEqual([b])
+    expect(live().map((x) => x.id)).toEqual([b])
     hold(b, false)
     jest.advanceTimersByTime(15_100)
-    expect(state.notices.map((x) => x.id)).not.toContain(a)
-    expect(state.notices).toEqual([])
+    expect(live().map((x) => x.id)).not.toContain(a)
+    expect(live()).toEqual([])
   } finally {
     jest.useRealTimers()
   }
 })
 
 test("a workspace's notice stays while the workspace is listed and goes with it", async () => {
-  const { connect, state } = await import('../client/store.ts')
   let workspaces = [{ id: 'w1', name: 'w1' }]
   const fns = new Set<(u: ClientUpdate) => void>()
   const client = {
@@ -98,7 +94,7 @@ test("a workspace's notice stays while the workspace is listed and goes with it"
     call: async () => [],
   } as unknown as Client
   const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
-  state.notices = []
+  setNotices([])
   connect(client)
   send({ type: 'hosts' })
   send({ type: 'notice', host: 'box', workspace: asWorkspaceId('w1'), text: '✕ w1: files not copied: .env' })

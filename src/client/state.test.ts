@@ -8,8 +8,9 @@ import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
 import { applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from './journal.ts'
+import { dismiss, live } from './notices.ts'
 import { openState, type State } from './state.ts'
-import { dismiss, state } from './store.ts'
+import { state } from './store.ts'
 
 const dirs: string[] = []
 const fresh = () => (dirs.push(mkdtempSync(join(tmpdir(), 'dd-state-'))), dirs.at(-1)!)
@@ -420,8 +421,8 @@ test("a TUI refuses a draft over the size limit, as the app does: told, not sent
     tui = synced(s, () => {}),
     big = 'x'.repeat(MAX_TEXT + 1)
   tui.drafts.set('k', big)
-  expect(state.notices.at(-1)).toMatchObject({ text: t('shared.tooLong'), level: 'error' })
-  dismiss(state.notices.at(-1)!.id)
+  expect(live().at(-1)).toMatchObject({ text: t('shared.tooLong'), level: 'error' })
+  dismiss(live().at(-1)!.id)
   expect(tui.journal.j.ops).toEqual([])
   app.apply(b('app', 1, seen('h/x', 1)))
   tui.remote(s.snapshot())

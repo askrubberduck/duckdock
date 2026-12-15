@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
-import { readEnded } from '../../client/store.ts'
+import { clear, notify } from '../../client/notices.ts'
 import { t } from '../../i18n/index.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { kbd } from '../keys.ts'
@@ -33,8 +33,8 @@ export function NativePane({
   useEffect(() => {
     live.current = true
     nativeArgv(client.call, host, s, () => live.current).then(
-      (a) => (readEnded(`native:${host}/${s.id}`), live.current && setArgv(a)),
-      (e: unknown) => readEnded(`native:${host}/${s.id}`, e),
+      (a) => (clear(`native:${host}/${s.id}`), live.current && setArgv(a)),
+      (e: unknown) => void notify(e, 'error', { cause: `native:${host}/${s.id}` }),
     )
     return () => void (live.current = false)
   }, [host, s.id])
@@ -43,7 +43,7 @@ export function NativePane({
     live.current
     && void nativeEnded(client.call, host, s.id, code, () => live.current).then(
       (gone) => !gone && live.current && setDropped(true),
-      (e: unknown) => readEnded(`native:${host}/${s.id}`, e),
+      (e: unknown) => void notify(e, 'error', { cause: `native:${host}/${s.id}` }),
     )
   return (
     <>

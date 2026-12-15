@@ -5,7 +5,8 @@
 // a chats-layout project's chats (its folder workspace).
 import { useRef, useState } from 'react'
 
-import { ago, run } from '../client/store.ts'
+import { run } from '../client/notices.ts'
+import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'

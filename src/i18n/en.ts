@@ -1029,7 +1029,7 @@ export const en = {
   'settings.app.notificationsNote': 'Desktop app, when the chat is not in view',
   'settings.app.notifyApproval': 'Approval requests',
   'settings.app.notifyTurn': 'Turn done',
-  'settings.app.notifyError': 'Agent errors',
+  'settings.app.notify': 'Agent errors',
   'settings.app.notifyBoard': 'Feed mentions',
   'settings.app.notifyScript': 'Run script done',
   'settings.app.language': 'Language',

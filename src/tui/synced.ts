@@ -1,9 +1,10 @@
 import { mergeSeen, newSeen, sync, tooLong } from '../client/journal.ts'
+import { notify } from '../client/notices.ts'
 import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
 // keeps its text against snapshots. The journal is this process's own (fresh id), in memory until it exits.
-import { bump, changed, notify, state, type Key, type SeenStore } from '../client/store.ts'
+import { bump, changed, state, type Key, type SeenStore } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 
 export function synced(store: State, log: (s: string) => void) {

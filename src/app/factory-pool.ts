@@ -1,6 +1,7 @@
+import { notify } from '../client/notices.ts'
 // Factory's backlog: the trackers' open tickets not on the line, each dragged into (or put by its menu in) a queue of
 // a project its tracker maps (the project's origin): factory.enqueue before a queued key, or last.
-import { notify, state } from '../client/store.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'

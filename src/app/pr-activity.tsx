@@ -5,9 +5,10 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { REVIEW_ROLE } from '../client/look.ts'
+import { notify } from '../client/notices.ts'
 import { prLineThread } from '../client/pr-threads.ts'
 import { forgeName } from '../client/prs.ts'
-import { ago, notify, notifyError } from '../client/store.ts'
+import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../protocol.ts'
 import { activityItems, type ActivityFilter, prNoteItems } from './items/pr.ts'
@@ -201,7 +202,7 @@ export function Activity({
         : true,
   )
   if (!oldest) shown.reverse()
-  const toAgent = fix && ((s: string) => void fix(s).then(() => notify(t('pr.sentToAgent'), 'ok'), notifyError))
+  const toAgent = fix && ((s: string) => void fix(s).then(() => notify(t('pr.sentToAgent'), 'ok'), notify))
   const open = v.threads.filter((x) => !x.resolved).length
   return (
     <div className="vstack gap-3">

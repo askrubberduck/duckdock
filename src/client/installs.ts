@@ -8,8 +8,9 @@ import type { Installable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
+import { clear, notify } from './notices.ts'
 import { peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
-import { ANSI, changed, clear, msg, notify, notifyAct, notifyError } from './store.ts'
+import { ANSI, changed, msg } from './store.ts'
 import type { Client } from './types.ts'
 
 // A frontend's steps, one set for all its ops (followOps): a failed run's log shown (by its key), or the old way, in a
@@ -112,13 +113,10 @@ async function ended(
   changed()
   const x = installOf(key)
   if (!x?.error || quiet) return // dropped meanwhile, or a terminal run's
-  notifyAct(
-    x.error,
-    'error',
-    t(x.sudo ? 'install.openTerm' : 'install.showLog'),
-    x.sudo ? x.term : x.show,
-    `install:${key}`,
-  )
+  notify(x.error, 'error', {
+    act: { label: t(x.sudo ? 'install.openTerm' : 'install.showLog'), run: x.sudo ? x.term : x.show },
+    cause: `install:${key}`,
+  })
 }
 // A host's ops as hostd said them (host.ops, a hostOps event): an older answer changes nothing; one that ends toasts.
 // One that ended before this client saw it (its first connect) ends quietly; a late answer of a host off line is dropped.
@@ -187,7 +185,7 @@ export async function install(c: Pick<Client, 'call'>, host: string, tool: Insta
   client = c
   await c
     .call(host, 'tool.install', { tool, ...(up && { up: true }) })
-    .catch((e: unknown) => notifyError(e, 'error', { cause: `install:${installKey(host, tool)}` }))
+    .catch((e: unknown) => notify(e, 'error', { cause: `install:${installKey(host, tool)}` }))
 }
 
 // An install or update in the human's terminal (run: the app's tab, the TUI suspended; its exit, -1 when it did not

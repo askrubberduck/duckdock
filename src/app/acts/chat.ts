@@ -10,6 +10,7 @@ import { runningSubs } from '../../client/children.ts'
 import { type Handoff, handoffOf, handoffWs, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
+import { notify, run } from '../../client/notices.ts'
 import { withReply } from '../../client/quotes.ts'
 import { peekModels, unhideSubs } from '../../client/scope.ts'
 import {
@@ -18,14 +19,11 @@ import {
   placeWs,
   lastLive as lastLiveOf,
   msg,
-  notify,
-  notifyError,
   recall,
   rows,
   type Key,
   waitingAfter,
   state,
-  run,
 } from '../../client/store.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
@@ -49,7 +47,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { fastOf, handOff, loadout, nextEffort, type Slot, switchBy } from '../models.tsx'
-import { ok, undoable } from '../notices.ts'
+import { undoable } from '../notices.ts'
 import type { Overlay } from '../overlay.ts'
 import type { PlanPick } from '../perm-plan.tsx'
 import { setPrefs } from '../prefs.ts'
@@ -257,7 +255,7 @@ export function chatActs(deps: ChatDeps) {
   // subagents again; a failed archive's error shows, the ones before it archived.
   const archiveDone = (h: HostState, k: Key, rows: ChildRow[], step: (n: number) => void) =>
     archiveFinished(deps.call, h.name, k, rows, step).then(({ done, hid, n, error }) => {
-      if (error) notifyError(error)
+      if (error) notify(error)
       if (n)
         undoable(tn('sub.archivedN', n), () => {
           unhideSubs(k, hid)
@@ -268,7 +266,7 @@ export function chatActs(deps: ChatDeps) {
     run(
       deps
         .call(h.name, 'session.restore', { session: s.id })
-        .then((now) => (ok(t('toast.restored', { name: s.title })), deps.pickChat(h.name, now))),
+        .then((now) => (notify(t('toast.restored', { name: s.title }), 'ok'), deps.pickChat(h.name, now))),
     )
   function remote(r: Row) {
     if (deps.remoteBusy.has(r.key)) return // one switch at a time: hostd refuses a second while the first runs
@@ -296,7 +294,7 @@ export function chatActs(deps: ChatDeps) {
       .copyChat(r.host.name, to, { workspace: r.session.workspace.id, session: r.session.id, seq, project }, (l) =>
         notify(l),
       )
-      .then((x) => (ok(copiedLine(to, x)), x.session))
+      .then((x) => (notify(copiedLine(to, x), 'ok'), x.session))
   const forkAt = (r: Row): ForkAt => ({
     to: (at, seq) =>
       at === 'sub'

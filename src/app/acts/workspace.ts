@@ -6,21 +6,11 @@ import { tabbed } from '../../client/children.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
 import { lastChatOf } from '../../client/layout-domain.ts'
+import { notify, run } from '../../client/notices.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { scope } from '../../client/scope.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import {
-  chatMark,
-  folderWs,
-  key,
-  notify,
-  rows,
-  select,
-  wsLabel,
-  removeProjectText,
-  run,
-  type WsParams,
-} from '../../client/store.ts'
+import { chatMark, folderWs, key, rows, select, wsLabel, removeProjectText, type WsParams } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -31,7 +21,7 @@ import type { Confirm } from '../changes.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
-import { ok, undoable } from '../notices.ts'
+import { undoable } from '../notices.ts'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
@@ -153,7 +143,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     run(
       deps
         .call(h.name, 'workspace.restore', { id: w.id })
-        .then(() => (ok(t('toast.restored', { name: wsLabel(w) })), pickWs(h.name, w.id))),
+        .then(() => (notify(t('toast.restored', { name: wsLabel(w) }), 'ok'), pickWs(h.name, w.id))),
     )
   const addProjectAt = async (host: string, path: string) =>
     openProject(host, await deps.call(host, 'project.add', { path }))
@@ -212,7 +202,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     const p = addToHost(deps.call, g, host)
     if (!p) return deps.addProject(host, '~/')
     notify(t('side.cloning', { name: g.name, host }))
-    void run(p.then((x) => ok(t('side.cloned', { name: x.name, host }))))
+    void run(p.then((x) => notify(t('side.cloned', { name: x.name, host }), 'ok')))
   }
   // A dirty tree is saved to a checkpoint either way.
   const removeWs = (h: HostState, w: Workspace) =>

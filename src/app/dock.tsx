@@ -8,10 +8,11 @@ import { useSlowTick, useTick } from '../client/clock.ts'
 import { DOCK_KINDS, dockPane } from '../client/layout.ts'
 import { PROGRAM_ROLE, programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
+import { notify } from '../client/notices.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
-import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
+import { ago, ANSI, key, timer, setupText, tail } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type {
@@ -115,7 +116,7 @@ export function useDock(
     const n = typeof x === 'number' ? terms.find((y) => y.tid === x)?.n : undefined
     reveal(typeof x !== 'number' ? (x === 'terms' ? '' : dockPane(x)) : n === undefined ? '' : `term:${n}`)
   }, [asked])
-  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notifyError(e))
+  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(e))
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id))
   const may = terminals()
   return {
@@ -148,7 +149,7 @@ export function useDock(
     // Its number is free on the host, whoever started the others: tmux would attach to a taken one.
     async add(at = ws) {
       if (!at) return
-      const r = await client.call(at.host, 'host.terms', {}).catch((e) => void notifyError(e))
+      const r = await client.call(at.host, 'host.terms', {}).catch((e) => void notify(e))
       if (!r) return
       const there = new Set(r.terms.filter((x) => x.workspace === at.id).map((x) => x.n))
       const tid = next.current++
@@ -187,7 +188,7 @@ export function useDock(
           (e) => {
             setGone(id(x), null)
             if (isKind(e, 'busy')) return ask(nameOf(x), () => end(true))
-            notifyError(e)
+            notify(e)
             if (isKind(e, 'disconnected')) drop() // the host is away: the tab goes here, and comes back with its list
           },
         )

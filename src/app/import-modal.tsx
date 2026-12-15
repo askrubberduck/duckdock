@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import { AGENT_NAME } from '../client/look.ts'
-import { notifyError } from '../client/store.ts'
+import { notify } from '../client/notices.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type PermissionMode, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -38,7 +38,7 @@ function FormModal({
           const v = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, x]) => [k, String(x).trim()]))
           submit(v).then(
             (next) => close(next ?? null),
-            (err) => (notifyError(err), setBusy(false)),
+            (err) => (notify(err), setBusy(false)),
           )
         }}
       >

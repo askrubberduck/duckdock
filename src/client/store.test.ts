@@ -13,6 +13,7 @@ import {
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import { checkTitle, withChecks, tabbed } from './children.ts'
+import { dismiss, notify, live, setNotices } from './notices.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
   movesTree,
@@ -25,9 +26,6 @@ import {
   loadPrs,
   loadTickets,
   connect,
-  dismiss,
-  notify,
-  notifyError,
   lastActive,
   pendingApproval,
   pendingQuestion,
@@ -628,7 +626,7 @@ test('slices: one flush a frame, a subscriber hears only its slices, getVersion 
   const v = getVersion(),
     c = versionOf(isChat)
   bump('chat:h/a')
-  bump('chat:h/a', 'notices')
+  bump('chat:h/a', 'app')
   changed()
   expect([getVersion() - v, versionOf(isChat) - c]).toEqual([3, 2])
   await until(() => heard.all)
@@ -654,7 +652,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     call: async () => [],
   } as unknown as Client
   const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
-  const all: Slice[] = ['tree', 'notices', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b', 'live:sl/a']
+  const all: Slice[] = ['tree', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b', 'live:sl/a']
   const moved = (f: () => void) => {
     const was = all.map((s) => versionOf((x) => x === s))
     f()
@@ -711,25 +709,25 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
 test('notices: levels, info and ok expire after 6 s, errors after 15 s, repeats count up, last 50', () => {
   jest.useFakeTimers()
   try {
-    state.notices = []
+    setNotices([])
     notify('✕ push failed')
     notify('✕ push failed')
     notify('copied', 'ok')
     notify('archived')
     notify('')
-    expect(state.notices.map(({ text, level, count }) => [text, level, count])).toEqual([
+    expect(live().map(({ text, level, count }) => [text, level, count])).toEqual([
       ['push failed', 'error', 2],
       ['copied', 'ok', 1],
       ['archived', 'info', 1],
     ])
     jest.advanceTimersByTime(6100)
-    expect(state.notices.map((n) => n.text)).toEqual(['push failed'])
+    expect(live().map((n) => n.text)).toEqual(['push failed'])
     jest.advanceTimersByTime(9000)
-    expect(state.notices).toEqual([])
+    expect(live()).toEqual([])
     for (let i = 0; i < 60; i++) notify(`✕ e${i}`)
-    expect(state.notices.length).toBe(50)
-    expect(state.notices[0]!.text).toBe('e10')
-    state.notices = []
+    expect(live().length).toBe(50)
+    expect(live()[0]!.text).toBe('e10')
+    setNotices([])
   } finally {
     jest.useRealTimers()
   }
@@ -753,32 +751,32 @@ test('notices: serve down is one standing notice, gone when it is back', async (
     connected: () => online,
   } as unknown as Client
   const hosts = () => fns.forEach((fn) => fn({ type: 'hosts' }))
-  state.notices = []
+  setNotices([])
   connect(client)
   online = false
   hosts()
   hosts()
   const down = new HostError('disconnected', 'serve is disconnected') // ws.ts offline()
-  notifyError(down) // a call failing meanwhile
-  expect(state.notices.map(({ level, count }) => [level, count])).toEqual([['error', 2]])
-  dismiss(state.notices[0]!.id) // dismissed by hand while still down: repeats coalesce as usual
-  notifyError(down)
-  notifyError(down)
-  expect(state.notices.map(({ text, count }) => [text, count])).toEqual([['serve is disconnected', 2]])
+  notify(down) // a call failing meanwhile
+  expect(live().map(({ level, count }) => [level, count])).toEqual([['error', 2]])
+  dismiss(live()[0]!.id) // dismissed by hand while still down: repeats coalesce as usual
+  notify(down)
+  notify(down)
+  expect(live().map(({ text, count }) => [text, count])).toEqual([['serve is disconnected', 2]])
   online = true
   hosts()
-  state.notices = []
+  setNotices([])
   online = false
   hosts()
   fns.forEach((fn) =>
     fn({ type: 'notice', host: '', workspace: '', text: '✕ another duckdock window is connected to serve' }),
   )
-  expect(state.notices.map((n) => n.text)).toEqual(['another duckdock window is connected to serve']) // replaces "reconnecting"
+  expect(live().map((n) => n.text)).toEqual(['another duckdock window is connected to serve']) // replaces "reconnecting"
   online = true
   hosts()
-  expect(state.notices).toEqual([]) // the refusal goes on reconnect too
-  notifyError(new HostError('disconnected', 'box is disconnected')) // a host's, serve up: a toast of its own
-  expect(state.notices.map(({ text, offline }) => [text, offline])).toEqual([['box is disconnected', undefined]])
+  expect(live()).toEqual([]) // the refusal goes on reconnect too
+  notify(new HostError('disconnected', 'box is disconnected')) // a host's, serve up: a toast of its own
+  expect(live().map(({ text, offline }) => [text, offline])).toEqual([['box is disconnected', undefined]])
 })
 
 test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {

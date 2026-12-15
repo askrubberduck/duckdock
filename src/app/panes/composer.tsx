@@ -8,7 +8,8 @@ import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
-import { canInterrupt, ctxLevel, ctxPct, notifyError, wsLabel, type Key, run } from '../../client/store.ts'
+import { notify, run } from '../../client/notices.ts'
+import { canInterrupt, ctxLevel, ctxPct, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -284,7 +285,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
                         : void call(cur.host.name, 'session.mcpRestart', {
                             session: cur.session.id,
                             server: x.name,
-                          }).catch(notifyError)
+                          }).catch(notify)
                     }
                   >
                     {mcpName(x)}

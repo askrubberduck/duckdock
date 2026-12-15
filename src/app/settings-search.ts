@@ -33,7 +33,7 @@ export const TERMS: Record<PageK, () => string[]> = {
   notifications: () => [
     t('settings.app.notifyApproval'),
     t('settings.app.notifyTurn'),
-    t('settings.app.notifyError'),
+    t('settings.app.notify'),
     t('settings.app.notifyScript'),
     'notify',
   ],

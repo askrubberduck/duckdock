@@ -5,6 +5,7 @@ import { Component, type ReactNode } from 'react'
 import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/held.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
+import { notify } from '../client/notices.ts'
 import {
   DOCK,
   followHosts,
@@ -19,8 +20,9 @@ import {
   dockIntoGroup,
   tuiLang,
 } from '../client/prefs.ts'
+import { scope } from '../client/scope.ts'
 import { openState } from '../client/state.ts'
-import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
+import { changed, connect, flushSeen } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import { type Client } from '../client/types.ts'
 import { procStats } from '../hostd/proc.ts'
@@ -49,7 +51,7 @@ function logActivity(line: string) {
   pushActivity(line)
   changed()
 }
-subscribe(() => take(pushActivity))
+scope.subscribe(() => take(pushActivity))
 
 setLang(tuiLang())
 watchLoadout(() => (setLang(tuiLang()), changed())) // a language picked in the app (or /prefs) applies here too

@@ -30,8 +30,9 @@ import {
 } from '../../client/board.ts'
 import { useFactoryList } from '../../client/factory-reads.ts'
 import { fmtTime } from '../../client/look.ts'
+import { notify } from '../../client/notices.ts'
 import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
-import { notifyAct, state } from '../../client/store.ts'
+import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useFeedAll } from '../../client/use-feed-all.ts'
 import { t } from '../../i18n/index.ts'
@@ -126,11 +127,10 @@ export function useBoard(m: BoardModel) {
         if (!toastable(p, !!fresh) || b?.all || (b?.host === h && b.project === p.project)) return
         if (mutedPost(p, readBoardMarks(`${h}/${p.project}`).muted)) return
         const name = findProject(h, p.project)?.name ?? p.project
-        notifyAct(
+        notify(
           t('board.toast', { who: who(p.author, sessionsOf(h)), project: name, text: p.text.split('\n')[0]! }),
           'info',
-          t('board.open'),
-          () => openBoard(h, p.project),
+          { act: { label: t('board.open'), run: () => openBoard(h, p.project) } },
         )
       }),
     [],

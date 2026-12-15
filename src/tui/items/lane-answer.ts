@@ -1,5 +1,5 @@
 import { dropAsk, RESOLVE_TO, resolveActs, stoppable, titleOf, type ResolveAct } from '../../client/lane.ts'
-import { notify } from '../../client/store.ts'
+import { notify } from '../../client/notices.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

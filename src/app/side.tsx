@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { railWindows, windowLabel } from '../client/models.ts'
+import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
   type ArchivedRow,
@@ -38,7 +39,6 @@ import {
   wsLabel,
   type Ask,
   type Mark,
-  run,
   tilde,
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
