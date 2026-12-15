@@ -11,7 +11,6 @@ import {
   readLang,
   readOpenGitLinks,
   readOpenLinks,
-  readTips,
   tuiLang,
   writeLinks,
   writeStatusLine,
@@ -419,7 +418,6 @@ export function useMenus(d: {
                                                 ? prefsItems(
                                                     {
                                                       lang: readLang(),
-                                                      tips: readTips(),
                                                       openLinks: readOpenLinks(),
                                                       openGitLinks: readOpenGitLinks(),
                                                       host: readHostBrowser(),

@@ -148,7 +148,6 @@ export async function main() {
       s: linksSent(
         msg.loadout,
         msg.lang,
-        msg.tips,
         msg.openLinks,
         msg.openGitLinks,
         msg.hostBrowser,
@@ -477,7 +476,6 @@ export async function main() {
       case 'links.set':
         writeLinks({
           lang: m.lang,
-          tips: m.tips,
           openLinks: m.openLinks,
           openGitLinks: m.openGitLinks,
           hostBrowser: m.hostBrowser,

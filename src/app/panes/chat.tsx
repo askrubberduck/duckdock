@@ -8,7 +8,6 @@ import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
-import { openTodos } from '../../client/steps.ts'
 import { canResume, wsLabel, run, tilde } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
@@ -28,7 +27,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
-import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
+import { ApprovalStrip, QuestionCard } from '../chat-composer.tsx'
 import { LineItem } from '../chat-rows-board.tsx'
 import { ReviewAct } from '../chat-rows-review.tsx'
 import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../chat-rows.tsx'
@@ -506,6 +505,8 @@ export const chatBody = (
                                   link={chatLink}
                                   from={cur.session.handoffFrom}
                                   turnStat={session.turnStat}
+                                  host={cur.host.name}
+                                  session={session}
                                   pendingSend={pendingSend}
                                   asides={asides}
                                   fork={forkAt(cur)}
@@ -565,7 +566,6 @@ export const chatBody = (
               </ChatScope>
             </SaveRule.Provider>
           </HostDown.Provider>
-          <TodosLive row={cur} />
           {cur.session.limit && (
             <UsageLimitStrip
               key={cur.key}
@@ -725,16 +725,4 @@ function ChatLive({
   const { events, lastHeld } = useTranscript(row.key)
   const session = useRow(row.key) ?? row.session
   return children({ events, held: pending ? undefined : lastHeld, session })
-}
-// The chat's todo list, from its row now (row:k).
-function TodosLive({ row }: { row: Row }) {
-  const s = useRow(row.key) ?? row.session
-  return (
-    openTodos(s) && (
-      <TodoStrip
-        key={row.key}
-        items={s.todos!}
-      />
-    )
-  )
 }

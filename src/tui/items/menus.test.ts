@@ -45,7 +45,6 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
     prefsItems(
       {
         lang: 'en',
-        tips: true,
         openLinks: 'host',
         openGitLinks: 'host',
         host: { profile: 'once' },

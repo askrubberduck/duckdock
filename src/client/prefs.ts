@@ -78,8 +78,6 @@ export type Notify = 'off' | 'bell' | 'notify'
 const NOTIFY: Notify[] = ['off', 'bell', 'notify']
 export const readNotify = (file = PREFS): Notify =>
   NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
-// The working line (the app's and the TUI's) shows a tip unless "tips": false.
-export const readTips = (file = PREFS) => prefs(file).tips !== false
 export const readLang = (file = PREFS): PrefLang => (PREF_LANGS.includes(prefs(file).lang) ? prefs(file).lang : 'auto')
 // The TUI's: DUCKDOCK_LANG, then the file's unless auto, then the locale in POSIX order (LC_ALL, LC_MESSAGES, LANG).
 export const tuiLang = (file = PREFS, env = process.env) =>
@@ -146,7 +144,6 @@ export function readStatusLine(file = PREFS): StatusField[] {
 export const writeStatusLine = (fields: StatusField[], file = PREFS) => writePrefs({ statusLine: fields }, file)
 export type Links = {
   lang?: PrefLang
-  tips?: boolean
   openLinks?: OpenLinks
   openGitLinks?: OpenLinks
   hostBrowser?: string

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
-import { locale, setLang, t } from '../i18n/index.ts'
+import { locale, setLang } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import { fromClaude, fromCodex, logged, recorded } from './recorded-fixture.ts'
-import { foldCaption, foldHead, nowStep, readNote, type Step, stepOf, thinkStep } from './steps.ts'
+import { foldCaption, foldHead, readNote, type Step, stepOf, thinkStep } from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -189,39 +189,6 @@ test('codex: an added or deleted file is its content whatever it holds (an @@ li
   expect(count([{ path: '/p/n.md', kind: { type: 'add' }, diff: '# notes\n@@ -1 +1 @@\n-a\n+b\nend\n' }])).toBe('+5 -0')
   expect(count([{ path: '/p/o.md', kind: { type: 'delete' }, diff: '@@ -1 +1 @@\nx\n' }])).toBe('+0 -2')
   expect(count([{ path: '/p/e.ts', kind: { type: 'add' }, diff: '' }])).toBe('+0 -0')
-})
-
-test("the working line's step: a call still being written by its row's title; a running call or ! shell is carded", () => {
-  const ev = (e: object, seq: number) => ({ session: 's', seq, ts: seq * 1000, ...e }) as SessionEvent
-  const evs = [
-    ev({ type: 'turn_start', turn: 1 }, 1),
-    ev({ type: 'tool_call', id: 'a', name: 'Read', input: { file_path: 'src/x.ts' } }, 2),
-    ev({ type: 'tool_result', id: 'a', output: '', isError: false }, 3),
-  ]
-  expect(nowStep(evs)).toBeUndefined()
-  // a running call or ! shell: its row names it, the working line not
-  expect(
-    nowStep([...evs, ev({ type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'npm test' } }, 4)]),
-  ).toEqual({
-    carded: true,
-  })
-  expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
-  expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)], { name: 'Read', at: 5000 })).toEqual({
-    text: t('step.readLive'),
-    at: 5000,
-    carded: true,
-  })
-  // a call still being written: its row's title (stepOf), never the raw name
-  const now = (name: string) => nowStep(evs, { name, at: 5000 })
-  expect([now('edit'), now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
-    { text: 'Editing', at: 5000 },
-    { text: 'posting to the feed', at: 5000 },
-    { text: 'linear - get_issue (MCP)', at: 5000 },
-  ])
-  // ToolSearch is no step: neither written nor running
-  const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
-  expect(nowStep([...evs, ts])).toBeUndefined()
-  expect(nowStep(evs, { name: 'ToolSearch', at: 6000 })).toBeUndefined()
 })
 
 test("a fold's head: each kind once in step order, at most 4; the failed steps; the lines its edits changed", () => {

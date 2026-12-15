@@ -1,10 +1,28 @@
 // The transcript's model, the app's and the TUI's: a session's events as turns, a tool's call, result and approval as
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
-import { t } from '../i18n/index.ts'
-import { REFS_HEAD, type ApprovalDecision, type SessionEvent, type SessionId } from '../protocol.ts'
+import {
+  midTurn,
+  REFS_HEAD,
+  type ApprovalDecision,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  type TodoItem,
+} from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
-import { bgEnd, doneStep, FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
-import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
+import {
+  bgEnd,
+  doneStep,
+  FOLD_MIN,
+  hiddenIds,
+  lastTodos,
+  omittedOf,
+  openTodos,
+  stepOf,
+  thinkStep,
+  type Step,
+} from './steps.ts'
+import { deliveredOf, isAgentTool, noticeLine, shownEvents } from './store.ts'
 import {
   duckActOf,
   factorySayOf,
@@ -345,9 +363,28 @@ export function foldPreview(g: Group) {
   return text || tool ? { text, tool } : undefined
 }
 
-export function workingText(turn: number) {
-  const phrases = t('work.phrases').split('\n')
-  return phrases[turn % phrases.length]!
+// The turn line at the transcript's end (app chat.tsx, TUI working.tsx): what it shows; absent, none. It stays after
+// the turn while a background command runs (bg). last: the chat's newest event, a retry or compaction going on.
+export type TurnLine =
+  | { k: 'work'; todos?: TodoItem[] }
+  | { k: 'retry'; text: string }
+  | { k: 'compact' }
+  | { k: 'ask'; plan: boolean }
+  | { k: 'off' }
+  | { k: 'bg'; n: number }
+export function turnLine(
+  s: Pick<Session, 'status' | 'bg' | 'todos' | 'planSeq'>,
+  connected: boolean,
+  last?: SessionEvent,
+): TurnLine | undefined {
+  if (!midTurn(s.status) && !s.bg) return undefined
+  if (!connected) return { k: 'off' }
+  if (s.status === 'needs-approval') return { k: 'ask', plan: s.planSeq !== undefined }
+  if (s.status !== 'working') return { k: 'bg', n: s.bg! }
+  if (last?.type === 'notice' && last.kind === 'retry') return { k: 'retry', text: noticeLine(last).text }
+  if (last?.type === 'notice' && last.kind === 'compact') return { k: 'compact' }
+  const todos = openTodos(s)
+  return todos ? { k: 'work', todos } : { k: 'work' }
 }
 
 // The calls whose rows the running turn shows now (no fold hides them): a background command among them shows

@@ -263,8 +263,7 @@
   background: var(--agent-grok);
 }
 .turn + .working,
-.chat-col > .working,
-.chat-col > .live-off > .working {
+.chat-col > .working {
   margin-top: calc(-1 * var(--sp-6));
 }
 /* a part of the transcript's log that it does not read out (chat.tsx): no box of its own */
@@ -362,11 +361,7 @@ summary.tool-line:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 } /* a running command's last lines */
-.working-step {
-  max-width: 60ch;
-  font-family: var(--font-mono);
-}
-/* the agent's task list: in the transcript, and above the composer (its strip opens it) */
+/* the agent's task list: in the transcript, and above the turn line (its count opens it) */
 .todos {
   display: grid;
   gap: var(--sp-1);
@@ -380,8 +375,7 @@ summary.tool-line:hover {
   color: var(--fg-muted);
   margin-bottom: var(--sp-1);
 }
-.todos .n,
-.todo-strip .n {
+.todos .n {
   margin-left: auto;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -419,35 +413,13 @@ summary.tool-line:hover {
 .todo.pending .g {
   color: var(--fg-faint);
 }
-.todo-strip {
-  max-width: var(--composer-max);
-  margin: 0 auto var(--sp-1);
-  width: calc(100% - 2 * var(--sp-4));
-  box-sizing: border-box;
-  display: grid;
-  gap: var(--sp-1);
-  flex-shrink: 0;
-}
-.todo-strip .todos {
-  max-height: 40vh;
-  overflow: auto;
-}
-/* the strips above the composer (todos, running, a notice): one look, borderless, one muted line each */
-.todo-strip > .btn,
+/* the strips above the composer (running, a notice): one look, borderless, one muted line each */
 .run-line,
 .composer > .strip-note {
   min-height: var(--h-sm);
   padding: 0 var(--sp-1);
   color: var(--fg-muted);
   font-size: var(--t-sm);
-}
-.todo-strip > .btn {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  height: var(--h-sm);
-  text-align: left;
 }
 /* the running line in the tray: one row, its time at the right end */
 .run-line {
@@ -482,17 +454,6 @@ summary.tool-line:hover {
 }
 .composer > .strip-note button.link {
   color: inherit;
-}
-.todo-strip .cur .g {
-  font-family: var(--font-mono);
-  margin-right: var(--sp-2);
-}
-.todo-strip > .btn > .icon {
-  flex: none;
-  color: var(--fg-faint);
-}
-.todo-strip > button[aria-expanded="false"] > .icon {
-  transform: rotate(180deg);
 }
 .todo-prog {
   flex: none;
@@ -566,27 +527,38 @@ summary.tool-line:hover {
   align-items: center;
   color: var(--fg-muted);
 }
-.working-tip,
-.working-time {
-  flex-basis: 100%;
-  padding-left: var(--sp-1);
-  color: var(--fg-muted);
-}
-/* a tip's wrapped lines start under its text, not under the ⎿ */
-.working-tip {
-  display: flex;
-  gap: var(--sp-1);
-}
 /* A live clock changes its text ~7 times a second: same-width digits keep its width, so its line does not move */
 .clock {
   font-variant-numeric: tabular-nums;
 }
-.working > .tick {
-  margin-left: auto; /* at the row's right, in the steps' time column */
-  color: var(--fg);
-}
 .working .clock {
   font-family: var(--font-mono);
+}
+/* the turn line (chat.tsx TurnStatus): its spinner and clock a step larger than the transcript's times */
+.turn-spin,
+.turn-time {
+  font: var(--t-sm) / 1 var(--font-mono);
+  color: var(--fg);
+}
+.turn-total {
+  margin-left: auto;
+  color: var(--fg-faint);
+}
+.working.tl-ask > .mk-bang {
+  background: var(--warn);
+  color: var(--bg);
+}
+.working .narrow,
+html.phone .working .wide {
+  display: none;
+}
+html.phone .working .narrow {
+  display: inline;
+}
+/* its task list opens above it */
+.live-off > .todos {
+  max-height: 40vh;
+  overflow: auto;
 }
 .ctx-card > summary {
   display: flex;
@@ -647,18 +619,6 @@ button.link.omitted {
 }
 .about .link {
   justify-content: flex-start;
-}
-.cursor::after {
-  content: "_";
-  margin-left: 1px;
-  font-family: var(--font-mono);
-  color: var(--fg);
-  animation: blink 1s steps(1) infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
 }
 .empty {
   flex: 1;

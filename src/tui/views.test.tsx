@@ -1,7 +1,4 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 import { MouseButton, type ScrollBoxRenderable, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
@@ -10,9 +7,8 @@ import { act, Fragment, useMemo, useState } from 'react'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
-import { readTips } from '../client/prefs.ts'
 import { state } from '../client/store.ts'
-import { duration, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
+import { duration, openKey, rowKey, type OpenKey, type TurnLine } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
 import { setLang, t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -20,9 +16,11 @@ import {
   VERSION,
   type AdapterEvent,
   type AgentEvent,
+  type DiffStat,
   type Project,
   type Session,
   type SessionEvent,
+  type TodoItem,
   type Workspace,
 } from '../protocol.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
@@ -192,17 +190,19 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
   ])
 })
 
-test('the working line (DD-169): a stable phrase, then the tip and the turn clock', async () => {
-  const line = async (tips: boolean, carded = false) => {
+// The turn line: one row, its spinner and the turn's whole-second clock; a wait shows what it waits for and the turn.
+test('the turn line: one row by its state', async () => {
+  const line = async (l: TurnLine, stat?: DiffStat[]) => {
     const w = await testRender(
       <Working
-        from={Date.now()}
-        turn={3}
-        step={carded ? { carded: true } : undefined}
-        width={60}
-        tips={tips}
+        line={l}
+        from={Date.now() - 65_000}
+        wait={Date.now() - 12_000}
+        host="box"
+        width={70}
+        stat={stat}
       />,
-      { width: 60, height: 5 },
+      { width: 70, height: 3 },
     )
     await act(async () => {
       await w.renderOnce()
@@ -214,26 +214,16 @@ test('the working line (DD-169): a stable phrase, then the tip and the turn cloc
       .map((s) => s.trim())
       .filter(Boolean)
   }
-  const tipped = await line(true)
-  expect(tipped[0]).toEndWith('The duck is at work…')
-  expect(tipped[1]).toStartWith(`⎿  ${t('work.tip')}: `)
-  expect(tipped[2]).toMatch(/^\d+\.\ds$/)
-  const off = await line(false)
-  expect(off[0]).toEndWith('The duck is at work…')
-  expect(off[1]).toMatch(/^\d+\.\ds$/)
-  expect(off).toHaveLength(2)
-  const carded = await line(true, true)
-  expect(carded[0]).toEndWith('The duck is at work…')
-  expect(carded[1]).toStartWith(`⎿  ${t('work.tip')}: `) // the tip stays through the turn's steps
-  expect(carded).toHaveLength(3)
-  const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
-    file = join(dir, 'prefs.json')
-  expect(readTips(file)).toBe(true) // no file
-  writeFileSync(file, '{"bell": false}')
-  expect(readTips(file)).toBe(true)
-  writeFileSync(file, '{"tips": false}')
-  expect(readTips(file)).toBe(false)
-  rmSync(dir, { recursive: true })
+  const todos: TodoItem[] = [
+    { text: 'a', status: 'done' },
+    { text: 'b', status: 'active' },
+  ]
+  expect(await line({ k: 'work', todos }, [{ path: 'a.ts', added: 12, removed: 4 }])).toEqual([
+    expect.stringMatching(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] 1m 5s · tasks 1 of 2 · 1 file \+12 −4$/),
+  ])
+  expect(await line({ k: 'ask', plan: true })).toEqual(['! Plan ready 12s  turn 1m 5s'])
+  expect(await line({ k: 'off' })).toEqual(['• box is offline  turn 1m 5s'])
+  expect(await line({ k: 'bg', n: 1 })).toEqual([expect.stringMatching(/ 1m 5s · 1 command in background$/)])
 })
 
 test("a change of several files: each file's diff under its own path:line, open and closed; the row names each", async () => {

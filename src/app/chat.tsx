@@ -5,10 +5,11 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
+import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
 import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
-import { nowStep, omittedOf } from '../client/steps.ts'
+import { omittedOf, todoCount } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
   loadOlder as loadOlderOf,
@@ -38,7 +39,8 @@ import {
   collapse,
   foldThreads,
   openKey,
-  workingText,
+  turnLine,
+  type TurnLine,
   callsInView,
   type OpenKey,
   pendingMatched,
@@ -55,7 +57,7 @@ import {
 } from '../protocol.ts'
 import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
-import type { Approve } from './chat-composer.tsx'
+import { type Approve, TodoList } from './chat-composer.tsx'
 import { GroupRow } from './chat-group.tsx'
 import {
   LiveRows,
@@ -73,8 +75,8 @@ import {
 } from './chat-rows.tsx'
 import { ItemView, ThreadRow } from './item-body.tsx'
 import { turnMenu } from './items/turn.tsx'
-import { groupSteps, hostBrowsing } from './models.tsx'
-import { prefs } from './prefs.ts'
+import { groupSteps } from './models.tsx'
+import { prefs, reduced } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -111,6 +113,126 @@ function LiveFiles({ at, changes }: { at: NonNullable<Session['turnStat']>; chan
           del={f.del}
         />
       </button>
+    </>
+  )
+}
+
+// The turn line's spinner: a frame a tick, a frame a second with reduced motion (clock.ts spinFrame).
+function Spin() {
+  const r = reduced()
+  useTick(true, r)
+  return (
+    <span
+      className="turn-spin"
+      aria-hidden
+    >
+      {spinFrame(Date.now(), r)}
+    </span>
+  )
+}
+
+// The one line at the transcript's end (transcript.ts turnLine): a turn at work, a wait on the human, a retry, a
+// compaction, the host offline, or background commands after the turn. from: the turn's start; to: its clock stopped
+// (the host offline: at its last event); wait: the human's wait's start.
+function TurnStatus({
+  line,
+  from,
+  to,
+  wait,
+  host,
+  turnStat,
+  changes,
+}: {
+  line: TurnLine
+  from: number
+  to?: number
+  wait: number
+  host: string
+  turnStat?: Session['turnStat']
+  changes: (turn: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const total = (
+    <span className="turn-total">
+      {t('turn.total')}{' '}
+      <Elapsed
+        from={from}
+        to={to}
+        whole
+      />
+    </span>
+  )
+  const todos = line.k === 'work' && line.todos
+  const n = todos && todoCount(todos)
+  return (
+    <>
+      {todos && open && <TodoList items={todos} />}
+      <div
+        className={`working tl-${line.k}`}
+        role="status"
+      >
+        {line.k === 'ask' ? (
+          <b className="mk-bang">!</b>
+        ) : line.k === 'off' || line.k === 'retry' ? (
+          <span className="dot" />
+        ) : (
+          <Spin />
+        )}
+        {line.k === 'work' || line.k === 'bg' ? (
+          <span className="turn-time">
+            <Elapsed
+              from={from}
+              whole
+            />
+          </span>
+        ) : line.k === 'ask' ? (
+          <>
+            {t(line.plan ? 'turn.plan' : 'turn.ask')}
+            <span className="turn-time">
+              <Elapsed
+                from={wait}
+                whole
+              />
+            </span>
+            {total}
+          </>
+        ) : (
+          <>
+            <span
+              className="trunc"
+              title={line.k === 'retry' ? line.text : undefined}
+            >
+              {line.k === 'retry'
+                ? line.text
+                : line.k === 'compact'
+                  ? t('turn.compact')
+                  : t('chat.hostOffline', { host })}
+            </span>
+            {total}
+          </>
+        )}
+        {n && (
+          <>
+            {' · '}
+            <button
+              className="link"
+              aria-expanded={open}
+              title={t(open ? 'todos.hide' : 'todos.show')}
+              onClick={() => setOpen(!open)}
+            >
+              <span className="wide">{t('turn.todos', { done: n.done, total: n.total })}</span>
+              <span className="narrow">{`${n.done}/${n.total}`}</span>
+            </button>
+          </>
+        )}
+        {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
+        {line.k === 'work' && turnStat && turnStat.stat.length > 0 && (
+          <LiveFiles
+            at={turnStat}
+            changes={changes}
+          />
+        )}
+      </div>
     </>
   )
 }
@@ -302,7 +424,11 @@ export function Chat({
   turnStat,
   pendingSend,
   asides,
+  host = '',
+  session,
 }: {
+  host?: string // its host's name, for the offline line
+  session?: Pick<Session, 'bg' | 'todos' | 'planSeq'> // its turn line's background commands, task list and plan
   asides?: ReactNode // its /btw cards (panes/aside.tsx), under the transcript, above its working row
   turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
@@ -504,9 +630,8 @@ export function Chat({
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
-  const step = status === 'working' ? nowStep(cleared.events, state.pending.get(k)) : undefined
-  const turn = start?.turn ?? 0
-  const tips = status === 'working' && hostBrowsing().tips ? t('work.tipsApp').split('\n') : undefined
+  const hostDown = useContext(HostDown)
+  const line = turnLine({ status, ...session }, !hostDown, cleared.events.at(-1))
   const last = lineCall(events)
 
   return (
@@ -687,74 +812,21 @@ export function Chat({
                   ))}
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
                 {asides}
-                {busy && !loading && (
+                {line && !loading && (
                   // its own status, not a row of the log; it reads out each change, so its clocks and files do not
                   <div
                     className="live-off"
                     aria-live="off"
                   >
-                    <div
-                      className="working"
-                      role="status"
-                    >
-                      {status !== 'working' ? <b className="mk-bang">!</b> : <span className="spin" />}
-                      {step?.at !== undefined ? (
-                        <>
-                          <span
-                            className="cursor working-step trunc"
-                            title={step.text}
-                          >{`${step.text}…`}</span>{' '}
-                          <span
-                            className="tick"
-                            aria-live="off"
-                          >
-                            <Elapsed
-                              key={step.at}
-                              from={since(step.at)}
-                            />
-                          </span>
-                        </>
-                      ) : status === 'working' ? (
-                        <span
-                          className="cursor working-text trunc"
-                          title={workingText(turn)}
-                        >
-                          {workingText(turn)}
-                        </span>
-                      ) : (
-                        <>
-                          {t('chat.waiting')}{' '}
-                          <span
-                            className="tick"
-                            aria-live="off"
-                          >
-                            <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />
-                          </span>
-                        </>
-                      )}
-                      {tips && (
-                        <div className="working-tip">
-                          <span>⎿</span>
-                          <span>
-                            {t('work.tip')}: {tips[turn % tips.length]}
-                          </span>
-                        </div>
-                      )}
-                      {status === 'working' && (
-                        <div
-                          className="working-time"
-                          aria-live="off"
-                        >
-                          <Elapsed from={lastStart} />
-                          {turnStat && turnStat.stat.length > 0 && (
-                            <LiveFiles
-                              at={turnStat}
-                              changes={changes}
-                            />
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <TurnStatus
+                      line={line}
+                      from={lastStart}
+                      to={line.k === 'off' ? events.at(-1)?.ts : undefined}
+                      wait={since(pendingApproval(k)?.ts ?? lastStart)}
+                      host={host}
+                      turnStat={turnStat}
+                      changes={changes}
+                    />
                   </div>
                 )}
                 {status === 'released' && (

@@ -10,7 +10,7 @@ import { chipTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { summary } from '../../client/running.ts'
 import { peekPrs } from '../../client/scope.ts'
-import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
+import { omittedOf, openTodos } from '../../client/steps.ts'
 import {
   canResume,
   state,
@@ -23,6 +23,7 @@ import {
   liveBlocks,
   setInView,
   taskRuns,
+  pendingApproval,
 } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
@@ -39,6 +40,7 @@ import {
   openKey,
   pendingMatched,
   type OpenKey,
+  turnLine,
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
@@ -238,6 +240,7 @@ export function transcriptView(m: TranscriptViewModel) {
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
+  const turnLn = cur && turnLine(cur.session, cur.host.connected, evs?.at(-1))
   const turnRuns = !!cur && midTurn(cur.session.status),
     liveFrom = turnRuns && started ? started.seq : Infinity // the live turn's entries: past its turn_start
   const liveRows = cur && turnRuns && (
@@ -463,13 +466,15 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
         {!turns.length && liveRows}
         {showPending && pendingSend && <PendingSendRow p={pendingSend} />}
-        {cur?.session.status === 'working' && started && (
+        {turnLn && started && (
           <Working
-            from={turnSince(cur.key, started)}
-            turn={started.turn}
-            step={evs && nowStep(evs, state.pending.get(cur.key))}
+            line={turnLn}
+            from={turnSince(cur!.key, started)}
+            to={turnLn.k === 'off' ? evs?.at(-1)?.ts : undefined}
+            wait={turnLn.k === 'ask' ? (pendingApproval(cur!.key)?.ts ?? started.ts) : undefined}
+            host={cur!.host.name}
             width={mainW - 5}
-            stat={cur.session.turnStat?.stat}
+            stat={cur!.session.turnStat?.stat}
             diffKey={!!at?.p.git}
           />
         )}

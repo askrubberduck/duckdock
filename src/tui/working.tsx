@@ -1,75 +1,73 @@
-import { useState } from 'react'
-
-import { TICK_MS, useElapsed, useTick } from '../client/clock.ts'
+import { spinFrame, useElapsed, useTick } from '../client/clock.ts'
 import { statFoot } from '../client/look.ts'
-import { readTips } from '../client/prefs.ts'
-import type { nowStep } from '../client/steps.ts'
-import { workingText } from '../client/transcript.ts'
+import { todoCount } from '../client/steps.ts'
+import type { TurnLine } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { DiffStat } from '../protocol.ts'
 import { cut, KEYS, keyText } from './keys.ts'
 import { C } from './views.tsx'
 
-const RIPPLE = ['·', '∘', '○', '◯', '○', '∘']
 const TURN_DIFF = keyText(KEYS.find((b) => b.id === 'turnDiff')!)
 
+// The one line at the transcript's end (transcript.ts turnLine), as the app's chat.tsx TurnStatus. from: the turn's
+// start; to: its clock stopped (the host offline); wait: the human's wait's start.
 export function Working({
+  line,
   from,
-  turn,
-  step,
+  to,
+  wait,
+  host,
   width,
-  tips,
   stat,
   diffKey,
 }: {
+  line: TurnLine
   from: number
-  turn: number
-  step?: ReturnType<typeof nowStep>
+  to?: number
+  wait?: number
+  host: string
   width: number
-  tips?: boolean // absent: the prefs file's, read once a turn (readTips)
-  stat?: DiffStat[] // Session.turnStat's: the turn's files so far, beside its time
+  stat?: DiffStat[] // Session.turnStat's: the turn's files so far
   diffKey?: boolean // its key (turnDiff) opens their diff: a git project's
 }) {
   useTick(true)
-  const [tip] = useState(() => tips ?? readTips())
-  const now = Date.now()
-  const age = useElapsed(step?.at) || undefined,
-    total = useElapsed(from)
-  const list = t('work.tipsTui').split('\n')
-  const f = stat && statFoot(stat)
+  const total = useElapsed(from, to, true),
+    waited = useElapsed(line.k === 'ask' ? wait : undefined, undefined, true)
+  const mark =
+    line.k === 'ask' ? (
+      <span fg={C.warn}>!</span>
+    ) : line.k === 'off' || line.k === 'retry' ? (
+      <span fg={C.dim}>•</span>
+    ) : (
+      <span fg={C.dim}>{spinFrame(Date.now())}</span>
+    )
+  const f = line.k === 'work' && stat ? statFoot(stat) : undefined
+  const n = line.k === 'work' && line.todos ? todoCount(line.todos) : undefined
+  const what =
+    line.k === 'ask'
+      ? `${t(line.plan ? 'turn.plan' : 'turn.ask')} ${waited}`
+      : line.k === 'retry'
+        ? line.text
+        : line.k === 'compact'
+          ? t('turn.compact')
+          : line.k === 'off'
+            ? t('chat.hostOffline', { host })
+            : undefined
+  const tail = what ? `  ${t('turn.total')} ${total}` : ''
   return (
     <box
-      flexDirection="column"
+      flexDirection="row"
       marginTop={1}
       flexShrink={0}
     >
-      <box flexDirection="row">
-        <text
-          fg={C.text}
-          wrapMode="none"
-          flexGrow={1}
-        >
-          <span fg={C.dim}>{RIPPLE[Math.floor(now / TICK_MS) % RIPPLE.length]}</span>{' '}
-          {cut(step?.text ? `${step.text}…` : workingText(turn), width - (age?.length ?? 0) - 3)}
-        </text>
-        {age && (
-          <text
-            fg={C.text}
-            wrapMode="none"
-            flexShrink={0}
-          >
-            {` ${age}`}
-          </text>
-        )}
-      </box>
-      {tip && (
-        <text fg={C.dim}>
-          {'  ⎿  '}
-          {t('work.tip')}: {list[turn % list.length]}
-        </text>
-      )}
-      <text fg={C.dim}>
-        {total}
+      <text
+        fg={C.text}
+        wrapMode="none"
+        flexGrow={1}
+      >
+        {mark} {what ? cut(what, width - tail.length - 2) : total}
+        {n && ` · ${t('turn.todos', { done: n.done, total: n.total })}`}
+        {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
         {f && f.files > 0 && (
           <>
             {` · ${tn('count.files', f.files)} `}
@@ -83,6 +81,7 @@ export function Working({
             )}
           </>
         )}
+        {tail && <span fg={C.dim}>{tail}</span>}
       </text>
     </box>
   )
