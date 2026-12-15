@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_NAME, syncState, usd } from '../client/look.ts'
-import { ago, state, msg, notifyError } from '../client/store.ts'
+import { ago, state, msg, notifyError, readEnded } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind, type Workspace, type WorkspaceStatus } from '../protocol.ts'
@@ -163,7 +163,7 @@ export function Status({
   done: () => void
   confirm: Confirm
 }) {
-  useEffect(() => void (err && notifyError(err)), [err])
+  useEffect(() => readEnded(`load:status:${host}/${ws.id}`, err ?? undefined), [err, current])
   // useLoad clears its value on failure. Only this read-only view keeps the last successful snapshot.
   const [last, setLast] = useState<{ host: string; id: Workspace['id']; data: WorkspaceStatus }>()
   useEffect(() => {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
-import { run } from '../../client/store.ts'
+import { readEnded } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { kbd } from '../keys.ts'
@@ -32,16 +32,18 @@ export function NativePane({
   const live = useRef(true)
   useEffect(() => {
     live.current = true
-    void run(nativeArgv(client.call, host, s, () => live.current).then((a) => live.current && setArgv(a)))
+    nativeArgv(client.call, host, s, () => live.current).then(
+      (a) => (readEnded(`native:${host}/${s.id}`), live.current && setArgv(a)),
+      (e: unknown) => readEnded(`native:${host}/${s.id}`, e),
+    )
     return () => void (live.current = false)
   }, [host, s.id])
   // Unmounted, the chat is back already: a late reclaim here would end the next native view.
   const ended = (code: number) =>
     live.current
-    && void run(
-      nativeEnded(client.call, host, s.id, code, () => live.current).then(
-        (gone) => !gone && live.current && setDropped(true),
-      ),
+    && void nativeEnded(client.call, host, s.id, code, () => live.current).then(
+      (gone) => !gone && live.current && setDropped(true),
+      (e: unknown) => readEnded(`native:${host}/${s.id}`, e),
     )
   return (
     <>

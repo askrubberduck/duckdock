@@ -56,7 +56,18 @@ import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type
 
 export { key, msg, wsLabel, type Key }
 export { allEvents, hasOlder, loadOlder, pinned, reach, release, turnSince } from './events.ts'
-export { clear, dismiss, hold, noticeActs, notify, notifyAct, notifyError, run, type Notice } from './notices.ts'
+export {
+  clear,
+  dismiss,
+  hold,
+  noticeActs,
+  notify,
+  notifyAct,
+  notifyError,
+  readEnded,
+  run,
+  type Notice,
+} from './notices.ts'
 
 export const state = {
   // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
@@ -902,10 +913,12 @@ export function connect(client: Client, seen?: SeenStore) {
       return void scope
         .emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() })
         .catch(console.error)
-    // conn.ts's failure (no workspace) lasts while its host is down
+    // A workspace's lasts while it is listed; conn.ts's failure (no workspace) while its host is down.
     if (u.type === 'notice')
       return void (u.host
-        ? notify(u.text, undefined, { cause: !u.workspace && u.text.startsWith('✕') ? `host:${u.host}` : undefined })
+        ? notify(u.text, undefined, {
+            cause: u.workspace ? `ws:${u.host}/${u.workspace}` : u.text.startsWith('✕') ? `host:${u.host}` : undefined,
+          })
         : serveRefused(u.text))
     if (u.type === 'output') {
       const k = key(u.host, u.session)

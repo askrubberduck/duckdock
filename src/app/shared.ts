@@ -16,7 +16,7 @@ import {
 } from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
-import { bump, notify, state, type SeenStore, notifyError } from '../client/store.ts'
+import { bump, clear, notify, state, type SeenStore, notifyError } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
@@ -106,11 +106,11 @@ let client: Serve
 const sj = sync({
   ready: () => !!snap && client.connected(), // else the next connection's snapshot sends it
   apply: (b) => client.stateApply(b),
-  pushed: () => (show(), sj.flush()),
+  pushed: () => (clear('load:shared'), show(), sj.flush()),
   failed: (e) =>
     isKind(e, 'disconnected')
       ? sj.flush() // its snapshot found this batch in flight: sent again, same seqs
-      : notifyError(e), // kept, shown; sent again on the next connection
+      : notifyError(e, 'error', { cause: 'load:shared' }), // kept, shown; sent again on the next connection
   busy: () => void setTimeout(sj.flush, 250),
   tooLong: () => notify(t('shared.tooLong'), 'error'),
   done(b, r) {

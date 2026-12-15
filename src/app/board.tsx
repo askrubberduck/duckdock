@@ -37,7 +37,7 @@ import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { AGENT_NAME, clock } from '../client/look.ts'
-import { notifyError, state, run } from '../client/store.ts'
+import { state, run } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   MAX_MESSAGE,
@@ -127,9 +127,7 @@ export function Board({
     placed.current = false
     followBoard(client)
     setRead(false)
-    readBoard(client.call, host, project)
-      .catch((e) => live && notifyError(e))
-      .finally(() => live && setRead(true))
+    void readBoard(client.call, host, project).then(() => live && setRead(true))
     return () => void (live = false)
   }, [host, project])
   // the project's factory items: its tickets' states (read after the board, before its seen)

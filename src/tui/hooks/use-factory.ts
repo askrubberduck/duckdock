@@ -32,7 +32,7 @@ export function useFactory(m: FactoryModel) {
   // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
   const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
   // The views lab: each build's end that hostd says (as the app's toast), whichever client started it.
-  useViewEnds(client, viewsOn(), ({ v, target }) => viewSaid(v.name, target, v))
+  useViewEnds(client, viewsOn(), ({ host, v, target }) => viewSaid(host, v.name, target, v))
 
   // each connected host's calls (calls: its list's), then its list again
   const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>

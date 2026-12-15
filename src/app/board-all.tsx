@@ -20,7 +20,7 @@ import {
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { clock } from '../client/look.ts'
-import { notifyError, state, run } from '../client/store.ts'
+import { state, run } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
@@ -54,7 +54,7 @@ export function BoardAll({
   openTicket?: (key: string) => void
 }) {
   const scopes = feedScopes(state.hosts, { host, project })
-  const { posts, where, home, loaded } = useFeedAll(client, scopes, { fail: notifyError })
+  const { posts, where, home, loaded } = useFeedAll(client, scopes)
   const [v, setV] = useState<View>({ k: 'all' })
   const [to, setTo] = useState(() => scopeOf(scopes, host, project)?.key ?? scopes[0]?.key ?? '')
   const [text, setText] = useState('')

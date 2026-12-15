@@ -1,7 +1,7 @@
 import { readLabs } from '../client/prefs.ts'
 import { notify } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
-import { lastLine } from '../client/views.ts'
+import { lastLine, viewCause } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import { type Params, type ViewState } from '../protocol.ts'
 import type { Links } from './hooks/use-links.ts'
@@ -20,11 +20,13 @@ export function viewsLab(m: ViewsLabModel) {
     call(host, 'view.open', p).then(({ port }) => void openLink(`http://localhost:${port}`, 'host', host))
   const openView = (host: string, p: Params<'view.open'>) => run(openP(host, p))
   // A build's end (useViewEnds) said as the app's toast is (ready, or failed with its log's last line).
-  const viewSaid = (name: string, key: string, s: { state: string; log?: string }) =>
+  const viewSaid = (host: string, name: string, key: string, s: { state: string; log?: string }) =>
     notify(
       s.state === 'failed'
         ? `✕ ${t('view.toastFailed', { name, key, line: lastLine(s.log) })}`
         : `✓ ${t('view.toastReady', { name, key })}`,
+      undefined,
+      { cause: viewCause(host, key, name) },
     )
   // view.run: hostd says its end (useViewEnds)
   const rebuildP = (host: string, p: Params<'view.run'>) => call(host, 'view.run', p)

@@ -1,8 +1,8 @@
 // Notices: info and ok go after 6 s, an error after 15 s. An error with a cause or an action of its own (Log, Terminal)
 // stays until clear(cause) or dismiss(id); so does serve's standing one. hold() stops a notice's timer while the human
 // reads it. A notice with a cause replaces the live one with that cause (its count goes up if the text is the same).
-// Otherwise the same text and level as the newest notice counts up instead of stacking, unless alone (one with an
-// action of its own: Undo). level omitted: a "✕ " text is an error, anything else info (the TUI's callers and conn.ts's
+// Otherwise the same text and level as the newest notice counts up instead of stacking, unless it has an action of
+// its own (Undo). level omitted: a "✕ " text is an error, anything else info (the TUI's callers and conn.ts's
 // notices still mark errors so). The "✕ " is not part of a notice's text. notify("") does nothing.
 // store.ts imports this module back: read its imports inside functions only, never at load.
 import { t } from '../i18n/index.ts'
@@ -44,7 +44,7 @@ function arm(n: Notice) {
 export function notify(
   msg: string,
   level?: NoticeLevel,
-  { alone = false, down = false, cause, act }: { alone?: boolean; down?: boolean; cause?: string; act?: Act } = {},
+  { down = false, cause, act }: { down?: boolean; cause?: string; act?: Act } = {},
 ): number {
   if (!msg) return 0
   const text = msg.replace(/^✕ /, '')
@@ -55,8 +55,7 @@ export function notify(
   const standing = down && offline > 0 ? ns.find((n) => n.id === offline) : undefined
   const caused = !standing && cause ? ns.find((n) => n.cause === cause) : undefined
   const repeat = (x?: Notice) => x?.text === text && x.level === level
-  const same =
-    standing ?? (caused ? (repeat(caused) ? caused : undefined) : !alone && !act && repeat(last) ? last : undefined)
+  const same = standing ?? (caused ? (repeat(caused) ? caused : undefined) : !act && repeat(last) ? last : undefined)
   const n: Notice = same
     ? { ...same, ts: Date.now(), count: same.count + 1 }
     : {
@@ -89,12 +88,15 @@ export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
 // A notice with an action of its own (the app's toast shows its button): Undo, a view's Open or Log.
 export const noticeActs = new Map<number, Act>()
 export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void, cause?: string) =>
-  void notify(msg, level, { alone: true, act: { label, run }, cause })
+  void notify(msg, level, { act: { label, run }, cause })
 // The live notice of this cause goes: what it said is no longer true.
 export function clear(cause: string) {
   const n = state.notices.find((x) => x.cause === cause)
   if (n) dismiss(n.id)
 }
+// A read under cause ended: e, its failure's toast; none, a good read, which clears that toast.
+export const readEnded = (cause: string, e?: unknown) =>
+  e === undefined ? clear(cause) : void notifyError(e, 'error', { cause })
 // on: the human reads the notice (the app's toast under the pointer): its timer stops; off: it starts over.
 export function hold(id: number, on: boolean) {
   const n = state.notices.find((x) => x.id === id)
@@ -109,10 +111,20 @@ export function dismiss(id: number) {
   state.notices = ns
   bump('notices')
 }
-// Each sync: a host that is connected again, or no longer listed, no longer causes its notices.
-export function checkHosts(hosts: readonly { name: string; connected: boolean }[]) {
-  const down = new Set(hosts.filter((h) => !h.connected).map((h) => `host:${h.name}`))
-  for (const n of state.notices) if (n.cause?.startsWith('host:') && !down.has(n.cause)) dismiss(n.id)
+// Each sync: a host that is connected again, or no longer listed, no longer causes its notices; nor does a workspace
+// that left its host's list (a host off line keeps them: its list is not known).
+export function checkHosts(
+  hosts: readonly { name: string; connected: boolean; workspaces: readonly { id: string }[] }[],
+) {
+  const of = new Map(hosts.map((h) => [h.name, h]))
+  const gone = (c: string) => {
+    if (c.startsWith('host:')) return of.get(c.slice(5))?.connected !== false
+    if (!c.startsWith('ws:')) return false
+    const at = c.indexOf('/'),
+      h = of.get(c.slice(3, at))
+    return !h || (h.connected && !h.workspaces.some((w) => w.id === c.slice(at + 1)))
+  }
+  for (const n of state.notices) if (n.cause && gone(n.cause)) dismiss(n.id)
 }
 
 // ws.ts (over serve): one standing notice while serve is down, once it has been up. connect() passes its client's

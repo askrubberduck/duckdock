@@ -2,6 +2,7 @@ import { expect, jest, test } from 'bun:test'
 
 import type { Notice } from '../client/store.ts'
 import type { Client, ClientUpdate } from '../client/types.ts'
+import { asWorkspaceId } from '../ids.ts'
 import { notices, shown, sync } from './notices.ts'
 
 const n = (id: number, text: string, level: Notice['level'] = 'info', count = 1): Notice => ({
@@ -85,4 +86,28 @@ test('an action error goes after 15 s; hover holds it', async () => {
   } finally {
     jest.useRealTimers()
   }
+})
+
+test("a workspace's notice stays while the workspace is listed and goes with it", async () => {
+  const { connect, state } = await import('../client/store.ts')
+  let workspaces = [{ id: 'w1', name: 'w1' }]
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const client = {
+    hosts: () => [{ name: 'box', connected: true, projects: [], workspaces, sessions: [] }],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async () => [],
+  } as unknown as Client
+  const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
+  state.notices = []
+  connect(client)
+  send({ type: 'hosts' })
+  send({ type: 'notice', host: 'box', workspace: asWorkspaceId('w1'), text: '✕ w1: files not copied: .env' })
+  await Bun.sleep(0)
+  send({ type: 'hosts' })
+  expect(shown(notices()).map((x) => x.text)).toEqual(['w1: files not copied: .env'])
+  workspaces = []
+  send({ type: 'hosts' })
+  await Bun.sleep(0)
+  send({ type: 'hosts' })
+  expect(shown(notices())).toEqual([])
 })

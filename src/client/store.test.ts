@@ -736,8 +736,9 @@ test('notices: levels, info and ok expire after 6 s, errors after 15 s, repeats 
 })
 
 test('a notice with an action of its own (Undo) keeps its own id: repeats do not count up into one', () => {
-  const a = notify('Archived w', 'ok', { alone: true }),
-    b = notify('Archived w', 'ok', { alone: true })
+  const act = { label: 'Undo', run: () => {} }
+  const a = notify('Archived w', 'ok', { act }),
+    b = notify('Archived w', 'ok', { act })
   expect(a).not.toBe(b)
   ;[a, b].forEach(dismiss)
 })

@@ -69,7 +69,7 @@ export function useBoard(m: BoardModel) {
     project = one?.project,
     at = one && `${host}/${project}`
   const scopes = open?.all ? feedScopes(state.hosts, { host: open.host, project: open.project }) : null
-  const every = useFeedAll(client, scopes, { term: termPost, fail: (e) => void run(Promise.reject(e)) })
+  const every = useFeedAll(client, scopes, { term: termPost })
   // A post's host and project: all projects', the copy it was read from; else the board's.
   const homeOf = (b: BoardPop, p: Post | undefined): { host: string; project: ProjectId } | undefined =>
     b.all ? p && every.home.get(p.id) : b
@@ -112,7 +112,7 @@ export function useBoard(m: BoardModel) {
     // a failed seen is dropped (the human, 2026-11-29: as the app); the next open asks again
     const seen = () => void call(host, 'board.seen', { project }).catch(() => {})
     followBoard(client)
-    void run(readBoard(call, host, project))
+    void readBoard(call, host, project)
     seen()
     return onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
   }, [at])

@@ -17,7 +17,7 @@ import {
 import type { LineRange } from '../client/line-threads.ts'
 import { FILE_ROLE } from '../client/look.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
-import { notify, sessionOf, state, type Key } from '../client/store.ts'
+import { clear, notify, sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -430,7 +430,7 @@ export function useDiff(
     const t = diffParams(pick, chatId)
     const at = { for: asked, host, ws, ...('base' in t && { base: t.base }) }
     client.call(host, 'workspace.diff', { id: ws, ...t }).then(
-      (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length)),
+      (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length), clear(`load:diff:${host}/${ws}`)),
       // the commits listed stay: the chip still offers them
       // serve or the host down: the rerun on reconnect fetches it
       (e: Error) =>
@@ -438,7 +438,7 @@ export function useDiff(
         && !isKind(e, 'disconnected')
         && state.hosts.find((h) => h.name === host)?.connected
         && (setRes((x) => ({ patch: '', stat: [], commits: x?.commits, ...at })),
-        notify(`diff: ${e?.message ?? e}`, 'error')),
+        notify(`diff: ${e?.message ?? e}`, 'error', { cause: `load:diff:${host}/${ws}` })),
     )
     return () => void (live = false)
   }, [asked, up, on])
