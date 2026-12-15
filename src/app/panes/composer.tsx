@@ -310,14 +310,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
                 connected={cur.host.connected}
                 session={cur.session}
               />
-              {pct !== undefined && !phone && (
-                <span
-                  aria-hidden="true"
-                  className="tray-context muted"
-                >
-                  {t('ctx.title')} {pct}%
-                </span>
-              )}
             </div>
           </div>
           <QueueStrip
@@ -393,7 +385,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         && !text.trim()
         && !att.atts.length && (
           <button
-            className="btn sm send-btn"
+            className="btn sm send-btn stop"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}
             aria-label={t('cmd.interrupt')}
             onClick={() => interrupt()}
