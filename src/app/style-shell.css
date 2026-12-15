@@ -351,13 +351,44 @@ html:not(.phone, .tablet) .side.rail {
 .ws-open > .trunc {
   display: block;
 }
-/* a project's second level: full-width rows, the glyph under the project's name (12 px pad + chevron + gap) */
+/* a project's second level: full-width rows, the glyph a step right of the project's chevron; a row with no glyph
+   (empty state, history) puts its text on the names' column */
+.side {
+  --ws-indent: var(--sp-6);
+  --ws-text: calc(var(--ws-indent) + var(--t-sm) + var(--sp-2)); /* the names' column: indent, mark slot (1em), gap */
+}
 .nav-it.ws {
   position: relative;
-  padding: 0 var(--sp-3) 0 var(--sp-8);
+  padding: 0 var(--sp-3) 0 var(--ws-indent);
 }
 .side .nav-it.indent:not(.ws) {
-  padding-left: var(--sp-8);
+  padding-left: var(--ws-text);
+}
+/* side.tsx emptyRow: "No chats" in muted text; on hover or focus "+ New chat" in its place (no hover: the act only) */
+.nav-it.empty {
+  color: var(--fg-muted);
+}
+.nav-it.empty:disabled {
+  cursor: default;
+  background: none;
+}
+.nav-it.empty .empty-on,
+.nav-it.empty:not(:disabled):is(:hover, :focus-visible) .empty-off {
+  display: none;
+}
+.nav-it.empty:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--fg);
+}
+.nav-it.empty:not(:disabled):is(:hover, :focus-visible) .empty-on {
+  display: block;
+}
+@media (hover: none) {
+  .nav-it.empty:not(:disabled) .empty-off {
+    display: none;
+  }
+  .nav-it.empty:not(:disabled) .empty-on {
+    display: block;
+  }
 }
 html:not(.phone, .tablet) .nav-it.ws {
   min-height: 28px;
@@ -648,15 +679,14 @@ input.rename {
 .mi > .tag {
   margin-right: var(--sp-1);
 }
-/* a chats-layout project's history (chat-history.tsx), its last row */
+/* a chats-layout project's history (chat-history.tsx), its last row: its icon in the mark slot, its text on the names' column */
 .proj-hist {
   min-height: var(--h-xs);
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--sp-2);
   width: 100%;
-  padding: 0 var(--sp-2) 0 var(--ws-indent);
+  padding: 0 var(--sp-3) 0 var(--ws-indent);
   border: 0;
   background: transparent;
   color: var(--fg-muted);
