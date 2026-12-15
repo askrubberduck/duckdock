@@ -81,11 +81,10 @@ export interface SettingsView {
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 
-// One factory key's edit, judged where it is written: the client's screen (client/factory-keys.ts) and hostd's
-// settings.setLocal edit. path: the key under [factory], dotted.
+// One factory key's edit, judged where hostd writes it (settings.setLocal). path: the key under [factory], dotted.
 type KeyView = Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from' | 'effective'>
 type KeyLayer = Exclude<SettingsLayer, 'file'>
-export const at = (o: unknown, path: string): unknown =>
+const at = (o: unknown, path: string): unknown =>
   path
     .split('.')
     .reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), o)
@@ -112,7 +111,7 @@ export function keyPatch(
   return patchAt(path, x)
 }
 // Whether a layer may edit a key: one the trusted project file sets is the file's, read-only in a project's layers.
-export const editableIn = (r: { from: SettingsLayer | 'default' }, layer: SettingsLayer) =>
+const editableIn = (r: { from: SettingsLayer | 'default' }, layer: SettingsLayer) =>
   r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
 // Why a merge key is read-only in a layer (an i18n key's tail). A merge table turns automatic merging on by being there,
 // so a row never writes one: editable only in a copy's local layer that already has its own, while it applies. Over

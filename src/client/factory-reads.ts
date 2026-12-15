@@ -6,10 +6,13 @@
 // bound it; forget a key on its last leave if that grows.
 import { useEffect } from 'react'
 
-import type { FactoryItem, ProjectId, Result } from '../protocol.ts'
+import { type FactoryItem, type ProjectId, type Result, RUNNING } from '../protocol.ts'
 import { off } from './host-domain.ts'
+import { groupList, kitSource } from './kit-look.ts'
+import { useGroups, useHostGroups } from './kit-reads.ts'
 import { noteMotion } from './motion.ts'
-import { readHost, readKey, scope, useDomainValue } from './scope.ts'
+import { readGroups, readHost, readKey, readKits, readSettings, scope, useDomainValue } from './scope.ts'
+import { state } from './store.ts'
 import { FACTORY_FALLBACK_MS } from './ticket-lane.ts'
 import type { Client } from './types.ts'
 
@@ -211,3 +214,63 @@ export function useFactoryCounts(client: Pick<Client, 'call' | 'on'>, hosts: str
     }),
   )
 }
+
+// The most common of xs (a group's value; the hosts off it are its exceptions).
+const common = <T>(xs: T[]) =>
+  xs.toSorted((a, b) => xs.filter((x) => x === b).length - xs.filter((x) => x === a).length)[0]
+// A host's own factory.on: true runs every project's line, false none, unset (auto) only projects with their own
+// [factory] (settings-layers.ts). Written as FAC_ON's value; null clears it.
+export const FAC_ON = { on: true, auto: null, off: false } as const
+export type FacOn = keyof typeof FAC_ON
+const onOf = (x: boolean | undefined): FacOn => (x === undefined ? 'auto' : x ? 'on' : 'off')
+// Settings › Factory's capacity, the app's page and the TUI's popup: by host group, each connected host's own on and
+// wip (factory.wip, its slots), read while on. A group's on and wip: its hosts' one value, else undefined (mixed); busy: its hosts' running items over total, their slots (undefined: a host without a cap). out: the hosts
+// whose on or wip is not their group's most common. null: the groups not read yet.
+export function useCapacity(client: Pick<Client, 'call' | 'on'>, on = true) {
+  const up = on ? state.hosts.filter((x) => x.connected).map((x) => x.name) : []
+  useEffect(
+    () => up.forEach((h) => void Promise.all([readSettings(client.call, h), readKits(client.call, h)]).catch(() => {})),
+    [up.join()],
+  ) // each host's own values, its group
+  const src = on ? (kitSource() ?? '') : ''
+  useEffect(() => void (src && readGroups(client.call, src).catch(() => {})), [src])
+  const groups = useGroups(src)
+  const at = useHostGroups(src)
+  // each host's own wip and on; a string: a stable value between renders
+  const own: Record<string, { wip?: number; on: FacOn }> = JSON.parse(
+    useDomainValue('hosts', (st) =>
+      JSON.stringify(
+        Object.fromEntries(
+          up.map((x) => {
+            const f = st.by[x]?.reads.settings?.v?.host.factory
+            return [x, { wip: f?.wip, on: onOf(f?.on) }]
+          }),
+        ),
+      ),
+    ),
+  )
+  const lists = useFactoryLists(client, up, on)
+  if (!groups) return null
+  return groupList(groups).map((g) => {
+    const hosts = up.filter((h) => at[h] === g.id)
+    const wips = hosts.map((h) => own[h]?.wip),
+      ons = hosts.map((h) => own[h]?.on ?? 'auto')
+    const wip = common(wips),
+      one = common(ons)
+    return {
+      g,
+      hosts,
+      wip: new Set(wips).size === 1 ? wips[0] : undefined,
+      on: new Set(ons).size === 1 ? ons[0] : undefined,
+      busy: hosts.reduce((n, h) => n + (lists[h]?.items.filter((i) => RUNNING.includes(i.state)).length ?? 0), 0),
+      total: wips.includes(undefined) ? undefined : wips.reduce<number>((n, w) => n + (w ?? 0), 0),
+      out: hosts.filter((_, i) => wips[i] !== wip || ons[i] !== one),
+    }
+  })
+}
+export type Capacity = NonNullable<ReturnType<typeof useCapacity>>
+// A group's on or slots, written to each of its hosts' own layer; then their settings read again.
+export const setOnHosts = (call: Client['call'], hosts: string[], factory: { wip: number } | { on: boolean | null }) =>
+  Promise.all(hosts.map((h) => call(h, 'settings.setHost', { patch: { factory } }))).then(() =>
+    hosts.forEach((h) => void readSettings(call, h).catch(() => {})),
+  )

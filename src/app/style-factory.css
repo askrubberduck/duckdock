@@ -114,91 +114,7 @@
   padding-top: var(--sp-2);
 }
 
-/* Settings › host › Factory (settings-host-factory.tsx): a key a row, the layer its value comes from as a chip */
-.fac-pick .dd-sel {
-  max-width: 220px;
-}
-.fac-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: var(--sp-2) 0;
-}
-.fac-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-.fac-table th,
-.fac-table td {
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: middle;
-}
-.fac-table th {
-  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
-  color: var(--fg-muted);
-}
-.fac-table th:first-child {
-  width: 26%;
-}
-.fac-table.tasks th:first-child {
-  width: 12%;
-}
-.fac-table.tasks th:is(:nth-child(5), :nth-child(6), :nth-child(7)) {
-  width: 8%;
-}
-.fac-table.tasks th:nth-child(3) {
-  width: 14%;
-}
-.fac-table.pool th:first-child {
-  width: 5%;
-}
-.fac-table td.key {
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  overflow-wrap: anywhere;
-}
-.fac-table td.key .d {
-  display: block;
-  font: var(--t-xs)/var(--lh-xs) var(--font-sans);
-  color: var(--fg-muted);
-}
-/* a field's error (settings-host-factory.tsx): its own line under the field */
-.fac-err {
-  display: block;
-  flex-basis: 100%;
-  order: 1;
-}
-.fac-in {
-  width: 112px;
-  height: var(--h-sm);
-  padding: 0 var(--sp-2);
-}
-.fac-in:is(textarea) {
-  height: auto;
-  padding: var(--sp-1) var(--sp-2);
-  resize: vertical;
-}
-.fac-in.brief {
-  width: 100%;
-}
-.fac-in.inh {
-  border-style: dashed;
-  background: transparent;
-  color: var(--fg-muted);
-}
-.ovr {
-  display: block;
-  margin-top: var(--sp-1);
-  font-size: var(--t-xs);
-  line-height: var(--lh-xs);
-  color: var(--fg-muted);
-}
-.pool-acts {
-  white-space: nowrap;
-}
+/* Settings: the layer a value comes from as a chip (settings-host-factory.tsx chip) */
 .src {
   display: inline-flex;
   align-self: flex-start;
@@ -229,19 +145,6 @@
 .src.struck {
   text-decoration: line-through;
   opacity: 0.6;
-}
-.fac-table .st {
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-2);
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-}
-.fac-table .st.ok {
-  color: var(--ok);
-}
-.fac-table .st.out {
-  background: var(--warn-soft);
-  color: var(--warn);
 }
 
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */

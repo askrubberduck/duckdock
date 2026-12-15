@@ -159,16 +159,12 @@ export const TERMS: Record<PageK, () => string[]> = {
     'signing sign gpg ssh key commit.gpgsign',
   ],
   factory: () => [
-    'factory line wip limits budget class reviewers pool roles queue intake check protected merge signoff admin',
-    t('factorySettings.group.line'),
-    t('factorySettings.group.classes'),
-    t('factorySettings.group.queue'),
-    t('factorySettings.group.merge'),
-    t('factorySettings.key.protected'),
-    t('factorySettings.key.intake.status'),
-    t('factorySettings.group.code'),
-    t('factorySettings.group.review'),
-    t('factorySettings.group.roles'),
+    'factory line wip slots capacity enabled builder reviewers check',
+    t('factorySettings.row.builder'),
+    t('factorySettings.row.retries'),
+    t('factorySettings.row.check'),
+    t('factorySettings.row.review'),
+    t('factorySettings.slots.group'),
   ],
 }
 // A host's tabs' search terms beyond their titles.
@@ -251,11 +247,5 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
     t('spawn.title'),
     t('settings.project.effective'),
     'prompt instructions views plan style layout feed',
-  ],
-  factory: () => [
-    'line wip limits classes roles intake check protected merge signoff admin',
-    t('factorySettings.group.merge'),
-    t('factorySettings.key.protected'),
-    t('factorySettings.key.intake.status'),
   ],
 }
