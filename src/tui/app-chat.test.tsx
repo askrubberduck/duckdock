@@ -69,7 +69,7 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
 // busy, a confirm asks, y pulls with force.
 test('sync: a branch behind its upstream shows ↓N, P pulls it level after a busy confirm', async () => {
   const h = await onPr42('w')
-  await h.until('the sync line', (s) => /sync: ↑0 ↓2 2 to pull · fetched 5m/.test(s) && s.includes('→ origin/'))
+  await h.until('the sync line', (s) => /sync: ↑0 ↓2 2 to pull · last fetch 5m/.test(s) && s.includes('→ origin/'))
   await h.keys('P')
   await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
   h.later(400) // CONFIRM_DELAY
