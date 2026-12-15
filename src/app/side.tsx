@@ -220,7 +220,6 @@ export interface SideActions {
   newChat: (g: Group) => void // the chats layout's + (acts/workspace.ts)
   pickChat: (host: string, s: Session) => void
   pickWs: (host: string, wsId: string) => void
-  pickProject: (host: string, id: string) => void
   projectSettings: (host: string, p: Project) => void
   setRenaming: (k: string | null) => void
   waitingLine: (x: Others[number]) => React.ReactNode
@@ -320,7 +319,6 @@ export function Sidebar({
     newWs,
     pickChat,
     pickWs,
-    pickProject,
     projectSettings,
     setRenaming,
     waitingLine,
@@ -609,6 +607,30 @@ export function Sidebar({
         <span className="trunc">{label}</span>
       </span>
     </div>
+  )
+
+  // An open project with nothing under it: one row that says so and, on hover or focus, turns into the new one's act.
+  // run false: no host can make one, the row only says so.
+  const emptyRow = (label: string, act: string, run: false | (() => void)) => (
+    <button
+      type="button"
+      className="nav-it indent ws empty"
+      disabled={!run}
+      onClick={run || undefined}
+    >
+      <span className="lead grow">
+        <span className="glyph">
+          <span className="empty-on">
+            <Icon
+              name="plus"
+              size={12}
+            />
+          </span>
+        </span>
+        <span className="trunc empty-off">{label}</span>
+        <span className="trunc empty-on">{act}</span>
+      </span>
+    </button>
   )
 
   // A chat's row (the chats layout): its mark, title, and at its end the branch of its workspace when that is not the
@@ -1113,21 +1135,11 @@ export function Sidebar({
                           {chats.map(chatLine)}
                         </>
                       ) : (
-                        <div className="nav-it indent meta">
-                          {t('side.noChats')}
-                          <button
-                            type="button"
-                            className="btn ghost sm"
-                            disabled={!g.on.some((x) => x.h.connected)}
-                            onClick={() => newChat(g)}
-                          >
-                            <Icon
-                              name="plus"
-                              size={12}
-                            />{' '}
-                            {t('side.newChatBtn')}
-                          </button>
-                        </div>
+                        emptyRow(
+                          t('side.noChats'),
+                          t('cmd.newChat'),
+                          g.on.some((x) => x.h.connected) && (() => newChat(g)),
+                        )
                       )}
                       {folder && (
                         <ChatHistory
@@ -1146,14 +1158,7 @@ export function Sidebar({
                       {live.map(wsLine)}
                     </>
                   ) : (
-                    // the project's page: its empty state offers a new workspace
-                    <button
-                      type="button"
-                      className="nav-it indent meta"
-                      onClick={() => pickProject(h0.name, p0.id)}
-                    >
-                      {t('side.noWs')}
-                    </button>
+                    emptyRow(t('side.noWs'), t('newWs.crumb'), addable(g).length > 0 && (() => newWs(g)))
                   ))}
               </div>
             )
