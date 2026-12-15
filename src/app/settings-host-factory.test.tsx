@@ -46,7 +46,7 @@ test('Factory page: each row writes its one call; a group switch writes on to ea
     await settle(r, 40)
     const builder = find((e) => e.type === ModelMenu && e.props.note === t('factorySettings.row.builder'))
     expect(await writes(() => builder.props.set({ agent: 'codex', model: '' }))).toEqual([
-      { factory: { tasks: { code: [{ agent: 'codex' }] } } },
+      { tasks: { code: { models: [{ agent: 'codex' }] } } }, // no list of the line's own: the matrix's row
     ])
     const rounds = find((e) => e.type === Seg && e.props.name === 'factory-retries')
     expect(await writes(() => rounds.props.onChange('3'))).toEqual([{ factory: { retries: 3 } }])

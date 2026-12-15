@@ -27,13 +27,14 @@ test('the rows are the app page: run, gate, capacity by group; each pick writes 
   const pops: Pop[] = [],
     calls: unknown[][] = []
   const rows = factorySettingsItems(
-    { host: 'box', view, groups, slots: undefined },
+    { host: 'box', view, groups, own: [], slots: undefined },
     {
       run: (p) => p,
       setPop: (p) => void pops.push(typeof p === 'function' ? p(pops.at(-1) ?? null)! : p!),
       clock: () => 0,
       put: async (patch) => void calls.push(['put', patch]),
       setHosts: async (hosts, f) => void calls.push(['hosts', hosts, f]),
+      clearOwn: async (hosts) => void calls.push(['clear', hosts]),
     },
   )
   expect(rows.map((x) => [x.left, x.right])).toEqual([

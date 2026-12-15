@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
-import { useCapacity } from '../../client/factory-reads.ts'
+import { useCapacity, useOwnPolicy } from '../../client/factory-reads.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
 import { readHost, readSettings } from '../../client/scope.ts'
 import { notify, state } from '../../client/store.ts'
@@ -37,6 +37,7 @@ export async function dockKeeps(call: Client['call'], hosts: HostState[]) {
 export function useFactorySettings({ call, client, pop, setPop }: FactorySettingsModel) {
   const [fs, setFs] = useState<{ host: string; view: SettingsView }>()
   const groups = useCapacity(client, pop?.k === 'menu' && pop.kind === 'facSettings')
+  const own = useOwnPolicy()
   const load = (host: string) =>
     readHost(call, host, 'settings', {}).then((view) => {
       const file = dockRead()
@@ -57,6 +58,6 @@ export function useFactorySettings({ call, client, pop, setPop }: FactorySetting
     setPop({ k: 'menu', kind: 'facSettings', q: '', idx: 0, host })
     void run(load(host))
   }
-  return { fs, groups, load, dock, saveDock, openFacSettings }
+  return { fs, groups, own, load, dock, saveDock, openFacSettings }
 }
 export type FactorySettingsHook = ReturnType<typeof useFactorySettings>

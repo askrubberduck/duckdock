@@ -15,6 +15,7 @@ export type FacSettingsModel = {
   host: string
   view?: SettingsView
   groups: Capacity | null
+  own: string[] // the hosts with their own policy values (useOwnPolicy)
   slots: Slot[] | undefined
 }
 // put: a patch into the app layer, then the view again; setHosts: a group's on or slots to each of its hosts.
@@ -24,6 +25,7 @@ export type FacSettingsActions = {
   clock: () => number
   put: (patch: unknown) => Promise<unknown>
   setHosts: (hosts: string[], factory: { wip: number } | { on: boolean | null }) => Promise<unknown>
+  clearOwn: (hosts: string[]) => Promise<unknown>
 }
 const ROUNDS = [1, 2, 3]
 const SLOTS = [1, 2, 3, 4]
@@ -33,8 +35,8 @@ const ON_KEY: Record<FacOn, string> = { on: 'o', auto: 'a', off: 'f' }
 // The factory settings, as the app's page: one policy for all projects (the app layer) in three blocks; the hosts set
 // only their capacity, by host group. A row's hint shows over its choice.
 export function factorySettingsItems(
-  { host, view, groups, slots }: FacSettingsModel,
-  { run, setPop, clock, put, setHosts }: FacSettingsActions,
+  { host, view, groups, own, slots }: FacSettingsModel,
+  { run, setPop, clock, put, setHosts, clearOwn }: FacSettingsActions,
 ): Item[] {
   if (!view) return [note(t('common.loading'))]
   const p = policyOf(view, true)
@@ -71,6 +73,17 @@ export function factorySettingsItems(
           Object.fromEntries(ROUNDS.map((n) => [String(n), () => run(put(p.retriesPatch(n)))])),
         ),
     },
+    ...(own.length
+      ? [
+          {
+            id: 'own',
+            left: t('factorySettings.own', { hosts: own.join(', ') }),
+            right: t('factorySettings.ownClear'),
+            fg: C.dim,
+            run: () => run(clearOwn(own)),
+          },
+        ]
+      : []),
     heading(t('factorySettings.block.gate')),
     { left: t('factorySettings.row.check'), right: t('factorySettings.hint.check'), fg: C.dim, keep: true },
     {

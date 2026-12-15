@@ -7,6 +7,7 @@
 import { useEffect } from 'react'
 
 import { type FactoryItem, type ProjectId, type Result, RUNNING } from '../protocol.ts'
+import { ownPolicy } from './factory-keys.ts'
 import { off } from './host-domain.ts'
 import { groupList, kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
@@ -269,8 +270,22 @@ export function useCapacity(client: Pick<Client, 'call' | 'on'>, on = true) {
   })
 }
 export type Capacity = NonNullable<ReturnType<typeof useCapacity>>
-// A group's on or slots, written to each of its hosts' own layer; then their settings read again.
-export const setOnHosts = (call: Client['call'], hosts: string[], factory: { wip: number } | { on: boolean | null }) =>
-  Promise.all(hosts.map((h) => call(h, 'settings.setHost', { patch: { factory } }))).then(() =>
+// A patch to each of hosts' own layer; then their settings read again.
+export const putHosts = (call: Client['call'], hosts: string[], patch: object) =>
+  Promise.all(hosts.map((h) => call(h, 'settings.setHost', { patch }))).then(() =>
     hosts.forEach((h) => void readSettings(call, h).catch(() => {})),
   )
+// A group's on or slots, written to each of its hosts.
+export const setOnHosts = (call: Client['call'], hosts: string[], factory: { wip: number } | { on: boolean | null }) =>
+  putHosts(call, hosts, { factory })
+// The connected hosts with their own policy values (ownPolicy), as each one's settings were last read (useCapacity
+// reads them on the same page): the app layer's do not reach them.
+export const useOwnPolicy = () =>
+  useDomainValue('hosts', (st) =>
+    state.hosts
+      .filter((x) => x.connected && ownPolicy(st.by[x.name]?.reads.settings?.v?.host))
+      .map((x) => x.name)
+      .join('\n'),
+  )
+    .split('\n')
+    .filter(Boolean)
