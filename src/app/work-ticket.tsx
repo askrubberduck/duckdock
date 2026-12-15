@@ -18,6 +18,7 @@ import { IconButton } from './ui/ui.tsx'
 export function TicketActs({
   client,
   k,
+  tracker,
   origin,
   at,
   done,
@@ -25,12 +26,13 @@ export function TicketActs({
 }: {
   client: WsClient
   k: string
+  tracker: Ticket['tracker']
   origin?: string
   at: string
   done: () => unknown
   open: (key: string) => void
 }) {
-  const [sts] = useLoad(() => client.tickets.statuses(k, origin), [k, origin, at])
+  const [sts] = useLoad(() => client.tickets.statuses(k, origin, tracker), [k, origin, at, tracker])
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<{ title: string; body: string; parent: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,7 +57,7 @@ export function TicketActs({
           onChange={(v) =>
             v
             && go(
-              client.tickets.move(k, v, origin),
+              client.tickets.move(k, v, origin, tracker),
               (r) => (notify(t('ticket.moved', { key: k, state: r.state }), 'ok'), done()),
             )
           }
@@ -87,7 +89,7 @@ export function TicketActs({
           disabled={busy || !text.trim()}
           onClick={() =>
             go(
-              client.tickets.comment(k, text, origin),
+              client.tickets.comment(k, text, origin, tracker),
               () => (setText(''), notify(t('ticket.commented', { key: k }), 'ok'), done()),
             )
           }
@@ -188,7 +190,10 @@ export function TicketEdit({
   const [add, setAdd] = useState<{ rel: 'blockedBy' | 'related'; key: string }>({ rel: 'blockedBy', key: '' })
   const [changed, setChanged] = useState<Changed[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [sts] = useLoad(() => client.tickets.statuses(v.ticket.key, origin), [v.ticket.key, origin])
+  const [sts] = useLoad(
+    () => client.tickets.statuses(v.ticket.key, origin, v.ticket.tracker),
+    [v.ticket.key, origin, v.ticket.tracker],
+  )
   const body = bodyOf(v.body, kind, crits, rest),
     st = sts?.find((x) => x.id === status)
   const known = new Map([...(v.blockedBy ?? []), ...(v.related ?? []), ...Object.values(read)].map((x) => [x.key, x]))
@@ -234,7 +239,7 @@ export function TicketEdit({
       setAdd({ ...add, key: '' }))
     // its state for the readiness facts: open till read, a done or canceled one no blocker
     if (add.rel === 'blockedBy' && !known.has(k))
-      void client.tickets.view(k, origin).then(
+      void client.tickets.view(k, origin, false, v.ticket.tracker).then(
         (x) => setRead((m) => ({ ...m, [k]: { ...x.ticket, key: k } })),
         () => {},
       )

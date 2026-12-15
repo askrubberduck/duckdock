@@ -276,6 +276,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker
   }
   async function each<T>(c: Trackers, owner: Tracker | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
+    if (owner && !c[owner]) throw new Error(`${owner} is not set up`)
     const order = owner ? [owner] : set(c)
     if (!order.length) throw new Error('no tracker is set up')
     let err: unknown
@@ -312,9 +313,9 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     },
     // A key both trackers could own goes to the repo's tracker, else the one that listed it, else Linear then Jira.
     // Cached by the tracker it resolves to and the origin: the same key can be another ticket in the other tracker.
-    async view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
+    async view(key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> {
       const c = read(),
-        owner = await ownerOf(c, key, origin)
+        owner = tracker ?? (await ownerOf(c, key, origin))
       return views.once(`${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
         each(c, owner, (x) => view(port(c, x), key)),
       )
@@ -326,12 +327,13 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       origin?: string,
       mapped?: boolean,
       id?: string,
+      tracker?: Tracker,
     ): Promise<{ id: string } | null> {
       const c = read()
       if (mapped && !mappedFor(c, key, origin)) return null
-      const r = await each(c, await ownerOf(c, key, origin), (x) => comment(port(c, x), key, text, id)).catch(
-        absentNull(mapped),
-      )
+      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) =>
+        comment(port(c, x), key, text, id),
+      ).catch(absentNull(mapped))
       views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
@@ -343,9 +345,10 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       e: { title?: string; body?: string },
       origin?: string,
       was?: { title: string; body: string },
+      tracker?: Tracker,
     ): Promise<{}> {
       const c = read(),
-        owner = await ownerOf(c, key, origin)
+        owner = tracker ?? (await ownerOf(c, key, origin))
       const now = was && (await each(c, owner, async (x) => ({ x, v: await view(port(c, x), key) })))
       if (now && (now.v.ticket.title !== was!.title || now.v.body !== was!.body))
         throw new Error(
@@ -363,9 +366,10 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       key: string,
       a: { blockedBy: string[]; relates: string[]; unlink: string[] },
       origin?: string,
+      tracker?: Tracker,
     ): Promise<{}> {
       const c = read()
-      await each(c, await ownerOf(c, key, origin), (x) => link(port(c, x), key, a))
+      await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => link(port(c, x), key, a))
       views.clear()
       return {}
     },
@@ -376,23 +380,26 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       to: 'started' | 'done',
       origin?: string,
       mapped?: boolean,
+      tracker?: Tracker,
     ): Promise<{ state: string } | null> {
       const c = read()
       if (mapped && !mappedFor(c, key, origin)) return null
-      const r = await each(c, await ownerOf(c, key, origin), (x) => move(port(c, x), key, to)).catch(absentNull(mapped))
+      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => move(port(c, x), key, to)).catch(
+        absentNull(mapped),
+      )
       clear() // its listings changed too
       return r
     },
     // The app's and the TUI's: where key can move, and moving it there.
-    async statuses(key: string, origin?: string): Promise<Status[]> {
+    async statuses(key: string, origin?: string, tracker?: Tracker): Promise<Status[]> {
       const c = read()
-      return (await each(c, await ownerOf(c, key, origin), (x) => port(c, x).statuses(key))).list.map(
+      return (await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => port(c, x).statuses(key))).list.map(
         ({ id, name, category }) => ({ id, name, category }),
       )
     },
-    async moveTo(key: string, status: string, origin?: string): Promise<{ state: string }> {
+    async moveTo(key: string, status: string, origin?: string, tracker?: Tracker): Promise<{ state: string }> {
       const c = read()
-      const r = await each(c, await ownerOf(c, key, origin), (x) => move(port(c, x), key, { id: status }))
+      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => move(port(c, x), key, { id: status }))
       clear()
       return r
     },
@@ -474,7 +481,7 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
     case 'get': {
       const a = parse(OP_ARGS.get, raw, ''),
         key = a.key.toUpperCase()
-      return a.mapped && !t.mapped(key, a.origin) ? null : t.view(key, a.origin, true) // mapped: as move's
+      return a.mapped && !t.mapped(key, a.origin) ? null : t.view(key, a.origin, true, a.tracker) // mapped: as move's
     }
     case 'search': {
       // mapped (the factory line's intake): the repo's mapped tracker's tickets only, none unmapped
@@ -485,11 +492,11 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
     }
     case 'comment': {
       const a = parse(OP_ARGS.comment, raw, '')
-      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.mapped === true, a.comment)
+      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.mapped === true, a.comment, a.tracker)
     }
     case 'move': {
       const a = parse(OP_ARGS.move, raw, '')
-      return t.move(a.key.toUpperCase(), a.state, a.origin, a.mapped === true)
+      return t.move(a.key.toUpperCase(), a.state, a.origin, a.mapped === true, a.tracker)
     }
     case 'create': {
       const a = parse(OP_ARGS.create, raw, '')
@@ -502,11 +509,17 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
     }
     case 'edit': {
       const a = parse(OP_ARGS.edit, raw, '')
-      return t.edit(a.key.toUpperCase(), editOf(a), a.origin, a.was && { title: a.was.title, body: a.was.body })
+      return t.edit(
+        a.key.toUpperCase(),
+        editOf(a),
+        a.origin,
+        a.was && { title: a.was.title, body: a.was.body },
+        a.tracker,
+      )
     }
     case 'link': {
       const a = parse(OP_ARGS.link, raw, '')
-      return t.link(a.key.toUpperCase(), linkOf(a), a.origin)
+      return t.link(a.key.toUpperCase(), linkOf(a), a.origin, a.tracker)
     }
   }
   throw new Error(`unknown tracker op ${op}`)
@@ -520,11 +533,11 @@ export type { TicketAct }
 export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
   switch (a.op) {
     case 'ticket.statuses':
-      return t.statuses(a.key.toUpperCase(), a.origin)
+      return t.statuses(a.key.toUpperCase(), a.origin, a.tracker)
     case 'ticket.comment':
-      return t.comment(a.key.toUpperCase(), a.text, a.origin)
+      return t.comment(a.key.toUpperCase(), a.text, a.origin, false, undefined, a.tracker)
     case 'ticket.move':
-      return t.moveTo(a.key.toUpperCase(), a.status, a.origin)
+      return t.moveTo(a.key.toUpperCase(), a.status, a.origin, a.tracker)
     case 'ticket.create': {
       const [item] = drafts([
         { ref: 'new', title: a.title, body: a.body ?? '', ...(a.parent !== undefined && { parent: a.parent }) },
@@ -534,9 +547,17 @@ export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
       return r.created[0]
     }
     case 'ticket.edit':
-      return runOp(t, 'edit', { key: a.key, origin: a.origin, title: a.title, body: a.body, was: a.was })
+      return runOp(t, 'edit', {
+        tracker: a.tracker,
+        key: a.key,
+        origin: a.origin,
+        title: a.title,
+        body: a.body,
+        was: a.was,
+      })
     case 'ticket.link':
       return runOp(t, 'link', {
+        tracker: a.tracker,
         key: a.key,
         origin: a.origin,
         blockedBy: a.blockedBy,

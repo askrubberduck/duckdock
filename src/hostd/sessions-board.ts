@@ -37,7 +37,7 @@ import {
   taggable,
   shelved,
 } from '../protocol.ts'
-import { keyOf } from '../tickets.ts'
+import { sessionTicket } from '../tickets-shared.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
 import { unfence } from './handoff.ts'
 import { capRedacted } from './redact.ts'
@@ -138,7 +138,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     return !!o.factory && chatKind(o) !== 'builder'
   }
   // The ticket a judge reads the posts of: its item's (its branch's key); '' (none: a product's) reads none.
-  const judgeTicket = (s: Session) => (judge(s.id) ? (keyOf(s.workspace.branch) ?? '') : undefined)
+  const judgeTicket = (s: Session) => (judge(s.id) ? (sessionTicket(s) ?? '') : undefined)
   const sendingTo = new Set<SessionId>() // a judge the factory's message is on its way to: judging already
   // A judge's verdict or answer under way: it made no factory_* call yet, or the factory put something to it since.
   const judging = (id: SessionId) =>
@@ -417,8 +417,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // every live chat's name: a tag of one out of the feed is refused, never dropped unsaid
     const chats = chatNames(db.inProject(project).filter((s) => liveIn(s, project) && s.id !== me?.id))
     // A reply is about its post's tickets too: a judge reading its ticket's posts sees the replies to its own. A chat's
-    // post is about its branch's ticket (a line chat's item, a dd-N branch's), first.
-    const own = me ? keyOf(me.workspace.branch) : undefined
+    // post tags its linked ticket first.
+    const own = me ? sessionTicket(me) : undefined
     const said = tagsIn(red, chats)
     untagged(said.flatMap((t) => (t.kind === 'chat' ? [t.ref] : [])))
     const tags = [
@@ -499,7 +499,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   function tool(token: unknown, method: string, params: Record<string, unknown>) {
     const me = db.get(mods().caller(token))
     if (!me) return
-    const ticket = keyOf(me.workspace.branch) ?? undefined
+    const ticket = sessionTicket(me) ?? undefined
     const secrets = mods().liveSecrets(me.id)
     const red = capRedacted(toolPost(method, params), (x) => redact(x, secrets), MAX_MESSAGE, 'head')
     const { token: _, rid: __, ...rest } = params

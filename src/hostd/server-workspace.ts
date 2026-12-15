@@ -69,6 +69,7 @@ export function workspaceHandlers({
     'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),
     'workspace.create': sessions.workspaceCreate,
     'workspace.list': async (p) => (await sessions.workspaceList(p)).map(withViews),
+    'workspace.setTicket': sessions.workspaceSetTicket,
     'workspace.rename': sessions.workspaceRename,
     'workspace.remove': sessions.workspaceRemove,
     'workspace.archive': sessions.workspaceArchive,

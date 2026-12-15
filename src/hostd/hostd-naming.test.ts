@@ -758,3 +758,45 @@ test("a chat renamed before its first message keeps the name over claude's first
     c.close()
   })
 })
+
+test('workspace ticket survives a branch rename and restart, rejects a stale replacement and detaches', async () => {
+  const home = await temp(),
+    path = await repo()
+  const server = await start(home),
+    a = await client(server.path),
+    b = await client(server.path)
+  const project = await a.call<Project>('project.add', { path })
+  const ticket: Workspace['ticket'] = { tracker: 'jira', key: 'DD-11' }
+  const w = await a.call<Workspace>('workspace.create', {
+    project: project.id,
+    mode: 'worktree',
+    name: 'sturdy-musk-2',
+    ticket,
+  })
+  expect(w.ticket).toEqual(ticket)
+  await expect(
+    a.call('workspace.create', {
+      project: project.id,
+      mode: 'worktree',
+      branch: w.branch,
+      ticket: { tracker: 'linear', key: 'DD-11' },
+    }),
+  ).rejects.toMatchObject({ kind: 'stale' })
+  const next = { tracker: 'linear', key: 'ENG-12' }
+  await a.call('workspace.setTicket', { id: w.id, expected: ticket, ticket: next })
+  await expect(b.call('workspace.setTicket', { id: w.id, expected: ticket, ticket: null })).rejects.toMatchObject({
+    kind: 'stale',
+  })
+  await git(w.dir, ['branch', '-m', 'plain'])
+  await a.call('workspace.status', { id: w.id })
+  await until(async () => (await a.call<Workspace[]>('workspace.list')).find((x) => x.id === w.id)?.branch === 'plain')
+  a.close()
+  b.close()
+  await server.stop()
+  const c = await client((await start(home)).path)
+  expect(
+    (await c.call<Workspace[]>('workspace.list', { project: project.id })).find((x) => x.id === w.id),
+  ).toMatchObject({ branch: 'plain', ticket: next })
+  expect((await c.call<Workspace>('workspace.setTicket', { id: w.id, expected: next, ticket: null })).ticket).toBeNull()
+  c.close()
+})

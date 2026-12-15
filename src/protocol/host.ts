@@ -9,6 +9,7 @@ import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
 export interface HostInfo {
+  workspaceTickets?: true // absent before 0.9.0
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing

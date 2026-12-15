@@ -41,6 +41,7 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
 // Whose role chat it is: an item's (in its worktree, its counters role_sent, role_turns) or the project's product's
 // (productSide). sent, turns: read anew each time.
 export type Side = {
+  factoryKey?: string
   project: ProjectId
   title: string // its chat's: what it answers for
   workspace: WorkspaceId
@@ -169,6 +170,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   const itemSide = (r: ItemRow, name: string): Side => ({
     project: r.project,
+    factoryKey: r.key,
     title: `${r.key} ${name}`,
     workspace: r.workspace!,
     chat: () => roleOf(r, name),
@@ -217,7 +219,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           ...(role.fast && { fast: true }),
         },
         undefined,
-        { factory: true, title: o.title, role: name, ...(o.product && { product: true }) },
+        { factory: true, factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },
       )
       o.made(s.id)
       if (!open()) return

@@ -1,5 +1,5 @@
 // The ticket lane in a chat (DD-41), for the app and the TUI alike (the pips: lane.ts, the queue's): the chat's ticket (its factory item's, else the
-// one its workspace branch names), the stage pips, what needs the human, the task card and this run's event cards.
+// workspace link), the stage pips, what needs the human, the task card and this run's event cards.
 // Built from factory.list and the ticket; nothing here calls anything.
 
 import { t } from '../i18n/index.ts'
@@ -11,7 +11,7 @@ import {
   type FactoryVerdict,
   type Session,
 } from '../protocol.ts'
-import { acceptanceOf, keyOf } from '../tickets-shared.ts'
+import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
 import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
@@ -28,11 +28,15 @@ export const needText = (n: Need) =>
         ? t('lane.need.dispute', { id: n.criterion })
         : t(`lane.need.${n.k}`)
 
-// The chat's item: the one it builds or reviews, else the newest run of the key its workspace branch names.
-export function itemOf(items: FactoryItem[], s: Pick<Session, 'id' | 'workspace'>): FactoryItem | undefined {
-  const own = items.find((i) => i.session === s.id || i.reviewer === s.id)
+// The chat's item: the one it builds or reviews, else the newest run of its linked ticket.
+export function itemOf(
+  items: FactoryItem[],
+  s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
+): FactoryItem | undefined {
+  const own =
+    (s.kind === 'builder' || s.kind === 'reviewer') && items.find((i) => i.session === s.id || i.reviewer === s.id)
   if (own) return own
-  const k = keyOf(s.workspace.branch)
+  const k = sessionTicket(s)
   return k
     ? items.filter((i) => i.key === k && i.project === s.workspace.projectId).sort((a, b) => b.run - a.run)[0]
     : undefined
@@ -177,19 +181,19 @@ export interface LaneData {
   mine: boolean
 }
 export function chatLane(
-  s: Pick<Session, 'id' | 'workspace'>,
+  s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
   fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
   ticket: { title: string; body: string; read: number } | null,
   title = '',
   reviews: FactoryReview[] = [],
 ): LaneData | null {
-  const key = keyOf(s.workspace.branch)
-  if (!key) return null
   const items = fl?.items ?? [],
     log = fl?.log ?? [],
     item = itemOf(items, s),
     mine = !!item && runsIt(item, s),
     judges = item?.reviewer === s.id // the run's reviewer: its task is the run's, no need of the builder's is its
+  const key = item?.key ?? sessionTicket(s)
+  if (!key) return null
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
   const live = (k: string) => {
     const b = items.find((x) => x.key === k)
@@ -197,7 +201,7 @@ export function chatLane(
   }
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {
-    pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(item?.key ?? key, name, item, log, live)),
+    pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(key, name, item, log, live)),
     task: taskOf(key, ticket, item, log, mine || judges || !ticket),
     cards: item && mine ? cardsOf(item, log, reviews) : [],
     item,
@@ -214,8 +218,11 @@ export const FACTORY_FALLBACK_MS = 30_000
 export const hasPr = (i: FactoryItem | undefined, log: FactoryLog[]) =>
   !!i && runLog(i, log).some((l) => l.to === 'pr' && l.reason?.startsWith('https://'))
 // The run whose review rounds the chat's lane shows (chatLane's reviews): its own item's, once the run has a PR.
-export function prRun(s: Pick<Session, 'id' | 'workspace'>, fl: { items: FactoryItem[]; log: FactoryLog[] } | null) {
-  const i = fl && keyOf(s.workspace.branch) ? itemOf(fl.items, s) : undefined
+export function prRun(
+  s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
+  fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
+) {
+  const i = fl ? itemOf(fl.items, s) : undefined
   return i && runsIt(i, s) && hasPr(i, fl!.log) ? i : undefined
 }
 

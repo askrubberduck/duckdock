@@ -1,4 +1,5 @@
 // Projects, workspaces, their setup and status, and secret references. Free of zod and node imports: the app bundles it.
+import type { WorkspaceTicket } from '../params-base-schema.ts'
 import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentKind, WorkspaceMode } from './base.ts'
@@ -52,7 +53,12 @@ export type TrustMode = (typeof TRUST_MODES)[number]
 
 // Where chats run. A project has any number of worktree workspaces and at most one folder
 // workspace (dir = the project path itself).
+export type { WorkspaceTicket }
+export function sameTicket(a: WorkspaceTicket | null | undefined, b: WorkspaceTicket | null | undefined) {
+  return a?.tracker === b?.tracker && a?.key === b?.key
+}
 export interface Workspace {
+  ticket?: WorkspaceTicket | null // absent on hostd before 0.9.0, null when detached
   id: WorkspaceId
   projectId: ProjectId
   name: string
@@ -138,6 +144,7 @@ export interface MovedChat {
     env?: Record<string, string>
     handoffFrom?: SessionId
     factory?: boolean
+    factoryKey?: string
     reviewer?: boolean
     role?: string
     product?: boolean

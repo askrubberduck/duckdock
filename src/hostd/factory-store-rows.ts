@@ -29,6 +29,7 @@ export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' |
 
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
+  ticket_tracker: import('../tickets-shared.ts').Tracker | null
   project: ProjectId
   key: string
   state: FactoryState

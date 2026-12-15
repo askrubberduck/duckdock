@@ -1,7 +1,7 @@
 import { originKey, type PullRequest, type Result, type Session, type Workspace } from '../protocol.ts'
 // The Work board's model: one card per work item across every host and project, derived from what the client already
 // polls (workspaces and chats, pr.list per project, ticket listings per origin) plus usage.byBranch. A work item is a
-// ticket key: its ticket, the workspaces whose branch names it and their PRs. A workspace or PR naming no key is a card
+// ticket key: its ticket, the workspaces linked to it and their PRs. A workspace or PR naming no key is a card
 // of its own (unlinked). No manual status: the column follows the data.
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
@@ -88,7 +88,7 @@ export function workCards(
       const g = groupOf.get(`${h.name}/${ws.projectId}`)
       if (!g) continue
       const pr = prOf(prsOf.get(g)!, ws.branch, ws.createdAt)
-      const c = card(keyIn(ws.branch) ?? `ws:${h.name}/${ws.id}`)
+      const c = card(ws.ticket?.key ?? `ws:${h.name}/${ws.id}`)
       fix(c, g)
       c.workspaces.push({
         host: h,

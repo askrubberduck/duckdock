@@ -204,7 +204,7 @@ const request = z.discriminatedUnion(
     req('trackers.set', { patch: trackersPatch }),
     req('trackers.test', { tracker }),
     req('tickets.list', { origin: str.optional(), q: str.optional(), refresh: bool.optional() }), // TicketList
-    req('ticket.view', { key: str, origin: str.optional(), refresh: bool.optional() }), // TicketView
+    req('ticket.view', { tracker: tracker.optional(), key: str, origin: str.optional(), refresh: bool.optional() }), // TicketView
     ticketActs, // tickets.ts ticketAct: the only ticket writes here
     // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
     // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by

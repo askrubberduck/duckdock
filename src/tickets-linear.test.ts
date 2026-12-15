@@ -434,12 +434,19 @@ describe('a Linear ticket from the list to its links', () => {
       wrote: ['edit', 'move', 'unlink ENG-3', 'blockedBy ENG-9', 'blocks ENG-7'],
     })
     expect(log).toEqual([
-      ['view', 'ENG-20', ORIGIN, true],
-      ['edit', 'ENG-20', { title: 'New', body: 'b' }, ORIGIN, { title: 'Save me', body: 'Kind: code\n\nThe rest.' }],
-      ['move', 'ENG-20', 's-prog', ORIGIN],
-      ['link', 'ENG-20', { blockedBy: [], relates: [], unlink: ['ENG-3'] }, ORIGIN],
-      ['link', 'ENG-20', { blockedBy: ['ENG-9'], relates: [], unlink: [] }, ORIGIN],
-      ['link', 'ENG-7', { blockedBy: ['ENG-20'], relates: [], unlink: [] }, ORIGIN], // it blocks ENG-7: ENG-7 is blocked by it
+      ['view', 'ENG-20', ORIGIN, true, 'linear'],
+      [
+        'edit',
+        'ENG-20',
+        { title: 'New', body: 'b' },
+        ORIGIN,
+        { title: 'Save me', body: 'Kind: code\n\nThe rest.' },
+        'linear',
+      ],
+      ['move', 'ENG-20', 's-prog', ORIGIN, 'linear'],
+      ['link', 'ENG-20', { blockedBy: [], relates: [], unlink: ['ENG-3'] }, ORIGIN, 'linear'],
+      ['link', 'ENG-20', { blockedBy: ['ENG-9'], relates: [], unlink: [] }, ORIGIN, 'linear'],
+      ['link', 'ENG-7', { blockedBy: ['ENG-20'], relates: [], unlink: [] }, ORIGIN, 'linear'], // it blocks ENG-7: ENG-7 is blocked by it
     ])
     const saved = await t.view('ENG-20', ORIGIN, true)
     expect([saved.ticket.title, saved.body, saved.ticket.state]).toEqual(['New', 'b', 'In Progress'])
@@ -463,8 +470,8 @@ describe('a Linear ticket from the list to its links', () => {
       ),
     ).toEqual({ wrote: ['unlink ENG-2', 'related ENG-2'] })
     expect(log.slice(1)).toEqual([
-      ['link', 'ENG-21', { blockedBy: [], relates: [], unlink: ['ENG-2'] }, ORIGIN],
-      ['link', 'ENG-21', { blockedBy: [], relates: ['ENG-2'], unlink: [] }, ORIGIN],
+      ['link', 'ENG-21', { blockedBy: [], relates: [], unlink: ['ENG-2'] }, ORIGIN, 'linear'],
+      ['link', 'ENG-21', { blockedBy: [], relates: ['ENG-2'], unlink: [] }, ORIGIN, 'linear'],
     ])
     const kept = await t.view('ENG-21', ORIGIN, true)
     expect([kept.blockedBy, kept.related].map(keys)).toEqual([undefined, ['ENG-2']])

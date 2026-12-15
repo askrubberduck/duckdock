@@ -5,6 +5,7 @@ import { flights } from '../cache.ts'
 import { DUCK_NAMES, defaultNamed } from '../ducks.ts'
 import {
   cleanName,
+  sameTicket,
   HostError,
   midTurn,
   type Params,
@@ -394,6 +395,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         && !db.workspaces().some((x) => real(x.dir) === real(t.occupied!))
       if (t.occupied && !orphan) {
         const other = wsAt(proj.id, t.occupied)
+        if (other && p.ticket && !sameTicket(other.ticket, p.ticket))
+          throw new HostError('stale', 'The branch belongs to a workspace with a different ticket.')
         if (other) return { ...other, existing: true as const }
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`)
       }
@@ -436,6 +439,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     mods().liveProject(proj.id)
     w.port = scripts.allocPort() // same tick as the insert, see allocPort
     w.createdAt = Date.now()
+    w.ticket = p.ticket ?? null
     db.insertWorkspace(w, ownsBranch)
     if (label) (db.setLabel(id, label), (w.label = label))
     broadcast('workspace', w)
@@ -729,6 +733,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           .workspaces(p.project)
           .map(async (w) => scripts.withRuns(w.archivedAt ? w : syncBranch(w, await checkedOut(w.dir)))),
       ),
+    workspaceSetTicket(p: Params<'workspace.setTicket'>) {
+      const w = mustWs(p.id)
+      if (!sameTicket(w.ticket, p.expected))
+        throw new HostError('stale', 'The workspace ticket changed. Open it again.')
+      db.setTicket(w.id, p.ticket)
+      return wsChanged(w.id)
+    },
     workspaceRename(p: Params<'workspace.rename'>) {
       const w = mustWs(p.id)
       db.setLabel(w.id, cleanName(redact(p.label), 'label')) // redacted first: cleanName joins whitespace

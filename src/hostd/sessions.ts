@@ -115,6 +115,7 @@ export type Ctx = Deps & {
         handoffFrom?: SessionId
         title?: string
         factory?: boolean
+        factoryKey?: string
         startedBy?: SessionId
         parent?: SessionId
         readOnly?: boolean

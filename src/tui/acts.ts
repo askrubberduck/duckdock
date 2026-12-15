@@ -161,6 +161,8 @@ export function acts(m: ActsModel) {
       || !b.ctx.includes('chats')
       || b.id === 'newChat'
       || b.id === 'approvals')
+    && (b.id !== 'ticketAttach' || (!!at?.h.connected && w?.ticket !== undefined && !w.archivedAt))
+    && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
     && (b.id === 'approvals'
       ? !!next()

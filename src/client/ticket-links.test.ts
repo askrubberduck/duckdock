@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { mockTickets } from './mock/tickets.ts'
 import { scope } from './scope.ts'
 import { loadTickets } from './store.ts'
 import { setTicketRepos, ticketSpans } from './ticket-links.ts'
+import { ticketChoices } from './workspace-ticket.ts'
 
 const listed = (...keys: string[]) =>
   loadTickets(
@@ -55,5 +57,31 @@ test('a long run of hyphened words or of stray backticks scans in linear time', 
     const t = performance.now()
     expect(keys(s)).toEqual(['DD-1'])
     expect(performance.now() - t).toBeLessThan(200)
+  }
+})
+
+test('suggest only verified keys for the current project, without changing the workspace link', async () => {
+  const origin = 'https://github.com/me/duck.git'
+  await scope.emit('lists.repos', {
+    'github.com/me/duck': { tracker: 'linear', team: 'ENG' },
+    'github.com/me/other': { tracker: 'jira', project: 'API' },
+  })
+  const tickets = mockTickets()
+  const cases: [string, boolean, string | undefined][] = [
+    ['duckdock/sturdy-musk-2', false, undefined],
+    ['api-91', false, undefined],
+    ['eng-137', false, 'ENG-137'],
+    ['eng-137', true, undefined],
+  ]
+  for (const [branch, offline, want] of cases) {
+    const w = { branch, ticket: null }
+    const choices = await ticketChoices(
+      w,
+      origin,
+      () => tickets.list(origin),
+      (k) => (offline ? Promise.reject(new Error('offline')) : tickets.view(k)),
+    )
+    expect(choices.suggested?.key).toBe(want)
+    expect(w.ticket).toBeNull()
   }
 })

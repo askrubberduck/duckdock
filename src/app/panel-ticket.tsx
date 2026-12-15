@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The panel's Ticket tab: the branch's ticket with its details, and a ticket's badge.
+// The panel's Ticket tab: the workspace ticket with its details, and a ticket's badge.
 import { locale, t } from '../i18n/index.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { links, Markdown } from './markdown.tsx'
@@ -25,7 +25,7 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
   )
 }
 
-// The branch's ticket (pr-panel.html): its key (copies it; the arrow opens it), status and assignee, the title, then
+// The workspace ticket (pr-panel.html): its key (copies it; the arrow opens it), status and assignee, the title, then
 // TicketDetails.
 export function TicketView({
   host,

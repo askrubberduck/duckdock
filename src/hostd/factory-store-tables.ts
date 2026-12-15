@@ -109,6 +109,7 @@ export function factoryTables(raw: Database) {
       check_out TEXT,
       release TEXT,
       url TEXT,
+      ticket_tracker TEXT,
       acceptance TEXT,
       ticket_at TEXT,
       spec TEXT,

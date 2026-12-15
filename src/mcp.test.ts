@@ -44,8 +44,14 @@ const tk = await tracker(c) // a client offering trackers: the chats get the tic
 const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
 await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
 // A chat in its own worktree whose agent ran a turn: its MCP server as hostd gave it.
-async function chat(branch: string, handle: string, title: string) {
-  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch, name: handle }) // no random breed: it would hold a handle
+async function chat(branch: string, handle: string, title: string, ticket?: Workspace['ticket']) {
+  const ws = await c.call<Workspace>('workspace.create', {
+    project: p.id,
+    mode: 'worktree',
+    branch,
+    name: handle,
+    ticket,
+  }) // no random breed: it would hold a handle
   const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
   await c.call('session.send', { session: s.id, text: 'hi' })
   await waitStatus(c, s.id, 'idle')
@@ -53,7 +59,7 @@ async function chat(branch: string, handle: string, title: string) {
   const named = (await c.call<Workspace[]>('workspace.list')).find((w) => w.id === ws.id)! // its label: the first message
   return { ...s, ws: named, handle, title, mcp: starts.find((o) => o.cwd === ws.dir)!.mcp! }
 }
-const me = await chat('eng-1-fix-login', 'teal', 'Usage')
+const me = await chat('eng-1-fix-login', 'teal', 'Usage', { tracker: 'linear', key: 'ENG-1' })
 const peer = await chat('duckdock/x', 'smew', 'Fix "a"')
 
 // The shim with its chat's command and env; env: changes to it ('' unsets).
@@ -246,7 +252,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   await none.close()
 })
 
-// Each ticket tool goes to hostd as tracker.call with the chat's token, the key its branch's when none is given; hostd
+// Each ticket tool goes to hostd as tracker.call with the chat's token, the linked key when none is given; hostd
 // asks the client (tk). Its answer comes back as the tool's text, an error as a tool error.
 test('ticket tools: each one a tracker ask, its answer the tool text', async () => {
   const s = shim()
@@ -291,7 +297,7 @@ test('ticket tools: each one a tracker ask, its answer the tool text', async () 
       {},
       () => tk.views.set('ENG-1', view),
       'ENG-1: Fix login\n\nhttps://l/ENG-1\n\nBody.\n\nBlocked by:\n- ENG-0 [Todo] Auth\n\nRelated:\n- ENG-5 [Done] SSO\n\nStatus: In Progress (started), assignee Me',
-      { op: 'get', args: { key: 'ENG-1' } }, // the branch's key
+      { op: 'get', args: { key: 'ENG-1' } }, // the linked key
     ],
     [
       'ticket_link',

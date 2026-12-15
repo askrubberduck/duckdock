@@ -86,6 +86,8 @@ export const KEYS: Binding[] = [
   { id: 'gitPull', ctx: ['ws'], keys: ['P'], label: 'git.pull', desc: 'tui.d.gitPull' },
   { id: 'gitPush', ctx: ['ws'], keys: ['U'], label: 'git.push', desc: 'tui.d.gitPush' },
   { id: 'ticketWs', ctx: ['ws'], keys: ['T'], label: 'tui.k.ticket', desc: 'tui.d.ticket' },
+  { id: 'ticketAttach', ctx: ['ws'], keys: ['L'], label: 'ticket.attach', desc: 'ticket.manage' },
+  { id: 'ticketDetach', ctx: ['ws'], keys: ['Y'], label: 'ticket.detach', desc: 'ticket.detach' },
   { id: 'ticketView', ctx: ['ws'], keys: ['t'], label: 'tui.k.ticketView', desc: 'tui.d.ticketView' },
   { id: 'board', ctx: ['ws'], keys: ['B'], label: 'tui.k.board', desc: 'tui.d.board' }, // the project's board
   { id: 'layout', ctx: ['ws'], keys: ['v'], label: 'tui.k.layout', desc: 'tui.d.layout' }, // chats or workspaces

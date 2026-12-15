@@ -821,15 +821,19 @@ test('loadTickets: a listing answering after a newer request is dropped, so a fi
   expect(peekTickets('o')!.tickets.map((x) => x.key)).toEqual(['DD-1'])
 })
 
-test('ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix', async () => {
+test('ticketOf: keep the linked key across a missing listing or a different tracker', async () => {
   await loadTickets(
-    async () => ({ tickets: [{ key: 'DD-1', title: 'one' } as TicketList['tickets'][number]], fetchedAt: 0 }),
+    async () => ({
+      tickets: [{ key: 'DD-1', tracker: 'jira', title: 'one' } as TicketList['tickets'][number]],
+      fetchedAt: 0,
+    }),
     'o',
   )
-  expect(ticketOf('o', 'duckdock/dd-1-one')).toMatchObject({ key: 'DD-1', title: 'one' })
-  expect(ticketOf('o', 'duckdock/dd-7')).toEqual({ key: 'DD-7' }) // the factory's, not listed
-  expect(ticketOf('o', 'release-2')).toBeUndefined()
-  expect(ticketOf('other', 'dd-7')).toBeUndefined()
+  expect(ticketOf('o', { key: 'DD-1', tracker: 'jira' })).toMatchObject({ key: 'DD-1', tracker: 'jira', title: 'one' })
+  expect(ticketOf('o', { key: 'DD-7', tracker: 'jira' })).toEqual({ key: 'DD-7' }) // the factory's, not listed
+  expect(ticketOf('o', { key: 'DD-1', tracker: 'linear' })).toEqual({ key: 'DD-1' })
+  expect(ticketOf('o', null)).toBeUndefined()
+  expect(ticketOf('other', { key: 'DD-7', tracker: 'jira' })).toEqual({ key: 'DD-7' })
 })
 
 test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {

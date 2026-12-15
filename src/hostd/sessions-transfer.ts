@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { ticketKey } from '../params-base-schema.ts'
 import {
   AGENTS,
   PERMISSIONS,
@@ -22,6 +23,7 @@ import {
   type ProjectId,
   usesSecret,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import { newWorkspaceId } from './db.ts'
 import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, gitLimits, hasRef, netEnv, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
@@ -143,6 +145,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         meta: {
           workspace: w.id,
           name: w.name,
+          ...(w.ticket && { ticket: w.ticket }),
           ...(w.label && { label: w.label }),
           branch,
           baseBranch: w.baseBranch,
@@ -203,7 +206,11 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           ),
       )
     if (!ok) throw new Error('invalid chats in the move')
-    for (const c of chats) checkSessionOpts(c.opts)
+    for (const c of chats) {
+      checkSessionOpts(c.opts)
+      if (c.opts.factoryKey !== undefined)
+        c.opts.factoryKey = parse(ticketKey, c.opts.factoryKey, 'factoryKey').toUpperCase()
+    }
     return chats
   }
 
@@ -305,6 +312,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         try {
           if (old) {
             w = old
+            db.setTicket(old.id, m.ticket ?? null)
             if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch)
           } else {
             const id = newWorkspaceId()
@@ -321,6 +329,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
               movedFrom: { host: p.fromHost, workspace: m.workspace },
             }
             mods().liveProject(proj.id)
+            w.ticket = m.ticket ?? null
             db.insertWorkspace(w, m.ownsBranch && created)
             db.setArchived(id, Date.now())
           }
@@ -379,7 +388,10 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
               {
                 ...checkSessionOpts(c.opts),
                 ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
-                ...(c.opts.factory === true && { factory: true }),
+                ...(c.opts.factory === true && {
+                  factory: true,
+                  ...(c.opts.factoryKey !== undefined && { factoryKey: c.opts.factoryKey }),
+                }),
                 ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
                 ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too
                 // an aside stays one with its parent; without it, no card shows it: a plain subchat
@@ -488,7 +500,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           check,
           p.sub
             ? { handoffFrom: src.id, parent: src.id, readOnly: true, ...(p.ask && { aside: true }) }
-            : { handoffFrom: src.id, title: forkTitle(src.title), factory: opts.factory },
+            : { handoffFrom: src.id, title: forkTitle(src.title), factory: opts.factory, factoryKey: opts.factoryKey },
         )
       let s: Session
       if (!p.newWorkspace) s = await make(src.workspace.id)

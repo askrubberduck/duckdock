@@ -24,7 +24,8 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { createTickets, keyOf, runOp, type TicketList, type TicketView } from '../tickets.ts'
+import { sessionTicket, sessionTracker } from '../tickets-shared.ts'
+import { createTickets, runOp, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
 import type { TodoNotes } from './db.ts'
 import type { Once } from './once.ts'
@@ -138,7 +139,14 @@ export function createTrackers<S>(o: {
   // (title, body as the agent gave them), the ticket as it showed it (was, once read), allowed once the user said so.
   // One at a time: another asked meanwhile is refused (before), so the call that comes is that question's; a turn's end
   // closes them (settled), its calls all made.
-  type Open = { ask: string; title?: unknown; body?: unknown; was?: { title: string; body: string }; allowed?: true }
+  type Open = {
+    tracker?: TrackerArgs['tracker']
+    ask: string
+    title?: unknown
+    body?: unknown
+    was?: { title: string; body: string }
+    allowed?: true
+  }
   const open = new Map<string, Open>()
   const seenKey = (session: SessionId, key: unknown) => `${session}\0${String(key).toUpperCase()}`
   const settled = (session: SessionId) => {
@@ -239,11 +247,12 @@ export function createTrackers<S>(o: {
         throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`)
       const line = TRACKER_WRITES.includes(p.op) && o.factory?.(id) // no one approves a line chat's write: the line's rules or gate
       const a = p.args ?? {}
-      const key = p.op === 'create' ? undefined : (a.key ?? keyOf(s.workspace.branch))
-      if (p.op !== 'search' && p.op !== 'create' && !key)
-        throw new Error('no ticket key given, and the workspace branch names none')
+      const key = p.op === 'create' ? undefined : (a.key ?? sessionTicket(s))
+      if (p.op !== 'search' && p.op !== 'create' && !key) throw new Error('no ticket key given or attached')
       const origin = o.origin(s.workspace.projectId)
+      const tracker = key && p.op !== 'search' && !line ? sessionTracker(s, key) : undefined
       const args: TrackerArgs = {
+        ...(tracker && { tracker }),
         ...(key && { key }),
         ...(origin && { origin }),
         ...(a.query !== undefined && { query: a.query }),
@@ -283,7 +292,7 @@ export function createTrackers<S>(o: {
         q = p.op === 'edit' ? open.get(k) : undefined
       if (!q) return run(p.op, args, trusted) // unasked (a bypass chat's): nothing to hold it to
       // a call that is not the open question's (one some grant let through unasked): not while that question is open
-      if (!q.allowed || q.title !== a.title || q.body !== a.body)
+      if (q.tracker !== tracker || !q.allowed || q.title !== a.title || q.body !== a.body)
         throw new Error(`another ticket_edit of ${key} is open in this chat: edit it once that one is done`)
       open.delete(k) // its call: the question is done, whatever the tracker says
       return run(p.op, q.was ? { ...args, was: q.was } : args, trusted)
@@ -296,19 +305,19 @@ export function createTrackers<S>(o: {
       const a =
         trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {}
       const s = o.session(session),
-        key = s && (a.key?.toUpperCase() ?? keyOf(s.workspace.branch))
+        key = s && (a.key?.toUpperCase() ?? sessionTicket(s))
       const origin = s && o.origin(s.workspace.projectId)
       if (!s || !key || (!synced() && !offering.size)) return null
       const k = seenKey(session, key)
       if (open.has(k)) return 'busy'
-      const q: Open = { ask, title: a.title, body: a.body }
+      const q: Open = { tracker: sessionTracker(s, key), ask, title: a.title, body: a.body }
       open.set(k, q) // held while it reads
       // a settings read that throws (trusted) fails the read too: the question shows the edit alone
       let v: TicketView | null = null
       try {
         v = (await run(
           'get',
-          { key, ...(origin && { origin }) },
+          { key, ...(q.tracker && { tracker: q.tracker }), ...(origin && { origin }) },
           o.settings.trusted(s.workspace.projectId),
         )) as TicketView
       } catch {}
@@ -384,7 +393,7 @@ export function createTrackers<S>(o: {
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
       return run(op, { ...args, origin, mapped: true }, true)
     },
-    // At a chat's turn_end: its task list as one comment in the ticket the workspace branch names, edited in place, sent
+    // At a chat's turn_end: its task list as one comment in the linked ticket, edited in place, sent
     // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents
     // "off", or relay with no client), checked again when its turn in the chain comes. A cleared list leaves the
     // comment; an emptied one updates it, never creates one. Chained per workspace, so two chats ending turns together
@@ -393,21 +402,27 @@ export function createTrackers<S>(o: {
     todos(session: SessionId): Promise<void> {
       const s = o.session(session),
         ws = s?.workspace.id,
-        key = keyOf(s?.workspace.branch),
+        key = s && sessionTicket(s),
         items = s?.todos
       const origin = s && o.origin(s.workspace.projectId)
       const open = () => !!s && o.settings.trusted(s.workspace.projectId) && (!!synced() || offering.size > 0)
       // open() is checked in the chain alone: a settings read that throws (trusted) is warned of there, never thrown
       if (!items || !ws || !key || !origin) return Promise.resolve()
+      const tracker = s && sessionTracker(s, key),
+        noteKey = tracker ? tracker + ':' + key : key
       const text = todosText(items)
       const p = (mirrors.get(ws) ?? Promise.resolve())
         .then(async () => {
-          const was = o.note(ws)[key]
+          const was = o.note(ws)[noteKey]
           if (!open() || was?.text === text || (!items.length && !was)) return
-          const r = (await run('comment', { key, text, origin, ...(was && { comment: was.comment }) }, true)) as {
+          const r = (await run(
+            'comment',
+            { key, text, origin, ...(tracker && { tracker }), ...(was && { comment: was.comment }) },
+            true,
+          )) as {
             id?: string
           } | null
-          if (r?.id) o.setNote(ws, { ...o.note(ws), [key]: { comment: r.id, text } })
+          if (r?.id) o.setNote(ws, { ...o.note(ws), [noteKey]: { comment: r.id, text } })
         })
         .then(
           () => void todoErrs.delete(ws),

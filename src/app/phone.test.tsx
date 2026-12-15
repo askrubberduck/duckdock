@@ -85,7 +85,14 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   let reads = 0,
     opened = ''
   const w = await host(() =>
-    TicketActs({ client, k: 'ENG-142', at: 'In Progress', done: () => reads++, open: (k) => void (opened = k) }),
+    TicketActs({
+      client,
+      tracker: 'linear',
+      k: 'ENG-142',
+      at: 'In Progress',
+      done: () => reads++,
+      open: (k) => void (opened = k),
+    }),
   )
   const select = () => w.find((e) => e.type === Select && e.props.label === t('ticket.moveTo'))[0]!
   const opts = select().props.options.map((o: { label: string }) => o.label)
@@ -113,8 +120,8 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   await act(async () => button(t('ticket.create')).props.onClick())
   await w.settle()
   expect(calls).toEqual([
-    ['move', 'ENG-142', done.value, undefined],
-    ['comment', 'ENG-142', 'looks good', undefined],
+    ['move', 'ENG-142', done.value, undefined, 'linear'],
+    ['comment', 'ENG-142', 'looks good', undefined, 'linear'],
     ['create', { title: 'Follow-up', body: 'the rest', parent: 'ENG-142' }, undefined],
   ])
   expect([reads, opened]).toEqual([2, 'ENG-300']) // read again after the move and the comment; the new one opened

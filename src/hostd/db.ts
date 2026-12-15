@@ -60,6 +60,8 @@ type WorkspaceCols = {
   branch: string | null
   project_id: ProjectId
   name: string
+  ticket_key: string | null
+  ticket_tracker: NonNullable<Workspace['ticket']>['tracker'] | null
   label: string | null
   base_branch: string | null
   archived_at: number | null
@@ -173,6 +175,8 @@ export function openDb(home: string) {
       archived_at INTEGER,
       moved_from TEXT,
       moved_to TEXT,
+      ticket_key TEXT,
+      ticket_tracker TEXT,
       label TEXT,
       diff TEXT,
       review TEXT,
@@ -305,7 +309,7 @@ export function openDb(home: string) {
   const sessionSql = `
     SELECT
       s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id,
-      w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
+      w.name AS workspace_name, w.label, w.ticket_key, w.ticket_tracker, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
       w.created_at AS ws_created_at, w.review, w.feed_off AS ws_feed_off,
       max(s.events_floor, (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id)) AS last_seq,
       (${lastOf(REPLY, 'seq', true)}) AS reply_seq,
@@ -330,6 +334,7 @@ export function openDb(home: string) {
       lastSeq: r.last_seq,
       createdAt: r.created_at,
       kind: chatKind(o),
+      ...(o.factoryKey && { factoryKey: o.factoryKey }),
       ...(o.role && { role: o.role }),
       replySeq: r.reply_seq ?? 0,
       ...(r.active_at != null && { activeAt: r.active_at }),
@@ -766,9 +771,9 @@ export function openDb(home: string) {
       db
         .query(`
           INSERT INTO workspaces (
-            id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at
+            id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at, ticket_key, ticket_tracker
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           w.id,
@@ -783,6 +788,8 @@ export function openDb(home: string) {
           w.port ?? null,
           w.movedFrom ? JSON.stringify(w.movedFrom) : null,
           w.createdAt ?? Date.now(),
+          w.ticket?.key ?? null,
+          w.ticket?.tracker ?? null,
         ),
     ports: () =>
       db
@@ -817,6 +824,10 @@ export function openDb(home: string) {
       db
         .query('UPDATE workspaces SET branch = ?, base_branch = ?, owns_branch = 0 WHERE id = ?')
         .run(branch, baseBranch, id),
+    setTicket: (id: WorkspaceId, ticket: Workspace['ticket']) =>
+      db
+        .query('UPDATE workspaces SET ticket_key = ?, ticket_tracker = ? WHERE id = ?')
+        .run(ticket?.key ?? null, ticket?.tracker ?? null, id),
     setLabel: (id: WorkspaceId, label: string) =>
       db.query('UPDATE workspaces SET label = ? WHERE id = ?').run(label, id),
     // board.workspaceOff: its chats out of the feed (Workspace.feedOff).
@@ -946,6 +957,7 @@ type SessionOpts = {
   keepWarm?: boolean
   handoffFrom?: SessionId
   factory?: boolean
+  factoryKey?: string
   reviewer?: boolean
   role?: string
   product?: boolean
@@ -1022,6 +1034,7 @@ const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   id: r.id,
   projectId: r.project_id,
   name: r.name,
+  ticket: r.ticket_key && r.ticket_tracker ? { key: r.ticket_key, tracker: r.ticket_tracker } : null,
   ...(r.label && { label: r.label }),
   repoPath: r.repo_path,
   dir: r.dir,

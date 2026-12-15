@@ -131,11 +131,31 @@ test('the running line above the composer opens the tasks popup with ↓', async
   )
 })
 
+test('attach a ticket by key, read it, then detach it', async () => {
+  const h = await onPr42('L')
+  await h.until('ticket picker', (s) => s.includes('Title or key'))
+  await h.type('eng-151')
+  await h.keys('Enter')
+  await h.until('confirmation', (s) => s.includes('ENG-151 · Rate-limit'))
+  h.later(450)
+  await h.keys('y')
+  await h.idle()
+  await h.keys('t')
+  await h.until('linked ticket', (s) => s.includes('ENG-151 · Todo'))
+  await h.keys('Escape', 'Y')
+  await h.until('detach confirmation', (s) => s.includes('Detach ticket · ENG-151'))
+  h.later(450)
+  await h.keys('y')
+  await h.idle()
+  await h.keys('t')
+  await h.until('detached', (s) => s.includes('No ticket attached.'))
+})
+
 // T lists the project's tickets; → reads one (its page: meta, description, comments), esc goes back to the list. t on a
 // branch that names no ticket says so.
 test('→ in the tickets list reads the ticket; t without a ticket key says so', async () => {
   const h = await onPr42('t')
-  await h.until('the no-ticket notice', (s) => s.includes('This branch names no ticket.'))
+  await h.until('the no-ticket notice', (s) => s.includes('No ticket attached.'))
   await h.keys('T')
   await h.until(
     'the tickets list',

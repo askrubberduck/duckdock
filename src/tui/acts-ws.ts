@@ -5,8 +5,10 @@ import { defaultPlace, spots } from '../client/new-ws.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
+import { ticketChoices, resolveTicket, linkOf } from '../client/workspace-ticket.ts'
 import { t } from '../i18n/index.ts'
-import { type Tickets, keyOf as ticketKey } from '../tickets.ts'
+import { sessionTicket, sessionTracker } from '../tickets-shared.ts'
+import { type Tickets } from '../tickets.ts'
 import { type ArtView } from './hooks/use-art-view.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Board } from './hooks/use-board.ts'
@@ -19,7 +21,7 @@ import { type TicketOps } from './hooks/use-tickets.ts'
 import { type WsOps } from './hooks/use-ws-ops.ts'
 import { run, connectedHosts } from './nav.ts'
 
-type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop'>
+type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
   & Pick<ChatForm, 'openForm'>
   & Pick<
     Changes,
@@ -46,6 +48,7 @@ export function wsActs(m: WsActsModel) {
     filePathRef,
     files,
     focusRef,
+    later,
     gitOp,
     moveWs,
     openBoard,
@@ -154,10 +157,60 @@ export function wsActs(m: WsActsModel) {
       setPop({ k: 'menu', kind: 'tickets', q: '', idx: 0, host: at.h.name, project: at.p.id })
       void loadTickets((o) => tickets.list(o), at.p.approvedOrigin ?? '')
     },
+    ticketAttach: () => {
+      if (!w || !at?.h.connected || w.archivedAt) return false
+      if (w.ticket === undefined) return void notify(t('ticket.upgrade'))
+      const expected = w.ticket,
+        host = at.h.name,
+        origin = at.p.approvedOrigin ?? undefined
+      const load = later()
+      const title = t(expected ? 'ticket.replace' : 'ticket.attach')
+      void run(
+        ticketChoices(w, origin, () => tickets.list(origin), tickets.view).then(({ tickets: xs, suggested }) => {
+          load.open({
+            k: 'rename',
+            text: title + ' · ' + t('ticket.query'),
+            q: suggested?.key ?? '',
+            note: [expected?.key, 'jira:DD-1 · linear:ENG-1'].filter(Boolean).join(' · '),
+            save: async (q) => {
+              const confirm = later()
+              const x = await resolveTicket(q, xs, origin, tickets.view)
+              confirm.open({
+                k: 'choose',
+                title,
+                at: Date.now(),
+                text: (expected ? expected.key + ' → ' : '') + x.key + ' · ' + x.title,
+                opts: { y: () => run(call(host, 'workspace.setTicket', { id: w.id, expected, ticket: linkOf(x) })) },
+              })
+            },
+          })
+        }),
+      )
+    },
+    ticketDetach: () => {
+      if (!w?.ticket || !at?.h.connected || w.archivedAt) return false
+      const expected = w.ticket,
+        host = at.h.name
+      setPop({
+        k: 'choose',
+        at: Date.now(),
+        text: t('ticket.detach') + ' · ' + expected.key,
+        opts: { y: () => run(call(host, 'workspace.setTicket', { id: w.id, expected, ticket: null })) },
+      })
+    },
     ticketView: () => {
-      const k = at?.w && ticketKey(at.w.branch)
+      const k = at?.s ? sessionTicket(at.s) : w?.ticket?.key
       if (!k) return at?.w ? void notify(t('ticket.none')) : false
-      void run(showTicket(k, at!.p.approvedOrigin ?? undefined, undefined, { host: at!.h.name, project: at!.p.id }))
+      void run(
+        showTicket(
+          k,
+          at!.p.approvedOrigin ?? undefined,
+          undefined,
+          { host: at!.h.name, project: at!.p.id },
+          undefined,
+          at?.s ? sessionTracker(at.s) : w?.ticket?.tracker,
+        ),
+      )
     },
     // F: the row's chat, else its workspace, out of the feed or back (as the app's menus); a wider level's off is said.
     feed: () => {

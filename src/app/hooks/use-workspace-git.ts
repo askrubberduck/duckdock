@@ -4,7 +4,6 @@ import { diffBases, prOf, stackOf } from '../../client/prs.ts'
 import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'
 import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
-import { keyOf as ticketKey } from '../../tickets-shared.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
@@ -42,12 +41,12 @@ export function useWorkspaceGit({
   cur: Row | undefined
 }) {
   const tl = project?.approvedOrigin ? peekTickets(project.approvedOrigin) : undefined
-  const curTicket = ticketKey(wsRow?.ws.branch)
+  const linked = wsRow?.ws.ticket
   // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
     origin: project?.approvedOrigin ?? undefined,
-    tracker: !!tl && !tl.unset,
-    title: tl?.tickets.find((x) => x.key === curTicket)?.title,
+    tracker: !!linked || (!!tl && !tl.unset),
+    title: tl?.tickets.find((x) => x.key === linked?.key && x.tracker === linked.tracker)?.title,
   })
   const prsOf = (host: string, projectId: ProjectId) => peekPrs(host, projectId)?.prs ?? []
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt)
@@ -107,7 +106,7 @@ export function useWorkspaceGit({
   useEffect(() => void (shownWs && loadDiff()), [shownWs])
   return {
     tl,
-    curTicket,
+    curTicket: lane?.pin.key ?? linked?.key,
     lane,
     prsOf,
     prFor,

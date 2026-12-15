@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Project, PullRequest, Session, SessionStatus, Workspace } from '../protocol.ts'
-import type { Ticket, TicketList } from '../tickets.ts'
+import { keyOf, type Ticket, type TicketList } from '../tickets.ts'
 import type { HostState } from './types.ts'
 import { closed, dropAct, workCards, type Card, type Column } from './work.ts'
 
@@ -26,6 +26,7 @@ const ws = (id: string, p: Project, branch: string, o: Partial<Workspace> = {}):
   dir: `${p.path}/${id}`,
   mode: 'worktree',
   branch,
+  ticket: keyOf(branch) ? { tracker: 'linear', key: keyOf(branch)! } : null,
   baseBranch: null,
   ...o,
 })
@@ -160,7 +161,7 @@ test("unlinked: a workspace without a key, a PR without a workspace; a ticket's 
   expect([nine.rule, nine.projects.map((g) => g.name)]).toEqual(['fixed', ['duck', 'goose']])
 })
 
-test('a key prefix from Trackers.repos links a branch whose ticket is not listed', () => {
+test('saved links survive a missing listing', () => {
   const w = ws('w1', duck, 'ops-4-x'),
     j = ws('w2', duck, 'core-7-y')
   const cards = workCards(
@@ -246,4 +247,12 @@ test('an open ticket whose workspaces are all archived is back in Backlog; archi
     ['ENG-2', 'backlog', true],
     ['ENG-3', 'backlog', true],
   ])
+})
+
+test('a workspace links only by its stored ticket, even when the branch names another listed ticket', () => {
+  for (const ticket of [null, undefined, tk('ENG-1')]) {
+    const w = ws('w', duck, 'duckdock/sturdy-musk-2', { ticket })
+    const cards = workCards([host('local', [duck], [w], [])], {}, { [duck.origin!]: list('MUSK-2') })
+    expect(cards.find((c) => c.workspaces.length)?.key).toBe(ticket ? 'ENG-1' : 'ws:local/w')
+  }
 })

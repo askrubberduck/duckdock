@@ -170,7 +170,7 @@ function ticketOp(
   m: Extract<ToServe, { op: 'tickets.list' | 'ticket.view' | TicketAct['op'] }>,
 ): Promise<unknown> {
   if (m.op === 'tickets.list') return tickets.list(m.origin, m.q, m.refresh)
-  if (m.op === 'ticket.view') return tickets.view(m.key, m.origin, m.refresh)
+  if (m.op === 'ticket.view') return tickets.view(m.key, m.origin, m.refresh, m.tracker)
   return ticketAct(tickets, m)
 }
 

@@ -267,6 +267,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       sessions: cx.call(host, 'session.list', {}),
     }),
     'host.info': (host) => ({
+      workspaceTickets: true,
       version: 'mock',
       home: HOME(host),
       pid: 0,

@@ -345,13 +345,14 @@ export function createWsClient(
       configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: 'trackers.set', patch }),
       test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: 'trackers.test', tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: 'tickets.list', origin, refresh }),
-      view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> =>
-        rpc({ op: 'ticket.view', key, origin, refresh }),
-      statuses: (key: string, origin?: string): Promise<Status[]> => rpc({ op: 'ticket.statuses', key, origin }),
-      comment: (key: string, text: string, origin?: string): Promise<{ id: string }> =>
-        rpc({ op: 'ticket.comment', key, text, origin }),
-      move: (key: string, status: string, origin?: string): Promise<{ state: string }> =>
-        rpc({ op: 'ticket.move', key, status, origin }),
+      view: (key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> =>
+        rpc({ op: 'ticket.view', key, origin, refresh, tracker }),
+      statuses: (key: string, origin?: string, tracker?: Tracker): Promise<Status[]> =>
+        rpc({ op: 'ticket.statuses', key, origin, tracker }),
+      comment: (key: string, text: string, origin?: string, tracker?: Tracker): Promise<{ id: string }> =>
+        rpc({ op: 'ticket.comment', key, text, origin, tracker }),
+      move: (key: string, status: string, origin?: string, tracker?: Tracker): Promise<{ state: string }> =>
+        rpc({ op: 'ticket.move', key, status, origin, tracker }),
       create: (d: { title: string; body: string; parent?: string }, origin?: string): Promise<Created> =>
         rpc({ op: 'ticket.create', ...d, origin }),
       edit: (
@@ -359,12 +360,14 @@ export function createWsClient(
         e: { title?: string; body?: string },
         origin?: string,
         was?: { title: string; body: string },
-      ): Promise<{}> => rpc({ op: 'ticket.edit', key, ...e, origin, was }),
+        tracker?: Tracker,
+      ): Promise<{}> => rpc({ op: 'ticket.edit', key, ...e, origin, was, tracker }),
       link: (
         key: string,
         a: { blockedBy: string[]; relates: string[]; unlink: string[] },
         origin?: string,
-      ): Promise<{}> => rpc({ op: 'ticket.link', key, ...a, origin }),
+        tracker?: Tracker,
+      ): Promise<{}> => rpc({ op: 'ticket.link', key, ...a, origin, tracker }),
     },
     // The dock's hub (Settings › Hub), set up over serve's ssh.
     hub: {
