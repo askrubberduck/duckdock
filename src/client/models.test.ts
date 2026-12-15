@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { byEffort, nextEffort } from './models.ts'
+import type { UsageWindow } from '../protocol.ts'
+import { byEffort, nextEffort, railWindows } from './models.ts'
 
 test('byEffort: levels from the lowest up; an unknown level last, in the agent order', () => {
   for (const [raw, sorted] of [
@@ -26,6 +27,17 @@ test('byEffort: levels from the lowest up; an unknown level last, in the agent o
     ],
   ])
     expect(byEffort(raw!)).toEqual(sorted!)
+})
+
+const win = (label: string, usedPercent: number): UsageWindow => ({ label, usedPercent, resetsAt: null })
+
+test('railWindows keeps the 5-hour window and the week, in that order, even when the week is fuller', () => {
+  expect(railWindows([win('week', 39), win('5h', 88)]).map((w) => w?.label)).toEqual(['5h', 'week'])
+  expect(railWindows([win('week', 39)]).map((w) => w?.label ?? null)).toEqual([null, 'week'])
+  expect(railWindows([win('week:Fable', 4), win('5h:Fable', 2)]).map((w) => w?.label)).toEqual([
+    '5h:Fable',
+    'week:Fable',
+  ])
 })
 
 test("nextEffort cycles the model's levels, then back to the default", () => {

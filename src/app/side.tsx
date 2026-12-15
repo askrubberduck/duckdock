@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME } from '../client/look.ts'
-import { primaryWindows, windowLabel } from '../client/models.ts'
+import { railWindows, windowLabel } from '../client/models.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
   type ArchivedRow,
@@ -1210,19 +1210,15 @@ export function Sidebar({
   )
 }
 
-// The rail's limits strip: the current host's first live window of each agent; a click opens the Accounts page.
+// The rail's limits strip: every agent on this host, its 5-hour window then its week, in those columns. A click
+// opens the Accounts page. The number turns red only when the window is spent.
 function Limits({ curHost, open }: { curHost: string; open: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
-  const meters = AGENTS.flatMap((agent) => {
-    // an agent's most used primary window: the one that runs out first
-    const ws = usage?.[agent] ? primaryWindows(usage[agent].windows) : [],
-      w = ws.reduce<(typeof ws)[number] | undefined>(
-        (a, x) => (!a || (x.usedPercent ?? 0) > (a.usedPercent ?? 0) ? x : a),
-        undefined,
-      )
-    return w ? [{ agent, w }] : []
+  const rows = AGENTS.flatMap((agent) => {
+    const cells = usage?.[agent] ? railWindows(usage[agent].windows) : []
+    return cells.some(Boolean) ? [{ agent, cells }] : []
   })
-  if (!meters.length) return null
+  if (!rows.length) return null
   return (
     <button
       type="button"
@@ -1230,34 +1226,46 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
       title={t('usage.tab.accounts')}
       onClick={open}
     >
-      {meters.slice(0, 2).map(({ agent, w }) => {
-        const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent ?? 0)))
-        return (
+      {rows.map(({ agent, cells }) => (
+        <span
+          key={agent}
+          className="lim-item"
+        >
           <span
-            key={`${agent}-${w.label}`}
-            className="lim-item"
-            title={t('usage.meterUsed', { agent: AGENT_NAME[agent], pct, period: windowLabel(w.label) })}
+            className="lim-ag"
+            role="img"
+            aria-label={AGENT_NAME[agent]}
           >
-            <span
-              className="lim-ag"
-              role="img"
-              aria-label={AGENT_NAME[agent]}
-            >
-              <AgentGlyph
-                agent={agent}
-                size={12}
-              />
-            </span>
-            <span className={`mbar${pct >= 80 ? ' hi' : ''}`}>
-              <i style={{ width: `${pct}%` }} />
-            </span>
-            <span className="mono trunc">
-              {pct}% · {windowLabel(w.label)}
-            </span>
+            <AgentGlyph
+              agent={agent}
+              size={12}
+            />
           </span>
-        )
-      })}
-      {meters.length > 2 && <span className="meta">+{meters.length - 2}</span>}
+          {cells.map((w, i) => {
+            const pct = w?.usedPercent == null ? null : Math.min(100, Math.max(0, Math.round(w.usedPercent)))
+            return (
+              <span
+                key={w?.label ?? i}
+                className="lim-win"
+                title={
+                  w && pct !== null
+                    ? t('usage.meterUsed', { agent: AGENT_NAME[agent], pct, period: windowLabel(w.label) })
+                    : undefined
+                }
+              >
+                {w && pct !== null ? (
+                  <>
+                    <span>{windowLabel(w.label, true)}</span>
+                    <span className={`mono${pct >= 100 ? ' err' : ''}`}>{pct}%</span>
+                  </>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </span>
+            )
+          })}
+        </span>
+      ))}
     </button>
   )
 }

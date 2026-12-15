@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { accountsOf, hideable, type AccountEntry } from '../client/accounts.ts'
+import { type AccountEntry } from '../client/accounts.ts'
 import type { AgentUsage } from '../protocol.ts'
 import { AccountRow } from './accounts.tsx'
 
@@ -31,7 +31,9 @@ test('an estimated charge shows its date once, tagged, with no date field until 
     billing: { next: Date.now() + DAY, estimated: true },
   })
   expect(html.match(/≈ /g)?.length).toBe(1)
+  expect(html).toContain('class="acc-est"')
   expect(html).toContain('>estimate<')
+  expect(html).not.toContain('badge')
   expect(html).toContain('>Change<')
   expect(html).not.toContain('<input')
   expect(html).not.toContain('>Reset<') // only a date the human set resets
@@ -48,20 +50,10 @@ test('a paid-until date already past is a stale token: the next charge, unknown,
   expect(ahead).toContain('>Paid until<')
 })
 
-test('an account known by id offers Hide, a hidden one Show; one without an id offers neither', () => {
-  const html = (account: NonNullable<AgentUsage['account']>) => {
-    const [e] = accountsOf([{ host: 'local', agent: 'claude', u: { account, windows: [], fetchedAt: 1 } }])
-    return renderToStaticMarkup(
-      <AccountRow
-        e={e!}
-        toHost={() => {}}
-        onHide={hideable(e!) ? () => {} : undefined}
-      />,
-    )
-  }
-  expect(html({ id: 'me', kind: 'subscription' })).toContain('>Hide<')
-  expect(html({ id: 'me', kind: 'subscription', hidden: true })).toContain('>Show<')
-  const anon = html({ kind: 'subscription' })
-  expect(anon).not.toContain('>Hide<')
-  expect(anon).not.toContain('>Show<')
+test('a row stays on the page when the account is marked hidden, and offers no Hide', () => {
+  const html = card({ id: 'me', kind: 'subscription', hidden: true, plan: 'Max' })
+  expect(html).toContain('>Max<')
+  expect(html).toContain('11%')
+  expect(html).not.toContain('>Hide<')
+  expect(html).not.toContain('>Show<')
 })

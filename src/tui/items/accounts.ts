@@ -3,9 +3,7 @@ import {
   accountsOf,
   billingParts,
   billingText,
-  hideable,
   setCharge,
-  setHidden,
   tierText,
   ymd,
   type AccountEntry,
@@ -27,7 +25,7 @@ import {
   type LimitMode,
 } from '../../protocol.ts'
 import { C } from '../views.tsx'
-import type { Item, Run, SetPop } from './pop.ts'
+import { type Cell, type Item, type Run, type SetPop } from './pop.ts'
 import { limitRows, line } from './usage.ts'
 
 type Usage = Record<string, AgentUsage> // by "host/agent"
@@ -92,41 +90,31 @@ export function accountsItems(
             ]
           : []
       const bill = a?.billing && billingParts(a.billing, now)
+      const est = !!a?.billing?.estimated
+      const billLine: Cell[] = bill ? [[`  ${billingText(bill)}`, C.dim]] : []
+      if (bill && est) billLine.push([` ${t('accounts.estimateTag')}`, C.warn])
       const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
       return [
         line([agent, a?.name ?? a?.email, a?.plan].filter(Boolean).join(' · ')),
         ...(facts ? [line(facts, C.dim, '  ')] : []),
-        ...(bill ? [line(billingText(bill), C.dim, '  ')] : []),
-        ...(a?.billing?.estimated ? [line(t('accounts.estimate'), C.warn, '  ')] : []),
+        ...(bill
+          ? [
+              {
+                left: `  ${billingText(bill)}${est ? ` ${t('accounts.estimateTag')}` : ''}`,
+                right: '',
+                keep: true,
+                lines: [billLine],
+              },
+            ]
+          : []),
         line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
         ...(a?.kind === 'apiKey'
           ? [...(spent ? [line(spentText(spent).line, C.text, '  ')] : []), line(t('usage.perToken'), C.dim, '  ')]
           : limitRows(u!, now, '  ')),
         ...charge,
-        // Hide it on the accounts page (every connected host's setting), or show it again
-        ...(hideable(e)
-          ? [
-              {
-                left: `  ${t(e.hidden ? 'accounts.show' : 'accounts.hide')}`,
-                right: '',
-                keep: true,
-                run: () =>
-                  run(
-                    setHidden({ hosts: () => hosts, call }, key, !e.hidden).then(() =>
-                      Promise.all(hs.map((h) => reread(h, agent))),
-                    ),
-                  ),
-              },
-            ]
-          : []),
       ]
     })
-  const entries = accountsOf(shown)
-  const hidden = entries.filter((e) => e.hidden)
-  const rows = [
-    ...rowsOf(entries.filter((e) => !e.hidden)),
-    ...(hidden.length ? [line(t('accounts.hidden', { n: hidden.length }), C.dim), ...rowsOf(hidden)] : []),
-  ]
+  const rows = rowsOf(accountsOf(shown))
   const loading = rs.some((r) => !r.u)
   const settings: Item[] =
     limits && saveDock && reloadLimits

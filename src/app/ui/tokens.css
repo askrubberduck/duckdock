@@ -397,8 +397,7 @@
     outline-offset: -2px;
   }
   .dot,
-  .mk-bang,
-  .mbar > i {
+  .mk-bang {
     forced-color-adjust: none;
   }
 }

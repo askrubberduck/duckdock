@@ -14,7 +14,7 @@ export interface AccountEntry {
   u: AgentUsage | null // the freshest reading
   hosts: string[] // every host whose login is this account
   spent?: AgentUsage['spent'] // an API key's spend summed over its hosts (each host counts its own turns)
-  hidden?: true // the human hid it on any of its hosts: a host that missed the hide must not bring it back
+  hidden?: true // a hide stored on any host; the page still shows the row
 }
 
 type Spent = NonNullable<AgentUsage['spent']>
@@ -77,12 +77,8 @@ export const billingText = (p: BillingParts) => `${p.label} ${p.date}`
 // "default_claude_max_20x" → "claude max 20x".
 export const tierText = (tier: string) => tier.replace(/^default_/, '').replaceAll('_', ' ')
 
-// The human's facts of an account (key agent:id) on every connected host, as account names are; null drops one.
-const setAccount = (
-  client: Pick<Client, 'hosts' | 'call'>,
-  key: string,
-  patch: { charge?: string | null; hidden?: true | null },
-) =>
+// The human's charge day of an account (key agent:id) on every connected host; null drops it.
+const setAccount = (client: Pick<Client, 'hosts' | 'call'>, key: string, patch: { charge?: string | null }) =>
   Promise.allSettled(
     client
       .hosts()
@@ -92,11 +88,6 @@ const setAccount = (
 // The charge day; "" drops it (the estimate again).
 export const setCharge = (client: Pick<Client, 'hosts' | 'call'>, key: string, charge: string) =>
   setAccount(client, key, { charge: charge || null })
-// Hide an account on the accounts page, or show it again.
-export const setHidden = (client: Pick<Client, 'hosts' | 'call'>, key: string, hidden: boolean) =>
-  setAccount(client, key, { hidden: hidden || null })
-// An account the page offers to hide: one it knows by id (its key is agent:id, as the host's settings).
-export const hideable = (e: AccountEntry) => !!e.u?.account?.id && e.key === `${e.agent}:${e.u.account.id}`
 // A local date as YYYY-MM-DD (a date input's value).
 export const ymd = (ts: number) => {
   const d = new Date(ts)

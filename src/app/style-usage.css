@@ -97,9 +97,6 @@
   min-width: 0;
   min-height: 24px;
 }
-.acc-act {
-  margin-left: auto;
-}
 .acc-who {
   display: flex;
   gap: var(--sp-2);
@@ -190,21 +187,8 @@
   margin-left: auto;
   white-space: nowrap;
 }
-.acc-hidden {
-  margin-top: var(--sp-2);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--border-strong);
-}
-.acc-hidden > summary {
-  cursor: pointer;
-  font-size: var(--t-sm);
-  color: var(--fg-muted);
-}
-.acc-hidden .acc {
-  opacity: 0.6;
-}
-.acc-hidden .acc:is(:hover, :focus-within) {
-  opacity: 1;
+.acc-est {
+  color: var(--warn);
 }
 .report-chart {
   width: 100%;

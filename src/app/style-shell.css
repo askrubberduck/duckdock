@@ -5,14 +5,13 @@
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
-/* Limits line at the rail foot: mini meters per window; the foot's top rule is the one divider */
+/* Limits at the rail foot: one row an agent, the 5-hour window then the week. The foot's top rule is the one divider. */
 .limits-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 6px var(--sp-3);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
   font-size: var(--t-xs);
   color: var(--fg-muted);
   cursor: pointer;
@@ -25,27 +24,21 @@
   background: var(--active);
 }
 .lim-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-2);
   min-width: 0;
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
-.mbar {
-  display: inline-block;
-  width: 24px;
-  height: 4px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  overflow: hidden;
+.lim-win {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
-.mbar > i {
-  display: block;
-  height: 100%;
-  background: var(--fg-muted);
-}
-.mbar.hi > i {
-  background: var(--warn);
+.lim-win .err {
+  color: var(--err);
 }
 
 .app {

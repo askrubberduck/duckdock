@@ -132,11 +132,21 @@ export function windowLabel(l: string, short = false) {
           ? `${week} · ${l.slice(5)}`
           : l
 }
-// The primary plan windows (the strip and TUI status bar): the bare 5h and week, else the first two (a multi-group
-// plan's first group).
+// The primary plan windows (the TUI status bar): the bare 5h and week, else the first two (a multi-group plan's first
+// group).
 export function primaryWindows(ws: UsageWindow[]) {
   const main = ws.filter((w) => w.label === '5h' || w.label === 'week')
   return main.length ? main : ws.slice(0, 2)
+}
+// The rail's two columns, always the 5-hour window then the week. A missing one is null, so every agent lines up.
+// Neither kind: the primary windows, in list order, padded to two.
+export function railWindows(ws: UsageWindow[]): (UsageWindow | null)[] {
+  const main = primaryWindows(ws)
+  const pick = (k: '5h' | 'week') => main.find((w) => w.label === k || w.label.startsWith(`${k}:`)) ?? null
+  const five = pick('5h'),
+    week = pick('week')
+  if (five || week) return [five, week]
+  return [main[0] ?? null, main[1] ?? null]
 }
 // A window's length by its label, in its units: the hours of "5h", the days of a week; null: not known.
 const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {

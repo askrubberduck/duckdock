@@ -1,15 +1,13 @@
 /** @jsxImportSource react */
 // The Usage page's Accounts and limits tab: every agent account seen from every connected host, once each, grouped by
-// agent, with its limits and billing; the accounts the human hid go to a folded section at the end.
+// agent, with its limits and billing. A stored hide does not fold a row.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import {
   accountsOf,
   billingParts,
-  hideable,
   setCharge,
-  setHidden,
   tierText,
   ymd,
   type AccountEntry,
@@ -63,9 +61,6 @@ export function Accounts({
       e={e}
       toHost={(h) => toHost(e.agent, h)}
       onCharge={(d) => void setCharge(client, e.key, d).then(() => refresh(e.agent, e.hosts))}
-      onHide={
-        hideable(e) ? (hide) => void setHidden(client, e.key, hide).then(() => refresh(e.agent, e.hosts)) : undefined
-      }
     />
   )
   const groups = (es: AccountEntry[]) =>
@@ -86,7 +81,6 @@ export function Accounts({
           ]
         : []
     })
-  const hidden = entries.filter((e) => e.hidden)
   const notes = [
     offline.length > 0 && t('accounts.offline', { hosts: offline.join(', ') }),
     none.length > 0 && t('accounts.none', { list: none.map((r) => `${AGENT_NAME[r.agent]} (${r.host})`).join(', ') }),
@@ -134,36 +128,26 @@ export function Accounts({
         ) : !entries.length ? (
           <p className="muted">{t('accounts.empty')}</p>
         ) : (
-          <>
-            {groups(entries.filter((e) => !e.hidden))}
-            {hidden.length > 0 && (
-              <details className="acc-hidden">
-                <summary>{t('accounts.hidden', { n: hidden.length })}</summary>
-                {groups(hidden)}
-              </details>
-            )}
-          </>
+          groups(entries)
         )}
       </div>
     </section>
   )
 }
 
-// One account: who and its plan (hide or show), its hosts and read time, a row a limit window (name, bar, percent,
-// reset; the pace under the bar), its credits or a key's spend, then its billing. Every account shares one grid, so
-// the columns line up down the page; a window's pace line is always there, so a late one moves nothing.
+// One account: who and its plan, its hosts and read time, a row a limit window (name, bar, percent, reset; the pace
+// under the bar), its credits or a key's spend, then its billing. Every account shares one grid, so the columns line
+// up down the page; a window's pace line is always there, so a late one moves nothing.
 // toHost: a host's agent settings; onCharge: the human's next charge date ("" drops it), offered for a subscription
-// the page knows by id; onHide: hide it (true) or show it again.
+// the page knows by id.
 export function AccountRow({
   e,
   toHost,
   onCharge,
-  onHide,
 }: {
   e: AccountEntry
   toHost: (host: string) => void
   onCharge?: (date: string) => void
-  onHide?: (hide: boolean) => void
 }) {
   const u = e.u,
     a = u?.account
@@ -181,15 +165,6 @@ export function AccountRow({
           >
             {a.plan}
           </span>
-        )}
-        {onHide && (
-          <button
-            type="button"
-            className="btn ghost sm acc-act"
-            onClick={() => onHide(!e.hidden)}
-          >
-            {t(e.hidden ? 'accounts.show' : 'accounts.hide')}
-          </button>
         )}
       </div>
       <div className="acc-who muted">
@@ -342,7 +317,7 @@ function Billing({ e, onCharge }: { e: AccountEntry; onCharge?: (date: string) =
             {bill && <span className="mono">{bill.date}</span>}
             {a?.billing?.estimated && (
               <span
-                className="badge"
+                className="acc-est"
                 title={t('accounts.estimate')}
               >
                 {t('accounts.estimateTag')}
