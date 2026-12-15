@@ -12,6 +12,7 @@ import {
   cleanName,
   dirName,
   ghShorthand,
+  sameTicket,
   HostError,
   isDoc,
   threadMessage,
@@ -407,9 +408,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         branch = x.crossRepo ? `pr/${x.number}` : x.head
       }
       const taken = branch && h.workspaces.find((w) => w.projectId === proj.id && w.branch === branch)
+      if (taken && p.ticket && !sameTicket(taken.ticket, p.ticket))
+        throw new HostError('stale', 'The branch belongs to a workspace with a different ticket.')
       if (taken) return { ...taken, existing: true as const }
       const w: Workspace = {
         ...workspace(id, proj, branch),
+        ticket: p.ticket ?? null,
         ...(p.mode === 'worktree' && { name: p.name || (p.pr ? `pr-${p.pr}` : duck) }),
       }
       h.workspaces.push(w)
@@ -940,6 +944,14 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1.",
       }
     ),
+    'workspace.setTicket': (host, p) => {
+      const w = ws(host, p.id)
+      if (!sameTicket(w.ticket, p.expected))
+        throw new HostError('stale', 'The workspace ticket changed. Open it again.')
+      w.ticket = p.ticket
+      wsRow(host, w)
+      return w
+    },
     'workspace.rename': (host, p) => {
       const w = ws(host, p.id)
       w.label = cleanName(p.label, 'label')
@@ -1066,6 +1078,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         meta: {
           workspace: w.id,
           name: w.name,
+          ...(w.ticket && { ticket: w.ticket }),
           ...(w.label && { label: w.label }),
           branch: w.branch!,
           baseBranch: w.baseBranch,
@@ -1161,6 +1174,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const w: Workspace = {
         ...workspace(rid(), x, branch),
         name: p.meta.name,
+        ticket: p.meta.ticket ?? null,
         ...(p.meta.label && { label: p.meta.label }),
         movedFrom: { host: p.fromHost, workspace: p.meta.workspace },
       }

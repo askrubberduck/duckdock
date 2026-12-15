@@ -204,7 +204,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (why.reason !== now.reason) log(now, 'queued', 'queued', why.reason)
       return (set(now, { ...why, wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false)
     }
-    if (!t) return (park(now, because('unfit', { text: unfit ?? '' })), false)
+    if (!t || !v) return (park(now, because('unfit', { text: unfit ?? '' })), false)
     if (v && (t.kind !== now.kind || t.done !== now.done)) {
       const human = now.class_by === 'human'
       move(
@@ -249,6 +249,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       done: t.done,
       acceptance: t.acceptance,
       url: t.url,
+      ticket_tracker: v.ticket.tracker,
       ticket_at: t.at,
       spec: t.spec,
       desc: t.desc,

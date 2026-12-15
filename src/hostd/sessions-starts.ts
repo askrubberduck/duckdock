@@ -118,6 +118,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         handoffFrom?: SessionId
         title?: string
         factory?: boolean
+        factoryKey?: string
         reviewer?: boolean
         role?: string
         product?: boolean
@@ -157,6 +158,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...opts,
         ...(!link && settings.keepWarm(p.agent) && { keepWarm: true }),
         ...((src || link?.handoffFrom) && { handoffFrom: src?.id ?? link?.handoffFrom }),
+        ...(link?.factoryKey && { factoryKey: link.factoryKey }),
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),
         ...(link?.role && { role: link.role }),

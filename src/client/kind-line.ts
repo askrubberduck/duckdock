@@ -4,7 +4,6 @@
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
 import type { Session, SessionId } from '../protocol.ts'
-import { keyOf } from '../tickets-shared.ts'
 import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Need } from './lane.ts'
 import { FACTORY_LOOK, type Role } from './look.ts'
@@ -50,7 +49,7 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
     return {
       glyph: '⚙',
       label: t('kind.builder'),
-      ticket: own?.key ?? keyOf(s.workspace.branch),
+      ticket: own?.key ?? s.factoryKey ?? s.workspace.ticket?.key,
       ...(own?.review && { round: roundLine(own.review) }),
       ...(own && {
         state: {

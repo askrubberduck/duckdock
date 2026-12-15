@@ -11,7 +11,8 @@ import { planOf } from '../../client/tools.ts'
 import type { OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
 import { type SessionEvent, liveEvents } from '../../protocol.ts'
-import { type Tickets, keyOf as ticketKey, type TicketView } from '../../tickets.ts'
+import { sessionTracker, sessionTicket } from '../../tickets-shared.ts'
+import { type Tickets, type TicketView } from '../../tickets.ts'
 import { chatOrigin } from '../nav.ts'
 import { turnsOf } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
@@ -31,17 +32,21 @@ export function useChat(m: ChatModel) {
   const [open, setOpen] = useState(false) // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open) // /expand shows what came before a clear too
   // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
-  const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined,
-    laneDep = `${cur?.key}/${laneKey}`
+  const laneKey = cur && sessionTicket(cur.session),
+    laneDep = `${cur?.key}/${cur && sessionTracker(cur.session)}/${laneKey}`
   const laneList =
-    useFactoryList(client, cur?.host.name, cur?.session.workspace.projectId, !!(laneKey && cur?.host.connected))?.v
-    ?? null
+    useFactoryList(
+      client,
+      cur?.host.name,
+      cur?.session.workspace.projectId,
+      !!((laneKey || cur?.session.kind === 'builder' || cur?.session.kind === 'reviewer') && cur?.host.connected),
+    )?.v ?? null
   const laneBump = () => cur && void readFactory(call, cur.host.name, cur.session.workspace.projectId).catch(() => {})
   const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>()
   useEffect(() => {
     if (!cur || !laneKey) return
     let live = true
-    tickets.view(laneKey, chatOrigin(cur)).then(
+    tickets.view(laneKey, chatOrigin(cur), false, sessionTracker(cur.session)).then(
       (v) => live && setLaneView({ dep: laneDep, v }),
       () => live && setLaneView({ dep: laneDep, v: null }),
     )

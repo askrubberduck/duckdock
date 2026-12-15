@@ -67,7 +67,7 @@ export function lanePop(
   const i = f?.i,
     host = f?.h ?? '',
     tHost = host || line?.host, // the ticket's host: its item's, else its line's
-    again = () => showTicket(k, origin, start, line, { up })
+    again = () => showTicket(k, origin, start, line, { up }, v.ticket.tracker)
   const toLineKey = line && readLabs().includes('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
   const lane: LaneData = {
     v,
@@ -132,14 +132,14 @@ export function lanePop(
       ask(t('tui.commentOn', { key: tk }), '', (x) =>
         x.trim()
           ? tickets
-              .comment(tk, x, origin)
+              .comment(tk, x, origin, false, undefined, v.ticket.tracker)
               .then(() => (notify(`✓ ${t('ticket.commented', { key: tk })}`), void setTimeout(again)))
           : Promise.resolve(),
       ),
     // every status the tracker offers, as a menu: type to filter, enter moves
     v: async () => {
       const page = popRef.current ?? undefined,
-        sts = (await tickets.statuses(tk, origin)).filter((x) => x.name !== v.ticket.state)
+        sts = (await tickets.statuses(tk, origin, v.ticket.tracker)).filter((x) => x.name !== v.ticket.state)
       if (popRef.current !== (page ?? null)) return
       setPop({
         k: 'menu',
@@ -154,7 +154,7 @@ export function lanePop(
           run: () =>
             run(
               tickets
-                .moveTo(tk, x.id, origin)
+                .moveTo(tk, x.id, origin, v.ticket.tracker)
                 .then((r) => (notify(`✓ ${t('ticket.moved', { key: tk, state: r.state })}`), again())),
             ),
         })),
@@ -261,7 +261,7 @@ export function lanePop(
       o: () => openLink(v.ticket.url, 'git', tHost || c.workspaces[0]?.host.name || 'local'), // never the open chat's
       ...acts,
       ...(start && { s: start }),
-      ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }),
+      ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line, undefined, v.ticket.tracker) }),
       ...(toLineKey && { f: toLineKey }),
       ...(chat && { c: () => tabTo(key(host, chat.id)) }),
       ...answers,

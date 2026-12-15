@@ -441,7 +441,7 @@ test("the panel's ⋯ holds the work link only when no Ticket tab has it; no ref
     [{ work, ticket }, []],
     [{ work, lane: <i /> }, []],
     [{ work }, menu],
-    [{ work, ticket, lane: <i />, git: false }, menu],
+    [{ work, ticket, lane: <i />, git: false }, []],
   ] as const)
     expect([Object.keys(o), acts(o)]).toEqual([Object.keys(o), [...want]])
 })

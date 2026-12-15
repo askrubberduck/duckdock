@@ -43,6 +43,7 @@ import { copy, tauri } from '../tauri.ts'
 import { Menu, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
 import { Work } from '../work.tsx'
+import { WorkspaceTicketDialog } from '../workspace-ticket.tsx'
 export type BoardsModel = {
   client: WsClient
   overlay: Overlay | null
@@ -404,6 +405,14 @@ export const dialogs = (
         add={addProjectAt}
         open={openProject}
         openWs={(host, id) => (setOverlay(null), pickWs(host, id))}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {overlay?.k === 'workspaceTicket' && (
+      <WorkspaceTicketDialog
+        key={key(overlay.host, overlay.ws.id)}
+        {...overlay}
+        client={client}
         close={() => setOverlay(null)}
       />
     )}

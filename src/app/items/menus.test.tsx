@@ -309,12 +309,30 @@ test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mo
     [
       'worktree',
       { ...live, mode: 'worktree', archivedAt: undefined },
-      [t('menu.openWith'), t('menu.rename'), t('menu.pin'), t('menu.move'), t('cmd.archive'), null, t('side.removeWs')],
+      [
+        t('menu.openWith'),
+        t('menu.rename'),
+        t('menu.pin'),
+        t('ticket.attach'),
+        t('menu.move'),
+        t('cmd.archive'),
+        null,
+        t('side.removeWs'),
+      ],
     ],
     [
       'folder',
-      { ...live, mode: 'folder', archivedAt: undefined },
-      [t('menu.openWith'), t('menu.rename'), t('menu.pin'), t('menu.move'), null, t('side.removeWs')],
+      { ...live, mode: 'folder', archivedAt: undefined, ticket: { key: 'DD-42', tracker: 'jira' } },
+      [
+        t('menu.openWith'),
+        t('menu.rename'),
+        t('menu.pin'),
+        t('ticket.replace'),
+        t('ticket.detach'),
+        t('menu.move'),
+        null,
+        t('side.removeWs'),
+      ],
     ],
     [
       'archived',

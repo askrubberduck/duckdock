@@ -25,6 +25,7 @@ import {
   rid,
   session,
   sessionId,
+  workspaceTicket,
   token,
   view,
   workspace,
@@ -69,7 +70,9 @@ export const WORKSPACE_PARAMS = {
   'project.rename': P({ ...id, name: name100 }),
   'project.order': P({ ids: z.array(projectId, { error: 'an array' }).max(10_000) }),
   'workspace.order': P({ ...project, ids: z.array(workspaceId, { error: 'an array' }).max(10_000) }),
+  'workspace.setTicket': P({ ...ws, expected: workspaceTicket.nullable(), ticket: workspaceTicket.nullable() }),
   'workspace.create': P({
+    ticket: workspaceTicket.optional(),
     ...rid,
     ...project,
     mode: oneOf(['worktree', 'folder']),

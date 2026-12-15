@@ -75,11 +75,12 @@ export function Item({
   acts: ReactNode
 }) {
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const tracked = !c.key.includes(':') && Object.values(peekLists().tickets).some((l) => !l.unset) // no tracker set up: nothing to read
+  const link = c.workspaces[0]?.ws.ticket ?? c.ticket
+  const tracked = !!link || (!c.key.includes(':') && Object.values(peekLists().tickets).some((l) => !l.unset)) // no tracker set up: nothing to read
   const origin = c.projects.flatMap((g) => g.on)[0]?.p.approvedOrigin ?? undefined
   const [v, err, reload] = useLoad(
-    () => (tracked ? client.tickets.view(c.key, origin) : Promise.resolve(null)),
-    [c.key, origin, tracked],
+    () => (tracked ? client.tickets.view(c.key, origin, false, link?.tracker) : Promise.resolve(null)),
+    [c.key, origin, link?.tracker, tracked],
   )
   const lists = useFactoryLists(client, up, lab('factory'))
   const [more, setMore] = useState(false)
@@ -739,6 +740,7 @@ export function Item({
                   ) : null}
                   {v && (
                     <TicketActs
+                      tracker={v.ticket.tracker}
                       client={client}
                       k={v.ticket.key}
                       origin={origin}

@@ -7,8 +7,9 @@ import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
 import { peekPrs, peekTickets } from '../client/scope.ts'
 import { loadPrs, loadTickets, msg, wsLabel, type WsParams } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { sameTicket } from '../protocol.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
-import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
+import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 
@@ -56,7 +57,7 @@ export function useSources(client: WsClient, host: string, p: Project, ticket?: 
     badge: inWs(w) ?? (x.draft ? t('pr.state.draft') : undefined),
   }))
   const tl = peekTickets(p.approvedOrigin ?? '')
-  const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key)
+  const ticketWs = (x: Ticket) => wss.find((w) => sameTicket(w.ticket, x))
   // the preselected one even where this project's listing lacks it (Start work picked the project)
   const tickets = [
     ...(tl?.tickets ?? []),

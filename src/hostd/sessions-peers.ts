@@ -587,7 +587,13 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     let why: unknown
     for (const y of at.slice(0, 5)) {
       try {
-        const w = await mods().createWorkspace({ project, mode: 'worktree', ...y, ...label })
+        const w = await mods().createWorkspace({
+          project,
+          mode: 'worktree',
+          ...y,
+          ...label,
+          ...(x && { ticket: { key: x.key, tracker: x.tracker } }),
+        })
         if (!('existing' in w && w.existing)) return w
       } catch (e) {
         why = e // a branch checked out elsewhere, say: the next name may do

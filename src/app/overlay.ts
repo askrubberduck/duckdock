@@ -30,6 +30,7 @@ export type Overlay =
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
   | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; all?: true } // a project's board (board.tsx); at: scrolled to; all: every project's (board-all.tsx), host and project its post's default
+  | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: the agent's host row opens
 

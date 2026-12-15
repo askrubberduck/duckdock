@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: the PR's head (panel-pr.tsx), then Changes (the list, changes.tsx; a file opens
-// in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the branch's, tickets.ts), Artifacts, Files,
+// in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the workspace's, tickets.ts), Artifacts, Files,
 // Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (Status' fetch, a turn_end or a script
 // exit in this workspace, or a script run).
 import { type ReactNode, useRef } from 'react'
@@ -34,8 +34,8 @@ export type PanelProps = {
   git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
   pr: { list?: Result<'pr.list'>; others: Workspace[]; acts: PrActs }
-  ticket?: Parameters<typeof TicketView>[0]['ticket'] // the branch names a ticket and a tracker is set up
-  // the branch names a ticket: its Work item, atop the Ticket tab, else in the ⋯ menu
+  ticket?: Parameters<typeof TicketView>[0]['ticket'] // the workspace has a linked ticket
+  // a linked ticket: its Work item, atop the Ticket tab, else in the ⋯ menu
   work?: { key: string; open: () => void }
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
   confirm: Confirm
@@ -53,7 +53,7 @@ export type PanelProps = {
 // The panel's reads and its tabs (registry.tsx panelPanes), for the panel and for a tab moved into the main area; none
 // without a workspace. Its reads start again with each workspace (key).
 export function usePanel(client: Client, c: PanelProps | undefined, key: string | null) {
-  const { host, ws, shown, tick, wantArts, git, pr, ticket, work, lane, thePr } = c ?? {}
+  const { host, ws, shown, tick, wantArts, pr, ticket, work, lane, thePr } = c ?? {}
   // one read for the head and Checks; in a closed column nothing moves, so it reads nothing and keeps its view
   const seen = useRef({ key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr })
   if (shown || seen.current.key !== key) seen.current = { key, tick: tick ?? 0, hard: pr?.acts.hard ?? 0, pr: thePr }
@@ -73,7 +73,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
   if (!c) return undefined
   // Its tab is there while it lists one.
   const hasArts = lab('artifacts') && !!arts?.length
-  const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
+  const menuWork = ticket || lane ? undefined : work // the Ticket tab (workLink, LaneSide) links it
   const workLink = work && (
     <button
       className="btn ghost work-link"

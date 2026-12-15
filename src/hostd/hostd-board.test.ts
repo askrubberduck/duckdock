@@ -104,7 +104,7 @@ test("a post is stored with its tags; board.read gives others' posts since the c
 })
 
 // A choice the poster offers: the human's pick is a reply with its label (board.say), no method of its own.
-test("a post's options are stored and read back; a chat's post tags its branch's ticket, once", async () => {
+test("a post's options are stored and read back; a chat's post tags its linked ticket, once", async () => {
   const { c, p, a, b, chat } = await rig()
   const options = [{ label: 'merge' }, { label: 'wait', description: 'till CI' }]
   const r = await c.call<Post>('board.post', { token: a.token, text: 'ready?', options })
@@ -115,7 +115,9 @@ test("a post's options are stored and read back; a chat's post tags its branch's
   await expect(
     c.call('board.post', { token: a.token, text: 'x', options: Array(7).fill({ label: 'y' }) }),
   ).rejects.toThrow('options must be')
-  const d = await chat(p, 'bypass', 'dd-7-split')
+  const d = await chat(p, 'bypass', 'sturdy-musk-2')
+  expect((await c.call<Post>('board.post', { token: d.token, text: 'hello' })).tags).toEqual([])
+  await c.call('workspace.setTicket', { id: d.workspace.id, expected: null, ticket: { tracker: 'jira', key: 'DD-7' } })
   expect((await c.call<Post>('board.post', { token: d.token, text: 'on it' })).tags).toEqual([
     { kind: 'ticket', ref: 'DD-7' },
   ])

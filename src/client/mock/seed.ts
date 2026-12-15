@@ -374,6 +374,7 @@ export function workspace(id: string, p: Project, branch: string | null): Worksp
   return {
     id: asWorkspaceId(id),
     projectId: p.id,
+    ticket: null,
     name: branch ? id : p.name,
     repoPath: p.path,
     dir: branch ? `${p.path}/.duckdock/${id}` : p.path,
@@ -487,6 +488,7 @@ export function seedHosts() {
   const we = workspace('e441', demo, 'dd/e441') // default-named, its chat untitled: the first send names both
   const wf = workspace('f00d', demo, 'eng-142-fix-login-redirect') // MOCK_TICKETS' ENG-142
   wa.label = 'Request logging'
+  wf.ticket = { key: 'ENG-142', tracker: 'linear' }
   wf.label = 'Fix the login redirect loop'
   wc.label = 'clean build dir'
   wa.setup = { state: 'ok', code: 0 }
@@ -503,7 +505,8 @@ export function seedHosts() {
     origin: 'https://github.com/me/demo.git',
     approvedOrigin: 'https://github.com/me/demo.git',
   }
-  const wd = workspace('d201', demo2, 'api-91-retry-failed-payouts') // MOCK_TICKETS' API-91: done with changes, no PR (Work's Needs you)
+  const wd = workspace('d201', demo2, 'api-91-retry-failed-payouts')
+  wd.ticket = { tracker: 'jira', key: 'API-91' } // MOCK_TICKETS' API-91: done with changes, no PR (Work's Needs you)
   wd.label = 'Benchmark on the big box'
   wd.diff = { added: 42, removed: 7, ahead: 2 }
   const hosts: HostState[] = [
@@ -554,12 +557,14 @@ export function seedHosts() {
         },
         {
           ...session('f00e', 'claude', 'idle', 'Review the session cookie flags', wf),
-          kind: 'builder', // ENG-166's
+          kind: 'builder',
+          factoryKey: 'ENG-166',
           createdAt: Date.now() - 4 * 24 * HOUR,
         },
         {
           ...session('f00f', 'claude', 'idle', 'CSV speed', wf),
-          kind: 'builder', // ENG-167's
+          kind: 'builder',
+          factoryKey: 'ENG-167',
           createdAt: Date.now() - 4 * 24 * HOUR - 1000,
         },
         {

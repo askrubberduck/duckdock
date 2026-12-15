@@ -8,9 +8,10 @@ import { act } from 'react'
 import { mockTickets } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
 import type { TicketView } from '../tickets.ts'
-import { board, host, text } from './phone-harness.tsx'
+import { board, host, text, mockClient } from './phone-harness.tsx'
 import { Select } from './ui/menu.tsx'
 import { TicketEdit } from './work-ticket.tsx'
+import { WorkspaceTicketDialog } from './workspace-ticket.tsx'
 
 const BODY = 'Kind: code\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- a deep link lands back'
 const read = (over: Partial<TicketView> = {}): TicketView => ({
@@ -85,8 +86,8 @@ test('Edit: title, Kind, criteria, description, status, links; the readiness fac
   await act(async () => f.button(t('ticket.save')).props.onClick())
   await f.w.settle()
   expect(f.calls).toEqual([
-    ['view', 'ENG-151', undefined], // the new blocker, for its state
-    ['view', 'ENG-142', undefined, true],
+    ['view', 'ENG-151', undefined, false, 'linear'], // the new blocker, for its state
+    ['view', 'ENG-142', undefined, true, 'linear'],
     [
       'edit',
       'ENG-142',
@@ -96,8 +97,9 @@ test('Edit: title, Kind, criteria, description, status, links; the readiness fac
       },
       undefined,
       { title: 'Fix the loop', body: BODY },
+      'linear',
     ],
-    ['link', 'ENG-142', { blockedBy: ['ENG-151'], relates: [], unlink: [] }, undefined],
+    ['link', 'ENG-142', { blockedBy: ['ENG-151'], relates: [], unlink: [] }, undefined, 'linear'],
   ])
   expect(f.done()).toBe(1)
   f.w.done()
@@ -120,7 +122,7 @@ test('a blocker added is read for the readiness facts: a done one holds nothing'
   await f.set(t('ticket.linkKey'), 'ENG-151')
   await act(async () => f.button(t('ticket.addLink')).props.onClick())
   await f.w.settle()
-  expect(f.calls).toEqual([['view', 'ENG-151', undefined]])
+  expect(f.calls).toEqual([['view', 'ENG-151', undefined, false, 'linear']])
   expect(f.fact('blockers')).toBe(true)
   f.w.done()
 })
@@ -134,8 +136,8 @@ test('removing one of two relations to a ticket keeps the other', async () => {
   await act(async () => f.button(t('ticket.save')).props.onClick())
   await f.w.settle()
   expect(f.calls.slice(1)).toEqual([
-    ['link', 'ENG-142', { blockedBy: [], relates: [], unlink: ['ENG-9'] }, undefined],
-    ['link', 'ENG-142', { blockedBy: [], relates: ['ENG-9'], unlink: [] }, undefined],
+    ['link', 'ENG-142', { blockedBy: [], relates: [], unlink: ['ENG-9'] }, undefined, 'linear'],
+    ['link', 'ENG-142', { blockedBy: [], relates: ['ENG-9'], unlink: [] }, undefined, 'linear'],
   ])
   f.w.done()
 })
@@ -146,4 +148,35 @@ test("the ticket page's Edit turns its task into the form", async () => {
   await w.settle()
   expect(w.find((e) => e.type === TicketEdit).length).toBe(1)
   w.done()
+})
+
+test('replace a linked workspace ticket only after showing both keys', async () => {
+  const client = mockClient()
+  const list = () => client.call('local', 'workspace.list', {})
+  const ws = (await list()).find((w) => w.ticket?.key === 'ENG-142')!
+  const w = await host(() => (
+    <WorkspaceTicketDialog
+      k="workspaceTicket"
+      host="local"
+      ws={ws}
+      client={client}
+      detach={false}
+      close={() => {}}
+    />
+  ))
+  try {
+    const click = (label: string) =>
+      act(async () => {
+        await w.find((e) => e.type === 'button' && text(e.props.children).includes(label))[0]!.props.onClick()
+      })
+    await click('ENG-151')
+    await w.settle()
+    expect(text(w.el())).toContain('ENG-142 → ENG-151')
+    expect((await list()).find((x) => x.id === ws.id)?.ticket?.key).toBe('ENG-142')
+    await click(t('ticket.replace'))
+    await w.settle()
+    expect((await list()).find((x) => x.id === ws.id)?.ticket?.key).toBe('ENG-151')
+  } finally {
+    w.done()
+  }
 })

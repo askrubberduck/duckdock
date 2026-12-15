@@ -21,15 +21,25 @@ import { createTrackers } from './trackers.ts'
 
 afterEach(cleanup)
 
-const session = (branch: string | null, projectId = 'p1', todos?: TodoItem[]) =>
-  ({ id: 's1', workspace: { id: 'w1', projectId, branch }, todos }) as Session
+const session = (key: string | null, projectId = 'p1', todos?: TodoItem[], tracker: 'linear' | 'jira' = 'linear') =>
+  ({
+    id: 's1',
+    workspace: {
+      id: 'w1',
+      projectId,
+      branch: 'duckdock/sturdy-musk-2',
+      ticket: key ? { key, tracker } : null,
+    },
+    todos,
+  }) as Session
 
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
 function unit(
   o: {
     synced?: object
     trusted?: boolean | Error // an Error: settings.trusted throws it
-    branch?: string | null
+    tracker?: 'linear' | 'jira'
+    key?: string | null
     fetch?: any
     factory?: boolean
     write?: (...a: unknown[]) => Promise<unknown>
@@ -48,8 +58,7 @@ function unit(
         return o.trusted ?? true
       },
     },
-    session: (id) =>
-      id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,
+    session: (id) => (id === 's1' ? session(o.key === undefined ? 'ENG-7' : o.key, 'p1', o.todos, o.tracker) : null),
     origin: () => 'git@github.com:acme/web.git',
     ask: (to, p) => asked.push({ to, p }),
     hub: (s) => s === o.hub,
@@ -83,16 +92,14 @@ test('spec: no ticket tools while nothing can serve a call; a per-chat token, dr
 })
 
 test('checks: unknown op, untrusted writes, no key', async () => {
-  const u = unit({ trusted: false, branch: 'main' })
+  const u = unit({ trusted: false, key: null })
   u.t.offer({ on: true }, 'a')
   const token = u.t.spec(asSessionId('s1'), false)!.env.DUCKDOCK_MCP_TOKEN!
   await expect(u.t.call({ token, op: 'delete' as never })).rejects.toThrow('unknown tracker op delete')
   await expect(u.t.call({ token, op: 'move', args: { key: 'ENG-1', state: 'done' } })).rejects.toThrow(
     "ticket move is off: this project's settings file is not trusted",
   )
-  await expect(u.t.call({ token, op: 'get' })).rejects.toThrow(
-    'no ticket key given, and the workspace branch names none',
-  )
+  await expect(u.t.call({ token, op: 'get' })).rejects.toThrow('no ticket key given or attached')
   await expect(u.t.call({ token, op: 'create', args: { items: [] } })).rejects.toThrow(
     "ticket create is off: this project's settings file is not trusted",
   )
@@ -171,14 +178,14 @@ test('sync: synced trackers are served here, no client asked; the token is not i
   expect(asked).toEqual([])
 })
 
-test('sync: the synced repos route as the client would: a key both trackers have, the repo mapped to Jira, goes to Jira', async () => {
+test('sync: the synced repos route as the client would: a key both trackers have, an attached Jira ticket overrides the Linear mapping', async () => {
   const home = await temp(),
     settings = createSettings(openDb(home), home, () => {})
   settings.syncTrackers({
     trackers: {
       linear: {},
       jira: { site: 'https://acme.atlassian.net', email: 'me@acme.com' },
-      repos: { 'github.com/acme/web': { tracker: 'jira', project: 'ENG' } },
+      repos: { 'github.com/acme/web': { tracker: 'linear', team: 'ENG' } },
     },
   })
   settings.secretSet({ name: 'DUCKDOCK_LINEAR_KEY', value: 'lin_api_x' })
@@ -188,7 +195,7 @@ test('sync: the synced repos route as the client would: a key both trackers have
     urls.push(url),
     new Response(JSON.stringify({ data: { issue: { id: 'u1' }, commentCreate: { success: true } } }))
   )
-  const { t } = unit({ synced: settings.trackers(), fetch: f })
+  const { t } = unit({ tracker: 'jira', synced: settings.trackers(), fetch: f })
   const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   await t.call({ token, op: 'comment', args: { text: 'x' } })
   expect(urls).toEqual(['https://acme.atlassian.net/rest/api/3/issue/ENG-7/comment'])
@@ -206,7 +213,12 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   const app = await client(server.path),
     other = await client(server.path)
   const p = await app.call('project.add', { path: src })
-  const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'worktree', branch: 'eng-42-login' })
+  const ws: Workspace = await app.call('workspace.create', {
+    project: p.id,
+    mode: 'worktree',
+    branch: 'eng-42-login',
+    ticket: { tracker: 'linear', key: 'ENG-42' },
+  })
   const s1: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
   await app.call('session.send', { session: s1.id, text: 'hi' })
   await until(() => starts.length > 0)
@@ -300,7 +312,7 @@ test('hostd: synced trackers (tracker.sync + their secret) give agents the serve
   ws.close()
 })
 
-test("create needs no key and passes its items, not the branch's key", async () => {
+test('create needs no key and passes its items, not the attached key', async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
   const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
@@ -310,7 +322,7 @@ test("create needs no key and passes its items, not the branch's key", async () 
   t.closed('a')
 })
 
-test("link passes its keys, the branch's key by default", async () => {
+test('link passes its keys, the attached key by default', async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
   const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
@@ -319,6 +331,7 @@ test("link passes its keys, the branch's key by default", async () => {
     .catch(() => {})
   expect(asked[0]!.p.args).toEqual({
     key: 'ENG-7',
+    tracker: 'linear',
     origin: 'git@github.com:acme/web.git',
     blockedBy: ['ENG-2'],
     relates: ['ENG-3'],
@@ -337,29 +350,37 @@ function mirror(todos: TodoItem[]) {
     sent.push(`${init?.method} ${url.replace(`${SITE}/rest/api/3/issue/`, '')}`)
     return Response.json({ id: init?.method === 'PUT' ? url.split('/').at(-1) : String(++n) })
   }
-  return { sent, ...unit({ synced: { jira: { site: SITE, email: 'me@acme.com', token: 't' } }, fetch: f, todos }) }
+  return {
+    sent,
+    ...unit({ tracker: 'jira', synced: { jira: { site: SITE, email: 'me@acme.com', token: 't' } }, fetch: f, todos }),
+  }
 }
 
-test("todos: one comment in the branch's ticket, sent when the list changed, edited in place; an agent can't name the comment", async () => {
+test("todos: one comment in the attached ticket, sent when the list changed, edited in place; an agent can't name the comment", async () => {
   const todos: TodoItem[] = [{ text: 'Read', status: 'active' }]
   const u = mirror(todos)
   await u.t.todos(asSessionId('s1'))
   expect(u.sent).toEqual(['POST ENG-7/comment'])
   expect(u.notes.get('w1')).toEqual({
-    'ENG-7': { comment: `${SITE} 10001`, text: 'duckdock: agent task list (0/1 done)\n◐ Read' },
+    'jira:ENG-7': { comment: `${SITE} 10001`, text: 'duckdock: agent task list (0/1 done)\n◐ Read' },
   })
   await Promise.all([u.t.todos(asSessionId('s1')), u.t.todos(asSessionId('s1'))])
   expect(u.sent.length).toBe(1) // unchanged: nothing sent
   todos[0]!.status = 'done'
   await u.t.todos(asSessionId('s1'))
   expect(u.sent.at(-1)).toBe('PUT ENG-7/comment/10001')
-  expect(u.notes.get('w1')!['ENG-7']!.text).toBe('duckdock: agent task list (1/1 done)\n☑ Read')
+  expect(u.notes.get('w1')!['jira:ENG-7']!.text).toBe('duckdock: agent task list (1/1 done)\n☑ Read')
 
   const r = unit({ todos })
   r.t.offer({ on: true }, 'a')
   const token = r.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   void r.t.call({ token, op: 'comment', args: { text: 'x', comment: '10001' } as never }).catch(() => {})
-  expect(r.asked[0]!.p.args).toEqual({ key: 'ENG-7', origin: 'git@github.com:acme/web.git', text: 'x' })
+  expect(r.asked[0]!.p.args).toEqual({
+    key: 'ENG-7',
+    tracker: 'linear',
+    origin: 'git@github.com:acme/web.git',
+    text: 'x',
+  })
   r.t.closed('a')
 })
 
@@ -367,9 +388,9 @@ test('todos: a note per ticket, so back on ENG-7 its comment is edited; an empti
   const todos: TodoItem[] = [{ text: 'Read', status: 'active' }]
   const u = mirror(todos)
   await u.t.todos(asSessionId('s1'))
-  u.o.branch = 'duckdock/eng-8-next'
+  u.o.key = 'ENG-8'
   await u.t.todos(asSessionId('s1'))
-  u.o.branch = 'duckdock/eng-7-fix'
+  u.o.key = 'ENG-7'
   todos[0]!.status = 'done'
   await u.t.todos(asSessionId('s1'))
   todos.length = 0
@@ -380,8 +401,8 @@ test('todos: a note per ticket, so back on ENG-7 its comment is edited; an empti
     'PUT ENG-7/comment/10001',
     'PUT ENG-7/comment/10001',
   ])
-  expect(u.notes.get('w1')!['ENG-7']!.text).toBe('duckdock: agent task list (0/0 done)')
-  u.o.branch = 'duckdock/eng-9-new'
+  expect(u.notes.get('w1')!['jira:ENG-7']!.text).toBe('duckdock: agent task list (0/0 done)')
+  u.o.key = 'ENG-9'
   await u.t.todos(asSessionId('s1'))
   expect(u.sent.length).toBe(4) // no note for ENG-9: an empty list makes no comment
 })
@@ -423,12 +444,14 @@ test("edit: the ticket read for its question goes with the edit once, as was; an
   }
   expect(await edit({ key: 'eng-7', body: 'new', was: { title: 'x', body: 'x' } })).toEqual({
     key: 'eng-7',
+    tracker: 'linear',
     origin: 'git@github.com:acme/web.git',
     body: 'new',
     was: { title: 'Fix', body: 'old' },
   })
   expect(await edit({ title: 'T', was: { title: 'x', body: 'x' } })).toEqual({
     key: 'ENG-7',
+    tracker: 'linear',
     origin: 'git@github.com:acme/web.git',
     title: 'T',
   }) // used up

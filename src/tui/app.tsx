@@ -444,6 +444,7 @@ export function App({ deps }: { deps: AppDeps }) {
     setAsideTo: comp.setAsideTo,
   })
   const actsWs = wsActs({
+    later: nav.later,
     call,
     openArts: artView.openArts,
     commentArt: artView.commentArt,

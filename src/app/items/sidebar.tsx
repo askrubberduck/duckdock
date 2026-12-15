@@ -149,6 +149,19 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       at = placeOf(shelf(), k),
       grp = shelf().groups.find((x) => x.id === at),
       to = w.mode === 'worktree' && !w.archivedAt ? state.hosts.filter((x) => x.connected && x.name !== h.name) : []
+    const ticketAction = (detach: boolean) => ({
+      label: t(detach ? 'ticket.detach' : w.ticket ? 'ticket.replace' : 'ticket.attach'),
+      disabled: !h.connected || w.ticket === undefined,
+      hint: w.ticket === undefined ? t('ticket.upgrade') : w.ticket?.key,
+      act: () =>
+        deps.setOverlay({
+          k: 'workspaceTicket',
+          host: h.name,
+          ws: w,
+          origin: h.projects.find((p) => p.id === w.projectId)?.approvedOrigin ?? undefined,
+          detach,
+        }),
+    })
     const move: MenuItems = [
       ...(w.archivedAt
         ? []
@@ -191,6 +204,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
               act: () => deps.putWs(k, at === 'pin' ? null : 'pin'),
             },
           ]),
+      ...(!isRemote && !w.archivedAt ? [ticketAction(false), ...(w.ticket ? [ticketAction(true)] : [])] : []),
       ...(move.length ? [{ label: t('menu.move'), hint: grp?.name, sub: move }] : []),
       ...(w.mode !== 'worktree'
         ? []

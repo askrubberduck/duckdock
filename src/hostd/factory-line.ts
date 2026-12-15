@@ -276,6 +276,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const w = await sessions.workspaceCreate({
           project: r.project,
           mode: 'worktree',
+          ...(r.ticket_tracker && { ticket: { key: r.key, tracker: r.ticket_tracker } }),
           name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
@@ -295,7 +296,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             ...(fast && { fast: true }),
           },
           undefined,
-          { factory: true, title: label ? `${r.key} ${label}` : r.key },
+          { factory: true, factoryKey: r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
         set(r, {
@@ -446,6 +447,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         undefined,
         {
           factory: true,
+          factoryKey: r.key,
           reviewer: true,
           ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
         },

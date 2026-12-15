@@ -45,7 +45,7 @@ import {
   type SessionId,
   prNumber,
 } from '../protocol.ts'
-import { keyOf, type Ticket } from '../tickets-shared.ts'
+import { sessionTracker, sessionTicket, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
@@ -71,12 +71,15 @@ export function useLane(
   s: Session | undefined,
   opts: { origin?: string; tracker: boolean; title?: string },
 ): Lane | null {
-  const key = s && keyOf(s.workspace.branch)
+  const key = s && sessionTicket(s)
   const project = s?.workspace.projectId
-  const fl = useFactoryList(client, host, project, !!key)?.v ?? null
+  const fl = useFactoryList(client, host, project, !!key || s?.kind === 'builder' || s?.kind === 'reviewer')?.v ?? null
   const [view] = useLoad(
-    () => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)),
-    [key, opts.tracker],
+    () =>
+      key && opts.tracker
+        ? client.tickets.view(key, opts.origin, false, s && sessionTracker(s))
+        : Promise.resolve(null),
+    [host, s?.workspace.id, key, s && sessionTracker(s), opts.origin, opts.tracker],
   )
   const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null
   const run = s && prRun(s, fl)

@@ -702,6 +702,7 @@ export interface Session {
   title: string
   lastSeq: number
   createdAt: number
+  factoryKey?: string // the run owns this key even after the workspace changes
   kind: ChatKind // derived by hostd (chatKind); not 'chat': a factory chat, marked ⚙ in the sidebar
   role?: string // a role's chat (the product's too): its role's name, from what started it
   // Derived by hostd from the log, so a client reads no chat's events but the one it opens. replySeq: the seq of the

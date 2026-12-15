@@ -9,7 +9,7 @@ export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_
 export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
 // started or done, create tickets, link them, edit one's title and description; release: the factory line's own (no tool), a ticket's release version.
-// key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
+// key: absent, the linked workspace ticket. origin: the project's (set by hostd).
 export const TRACKER_OPS = ['get', 'search', 'comment', 'move', 'create', 'link', 'edit', 'release'] as const
 export type TrackerOp = (typeof TRACKER_OPS)[number]
 export const TRACKER_WRITES: readonly TrackerOp[] = ['comment', 'move', 'create', 'link', 'edit', 'release']

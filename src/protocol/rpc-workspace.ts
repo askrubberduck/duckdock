@@ -50,6 +50,7 @@ export interface WorkspaceMethods {
   'workspace.create': Workspace & { existing?: true }
   'workspace.list': Workspace[]
   // Sets Workspace.label (as session.rename's title); the name and branch stay.
+  'workspace.setTicket': Workspace
   'workspace.rename': Workspace
   // Removes its chats; worktree: also the worktree, checkpoints and the branch workspace.create made (renamed or not). Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its

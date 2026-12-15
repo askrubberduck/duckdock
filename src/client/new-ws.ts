@@ -3,6 +3,7 @@ import type { Project, Result, Workspace } from '../protocol.ts'
 import { slugOf, type Ticket } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { state, type ChatPlace } from './store.ts'
+import { linkOf } from './workspace-ticket.ts'
 
 // The new workspace's lists, the app's New workspace screen's and the TUI's n's: a project's live workspaces on host, its
 // branches (local, then origin's not local) and its open PRs, each with the workspace already on it (w), which a pick
@@ -21,6 +22,7 @@ export const prRows = (list: Result<'pr.list'> | undefined, wss: Workspace[]) =>
 // A new workspace from a ticket: by Linear's own branch name (it links the PR to the ticket), else
 // <branchPrefix>eng-123-title, labelled by its title.
 export const ticketParams = (x: Ticket) => ({
+  ticket: linkOf(x),
   ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }),
   ...(x.title.trim() && { label: x.title.slice(0, 100) }),
 })

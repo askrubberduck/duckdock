@@ -406,7 +406,12 @@ test("a hub's connection answers a member's tickets with its trackers, and touch
     await until(() => hub.hosts()[0]?.connected, 10_000)
     await hub.trackersChanged?.()
     const p = await app.call('project.add', { path: src })
-    const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'worktree', branch: 'eng-1-x' })
+    const ws: Workspace = await app.call('workspace.create', {
+      project: p.id,
+      mode: 'worktree',
+      branch: 'eng-1-x',
+      ticket: { key: 'ENG-1', tracker: 'jira' },
+    })
     const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
     await app.call('session.send', { session: s.id, text: 'hi' })
     await until(() => starts[0], 3000)

@@ -19,13 +19,14 @@ import {
   type SetupState,
   type UsageWindow,
   type Workspace,
+  sameTicket,
   type WorkspaceMode,
   type WorkspaceId,
   type ProjectId,
   liveEvents,
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
-import { keyOf, prefixOf, ticketPrefixes, type Ticket, type TicketList } from '../tickets-shared.ts'
+import { type Ticket, type TicketList } from '../tickets-shared.ts'
 import { tabbed } from './children.ts'
 import {
   append,
@@ -672,20 +673,13 @@ export async function loadTickets(
   scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
   return peekTickets(origin) ?? r
 }
-// The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
-// a listed ticket has its prefix (work.ts's keyIn: not patch-1 or release-2). ponytail: no prefix known while nothing
-// of that team or project is listed; the tracker map's team/project (keyIn's) would cover that.
+// The link survives a missing listing, an outage and reassignment.
 export function ticketOf(
   origin: string | null | undefined,
-  branch: string | null | undefined,
+  link: Workspace['ticket'],
 ): Ticket | { key: string } | undefined {
-  const k = keyOf(branch),
-    ts = origin ? peekTickets(origin)?.tickets : undefined
-  if (!k || !ts) return undefined
-  return (
-    ts.find((x) => x.key === k)
-    ?? (ticketPrefixes(ts, scope.read('lists').repos).has(prefixOf(k)) ? { key: k } : undefined)
-  )
+  if (!link) return undefined
+  return peekTickets(origin ?? '')?.tickets.find((x) => sameTicket(x, link)) ?? { key: link.key }
 }
 
 // Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a

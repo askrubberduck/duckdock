@@ -864,8 +864,19 @@ function App({ client }: { client: WsClient }) {
           refresh: thePrActs.refresh,
           pr: { list: prList, others: wsRow.host.workspaces, acts: thePrActs },
           ticket:
-            curTicket && tl && !tl.unset
-              ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.approvedOrigin ?? undefined) }
+            curTicket && (wsRow?.ws.ticket || (tl && !tl.unset))
+              ? {
+                  key: curTicket,
+                  view: () =>
+                    client.tickets.view(
+                      curTicket,
+                      project?.approvedOrigin ?? undefined,
+                      false,
+                      !cur?.session.factoryKey && wsRow?.ws.ticket?.key === curTicket
+                        ? wsRow.ws.ticket.tracker
+                        : undefined,
+                    ),
+                }
               : undefined,
           work: curTicket && work ? { key: curTicket, open: work } : undefined,
           lane: lane && (

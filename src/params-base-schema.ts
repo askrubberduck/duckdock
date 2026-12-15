@@ -30,6 +30,7 @@ import {
   isStr,
   oneOf,
   rule,
+  tracker,
   sharedEnvSchema,
   str,
   typed,
@@ -85,6 +86,8 @@ export const ticketKey = typed(
   'a ticket key, like ENG-123',
   (v) => KEY.test(v),
 )
+export const workspaceTicket = z.object({ tracker, key: ticketKey.transform((k) => k.toUpperCase()) })
+export type WorkspaceTicket = z.infer<typeof workspaceTicket>
 export const name100 = rule<string>('1 to 100 characters', isStr) // the handler's cleanName trims and counts
 export const ask = chars(1, MAX_ASK)
 export const result = chars(1, MAX_FACTORY_RESULT)
@@ -240,6 +243,7 @@ export const moved = z.object({ host: str, workspace: workspaceId })
 // lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs. fork: a copy (workspace.export's
 // session), the forked event's source chat, cut, agent and model, and its title there.
 export const moveMeta = z.object({
+  ticket: workspaceTicket.optional(),
   workspace: workspaceId,
   name: str,
   label: str.optional(),
@@ -294,7 +298,8 @@ const text = chars(1, 30_000),
   body = chars(0, 30_000, 'up to 30000 characters')
 export const trackerArgs = z.object(
   {
-    key: str.describe("Ticket key like ENG-123; default: the ticket this workspace's branch names").optional(),
+    tracker: tracker.optional(),
+    key: str.describe('Ticket key like ENG-123; default: the workspace ticket').optional(),
     query: chars(0, 1000, 'up to 1000 characters').optional(),
     text: text.optional(),
     state: z.enum(['started', 'done'], { error: 'started or done' }).optional(),
@@ -325,7 +330,7 @@ const checkedDraft = draft.superRefine((x, ctx) => {
   if (x.body.length > 30_000) bad('body', 'up to 30000 characters')
 })
 export const ticketDrafts = z.array(checkedDraft, tickets).min(1, tickets).max(30, tickets)
-const at = { key: ticketKey, origin: str.optional() },
+const at = { tracker: tracker.optional(), key: ticketKey, origin: str.optional() },
   edit = {
     ...at,
     title: title.optional(),

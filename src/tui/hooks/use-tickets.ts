@@ -8,8 +8,9 @@ import { type ChatPlace, notify, state, wsLabel } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { sameTicket } from '../../protocol.ts'
 import { type Project } from '../../protocol.ts'
-import { type Tickets, type TicketView, type Ticket, keyOf as ticketKey, decomposeDraft } from '../../tickets.ts'
+import { type Tickets, type TicketView, type Ticket, decomposeDraft } from '../../tickets.ts'
 import { cardOf, type Lists, type Line, lanePop } from '../items/lane-pop.ts'
 import { type Pop } from '../items/pop.ts'
 import { roundsFor } from '../lane.ts'
@@ -57,10 +58,17 @@ export function useTickets(m: TicketsModel) {
   const roundsOf = (lists: Lists, k: string) =>
     roundsFor(lists, k, (h, p) => readReviews(call, h, p), cardOf(k).projects)
   // Under the menu whose row asked for it (closed by now), or the popup open now; again: in its own place (keep).
-  async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line, keep?: { up?: Pop }) {
+  async function showTicket(
+    k: string,
+    origin?: string,
+    start?: () => unknown,
+    line?: Line,
+    keep?: { up?: Pop },
+    tracker?: Ticket['tracker'],
+  ) {
     const l = later(),
       up = keep ? keep.up : l.up
-    const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()])
+    const [v, lists] = await Promise.all([tickets.view(k, origin, false, tracker), factoryLists()])
     shown.current = lists
     const reviews = await roundsOf(lists, k)
     l.open(
@@ -161,11 +169,13 @@ export function useTickets(m: TicketsModel) {
   ) {
     const held = state.hosts
       .find((h) => h.name === host)
-      ?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key)
+      ?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && sameTicket(w.ticket, x))
     if (held && !breakdown && !to) return (pickWs(wsId(host, held.id)), focusOn('ws'))
     const view = async () =>
       breakdown
-        ? await tickets.view(x.key, p.approvedOrigin ?? undefined).catch(() => ({ ticket: x, body: '', comments: [] }))
+        ? await tickets
+            .view(x.key, p.approvedOrigin ?? undefined, false, x.tracker)
+            .catch(() => ({ ticket: x, body: '', comments: [] }))
         : undefined
     // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)
     const draft = (v?: Parameters<typeof decomposeDraft>[0]) =>

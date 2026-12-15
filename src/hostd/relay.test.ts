@@ -27,14 +27,17 @@ afterEach(async () => {
 })
 
 describe('tracker relay', () => {
-  const session = (branch: string | null, projectId = 'p1', todos?: TodoItem[]) =>
-    ({ id: 's1', workspace: { id: 'w1', projectId, branch }, todos }) as Session
+  const session = (todos?: TodoItem[]) =>
+    ({
+      id: 's1',
+      workspace: { id: 'w1', projectId: 'p1', branch: 'plain', ticket: { key: 'ENG-7', tracker: 'linear' } },
+      todos,
+    }) as Session
   // createTrackers with fake connections (strings) and settings; asks recorded by connection.
   function trackerUnit(
     o: {
       synced?: object
       trusted?: boolean | Error // an Error: settings.trusted throws it
-      branch?: string | null
       fetch?: any
       factory?: boolean
       write?: (...a: unknown[]) => Promise<unknown>
@@ -53,8 +56,7 @@ describe('tracker relay', () => {
           return o.trusted ?? true
         },
       },
-      session: (id) =>
-        id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,
+      session: (id) => (id === 's1' ? session(o.todos) : null),
       origin: () => 'git@github.com:acme/web.git',
       ask: (to, p) => asked.push({ to, p }),
       hub: (s) => s === o.hub,
@@ -81,7 +83,7 @@ describe('tracker relay', () => {
         p: {
           id: expect.any(String),
           op: 'comment',
-          args: { key: 'ENG-7', origin: 'git@github.com:acme/web.git', text: 'hi' },
+          args: { key: 'ENG-7', tracker: 'linear', origin: 'git@github.com:acme/web.git', text: 'hi' },
           trusted: true,
         },
       },
@@ -201,6 +203,7 @@ describe('tracker relay', () => {
       project: p.id,
       mode: 'worktree',
       branch: 'eng-42-login',
+      ticket: { key: 'ENG-42', tracker: 'linear' },
     })
     const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
     await app.call('session.send', { session: s.id, text: 'hi' })
@@ -347,7 +350,12 @@ describe('MCP server relay', () => {
       panel = await client(server.path)
     const open = async () => {
       const p = await app.call('project.add', { path: src })
-      const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'worktree', branch: 'eng-42-x' })
+      const ws: Workspace = await app.call('workspace.create', {
+        project: p.id,
+        mode: 'worktree',
+        branch: 'eng-42-x',
+        ticket: { key: 'ENG-42', tracker: 'linear' },
+      })
       const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
       await app.call('session.send', { session: s.id, text: 'hi' })
       return until(() => starts[0], 3000)

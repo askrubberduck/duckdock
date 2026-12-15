@@ -255,14 +255,15 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
       ) : (
         t('panel.tab.ticket')
       ),
-      listed: git && !!(ticket || lane),
-      open: git,
+      listed: !!ticket || !!lane,
+      open: git || !!ticket || !!lane,
       render: () => (
         <>
           {!lane && c.workLink}
           {lane}
           {ticket ? (
             <TicketView
+              key={host + ws.id + ticket.key + ws.ticket?.tracker}
               host={host}
               ticket={ticket}
               tick={tick}

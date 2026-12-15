@@ -661,6 +661,12 @@ export function createClient(
       },
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
         if (!state.connected) throw new HostError('disconnected', downText(name))
+        if (
+          !info?.workspaceTickets
+          && (method === 'workspace.setTicket'
+            || (method === 'workspace.create' && 'ticket' in params && params.ticket))
+        )
+          throw new HostError('refused', tr('ticket.upgrade'))
         if (method === 'term.attach') throw new HostError('refused', 'a terminal takes a connection of its own')
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.

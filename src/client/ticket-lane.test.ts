@@ -20,7 +20,19 @@ const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
     ...o,
   })
 const chat = (id: string, branch: string | null) =>
-  ({ id, workspace: { projectId: 'p1', branch } }) as Pick<Session, 'id' | 'workspace'>
+  ({
+    id,
+    kind: id === 's2' ? 'builder' : id === 'r9' ? 'reviewer' : 'chat',
+    workspace: {
+      projectId: 'p1',
+      branch,
+      ticket: branch?.startsWith('eng-')
+        ? { key: 'ENG-7', tracker: 'linear' }
+        : branch?.startsWith('dd-')
+          ? { key: 'DD-29', tracker: 'jira' }
+          : null,
+    },
+  }) as Pick<Session, 'id' | 'workspace' | 'kind'>
 const log = (
   run: number,
   ts: number,
@@ -53,7 +65,7 @@ const verdict = (run: number, pass: boolean[]): FactoryVerdict => ({
   })),
 })
 
-test("pin: a chat on a ticket's branch has one, with its item's pips; a chat on no ticket has none", () => {
+test("pin: a linked chat has one, with its item's pips; a chat on no ticket has none", () => {
   const fl = { items: [item()], log: [log(2, 10, null, 'queued'), log(2, 11, 'queued', 'working')] }
   const l = chatLane(chat('s2', 'dd-29-flakes'), fl, null)!
   expect([l.pin.key, l.pin.title, l.mine]).toEqual(['DD-29', 'Flakes under load', true])

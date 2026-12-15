@@ -3,7 +3,7 @@
 // since the edit opened (what changed instead), else one edit for title and description, a move for the status and a
 // link per link change. The owner's: no approval asked (an agent's ticket_edit asks).
 import { FACTORY_KINDS, type FactorySettings } from '../protocol.ts'
-import { acceptanceOf, kindOfBody, type TicketView } from '../tickets-shared.ts'
+import { acceptanceOf, kindOfBody, type Tracker, type TicketView } from '../tickets-shared.ts'
 
 // The kinds to pick: the built-in ones, then the project's own.
 export const kindsFor = (c?: FactorySettings) => [
@@ -120,15 +120,21 @@ export const linksOfView = (v: TicketView): Record<Rel, string[]> => ({
   blocks: (v.blocks ?? []).map((x) => x.key),
 })
 export interface EditOps {
-  view(key: string, origin?: string, refresh?: boolean): Promise<TicketView>
+  view(key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView>
   edit(
     key: string,
     e: { title?: string; body?: string },
     origin?: string,
     was?: { title: string; body: string },
+    tracker?: Tracker,
   ): Promise<unknown>
-  move(key: string, status: string, origin?: string): Promise<unknown>
-  link(key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<unknown>
+  move(key: string, status: string, origin?: string, tracker?: Tracker): Promise<unknown>
+  link(
+    key: string,
+    a: { blockedBy: string[]; relates: string[]; unlink: string[] },
+    origin?: string,
+    tracker?: Tracker,
+  ): Promise<unknown>
 }
 // changed: the tracker's copy is not v any more, nothing written; else the writes made, in order (none: nothing to save).
 // A relation removed: the tracker's unlink takes every relation between the two tickets, so the ones kept to that key
@@ -140,15 +146,15 @@ export async function saveTicket(
   origin?: string,
 ): Promise<{ changed: Changed[] } | { wrote: string[] }> {
   const key = v.ticket.key,
-    now = await ops.view(key, origin, true),
+    now = await ops.view(key, origin, true, v.ticket.tracker),
     changed = changedSince(v, now)
   if (changed.length) return { changed }
   const wrote: string[] = [],
     title = e.title.trim()
   const fields = { ...(title !== v.ticket.title && { title }), ...(e.body !== v.body && { body: e.body }) }
   if (Object.keys(fields).length)
-    (await ops.edit(key, fields, origin, { title: v.ticket.title, body: v.body }), wrote.push('edit'))
-  if (e.status) (await ops.move(key, e.status, origin), wrote.push('move'))
+    (await ops.edit(key, fields, origin, { title: v.ticket.title, body: v.body }, v.ticket.tracker), wrote.push('edit'))
+  if (e.status) (await ops.move(key, e.status, origin, v.ticket.tracker), wrote.push('move'))
   if (!e.links) return { wrote }
   const byKey = (l: Record<Rel, string[]>) => {
     const m = new Map<string, Set<Rel>>()
@@ -163,7 +169,7 @@ export async function saveTicket(
     want = byKey(e.links),
     none = new Set<Rel>()
   const link = (k: string, a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>) =>
-    ops.link(k, { blockedBy: [], relates: [], unlink: [], ...a }, origin)
+    ops.link(k, { blockedBy: [], relates: [], unlink: [], ...a }, origin, v.ticket.tracker)
   const add = (r: Rel, k: string) =>
     (r === 'blockedBy'
       ? link(key, { blockedBy: [k] })
