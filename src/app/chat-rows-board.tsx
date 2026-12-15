@@ -43,7 +43,10 @@ export function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: L
         {p.tags.length > 0 && (
           <span className="say-tags">
             {p.tags.map((x, i) => (
-              <span key={i}>
+              <span
+                key={i}
+                className="trunc"
+              >
                 {x.kind === 'ticket' ? (
                   <TicketText s={`#${x.ref}`} />
                 ) : x.kind === 'chat' ? (

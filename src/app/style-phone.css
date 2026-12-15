@@ -380,6 +380,9 @@ html.phone .chat .decision-title {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+html.phone .msg-out {
+  max-width: 92%;
+}
 html.phone .chat .decision-head > .meta {
   max-width: 100%;
 }
