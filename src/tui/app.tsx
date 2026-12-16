@@ -307,9 +307,7 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     setWsPick: nav.setWsPick,
     view: nav.view,
-    gitBusy: changes.gitBusy,
     setDiffTick: changes.setDiffTick,
-    setGitBusy: changes.setGitBusy,
     st: changes.st,
     late: { act: () => act.ACT },
   })
@@ -783,10 +781,8 @@ export function App({ deps }: { deps: AppDeps }) {
                 port,
                 mainRef: nav.mainRef,
                 wsCur: nav.wsCur,
-                gitBusy: changes.gitBusy,
                 st: changes.st,
                 stErr: changes.stErr,
-                statusKey: changes.statusKey,
                 trustV: trust.trustV,
               })
             : view === 'changes'

@@ -24,7 +24,7 @@ import {
   stackPlace,
   stackSum,
 } from '../client/prs.ts'
-import { peekPrs, usePorts } from '../client/scope.ts'
+import { peekPrs, useGitBusy, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects, wsOrder } from '../client/sidebar.ts'
 import {
   ago,
@@ -775,24 +775,23 @@ export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) 
   return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null }
 }
 
-// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded. busy: the
-// workspace.git op running (f P U). err: the status read's failure; with a kept status, that one may be stale.
+// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded, and the workspace.git
+// op running on it (f P U). err: the status read's failure; with a kept status, that one may be stale.
 export function WsInfo({
   h,
   w,
   st,
   err,
-  busy,
   arts,
 }: {
   h: HostState
   w: Workspace
   st: WorkspaceStatus | null
   err?: string
-  busy?: 'fetch' | 'pull' | 'push'
   arts?: Artifact[] // its artifacts (workspace.artifacts), newest first
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+  const busy = useGitBusy(h.name, w.id)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
   const ports = usePorts(h.name, w.id, h.connected)
   const line = (k: string, v: string) => (

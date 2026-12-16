@@ -24,6 +24,7 @@ import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { chips } from './chips-domain.ts'
 import { composers, type ComposerSlot, type PendingSend } from './composer-domain.ts'
+import { gitOps, type GitOp } from './git-ops-domain.ts'
 import { hidden } from './hidden-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
@@ -62,6 +63,7 @@ export const scope = createScope({
     composers,
     notices,
     prefs,
+    gitOps,
   ],
 })
 export const { useDomainValue } = createScopeHooks(scope)
@@ -279,6 +281,18 @@ export const keepWsStatus = (host: string, ws: WorkspaceId, v: WorkspaceStatus) 
   void scope
     .emit('hosts.answer', { host, kind: readKey('wsStatus', { ws }), n: ++readN, v, at: Date.now() })
     .catch(report)
+// The workspace.git op that runs on a workspace (git-ops-domain.ts), and one run: its op kept till it settles.
+export const gitBusyOf = (host: string, ws: WorkspaceId): GitOp | undefined => scope.read('gitOps').by[key(host, ws)]
+// before the shared guard: the TUI refuses an op while any workspace runs one
+export const gitBusyAny = (): GitOp | undefined => Object.values(scope.read('gitOps').by)[0]
+export const useGitBusy = (host: string, ws: WorkspaceId) => useDomainValue('gitOps', (s) => s.by[key(host, ws)])
+export function runGit(call: Client['call'], host: string, ws: WorkspaceId, op: GitOp, force = false) {
+  const k = key(host, ws)
+  scope.emit('gitOps.start', { k, op }).catch(report)
+  return call(host, 'workspace.git', { id: ws, op, ...(force && { force }) }).finally(
+    () => void scope.emit('gitOps.end', { k }).catch(report),
+  )
+}
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
 // The agents turned off on a host, as its settings say (agentOn), read as a render asks and again LIST_RETRY after: the
 // models menu hides them. A setting, not host.status: that one probes every agent's login.

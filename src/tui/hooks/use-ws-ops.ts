@@ -5,7 +5,7 @@ import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { notify } from '../../client/notices.ts'
 import { switchPr } from '../../client/prs.ts'
-import { keepWsStatus, readHost } from '../../client/scope.ts'
+import { gitBusyAny, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -22,14 +22,13 @@ import { type Slash } from './use-slash.ts'
 type Shared = ReturnType<typeof synced>
 type WsOpsModel = Pick<Slash, 'offLab'>
   & Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
-  & Pick<Changes, 'gitBusy' | 'setDiffTick' | 'setGitBusy' | 'st'> & {
+  & Pick<Changes, 'setDiffTick' | 'st'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const { at, call, focusRef, gitBusy, offLab, pickWs, setDiffTick, setGitBusy, setPop, setWsPick, shared, st, view } =
-    m
+  const { at, call, focusRef, offLab, pickWs, setDiffTick, setPop, setWsPick, shared, st, view } = m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
@@ -199,31 +198,25 @@ export function useWsOps(m: WsOpsModel) {
   }
   function gitOp(op: 'fetch' | 'pull' | 'push', force = false) {
     if (!at || !w || !onWs() || w.archivedAt) return false
-    if (gitBusy)
-      return void notify(
-        t(`git.${gitBusy.op === 'fetch' ? 'fetching' : gitBusy.op === 'pull' ? 'pulling' : 'pushing'}`),
-      )
+    const busy = gitBusyAny()
+    if (busy) return void notify(t(`git.${busy === 'fetch' ? 'fetching' : busy === 'pull' ? 'pulling' : 'pushing'}`))
     if (op === 'push' && st?.sync?.ahead && st.sync.behind) return void notify(`✕ ${t('git.pullFirst')}`)
     const host = at.h.name,
-      ws = w,
-      k = `${host}/${ws.id}`
-    setGitBusy({ for: k, op })
+      ws = w
     void run(
-      call(host, 'workspace.git', { id: ws.id, op, ...(force && { force }) })
-        .then(
-          (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),
-          (e: Error) => {
-            // A busy workspace refuses a pull without force: y retries with it.
-            if (!isKind(e, 'busy') || force) throw e
-            setPop({
-              k: 'choose',
-              text: t('git.busyAsk', { why: e.message, op }),
-              opts: { y: () => void gitOp(op, true) },
-              at: Date.now(),
-            })
-          },
-        )
-        .finally(() => setGitBusy(null)),
+      runGit(call, host, ws.id, op, force).then(
+        (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),
+        (e: Error) => {
+          // A busy workspace refuses a pull without force: y retries with it.
+          if (!isKind(e, 'busy') || force) throw e
+          setPop({
+            k: 'choose',
+            text: t('git.busyAsk', { why: e.message, op }),
+            opts: { y: () => void gitOp(op, true) },
+            at: Date.now(),
+          })
+        },
+      ),
     )
   }
   // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
