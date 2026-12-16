@@ -370,6 +370,7 @@ export const azureForge: ForgePort = {
     api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}`, {
       ...(e.title !== undefined && { title: e.title }),
       ...(e.body !== undefined && { description: e.body }),
+      ...(e.base !== undefined && { targetRefName: `refs/heads/${e.base}` }),
     }).then(() => {}),
   ready: (cx, pr) => api(cx, 'PATCH', `${where(cx).at}/pullrequests/${num(pr)}`, { isDraft: false }).then(() => {}),
   async close(cx, pr, body) {

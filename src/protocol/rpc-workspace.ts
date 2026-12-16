@@ -172,7 +172,7 @@ export interface WorkspaceMethods {
   // One PR in full (PrDetail), from `gh pr view` and its review threads from `gh api graphql`. Cached as pr.list; a
   // failure returns error. A check rerun (pr.rerun) reads pending until GitHub starts its new attempt.
   'pr.view': PrDetail
-  // `gh pr edit`: the PR's title or body. The PR edits below drop the caches as pr.ready.
+  // `gh pr edit`: the PR's title, body or base branch. The PR edits below drop the caches as pr.ready.
   'pr.edit': Record<string, never>
   // `gh pr comment`: a new comment on the PR.
   'pr.comment': Record<string, never>

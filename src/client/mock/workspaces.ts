@@ -903,9 +903,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'pr.edit': (host, p) => {
       can(host, p.project, 'pr.edit')
       proj(host, p.project)
-      if (p.title === undefined && p.body === undefined) throw new Error('title or body must be given')
+      if (p.title === undefined && p.body === undefined && p.base === undefined)
+        throw new Error('title, body or base must be given')
       const { x, d } = prOf(p.number)
       if (p.title !== undefined) x.title = p.title
+      if (p.base !== undefined) x.base = p.base
       if (p.body !== undefined) d.body = p.body
       return {}
     },

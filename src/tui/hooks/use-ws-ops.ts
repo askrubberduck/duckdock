@@ -196,15 +196,22 @@ export function useWsOps(m: WsOpsModel) {
       opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])),
     })
   }
-  function gitOp(op: GitOp, force = false, o: { onto?: string; from?: string } = {}) {
+  // retarget: the PR (by number) that moves onto onto once a stack rebase ends clean (client/prs.ts layerRebase). Not
+  // after Continue: it may end a rebase that duckdock did not start and so did not push; Rebase again retargets.
+  function gitOp(op: GitOp, force = false, o: { onto?: string; from?: string; retarget?: number } = {}) {
     if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
     const host = at.h.name,
       ws = w
     const no = gitRefusal(op, st, gitBusyOf(host, ws.id), !!stErr)
     if (no) return void notify(`✕ ${no}`)
     void run(
-      runGit(call, host, ws.id, op, force, o).then(
-        (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),
+      runGit(call, host, ws.id, op, force, op === 'stackRebase' ? { onto: o.onto, from: o.from } : {}).then(
+        async (st) => {
+          keepWsStatus(host, ws.id, st)
+          setDiffTick((n) => n + 1)
+          if (op === 'stackRebase' && !st.op && o.onto && o.retarget)
+            await call(host, 'pr.edit', { project: ws.projectId, number: o.retarget, base: o.onto })
+        },
         (e: Error) => {
           // A busy workspace refuses a pull without force: y retries with it.
           if (!isKind(e, 'busy') || force) throw e
@@ -224,9 +231,9 @@ export function useWsOps(m: WsOpsModel) {
     if (st?.op === 'rebase') return gitOp('stackContinue')
     const { pr, stack } = wsStack(at.h, w, st)
     if (!pr || !stack) return void notify(t('tui.notStacked'))
-    const { onto, from, due } = layerRebase(stack, pr)
+    const { onto, from, due, retarget } = layerRebase(stack, pr)
     if (!due) return void notify(t('pr.stackUpToDate'))
-    return gitOp('stackRebase', false, { onto, ...(from && { from }) })
+    return gitOp('stackRebase', false, { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
   }
   // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
   function stackStep(d: number) {

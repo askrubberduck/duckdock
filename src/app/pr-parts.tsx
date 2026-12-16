@@ -162,8 +162,12 @@ export type PrActs = {
   ready: (pr: PullRequest) => void
   merge: (pr: PullRequest) => void
   mergeStack: (pr: PullRequest, merges: PullRequest[]) => void // GitHub's stack up to pr (stackGate's merges)
-  // workspace.git on this workspace's own stack layer; a busy workspace asks first
-  stackGit: (op: 'stackRebase' | 'stackContinue' | 'abort', o: { onto?: string; from?: string }) => Promise<void>
+  // workspace.git on this workspace's own stack layer; a busy workspace asks first. retarget: the PR (by number) that
+  // moves onto onto once stackRebase ends clean; not after Continue, which may end a rebase duckdock did not push.
+  stackGit: (
+    op: 'stackRebase' | 'stackContinue' | 'abort',
+    o: { onto?: string; from?: string; retarget?: number },
+  ) => Promise<void>
   archive: () => void
   jump: (w: Workspace) => void
   switchTo: (pr: PullRequest) => void
@@ -218,7 +222,12 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
   const git = (op: 'stackRebase' | 'stackContinue' | 'abort') => (
     setBusy(true),
     acts
-      .stackGit(op, op === 'stackRebase' ? { onto: lr.onto, ...(lr.from && { from: lr.from }) } : {})
+      .stackGit(
+        op,
+        op === 'stackRebase'
+          ? { onto: lr.onto, ...(lr.from && { from: lr.from }), ...(lr.retarget && { retarget: pr.number }) }
+          : {},
+      )
       .finally(() => setBusy(false))
   )
   const top = stack.toReversed(),

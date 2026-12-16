@@ -158,7 +158,10 @@ export const WORKSPACE_PARAMS = {
     number: posInt,
     title: chars(1, 256).optional(),
     body: chars(0, 65_536).optional(),
-  }).refine((p) => p.title !== undefined || p.body !== undefined, { error: 'title or body must be given' }),
+    base: chars(1, 255).optional(), // the branch the PR merges into (a stack layer retargeted below)
+  }).refine((p) => p.title !== undefined || p.body !== undefined || p.base !== undefined, {
+    error: 'title, body or base must be given',
+  }),
   'pr.comment': P({ ...project, number: posInt, body: chars(1, 65_536) }),
   'pr.noteEdit': P({ ...project, number: posInt, id: chars(1, 200), body: chars(1, 65_536) }),
   'pr.noteDelete': P({ ...project, number: posInt, id: chars(1, 200) }),

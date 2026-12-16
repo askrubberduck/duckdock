@@ -125,7 +125,7 @@ test('layerRebase: onto the nearest open layer below, else the trunk; from the l
   const merged = { ...b, state: 'merged' as const }
   const cases: [string, PullRequest[], PullRequest, ReturnType<typeof layerRebase>][] = [
     ['open below', [a, b, c], c, { onto: 'b', due: false }],
-    ['merged just below', [a, merged, c], c, { onto: 'a', from: 'b', due: false }],
+    ['merged just below', [a, merged, c], c, { onto: 'a', from: 'b', retarget: true, due: true }],
     ['bottom layer', [a, b, c], a, { onto: 'main', due: false }],
     ['behind', [a, b, { ...c, behind: true }], { ...c, behind: true }, { onto: 'b', due: true }],
     ['conflict', [a, { ...b, mergeable: 'conflict' }], { ...b, mergeable: 'conflict' }, { onto: 'a', due: true }],
@@ -135,6 +135,8 @@ test('layerRebase: onto the nearest open layer below, else the trunk; from the l
       { ...b, state: 'merged', behind: true },
       { onto: 'a', due: false },
     ],
+    // a closed layer below that never merged: no retarget, no offer while c is not behind
+    ['closed just below', [a, { ...b, state: 'closed' }, c], c, { onto: 'a', from: 'b', due: false }],
     // a stale list: the PR left the stack, so no layer below is known; nothing is offered
     ['not in the stack', [a, b], { ...c, behind: true }, { onto: 'a', due: false }],
   ]
