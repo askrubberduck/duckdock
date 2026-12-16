@@ -6,7 +6,6 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import {
   changedFiles,
   changeTree,
-  diffParams,
   fileOrder,
   diffPicks,
   liveTurn,
@@ -16,21 +15,12 @@ import {
 } from '../client/changes.ts'
 import type { LineRange } from '../client/line-threads.ts'
 import { FILE_ROLE } from '../client/look.ts'
-import { clear, notify } from '../client/notices.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
 import { sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
+import { useDiff } from '../client/use-ws-git.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  type DiffAt,
-  type DiffCommit,
-  type DiffSides,
-  type DiffStat,
-  isKind,
-  type PullRequest,
-  type SessionId,
-  type WorkspaceId,
-} from '../protocol.ts'
+import type { PullRequest, SessionId, WorkspaceId } from '../protocol.ts'
 import { useSelect } from './hooks/use-slice.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -393,56 +383,4 @@ export const rangeLabel = (r: LineRange) => {
   const a = Math.min(r.start, r.end),
     b = Math.max(r.start, r.end)
   return a === b ? t('diff.line', { n: a }) : t('diff.lines', { a, b })
-}
-
-// The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
-// what the shown diff was asked for; a revert goes to that workspace and base with the diff's own at (hostd refuses
-// it if the tree's base, HEAD or branch moved), and only while it is still what is picked. on false: not fetched.
-// Its host down (the app starting, a reconnect): no toast, the last diff stays, and it is asked again once the host is back.
-// onCount: given the files of each diff fetched.
-export function useDiff(
-  client: Client,
-  host: string,
-  ws: WorkspaceId | '', // '': none, with on false
-  branch: string | null,
-  chatId: SessionId | undefined,
-  pick: string,
-  tick: string,
-  onCount: ((n: number) => void) | undefined,
-  on = true,
-) {
-  // workspace.diff's result (commits: absent while no ask has answered; a failed one keeps the last list), and what was asked
-  const [res, setRes] = useState<{
-    patch: string
-    stat: DiffStat[]
-    at?: DiffAt
-    sides?: DiffSides
-    commits?: DiffCommit[]
-    for: string
-    host: string
-    ws: WorkspaceId
-    base?: string
-  } | null>(null)
-  const asked = `${host}\0${ws}\0${branch ?? ''}\0${chatId ?? ''}\0${pick}\0${tick}`
-  const up = state.hosts.find((h) => h.name === host)?.connected
-  useEffect(() => {
-    if (!on || !ws) return
-    let live = true
-    const t = diffParams(pick, chatId)
-    const at = { for: asked, host, ws, ...('base' in t && { base: t.base }) }
-    client.call(host, 'workspace.diff', { id: ws, ...t }).then(
-      (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length), clear(`load:diff:${host}/${ws}`)),
-      // the commits listed stay: the chip still offers them
-      // serve or the host down: the rerun on reconnect fetches it
-      (e: Error) =>
-        live
-        && !isKind(e, 'disconnected')
-        && state.hosts.find((h) => h.name === host)?.connected
-        && (setRes((x) => ({ patch: '', stat: [], commits: x?.commits, ...at })),
-        notify(`diff: ${e?.message ?? e}`, 'error', { cause: `load:diff:${host}/${ws}` })),
-    )
-    return () => void (live = false)
-  }, [asked, up, on])
-  // another workspace's diff is not shown while this one's loads
-  return [res?.host === host && res.ws === ws ? res : null, asked] as const
 }
