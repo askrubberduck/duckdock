@@ -310,7 +310,6 @@ export function App({ deps }: { deps: AppDeps }) {
     gitBusy: changes.gitBusy,
     setDiffTick: changes.setDiffTick,
     setGitBusy: changes.setGitBusy,
-    setWsStatus: changes.setWsStatus,
     st: changes.st,
     late: { act: () => act.ACT },
   })
@@ -786,6 +785,7 @@ export function App({ deps }: { deps: AppDeps }) {
                 wsCur: nav.wsCur,
                 gitBusy: changes.gitBusy,
                 st: changes.st,
+                stErr: changes.stErr,
                 statusKey: changes.statusKey,
                 trustV: trust.trustV,
               })
@@ -805,6 +805,7 @@ export function App({ deps }: { deps: AppDeps }) {
                   order: changes.order,
                   setFilePath: changes.setFilePath,
                   st: changes.st,
+                  stErr: changes.stErr,
                   toggleFold: changes.toggleFold,
                   vs: changes.vs,
                   lift: prompts.lift,

@@ -17,6 +17,7 @@ import {
   type ModelInfo,
   type ProjectId,
   type WorkspaceId,
+  type WorkspaceStatus,
   type WorkspaceTerm,
 } from '../protocol.ts'
 import { answers, type AnswerDraft } from './answers-domain.ts'
@@ -240,6 +241,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   files: (call, host, o) => call(host, 'workspace.files', { id: o.ws! }).then((r) => r.files),
   remote: (call, host, o) => call(host, 'board.remote', { project: o.project! }),
   secrets: (call, host) => call(host, 'secret.list', {}),
+  wsStatus: (call, host, o) => call(host, 'workspace.status', { id: o.ws! }),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
@@ -272,6 +274,11 @@ export function readHost<K extends ReadKind>(
     )
   }) as Promise<Reads[K]>
 }
+// A workspace's status that an act answered with (workspace.git): kept as its read's newest answer.
+export const keepWsStatus = (host: string, ws: WorkspaceId, v: WorkspaceStatus) =>
+  void scope
+    .emit('hosts.answer', { host, kind: readKey('wsStatus', { ws }), n: ++readN, v, at: Date.now() })
+    .catch(report)
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
 // The agents turned off on a host, as its settings say (agentOn), read as a render asks and again LIST_RETRY after: the
 // models menu hides them. A setting, not host.status: that one probes every agent's login.

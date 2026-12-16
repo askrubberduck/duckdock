@@ -766,17 +766,19 @@ export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) 
 }
 
 // Main view on a workspace row: what the tree knows about it, then workspace.status once loaded. busy: the
-// workspace.git op running (f P U).
+// workspace.git op running (f P U). err: the status read's failure; with a kept status, that one may be stale.
 export function WsInfo({
   h,
   w,
   st,
+  err,
   busy,
   arts,
 }: {
   h: HostState
   w: Workspace
   st: WorkspaceStatus | null
+  err?: string
   busy?: 'fetch' | 'pull' | 'push'
   arts?: Artifact[] // its artifacts (workspace.artifacts), newest first
 }) {
@@ -801,6 +803,15 @@ export function WsInfo({
   return (
     <box flexDirection="column">
       {line(t('common.host'), h.name)}
+      {err ? (
+        <text
+          fg={C.err}
+          flexShrink={0}
+        >
+          {st ? `${t('panel.stale')} ` : ''}
+          {err}
+        </text>
+      ) : null}
       {w.branch ? line(t('common.branch'), w.branch + (st?.upstream ? ` → ${st.upstream}` : '')) : null}
       {st && st.branch !== null && st.upstream !== undefined ? (
         <text

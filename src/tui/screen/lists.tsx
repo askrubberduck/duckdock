@@ -21,7 +21,7 @@ import { Md } from '../transcript-text.tsx'
 import { C, Click, type Row, textRow } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
-  & Pick<Changes, 'gitBusy' | 'st' | 'statusKey'>
+  & Pick<Changes, 'gitBusy' | 'st' | 'stErr' | 'statusKey'>
   & Pick<ProjectTrust, 'trustV'> & {
     at: Place
     port: string
@@ -32,7 +32,7 @@ type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
   }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { art, arts, at, gitBusy, mainRef, port, st, statusKey, syntax, threads, trustV, wsCur } = m
+  const { art, arts, at, gitBusy, mainRef, port, st, stErr, statusKey, syntax, threads, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
   if (w && art)
@@ -111,6 +111,7 @@ export function wsView(m: WsViewModel) {
         h={at.h}
         w={w}
         st={st}
+        err={stErr}
         busy={gitBusy?.for === statusKey ? gitBusy.op : undefined}
         arts={arts}
       />
@@ -136,6 +137,7 @@ type ChangesViewModel = Pick<
   | 'order'
   | 'setFilePath'
   | 'st'
+  | 'stErr'
   | 'toggleFold'
   | 'vs'
 >
@@ -166,6 +168,7 @@ export function changesView(m: ChangesViewModel) {
     order,
     setFilePath,
     st,
+    stErr,
     syntax,
     toggleFold,
     vs,
@@ -177,7 +180,7 @@ export function changesView(m: ChangesViewModel) {
   const sum = (k: 'added' | 'removed') => files?.reduce((n, f) => n + f[k], 0) ?? 0
   const changesNote =
     (files?.length ? `${tn('count.files', files.length)} +${sum('added')} −${sum('removed')} · ` : '')
-    + (diffPick === ''
+    + (diffPick === '' || diffPick.startsWith('b:')
       ? t('tui.diffBranch') + vs
       : diffPick === 'u'
         ? t('tui.diffUncommitted')
@@ -193,6 +196,7 @@ export function changesView(m: ChangesViewModel) {
               }))
     + (st?.ahead == null ? '' : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ''}`)
     + (st?.dirty ? ` · ${t('tui.dirty', { n: st.dirty })}` : '')
+    + (st && stErr ? ` · ${t('panel.stale')}` : '')
   // The file list on the left, every file's diff under its header on the right (as Claude's changes view).
   title = changesNote
   tabbed = true
