@@ -26,6 +26,7 @@ export {
   writesOf,
   type Asking,
   type By,
+  type ChainStep,
   type Charge,
   type DecisionRow,
   type Dispute,

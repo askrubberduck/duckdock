@@ -40,6 +40,7 @@ import {
   unreadUntil,
   blockerWhy,
   defectOf,
+  divergeOf,
   fastLines,
   heldOf,
   landedOutside,
@@ -558,6 +559,84 @@ describe('claim and review', () => {
     })
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
+  })
+  test('a review loop diverges: one criterion failing k rounds in a row, each time with new evidence', () => {
+    // each round: its failed criteria, id and evidence; the rest pass
+    const loop = (...rs: [string, string][][]) =>
+      rs.map((fs, i) => ({
+        round: i + 1,
+        criteria: [
+          { id: 'c1', pass: true, evidence: 'ok' },
+          ...fs.map(([id, evidence]) => ({ id, pass: false, evidence })),
+        ],
+      }))
+    const cases: [string, ReturnType<typeof loop>, ReturnType<typeof divergeOf>][] = [
+      ['the same evidence: a retry', loop([['c6', 'a.ts:1']], [['c6', 'a.ts:1']], [['c6', ' a.ts:1 ']]), null],
+      [
+        'new evidence 3 times',
+        loop([['c6', 'a.ts:1']], [['c6', 'b.ts:2']], [['c6', 'c.ts:3']]),
+        { id: 'c6', rounds: 3, evidence: ['a.ts:1', 'b.ts:2', 'c.ts:3'] },
+      ],
+      ['new evidence k - 1 times', loop([['c6', 'a.ts:1']], [['c6', 'b.ts:2']]), null],
+      ['criteria interleaved', loop([['c6', 'a.ts:1']], [['c7', 'b.ts:2']], [['c6', 'c.ts:3']]), null],
+      ['an old evidence back breaks the run', loop([['c6', 'a.ts:1']], [['c6', 'b.ts:2']], [['c6', 'a.ts:1']]), null],
+      [
+        'the run counts from the last round back',
+        loop([['c6', 'a']], [['c6', 'a']], [['c6', 'b']], [['c6', 'c']], [['c6', 'd']]),
+        { id: 'c6', rounds: 3, evidence: ['b', 'c', 'd'] },
+      ],
+      [
+        'reworded on the same file and line: a retry',
+        loop(
+          [['c6', 'src/a.ts:12 drops the error']],
+          [['c6', 'the error is still lost in src/a.ts:12']],
+          [['c6', 'src/a.ts:12: error swallowed again']],
+        ),
+        null,
+      ],
+      [
+        'a new file each round',
+        loop([['c6', 'src/a.ts lacks it']], [['c6', 'and src/b.ts']], [['c6', 'now docs/c.md']]),
+        { id: 'c6', rounds: 3, evidence: ['src/a.ts lacks it', 'and src/b.ts', 'now docs/c.md'] },
+      ],
+      [
+        'a new line in the same file each round',
+        loop([['c6', 'src/a.ts:1 wrong']], [['c6', 'src/a.ts:2 wrong']], [['c6', 'src/a.ts:3 wrong']]),
+        { id: 'c6', rounds: 3, evidence: ['src/a.ts:1 wrong', 'src/a.ts:2 wrong', 'src/a.ts:3 wrong'] },
+      ],
+      [
+        'no / is no ref: e.g., JSON.parse, a.ts:1 change, the file and line stay',
+        loop(
+          [['c6', 'src/a.ts:3 calls JSON.parse']],
+          [['c6', 'src/a.ts:3 calls JSON.stringify, e.g. on a.ts:1']],
+          [['c6', 'src/a.ts:3 still, see example.com']],
+        ),
+        null,
+      ],
+      [
+        "the round's notes name new files, the criterion's evidence the same: a retry",
+        loop([['c6', 'src/a.ts:3']], [['c6', 'src/a.ts:3']], [['c6', 'src/a.ts:3']]).map((v, i) => ({
+          ...v,
+          notes: `see src/n${i}.ts`,
+        })),
+        null,
+      ],
+      [
+        'no file named, the same text in other case and spacing: a retry',
+        loop([['c6', 'Error is lost']], [['c6', 'error  is lost']], [['c6', 'ERROR is Lost']]),
+        null,
+      ],
+      [
+        'no file named, only its numbers and sha differ: a retry',
+        loop(
+          [['c6', '3 tests fail at abc1234def']],
+          [['c6', '4 tests fail at 9f8e7d6c5b']],
+          [['c6', '5 tests fail at 0123abcd']],
+        ),
+        null,
+      ],
+    ]
+    for (const [what, vs, want] of cases) expect([what, divergeOf(vs)]).toEqual([what, want])
   })
   test("the reviewer's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
     let reads = 0

@@ -391,6 +391,72 @@ describe("a reviewer's verdict", () => {
     ])
   }, 20_000)
 
+  test("a review loop that diverges goes to the row's next model, other family first, in a new chat; at the chain's end, the human", async () => {
+    const starts: string[] = []
+    const { c, a, reach, item, list, enqueue } = await line(
+      'commit',
+      {
+        ...ON,
+        tasks: {
+          code: [
+            { agent: 'claude', model: 'c-m' },
+            { agent: 'codex', model: 'x-m' },
+          ],
+        },
+      },
+      undefined,
+      (f) => async (o) => (!o.mcp?.env.DUCKDOCK_MCP_REVIEWER && starts.push(o.model!), f(o)),
+    )
+    await enqueue('ENG-9', BODY)
+    // round n: c2 fails with evidence no earlier round gave
+    const fail = async (n: number) => {
+      await reviewing(item, 'ENG-9')
+      const i = await until(
+        () => (a.revs.reduce((k, x) => k + x.sends.length, 0) >= n ? a.revs.at(-1)! : null),
+        10_000,
+        `round ${n}'s brief`,
+      )
+      await c.call('factory.verdict', {
+        token: i.token,
+        criteria: ids(i.sends.at(-1)!).map((id) => ({ id, pass: id !== 'c2', evidence: `no test in src/file${n}.ts` })),
+      })
+      end(i)
+      return i
+    }
+    await fail(1)
+    await fail(2)
+    const builder = (await reviewing(item, 'ENG-9')).session,
+      old = await fail(3),
+      first = old.token
+    await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
+    expect(starts).toEqual(['c-m', 'x-m'])
+    const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
+    expect(was?.archivedAt).toBeTruthy() // the old builder archived: no post wakes it on the branch
+    await until(() => (a.sends.some((x) => x.includes('did not converge')) ? true : null), 10_000, 'its prompt')
+    expect(a.sends.find((x) => x.includes('did not converge'))).toContain(
+      'c2 failed 3 review rounds in a row, each time with new evidence:\n- no test in src/file1.ts\n- no test in src/file2.ts\n- no test in src/file3.ts',
+    )
+    const it = await reviewing(item, 'ENG-9')
+    expect(it.attempts).toBe(0) // its own retries
+    const chats = await c.call<Session[]>('session.list')
+    expect([chats.find((x) => x.id === it.session)?.agent, chats.find((x) => x.id === it.reviewer)?.agent]).toEqual([
+      'codex',
+      'claude',
+    ])
+    expect((await fail(4)).token).not.toBe(first)
+    await fail(5)
+    await fail(6)
+    const end6 = await reach('ENG-9', 'waiting-human')
+    expect(end6.reason).toBe(
+      'review loop diverged: c2 failed 3 rounds in a row, new evidence each time; models: claude c-m, codex x-m',
+    )
+    expect(end6.costUsd).toBe(3) // six builder turns: the chain's dollars are one count
+    expect(starts).toEqual(['c-m', 'x-m'])
+    expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
+      'diverged on c2: to codex x-m',
+    ])
+  }, 30_000)
+
   test("a fail's rework fences the reviewer's notes as another agent's text", async () => {
     const { c, a, enqueue, item } = await line('commit', { ...ON, retries: 1 })
     await enqueue('ENG-8', BODY)

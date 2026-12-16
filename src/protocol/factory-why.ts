@@ -60,6 +60,7 @@ export const FACTORY_WHY = {
   workspaceGone: [],
   checkFailed: ['how'],
   reviewFailed: ['ids'],
+  diverge: ['criterion', 'rounds', 'models'],
   worktreeMoved: [],
   noVerdict: [],
   chatRemoved: [],
@@ -185,6 +186,8 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   workspaceGone: () => 'the workspace is gone',
   checkFailed: (a) => `check failed: ${a.how}`,
   reviewFailed: (a) => `review failed: ${a.ids}`,
+  diverge: (a) =>
+    `review loop diverged: ${a.criterion} failed ${a.rounds} rounds in a row, new evidence each time; models: ${a.models}`,
   worktreeMoved: () => 'worktree changed during review',
   noVerdict: () => 'the reviewer gave no verdict',
   chatRemoved: () => 'its chat was removed',

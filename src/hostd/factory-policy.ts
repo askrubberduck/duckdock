@@ -391,6 +391,53 @@ export const settleOf = (
   return { to: 'fail', failed, what: because('reviewFailed', { ids: failed.map((x) => x.id).join(', ') }) }
 }
 
+// A file a reviewer names: a path (at least one /) with an extension, its line if given (src/a.ts:12). No / is no ref
+// (e.g., JSON.parse, example.com, 0.9.x).
+const REF = /[\w.@-]+(?:\/[\w.@-]+)+\.[A-Za-z]\w{0,7}(?::\d+)?/g
+// Evidence with no file named, as compared: lowercased, whitespace collapsed, hex runs (a sha) and digits out.
+const plain = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[0-9a-f]{7,}/g, '')
+    .replace(/\d+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+// A review loop that does not converge on its builder (vs: the verdicts of its rounds, in round order, a seat's each):
+// one criterion failed in each of the last k rounds, each time with new evidence: a file or a line (REF, in that
+// criterion's own evidence) no earlier round named for it; when neither names one, text (plain) no earlier round gave.
+// Reworded evidence on the same file and line is a plain retry (retryLeft). rounds: the run of such rounds; evidence:
+// theirs. null: none diverges.
+export const divergeOf = (
+  vs: {
+    round: number
+    criteria: Pick<FactoryVerdict['criteria'][number], 'id' | 'pass' | 'evidence'>[]
+  }[],
+  k = 3,
+): { id: string; rounds: number; evidence: string[] } | null => {
+  const rounds = [...new Set(vs.map((v) => v.round))],
+    last = rounds.at(-1)
+  const failsOf = (n: number | undefined, id?: string) =>
+    vs
+      .filter((v) => v.round === n)
+      .flatMap((v) => v.criteria.filter((x) => !x.pass && (id === undefined || x.id === id)))
+  for (const id of new Set(failsOf(last).map((x) => x.id))) {
+    const ev = (n: number) => failsOf(n, id).map((x) => x.evidence.replace(/\s+/g, ' ').trim())
+    const refs = (n: number) => ev(n).flatMap((t) => t.match(REF) ?? [])
+    // new: a ref no earlier round named; when neither names one, a text no earlier round gave
+    const fresh = (i: number) => {
+      const now = refs(rounds[i]!),
+        before = rounds.slice(0, i).flatMap(refs)
+      if (now.length || before.length) return now.some((x) => !before.includes(x))
+      const seen = new Set(rounds.slice(0, i).flatMap((x) => ev(x).map(plain)))
+      return ev(rounds[i]!).some((e) => !seen.has(plain(e)))
+    }
+    let n = 0
+    for (let i = rounds.length - 1; i >= 0 && ev(rounds[i]!).length && fresh(i); i--) n++
+    if (n >= k) return { id, rounds: n, evidence: rounds.slice(-n).map((x) => ev(x).join('; ')) }
+  }
+  return null
+}
+
 // The reviewer's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
 // counts as one (cut: review_turns to review_sent first); a verdict settles, one of a cut turn too (only its cost is
 // unknown, never charged); two turns without one go to the human; else a turn is sent: the brief, or a reminder to a
