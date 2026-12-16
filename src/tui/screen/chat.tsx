@@ -399,7 +399,8 @@ export function transcriptView(m: TranscriptViewModel) {
                                 lang={locale()}
                                 i={i}
                                 pending={
-                                  !!ev && (ev.seq === pending?.seq || ev.seq === quest?.seq || unsent.includes(ev))
+                                  !!ev
+                                  && (ev.seq === pending?.seq || ev.seq === quest?.seq || unsent.some((m) => m === ev))
                                 } // by seq: the row's copy is not the event's
                                 open={open || mine(i)}
                                 opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open

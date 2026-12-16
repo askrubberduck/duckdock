@@ -8,9 +8,9 @@ import { peekTickets } from '../../client/scope.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { chatLane, briefOf, prRun } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
-import type { OpenKey } from '../../client/transcript.ts'
+import { heldMessages, type OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
-import { type SessionEvent, liveEvents } from '../../protocol.ts'
+import { type SessionEvent } from '../../protocol.ts'
 import { sessionTracker, sessionTicket } from '../../tickets-shared.ts'
 import { type Tickets, type TicketView } from '../../tickets.ts'
 import { chatOrigin } from '../nav.ts'
@@ -76,11 +76,7 @@ export function useChat(m: ChatModel) {
   const turns = useMemo(() => turnsOf(cleared.events, cuts, groupSteps), [cleared.events, cutKey, groupSteps])
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
-  const unsent = useMemo(() => {
-    // resolved: by any event, a rewound-away one too (as hostd's pendingMessages)
-    const done = new Set((evs ?? NONE).flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-    return liveEvents(evs ?? NONE).filter((e) => e.type === 'message' && !e.auto && !done.has(e.id))
-  }, [evs])
+  const unsent = useMemo(() => heldMessages(evs ?? NONE), [evs])
   // The chat's rows opened or closed one by one.
   const [opened, setOpened] = useState<{ k?: Key; seqs: Map<OpenKey, boolean> }>({ seqs: new Map() })
   const toggleStep = useCallback(

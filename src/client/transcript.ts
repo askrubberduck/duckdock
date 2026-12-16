@@ -8,6 +8,7 @@ import {
   type SessionEvent,
   type SessionId,
   type TodoItem,
+  waiting,
 } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
 import {
@@ -550,6 +551,9 @@ export const pendingMatched = (
       && e.text === p.text
       && (e.images?.length ?? 0) + (e.files?.length ?? 0) === p.attsCount,
   )
+
+// Messages from other chats still held for this chat's human, oldest first: hostd's waiting rule, an auto one aside.
+export const heldMessages = (events: SessionEvent[]) => waiting(events).filter((e) => !e.auto)
 
 // Composer history: the human's own sent texts in a chat, newest first. ↑ on the first line, ↓ on the last, step
 // through them (recall: index 0 the newest; -1 the draft). null: the key stays the textarea's (a line to move to, or

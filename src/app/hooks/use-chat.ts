@@ -6,6 +6,7 @@ import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { run } from '../../client/notices.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { canInterrupt, key, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
+import { heldMessages } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
@@ -17,7 +18,7 @@ import type { Overlay } from '../overlay.ts'
 import { defaultPerm, type PlanPick, useHostSettingsValue, hasReviewer, usePlanDefault } from '../perm-plan.tsx'
 import { useSlash } from '../slash.tsx'
 import { useComposer } from './use-composer.ts'
-import { heldOf, useSelect } from './use-slice.ts'
+import { useSelect } from './use-slice.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
 // approval, a question, a held message), the turn's retry, and whether Send can go.
 import type { WorkspaceState, WsRow } from './use-workspace.ts'
@@ -110,7 +111,7 @@ export function useChat({
   // failed, Retry (y) sends its message again (retrySend); stoppable: the palette's interrupt.
   const ck: Slice = `chat:${cur?.key ?? ''}`,
     evs = () => (cur && state.events.get(cur.key)) || []
-  const held = useSelect(ck, () => (cur && !pending ? heldOf(evs()) : undefined))
+  const held = useSelect(ck, () => (cur && !pending ? heldMessages(evs()).at(-1) : undefined))
   const lastEnd = useSelect(ck, () => evs().findLast((e) => e.type === 'turn_end'))
   const failedMsg = useSelect(ck, () => (cur?.session.status === 'error' ? retryOf(evs()) : undefined))
   const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session))

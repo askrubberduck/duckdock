@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { readFactory, readReady, readReviews, useFactoryLists } from '../../client/factory-reads.ts'
 import { refusalText, whyLine } from '../../client/lane.ts'
-import { ticketParams } from '../../client/new-ws.ts'
+import { ticketDraft, ticketParams } from '../../client/new-ws.ts'
 import { notify } from '../../client/notices.ts'
 import { readyDoc } from '../../client/ready.ts'
 import { type ChatPlace, state, wsLabel } from '../../client/store.ts'
@@ -11,7 +11,7 @@ import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { sameTicket } from '../../protocol.ts'
 import { type Project } from '../../protocol.ts'
-import { type Tickets, type TicketView, type Ticket, decomposeDraft } from '../../tickets.ts'
+import { type Tickets, type TicketView, type Ticket } from '../../tickets.ts'
 import { cardOf, type Lists, type Line, lanePop } from '../items/lane-pop.ts'
 import { type Pop } from '../items/pop.ts'
 import { roundsFor } from '../lane.ts'
@@ -172,25 +172,18 @@ export function useTickets(m: TicketsModel) {
       .find((h) => h.name === host)
       ?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && sameTicket(w.ticket, x))
     if (held && !breakdown && !to) return (pickWs(wsId(host, held.id)), focusOn('ws'))
-    const view = async () =>
-      breakdown
-        ? await tickets
-            .view(x.key, p.approvedOrigin ?? undefined, false, x.tracker)
-            .catch(() => ({ ticket: x, body: '', comments: [] }))
-        : undefined
-    // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)
-    const draft = (v?: Parameters<typeof decomposeDraft>[0]) =>
-      v ? decomposeDraft(v) : t('lane.startDraft', { key: x.key, title: x.title })
+    // the chat's task box shows the ticket (no pasted copy)
+    const draft = () => ticketDraft(tickets.view, x, p.approvedOrigin ?? undefined, breakdown)
     if (to)
       return to(
         held ? { k: 'workspace', id: held.id } : { k: 'create', params: { mode: 'worktree', ...ticketParams(x) } },
         held ? wsLabel(held) : x.key,
-        draft(await view()),
+        await draft(),
       )
     const w = held ?? (await call(host, 'workspace.create', { project: p.id, mode: 'worktree', ...ticketParams(x) }))
-    const v = await view()
+    const d = await draft()
     setWsPick(wsId(host, w.id))
-    openForm('new', { host, id: w.id }, draft(v))
+    openForm('new', { host, id: w.id }, d)
   }
 
   return { roundsOf, showTicket, toLine, editTicket, saveLinks, fromTicket }
