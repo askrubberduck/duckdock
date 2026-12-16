@@ -790,22 +790,26 @@ A = "b"
   expect((await a.call<SettingsView>('settings.get', { project: pa.id })).repo).toEqual(x)
 })
 
-test("typesafe: the host's model and url checked; watch.model and decide.model take a claude or typesafe config, or false", () => {
-  expect(checkHost({ typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } }).typesafe).toEqual({
-    model: 'jev-2',
-    url: 'https://typesafe.example/v1/',
-  })
+test("decision providers: the host's checked; watch.model and decide.model take a claude or a provider's config, or false", () => {
+  expect(
+    checkHost({ decision: { typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } } }).decision,
+  ).toEqual({ typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } })
   for (const [typesafe, err] of [
     [{ model: '' }, 'a model name'],
     [{ url: 'ftp://x' }, 'an http(s) URL'],
     [{ url: 'typesafe' }, 'an http(s) URL'],
-    [{ key: 'k' }, 'unknown setting'],
+    [{ key: 'not a name' }, 'a secret name'],
+    [{ protocol: 'openai' }, '"systemone"'],
+    [{ token: 'k' }, 'unknown setting'],
   ] as const)
-    expect(() => checkHost({ typesafe })).toThrow(err)
+    expect(() => checkHost({ decision: { typesafe } })).toThrow(err)
+  for (const name of ['codex', 'model', 'builder'])
+    expect(() => checkHost({ decision: { [name]: {} } })).toThrow("not an agent's")
   const ok = [
     [{ agent: 'claude', model: 'sonnet', effort: 'high', fast: true }, 'claude:sonnet'],
     [{ agent: 'typesafe' }, 'typesafe'],
     [{ agent: 'typesafe', model: 'jev-2' }, 'typesafe:jev-2'],
+    [{ agent: 'respan', model: 'span-02' }, 'respan:span-02'],
   ] as const
   for (const [model, spec] of ok) {
     expect(checkProject({ factory: { watch: { model }, decide: { model } } }, 'local').factory?.decide?.model).toEqual(
@@ -822,6 +826,15 @@ test("typesafe: the host's model and url checked; watch.model and decide.model t
     expect(() => checkProject({ factory: { watch: { model } } }, 'local')).toThrow(err)
     expect(() => checkProject({ factory: { decide: { model } } }, 'local')).toThrow(err)
   }
+})
+
+test('before 0.10.0: a stored [typesafe] reads as [decision.typesafe] from the start; a patch of it goes there too', async () => {
+  const home = await temp(),
+    db = openDb(home)
+  db.setSettings('host', { typesafe: { model: 'jev-2', url: 'https://t.example/v1' } })
+  const s = createSettings(db, home, () => {})
+  expect(db.settings('host')).toEqual({ decision: { typesafe: { model: 'jev-2', url: 'https://t.example/v1' } } })
+  expect(s.setHost({ patch: { typesafe: { url: null } } }).decision).toEqual({ typesafe: { model: 'jev-2' } })
 })
 
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {

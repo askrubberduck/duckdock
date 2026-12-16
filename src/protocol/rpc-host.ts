@@ -84,7 +84,7 @@ export interface HostMethods {
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. antigravity has none.
   'agent.commands': { commands: SlashCommand[]; error?: string; fetchedAt: number }
-  // The model ids TypeSafe's API lists (GET <HostSettings.typesafe.url>/models, with the host's TYPESAFE_KEY), asked each call. A failure
+  // The model ids TypeSafe's API lists (GET <its url>/models, with its key; protocol.ts providerOf), asked each call. A failure
   // returns error and no models.
   'typesafe.models': { models: string[]; error?: string }
   // Plan limits and balance of the host's agent account, asked with the host's env from the duckdock home (no

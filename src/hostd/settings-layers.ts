@@ -73,6 +73,22 @@ function mergeAt(a: unknown, b: unknown, at: string): unknown {
   return out
 }
 
+// The host's [typesafe] table, before 0.10.0: read as [decision.typesafe]. A stored layer once at the start, a 0.9
+// client's patch before its merge, so its nulls clear decision.typesafe's keys.
+export const typesafeShim = <T>(v: T): T | Obj => {
+  if (!isObj(v) || !('typesafe' in v)) return v
+  const { typesafe, ...r } = v
+  return { ...r, decision: { ...(isObj(r.decision) && r.decision), typesafe } }
+}
+// A host layer as a 0.9.0 client reads it, before 0.10.0: decision.typesafe's model and url as typesafe too. This
+// client ignores it; a patch of it back goes through typesafeShim.
+export const typesafeView = <T extends HostSettings>(h: T) => {
+  const t = h.decision?.typesafe
+  return t?.model || t?.url
+    ? { ...h, typesafe: { ...(t.model && { model: t.model }), ...(t.url && { url: t.url }) } }
+    : h
+}
+
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
 export const checkHost = (v: unknown): HostSettings => {

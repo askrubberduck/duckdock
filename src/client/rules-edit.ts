@@ -17,7 +17,7 @@ import type {
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
 import type { PermissionRule, SpawnSettings, TaskRow } from '../settings-schema.ts'
 import { quoted, words } from '../shell-words.ts'
-import { configLabel } from './models.ts'
+import { configLabel, typesafeOf } from './models.ts'
 import { readSettings } from './scope.ts'
 import { denied } from './steps.ts'
 import type { Client } from './types.ts'
@@ -156,7 +156,7 @@ export const hostRulesOf = ({ app, host: h }: Pick<SettingsView, 'app' | 'host'>
   app: app?.permissions,
   rules: h.permissions?.rules ?? {},
   review: h.permissions?.review?.model,
-  typesafe: h.typesafe?.model,
+  typesafe: typesafeOf(h).provider.model,
   codexServer: !!h.permissions?.codexServer,
   agentRounds: h.permissions?.review?.agentRounds,
   spawn: h.spawn,

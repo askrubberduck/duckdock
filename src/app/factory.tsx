@@ -32,7 +32,7 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
-import { gateChoices } from '../client/models.ts'
+import { gateChoices, typesafeOf } from '../client/models.ts'
 import { peekTickets, readSettings, useDomainValue } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -169,7 +169,7 @@ export function Factory({
   const lists: Lists = useFactoryLists(client, up)
   // each host's TypeSafe model, for the pickers (its settings.get, read as the screen opens)
   const typesafe = useDomainValue('hosts', (s) =>
-    Object.fromEntries(up.map((h) => [h, s.by[h]?.reads.settings?.v?.host.typesafe?.model])),
+    Object.fromEntries(up.map((h) => [h, typesafeOf(s.by[h]?.reads.settings?.v?.host ?? {}).provider.model])),
   )
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
   const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {

@@ -1,7 +1,7 @@
 // The factory line: its rules, states, the move table, the config and the queue order. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
-import type { AgentConfig, FactorySettings, GateConfig } from '../settings-schema.ts'
+import type { AgentConfig, DecisionSettings, FactorySettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import { AGENTS, type AgentKind } from './base.ts'
 import { taskRows } from './board.ts'
 import type { Params } from './rpc.ts'
@@ -18,8 +18,8 @@ export const MAX_KIND_INSTRUCTION = 2000,
   MAX_KIND_CRITERION = 500
 export const FACTORY_ROUTE = { minN: 5, days: 30 }
 // watch.model and decide.model (GateConfig): claude (one SDK turn, tools [], a call per question, its effort and fast) |
-// typesafe (the System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; its model
-// over the host's; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
+// a decision provider by name (providerOf: its protocol's API, all the questions in one call; its model over the
+// provider's; its key a host secret; each call a usage row, agent typesafe). Never codex: codex exec runs
 // an agent with shell and file tools, a read-only sandbox only limits what they write; the watch must have none.
 // false: a settings layer's way to turn off a lower layer's watch or decide model (null in a patch deletes only its
 // own); the effective factory settings never carry it.
@@ -30,12 +30,25 @@ export const factoryOf = <F extends FactorySettings>(f: F): F => ({
   watch: dropOff(f.watch),
   decide: dropOff(f.decide),
 })
-// A gate's model as one word (claude:<model>, typesafe, typesafe:<model>): what its evals, admissions and journal (by decide:<spec>) key on.
+// A gate's model as one word (claude:<model>, <provider>, <provider>:<model>): what its evals, admissions and journal (by decide:<spec>) key on.
 export const gateSpec = (c: GateConfig) =>
-  c.agent === 'claude' ? `claude:${c.model ?? 'default'}` : c.model ? `typesafe:${c.model}` : 'typesafe'
+  c.agent === 'claude' ? `claude:${c.model ?? 'default'}` : c.model ? `${c.agent}:${c.model}` : c.agent
 export const TYPESAFE_MODEL = 'jev-latest',
   TYPESAFE_URL = 'https://api.typesafe.ai/v1/',
   TYPESAFE_KEY = 'TYPESAFE_API_KEY'
+export const DECISION_PROTOCOLS = ['systemone'] as const
+export type DecisionProvider = Required<Omit<DecisionSettings, 'model'>> & Pick<DecisionSettings, 'model'>
+// A host's decision provider by name (HostSettings.decision): typesafe's defaults under its own entry; null when the
+// host has none of that name, or one without its url or key.
+export const providerOf = (d: HostSettings['decision'], name: string): DecisionProvider | null => {
+  const p = {
+    protocol: 'systemone' as const,
+    price: 'credits' as const,
+    ...(name === 'typesafe' && { url: TYPESAFE_URL, key: TYPESAFE_KEY, model: TYPESAFE_MODEL }),
+    ...(d && Object.hasOwn(d, name) && d[name]),
+  }
+  return p.url && p.key ? { ...p, url: p.url, key: p.key } : null
+}
 // ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
 export const TYPESAFE_CREDIT_USD = 0.001
 export const DECIDE_QUESTIONS = [

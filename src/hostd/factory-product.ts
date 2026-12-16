@@ -6,7 +6,7 @@ import {
   ANSWERED,
   TO_CONFIRM,
   because,
-  TYPESAFE_MODEL,
+  providerOf,
   DECIDE_QUESTIONS,
   DECIDE_VERDICTS,
   decidePass,
@@ -484,10 +484,12 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       return `${c.criterion} always holds for this kind of task: it is never dropped`
     return r
   }
-  // An eval's model: the spec with typesafe's host model pinned (typesafe → typesafe:<model>), so a host model change drops admission.
-  // ponytail: the host's typesafe url is not in it; a url change with the same model name keeps admission.
-  const pinned = (spec: string) =>
-    spec === 'typesafe' ? `typesafe:${settings.get({}).host.typesafe?.model ?? TYPESAFE_MODEL}` : spec
+  // An eval's model: the spec with its provider's host model pinned (typesafe → typesafe:<model>), so a host model change
+  // drops admission. ponytail: the provider's url is not in it; a url change with the same model name keeps admission.
+  const pinned = (spec: string) => {
+    const m = spec.includes(':') ? undefined : providerOf(settings.get({}).host.decision, spec)?.model
+    return m ? `${spec}:${m}` : spec
+  }
   // The watch's admission (protocol.ts FactoryAdmission), while the project has a watch model.
   const admissionOf = (project: ProjectId): FactoryAdmission | null => {
     const c = config(project),

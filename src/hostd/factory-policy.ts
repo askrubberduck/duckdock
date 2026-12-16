@@ -848,7 +848,7 @@ export const lessonModel = (
   role: string | undefined,
   roles: () => Record<string, AgentConfig>,
 ): GateConfig | null => {
-  if (watch && watch.agent !== 'typesafe') return watch
+  if (watch && watch.agent === 'claude') return watch
   if (role === undefined) return null
   const { model, effort, fast } = roles()[role] ?? {}
   return { agent: 'claude', ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) }

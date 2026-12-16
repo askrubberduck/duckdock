@@ -5,6 +5,9 @@ import { locale, t, tn } from '../i18n/index.ts'
 import {
   configText,
   TYPESAFE_MODEL,
+  providerOf,
+  type DecisionSettings,
+  type HostSettings,
   type AgentConfig,
   type AgentKind,
   type AgentUsage,
@@ -249,14 +252,29 @@ export function spentText(s: NonNullable<AgentUsage['spent']>) {
   }
 }
 
+// The host's own TypeSafe entry and its provider with defaults; patch: a change of the entry. A hostd before 0.9.1
+// holds and takes it as host.typesafe: a host layer with no decision key gets that shape (a newer hostd shims it).
+type OldHost = HostSettings & { typesafe?: DecisionSettings }
+export const typesafeOf = (hs: OldHost) => {
+  const own = hs.decision?.typesafe ?? hs.typesafe
+  return {
+    own,
+    provider: providerOf(own && { typesafe: own }, 'typesafe')!,
+    patch: (p: Record<string, unknown> | null) => ('decision' in hs ? { decision: { typesafe: p } } : { typesafe: p }),
+  }
+}
 // An agent's or a gate's config as words: "claude opus high fast", "TypeSafe (<model>)" (typesafe: the host's model,
-// HostSettings.typesafe, else TYPESAFE_MODEL), off when none or false.
+// decisionOf's), "<provider> (<model>)", off when none or false.
 export const configLabel = (c: AgentConfig | GateConfig | false | null | undefined, typesafe = TYPESAFE_MODEL) =>
   !c
     ? t('factory.modelOff')
     : c.agent === 'typesafe'
       ? `${TYPESAFE_NAME} (${c.model ?? typesafe})`
-      : configName({ ...c, agent: c.agent }) // the spread narrows agent past typesafe
+      : isAgent(c.agent)
+        ? configName({ ...c, agent: c.agent }) // the spread narrows agent past the providers
+        : c.model
+          ? `${c.agent} (${c.model})`
+          : c.agent
 // An agent's config as its words (protocol.ts configText) with the agent's name in place of its id.
 export const configName = (c: AgentConfig) => configText({ ...c, agent: AGENT_NAME[c.agent] })
 // A gate's pick (protocol.ts GateConfig): Off and TypeSafe above claude's models, never an agent with tools; claude:
@@ -275,7 +293,7 @@ export const gateHead = <R>(
   },
 ]
 export const gateClaude = (cur: GateConfig | false | null | undefined): AgentConfig | null =>
-  cur && cur.agent !== 'typesafe' ? { ...cur, agent: cur.agent } : null
+  cur && cur.agent === 'claude' ? { ...cur, agent: cur.agent } : null
 // The factory line menu's watch and decide choices: off (null), typesafe, the loadout's claude models (none there: the
 // aliases), and cur when it is none of those.
 export function gateChoices(slots: Slot[], cur?: GateConfig | false, typesafe?: string) {

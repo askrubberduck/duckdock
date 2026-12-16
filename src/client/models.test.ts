@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { UsageWindow } from '../protocol.ts'
-import { byEffort, nextEffort, railWindows } from './models.ts'
+import { byEffort, nextEffort, railWindows, typesafeOf } from './models.ts'
 
 test('byEffort: levels from the lowest up; an unknown level last, in the agent order', () => {
   for (const [raw, sorted] of [
@@ -45,4 +45,19 @@ test("nextEffort cycles the model's levels, then back to the default", () => {
   expect(nextEffort(['low', 'high'], 'low')).toBe('high')
   expect(nextEffort(['low', 'high'], 'high')).toBe('')
   expect(nextEffort(['low', 'high'], 'gone')).toBe('')
+})
+
+test('typesafeOf: a hostd before 0.9.1 holds host.typesafe and takes its patch there; a newer one decision.typesafe', () => {
+  const old = typesafeOf({ typesafe: { model: 'jev-2' } })
+  expect([old.provider.model, old.provider.key, old.patch({ url: null })]).toEqual([
+    'jev-2',
+    'TYPESAFE_API_KEY',
+    { typesafe: { url: null } },
+  ])
+  const now = typesafeOf({ decision: { typesafe: { key: 'TS_KEY' } }, typesafe: { model: 'stale' } })
+  expect([now.provider.model, now.provider.key, now.patch({ model: 'm' })]).toEqual([
+    'jev-latest',
+    'TS_KEY',
+    { decision: { typesafe: { model: 'm' } } },
+  ])
 })
