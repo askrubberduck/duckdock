@@ -3466,6 +3466,7 @@ export const en = {
   'factory.modelField': 'Builder model',
   'factory.modelHint': 'model (blank: by kind, router, project)',
   'factory.metrics': '{days}d: held {k}/{n} [{lo}–{hi}%] · {usd}/kept · {win} in window',
+  'factory.reviewAgain': 'Review again',
   'factory.requeue': 'Queue again',
   'factory.toPr': 'To PR',
   'factory.toPrAnyway': 'To PR anyway',

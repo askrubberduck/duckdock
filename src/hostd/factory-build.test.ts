@@ -655,7 +655,7 @@ describe('enqueue to a PR and its end', () => {
       'only a waiting-human item is resolved, or a pr one dropped',
     )
     await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-22', to: 'merged' })).rejects.toThrow(
-      'to must be "queued", "dropped", "pr", "already" or "rework"',
+      'to must be "queued", "dropped", "pr", "already", "rework" or "reviewing"',
     )
     expect((await c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-22', to: 'dropped' })).state).toBe(
       'dropped',

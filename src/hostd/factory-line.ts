@@ -658,6 +658,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
+  // The chain with a new divergence window from the human's resolve or queue: the rounds before it count no more
+  // (divergeOf). A mark names no builder: whoever builds then (diverge).
+  const chainMark = (r: ItemRow) => JSON.stringify([...chainOf(r), { round: r.round } satisfies ChainStep])
+  // The item's builder chat, unless it failed for good: the human's rework goes to it.
+  const live = (r: ItemRow) => ((s) => (s?.status === 'error' ? null : s))(chat(r))
   // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
   const chainOf = (r: ItemRow): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
   // A review loop that diverged (divergeOf) goes to the next model of the item's row the chain has not used, the other
@@ -1135,27 +1140,66 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           doneAlready(r, { by: 'the human' })
           return view(must(r.project, r.key))
         }
+        // a chat mid-turn (an approval waits, say) would go on while the line moves the item
+        const busy = (x: ItemRow) => ((s) => !!s && midTurn(s.status))(chat(x))
+        if (p.to === 'reviewing') {
+          // the human's review again of a parked item's work as it stands: claimed again on its HEAD, so the claim's
+          // checks (step) hold for it; a new round, its builder chat not told
+          if (p.note) throw new Error(`${r.key}: a review again takes no note`)
+          if (!config(r.project)) throw new Error(`${r.key}'s project has no factory settings`)
+          if (isDoc(r) && !r.doc) throw new Error(`${r.key} has no document handed in: queue it again`)
+          const w = r.workspace ? db.workspace(r.workspace) : null
+          if (!w || !(await sessions.workspaceRevive(w.id)))
+            throw new Error(`${r.key}'s workspace is gone: queue it again`)
+          const st = await sessions.workspaceStatus({ id: w.id })
+          if (!isDoc(r) && !st.ahead)
+            throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
+          if (toPr.has(k)) throw new Error(`${r.key} is going to PR`)
+          const now = must(r.project, r.key)
+          if (now.state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
+          if (busy(now)) throw new Error(`${r.key}'s builder chat is mid-turn: answer the chat's approval first`)
+          move(
+            now,
+            'claimed',
+            because('by', { by: 'the human' }),
+            { sha: st.head?.sha ?? null, turns: 0, cost_usd: 0, wait_until: null, stall: 0, chain: chainMark(now) },
+            { by: 'the human' },
+          )
+          again(now)
+          return view(must(r.project, r.key))
+        }
         if (p.to === 'rework') {
-          // the human's one more attempt on a parked fail: the same chat gets what failed, no queue, attempts as they are
+          // the human's one more attempt on a parked item: the same chat gets what failed (a failed review's park) or
+          // the human's note alone, no queue, attempts as they are
           const why = whyOf(r.why),
-            v = why?.code === 'reviewFailed' ? verdictOf(r) : undefined
-          if (!why || !v || v.pass) throw new Error(`${r.key} is not parked on a failed review: queue it again`)
-          if (!chat(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+            v = why?.code === 'reviewFailed' ? verdictOf(r) : undefined,
+            failed = v && !v.pass ? v : undefined
+          if (!why) throw new Error(`${r.key} is not parked: queue it again`)
+          if (!live(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
           if (r.workspace && !(await sessions.workspaceRevive(r.workspace)))
             throw new Error(`${r.key}'s workspace is gone: queue it again`)
           // the await let a To PR, a move or the chat's removal in: judged again on the row as it is now
           if (toPr.has(k)) throw new Error(`${r.key} is going to PR`)
           const now = must(r.project, r.key),
-            s = chat(now)
+            s = live(now)
           if (now.state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
           if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
-          move(now, 'working', because('by', { by: 'the human' }), { stall: 0 }, { by: 'the human' })
-          const text = reworkText(
+          if (busy(now)) throw new Error(`${r.key}'s builder chat is mid-turn: answer the chat's approval first`)
+          move(
             now,
-            v.criteria.filter((x) => !x.pass),
-            v.notes,
-            p.note,
+            'working',
+            because('by', { by: 'the human' }),
+            { stall: 0, turns: 0, cost_usd: 0 },
+            { by: 'the human' },
           )
+          const text = failed
+            ? reworkText(
+                now,
+                failed.criteria.filter((x) => !x.pass),
+                failed.notes,
+                p.note,
+              )
+            : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${p.note?.trim() ? `\n\nThe human's note: ${p.note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
           // not delivered: parked again as it was, so the human can rework again
           await send(now, s.id, text, 'rework').catch((e) => {
             if (must(r.project, r.key).state === 'working') park(now, why)
@@ -1177,8 +1221,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
                 waits: 0,
                 asks: 0,
                 ...(!chat(r) && { session: null }),
-                // a new divergence window: the rounds before it count no more (divergeOf)
-                chain: JSON.stringify([...chainOf(r), { round: r.round } satisfies ChainStep]),
+                chain: chainMark(r),
               }
             : {},
           { by: 'the human' },

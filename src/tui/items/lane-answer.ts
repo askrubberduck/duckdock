@@ -1,4 +1,12 @@
-import { dropAsk, RESOLVE_TO, resolveActs, stoppable, titleOf, type ResolveAct } from '../../client/lane.ts'
+import {
+  dropAsk,
+  failedReview,
+  RESOLVE_TO,
+  resolveActs,
+  stoppable,
+  titleOf,
+  type ResolveAct,
+} from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -47,7 +55,7 @@ export function laneAnswer(
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      ...(acts.includes('rework') && { verdict: i.verdict }), // the failed criteria and their evidence
+      ...(failedReview(i) && { verdict: i.verdict }), // the failed criteria and their evidence
       hint: resolveKeys(i, acts),
       opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
     })
@@ -120,6 +128,7 @@ export function resolveOpts(
           ),
       }),
     already: to('already'),
+    reviewAgain: to('reviewAgain'),
     requeue: to('requeue'),
     toPr: () => (notify(`${i.key}: ${t('lane.need.busy')}`), to('toPr')()),
     drop: () => {

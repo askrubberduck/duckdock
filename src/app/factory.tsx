@@ -25,7 +25,7 @@ import {
   GATE_KEYS,
   gateVerdicts,
   refine,
-  reworkOk,
+  failedReview,
   short,
   stagesOf,
   whyLine,
@@ -202,13 +202,25 @@ export function Factory({
     )
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
-  const resolveNow = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => {
+  const resolveNow = (
+    host: string,
+    k: string,
+    project: ProjectId,
+    key: string,
+    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
+  ) => {
     if (to === 'pr') setGoing(k)
     return act(host, client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
       setGoing((g) => (g === k ? '' : g)),
     )
   }
-  const resolve = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') =>
+  const resolve = (
+    host: string,
+    k: string,
+    project: ProjectId,
+    key: string,
+    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
+  ) =>
     to === 'dropped'
       ? ask(
           k,
@@ -389,10 +401,11 @@ export function Factory({
       ],
       rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
       already: () => [{ label: t('factory.doneAlready'), act: call(x, 'factory.resolve', { to: 'already' }) }],
+      reviewAgain: () => [{ label: t('factory.reviewAgain'), act: call(x, 'factory.resolve', { to: 'reviewing' }) }],
       requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, p.id, i.key, 'queued') }],
       toPr: () => [
         {
-          label: t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
+          label: t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
           act: () => resolve(p.host, x.k, p.id, i.key, 'pr'),
         },
       ],

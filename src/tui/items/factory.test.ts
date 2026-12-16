@@ -274,7 +274,7 @@ test('the card: a waiting one going to PR offers no requeue, PR or drop', () => 
   const w = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { reason: 'no commits' }))
   expect(Object.keys(w.c.opts)).toEqual(expect.arrayContaining(['q', 'd']))
 })
-test('the card: r reworks only a parked review fail with its builder chat, the note to factory.resolve', async () => {
+test('the card: r reworks a parked item with its builder chat, the note to factory.resolve', async () => {
   const failed = {
     why: because('reviewFailed', { ids: 'c2' }),
     session: asSessionId('s1'),
@@ -298,10 +298,9 @@ test('the card: r reworks only a parked review fail with its builder chat, the n
     'factory.resolve',
     { project: p1, key: 'DD-1', to: 'rework', note: 'mind the edge' },
   ])
-  for (const o of [{ session: null }, { why: because('other', { text: 'x' }) }])
-    expect(Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { ...failed, ...o })).c.opts)).not.toContain(
-      'r',
-    )
+  expect(
+    Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { ...failed, session: null })).c.opts),
+  ).not.toContain('r')
 })
 test('the card: h halts its project, or resumes it', async () => {
   const run = card(factoryItem(p1, 'DD-1', 'queued', 0))

@@ -3483,6 +3483,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.modelField': 'Модель билдера',
   'factory.modelHint': 'модель (пусто: по виду, роутеру, проекту)',
   'factory.metrics': '{days} дн.: удержано {k}/{n} [{lo}–{hi}%] · {usd}/удержанную · в окне {win}',
+  'factory.reviewAgain': 'Ревью заново',
   'factory.requeue': 'В очередь снова',
   'factory.toPr': 'В PR',
   'factory.toPrAnyway': 'В PR несмотря на ревью',
