@@ -23,6 +23,7 @@ type DevicesActions = {
   setPop: SetPop
   setAccess: (s: RemoteStatus | string) => void
   setMoving: (m: Moving | null) => void
+  stale: () => void // a failed write: an older poll's answer is dropped
   refreshDevices: () => Promise<unknown>
   connectedHosts: () => string[]
   openLink: (url: string) => unknown
@@ -31,7 +32,7 @@ type DevicesActions = {
 
 export function devicesItems(
   { devList, access, moving, remotePanel, now }: DevicesModel,
-  { clock, setPop, setAccess, setMoving, refreshDevices, connectedHosts, openLink, copyOut }: DevicesActions,
+  { clock, setPop, setAccess, setMoving, stale, refreshDevices, connectedHosts, openLink, copyOut }: DevicesActions,
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
@@ -75,7 +76,7 @@ export function devicesItems(
       .move(to, (line) => setMoving({ to, line }))
       .then(
         (r) => (r.missing.length ? setMoving({ to, missing: r.missing }) : (setMoving(null), void refreshDevices())),
-        (e) => setMoving({ to, missing: [msg(e)] }),
+        (e) => (stale(), setMoving({ to, missing: [msg(e)] })),
       )
   }
   const places = devicePlaces(connectedHosts(), at)

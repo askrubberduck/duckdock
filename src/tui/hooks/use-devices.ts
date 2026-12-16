@@ -9,7 +9,7 @@ type DevicesModel = { remotePanel: ReturnType<typeof panel>; open: boolean }
 
 export function useDevices(m: DevicesModel) {
   const { remotePanel, open } = m
-  const [access, setAccess] = useRemoteAccess(() => remotePanel.status(), open) // /devices' remote access, asked on open
+  const [access, setAccess, stale] = useRemoteAccess(() => remotePanel.status(), open) // /devices' remote access, asked on open
   const [devList, setDevList] = useState<Device[] | string | null>(null) // /devices' paired devices, asked with it
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null) // /devices' move
   // /devices (the "remote" lab): remote access on or off (remote-cli.ts, as `duckdock remote enable|disable`), and why it
@@ -29,6 +29,6 @@ export function useDevices(m: DevicesModel) {
         (e) => setDevList(msg(e)),
       )
 
-  return { access, setAccess, devList, moving, setMoving, refreshDevices }
+  return { access, setAccess, stale, devList, moving, setMoving, refreshDevices }
 }
 export type Devices = ReturnType<typeof useDevices>
