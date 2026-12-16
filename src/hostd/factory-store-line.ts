@@ -20,6 +20,7 @@ import {
   type RunRow,
   type LogRow,
   type By,
+  type Charge,
   type VerdictRow,
   type ResultRow,
   type Out,
@@ -31,6 +32,10 @@ import {
   whyOf,
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
+
+// A charge's columns, its binds ?1-?4 (Charge's usd, in, out, cacheRead).
+const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, tokens_out = IFNULL(tokens_out, 0) + ?3,
+  cache_read = IFNULL(cache_read, 0) + ?4`
 
 // The line's rows: items, runs, log, events, verdicts, results and the providers out.
 export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
@@ -421,26 +426,26 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .all(id),
     reviewedRun: (id: string) => raw.query('SELECT 1 FROM factory_runs WHERE reviewer = ?').get(id),
-    // A turn's dollars on the newest run whose chat (builder, reviewer, role) it is.
-    chargeRun: (id: string, usd: number) =>
+    // A turn's dollars and tokens on the newest run whose chat (builder, reviewer, role) it is.
+    chargeRun: (id: string, c: Charge) =>
       raw
         .query(`
           UPDATE factory_runs
-          SET spent = spent + ?
+          SET ${CHARGE}
           WHERE rowid = (
             SELECT rowid FROM factory_runs
-            WHERE session = ?2
-              OR reviewer = ?2
-              OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2)
+            WHERE session = ?5
+              OR reviewer = ?5
+              OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?5)
             ORDER BY ts DESC
             LIMIT 1
           )
         `)
-        .run(usd, id),
-    chargeRunOf: (r: Run, usd: number) =>
+        .run(c.usd, c.in, c.out, c.cacheRead, id),
+    chargeRunOf: (r: Run, c: Charge) =>
       raw
-        .query('UPDATE factory_runs SET spent = spent + ? WHERE project = ? AND key = ? AND run = ?')
-        .run(usd, r.project, r.key, r.run),
+        .query(`UPDATE factory_runs SET ${CHARGE} WHERE project = ?5 AND key = ?6 AND run = ?7`)
+        .run(c.usd, c.in, c.out, c.cacheRead, r.project, r.key, r.run),
     setRunModel: (session: string, model: string) =>
       raw
         .query(`
@@ -461,9 +466,9 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           INSERT INTO factory_runs (
             project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until,
             session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent,
-            builder_model, builder_asked, ticket_at, spec, held_days
+            builder_model, builder_asked, ticket_at, spec, held_days, prompt_ver, tokens_in, tokens_out, cache_read
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -491,6 +496,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.ticket_at,
           old.spec,
           old.held_days,
+          old.prompt_ver,
+          old.tokens_in,
+          old.tokens_out,
+          old.cache_read,
         ),
 
     // factory_log: each move and note of an item's run.
@@ -700,13 +709,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       pass: number,
       criteria: string,
       notes: string,
+      by: Pick<VerdictRow, 'agent' | 'model'>,
     ) =>
       raw
         .query(`
-          INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts, agent, model)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        .run(r.project, r.key, r.run, r.round, r.seat, r.sha, pass, criteria, notes, Date.now()),
+        .run(r.project, r.key, r.run, r.round, r.seat, r.sha, pass, criteria, notes, Date.now(), by.agent, by.model),
     resultText: (rowid: number) =>
       raw.query<Pick<ResultRow, 'text'>, Bind>('SELECT text FROM factory_results WHERE rowid = ?').get(rowid)?.text
       ?? null,

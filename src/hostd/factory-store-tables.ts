@@ -39,6 +39,8 @@ export function factoryTables(raw: Database) {
   // reviewer_agent, reviewer_fallback: FactoryItem's reviewerAgent, fallback, set with its reviewer chat.
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
   // the base, a pass ends the item in already.
+  // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
+  // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
   table(
     raw,
     `
@@ -134,6 +136,10 @@ export function factoryTables(raw: Database) {
       reviewer_agent TEXT,
       reviewer_fallback TEXT,
       already TEXT,
+      prompt_ver TEXT,
+      tokens_in INTEGER,
+      tokens_out INTEGER,
+      cache_read INTEGER,
       PRIMARY KEY (project, key)
     )
   `,
@@ -155,6 +161,7 @@ export function factoryTables(raw: Database) {
   `,
   )
   // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
+  // agent, model: its reviewer chat's, the model as the chat last reported it, else as asked.
   table(
     raw,
     `
@@ -168,7 +175,9 @@ export function factoryTables(raw: Database) {
       criteria TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
       ts INTEGER NOT NULL,
-      seat INTEGER NOT NULL DEFAULT 0
+      seat INTEGER NOT NULL DEFAULT 0,
+      agent TEXT,
+      model TEXT
     )
   `,
   )
@@ -177,7 +186,8 @@ export function factoryTables(raw: Database) {
   raw.run('CREATE INDEX IF NOT EXISTS factory_log_item ON factory_log (key, project, run)')
   raw.run('CREATE INDEX IF NOT EXISTS factory_verdicts_run ON factory_verdicts (project, key, run)')
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
-  // here (state, reason: its landed SHA, and the window's columns, as factory_items').
+  // here (state, reason: its landed SHA, and the window's columns, as factory_items'). Its trail (prompt_ver, tokens)
+  // as factory_items'; turns charged to it after are added to its tokens.
   table(
     raw,
     `
@@ -206,7 +216,11 @@ export function factoryTables(raw: Database) {
       builder_asked TEXT,
       ticket_at TEXT,
       spec TEXT,
-      held_days INTEGER
+      held_days INTEGER,
+      prompt_ver TEXT,
+      tokens_in INTEGER,
+      tokens_out INTEGER,
+      cache_read INTEGER
     )
   `,
   )

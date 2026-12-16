@@ -19,7 +19,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
-import { costOf, fixedCriterion, paid, tableOf } from './factory-line.ts'
+import { chargeOf, fixedCriterion, paid, tableOf } from './factory-line.ts'
 import { acceptorFor, agentText, byOf, gist, overOf, retryLeft, roleAcceptor } from './factory-policy.ts'
 import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -125,13 +125,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   function onRoleTurn(r: ItemRow, name: string, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (sessions.limitOf(e.session)) {
-      set(r, paid(r, costOf(e)))
+      set(r, paid(r, chargeOf(e)))
       return
     }
     const open = (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
     set(r, {
       turns: r.turns + 1,
-      ...paid(r, costOf(e)),
+      ...paid(r, chargeOf(e)),
       ...(open && { role_turns: r.role_turns + 1 }),
     })
     const over = overOf(r, config(r.project))

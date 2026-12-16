@@ -120,7 +120,13 @@ export type ItemRow = {
   class_by: FactoryClassBy | null
   rank: number
   already: string | null
+  prompt_ver: string | null
+  tokens_in: number | null
+  tokens_out: number | null
+  cache_read: number | null
 }
+// A turn's charge on its run: its dollars and tokens (factory-line.ts chargeOf).
+export type Charge = { usd: number; in: number; out: number; cacheRead: number }
 export type RunRow = Pick<
   ItemRow,
   | 'project'
@@ -146,6 +152,10 @@ export type RunRow = Pick<
   | 'ticket_at'
   | 'spec'
   | 'held_days'
+  | 'prompt_ver'
+  | 'tokens_in'
+  | 'tokens_out'
+  | 'cache_read'
 > & { ts: number; prompt: string | null; writes?: undefined; ask?: undefined; asking?: undefined } // read off either row: a run has none
 export type LogRow = {
   project: ProjectId
@@ -171,6 +181,8 @@ export type VerdictRow = {
   criteria: string
   notes: string
   ts: number
+  agent: AgentKind | null
+  model: string | null
 }
 export type DecisionRow = {
   id: number

@@ -1,3 +1,4 @@
+import { sha256 } from '../kit.ts'
 import type { FactoryVerdict } from '../protocol.ts'
 import { isDoc, agentText, gist } from './factory-policy.ts'
 import { alreadyOf, type ItemRow } from './factory-store.ts'
@@ -41,6 +42,10 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     why: whyBlock(r),
     similar: mods().similarOf(r),
   })
+  // A run's prompt version: a hash of the parts of its first prompt that are the line's, not the task's (instruction,
+  // kind, lessons). The brief is the reviewer's and the task's own: out of it.
+  const promptVer = (b: ReturnType<typeof blocksOf>) =>
+    sha256(JSON.stringify([b.instruction, b.kind, b.lessons])).slice(0, 12)
   const briefOf = (r: ItemRow) => {
     const range = `${r.base ?? 'the base branch'}...${r.sha ?? 'HEAD'}`
     const doc = isDoc(r) ? (resultOf(r) ?? '') : null,
@@ -62,5 +67,5 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
   const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
     `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${r.session && !sessions.feedOffOf(r.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
-  return { blocksOf, briefOf, reworkText }
+  return { blocksOf, briefOf, promptVer, reworkText }
 }
