@@ -1,8 +1,8 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
 import { diffBases, prOf, stackOf } from '../../client/prs.ts'
 import { peekPrs, peekTickets } from '../../client/scope.ts'
-import { key } from '../../client/store.ts'
+import { useGitPoll } from '../../client/use-ws-git.ts'
 import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
@@ -63,30 +63,13 @@ export function useWorkspaceGit({
     [wsRow?.host.name, wsRow?.ws.id],
   )
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null
-  // The selected workspace's git kept current as a git client does: once its status first shows and then each minute
-  // while the window has focus, its status and diff asked again, its remote fetched first (quietly) when the last
-  // fetch is over 2 min old.
-  const wstRef = useRef(wst)
-  wstRef.current = wst
-  const poll = () => {
-    const st = wstRef.current,
-      again = () => setSeen((n) => n + 1)
-    if (!wsRow?.host.connected) return
-    if (st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 2 * 60_000))
-      void call(wsRow.host.name, 'workspace.git', { id: wsRow.ws.id, op: 'fetch' }).then(again, again)
-    else again()
-  }
-  const polled = useRef('')
-  useEffect(() => {
-    const k = wsRow ? key(wsRow.host.name, wsRow.ws.id) : ''
-    if (wst && polled.current !== k) ((polled.current = k), poll())
-  }, [wst])
-  const pollRef = useRef(poll)
-  pollRef.current = poll
-  useEffect(() => {
-    const timer = setInterval(() => document.hasFocus() && pollRef.current(), 60_000)
-    return () => clearInterval(timer)
-  }, [wsRow?.host.name, wsRow?.ws.id])
+  useGitPoll(
+    call,
+    wsRow && { host: wsRow.host.name, ws: wsRow.ws.id, up: wsRow.host.connected },
+    wst,
+    () => setSeen((n) => n + 1),
+    () => document.hasFocus(),
+  )
   const prList = wsRow && project ? peekPrs(wsRow.host.name, project.id) : undefined
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null
