@@ -53,6 +53,7 @@ import {
   KIND,
   Live,
   LiveBlocks,
+  PlanBlock,
   FirstLine,
   RunAge,
   RunEndText,
@@ -444,53 +445,38 @@ export const Entry = memo(
         )
       const plan = planItem(i)
       if (plan) {
-        // a block with an accent rule; answered, its head alone (▸) until opened
+        // answered, its head alone (▸) until opened
         const d = i.decision,
           to = i.ans?.to,
           far = i.ans?.host, // a copy on that host
-          runs = to && (far ? sessionOf(key(far, to)) : chatNear(i.call ? i.call.session : i.ask.session, to)),
-          shut = !!d && !open
+          runs = to && (far ? sessionOf(key(far, to)) : chatNear(i.call ? i.call.session : i.ask.session, to))
         return (
-          <box
-            flexDirection="column"
-            marginTop={1}
-            flexShrink={0}
-          >
-            <Click click={(m) => m.button === MouseButton.LEFT && !!d && toggle?.(own)}>
-              <text
-                fg={!d ? C.accentText : C.dim}
-                wrapMode="none"
-              >
-                {d && (shut ? '▸ ' : '▾ ')}
-                <b>{cut(planHead(plan, i.ans), width - 4)}</b>
-              </text>
-            </Click>
-            {to && (
-              <text
-                fg={C.dim}
-                wrapMode="none"
-              >
-                {'  '}
-                {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
-                {far && ` · ${far}`}
-                {runs && ` · ${t(`status.${runs.status}`)}`}
-              </text>
-            )}
-            {i.ans?.message && <text fg={C.dim}>{`  «${i.ans.message}»`}</text>}
-            {!shut && (
-              <box
-                border={['left']}
-                borderColor={d === 'deny' && !to ? C.dim : C.accent}
-                paddingLeft={1}
-                flexShrink={0}
-              >
-                <Md
-                  text={planDoc(plan).body}
-                  syntax={syntax}
-                />
-              </box>
-            )}
-          </box>
+          <PlanBlock
+            top={1}
+            head={planHead(plan, i.ans)}
+            body={planDoc(plan).body}
+            open={!d || !!open}
+            toggle={d ? () => toggle?.(own) : undefined}
+            state={!d ? 'plan' : d === 'deny' && !to ? 'denied' : 'plan-done'}
+            width={width}
+            syntax={syntax}
+            notes={
+              <>
+                {to && (
+                  <text
+                    fg={C.dim}
+                    wrapMode="none"
+                  >
+                    {'  '}
+                    {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                    {far && ` · ${far}`}
+                    {runs && ` · ${t(`status.${runs.status}`)}`}
+                  </text>
+                )}
+                {i.ans?.message && <text fg={C.dim}>{`  «${i.ans.message}»`}</text>}
+              </>
+            }
+          />
         )
       }
       if (pending && i.ask && asking) return <Approval e={i.ask} />

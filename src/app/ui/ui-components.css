@@ -550,10 +550,6 @@ html:is(.phone, .tablet) .topbar {
   gap: 6px;
 }
 .plan-note {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }

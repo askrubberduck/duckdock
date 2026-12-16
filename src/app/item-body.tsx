@@ -43,7 +43,7 @@ import {
   Omitted,
   OpenEvent,
   Opens,
-  PlanFrom,
+  PlanBlock,
   QuestionBlock,
   Row,
   ShellRow,
@@ -432,20 +432,23 @@ function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: 
     title = `«${i.plan?.title || l?.title || from}»`,
     open = l?.open
   return (
-    <PlanFrom
+    <PlanBlock
       at={openKey(i)}
       text={i.plan?.text ?? i.e.text}
-      title={
-        open ? (
-          <button
-            className="link"
-            onClick={(ev) => (ev.preventDefault(), open())}
-          >
-            {title}
-          </button>
-        ) : (
-          title
-        )
+      head={
+        <>
+          {`${t('ap.planFrom')} `}
+          {open ? (
+            <button
+              className="link"
+              onClick={(ev) => (ev.preventDefault(), open())}
+            >
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </>
       }
     />
   )
@@ -784,21 +787,13 @@ function ItemBody({
           l: ReturnType<Link> | undefined | '' =
             to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
-          <div
-            className={`decision ${!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'settled plan-done'}`}
-          >
-            <Row
-              at={openKey(i)}
-              dflt={!i.decision}
-              line=""
-              head={
-                <>
-                  <Chev />
-                  {planHead(plan, i.ans)}
-                </>
-              }
-            >
-              <Markdown text={planDoc(plan).body} />
+          <PlanBlock
+            at={openKey(i)}
+            state={!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'plan-done'}
+            dflt={!i.decision}
+            head={planHead(plan, i.ans)}
+            text={planDoc(plan).body}
+            tools={
               <div className="icon-row reveal">
                 <CopyBtn
                   className=""
@@ -817,25 +812,29 @@ function ItemBody({
                   />
                 )}
               </div>
-            </Row>
-            {to && (
-              <div className="plan-note">
-                {`${t('ap.planRunBy')} `}
-                {l && l.open ? (
-                  <button
-                    className="link"
-                    onClick={l.open}
-                  >
-                    {l.title}
-                  </button>
-                ) : (
-                  (l && l.title) || to
+            }
+            notes={
+              <>
+                {to && (
+                  <div className="plan-note">
+                    {`${t('ap.planRunBy')} `}
+                    {l && l.open ? (
+                      <button
+                        className="link"
+                        onClick={l.open}
+                      >
+                        {l.title}
+                      </button>
+                    ) : (
+                      (l && l.title) || to
+                    )}
+                    {l && l.status && <span className="muted">{` · ${t(`status.${l.status}`)}`}</span>}
+                  </div>
                 )}
-                {l && l.status && <span className="muted">{` · ${t(`status.${l.status}`)}`}</span>}
-              </div>
-            )}
-            {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}
-          </div>
+                {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}
+              </>
+            }
+          />
         )
       }
       return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? (

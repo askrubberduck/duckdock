@@ -94,7 +94,7 @@ test("a plan from another host: the plan's mirror by the source's title, the hum
   expect(cut).toMatch(/class="user-msg">use sqlite</)
   expect(cut).toContain('decision plan')
   const whole = html('Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite')
-  expect(whole).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
+  expect(whole).toMatch(/<span class="plan-head">plan from chat (<!-- -->)?«schema move»<\/span><\/summary>/)
   expect(whole).toContain('<strong>do</strong>') // the plan as markdown
   expect(whole.match(/use sqlite/g)).toHaveLength(1)
   expect(whole).toMatch(/class="user-msg">use sqlite</)
@@ -322,7 +322,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   expect(chat()).toMatch(/<div class="decision plan"><details open/)
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('Plan · Edit it · 1 step · denied')
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
-    /<details><summary><span class="chev">.*?<\/span>Plan · Edit it · 1 step · approved</,
+    /<details><summary><span class="chev">.*?<\/span><span class="plan-head">Plan · Edit it · 1 step · approved</,
   )
   const html = renderToString(
     createElement(ApprovalStrip, {
@@ -380,7 +380,7 @@ test("a plan's three outcomes: approved, handed off (one block naming the chat t
     's0',
   )
   expect(mirror).toMatch(
-    /<details><summary><span class="chev">.*?<\/span>plan from chat (<!-- -->)?«Archive review»<\/summary>/,
+    /<details><summary><span class="chev">.*?<\/span><span class="plan-head">plan from chat (<!-- -->)?«Archive review»<\/span><\/summary>/,
   ) // folded
   expect(mirror).not.toContain('Continued from')
   expect(chat(evs({ type: 'user', text: 'go on' }), 's0')).toContain('Continued from Archive review')

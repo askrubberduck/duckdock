@@ -959,9 +959,18 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 .decision details[open] > summary .chev {
   transform: rotate(90deg);
 }
-/* a plan (item-body.tsx): open it is the plan bar; answered it folds to its head, its outcome under it */
-.decision.plan:has(details:not([open])) {
-  border-left-color: var(--border-strong);
+/* a plan (PlanBlock): answered it folds to its head, its outcome under it; one awaiting an answer or handed here
+   stays in its role's colour when folded */
+.decision.plan details:not([open]) > summary {
+  color: var(--fg);
+}
+/* the head is one text flow: a long title wraps by words after its label, from the left */
+.plan-head {
+  flex: 1;
+  min-width: 0;
+}
+:is(.plan-head, .plan-note) button.link {
+  text-align: inherit;
 }
 .decision-head {
   display: flex;
