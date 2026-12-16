@@ -393,7 +393,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           >
             <Icon
               name="stop"
-              size={14}
+              size={10}
             />
           </button>
         )
