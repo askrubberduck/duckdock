@@ -360,6 +360,7 @@ export function chatActs(deps: ChatDeps) {
     const was = deps.text
     deps.setDraft(k, '')
     const back = () => void (deps.draftNow(k) || deps.setDraft(k, was))
+    deps.setSending(k, true) // one send at a time: a second Enter waits for the fork
     void run(
       lastLive(r)
         .then((seq) =>
@@ -368,7 +369,7 @@ export function chatActs(deps: ChatDeps) {
             : deps.call(r.host.name, 'session.fork', { session: r.session.id, seq, sub: true, ask: q }),
         )
         .catch((e) => (back(), Promise.reject(e))),
-    )
+    ).finally(() => deps.setSending(k, false))
   }
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
@@ -409,13 +410,15 @@ export function chatActs(deps: ChatDeps) {
       // the New workspace screen sent empty: the workspace alone, no agent needed
       alone = empty && deps.composing && !deps.wsRow && !deps.handoff
     if (
-      deps.isSending(deps.draftFor)
-      || !(deps.wsRow || (deps.composing && deps.at))
-      || (deps.missing && !deps.bang && !alone)
-      || deps.offline
-      || deps.hostDown
-      // no text: a plan handed off, or the workspace alone
-      || (empty && !alone && !(deps.composing && deps.handoff))
+      !deps.composing
+        ? !deps.wsRow // an open chat's guards: routeSend
+        : deps.isSending(deps.draftFor)
+          || !(deps.wsRow || deps.at)
+          || (deps.missing && !deps.bang && !alone)
+          || deps.offline
+          || deps.hostDown
+          // no text: a plan handed off, or the workspace alone
+          || (empty && !alone && !deps.handoff)
     )
       return
     const k = deps.draftFor
@@ -535,6 +538,9 @@ export function chatActs(deps: ChatDeps) {
     const route = routeSend(deps.text, {
       shell: deps.bang,
       more: deps.att.atts.length > 0,
+      sending: deps.isSending(deps.draftFor),
+      down: deps.offline || deps.hostDown,
+      missing: deps.missing,
       plan: deps.thePlan !== undefined,
       subchat: canSubchat(r.session),
     })
@@ -547,7 +553,7 @@ export function chatActs(deps: ChatDeps) {
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
     else if (route === 'deny') planAct('deny')
     else if (route === 'compact') sent(deps.call(host, 'session.compact', { session }))
-    else if (route === 'shell') sent(deps.call(host, 'session.shell', { session, command: deps.text.slice(1) }))
+    else if (route === 'shell') sent(deps.call(host, 'session.shell', { session, command: deps.text.slice(1).trim() }))
     else if (route === 'send') {
       const text = deps.quotes.out(deps.text),
         rid = crypto.randomUUID(),

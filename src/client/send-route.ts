@@ -4,6 +4,9 @@ import { btwOf } from './store.ts'
 export type SendCtx = {
   shell: boolean // the composer runs its text as a shell command (each frontend's "!" mode)
   more: boolean // attachments or a reply go with the text
+  sending: boolean // a send of this draft is in flight: one at a time
+  down: boolean // the chat's host (or the app's serve) is not connected
+  missing: boolean // the chat's agent is not on its host: only a shell command goes
   plan: boolean // a plan waits: the text is a comment on it
   subchat: boolean // the chat takes an aside (canSubchat)
 }
@@ -12,9 +15,12 @@ export type SendCtx = {
 export type SendRoute = 'shell' | 'btw' | 'compact' | 'deny' | 'send'
 // Nothing to send: no text, no attachment, no reply.
 export const blank = (text: string, more: boolean) => !text.trim() && !more
+// Nothing goes to the host now: a send in flight, the host down, or the agent missing (a shell command still goes).
+export const held = (c: Pick<SendCtx, 'shell' | 'sending' | 'down' | 'missing'>) =>
+  c.sending || c.down || (c.missing && !c.shell)
 export function routeSend(text: string, c: SendCtx): SendRoute | null {
   const s = text.trim()
-  if (blank(text, c.more)) return null
+  if (blank(text, c.more) || held(c)) return null
   if (c.shell) return text.slice(1).trim() ? 'shell' : null
   const q = btwOf(text)
   if (q !== null) return q && c.subchat ? 'btw' : null
