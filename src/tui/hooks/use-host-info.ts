@@ -21,7 +21,6 @@ import { hubOf, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
 import {
   AGENTS,
-  type AgentKind,
   type AgentUsage,
   type DockSettings,
   type GroupId,
@@ -68,6 +67,7 @@ export function useHostInfo(m: HostInfoModel) {
     call,
     'settings',
     state.hosts.map((h) => h.name),
+    true,
   )
   const limitHosts = Object.fromEntries(Object.entries(lim.known).map(([h, v]) => [h, v.host]))
   const [limitDock, setLimitDock] = useState<'manual' | 'auto'>('manual')
@@ -87,25 +87,21 @@ export function useHostInfo(m: HostInfoModel) {
     if (!accountsOpen) return
     for (const h of state.hosts.filter((h) => h.connected)) for (const a of AGENTS) void loadUsage(call, h.name, a)
   }, [accountsOpen])
-  // the host popup's history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
-  const [keep, setKeep] = useState<{
-    host: string
-    own: HostSettings['retentionDays']
-    app?: HostSettings['retentionDays']
-  } | null>(null)
   // its rows of every host's dock.json (chats, artifacts), read again on each change; null: it does not parse
   const [dock, setDock] = useState(readDock)
   useEffect(() => watchLoadout(() => setDock(readDock()), DOCK), [])
-  // its root row: the agents a root hostd would not start in bypass (rootBlocked)
-  const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
   // the popup's host's settings and secrets, and its hub's settings, as the popup's reads last answered
   const hub = sysHost && hubOf(sysHost)
-  const pv = useViewReads(call, 'settings', [sysHost ?? '', hub || ''].filter(Boolean)),
-    ps = useViewReads(call, 'secrets', sysHost ? [sysHost] : [])
+  const pv = useViewReads(call, 'settings', [sysHost ?? '', hub || ''].filter(Boolean), true),
+    ps = useViewReads(call, 'secrets', sysHost ? [sysHost] : [], true)
   const sv = sysHost ? pv.known[sysHost] : undefined,
     known = sysHost ? ps.known[sysHost] : undefined,
     hubSv = hub ? pv.known[hub] : undefined
+  // the host popup's history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
+  const keep = sysHost && sv ? { host: sysHost, own: sv.host.retentionDays, app: sv.app?.retentionDays } : null
+  // its root row: the agents a root hostd would not start in bypass (rootBlocked)
+  const blocked = sysHost && sv ? { host: sysHost, agents: rootBlocked(sv.host, sv.app?.env) } : null
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
   // (SettingsView.mcpMissing), a hub's members, a member's hub's servers; the list shown,
   // the hub action armed (a first ⏎ shows what it does, a second one does it).
@@ -195,7 +191,6 @@ export function useHostInfo(m: HostInfoModel) {
     setHubArm(false)
     setProcs((x) => ({ ...x, open: false }))
     if (!sysHost) return
-    let on = true // a reply after the popup closed or moved on is dropped
     if (hub) void pv.read(hub).catch(() => {})
     void loadStatus(call, sysHost).catch(() => {})
     const src = kitSource()
@@ -203,14 +198,6 @@ export function useHostInfo(m: HostInfoModel) {
     void readKits(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost)
-    void pv.read(sysHost).then(
-      (v) =>
-        on
-        && (setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
-        setBlocked({ host: sysHost, agents: rootBlocked(v.host, v.app?.env) })),
-      () => {},
-    )
-    return () => void (on = false)
   }, [sysHost, again])
 
   return {
@@ -224,12 +211,12 @@ export function useHostInfo(m: HostInfoModel) {
     sys,
     missing,
     keep,
-    setKeep,
+    // a change of the host's settings there: its answer read again
+    reread: (h: string) => pv.read(h).then(() => {}),
     group: sysHost && groups && groupId ? { host: sysHost, groups, id: groupId } : null,
     setGroup: (host: string, id: GroupId) => setHostGroup(call, host, id),
     dock,
     blocked,
-    setBlocked,
     signin,
     loadSignin,
     // a hub's members as the hosts domain last read them

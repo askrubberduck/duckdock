@@ -77,7 +77,7 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
         signing,
         selfUpdate: async () => {},
         check: async () => {},
-        setKeep: none,
+        reread: async () => {},
         openFacSettings: none,
         setHub: async () => {},
         setHubArm: none,
@@ -176,7 +176,7 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
 
 test("the host popup's history row: every host's, then 180 and 365 days, then back to every host's", async () => {
   const d = demo()
-  let keep: HostInfo['keep'] = { host: 'local', own: undefined }
+  let keep: HostInfo['keep'] = { host: 'local', own: undefined, app: undefined }
   const row = () =>
     by(
       hostItems(
@@ -201,7 +201,12 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
           signing: new Map(),
           selfUpdate: async () => {},
           check: async () => {},
-          setKeep: (k) => void (keep = typeof k === 'function' ? k(keep) : k),
+          reread: async (h) =>
+            void (keep = {
+              host: h,
+              own: (await d.mock.call(h, 'settings.get', {})).host.retentionDays,
+              app: undefined,
+            }),
           openFacSettings: none,
           setHub: async () => {},
           setHubArm: none,
@@ -254,7 +259,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       signing: new Map(),
       selfUpdate: async () => {},
       check: async () => {},
-      setKeep: none,
+      reread: async () => {},
       openFacSettings: none,
       setHub: async () => {},
       setHubArm: none,
@@ -422,7 +427,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setKeep: none,
+        reread: async () => {},
         openFacSettings: none,
         setHub: async (x) => void hubs.push(x),
         setHubArm: (x) => void armed.push(x as boolean),
@@ -503,7 +508,7 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setKeep: none,
+        reread: async () => {},
         openFacSettings: none,
         setHub: async () => {},
         setHubArm: none,
@@ -573,7 +578,7 @@ test("the host popup's sign-in choice: a codex config that allows only an API ke
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setKeep: () => {},
+        reread: async () => {},
         openFacSettings: () => {},
         setHub: async () => {},
         setHubArm: () => {},

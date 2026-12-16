@@ -207,10 +207,10 @@ function procItems(
 // A root hostd whose agents would not start in bypass (rootBlocked): the warning, then ⏎ auto or ⏎ bypass anyway.
 function rootItems(
   { host, blocked }: { host: string } & Partial<Pick<HostInfo, 'blocked'>>,
-  { call, run, setBlocked }: { call: Client['call']; run: Run; setBlocked?: HostInfo['setBlocked'] },
+  { call, run, reread }: { call: Client['call']; run: Run; reread?: HostInfo['reread'] },
 ): Item[] {
   if (!state.hosts.find((h) => h.name === host)?.root || blocked?.host !== host || !blocked.agents.length) return []
-  const fix = (how: RootFix) => () => run(fixRoot(call, host, how).then(() => setBlocked?.({ host, agents: [] })))
+  const fix = (how: RootFix) => () => run(fixRoot(call, host, how).then(() => reread?.(host)))
   return [
     { left: t('host.root.banner'), right: '', fg: C.warn, keep: true },
     { id: 'root/auto', left: `  ${t('host.root.toAuto')}`, right: '⏎', run: fix('auto') },
@@ -443,9 +443,8 @@ export function hostItems(
     logout,
     install,
     signing,
-    setKeep,
+    reread,
     setGroup,
-    setBlocked,
     openFacSettings,
     setHub,
     setHubArm,
@@ -459,9 +458,8 @@ export function hostItems(
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
     run: Run
-    setKeep: HostInfo['setKeep']
+    reread: HostInfo['reread']
     setGroup?: HostInfo['setGroup']
-    setBlocked?: HostInfo['setBlocked']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
     & VerActs
@@ -493,7 +491,7 @@ export function hostItems(
               },
             ]
           : []),
-        ...rootItems({ host, blocked }, { call, run, setBlocked }),
+        ...rootItems({ host, blocked }, { call, run, reread }),
       ],
     ],
     [
@@ -540,9 +538,7 @@ export function hostItems(
                   const cur = keep.own
                   const own = cur === undefined ? KEEP[0] : cur === 'off' ? undefined : KEEP.find((d) => d > cur)
                   void run(
-                    call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
-                      setKeep({ ...keep, own }),
-                    ),
+                    call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() => reread(host)),
                   )
                 },
               },
