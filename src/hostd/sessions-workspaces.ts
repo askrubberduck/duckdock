@@ -851,6 +851,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             const why = busyWhy(w.id)
             if (why && !p.force) throw new HostError('busy', why)
           }
+          if (p.check && p.op !== 'stackRebase') throw new Error('check is for stackRebase only')
           const op = await gitOp(dir),
             o = settings.remote(w.projectId)
           const upstream = () => tryGit(dir, ['rev-parse', '-q', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
@@ -960,6 +961,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
               && (await tryGit(dir, ['rev-list', '--count', '--right-only', '--cherry-pick', 'HEAD...@{upstream}']))
             if (lacks && lacks !== '0')
               throw new Error(`the branch on ${o} has ${lacks} commit(s) this workspace lacks; pull first`)
+            // a layer that tracks another branch (the one below) refuses here, before its rebase, as pushLayer would after
+            const up = await tryGit(dir, ['rev-parse', '-q', '--symbolic-full-name', '@{upstream}'])
+            if (up && up !== `refs/remotes/${o}/${await checkedOut(dir)}`)
+              throw new Error(`the branch tracks ${up}, not its own; push it by hand`)
+            if (p.check) return wsStatus(w.id) // a stack sync's question: each refusal above, nothing moved
             await netGit(dir, [
               '-c',
               'rebase.autoStash=false',

@@ -25,8 +25,9 @@ import {
   stackPlace,
   stackSum,
 } from '../client/prs.ts'
-import { peekPrs, useGitBusy, usePorts } from '../client/scope.ts'
+import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects, wsOrder } from '../client/sidebar.ts'
+import { syncKey, syncPlace, useStackSync } from '../client/stack-sync.ts'
 import {
   ago,
   changed,
@@ -813,6 +814,18 @@ export function WsInfo({
     const x = holderOf(p, w.projectId, h.workspaces, w.id)
     return x?.id === w.id ? undefined : x
   }
+  // a stack sync under way (client/stack-sync.ts): its place, and the layer whose workspace moves it now
+  const sync = useStackSync(syncKey(h.name, stack ?? [])),
+    // the workspaces a layer Rebase runs in, as one string: the panel draws again only when that set changes
+    rebasing = useDomainValue('gitOps', (s) =>
+      Object.keys(s.by)
+        .filter((k) => s.by[k] === 'stackRebase')
+        .join('\n'),
+    ).split('\n')
+  const moving = (p: PullRequest) => {
+    const x = holderOf(p, w.projectId, h.workspaces, w.id)
+    return !!x && rebasing.includes(key(h.name, x.id))
+  }
   return (
     <box flexDirection="column">
       {line(t('common.host'), h.name)}
@@ -930,7 +943,7 @@ export function WsInfo({
           marginTop={1}
           flexShrink={0}
         >
-          {t('pr.stackOf', stackPlace(stack, pr))} · {stackSum(stack)}
+          {t('pr.stackOf', stackPlace(stack, pr))} · {sync ? syncPlace(sync) : stackSum(stack)}
           {pr.state === 'merged' ? '' : ' · [ ]'}
         </text>
       ) : null}
@@ -949,7 +962,15 @@ export function WsInfo({
               {prChip(p)}
               {p.title}
               {p.state === 'open' && p.behind ? <span fg={C.warn}> ⚠</span> : ''}{' '}
-              <span fg={C.dim}>{p === pr ? t('pr.here') : other ? t('pr.inWs', { name: other.name }) : p.head}</span>
+              <span fg={C.dim}>
+                {moving(p)
+                  ? t('pr.syncMoving')
+                  : p === pr
+                    ? t('pr.here')
+                    : other
+                      ? t('pr.inWs', { name: other.name })
+                      : p.head}
+              </span>
             </text>
           )
         })}

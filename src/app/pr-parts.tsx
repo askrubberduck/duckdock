@@ -18,6 +18,8 @@ import {
   stackSum,
   type StackHold,
 } from '../client/prs.ts'
+import { useGitBusy } from '../client/scope.ts'
+import { stopSync, syncKey, syncPlace, useStackSync } from '../client/stack-sync.ts'
 import { wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -168,6 +170,7 @@ export type PrActs = {
     op: 'stackRebase' | 'stackContinue' | 'abort',
     o: { onto?: string; from?: string; retarget?: number },
   ) => Promise<void>
+  syncStack: (stack: PullRequest[], workspaces: Workspace[]) => void // each layer that needs it, in its workspace
   archive: () => void
   jump: (w: Workspace) => void
   switchTo: (pr: PullRequest) => void
@@ -217,6 +220,7 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
     [busy, setBusy] = useState(false)
   // this workspace's own layer: Rebase onto the layer below (layerRebase), then the rebase's banner while it stops
   const lr = layerRebase(stack, pr),
+    sync = useStackSync(syncKey(o.host, stack)), // a sync under way: its place and Stop in place of Rebase
     rebasing = st?.op === 'rebase',
     files = st?.conflicts ?? []
   const git = (op: 'stackRebase' | 'stackContinue' | 'abort') => (
@@ -252,10 +256,18 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
           <Chev />
           <span className="trunc">
             {t('pr.stackOf', stackPlace(stack, pr))}
-            {folded && ` · ${stackSum(stack)}`}
+            {sync ? ` · ${syncPlace(sync)}` : folded && ` · ${stackSum(stack)}`}
           </span>
         </button>
-        {lr.due && !rebasing ? (
+        {sync ? (
+          <button
+            className="btn sm flex-none"
+            disabled={sync.stop}
+            onClick={() => stopSync(syncKey(o.host, stack))}
+          >
+            {t('pr.syncStop')}
+          </button>
+        ) : lr.due && !rebasing ? (
           <button
             className="btn sm solid flex-none"
             disabled={busy || !!st?.op}
@@ -335,6 +347,7 @@ function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: Pu
   const w = holderOf(p, ws.projectId, others, ws.id),
     other = w && w.id !== ws.id ? w : undefined,
     m = prMain(p, ws, stack),
+    moving = useGitBusy(host, w?.id ?? ws.id) === 'stackRebase' && !!w,
     merge = m.merges && !m.why && !m.hold && forgeCan(acts.forge, 'pr.mergeStack') ? m.merges : undefined
   return (
     <div
@@ -352,6 +365,14 @@ function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: Pu
     >
       <PrBadge pr={p} />
       <span className="grow trunc">{p.title}</span>
+      {moving ? (
+        <span
+          className="muted xs flex-none"
+          title={t('pr.syncMoving')}
+        >
+          <Spin />
+        </span>
+      ) : null}
       {p.state === 'open' && p.behind ? (
         <span
           className="stack-behind"

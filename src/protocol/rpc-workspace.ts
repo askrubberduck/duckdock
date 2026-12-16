@@ -132,7 +132,8 @@ export interface WorkspaceMethods {
   // rebase under way continued once its conflicted or staged files hold no conflict marker line that neither side of
   // the replayed commit holds as text. A rebase that stackRebase started is then pushed; refused when the upstream moved past the branch it
   // started from. Any other rebase (an agent's, a pull's) is only continued. A conflict leaves the rebase under way, as pull
-  // does. Both are refused while busy, as pull.
+  // does. Both are refused while busy, as pull. check (stackRebase only): fetched, then each of its refusals, and no
+  // rebase or push.
   'workspace.git': WorkspaceStatus
   // One agent's own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here); an agent with none to list, or that cannot be asked, gives []. At most

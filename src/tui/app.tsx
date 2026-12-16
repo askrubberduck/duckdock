@@ -472,6 +472,7 @@ export function App({ deps }: { deps: AppDeps }) {
     restoreWs: wsOps.restoreWs,
     stackStep: wsOps.stackStep,
     stackRebase: wsOps.stackRebase,
+    stackSync: wsOps.stackSync,
     script: scripts.script,
   })
   const act = acts({

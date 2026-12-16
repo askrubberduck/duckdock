@@ -4,7 +4,9 @@ import { notify, run } from '../../client/notices.ts'
 // hostd's cache once (a turn's tick does not).
 import { defaultPick } from '../../client/prs.ts'
 import { keepWsStatus, runGit } from '../../client/scope.ts'
+import { syncKey, syncList, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { loadPrs } from '../../client/store.ts'
+import { wsLabel } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Project } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
@@ -70,6 +72,31 @@ export function prActs(d: PrDeps): PrActs | undefined {
                 go(op, o, true),
               )
             : void notify(e),
+      )
+    },
+    syncStack(stack, workspaces) {
+      const own = wsRow.ws.id,
+        { steps, missing } = syncSteps(stack, project.id, workspaces, own)
+      if (missing) {
+        const n = missing.number
+        const open = () => run(d.createWs(host, project, { mode: 'worktree', pr: n }))
+        return void notify(t('pr.syncNoWs', { n }), 'error', { act: { label: t('pr.newWs', { n }), run: open } })
+      }
+      if (!steps.length) return void notify(t('pr.syncNone'))
+      d.confirm(t('pr.syncAsk', { list: syncList(steps, own) }), t('pr.syncBtn'), () =>
+        syncStack(d.call, host, project.id, syncKey(host, stack), steps).then(
+          (r) => {
+            const { text, level } = syncSaid(r),
+              at = r.conflict?.ws
+            notify(
+              text,
+              level,
+              at && { act: { label: t('pr.toWs', { name: wsLabel(at) }), run: () => d.pickWs(host, at.id) } },
+            )
+            refresh()
+          },
+          (e: Error) => void notify(e),
+        ),
       )
     },
     archive: () => d.archiveWs(wsRow.host, wsRow.ws),

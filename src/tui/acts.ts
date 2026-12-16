@@ -4,6 +4,7 @@ import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { notify } from '../client/notices.ts'
 import { hubMove, labOn, silentAsk } from '../client/scope.ts'
+import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
 import { canInterrupt, dockHub, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -204,7 +205,12 @@ export function acts(m: ActsModel) {
                                             ? !!stack?.stack && stack.pr?.state !== 'merged'
                                             : b.id === 'stackRebase'
                                               ? !!stack?.stack && stack.pr?.state === 'open' && !w?.archivedAt
-                                              : true)
+                                              : b.id === 'stackSync'
+                                                ? !!stack?.stack
+                                                  && syncDue(stack.stack)
+                                                  && !syncOn(syncKey(at!.h.name, stack.stack))
+                                                  && !w?.archivedAt
+                                                : true)
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(

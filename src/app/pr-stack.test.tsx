@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { scope } from '../client/scope.ts'
+import { syncKey } from '../client/stack-sync.ts'
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
@@ -89,4 +91,21 @@ test("the panel's own stack layer: Rebase while behind, the stopped rebase's ban
   expect(buttons(html)).not.toContain(t('pr.stackRebaseBtn'))
   expect(buttons(html)).toEqual(expect.arrayContaining([t('pr.stackContinue'), t('git.abort')]))
   expect(html).toContain('x.ts')
+})
+
+// Catches: a stack sync under way that the block does not show, or Rebase offered beside it (two moves of one layer).
+test('the stack block during a sync: its place in the head, Stop in place of Rebase, until it ends', async () => {
+  const stack = [pr(1, 'a', 'main', 1), pr(2, 'b', 'a', 2, { behind: true })]
+  const buttons = (html: string) => text(html, /<button[^>]*>((?:(?!<\/button>).)*)<\/button>/g).filter(Boolean)
+  const k = syncKey('local', stack)
+  await scope.emit('stackSyncs.at', { k, i: 1, n: 2 })
+  try {
+    const html = head(stack, 1)
+    expect(html).toContain(t('pr.syncing', { i: 1, n: 2 }))
+    expect(buttons(html)).toContain(t('pr.syncStop'))
+    expect(buttons(html)).not.toContain(t('pr.stackRebaseBtn'))
+  } finally {
+    await scope.emit('stackSyncs.end', { k })
+  }
+  expect(buttons(head(stack, 1))).toContain(t('pr.stackRebaseBtn'))
 })
