@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { HostError, type PullRequest, type Workspace } from '../protocol.ts'
-import { prOf, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import { diffBases, prOf, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
 import type { HostState } from './types.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
@@ -68,6 +68,28 @@ test('stackOf of a merged PR: PRs merged into a long-lived branch after its rele
     pr(number, head, base, { state: 'merged', mergedAt: `2026-12-02T04:34:${at}Z` })
   const all = [m(1, 'develop', 'main', '01'), m(2, 'x', 'develop', '02'), m(3, 'y', 'develop', '03')]
   for (const p of all) expect([p.number, stackOf(all, p)]).toEqual([p.number, null])
+})
+
+// GitHub's own stack wins over the chain: a merged middle layer stays in, and a PR that only looks stacked is not.
+test("stackOf: GitHub's stack, by position, merged layers too; the Changes tab skips merged layers", () => {
+  const st = (position: number) => ({ stack: { number: 9, position, size: 3, base: 'main' } })
+  const [a, b, c] = [pr(1, 'a', 'main', st(1)), pr(2, 'b', 'a', { ...st(2), state: 'merged' }), pr(3, 'c', 'b', st(3))]
+  const lookalike = pr(4, 'd', 'c') // based on c's head, but not in the stack
+  for (const p of [a, b, c]) expect([p.number, nums(stackOf([lookalike, c, b, a], p))]).toEqual([p.number, [1, 2, 3]])
+  expect(stackOf([lookalike, c, b, a], lookalike)).toBeNull() // the guess would put it on top of c
+  // b merged, c not retargeted yet: c's own base is still b's branch
+  expect(diffBases(c, stackOf([a, b, c], c)).map((d) => [d.label, d.value])).toEqual([
+    ['#3', 'c'],
+    ['#2', undefined],
+    ['#1', 'a'],
+    ['main', 'main'],
+  ])
+  const retargeted = { ...c, base: 'a' }
+  expect(diffBases(retargeted, stackOf([a, b, retargeted], retargeted)).map((d) => d.label)).toEqual([
+    '#3',
+    '#1',
+    'main',
+  ])
 })
 
 test('prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, no PR', () => {

@@ -76,6 +76,36 @@ test('gh output not of its shape fails naming the field; absent optional fields 
   ])
 })
 
+test("listPrs: GitHub's stack entries go onto their PRs; a repository without stacks leaves them off", async () => {
+  const d = await realTemp()
+  const entry = (number: number, position: number) => ({
+    number,
+    stackEntry: { position, stack: { number: 30, size: 2, baseRefName: 'main' } },
+  })
+  const open = [ghPr(21, 'b', 'a'), ghPr(22, 'c', 'main')]
+  const merged = [{ ...ghPr(20, 'a', 'main'), mergedAt: '2026-12-01T00:00:00Z' }]
+  await gh({
+    open,
+    merged,
+    graphql: {
+      data: { repository: { open: { nodes: [entry(21, 2), { number: 22 }] }, merged: { nodes: [entry(20, 1)] } } },
+    },
+  })
+  const prs = await listPrs(d, {})
+  expect(prs.map((p) => [p.number, p.stack?.position ?? null])).toEqual([
+    [21, 2],
+    [22, null],
+    [20, 1],
+  ])
+  expect(prs[0]!.stack).toEqual({ number: 30, position: 2, size: 2, base: 'main' })
+  await gh({ open, merged, graphqlFail: true }) // GHES without stacks
+  expect((await listPrs(d, {})).map((p) => [p.number, p.stack])).toEqual([
+    [21, undefined],
+    [22, undefined],
+    [20, undefined],
+  ])
+})
+
 test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s), refresh refetches", async () => {
   const src = await mainRepo()
   const log = await gh({
@@ -120,24 +150,24 @@ test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s
     crossRepo: false,
   } satisfies Partial<PullRequest>)
   expect(r.prs[2]!.mergedAt).toBe('2026-09-01T00:00:00Z')
-  expect(log().length).toBe(2)
+  expect(log().length).toBe(3)
   const [a, b] = await Promise.all([call('pr.list', { project: p.id }), call('pr.list', { project: p.id })])
   expect(a).toEqual(r)
   expect(b).toEqual(r)
-  expect(log().length).toBe(2)
+  expect(log().length).toBe(3)
   const now = Date.now(),
     clock = spyOn(Date, 'now').mockReturnValue(now + 45_000)
   try {
     await call('pr.list', { project: p.id })
-    expect(log().length).toBe(2)
+    expect(log().length).toBe(3)
     clock.mockReturnValue(now + 61_000)
     await call('pr.list', { project: p.id })
-    expect(log().length).toBe(4)
+    expect(log().length).toBe(6)
   } finally {
     clock.mockRestore()
   }
   await call('pr.list', { project: p.id, refresh: true })
-  expect(log().length).toBe(6)
+  expect(log().length).toBe(9)
   expect(log().map((x) => x.slice(0, 4))).toContainEqual(['pr', 'list', '--state', 'merged'])
 })
 
@@ -748,12 +778,12 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
   expect(log().at(-1)).toEqual(['pr', 'ready', '8'])
   await call('pr.view', { project: p.id, number: 8 })
   await call('pr.list', { project: p.id })
-  expect(log().length).toBe(n + 1 + 4) // ready, then a fresh view (pr view + threads) and listing (open + merged)
+  expect(log().length).toBe(n + 1 + 5) // ready, then a fresh view (pr view + threads) and listing (open, merged, stacks)
 
   expect(await call('pr.merge', { project: p.id, number: 8 })).toEqual({})
   expect(log().at(-1)).toEqual(['pr', 'merge', '8', '--squash'])
   await call('pr.list', { project: p.id })
-  expect(log().length).toBe(n + 5 + 1 + 2) // merge, then a fresh listing
+  expect(log().length).toBe(n + 6 + 1 + 3) // merge, then a fresh listing
 
   // the body goes on stdin, not in an argument
   await call('pr.view', { project: p.id, number: 8 })

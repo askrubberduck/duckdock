@@ -30,17 +30,23 @@ export function prOf(prs: PullRequest[], branch: string | null | undefined, sinc
   )
 }
 
-// The stack around pr, bottom (based on trunk) to top: down through the PRs whose head is the base below, up through
-// those based on a head above (siblings side by side, by number). An open PR's has open ones, a merged PR's merged
-// ones. null: pr has no such neighbour. Fork PRs are never part of one.
+// The stack around pr, bottom (based on trunk) to top. GitHub's own stack (PullRequest.stack): the listed PRs of pr's
+// stack, open and merged, by position. Else a guess from the chain: down through the PRs whose head is the base below,
+// up through those based on a head above (siblings side by side, by number). An open PR's has open ones, a merged
+// PR's merged ones. null: pr has no such neighbour. Fork PRs and PRs in GitHub's stacks are never part of a guessed one.
 // A merged layer's lower one is the latest with that head that merged no later (a branch name may be reused).
 // Several merged PRs on one merged head: a long-lived branch (a release of develop), not a layer.
-// ponytail: pr.list has the 20 latest merged, so an older layer is missing, and so is one merged top down; a long-lived
-// branch with one later PR counts as a layer. Read GitHub's own stack to fix these.
 export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | null {
+  const native = pr.stack?.number
+  if (native !== undefined) {
+    const all = prs
+      .filter((p) => p.stack?.number === native)
+      .sort((a, b) => (a.stack?.position ?? 0) - (b.stack?.position ?? 0))
+    return all.length > 1 ? all : null
+  }
   const merged = pr.state === 'merged'
   if (merged && pr.crossRepo) return null
-  const pool = prs.filter((p) => p.state === (merged ? 'merged' : 'open') && !p.crossRepo)
+  const pool = prs.filter((p) => p.state === (merged ? 'merged' : 'open') && !p.crossRepo && !p.stack)
   const at = (p: PullRequest) => p.mergedAt ?? ''
   const latest = (cur: PullRequest, seen?: Set<number>) =>
     pool
@@ -138,15 +144,17 @@ export function checkTiming(c: PrCheck): ElapsedTime | undefined {
 export type DiffBase = { value?: string; label: string; hint: string }
 export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | null): DiffBase[] {
   if (!pr || pr.state !== 'open') return []
+  // a merged layer is in the trunk already, but for pr's base, till GitHub retargets pr
   const below = stack
     ? stack
         .slice(
           0,
           stack.findIndex((p) => p.number === pr.number),
         )
+        .filter((p) => p.state === 'open' || p.head === pr.base)
         .toReversed()
     : []
-  const trunk = (stack?.[0] ?? pr).base
+  const trunk = pr.stack?.base ?? (stack?.[0] ?? pr).base
   return [
     ...(pr.crossRepo ? [] : [{ value: pr.head, label: `#${pr.number}`, hint: t('diff.hintOwn') }]),
     ...below.map((p, i) =>

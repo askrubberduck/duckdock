@@ -21,6 +21,9 @@ export interface PullRequest {
   behind?: true // its base moved on: Update branch (pr.updateBranch) applies
   updatedAt: string // ISO 8601, as gh prints it
   mergedAt?: string
+  // GitHub's own stack: its number (an id), this PR's place from the bottom (1) and the stack's size and trunk.
+  // Absent: not in one, or a forge or GHES without stacks.
+  stack?: { number: number; position: number; size: number; base: string }
 }
 
 // One CI check of a PR (a check run or a commit status). duration: from startedAt to completedAt (or now).
