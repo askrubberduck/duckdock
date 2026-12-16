@@ -309,6 +309,7 @@ export function App({ deps }: { deps: AppDeps }) {
     view: nav.view,
     setDiffTick: changes.setDiffTick,
     st: changes.st,
+    stErr: changes.stErr,
     late: { act: () => act.ACT },
   })
   const factory = useFactory({ call, client, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })

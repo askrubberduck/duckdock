@@ -1100,6 +1100,7 @@ export const ru: Record<keyof typeof en, string> = {
   'git.op': 'Идёт {op}.',
   'git.opConflicts': 'Идёт {op}: конфликтных файлов — {n}. Разреши их в редакторе или в чате, либо прерви.',
   'git.abort': 'Прервать',
+  'git.aborting': 'Прерывание…',
   'git.conflicts': 'конфликтных файлов: {n}',
   'git.abortAsk': 'Прервать {op}? Дерево вернётся к состоянию до него, сделанные разрешения пропадут.',
   'git.detached': 'detached HEAD',

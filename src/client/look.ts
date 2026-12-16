@@ -38,6 +38,7 @@ import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
+import type { GitOp } from './git-ops-domain.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
@@ -433,6 +434,20 @@ export function syncState(st: WorkspaceStatus) {
           : s.behind
             ? t('git.toPull', { n: s.behind })
             : t('git.upToDate')
+}
+
+// A running workspace.git op in words (Fetching…).
+export const gitOpWord = (op: GitOp) =>
+  t(op === 'fetch' ? 'git.fetching' : op === 'pull' ? 'git.pulling' : op === 'push' ? 'git.pushing' : 'git.aborting')
+// Why a workspace.git op may not run now, else undefined: an op already running (busy), a status read that failed (stale),
+// a merge or rebase under way (pull and push), no upstream (pull), a branch that diverged (push). The app disables its
+// button with the reason as its title; the TUI says it.
+export function gitRefusal(op: GitOp, st: WorkspaceStatus, busy: GitOp | undefined, stale: boolean) {
+  if (busy) return gitOpWord(busy)
+  if (stale) return t('panel.stale')
+  if ((op === 'pull' || op === 'push') && st.op) return t('git.op', { op: st.op })
+  if (op === 'pull' && !st.upstream) return t('git.unpublished')
+  if (op === 'push' && st.sync?.ahead && st.sync.behind) return t('git.pullFirst')
 }
 
 // A script's run, setup or run script alike: its phase (none while it never ran or was stopped) and the phase's role
