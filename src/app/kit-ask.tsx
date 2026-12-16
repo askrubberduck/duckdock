@@ -51,7 +51,8 @@ export function KitAsk({
           onKeyDown={(e) => e.key === 'Enter' && !busy && go(v)}
         />
         <button
-          className="btn sm solid"
+          // the main answer once typed; empty it sends a bare Enter (the prompt's default), no more than the choices
+          className={`btn sm${v ? ' solid' : ''}`}
           disabled={busy}
           onClick={() => go(v)}
         >
