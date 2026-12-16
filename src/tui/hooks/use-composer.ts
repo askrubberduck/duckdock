@@ -6,10 +6,11 @@ import type { takenBack } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf } from '../../client/composer-domain.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
-import { setPendingSend, setSending, useComposerSlot } from '../../client/scope.ts'
-import { blank, routeSend } from '../../client/send-route.ts'
+import { isSending, peekStatus, setPendingSend, setSending, useComposerSlot } from '../../client/scope.ts'
+import { blank, held, routeSend } from '../../client/send-route.ts'
 import { slashAt } from '../../client/slash.ts'
 import {
   type Key,
@@ -247,17 +248,10 @@ export function useComposer(m: ComposerModel) {
   }
   // The open chat's send in flight and its bubble (client/composer-domain.ts).
   const slot = useComposerSlot(cur?.key)
-  const answering = useRef(new Set<Key>()) // chats whose factory.answer is under way (submit)
-  const sendingN = useRef(new Map<Key, number>())
+  // One send of a chat's draft at a time, of any kind (routeSend refuses a second).
   const trackSend = <T>(k: Key, p: Promise<T>): Promise<T> => {
-    sendingN.current.set(k, (sendingN.current.get(k) ?? 0) + 1)
     setSending(k, true)
-    return p.finally(() => {
-      const n = (sendingN.current.get(k) ?? 1) - 1
-      if (n > 0) return void sendingN.current.set(k, n)
-      sendingN.current.delete(k)
-      setSending(k, false)
-    })
+    return p.finally(() => setSending(k, false))
   }
   function submit() {
     if (!cur) return
@@ -273,26 +267,35 @@ export function useComposer(m: ComposerModel) {
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only y approves.
     const ask = pendingApproval(k),
       plan = planOf(ask)
+    const st = peekStatus(cur.host.name),
+      shell = isShell(value),
+      down = !cur.host.connected,
+      missing = !!st && !st.tools[cur.session.agent] // unknown: installed
+    const guard = { shell, sending: isSending(k), down, missing }
     const route = routeSend(value, {
-      shell: isShell(value),
+      ...guard,
       more,
       plan: !!ask && plan !== undefined,
       subchat: canSubchat(cur.session),
     })
-    if (isShell(value)) {
-      if (route === 'shell')
-        void run(
-          trackSend(
-            k,
-            call(cur.host.name, 'session.shell', { session: cur.session.id, command: value.slice(1).trim() }).then(
-              () => {
-                if (drafts.current.get(k) !== value) return // typed on meanwhile
-                drafts.current.delete(k)
-                if (selectedRow()?.key === k) (inputRef.current?.setText(''), setBang(false))
-              },
-            ),
-          ),
-        )
+    // Refused up front, with why, as the app's Send.
+    const refused = () => {
+      if (down) notify(`✕ ${t('chat.sendHostDown', { host: cur.host.name })}`)
+      else if (missing && !shell)
+        notify(`✕ ${t('loadout.notInstalled', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name })}`)
+    }
+    if (shell) {
+      if (route !== 'shell') return refused()
+      void run(
+        trackSend(
+          k,
+          call(cur.host.name, 'session.shell', { session: cur.session.id, command: value.slice(1).trim() }).then(() => {
+            if (drafts.current.get(k) !== value) return // typed on meanwhile
+            drafts.current.delete(k)
+            if (selectedRow()?.key === k) (inputRef.current?.setText(''), setBang(false))
+          }),
+        ),
+      )
       return
     }
     // A typed path to a file: attached (its placeholder replacing the path), not sent; one too big stays as typed.
@@ -304,6 +307,8 @@ export function useComposer(m: ComposerModel) {
       inputRef.current?.setText('')
       return slashRun(name)
     }
+    // Past here each step goes to the host: refused as the route is.
+    if (held(guard)) return refused()
     const clear = () => {
       if (drafts.current.get(k) !== value) return // typed on meanwhile
       drafts.current.delete(k)
@@ -317,8 +322,11 @@ export function useComposer(m: ComposerModel) {
       return void (setAsideTo(null), notify(`✕ ${t('btw.gone')}`))
     if (aside && value.trim())
       return void run(
-        call(cur.host.name, 'session.send', { session: aside.id, text: value.trim() }).then(
-          () => (setAsideTo(null), clear()),
+        trackSend(
+          k,
+          call(cur.host.name, 'session.send', { session: aside.id, text: value.trim() }).then(
+            () => (setAsideTo(null), clear()),
+          ),
         ),
       )
     if (route === 'btw') {
@@ -326,8 +334,11 @@ export function useComposer(m: ComposerModel) {
         host = cur.host.name,
         session = cur.session.id
       return void run(
-        lastLive(call, host, session, k).then((seq) =>
-          seq === undefined ? undefined : call(host, 'session.fork', { session, seq, sub: true, ask: q }).then(clear),
+        trackSend(
+          k,
+          lastLive(call, host, session, k).then((seq) =>
+            seq === undefined ? undefined : call(host, 'session.fork', { session, seq, sub: true, ask: q }).then(clear),
+          ),
         ),
       )
     }
@@ -362,24 +373,22 @@ export function useComposer(m: ComposerModel) {
     // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
     const a = asksHuman(cur.session) && !value.trim().startsWith('/') ? cur.session.asking! : undefined
     if (a && imgs.length) return void notify(`✕ ${t('factory.answerNoImages')}`)
-    if (a) {
-      if (answering.current.has(k)) return
-      answering.current.add(k)
+    if (a)
       return void run(
-        call(cur.host.name, 'factory.answer', {
-          project: a.project,
-          key: a.key,
-          text: askAnswer(quotesOut(quoted, value), a.options),
-        })
-          .then(() => {
+        trackSend(
+          k,
+          call(cur.host.name, 'factory.answer', {
+            project: a.project,
+            key: a.key,
+            text: askAnswer(quotesOut(quoted, value), a.options),
+          }).then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
             if (quoted) setQuotes(k, { chips: [] })
             if (selectedRow()?.key === k) inputRef.current?.setText('')
-          })
-          .finally(() => answering.current.delete(k)),
+          }),
+        ),
       )
-    }
     // A message's attachments as uploaded takes them.
     const out = {
       images: imgs.flatMap((x) =>
@@ -388,23 +397,23 @@ export function useComposer(m: ComposerModel) {
       files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
     }
     if (ask && route === 'deny') {
-      if (answering.current.has(k)) return
-      answering.current.add(k)
       const had = attsRef.current.get(k)
       return void run(
-        answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', quotesOut(quoted, value).trim(), out)
-          .then(() => {
-            if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
-            if (drafts.current.get(k) !== value) return // typed on meanwhile
-            drafts.current.delete(k)
-            setQuotes(k, { chips: [] })
-            if (selectedRow()?.key === k) inputRef.current?.setText('')
-          })
-          .finally(() => answering.current.delete(k)),
+        trackSend(
+          k,
+          answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', quotesOut(quoted, value).trim(), out).then(
+            () => {
+              if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
+              if (drafts.current.get(k) !== value) return // typed on meanwhile
+              drafts.current.delete(k)
+              setQuotes(k, { chips: [] })
+              if (selectedRow()?.key === k) inputRef.current?.setText('')
+            },
+          ),
+        ),
       )
     }
-    // One session.send at a time per chat (as in the app): keep any new draft in the composer until the first settles.
-    if (route !== 'send' || sendingN.current.has(k)) return
+    if (route !== 'send') return
     const pics = attsRef.current.get(k) ?? []
     const text = quotesOut(quoted, value),
       hasFiles = imgs.length > 0,
