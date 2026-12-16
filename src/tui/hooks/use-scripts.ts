@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 
 import { waitPort } from '../../client/scope.ts'
-import { readScripts, useScriptList, useScriptLogs } from '../../client/scripts.ts'
+import { readScripts, useScriptList, useScriptLogs, useStarts } from '../../client/scripts.ts'
 import { ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
@@ -31,16 +31,15 @@ export function useScripts(m: ScriptsModel) {
     if (!scriptsKey || !at || !w) return
     const host = at.h.name,
       ws = w.id
-    const off = client.on((u) => {
-      if ((u.type !== 'script' && u.type !== 'scriptExit') || u.host !== host || u.workspace !== ws) return
-      if (u.type === 'scriptExit') return void loadScripts(host, ws)
-      // Started elsewhere (web app, another TUI): re-list so it shows as running and can be stopped.
-      const l = listRef.current
-      if (l && u.name !== 'setup' && u.name !== 'teardown' && !l.some((x) => x.name === u.name && x.running))
-        void loadScripts(host, ws)
+    return client.on((u) => {
+      if (u.type === 'scriptExit' && u.host === host && u.workspace === ws) void loadScripts(host, ws)
     })
-    return off
   }, [scriptsKey])
+  // One started elsewhere (the app, another TUI): a list read once, read again, so it shows as running and can be stopped.
+  const starts = useStarts(scriptsKey, w?.running)
+  useEffect(() => {
+    if (starts && at && w && listRef.current) void loadScripts(at.h.name, w.id)
+  }, [starts])
   // The list: loaded while the scripts tab shows, not on every workspace picked.
   const scriptsShown = view === 'scripts'
   useEffect(() => {
