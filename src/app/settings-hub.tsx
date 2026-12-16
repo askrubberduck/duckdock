@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
-import { hubMove, readSettings, silentAsk, useHostLoad } from '../client/scope.ts'
+import { hubMove, silentAsk, useHostLoad, useViewReads } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
 import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -36,7 +36,10 @@ export function HubPage({
   const hubE = useHostLoad(hub ?? '', 'hub', !!hub)
   const info = (hub && hubE?.hub) || null,
     infoErr = hub && hubE && !hubE.up ? downText(hub) : (hubE?.hubErr ?? '')
-  const [hubSettings] = useLoad(() => (hub ? readSettings(call, hub) : Promise.resolve(null)), [hub])
+  // the hub's settings as the hosts domain last read them, read again as the hub changes
+  const hr = useViewReads(call, 'settings', hub ? [hub] : [], true),
+    hubSettings = hub ? hr.known[hub] : undefined
+  useEffect(() => void (hub && hr.read(hub).catch(() => {})), [hub])
   const servers = Object.keys(hubSettings?.host.mcp ?? {}).join(', ')
   // Unanswered (the hub down): its members by name, as the client last heard them.
   const members =

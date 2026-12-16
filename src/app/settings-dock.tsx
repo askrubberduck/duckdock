@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react'
 import { dockNone, saveAsk, takeFrom, type Take } from '../client/dock-take.ts'
 import { notify } from '../client/notices.ts'
 import type { DockRead } from '../client/prefs.ts'
-import { readSettings } from '../client/scope.ts'
+import { useViewReads } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Err, Mark, useLoad, useSave } from './settings-kit.tsx'
+import { Err, Mark, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -29,19 +29,10 @@ export function useDock(client: Pick<WsClient, 'getDock' | 'on' | 'call' | 'setD
   }, [])
   const none = dockNone(file)
   const up = state.hosts.filter((x) => x.connected).map((x) => x.name)
-  const [apps] = useLoad(
-    () =>
-      Promise.all(
-        (none ? up : []).map((host) =>
-          readSettings(client.call, host).then(
-            (v) => ({ host, app: v.app }),
-            () => ({ host }),
-          ),
-        ),
-      ),
-    [none, up.join(' ')],
-  )
-  const takes = takeFrom(file, apps ?? [])
+  // each connected host's copy of the app layer as the hosts domain last read it, read while dock.json has none
+  const { known, read } = useViewReads(client.call, 'settings', up, true)
+  useEffect(() => void (none && up.forEach((host) => void read(host).catch(() => {}))), [none, up.join(' ')])
+  const takes = takeFrom(file, none ? up.map((host) => ({ host, app: known[host]?.app })) : [])
   const send = (patch: unknown, ifEmpty?: boolean) =>
     client.setDock(patch, ifEmpty).then(({ failed }) => {
       for (const f of failed) notify(t('settings.dockFailed', f), 'error')
