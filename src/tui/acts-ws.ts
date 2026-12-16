@@ -3,7 +3,8 @@ import { findBrowsers } from '../client/browser.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { defaultPlace, spots } from '../client/new-ws.ts'
 import { notify } from '../client/notices.ts'
-import { readDock, readLabs } from '../client/prefs.ts'
+import { readDock } from '../client/prefs.ts'
+import { labOn } from '../client/scope.ts'
 import { dockHub, loadTickets, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { ticketChoices, resolveTicket, linkOf } from '../client/workspace-ticket.ts'
@@ -124,7 +125,7 @@ export function wsActs(m: WsActsModel) {
     arts: () => openArts(), // the workspace's artifacts (use-art-view.ts)
     artComment: () => commentArt(), // the open artifact's (use-art-view.ts)
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
-    board: () => (at && readLabs().includes('board') ? openBoard(at.h.name, at.p.id) : false),
+    board: () => (at && labOn('board') ? openBoard(at.h.name, at.p.id) : false),
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
     accounts: () => setPop({ k: 'menu', kind: 'accounts', q: '', idx: 0 }),
     devices: () => {
@@ -215,7 +216,7 @@ export function wsActs(m: WsActsModel) {
     },
     // F: the row's chat, else its workspace, out of the feed or back (as the app's menus); a wider level's off is said.
     feed: () => {
-      if (!at?.h.connected || !readLabs().includes('board')) return false
+      if (!at?.h.connected || !labOn('board')) return false
       const chat = at.s && !at.s.archivedAt ? at.s : undefined
       if (!chat && (!w || w.archivedAt)) return false
       const off = chat ? chat.feedOff : wsFeedOff(at.h, w!),

@@ -73,6 +73,7 @@ export async function appHarness(
     { panel },
     { synced },
     { App },
+    { followPrefs },
     { PREFS },
     { CONFIG },
   ] = await Promise.all([
@@ -84,6 +85,7 @@ export async function appHarness(
     import('../serve/panel.ts'),
     import('./synced.ts'),
     import('./app.tsx'),
+    import('./prefs-feed.ts'),
     import('../client/prefs.ts'),
     import('../client/hosts.ts'),
   ])
@@ -134,13 +136,13 @@ export async function appHarness(
   live.add(done)
   store.connect(client, shared.seen)
   unwatch = stateDb.watch(shared.remote)
+  offs.push(followPrefs(logActivity, store.changed)) // as main.tsx's
   const deps = {
     client,
     tickets: mock.mockTickets(),
     shared,
     lastStore: { load: () => o.last, save() {} },
     activity,
-    logActivity,
     remotePanel: o.remoteStatus ? { ...panel(), status: o.remoteStatus } : panel(),
     copyOut() {},
     archive: {

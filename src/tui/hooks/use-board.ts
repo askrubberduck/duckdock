@@ -31,7 +31,8 @@ import {
 import { useFactoryList } from '../../client/factory-reads.ts'
 import { fmtTime } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
+import { readBoardMarks, writeBoardMarks } from '../../client/prefs.ts'
+import { labOn } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useFeedAll } from '../../client/use-feed-all.ts'
@@ -120,7 +121,7 @@ export function useBoard(m: BoardModel) {
   useEffect(
     () =>
       client.on((u) => {
-        if (u.type !== 'post' || !readLabs().includes('board')) return
+        if (u.type !== 'post' || !labOn('board')) return
         const { type: _, host: h, new: fresh, ...raw } = u
         const p = termPost(raw),
           b = boardOf(popRef.current)

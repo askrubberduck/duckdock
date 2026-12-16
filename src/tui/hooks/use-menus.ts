@@ -6,18 +6,8 @@ import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import { notify } from '../../client/notices.ts'
-import {
-  dockCopied,
-  readDock,
-  readHostBrowser,
-  readLabs,
-  readLang,
-  readOpenGitLinks,
-  readOpenLinks,
-  tuiLang,
-  writeLinks,
-  writeStatusLine,
-} from '../../client/prefs.ts'
+import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
+import { labOn, prefsRead } from '../../client/scope.ts'
 import { type MsgRow } from '../../client/search.ts'
 import { dockHub, fuzzy, state, type ChatPlace, wsLabel } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -58,6 +48,7 @@ import { usageItems } from '../items/usage.ts'
 import { envItems } from '../items/vault.ts'
 import { SEP, selAt, statusSegs } from '../keys.ts'
 import { connectedHosts, findProject, run, wsId } from '../nav.ts'
+import { saveLinks } from '../prefs-feed.ts'
 import { statusInput } from '../screen/chat.tsx'
 import { type viewsLab } from '../views-lab.ts'
 import { type useAddProject } from './use-add-project.ts'
@@ -329,7 +320,7 @@ export function useMenus(d: {
                                       trustV: trust.trustV,
                                       now: Date.now(),
                                       arts: loadout.artsLab,
-                                      tasks: readLabs().some((x) => x === 'tasks' || x === 'factory'),
+                                      tasks: labOn('tasks') || labOn('factory'),
                                     },
                                     { call, run, setPop, loadTrust: trust.loadTrust },
                                   )
@@ -391,7 +382,10 @@ export function useMenus(d: {
                                               { call, run, setPop },
                                             )
                                           : m.kind === 'labs'
-                                            ? labsItems({ on: readLabs(), copy: dockCopied() }, { setPop })
+                                            ? labsItems(
+                                                { on: prefsRead().labs, copy: !!prefsRead().dockCopy },
+                                                { setPop },
+                                              )
                                             : m.kind === 'statusline'
                                               ? statusLineItems(
                                                   {
@@ -421,19 +415,22 @@ export function useMenus(d: {
                                               : m.kind === 'prefs'
                                                 ? prefsItems(
                                                     {
-                                                      lang: readLang(),
-                                                      openLinks: readOpenLinks(),
-                                                      openGitLinks: readOpenGitLinks(),
-                                                      host: readHostBrowser(),
+                                                      lang: prefsRead().lang,
+                                                      openLinks: prefsRead().openLinks,
+                                                      openGitLinks: prefsRead().openGitLinks,
+                                                      host: {
+                                                        browser: prefsRead().hostBrowser,
+                                                        profile: prefsRead().browserProfile,
+                                                      },
                                                       browsers: m.browsers ?? [],
                                                       envLang: process.env.DUCKDOCK_LANG,
                                                       dock: host.dock,
                                                       groupSteps: chat.groupSteps,
-                                                      arts: readLabs().includes('artifacts'),
+                                                      arts: labOn('artifacts'),
                                                     },
                                                     {
                                                       setPop,
-                                                      write: writeLinks,
+                                                      write: saveLinks,
                                                       lang: () => setLang(tuiLang()),
                                                       run,
                                                       saveDock: facSettings.saveDock,
@@ -504,9 +501,7 @@ export function useMenus(d: {
                                                               hosts: state.hosts,
                                                               rules: perms.rules,
                                                               all: perms.all,
-                                                              tasks: readLabs().some(
-                                                                (x) => x === 'tasks' || x === 'factory',
-                                                              ),
+                                                              tasks: labOn('tasks') || labOn('factory'),
                                                             },
                                                             { write: perms.write, run, setPop },
                                                           )
@@ -548,7 +543,7 @@ export function useMenus(d: {
                                                                   copy: vault.copy,
                                                                   views: vault.views,
                                                                   secrets: vault.secrets,
-                                                                  lab: readLabs().includes('vault'),
+                                                                  lab: labOn('vault'),
                                                                 },
                                                                 {
                                                                   setEnv: vault.setEnv,

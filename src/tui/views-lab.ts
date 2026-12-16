@@ -1,5 +1,5 @@
 import { notify } from '../client/notices.ts'
-import { readLabs } from '../client/prefs.ts'
+import { labOn } from '../client/scope.ts'
 import { type Client } from '../client/types.ts'
 import { lastLine, viewCause } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -14,7 +14,7 @@ export function viewsLab(m: ViewsLabModel) {
   const { call, cur, setPop, openLink } = m
   // A view (ViewSettings): view.open builds it unless ready, then its port opens as a host link (Settings › Links).
   // The "views" lab: off, no view shows anywhere (glyphs, v, /views, the palette's).
-  const viewsOn = () => readLabs().includes('views')
+  const viewsOn = () => labOn('views')
   const viewsOf = (host: string, project: string) => (viewsOn() ? (findProject(host, project)?.views ?? []) : [])
   const openP = (host: string, p: Params<'view.open'>) =>
     call(host, 'view.open', p).then(({ port }) => void openLink(`http://localhost:${port}`, 'host', host))

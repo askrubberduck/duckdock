@@ -3,7 +3,7 @@ import { useRef, useEffect } from 'react'
 
 import { watchAttention } from '../../client/attention.ts'
 import { onTick, TICK_MS } from '../../client/clock.ts'
-import { readNotify } from '../../client/prefs.ts'
+import { prefsRead } from '../../client/scope.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
 import { type Client, key } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -24,14 +24,14 @@ export function useTitle(m: TitleModel) {
   const marks = useRef<Map<string, Mark | undefined>>(undefined)
   const titled = useRef(''),
     rang = useRef(0),
-    bell = useRef(readNotify()),
     spin = useRef<() => void>(undefined), // leaves the tick
     you = useRef<number>(undefined) // the boards' posts tagging the human, the open board's left out
   const frame = () => Math.floor(Date.now() / TICK_MS)
   const ring = (text: string) => {
-    if (bell.current === 'off' || Date.now() - rang.current < 3000) return
+    const bell = prefsRead().notify ?? 'notify'
+    if (bell === 'off' || Date.now() - rang.current < 3000) return
     rang.current = Date.now()
-    process.stdout.write(notifySeq(text, bell.current))
+    process.stdout.write(notifySeq(text, bell))
   }
   // The chat on screen: a popup over it still shows it. A chat calls by client/attention.ts's rule.
   const now = useRef({ away, shown: view === 'chats' && !covered ? cur?.key : undefined })
@@ -50,14 +50,14 @@ export function useTitle(m: TitleModel) {
     if (away) return void (spin.current?.(), (spin.current = undefined), (titled.current = ''))
     const next = new Map(rows().map((x) => [x.key, chatMark(x.host.name, x.session)]))
     const b = boardOf(pop),
-      now = state.hosts.reduce(
+      tagged = state.hosts.reduce(
         (n, h) =>
           n + h.projects.reduce((k, p) => k + (b?.host === h.name && b.project === p.id ? 0 : (p.boardYou ?? 0)), 0),
         0,
       )
-    const a = titleOf(next, frame(), { was: you.current, now })
+    const a = titleOf(next, frame(), { was: you.current, now: tagged })
     marks.current = next
-    you.current = now
+    you.current = tagged
     retitle(a.title)
     if (a.ring) ring(t('tui.notify.board'))
     if (a.working && !spin.current)
@@ -67,6 +67,6 @@ export function useTitle(m: TitleModel) {
   useEffect(() => () => spin.current?.(), [])
   const leave = () => void (spin.current?.(), (spin.current = undefined)) // leaves the tick
 
-  return { bell, leave }
+  return { leave }
 }
 export type Title = ReturnType<typeof useTitle>
