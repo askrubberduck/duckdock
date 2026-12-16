@@ -29,6 +29,7 @@ import {
   type FactoryReview,
   type FactoryRoute,
   type FactorySettings,
+  type LineConfig,
   type FactoryState,
   type FactoryVerdict,
   type FactoryWhy,
@@ -63,7 +64,7 @@ import type {
 import { GIT_SHA } from './git.ts'
 
 const DAY = 86_400_000
-export type FactoryConfig = typeof DEFAULTS & FactorySettings
+export type FactoryConfig = typeof DEFAULTS & FactorySettings & LineConfig
 export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'document' }>
 
 // A builder's question as shown: its text, stored redacted, redacted again on its way out.

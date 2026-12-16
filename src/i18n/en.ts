@@ -2237,7 +2237,7 @@ export const en = {
     'duckdock sees the built-in subagents of Claude and Codex, shows them as subchats and checks your bounds: Settings › Subchats.',
   'task.title': 'Tasks',
   'task.note':
-    'A chat names a task, duckdock takes the first model that fits. Your bounds still hold. The factory takes the models of Code and Review.',
+    'A chat names a task, duckdock takes the first model that fits. Your bounds still hold. The factory takes the models of Code, Routine for light tasks, and Review.',
   'task.add': 'Task',
   'task.name': 'Task name',
   'task.when': 'When to take it',
@@ -3916,6 +3916,7 @@ export const en = {
   'factory.why.unlisted': "could not list the branch's changed paths",
   'factory.why.poolOff': 'every reviewer model is off',
   'factory.why.builderOff': 'every builder model is off',
+  'factory.why.builderBounds': 'no builder model is in your subchat bounds',
   'factory.why.agentOff': '{agent} is turned off on this host',
   'factory.why.workspaceGone': 'the workspace is gone',
   'factory.why.checkFailed': 'check failed: {how}',

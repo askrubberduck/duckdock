@@ -25,7 +25,9 @@ import {
   listed,
   OFF_LINE,
   reviewerPool,
-  lineBuilder,
+  linePick,
+  noBuilder,
+  spawnBounds,
   agentOn,
   lineConfig,
   RUNNING,
@@ -65,6 +67,12 @@ const HUMAN = because('by', { by: 'the human' })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
+  // hostd's settings.spawnOf: the human's layers (app, host, the repo's when it applies, local). The mock's repo files
+  // set no spawn, so no file narrows them.
+  const boundsOf = (host: string, project: ProjectId) => {
+    const s = cx.call(host, 'settings.get', { project })
+    return spawnBounds([s.app?.spawn, s.host.spawn, s.repoHeld ? undefined : s.repo?.spawn, s.local?.spawn])
+  }
   const fItems: FactoryItem[] = [],
     fLog: FactoryLog[] = [],
     fEvents: FactoryEvent[] = [],
@@ -206,8 +214,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const rows = v.children
         ? v.children.filter((x) => x.category === 'todo' || x.category === 'started').map((x) => rowOf(x.key))
         : [rowOf(p.key)]
-      const own = lineConfig(f, cx.call(host, 'settings.get', { project: p.project }).effective.tasks),
-        { agent, model } = lineBuilder(own, (a) => agentOn(mods().hostOf(host), a)) ?? { agent: 'claude' as const }
+      const e = cx.call(host, 'settings.get', { project: p.project }).effective,
+        own = lineConfig(f, e.tasks),
+        { agent, model } = linePick(
+          own,
+          fItems.find((i) => i.project === p.project && i.key === p.key)?.class ?? null,
+          { bounds: boundsOf(host, p.project), on: (a) => agentOn(mods().hostOf(host), a) },
+        ) ?? { agent: 'claude' as const }
       return {
         key: p.key,
         title: v.ticket.title,
@@ -233,6 +246,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const joined = mods().hostOf(host)?.hub
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
+      // hostd's builderAgent: a model with no agent takes the line's pick, none in the bounds refused
+      if (p.agent === undefined && p.model !== undefined) {
+        const e = cx.call(host, 'settings.get', { project: p.project }).effective,
+          c = lineConfig(e.factory!, e.tasks)
+        if (!linePick(c, null, { bounds: boundsOf(host, p.project), on: (a) => agentOn(mods().hostOf(host), a) }))
+          throw new HostError('refused', whyText(noBuilder(c, null)))
+      }
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
       const before = p.before === null ? null : p.before?.toUpperCase(),
         queue = () =>
@@ -368,7 +388,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         const e = cx.call(host, 'settings.get', { project: x.id }).effective,
           c = e.factory,
           mine = fItems.filter((i) => i.project === x.id),
-          b = c && lineBuilder(lineConfig(c, e.tasks), (a) => agentOn(mods().hostOf(host), a)),
+          b =
+            c
+            && linePick(lineConfig(c, e.tasks), null, {
+              bounds: boundsOf(host, x.id),
+              on: (a) => agentOn(mods().hostOf(host), a),
+            }),
           agent = b?.agent ?? 'claude'
         return [
           {

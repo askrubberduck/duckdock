@@ -21,7 +21,8 @@ import {
   type Params,
   type Result,
   reviewerPool,
-  lineBuilder,
+  linePick,
+  noBuilder,
   type PlaceNote,
   queueOf,
   rerank,
@@ -651,8 +652,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
         const builderAgent = () => {
-          const b = lineBuilder(config(proj.id), settings.agentOn)
-          if (!b) throw new HostError('refused', "every model of the line's builder list is off")
+          const c = config(proj.id),
+            b = linePick(c, null, { bounds: settings.spawnOf(proj.id), on: settings.agentOn })
+          if (!b) throw new HostError('refused', whyText(noBuilder(c, null)))
           return b.agent
         }
         const pick = p.agent ?? (p.model !== undefined ? builderAgent() : null) // the human's builder: over the kind's and the router's
@@ -749,7 +751,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase())))
           : [rowOf(v, key)]
         const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? 'code',
-          b = mods().builderOf({ project: proj.id, kind }, c) ?? { agent: 'claude' as const, why: undefined },
+          b = mods().builderOf({ project: proj.id, kind, class: get(proj.id, key)?.class ?? null }, c) ?? {
+            agent: 'claude' as const,
+            why: undefined,
+          },
           k = ks[kind]
         const queued = store.queuedCount(proj.id)
         // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow

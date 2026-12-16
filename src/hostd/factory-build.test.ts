@@ -390,7 +390,7 @@ describe('enqueue to a PR and its end', () => {
         maxTurns: 30,
         maxUsd: 10,
         retries: 2,
-        tasks: { code: [], review: [{ agent: 'codex' }, { agent: 'claude' }] },
+        tasks: { code: [], review: [{ agent: 'codex' }, { agent: 'claude' }], routine: [] },
         stallTurns: 3,
         heldDays: 7,
         weekUsd: 20,

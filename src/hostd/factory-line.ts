@@ -24,7 +24,10 @@ import {
   type Session,
   type SessionEvent,
   reviewerOrder,
-  lineBuilder,
+  builderModels,
+  noBuilder,
+  linePick,
+  spawnPick,
   type SessionId,
   type ProjectId,
   rankable,
@@ -198,26 +201,32 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       (s): s is Session => !!s && midTurn(s.status),
     )
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
-  // log note); else the line's code models (lineBuilder).
+  // log note) when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
   const builderOf = (
-    r: Pick<ItemRow, 'project' | 'kind'>,
+    r: Pick<ItemRow, 'project' | 'kind' | 'class'>,
     c: FactoryConfig,
     out?: ReadonlySet<AgentKind>,
   ): (AgentConfig & { why?: string }) | null => {
     const k = kindsOf(r.project, c)[r.kind]
     if (k?.builder) return k.builder
+    const bounds = settings.spawnOf(r.project),
+      row = builderModels(c, r.class)
     const b = c.route?.auto
       ? mods()
           .routeOf(r.project)
           .kinds.find((x) => x.kind === r.kind)?.best
       : null
-    if (b)
+    const fit =
+      b
+      && row
+      && (!row.length || row.some((e) => e.agent === b.agent && (e.model ?? null) === (b.model ?? null)))
+      && spawnPick(bounds, { agent: b.agent, ...(b.model && { model: b.model }) })
+    if (b && fit)
       return {
-        agent: b.agent,
-        ...(b.model && { model: b.model }),
+        ...fit,
         why: `model by route: ${b.agent} ${b.model ?? 'default'} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)`,
       }
-    return lineBuilder(c, (a) => !off(a), out)
+    return linePick(c, r.class, { bounds, on: (a) => !off(a), ...(out && { out }) })
   }
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
   const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
@@ -275,7 +284,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const c = config(r.project)
       if (!c || halted(r.project)) return
       const b = builderAgentOf(r, c, await mods().outsOf(c, r.project))
-      if (!b) return park(r, because('builderOff', {}))
+      if (!b) return park(r, noBuilder(c, r.class)) // linePick's null
       const a = b.agent
       if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
       if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
@@ -536,7 +545,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const seat = async (r: ItemRow, c: FactoryConfig) => {
     const order = reviewerOrder(
       c,
-      chat(r)?.agent ?? r.builder_agent ?? lineBuilder(c, (a) => !off(a))?.agent ?? 'claude',
+      chat(r)?.agent
+        ?? r.builder_agent
+        ?? linePick(c, r.class, { bounds: settings.spawnOf(r.project), on: (a) => !off(a) })?.agent
+        ?? 'claude',
     )
     const out = await Promise.all(order.map(async (e) => off(e.agent) || !!(await mods().outFor(e.agent, r.project)))),
       e = seatOf(order, r.seat, out)
@@ -666,7 +678,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const off = (a: AgentKind) => !settings.agentOn(a)
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
   const waitsOut = (r: ItemRow, c: FactoryConfig) => {
-    const out = new Set(c.tasks?.code?.map((e) => e.agent).filter((a) => mods().outNow(a, r.project)))
+    const out = new Set(
+      [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])]
+        .map((e) => e.agent)
+        .filter((a) => mods().outNow(a, r.project)),
+    )
     const b = builderAgentOf(r, c, out)
     return !!b && mods().outNow(b.agent, r.project)
   }

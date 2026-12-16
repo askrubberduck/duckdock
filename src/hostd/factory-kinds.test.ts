@@ -628,11 +628,20 @@ describe('the route', () => {
     })
   }, 30_000)
 
-  test("4: route.auto gives a new task the best model, logged why; the kind's own model wins; no candidate or auto off: the project's", async () => {
+  test("4: route.auto gives a new task the best model of its row, logged why; the kind's own model wins; no candidate or auto off: the project's", async () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
-      { wip: 9, tasks: { code: [{ agent: 'claude', model: 'sonnet-p' }] }, route: { auto: true } },
+      {
+        wip: 9,
+        tasks: {
+          code: [
+            { agent: 'claude', model: 'sonnet-p' },
+            { agent: 'claude', model: 'opus' }, // the router ranks only inside the row
+          ],
+        },
+        route: { auto: true },
+      },
       undefined,
       (f): AdapterFactory =>
         async (o) => (models.push(o.model ?? null), f(o)),
