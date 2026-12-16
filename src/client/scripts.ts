@@ -1,6 +1,6 @@
 // A workspace's run scripts (script.list), one copy for the app and the TUI in the hosts domain (scripts/<workspace>).
 // Each reader reads it again on its own cues; all of them show the last answer.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { WorkspaceId } from '../protocol.ts'
 import { readHost, readKey, useDomainValue } from './scope.ts'
@@ -11,6 +11,16 @@ export const readScripts = (call: Client['call'], host: string, ws: WorkspaceId)
   readHost(call, host, 'scripts', { ws })
 export const useScriptList = (host: string | undefined, ws: WorkspaceId | undefined) =>
   useDomainValue('hosts', (s) => (host && ws ? s.by[host]?.reads[readKey('scripts', { ws })] : undefined))
+
+// A count that moves as hostd's count of a workspace's running run scripts (Workspace.running) grows: one started,
+// here or elsewhere. Another workspace (k) starts over. A drop is no cue: each exit and stop sends its scriptExit, and
+// the readers re-list on it.
+export function useStarts(k: string, running = 0) {
+  const at = useRef({ k, running, n: 0 }),
+    r = at.current
+  if (r.k !== k || r.running !== running) at.current = { k, running, n: r.n + +(r.k === k && running > r.running) }
+  return at.current.n
+}
 
 const same = (s: string) => s
 // A workspace's script logs by name, empty again for another workspace. A streamed chunk appends; a script.log read

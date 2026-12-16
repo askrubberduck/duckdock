@@ -11,7 +11,7 @@ import { macUrl } from '../client/loopback.ts'
 import { notify } from '../client/notices.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
-import { readScripts, useScriptList, useScriptLogs } from '../client/scripts.ts'
+import { readScripts, useScriptList, useScriptLogs, useStarts } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -209,16 +209,17 @@ export function useDock(
 export type Docked = ReturnType<typeof useDock>
 
 // A workspace's run scripts (the header's Run button, the running strip): on picking it, on tick (a run, stop or exit
-// here) and as hostd's count of running ones changes (one started from another client). An untrusted file etc.: none.
+// here) and as hostd's count of running ones grows (one started from another client). An untrusted file etc.: none.
 export function useScripts(
   client: Pick<Client, 'call'>,
   ws: { host: string; id: WorkspaceId; running?: number } | null,
   tick: number,
 ) {
-  const k = ws && key(ws.host, ws.id)
+  const k = ws && key(ws.host, ws.id),
+    starts = useStarts(k ?? '', ws?.running)
   useEffect(() => {
     if (ws) void readScripts(client.call, ws.host, ws.id).catch(() => {})
-  }, [k, tick, ws?.running])
+  }, [k, tick, starts])
   return useScriptList(ws?.host, ws?.id)?.v ?? NO_SCRIPTS
 }
 const NO_SCRIPTS: ScriptState[] = []
@@ -491,10 +492,11 @@ export function Scripts({
   const read = useScriptList(host, ws.id),
     list = read?.v ?? null,
     err = read?.err ?? ''
-  const [, bump] = useState(0)
+  const [, bump] = useState(0),
+    starts = useStarts(`${host}/${ws.id}`, ws.running)
   useEffect(() => {
     void readScripts(client.call, host, ws.id).catch(() => {})
-  }, [host, ws.id, tick, ws.running]) // running: a script another client started
+  }, [host, ws.id, tick, starts]) // starts: a script another client started
   const logs = useScriptLogs(client, host, ws.id, list ? ['setup', ...list.map((r) => r.name)] : [], { again: tick })
   useSlowTick()
   const now = Date.now()
