@@ -28,11 +28,11 @@ import type { ForkAt } from './chat.tsx'
 import { placeMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
 import { FileLink, PathText } from './markdown.tsx'
-import { touch } from './phone.tsx'
+import { touch, usePhone } from './phone.tsx'
 import { useSave } from './settings-kit.tsx'
 import { RuleEditor } from './settings-permissions.tsx'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { MenuButton, type MenuItems } from './ui/menu.tsx'
 import { Decision, Fold } from './ui/ui.tsx'
 
 type Ask = Ev<'approval_request'>
@@ -104,7 +104,8 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
   const off = useContext(HostDown),
     saveRule = useContext(SaveRule)
   const [always, setAlways] = useState(false),
-    rule = saveRule && alwaysOf(ask).rule
+    rule = saveRule && alwaysOf(ask).rule,
+    phone = usePhone()
   if (always && saveRule)
     return (
       <AlwaysForm
@@ -124,12 +125,14 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         {t('ev.allowBtn')}
         {keys && <kbd>y</kbd>}
       </button>
-      <AlwaysButton
-        ask={ask}
-        rule={rule ? () => setAlways(true) : undefined}
-        approve={approve}
-        keys={keys}
-      />
+      {!phone && (
+        <AlwaysButton
+          ask={ask}
+          rule={rule ? () => setAlways(true) : undefined}
+          approve={approve}
+          keys={keys}
+        />
+      )}
       <button
         className="btn sm"
         disabled={off}
@@ -147,15 +150,23 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         {t('ev.denyStopBtn')}
         {keys && <kbd>s</kbd>}
       </button>
-      {ask.always && (
-        <button
-          className="btn danger sm"
-          disabled={off}
-          title={keys ? `${t('ap.neverTip')} (⇧N)` : t('ap.neverTip')}
-          onClick={() => approve('never', ask.id)}
-        >
-          {t('ev.neverBtn')}
-        </button>
+      {phone ? (
+        <RareAnswers
+          ask={ask}
+          rule={rule ? () => setAlways(true) : undefined}
+          approve={approve}
+        />
+      ) : (
+        ask.always && (
+          <button
+            className="btn danger sm"
+            disabled={off}
+            title={keys ? `${t('ap.neverTip')} (⇧N)` : t('ap.neverTip')}
+            onClick={() => approve('never', ask.id)}
+          >
+            {t('ev.neverBtn')}
+          </button>
+        )
       )}
     </>
   )
@@ -203,6 +214,29 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
       {session ? t('ap.alwaysScope', { scope: ask.always! }) : t('perm.always')}
       {keys && <kbd>a</kbd>}
     </button>
+  )
+}
+
+// The phone's ⋯: the answers that last past this request (Always, the host's rule, Never), each with its scope in words,
+// since a touch shows no tooltip.
+function RareAnswers({ ask, rule, approve }: { ask: Ask; rule?: () => void; approve: Approve }) {
+  const off = useContext(HostDown)
+  const s = ask.always,
+    items: MenuItems = [
+      ...(s ? [{ label: t('ap.always'), hint: s, act: () => approve('always', ask.id) }] : []),
+      ...(rule ? [{ label: t('ap.alwaysRule'), hint: t('ap.alwaysRuleHint'), act: rule }] : []),
+      ...(s ? [null, { label: t('ev.neverBtn'), hint: s, danger: true, act: () => approve('never', ask.id) }] : []),
+    ]
+  if (!items.length) return null
+  return (
+    <MenuButton
+      className="btn sm icon-only"
+      label={t('menu.more')}
+      disabled={off}
+      items={() => items}
+    >
+      <Icon name="more" />
+    </MenuButton>
   )
 }
 

@@ -463,7 +463,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     allow = b('chat', '.decision.strip:not(.q-card) .decision-actions > .accent')[0]!
   expect(allow.w).toBeGreaterThan(300)
   expect(allow.h).toBeGreaterThanOrEqual(44)
-  expect(answers.length).toBe(5) // Allow once, Deny, Deny and stop, Always, Never
+  expect(answers.length).toBe(4) // Allow once, Deny, Deny and stop, ⋯ (Always, Never)
   expect(Math.max(...answers.map((x) => x.y))).toBe(allow.y) // the lowest of them
   // Work: one column of full-width cards under the chips
   expect(b('work', '.col').length).toBe(1)
