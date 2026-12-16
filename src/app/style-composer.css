@@ -6,20 +6,11 @@
 .btn.perm-chip.warn .att-ic {
   color: var(--warn);
 }
-/* Send: square accent sm button; Stop in its place is a filled muted button with a filled square */
+/* Send: square accent sm button; Stop in its place is the plain outlined button with a small filled square */
 .btn.send-btn {
   width: var(--h-xs);
   height: var(--h-xs);
   padding: 0;
-}
-.btn.send-btn.stop {
-  background: var(--fg-muted);
-  border-color: var(--fg-muted);
-  color: var(--bg);
-}
-.btn.send-btn.stop:hover:not(:disabled) {
-  background: var(--fg);
-  border-color: var(--fg);
 }
 .btn.send-btn.stop .icon {
   fill: currentColor;
