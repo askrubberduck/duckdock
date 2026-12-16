@@ -1,8 +1,15 @@
 import { type RefObject, useEffect } from 'react'
 
-import type { PendingSend } from '../../client/composer-domain.ts'
 import type { Handoff } from '../../client/handoff.ts'
-import { composerOf, putComposer, sweepComposers, useComposerSlot, useDomainValue } from '../../client/scope.ts'
+import {
+  isSending,
+  putComposer,
+  setPendingSend,
+  setSending,
+  sweepComposers,
+  useComposerSlot,
+  useDomainValue,
+} from '../../client/scope.ts'
 import { rows, type Slice } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
 import { useAttachments } from '../attach.tsx'
@@ -61,18 +68,6 @@ export function useComposer({
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   // the draft's send in flight (the guard read at once: a second Enter sees it), its bubble, its handed-off plan
   const slot = useComposerSlot(draftFor)
-  const isSending = (k: string | undefined) => !!k && !!composerOf(k).sending
-  const setSending = (k: string | undefined, on: boolean) =>
-    k && putComposer(k, (s) => (!!s.sending === on ? s : { ...s, sending: on || undefined }))
-  const setPendingSend = (
-    k: string | undefined,
-    v: PendingSend | null | ((was: PendingSend | undefined) => PendingSend | null),
-  ) =>
-    k
-    && putComposer(k, (s) => {
-      const next = typeof v === 'function' ? v(s.pending) : v
-      return !next && !s.pending ? s : { ...s, pending: next ?? undefined }
-    })
   // rid: cleared only while that hand-off is still the form's
   const setHandoff = (k: string | undefined, h: Handoff | null, rid?: string) =>
     k && putComposer(k, (s) => (rid && s.handoff?.rid !== rid ? s : { ...s, handoff: h ?? undefined }))

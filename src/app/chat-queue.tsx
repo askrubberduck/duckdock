@@ -2,7 +2,7 @@
 // Queued messages waiting above the composer (Session.queue, Variant 1: quiet card above .composer .box).
 import { useState } from 'react'
 
-import type { PendingSend } from '../client/composer-domain.ts'
+import { type PendingSend, sendPct } from '../client/composer-domain.ts'
 import { t } from '../i18n/index.ts'
 import type { QueueAction, QueuedMessage } from '../protocol.ts'
 import { Icon } from './ui/icons.tsx'
@@ -52,10 +52,7 @@ export function QueueStrip({
         ? t('queue.limited')
         : t('queue.afterTurn')
   const importantHint = delivering || !!paused || !!limited
-  const pct =
-    showPending && pending.progress && pending.progress.total > 0
-      ? Math.min(100, Math.round((pending.progress.done / pending.progress.total) * 100))
-      : null
+  const pct = showPending ? sendPct(pending) : null
 
   const att = (name: string, i: number) => (
     <span

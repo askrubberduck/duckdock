@@ -11,6 +11,7 @@ import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { withReply } from '../../client/quotes.ts'
 import { peekModels, unhideSubs } from '../../client/scope.ts'
+import { routeSend } from '../../client/send-route.ts'
 import {
   btwOf,
   key,
@@ -527,26 +528,32 @@ export function chatActs(deps: ChatDeps) {
         deps.pickChat(host, s)
         if (warn) notify(warn, 'error')
       })
-    } else if (deps.cur && !deps.bang && btwOf(deps.text) !== null) {
+      return
+    }
+    const r = deps.cur
+    if (!r) return
+    const route = routeSend(deps.text, {
+      shell: deps.bang,
+      more: deps.att.atts.length > 0,
+      plan: deps.thePlan !== undefined,
+      subchat: canSubchat(r.session),
+    })
+    const host = r.host.name,
+      session = r.session.id
+    if (route === 'btw') {
       const q = btwOf(deps.quotes.out(deps.text)) // its chips' text with it
-      if (q && canSubchat(deps.cur.session)) btw(deps.cur, deps.cur.key, q)
-    } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
-      // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
-      planAct('deny')
-    } else if (deps.cur && deps.text.trim() === '/compact')
-      sent(deps.call(deps.cur.host.name, 'session.compact', { session: deps.cur.session.id }))
-    else if (deps.cur && deps.bang)
-      sent(
-        deps.call(deps.cur.host.name, 'session.shell', { session: deps.cur.session.id, command: deps.text.slice(1) }),
-      )
-    else if (deps.cur) {
-      const host = deps.cur.host.name,
-        session = deps.cur.session.id,
-        text = deps.quotes.out(deps.text),
+      if (q) btw(r, r.key, q)
+    }
+    // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
+    else if (route === 'deny') planAct('deny')
+    else if (route === 'compact') sent(deps.call(host, 'session.compact', { session }))
+    else if (route === 'shell') sent(deps.call(host, 'session.shell', { session, command: deps.text.slice(1) }))
+    else if (route === 'send') {
+      const text = deps.quotes.out(deps.text),
         rid = crypto.randomUUID(),
-        { status, queue } = deps.cur.session
+        { status, queue } = r.session
       optimistic(
-        deps.cur.key,
+        r.key,
         host,
         text,
         (up) => deps.call(host, 'session.send', { rid, session, text, ...up }),

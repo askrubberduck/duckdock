@@ -5,6 +5,7 @@ import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type { ImageMime } from '../protocol.ts'
+import type { LocalAtt } from './clip-files.ts'
 import type { Handoff } from './handoff.ts'
 
 // An image the agents take (mime, url: its preview), else a file hostd writes into the worktree; n: its tag's number.
@@ -12,6 +13,9 @@ export type Att = { name: string; bytes: number; data: string; n: number } & (
   | { mime: ImageMime; url: string }
   | { mime?: undefined; url?: undefined }
 )
+// A file read here as a draft holds it, tagged n.
+export const attOf = (a: LocalAtt, n: number): Att =>
+  a.mime ? { ...a, name: a.name ?? 'image.png', n, url: `data:${a.mime};base64,${a.data}` } : { ...a, n }
 // A message the human just sent, shown at the bottom of the chat until hostd broadcasts its user event (or rolls back
 // on error). progress: blob.write bytes while attachments upload, null once waiting on session.send/create.
 export type PendingSend = {
@@ -22,6 +26,9 @@ export type PendingSend = {
   queued?: true // shown in the queue strip, till Session.queue holds its rid
   rid?: string // its session.send's
 }
+// Its upload's percent; null: no upload, or its size not known yet.
+export const sendPct = (p: PendingSend) =>
+  p.progress && p.progress.total > 0 ? Math.min(100, Math.round((p.progress.done / p.progress.total) * 100)) : null
 export type ComposerSlot = {
   atts?: Att[] // an attachment only ever goes with the draft it was added in
   pending?: PendingSend
