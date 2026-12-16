@@ -6,10 +6,20 @@ import { useRef, useState } from 'react'
 
 import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
-import { holderOf, prOf, forgeName } from '../client/prs.ts'
+import {
+  holderOf,
+  holdWords,
+  prOf,
+  forgeName,
+  stackBase,
+  stackGate,
+  stackPlace,
+  stackSum,
+  type StackHold,
+} from '../client/prs.ts'
 import { wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   checksSum,
   type PrDetail,
@@ -21,8 +31,9 @@ import {
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
 import { links } from './markdown.tsx'
+import { prefs, setPrefs } from './prefs.ts'
 import { useLoad } from './settings-kit.tsx'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
 // Glyph + #N on GitHub's solid label, in its status's colour (look.ts prRole); running checks spin in place of the
@@ -52,17 +63,25 @@ export function PrBadge({ pr, bare }: { pr: PullRequest; bare?: boolean }) {
 
 // The one main action on a PR, and what blocks it: Ready for review (a draft of this repo), Merge (open;
 // why: it is disabled; blocked: GitHub's BLOCKED or BEHIND, gh.ts), Archive (merged, and the PR is this worktree's own,
-// never another branch's shown in a tab).
+// never another branch's shown in a tab). In GitHub's stack (stack given), Merge merges each open layer up to pr
+// (merges); a layer that holds it (stackGate) disables it.
 type PrMain = {
   act: 'ready' | 'merge' | 'archive' | null
   why?: 'conflict' | 'failed' | 'changes' | 'review' | 'blocked'
+  merges?: PullRequest[]
+  hold?: StackHold
 }
-export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdAt' | 'mode' | 'archivedAt'>): PrMain {
+export function prMain(
+  pr: PullRequest,
+  ws: Pick<Workspace, 'branch' | 'createdAt' | 'mode' | 'archivedAt'>,
+  stack?: PullRequest[] | null,
+): PrMain {
   const st = prState(pr)
   if (st === 'draft') return { act: pr.crossRepo ? null : 'ready' }
   if (st === 'open') {
-    const why = prBlock(pr)
-    return why ? { act: 'merge', why } : { act: 'merge' }
+    const why = prBlock(pr),
+      gate = stack ? stackGate(stack, pr) : undefined
+    return { act: 'merge', ...(why && { why }), ...gate }
   }
   return {
     act:
@@ -87,15 +106,30 @@ export function PrAction({
   long?: boolean
 }) {
   if (!m.act) return null
-  const full = m.act === 'ready' ? undefined : m.act === 'archive' ? t('pr.merged') : t('pr.squash', { base: pr.base })
+  const full =
+    m.act === 'ready'
+      ? undefined
+      : m.act === 'archive'
+        ? t('pr.merged')
+        : m.merges
+          ? t('pr.squashStack', {
+              list: m.merges.map((p) => `#${p.number}`).join(', '),
+              base: pr.stack?.base ?? pr.base,
+            })
+          : t('pr.squash', { base: pr.base })
+  const why = m.hold ? holdWords(m.hold, true) : m.why && t(`pr.why.${m.why}`)
   return (
     <button
-      className={`btn sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' solid' : ''}`}
-      disabled={!!m.why}
-      title={m.why ? t(`pr.why.${m.why}`) : full}
+      className={`btn sm${m.act === 'merge' && !why && sum !== 'pending' ? ' solid' : ''}`}
+      disabled={!!why}
+      title={why || full}
       onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
     >
-      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : long ? 'pr.squashBtn' : 'pr.mergeBtn')}
+      {m.act === 'merge' && m.merges
+        ? t('pr.mergeN', { n: m.merges.length })
+        : t(
+            m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : long ? 'pr.squashBtn' : 'pr.mergeBtn',
+          )}
     </button>
   )
 }
@@ -129,87 +163,151 @@ export type PrActs = {
 export const Spin = () => <span className="spin" />
 // The stack, top layer first and the trunk last. A row opens its PR in a tab; the workspace that has it: a button to
 // it; ⋯: stackRowItems.
-export function StackMap({
-  host,
-  ws,
-  pr,
-  stack,
-  others,
-  acts,
-}: {
+type StackProps = {
   host: string
   ws: Workspace
   pr: PullRequest
   stack: PullRequest[]
   others: Workspace[]
   acts: PrActs
-}) {
+}
+export function StackMap(o: StackProps) {
+  const { pr, stack } = o
   return (
     <div className="section">
-      <span className="section-label">
-        {t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}
-      </span>
+      <span className="section-label">{t('pr.stackOf', stackPlace(stack, pr))}</span>
       <div>
-        {stack.toReversed().map((p) => {
-          const w = holderOf(p, ws.projectId, others, ws.id),
-            other = w && w.id !== ws.id ? w : undefined
-          return (
-            <div
-              key={p.number}
-              role="button"
-              tabIndex={0}
-              aria-current={p.number === pr.number || undefined}
-              className={`row${p.number === pr.number ? ' on' : ''}`}
-              title={t('pr.openPr')}
-              onClick={() => acts.openPr(p.number)}
-              onKeyDown={(e) =>
-                e.target === e.currentTarget
-                && (e.key === 'Enter' || e.key === ' ')
-                && (e.preventDefault(), acts.openPr(p.number))
-              }
-            >
-              <PrBadge pr={p} />
-              <span className="grow trunc">{p.title}</span>
-              {other ? (
-                <button
-                  className="btn sm flex-none"
-                  title={t('pr.toWs', { name: wsLabel(other) })}
-                  onClick={(e) => (e.stopPropagation(), acts.jump(other))}
-                >
-                  <span className="trunc">{wsLabel(other)}</span>
-                  <Icon
-                    name="chevronRight"
-                    size={12}
-                  />
-                </button>
-              ) : (
-                w && <span className="muted">{t('pr.here')}</span>
-              )}
-              <span onClick={(e) => e.stopPropagation()}>
-                <MenuButton
-                  className="icon-btn"
-                  label={t('menu.more')}
-                  first
-                  items={() =>
-                    stackRowItems(
-                      { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
-                      {
-                        openTab: () => acts.openPr(p.number),
-                        newWs: () => acts.newWs(p),
-                        switchTo: () => acts.switchTo(p),
-                        openGh: () => links.git(p.url, host),
-                      },
-                    )
-                  }
-                >
-                  <Icon name="more" />
-                </MenuButton>
-              </span>
-            </div>
-          )
-        })}
+        {stack.toReversed().map((p) => (
+          <StackRow
+            key={p.number}
+            {...o}
+            p={p}
+          />
+        ))}
       </div>
-      <span className="meta">{stack[0]!.base}</span>
+      <span className="meta">{stackBase(stack, pr)}</span>
+    </div>
+  )
+}
+
+// The panel's stack block (pr-stack.html), under the PR's head: StackMap's rows, ⚠ on a layer whose base moved on, the
+// merged layers folded into one row. The head folds it (the app's prefs: one choice a device) and then sums it up.
+export function StackBlock(o: StackProps) {
+  const { pr, stack } = o
+  const [folded, setFolded] = useState(!!prefs().stackFolded),
+    [showMerged, setShowMerged] = useState(false)
+  const top = stack.toReversed(),
+    merged = top.filter((p) => p.state === 'merged' && p.number !== pr.number),
+    open = top.filter((p) => !merged.includes(p))
+  const fold = () => (setFolded(!folded), setPrefs({ stackFolded: !folded }))
+  const row = (p: PullRequest) => (
+    <StackRow
+      key={p.number}
+      {...o}
+      p={p}
+    />
+  )
+  return (
+    <div className="stack-block">
+      <button
+        className="fold-row stack-head"
+        aria-expanded={!folded}
+        onClick={fold}
+      >
+        <Chev />
+        <span className="trunc">
+          {t('pr.stackOf', stackPlace(stack, pr))}
+          {folded && ` · ${stackSum(stack)}`}
+        </span>
+      </button>
+      {folded ? null : (
+        <>
+          {open.map(row)}
+          {merged.length ? (
+            <button
+              className="fold-row stack-merged"
+              aria-expanded={showMerged}
+              onClick={() => setShowMerged(!showMerged)}
+            >
+              <Chev />
+              <span className="grow trunc">
+                {tn('pr.stackMerged', merged.length)}
+                {showMerged ? '' : `: ${merged.map((p) => `#${p.number}`).join(', ')}`}
+              </span>
+            </button>
+          ) : null}
+          {showMerged ? merged.map(row) : null}
+          <span className="meta trunk">{stackBase(stack, pr)}</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+function StackRow({ host, ws, pr, others, acts, p }: StackProps & { p: PullRequest }) {
+  const w = holderOf(p, ws.projectId, others, ws.id),
+    other = w && w.id !== ws.id ? w : undefined
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-current={p.number === pr.number || undefined}
+      className={`row${p.number === pr.number ? ' on' : ''}`}
+      title={t('pr.openPr')}
+      onClick={() => acts.openPr(p.number)}
+      onKeyDown={(e) =>
+        e.target === e.currentTarget
+        && (e.key === 'Enter' || e.key === ' ')
+        && (e.preventDefault(), acts.openPr(p.number))
+      }
+    >
+      <PrBadge pr={p} />
+      <span className="grow trunc">{p.title}</span>
+      {p.state === 'open' && p.behind ? (
+        <span
+          className="stack-behind"
+          role="img"
+          aria-label={t('pr.behindHint')}
+          title={t('pr.behindHint')}
+        >
+          <Icon name="alert" />
+        </span>
+      ) : null}
+      {other ? (
+        <button
+          className="btn sm flex-none"
+          title={t('pr.toWs', { name: wsLabel(other) })}
+          onClick={(e) => (e.stopPropagation(), acts.jump(other))}
+        >
+          <span className="trunc">{wsLabel(other)}</span>
+          <Icon
+            name="chevronRight"
+            size={12}
+          />
+        </button>
+      ) : (
+        w && <span className="muted">{t('pr.here')}</span>
+      )}
+      <span onClick={(e) => e.stopPropagation()}>
+        <MenuButton
+          className="icon-btn"
+          label={t('menu.more')}
+          first
+          items={() =>
+            stackRowItems(
+              { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
+              {
+                openTab: () => acts.openPr(p.number),
+                newWs: () => acts.newWs(p),
+                switchTo: () => acts.switchTo(p),
+                openGh: () => links.git(p.url, host),
+              },
+            )
+          }
+        >
+          <Icon name="more" />
+        </MenuButton>
+      </span>
     </div>
   )
 }

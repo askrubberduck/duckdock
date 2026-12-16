@@ -1,19 +1,20 @@
 /** @jsxImportSource react */
 // The panel's head: the workspace's PR in one row, over every tab. The main area's PR tab is pr-full.tsx, their shared
 // parts pr-parts.tsx.
-import { forgeName } from '../client/prs.ts'
+import { prRole } from '../client/look.ts'
+import { forgeName, holdWords } from '../client/prs.ts'
 import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace } from '../protocol.ts'
-import { stackItems } from './items/pr.ts'
 import { links } from './markdown.tsx'
-import { DOT, PrAction, prMain, prVerdict, type PrActs } from './pr-parts.tsx'
+import { DOT, PrAction, prMain, prVerdict, StackBlock, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { SplitAction } from './ui/ui.tsx'
 
 // The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
-// left, the main action and ⋯ at the right. ⋯: the stack (when there is one), the forge, refresh. sum, failed: the
-// checks' (viewSum). No PR: the branch, so the tabs under it never move.
+// left, the main action and ⋯ at the right. ⋯: the forge, refresh. Under it, the stack's block (pr-stack.html); a
+// layer below that holds the stack's merge gives the words. sum, failed: the checks' (viewSum). No PR: the branch, so
+// the tabs under it never move.
 export function PrHead({
   host,
   ws,
@@ -41,52 +42,61 @@ export function PrHead({
         <span className="xs muted mono trunc">{branch}</span>
       </div>
     )
-  const m = prMain({ ...pr, checks: sum }, ws),
-    [, role, words] = prVerdict(pr, sum, failed),
+  const m = prMain({ ...pr, checks: sum }, ws, stack),
+    [, own, ownWords] = prVerdict(pr, sum, failed),
+    role = m.hold ? (m.hold.why === 'behind' ? 'gh-attention' : prRole(m.hold.pr)) : own,
+    words = m.hold ? holdWords(m.hold) : ownWords,
     openGh = (p: PullRequest) => links.git(p.url, host)
   return (
-    <div
-      className="topbar chrome"
-      data-tone={role}
-    >
-      <span className="hstack gap-2 grow">
-        <SplitAction
-          title={`${pr.title} · ${t('pr.openPr')}`}
-          onClick={() => acts.openPr(pr.number)}
-          extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
-          onExternal={() => openGh(pr)}
-        >
-          <span className={`dot ${DOT[role] ?? 'hollow'}`} />#{pr.number}
-        </SplitAction>
-        <span
-          className="xs muted trunc"
-          title={words}
-        >
-          {words}
-        </span>
-      </span>
-      <PrAction
-        pr={pr}
-        m={m}
-        sum={sum}
-        acts={acts}
-      />
-      <MenuButton
-        key={stack?.map((p) => p.number).join()} // the stack moved: an open menu closes, its rows are other PRs
-        className="icon-btn"
-        label={
-          stack
-            ? t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })
-            : t('menu.more')
-        }
-        items={() => [
-          ...(stack ? [...stackItems({ pr, stack, ws, others }, { ...acts, openGh }), null] : []),
-          { label: t('pr.openOnGh', { forge: forgeName(pr) }), act: () => openGh(pr) },
-          { label: t('pr.refresh'), act: acts.refresh },
-        ]}
+    <>
+      <div
+        className="topbar chrome"
+        data-tone={role}
       >
-        <Icon name="more" />
-      </MenuButton>
-    </div>
+        <span className="hstack gap-2 grow">
+          <SplitAction
+            title={`${pr.title} · ${t('pr.openPr')}`}
+            onClick={() => acts.openPr(pr.number)}
+            extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
+            onExternal={() => openGh(pr)}
+          >
+            <span className={`dot ${DOT[role] ?? 'hollow'}`} />#{pr.number}
+          </SplitAction>
+          <span
+            className="xs muted trunc"
+            title={words}
+          >
+            {words}
+          </span>
+        </span>
+        <PrAction
+          pr={pr}
+          m={m}
+          sum={sum}
+          acts={acts}
+        />
+        <MenuButton
+          className="icon-btn"
+          label={t('menu.more')}
+          items={() => [
+            { label: t('pr.openOnGh', { forge: forgeName(pr) }), act: () => openGh(pr) },
+            { label: t('pr.refresh'), act: acts.refresh },
+          ]}
+        >
+          <Icon name="more" />
+        </MenuButton>
+      </div>
+      {stack ? (
+        <StackBlock
+          key={pr.stack?.number ?? stack[0]!.number} // another stack: its merged layers fold again
+          host={host}
+          ws={ws}
+          pr={pr}
+          stack={stack}
+          others={others}
+          acts={acts}
+        />
+      ) : null}
+    </>
   )
 }

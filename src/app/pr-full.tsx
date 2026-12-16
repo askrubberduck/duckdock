@@ -85,6 +85,7 @@ export function PrFull({
         host={host}
         ws={ws}
         sum={sum}
+        stack={stack}
         acts={acts}
         act={act}
         refresh={() => (again(), acts.refresh())}
@@ -234,6 +235,7 @@ function Head({
   host,
   ws,
   sum,
+  stack,
   acts,
   act,
   refresh,
@@ -245,6 +247,7 @@ function Head({
   host: string
   ws: Workspace
   sum: PullRequest['checks']
+  stack: PullRequest[] | null
   acts: PrActs
   act: Do
   refresh: () => void
@@ -283,7 +286,7 @@ function Head({
       <span className="hstack flex-none">
         <PrAction
           pr={pr}
-          m={prMain({ ...pr, checks: sum }, ws)}
+          m={prMain({ ...pr, checks: sum }, ws, stack)}
           sum={sum}
           acts={acts}
           long
