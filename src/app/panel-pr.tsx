@@ -4,7 +4,7 @@
 import { prRole } from '../client/look.ts'
 import { forgeName, holdWords } from '../client/prs.ts'
 import { t } from '../i18n/index.ts'
-import type { PullRequest, Workspace } from '../protocol.ts'
+import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { DOT, PrAction, prMain, prVerdict, StackBlock, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -22,6 +22,7 @@ export function PrHead({
   sum,
   failed,
   stack,
+  st,
   others,
   branch,
   acts,
@@ -32,6 +33,7 @@ export function PrHead({
   sum: PullRequest['checks']
   failed: number
   stack: PullRequest[] | null
+  st?: WorkspaceStatus | null // the workspace's: a rebase under way shows in the stack block
   others: Workspace[]
   branch?: string | null
   acts: PrActs
@@ -93,6 +95,7 @@ export function PrHead({
           ws={ws}
           pr={pr}
           stack={stack}
+          st={st}
           others={others}
           acts={acts}
         />

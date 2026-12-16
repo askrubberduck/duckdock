@@ -125,6 +125,13 @@ export interface WorkspaceMethods {
   // way (status op, conflicts). push: to the upstream; with none, publishes the branch to origin and sets it; never
   // forced. abort: the merge, rebase, cherry-pick or revert under way. pull and abort are refused while the workspace
   // is busy (as workspace.revert); pull also mid op, and outside a branch.
+  // stackRebase: this workspace's own layer of a stack moved onto onto (the layer below, or the trunk): fetched, its
+  // own commits since it left from (default onto; the branch it was based on before) replayed with rebase --onto, then
+  // pushed with a lease on the upstream commit just fetched. Refused with uncommitted changes, merge commits in the
+  // layer, or upstream commits the branch lacks. A failure other than a conflict aborts the rebase. stackContinue: the
+  // rebase under way continued once no conflict marker is left in its conflicted or staged files, then pushed; refused
+  // when the upstream moved past the branch the rebase started from. A conflict leaves the rebase under way, as pull
+  // does. Both are refused while busy, as pull.
   'workspace.git': WorkspaceStatus
   // One agent's own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here); an agent with none to list, or that cannot be asked, gives []. At most

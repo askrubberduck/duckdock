@@ -1,10 +1,12 @@
-import { run } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 // What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's head and Checks tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
 import { defaultPick } from '../../client/prs.ts'
+import { keepWsStatus, runGit } from '../../client/scope.ts'
 import { loadPrs } from '../../client/store.ts'
-import type { Project } from '../../protocol.ts'
+import { t } from '../../i18n/index.ts'
+import { isKind, type Project } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -43,6 +45,22 @@ export function prActs(d: PrDeps): PrActs | undefined {
     ready: (pr) => prAct('ready', d.call, d.confirm, host, project.id, pr, refresh),
     merge: (pr) => prAct('merge', d.call, d.confirm, host, project.id, pr, refresh),
     mergeStack: (pr, merges) => stackMergeAct(d.call, d.confirm, host, project.id, pr, merges, refresh),
+    stackGit: function go(op, o, force = false): Promise<void> {
+      const id = wsRow.ws.id
+      return runGit(d.call, host, id, op, force, o).then(
+        (st) => {
+          keepWsStatus(host, id, st)
+          if (op !== 'abort' && !st.op && o.onto) notify(t('pr.stackRebased', { onto: o.onto }), 'ok')
+          refresh()
+        },
+        (e: Error) =>
+          isKind(e, 'busy') && !force
+            ? d.confirm(t('git.busyAsk', { why: e.message, op: op === 'abort' ? op : 'rebase' }), t('git.anyway'), () =>
+                go(op, o, true),
+              )
+            : void notify(e),
+      )
+    },
     archive: () => d.archiveWs(wsRow.host, wsRow.ws),
     jump: (w) => d.pickWs(host, w.id),
     switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),

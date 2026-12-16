@@ -134,7 +134,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
 export type PanelView = NonNullable<ReturnType<typeof usePanel>>
 
 // The right column's head: the PR's, over its groups (layout/main-area.tsx).
-export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed }: PanelView) => (
+export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed, st }: PanelView) => (
   <LinkHost.Provider value={host}>
     <PrHead
       host={host}
@@ -143,6 +143,7 @@ export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed }: Pan
       sum={thePr ? viewSum(thePr, v) : null}
       failed={failed}
       stack={stack}
+      st={st}
       others={pr.others}
       branch={branch}
       acts={pr.acts}

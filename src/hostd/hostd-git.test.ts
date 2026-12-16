@@ -193,3 +193,78 @@ test('workspace.git fetch drops the sidebar ahead once the base on origin has th
     Object.assign(diffLimits, was)
   }
 })
+
+// A stack's own layer: the layer below is rewritten on origin, this one moves onto it (its old commits of the lower
+// layer left behind), a conflict stops it until no marker is left (staged or not), and it refuses to drop work: an
+// uncommitted change, or a commit someone pushed to this branch.
+test('workspace.git stackRebase and stackContinue', async () => {
+  const { src, origin } = await moveRig()
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, src, 'worktree')
+  const id = s.workspace.id,
+    dir = s.workspace.dir
+  const op = (o: object) => c.call<WorkspaceStatus>('workspace.git', { id, ...o })
+  const log = async (d: string) => (await git(d, ['log', '--format=%s', 'HEAD'])).trim().split('\n')
+  const put = async (d: string, f: string, text: string, msg: string) => {
+    writeFileSync(join(d, f), text)
+    await git(d, ['add', f])
+    await commit(d, msg)
+  }
+  // the layer below, low, on origin; this workspace's branch on top of it, published
+  const other = await temp()
+  await git(other, ['clone', '-q', origin, '.'])
+  await git(other, ['checkout', '-qb', 'low'])
+  await put(other, 'low.txt', 'low\n', 'low')
+  await git(other, ['push', '-q', '-u', 'origin', 'low'])
+  await git(dir, ['fetch', '-q', 'origin'])
+  await git(dir, ['reset', '-q', '--hard', 'origin/low'])
+  await put(dir, 'mine.txt', 'mine\n', 'mine')
+  const branch = (await op({ op: 'push' })).branch!
+
+  // low rewritten (amended) on origin: mine moves onto it, the old low commit stays behind
+  await put(other, 'low.txt', 'low 2\n', 'low 2')
+  await git(other, ['reset', '-q', '--soft', 'HEAD~2'])
+  await commit(other, 'low rewritten')
+  await git(other, ['push', '-q', '-f'])
+  let now = await op({ op: 'stackRebase', onto: 'low' })
+  expect(now).toMatchObject({ op: null, sync: { ahead: 0, behind: 0 } })
+  expect((await log(dir)).slice(0, 2)).toEqual(['mine', 'low rewritten'])
+  expect(await log(dir)).not.toContain('low')
+
+  // low changes mine.txt too: the rebase stops; markers refuse the continue; resolved, it goes on and pushes
+  await put(other, 'mine.txt', 'theirs\n', 'low touches mine')
+  await git(other, ['push', '-q'])
+  now = await op({ op: 'stackRebase', onto: 'low' })
+  expect(now).toMatchObject({ op: 'rebase', conflicts: ['mine.txt'] })
+  await expect(op({ op: 'stackContinue' })).rejects.toThrow(/mine.txt still has conflict markers/)
+  await git(dir, ['add', 'mine.txt'])
+  await expect(op({ op: 'stackContinue' })).rejects.toThrow(/mine.txt still has conflict markers/)
+  writeFileSync(join(dir, 'mine.txt'), 'both\n')
+  now = await op({ op: 'stackContinue' })
+  expect(now).toMatchObject({ op: null, conflicts: [], sync: { ahead: 0, behind: 0 } })
+  expect((await log(dir)).slice(0, 2)).toEqual(['mine', 'low touches mine'])
+
+  // a push that failed after a rebase leaves origin at this branch's old state: a retry pushes, nothing to pull
+  writeFileSync(join(other, 'low.txt'), 'low 3\n')
+  await git(other, ['commit', '-qa', '--amend', '-m', 'low amended'])
+  await git(other, ['push', '-q', '-f'])
+  await git(dir, ['fetch', '-q', 'origin'])
+  await git(dir, ['rebase', '-q', '--onto', 'origin/low', 'HEAD~1'])
+  now = await op({ op: 'stackRebase', onto: 'low' })
+  expect(now).toMatchObject({ op: null, sync: { ahead: 0, behind: 0 } })
+  expect((await log(dir)).slice(0, 2)).toEqual(['mine', 'low amended'])
+
+  // a change not committed, then a commit pushed to this branch elsewhere: both refused, nothing moves
+  await put(other, 'low.txt', 'low 4\n', 'low 4')
+  await git(other, ['push', '-q'])
+  writeFileSync(join(dir, 'mine.txt'), 'dirty\n')
+  await expect(op({ op: 'stackRebase', onto: 'low' })).rejects.toThrow(/uncommitted changes/)
+  await git(dir, ['checkout', '--', 'mine.txt'])
+  const third = await temp()
+  await git(third, ['clone', '-q', '-b', branch, origin, '.'])
+  await put(third, 'theirs.txt', 'theirs\n', 'theirs')
+  await git(third, ['push', '-q'])
+  await expect(op({ op: 'stackRebase', onto: 'low' })).rejects.toThrow(/1 commit\(s\) this workspace lacks/)
+  expect((await log(dir)).slice(0, 2)).toEqual(['mine', 'low amended'])
+  c.close()
+})

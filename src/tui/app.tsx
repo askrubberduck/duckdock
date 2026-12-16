@@ -473,6 +473,7 @@ export function App({ deps }: { deps: AppDeps }) {
     restartHostd: wsOps.restartHostd,
     restoreWs: wsOps.restoreWs,
     stackStep: wsOps.stackStep,
+    stackRebase: wsOps.stackRebase,
     script: scripts.script,
   })
   const act = acts({

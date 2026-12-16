@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { flights } from '../cache.ts'
@@ -177,9 +177,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     })
     if (r.code === 0) return
     const why = capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, 'head', '').trim()
-    throw new Error(`git ${args[0]}: ${why || (r.code === null ? 'no answer within 60 s' : `exit ${r.code}`)}`)
+    const cmd = args.find((a) => !a.startsWith('-') && !a.includes('='))
+    throw new Error(`git ${cmd}: ${why || (r.code === null ? 'no answer within 60 s' : `exit ${r.code}`)}`)
   }
 
+  const readText = (f: string) => {
+    try {
+      return readFileSync(f, 'utf8')
+    } catch {
+      return '' // gone (a deleted side): no markers
+    }
+  }
   // workspace.status, see protocol.ts.
   async function wsStatus(id: WorkspaceId): Promise<WorkspaceStatus> {
     const w = mustWs(id)
@@ -826,7 +834,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
     // workspace.git, see protocol.ts.
     workspaceGit(p: Params<'workspace.git'>) {
-      const changes = p.op === 'pull' || p.op === 'abort'
+      const changes = p.op !== 'fetch' && p.op !== 'push'
       return serial(
         p.id,
         async () => {
@@ -837,14 +845,112 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             const why = busyWhy(w.id)
             if (why && !p.force) throw new HostError('busy', why)
           }
-          const op = await gitOp(dir)
+          const op = await gitOp(dir),
+            o = settings.remote(w.projectId)
+          const upstream = () => tryGit(dir, ['rev-parse', '-q', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
+          const upSha = (b = '') => tryGit(dir, ['rev-parse', '-q', '--verify', `${b}@{upstream}`])
+          // A rebased layer goes up over its old self. The lease names the upstream commit read after the last fetch:
+          // a push that someone made since is refused, whatever a later fetch did to the tracking ref.
+          const pushLayer = async (lease: string | null) => {
+            if (await gitOp(dir)) return // a conflict stopped the rebase: Continue pushes
+            const up = await tryGit(dir, ['rev-parse', '-q', '--symbolic-full-name', '@{upstream}'])
+            if (!up || !lease) return netGit(dir, ['push', '-u', o, 'HEAD'])
+            const name = up.startsWith(`refs/remotes/${o}/`) ? up.slice(`refs/remotes/${o}/`.length) : null
+            // a layer that tracks another branch (the one below) never force-pushes over it
+            if (name !== (await checkedOut(dir)))
+              throw new Error(`the branch tracks ${up}, not its own; push it by hand`)
+            await netGit(dir, ['push', `--force-with-lease=refs/heads/${name}:${lease}`, o, `HEAD:refs/heads/${name}`])
+          }
+          // the rebase stopped: a conflict keeps it for the human; anything else goes back
+          const stopped = async (e: unknown) => {
+            if (!(await gitOp(dir))) throw e
+            if (await tryGit(dir, ['diff', '--name-only', '--diff-filter=U']).then((u) => !!u)) return
+            await tryGit(dir, ['rebase', '--abort'])
+            throw e
+          }
           if (p.op === 'abort') {
             if (!op) throw new Error('no merge or rebase under way')
             await git(dir, [op, '--abort'])
-          } else if (p.op === 'fetch') await netGit(dir, ['fetch', '--prune', settings.remote(w.projectId)])
-          else if (p.op === 'push') {
-            const up = await tryGit(dir, ['rev-parse', '-q', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
-            await netGit(dir, up ? ['push'] : ['push', '-u', settings.remote(w.projectId), 'HEAD'])
+          } else if (p.op === 'fetch') await netGit(dir, ['fetch', '--prune', o])
+          else if (p.op === 'push') await netGit(dir, (await upstream()) ? ['push'] : ['push', '-u', o, 'HEAD'])
+          else if (p.op === 'stackContinue') {
+            if (op !== 'rebase') throw new Error('no rebase under way')
+            const list = async (args: string[]) => ((await tryGit(dir, args)) ?? '').split('\0').filter(Boolean)
+            const files = await list(['diff', '--name-only', '-z', '--diff-filter=U']),
+              staged = await list(['diff', '--cached', '--name-only', '-z', 'HEAD'])
+            const all = [...new Set([...files, ...staged])] // a staged file may have changed again since
+            const marked = all.find((f) => /^(<{7}|>{7})( |$)/m.test(readText(join(dir, f))))
+            if (marked) throw new Error(`${marked} still has conflict markers; resolve them first`)
+            await netGit(dir, ['fetch', '--prune', o])
+            // the branch before the rebase must hold what is on origin now, or the push would drop a newer push;
+            // HEAD is detached mid rebase, so the branch comes from the rebase's own state
+            const state = async (f: string) => {
+              const at = await tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-path', `rebase-merge/${f}`])
+              return at ? readText(at).trim() : ''
+            }
+            const head = await state('head-name'),
+              from = await state('orig-head')
+            const lease = head ? await upSha(head.replace(/^refs\/heads\//, '')) : null // <b>@{upstream} wants a short name
+            if (lease && (!from || (await tryGit(dir, ['merge-base', '--is-ancestor', lease, from])) === null))
+              throw new Error(`the branch on ${o} moved during the rebase; abort and rebase again`)
+            if (all.length) await git(dir, ['add', '-A', '--', ...all])
+            await netGit(dir, ['rebase', '--continue']).catch(stopped)
+            await pushLayer(lease)
+          } else if (p.op === 'stackRebase') {
+            if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
+            if (!(await checkedOut(dir)))
+              throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
+            if (!p.onto) throw new Error('stackRebase needs onto: the branch below')
+            if (await tryGit(dir, ['status', '--porcelain', '--untracked-files=no']).then((s) => !!s))
+              throw new Error(`workspace ${w.name} has uncommitted changes; commit them first`)
+            const below = await checkBranch(w.repoPath, p.from ?? p.onto)
+            const onto = `refs/remotes/${o}/${await checkBranch(w.repoPath, p.onto)}`
+            // Where this layer's own commits start, read before the fetch prunes a merged layer's branch: the tip of
+            // the layer below that it left, from its reflog (fork-point) when that layer was rewritten since, else
+            // the common commit. A fork-point that would drop a commit the rewritten layer no longer holds falls
+            // back to the common commit: a replay may conflict, a drop loses work.
+            // ponytail: a below already pruned here leaves the trunk's common commit, so a squash-merged layer's
+            // commits replay too and may conflict; the conflict shows, as any.
+            const left = async (r: string) => {
+              if (!(await hasRef(dir, r))) return null
+              const plain = await tryGit(dir, ['merge-base', r, 'HEAD'])
+              const fork = await tryGit(dir, ['merge-base', '--fork-point', r, 'HEAD'])
+              if (!fork || !plain || fork === plain) return plain
+              const lost = await tryGit(dir, ['cherry', r, fork, plain])
+              return lost?.split('\n').some((l) => l.startsWith('+')) ? plain : fork
+            }
+            const start =
+              (await left(`refs/remotes/${o}/${below}`)) ?? (await left(`refs/heads/${below}`)) ?? (await left(onto))
+            await netGit(dir, ['fetch', '--prune', o])
+            if (!(await hasRef(dir, onto))) throw new Error(`no branch ${p.onto} on ${o}`)
+            if (!start) throw new Error(`this branch shares no commit with ${p.onto}`)
+            if (await tryGit(dir, ['rev-list', '--merges', `${start}..HEAD`]).then((m) => !!m))
+              throw new Error('this layer has merge commits; rebase it by hand')
+            const lease = await upSha()
+            // Origin at a state this branch once had (a push failed after an earlier rebase) lacks nothing: a pull
+            // there would bring back the lower layer's old commits.
+            const had = (
+              (await tryGit(dir, ['log', '-g', '-n', '100', '--format=%H', `refs/heads/${await checkedOut(dir)}`]))
+              ?? ''
+            ).split('\n')
+            const held = lease && (await tryGit(dir, ['rev-list', '--count', lease, '--not', ...had.filter(Boolean)]))
+            const lacks =
+              held !== '0'
+              && lease
+              && (await tryGit(dir, ['rev-list', '--count', '--right-only', '--cherry-pick', 'HEAD...@{upstream}']))
+            if (lacks && lacks !== '0')
+              throw new Error(`the branch on ${o} has ${lacks} commit(s) this workspace lacks; pull first`)
+            await netGit(dir, [
+              '-c',
+              'rebase.autoStash=false',
+              '-c',
+              'rebase.updateRefs=false',
+              'rebase',
+              '--onto',
+              onto,
+              start,
+            ]).catch(stopped)
+            await pushLayer(lease)
           } else {
             if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
             if (!(await checkedOut(dir)))

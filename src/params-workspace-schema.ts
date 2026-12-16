@@ -124,9 +124,12 @@ export const WORKSPACE_PARAMS = {
   'workspace.git': P({
     ...rid,
     ...ws,
-    op: rule<'fetch' | 'pull' | 'push' | 'abort'>('fetch, pull, push or abort', (v) =>
-      ['fetch', 'pull', 'push', 'abort'].includes(v as string),
+    op: rule<'fetch' | 'pull' | 'push' | 'abort' | 'stackRebase' | 'stackContinue'>(
+      'fetch, pull, push, abort, stackRebase or stackContinue',
+      (v) => ['fetch', 'pull', 'push', 'abort', 'stackRebase', 'stackContinue'].includes(v as string),
     ),
+    onto: upTo(255).optional(), // stackRebase: the branch below
+    from: upTo(255).optional(), // stackRebase: the branch it was based on before (a merged layer's)
     force: bool.optional(), // pull or abort in a busy workspace: its chats keep working
   }),
   'workspace.history': P({ ...ws, agent }),
