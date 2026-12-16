@@ -32,7 +32,6 @@ export function useChat(m: ChatModel) {
   // and the project's ticket listing.
   const { lane } = useChatLane(client, tickets.view, cur?.host.name, cur?.session, {
     origin,
-    tracker: true,
     connected: cur?.host.connected,
     chat: cur?.key,
     list: tickets.list,

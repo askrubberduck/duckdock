@@ -54,12 +54,12 @@ type Act = <M extends 'factory.resolve' | 'factory.answer' | 'factory.dispute' |
 // subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
 export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
 
-// The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
+// The chat's lane, or null when it belongs to no ticket.
 export function useLane(
   client: WsClient,
   host: string,
   s: Session | undefined,
-  opts: { origin?: string; tracker: boolean; title?: string },
+  opts: { origin?: string; tracker?: boolean },
 ): Lane | null {
   const { lane: d, view, fl } = useChatLane(client, client.tickets.view, host, s, opts)
   if (!d) return null

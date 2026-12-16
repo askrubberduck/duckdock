@@ -44,8 +44,6 @@ export function useWorkspaceGit({
   // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
     origin: project?.approvedOrigin ?? undefined,
-    tracker: !!linked || (!!tl && !tl.unset),
-    title: tl?.tickets.find((x) => x.key === linked?.key && x.tracker === linked.tracker)?.title,
   })
   const prsOf = (host: string, projectId: ProjectId) => peekPrs(host, projectId)?.prs ?? []
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt)

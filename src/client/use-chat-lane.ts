@@ -15,11 +15,11 @@ import { type Client } from './types.ts'
 const LISTED_MS = 5 * 60_000
 const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
 
-// s: the chat, undefined for none. origin: its project's tracker scope. tracker: the view is asked. title: the
-// tracker listing's, for a chat with neither item nor view. connected: its host is up (the list is read only then).
-// chat: the chat's key, set to ask the view again for each chat. list: set to read the origin's ticket listing as a
-// chat opens, again once older than LISTED_MS or gone from the store (a failure is asked again next time): the keys in
-// its text link by it (ticket-links.ts).
+// s: the chat, undefined for none. origin: its project's tracker scope. tracker false: the view is not asked (the
+// ticket page has its own). connected: its host is up (the list is read only then). A chat with neither item nor view
+// takes its linked ticket's title from the tracker listing. chat: the chat's key. list: set to read the origin's
+// ticket listing as a chat opens, again once older than LISTED_MS or gone from the store (a failure is asked again
+// next time): the keys in its text link by it (ticket-links.ts).
 export function useChatLane(
   client: Pick<Client, 'call' | 'on'>,
   view: Tickets['view'],
@@ -27,8 +27,7 @@ export function useChatLane(
   s: Session | undefined,
   o: {
     origin?: string
-    tracker: boolean
-    title?: string
+    tracker?: boolean
     connected?: boolean
     chat?: string
     list?: Tickets['list']
@@ -43,14 +42,14 @@ export function useChatLane(
       s?.workspace.projectId,
       !!(key || s?.kind === 'builder' || s?.kind === 'reviewer') && o.connected !== false,
     )?.v ?? null
-  // the view under the deps it was asked with: another chat's is never shown
-  const dep =
-    o.chat !== undefined
-      ? `${o.chat}/${tracker}/${key}`
-      : `${host}/${s?.workspace.id}/${key}/${tracker}/${o.origin}/${o.tracker}`
+  // the view under the deps it was asked with: another ticket's is never shown. Not asked once the listing says no
+  // tracker is set up (it would fail); asked before the listing comes.
+  const tl = o.origin ? peekTickets(o.origin) : undefined,
+    ask = o.tracker !== false && !tl?.unset
+  const dep = `${host}/${s?.workspace.id}/${key}/${tracker}/${o.origin}/${ask}`
   const [got, setGot] = useState<{ dep: string; v: TicketView | null }>()
   useEffect(() => {
-    if (!key || !o.tracker) return void setGot({ dep, v: null })
+    if (!key || !ask) return void setGot({ dep, v: null })
     let live = true
     view(key, o.origin, false, tracker).then(
       (v) => live && setGot({ dep, v }),
@@ -71,6 +70,8 @@ export function useChatLane(
   const ticket = tv && { title: tv.ticket.title, body: tv.body, read: tv.fetchedAt }
   const run = s && prRun(s, fl)
   const reviews = useReviews(client, host ?? '', run)?.v
-  const lane = s ? chatLane(s, fl, ticket, o.title ?? '', reviews ?? []) : null
+  const linked = s?.workspace.ticket,
+    title = tl?.tickets.find((x) => x.key === linked?.key && x.tracker === linked.tracker)?.title
+  const lane = s ? chatLane(s, fl, ticket, title, reviews ?? []) : null
   return { lane, view: tv, fl }
 }
