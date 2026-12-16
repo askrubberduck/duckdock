@@ -54,12 +54,12 @@ export function updateBox(
           ? `${t('selfUpdate.toastNew')} ${tn('selfUpdate.toastBusy', chats.length)}`
           : t('selfUpdate.toastNew')
   const buttons = !now
-    ? [btn(t('tui.selfUpdate.copy'), () => copyOut(HAND_CMD)), x]
+    ? [btn(t('chat.copy'), () => copyOut(HAND_CMD)), x]
     : o.k === 'wait'
-      ? [btn(t('tui.selfUpdate.now'), now), btn(t('tui.selfUpdate.unwait'), unwait, 'dim')]
+      ? [btn(t('selfUpdate.now'), now), btn(t('selfUpdate.unwait'), unwait, 'dim')]
       : o.k === 'busy'
-        ? [btn(t('tui.selfUpdate.whenQuiet'), () => wait(latest), 'pri'), btn(t('tui.selfUpdate.now'), now), x]
-        : [btn(t('tui.selfUpdate.update'), now, 'pri'), x]
+        ? [btn(t('selfUpdate.whenQuiet'), () => wait(latest), 'pri'), btn(t('selfUpdate.now'), now), x]
+        : [btn(t('selfUpdate.update'), now, 'pri'), x]
   return (
     <box
       position="absolute"
