@@ -674,6 +674,11 @@ html.phone .strip .decision-actions > .ghost {
   flex: none;
   order: -1;
 }
+/* the ⋯ of the rare answers (chat-composer.tsx RareAnswers): a square at the row's end */
+html.phone .strip .decision-actions > .icon-only {
+  flex: none;
+  width: var(--touch);
+}
 html.phone .strip .decision-actions > :is(.solid, .accent, .plan) {
   flex-basis: 100%;
   order: 9;
