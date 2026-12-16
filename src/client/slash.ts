@@ -3,10 +3,36 @@
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
+import { labsTyped, type Lab } from './labs.ts'
+import { labOn } from './scope.ts'
 import type { Client } from './types.ts'
 
-// duckdock's own, run by the send (acts/chat.ts, the TUI's) instead of being sent as text; they shadow an agent's same name.
-export const builtins = (): SlashCommand[] => [{ name: 'compact', description: t('chat.slashCompact') }]
+// duckdock's own, run by the send (acts/chat.ts, the TUI's) instead of being sent as text; they shadow an agent's same
+// name. btw: the chat takes an aside (canSubchat), so /btw is listed.
+const builtins = (btw: boolean): SlashCommand[] => [
+  { name: 'compact', description: t('chat.slashCompact') },
+  ...(btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : []),
+]
+// A frontend's own command named as a lab shows only with that lab on; /labs only once typed whole.
+const LAB_CMDS: Lab[] = ['factory', 'board', 'views']
+export const offLab = (name: string) => LAB_CMDS.some((l) => l === name && !labOn(l))
+export const unlisted = (name: string, q: string) => (name === 'labs' && !labsTyped(q)) || offLab(name)
+
+// The menu for a "/" word (slashAt): duckdock's own first, then the agent's cmds. own: the composer is a chat's (a new
+// chat's runs none of duckdock's own); they list only while the word is the whole text, as a send runs them only then.
+// extra: the frontend's own commands, each unless unlisted.
+export const slashList = (
+  at: { q: string; whole: boolean },
+  cmds: SlashCommand[],
+  own?: { btw: boolean; extra?: SlashCommand[] },
+): SlashCommand[] =>
+  slashMatches(
+    [
+      ...(own && at.whole ? [...builtins(own.btw), ...(own.extra ?? []).filter((c) => !unlisted(c.name, at.q))] : []),
+      ...cmds,
+    ],
+    `/${at.q}`,
+  ) ?? []
 
 // Prefix matches first, then substring ones, each in list order (first of a name wins). null: not a name being typed.
 export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[] | null {

@@ -269,7 +269,6 @@ export function App({ deps }: { deps: AppDeps }) {
     slashMid: comp.slashMid,
     slashQ: comp.slashQ,
     slashShut: comp.slashShut,
-    viewsOn: views.viewsOn,
     asking: prompts.asking,
     questing: prompts.questing,
   })
@@ -300,7 +299,6 @@ export function App({ deps }: { deps: AppDeps }) {
   const wsOps = useWsOps({
     call,
     shared,
-    offLab: slash.offLab,
     at: nav.at,
     focusRef: nav.focusRef,
     pickWs: nav.pickWs,
