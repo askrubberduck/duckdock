@@ -2,6 +2,7 @@
 // A string is its error. While open, on and not serving (look.ts notServing): the status again 3 s after the last
 // answer, one at a time, so the Add row comes once the node is up. Stopped when the screen closes or access is off or
 // serving. Each write counts: a poll's answer that comes after a newer write (a toggle, an address, a move) is dropped.
+// stale: a write that failed counts too, as the panel may have applied it.
 import { useEffect, useRef, useState } from 'react'
 
 import type { RemoteStatus } from '../serve-schema.ts'
@@ -12,7 +13,8 @@ const POLL_MS = 3000
 export function useRemoteAccess(status: () => Promise<RemoteStatus>, open: boolean) {
   const [access, put] = useState<RemoteStatus | string | null>(null)
   const writes = useRef(0)
-  const setAccess = (s: RemoteStatus | string) => (writes.current++, put(s))
+  const stale = () => void writes.current++
+  const setAccess = (s: RemoteStatus | string) => (stale(), put(s))
   const down = open && typeof access === 'object' && !!access && !!notServing(access)
   useEffect(() => {
     if (!down) return
@@ -31,5 +33,5 @@ export function useRemoteAccess(status: () => Promise<RemoteStatus>, open: boole
     next()
     return () => ((stop = true), clearTimeout(timer))
   }, [down])
-  return [access, setAccess] as const
+  return [access, setAccess, stale] as const
 }

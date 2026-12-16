@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
 import { accessBadge, devicePlaces, deviceWhere, notServing } from '../client/look.ts'
+import { useRemoteAccess } from '../client/remote-access.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr } from '../serve-schema.ts'
@@ -68,15 +69,12 @@ export function DevicesPage({
   open: (url: string) => void
 }) {
   const [list, err, reload] = useLoad(() => api.list(), [])
-  const [st, setSt] = useState<RemoteStatus | null>(null)
-  const acc = useSave()
-  useEffect(() => void acc.go(() => api.status().then(setSt)), []) // a failure shows in the section
   // On but not serving yet (launchd starting it, tailscale catching up): asked again until it serves or is turned off.
-  useEffect(() => {
-    if (!st?.on || !st.why) return
-    const poll = setInterval(() => void api.status().then(setSt, () => {}), 3000)
-    return () => clearInterval(poll)
-  }, [st?.on, st?.why])
+  // Only statuses go in: a failure shows in its section.
+  const [access, setSt, stale] = useRemoteAccess(api.status, true)
+  const st = typeof access === 'string' ? null : access
+  const acc = useSave()
+  useEffect(() => void acc.go(() => api.status().then(setSt)), [])
   const [code, setCode] = useState<(Issued & { at: number }) | null>(null)
   const [name, setName] = useState('iPhone')
   const [del, setDel] = useState<Device | null>(null)
@@ -95,7 +93,7 @@ export function DevicesPage({
   const at = st?.at ?? 'local'
   const mv = useSave()
   const ad = useSave()
-  const addr = (a: RemoteAddr) => ad.go(() => api.addr(a).then(setSt))
+  const addr = (a: RemoteAddr) => ad.go(() => api.addr(a).then(setSt)).then((ok) => (ok || stale(), ok))
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null)
   const move = (to: string) =>
     api.move
@@ -109,7 +107,7 @@ export function DevicesPage({
         setCode(null)
         await reload()
       })
-      .then((ok) => !ok && setMoving(null))
+      .then((ok) => !ok && (stale(), setMoving(null)))
   const where = devicePlaces(hosts, at)
   const down = st ? notServing(st) : undefined,
     act = down?.act
@@ -144,7 +142,7 @@ export function DevicesPage({
               aria-label={t('devices.access')}
               checked={!!st?.on}
               disabled={!st || acc.busy}
-              onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))}
+              onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt)).then((ok) => ok || stale())}
             />
           </>
         }

@@ -65,6 +65,7 @@ function build(st: RemoteStatus, hosts: string[], over: Partial<Parameters<typeo
       setPop: () => {},
       setAccess: () => {},
       setMoving: () => {},
+      stale: () => {},
       refreshDevices: () => Promise.resolve(),
       connectedHosts: () => hosts,
       openLink: () => {},

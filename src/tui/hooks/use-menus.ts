@@ -472,6 +472,7 @@ export function useMenus(d: {
                                                           setPop,
                                                           setAccess: devices.setAccess,
                                                           setMoving: devices.setMoving,
+                                                          stale: devices.stale,
                                                           refreshDevices: devices.refreshDevices,
                                                           connectedHosts,
                                                           openLink: (u) => links.openLink(u, 'app'),
