@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 // The ticket lane in a chat (DD-41, client/ticket-lane.ts): the pin under the chat bar, the task card heading the feed, this
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
-// factory.list of the chat's project is read while the chat shows a ticket (factory-reads.ts useFactoryList), and its run's review rounds once it has a PR; an answer goes
+// factory.list of the chat's project is read while the chat shows a ticket (client/use-chat-lane.ts), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, type ReactNode, useState } from 'react'
 
-import { readFactory, useFactoryList, useReviews } from '../client/factory-reads.ts'
+import { readFactory } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   classTip,
@@ -23,17 +23,8 @@ import {
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
-import {
-  briefOf,
-  type Card,
-  chatLane,
-  type LaneData,
-  needText,
-  opens,
-  type Pin,
-  prRun,
-  type Task,
-} from '../client/ticket-lane.ts'
+import { briefOf, type Card, type LaneData, needText, opens, type Pin, type Task } from '../client/ticket-lane.ts'
+import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
   type FactoryItem,
@@ -45,14 +36,13 @@ import {
   type SessionId,
   prNumber,
 } from '../protocol.ts'
-import { sessionTracker, sessionTicket, type Ticket } from '../tickets-shared.ts'
+import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { ConfirmDialog, Fold } from './ui/ui.tsx'
 
@@ -71,26 +61,13 @@ export function useLane(
   s: Session | undefined,
   opts: { origin?: string; tracker: boolean; title?: string },
 ): Lane | null {
-  const key = s && sessionTicket(s)
-  const project = s?.workspace.projectId
-  const fl = useFactoryList(client, host, project, !!key || s?.kind === 'builder' || s?.kind === 'reviewer')?.v ?? null
-  const [view] = useLoad(
-    () =>
-      key && opts.tracker
-        ? client.tickets.view(key, opts.origin, false, s && sessionTracker(s))
-        : Promise.resolve(null),
-    [host, s?.workspace.id, key, s && sessionTracker(s), opts.origin, opts.tracker],
-  )
-  const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null
-  const run = s && prRun(s, fl)
-  const reviews = useReviews(client, host, run)?.v
-  const d = s && chatLane(s, fl, ticket, opts.title, reviews ?? [])
+  const { lane: d, view, fl } = useChatLane(client, client.tickets.view, host, s, opts)
   if (!d) return null
   // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text). The cast:
   // TypeScript cannot see that a generic method's params rebuild from their parts.
   const act: Act = (method, p) =>
     client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as Params<typeof method>).then(
-      () => void readFactory(client.call, host, project).catch(() => {}),
+      () => void readFactory(client.call, host, s?.workspace.projectId).catch(() => {}),
       (e: Error) => {
         notify(e)
         throw e
