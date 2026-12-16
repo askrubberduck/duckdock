@@ -33,8 +33,6 @@ export function useChanges(m: ChangesModel) {
   useGitPoll(call, at && w && { host: at.h.name, ws: w.id, up: at.h.connected }, st, () => setDiffTick((n) => n + 1), {
     fetch: false,
   })
-  // f P U: workspace.git fetch, pull, push on the selected workspace; gitBusy: the one running, for the workspace view.
-  const [gitBusy, setGitBusy] = useState<{ for: string; op: 'fetch' | 'pull' | 'push' } | null>(null)
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases, as a b: pick; one no
   // longer offered falls back to the default pick), or what is not committed, one commit, or the selected chat's turn
   // N ([ ]).
@@ -128,11 +126,8 @@ export function useChanges(m: ChangesModel) {
     setDiffTick,
     asTree,
     setAsTree,
-    statusKey,
     stErr,
     st,
-    gitBusy,
-    setGitBusy,
     vs,
     diffKey,
     files,

@@ -21,7 +21,7 @@ import { Md } from '../transcript-text.tsx'
 import { C, Click, type Row, textRow } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
-  & Pick<Changes, 'gitBusy' | 'st' | 'stErr' | 'statusKey'>
+  & Pick<Changes, 'st' | 'stErr'>
   & Pick<ProjectTrust, 'trustV'> & {
     at: Place
     port: string
@@ -32,7 +32,7 @@ type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
   }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { art, arts, at, gitBusy, mainRef, port, st, stErr, statusKey, syntax, threads, trustV, wsCur } = m
+  const { art, arts, at, mainRef, port, st, stErr, syntax, threads, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
   if (w && art)
@@ -112,7 +112,6 @@ export function wsView(m: WsViewModel) {
         w={w}
         st={st}
         err={stErr}
-        busy={gitBusy?.for === statusKey ? gitBusy.op : undefined}
         arts={arts}
       />
     </scrollbox>
