@@ -178,7 +178,7 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
 // The watch of the same family as the product (claude, its only agent): no independent check.
 export const sameFamily = (c?: FactorySettings) => {
   const m = c?.product && c.watch?.model
-  return !!m && m.agent !== 'typesafe' && AGENT_TRAITS[m.agent].anthropic
+  return !!m && m.agent === 'claude' && AGENT_TRAITS[m.agent].anthropic
 }
 // A project on the screen (client/factory-screen.ts).
 export type FactoryProject = ScreenProject

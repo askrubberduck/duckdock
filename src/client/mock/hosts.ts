@@ -13,6 +13,8 @@ import {
   originMoved,
   repoApplies,
   repoEnv,
+  typesafeShim,
+  typesafeView,
   repoLayer,
   trustColor,
   trustState,
@@ -663,7 +665,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         )
         return {
           app: a,
-          host: h,
+          host: typesafeView(h),
           ...(run.missing.length && { sharedMissing: run.missing }),
           effective: effective(h, null, undefined, shared),
           source: null,
@@ -688,7 +690,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const repo = own ? { ...stored, ...(stored!.env && { env: own.env }) } : undefined
       return {
         app: a,
-        host: h,
+        host: typesafeView(h),
         ...(stored && { repo: stored }),
         ...(stored && !repo && { repoHeld: true as const }),
         ...(opted && { useRepo: true as const }),
@@ -710,7 +712,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
     },
     'settings.setHost': (host, p) => {
-      const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch)),
+      const v = checkHost(merge(hostSettings.get(host) ?? {}, typesafeShim(p.patch))),
         was = hostSettings.get(host)?.kits?.dir
       // As hostd's library move; the mock keeps no folders, so it cannot refuse a target that holds a library.
       if (v.kits?.dir !== was) mods().kitsMoveDir(host)
@@ -718,7 +720,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       mods().refreshLimits(host)
       // as hostd: the kits' redo (a group moved: its content goes, the old group's leaves)
       emit({ type: 'kits', host, library: !!p.patch && typeof p.patch === 'object' && 'kits' in p.patch })
-      return v
+      return typesafeView(v)
     },
     'settings.labs': (host, p) => {
       fromHub(host)

@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { oneShotOptions } from '../adapters/claude.ts'
-import { TYPESAFE_CREDIT_USD } from '../protocol.ts'
+import { TYPESAFE_CREDIT_USD, providerOf } from '../protocol.ts'
 import {
   ask,
   askerOf,
@@ -14,6 +14,7 @@ import {
   parse,
   SYSTEMONE_SYSTEM,
   systemoneAnswers,
+  systemonePort,
   UNCLEAR,
   type Backend,
   type Question,
@@ -147,7 +148,7 @@ test("typesafe: the host's url and model, typesafe:<model> over the model; each 
   )) as typeof fetch
   const o = {
     ...env,
-    typesafe: { model: 'jev-host', url: 'https://typesafe.example/v2//' },
+    decision: { typesafe: { model: 'jev-host', url: 'https://typesafe.example/v2//' } },
     used: (...x: unknown[]) => void used.push(x),
   }
   const q: Question[] = [{ id: 'q', type: 'yesno', text: 'Q?' }]
@@ -174,6 +175,45 @@ test('typesafe: credits only from a finite X-System-One-Credits, charged even wh
     await ask('s', q, askerOf({ agent: 'typesafe', model: 'm' }, o, 5))
   }
   expect(used.map((x) => x[2])).toEqual([4 * TYPESAFE_CREDIT_USD, undefined, undefined])
+})
+
+test('[decision.respan] of protocol systemone: respan:span-02 posts there with its key; a name the host lacks is unclear; reasoning goes into the body', async () => {
+  const calls: any[] = []
+  globalThis.fetch = (async (url: string, init: RequestInit) => (
+    calls.push({
+      url,
+      auth: (init.headers as Record<string, string>).authorization,
+      body: JSON.parse(String(init.body)),
+    }),
+    Response.json({ model: 'span-02', answers: { q: { noul: 0.95 } } })
+  )) as typeof fetch
+  const o = {
+    ...env,
+    secret: (n: string) => (n === 'RESPAN_KEY' ? 'rk' : undefined),
+    decision: { respan: { protocol: 'systemone', url: 'https://respan.example/v1/', key: 'RESPAN_KEY' } } as const,
+  }
+  const q: Question[] = [{ id: 'q', type: 'yesno', text: 'Q?' }]
+  expect((await ask('s', q, askerOf({ agent: 'respan', model: 'span-02' }, o, 5))).answers[0]).toMatchObject({
+    answer: 'yes',
+    p: 0.95,
+  })
+  expect(calls[0]).toMatchObject({
+    url: 'https://respan.example/v1/systemone',
+    auth: 'Bearer rk',
+    body: { model: 'span-02' },
+  })
+  expect(calls[0].body.reasoning).toBeUndefined()
+  expect((await ask('s', q, askerOf({ agent: 'nope', model: 'x' }, o, 5))).answers[0]).toMatchObject({
+    answer: UNCLEAR,
+    p: 0,
+    reason: 'no decision provider nope on this host',
+  })
+  await systemonePort(providerOf(o.decision, 'respan')!, o).ask('s', q, {
+    model: 'span-02',
+    reasoning: 'on',
+    budgetMs: 800,
+  })
+  expect(calls[1].body.reasoning).toEqual({ mode: 'on', budget_ms: 800 })
 })
 
 test("claude: ask loops decide() a question at a time; a score's levels are its options by index", async () => {

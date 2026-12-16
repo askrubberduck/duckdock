@@ -5,7 +5,7 @@
 // reviewer that answers auto chats' asks next.
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { configLabel } from '../client/models.ts'
+import { configLabel, typesafeOf } from '../client/models.ts'
 import {
   DECISIONS,
   draftOf,
@@ -337,14 +337,14 @@ export function PermissionsPage({
           >
             {over(
               own?.review?.model !== undefined,
-              configLabel(inh.review, hs.typesafe?.model),
+              configLabel(inh.review, typesafeOf(hs).provider.model),
               reviewerPatch(inh.review),
               reviewerPatch(null),
               t('perm.reviewer'),
               gateMenu({
                 call: client.call,
                 host: h.name,
-                typesafe: hs.typesafe?.model,
+                typesafe: typesafeOf(hs).provider.model,
                 cur: own?.review?.model,
                 set: (c) => void s.go(() => write(reviewerPatch(c ?? (app ? null : false)))),
                 note: t('perm.reviewerModel'),

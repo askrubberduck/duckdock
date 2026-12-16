@@ -6,6 +6,7 @@ import { AGENT_TRAITS } from './agents.ts'
 import {
   AGENTS,
   DECIDE_QUESTIONS,
+  DECISION_PROTOCOLS,
   CHANNEL_PICKS,
   FACTORY_AUTO_FROM,
   FACTORY_KIND,
@@ -193,12 +194,20 @@ export const agentConfig = z.strictObject(
   TABLE,
 )
 export type AgentConfig = z.infer<typeof agentConfig>
-// A gate's model (watch.model, decide.model): claude or TypeSafe, never an agent with tools (protocol.ts gateSpec);
+// A decision provider's name (HostSettings.decision): never an agent's, nor a pick's key (merge takes model and
+// builder whole at any depth).
+const DECISION_NAME = /^[a-z][a-z0-9-]{0,39}$/
+const decisionName = (v: unknown): v is string =>
+  isStr(v)
+  && DECISION_NAME.test(v)
+  && !([...AGENTS, 'model', 'builder', 'effort', 'fast'] as readonly string[]).includes(v)
+// A gate's model (watch.model, decide.model): claude or a decision provider by name (typesafe, or the host's
+// [decision.<name>]; nothing checks it on a write: a name the host lacks answers unclear at the call), never an agent with tools (protocol.ts gateSpec);
 // false turns a lower layer's off.
 export const gateConfig = agentConfig.extend({
-  agent: rule<'claude' | 'typesafe'>(
-    '"claude" or "typesafe" (not codex: codex exec is an agent with shell and file tools)',
-    (v) => v === 'claude' || v === 'typesafe',
+  agent: rule<string>(
+    '"claude" or a decision provider\'s name (not codex: codex exec is an agent with shell and file tools)',
+    (v) => v === 'claude' || decisionName(v),
     'set',
   ),
 })
@@ -355,7 +364,7 @@ const acceptor = rule<FactoryAcceptor>(
 // watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
 // (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: GateConfig; typesafe all in
+// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: GateConfig; a provider all in
 // one call), before the product or the human:
 // a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
 // question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
@@ -553,13 +562,23 @@ export const hostSettings = table({
   permissions: hostPermissions,
   spawn, // over every host's, key by key
   tasks,
-  // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
-  typesafe: table({
-    model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
-    url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
-  }),
+  // The decision models a gate names (GateConfig.agent), by name: a protocol's API at url, its key the host secret of
+  // that name, its default model; price: credits (the reply's credits header; none, unpriced) or tokens (priced).
+  // typesafe needs no entry (protocol.ts providerOf fills its defaults); another needs url and key.
+  decision: z.record(
+    rule<string>("a name of lowercase letters, digits and -, not an agent's or a pick's key", decisionName),
+    table({
+      protocol: oneOf(DECISION_PROTOCOLS),
+      url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
+      key: rule<string>('a secret name', (v) => isStr(v) && ENV_NAME.test(v)),
+      price: oneOf(['credits', 'tokens']),
+      model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
+    }),
+    TABLE,
+  ),
 })
 export type HostSettings = z.infer<typeof hostSettings>
+export type DecisionSettings = NonNullable<HostSettings['decision']>[string]
 
 export const tracker = oneOf(TRACKERS)
 const repoMap = {

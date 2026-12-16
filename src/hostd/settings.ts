@@ -67,6 +67,7 @@ import { redactWith, secretLines } from './redact.ts'
 import { secretLayers } from './secrets.ts'
 import {
   checkHost,
+  typesafeShim,
   checkProject,
   effective,
   fileLayer,
@@ -255,6 +256,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
   // goes silently.
   const gone = new Map<string, string>()
+  const old = db.settings('host')
+  if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
   for (const [scope, schema, at] of [
     ['host', hostSettings, 'host'],
     ...db.projects().map((p) => [`local:${p.id}`, projectSettings, 'local'] as const),
@@ -767,7 +770,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // before: what must be done first, given the settings as they will be (a kits.dir's copy); it throws, nothing is
     // saved. Its end is told whether the save held.
     setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
-      const v = checkHost(merge(host(), p.patch))
+      const v = checkHost(merge(host(), typesafeShim(p.patch)))
       const end = before?.(v)
       try {
         put('host', v)

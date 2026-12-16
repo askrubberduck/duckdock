@@ -6,7 +6,7 @@ import {
   type HostSettings,
   type Params,
   type ProjectId,
-  TYPESAFE_KEY,
+  providerOf,
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
@@ -29,6 +29,7 @@ import type { Scripts } from './scripts.ts'
 import type { Handlers, Sock } from './server.ts'
 import { listDirs } from './sessions-projects.ts'
 import type { Sessions } from './sessions.ts'
+import { typesafeView } from './settings-layers.ts'
 import type { Broadcast, Settings } from './settings.ts'
 import { hostProcs, hostSystem } from './system.ts'
 import { hostTerms, termKill, termProcess } from './terms.ts'
@@ -237,7 +238,10 @@ export function hostHandlers(d: HostDeps) {
     'agent.providers': agentProviders,
     // its error redacted as the listings' (the key, a URL's user:pass)
     'typesafe.models': () =>
-      (async () => typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)))().then(
+      (async () => {
+        const p = providerOf(settings.get({}).host.decision, 'typesafe')!
+        return typesafeModels(p.url, settings.secretValue(p.key))
+      })().then(
         (models) => ({ models }),
         (e) => ({ models: [], error: failure(e, {}) }),
       ),
@@ -251,7 +255,10 @@ export function hostHandlers(d: HostDeps) {
       }
     },
     'usage.byBranch': (p) => usageByBranch(db.raw, p),
-    'settings.get': settings.get,
+    'settings.get': (p) => {
+      const v = settings.get(p)
+      return { ...v, host: typesafeView(v.host) }
+    },
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
@@ -261,7 +268,7 @@ export function hostHandlers(d: HostDeps) {
       const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
       broadcast('kits', { library: moved })
       hub.kitsChanged(moved)
-      return r
+      return typesafeView(r)
     },
     'settings.dock': (p) => {
       const r = mcpChanged(settings.setDock(p))

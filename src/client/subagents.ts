@@ -1,5 +1,6 @@
 // The agent's built-in subagents (Labs' subagents): the model each runs, duckdock's route of its start, its row's head
 // (running.ts runningOf) and its pane (subagentOf).
+import { isAgent } from '../agents.ts'
 import { t, tn } from '../i18n/index.ts'
 import { ranModel, type Session, type SessionEvent } from '../protocol.ts'
 import { AGENT_NAME, shortModel, TYPESAFE_NAME, usd } from './look.ts'
@@ -93,7 +94,7 @@ export function subagentOf(s: Session, es: SessionEvent[], call: string, host: s
           ? t('sub.routeRule', { task: taskName(r.task) })
           : t('sub.routeAsk', {
               task: taskName(r.task),
-              by: r.by === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[r.by],
+              by: isAgent(r.by) ? AGENT_NAME[r.by] : r.by === 'typesafe' ? TYPESAFE_NAME : r.by,
               reason: r.reason,
             }),
         r.usd && usd(r.usd),

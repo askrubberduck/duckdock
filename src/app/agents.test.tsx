@@ -23,7 +23,7 @@ function rowAndBody(client: never, h: never): ReactNode {
 }
 
 // The TypeSafe tab's host row: its chip no key, then key set once the key is saved as the host secret; model and URL
-// saved to HostSettings.typesafe.
+// saved to HostSettings.decision.typesafe.
 test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesafe', async () => {
   const mock = createMockClient(),
     patches: unknown[] = []
@@ -53,7 +53,9 @@ test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesaf
   expect(pick.options.map((o: { value: string }) => o.value)).toEqual(['', 'jev-latest', 'jev-2', 'jev-mini'])
   await act(async () => void pick.onChange('jev-2'))
   await act(async () => void (await find((e) => e.props.name === 'typesafe-url').props.save('')))
+  // a host with no decision key yet takes the old shape (typesafeOf), and hostd reads it as decision.typesafe
   expect(patches).toEqual([{ typesafe: { model: 'jev-2' } }, { typesafe: { url: null } }])
+  expect((await mock.call('local', 'settings.get', {})).host.decision).toEqual({ typesafe: { model: 'jev-2' } })
   r.renderer.destroy()
 })
 

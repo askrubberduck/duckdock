@@ -1,7 +1,7 @@
 // decide(): a decision model's answer to one question among fixed options, and how sure it is (the factory's watch,
 // protocol.ts FactorySettings.watch). The answer must be {"answer": <an option>, "reason": <text>}; anything else is
 // unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
-// SDK turn with tools [], typesafe a decisions API call. No codex: codex exec is an agent, its shell and file tools there
+// SDK turn with tools [], a decision provider a decisions API call. No codex: codex exec is an agent, its shell and file tools there
 // whatever the sandbox.
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
@@ -10,16 +10,16 @@ import { tmpdir } from 'node:os'
 import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-typesafe-schema.ts'
 import {
   TYPESAFE_CREDIT_USD,
-  TYPESAFE_KEY,
-  TYPESAFE_MODEL,
-  TYPESAFE_URL,
+  providerOf,
   gateSpec,
+  type DecisionProvider,
   type GateConfig,
   type HostSettings,
   type ProjectId,
 } from '../protocol.ts'
 import { parse as check } from '../settings-schema.ts'
 import type { Db } from './db.ts'
+import { priceOf } from './prices.ts'
 import type { Settings } from './settings.ts'
 import { recordUsage } from './usage.ts'
 
@@ -104,21 +104,23 @@ export async function word(
 }
 
 // env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
-// typesafe: the host's (HostSettings.typesafe); used: each typesafe call's model, tokens and dollars (its usage row).
+// decision: the host's providers (HostSettings.decision); used: each provider call's model, tokens and credits' dollars
+// (its usage row).
 type BackendEnv = {
   env: (a: 'claude') => { env: Record<string, string>; binary?: string }
   secret: (name: string) => string | undefined
   cwd: string
-  typesafe?: HostSettings['typesafe']
+  decision?: HostSettings['decision']
   used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void
   timeoutMs?: number // a call's deadline, default 120 s
   signal?: AbortSignal // the caller's stop: it ends a call before its deadline
 }
 const deadline = (o: BackendEnv) =>
   AbortSignal.any([AbortSignal.timeout(o.timeoutMs ?? 120_000), ...(o.signal ? [o.signal] : [])])
-// A gate model's env on this host (askerOf): the host layers' claude env and secrets; each typesafe call a usage row
-// of the project, title what asked, its dollars the asker's (TypeSafe's credits). The factory's watch and decide, the
-// approvals' reviewer.
+// A gate model's env on this host (askerOf): the host layers' claude env and secrets; each provider call a usage row
+// of the project, title what asked, its dollars the asker's (its credits). The factory's watch and decide, the
+// approvals' reviewer. ponytail: every provider's rows are agent typesafe; give UsageAgent a provider's name once a
+// second one is in use.
 export const gateEnv = (
   settings: Settings,
   db: Db,
@@ -130,7 +132,7 @@ export const gateEnv = (
   env: (a: 'claude') => settings.listEnv(a),
   secret: settings.secretValue,
   cwd: tmpdir(),
-  typesafe: settings.get({}).host.typesafe,
+  decision: settings.get({}).host.decision,
   ...(timeoutMs && { timeoutMs }),
   used: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => {
     const p = db.project(project)
@@ -150,9 +152,9 @@ export const gateEnv = (
     })
   },
 })
-// claude only: free text (word) is not typesafe's.
+// claude only: free text (word) is not a decision provider's.
 export function backendOf(c: GateConfig, o: BackendEnv): Backend {
-  if (c.agent === 'typesafe') throw new Error(`model ${gateSpec(c)}: not claude`)
+  if (c.agent !== 'claude') throw new Error(`model ${gateSpec(c)}: not claude`)
   const model = c.model ?? 'default'
   return {
     model,
@@ -271,48 +273,77 @@ export function systemoneAnswers(j: Systemone, qs: Question[]): Answer[] {
     return pick !== null && sure(pr[pick]) ? [{ id: q.id, answer: pick, p: pr[pick] as number, reason: '' }] : []
   })
 }
-const typesafeBase = (t: HostSettings['typesafe']) => (t?.url ?? TYPESAFE_URL).replace(/\/+$/, '')
-// typesafe.models: GET <base>/models with the host's key (the API refuses a call without one); throws on a failure.
-export async function typesafeModels(t: HostSettings['typesafe'], key: string | undefined) {
-  const r = await fetch(`${typesafeBase(t)}/models`, {
+// A decision model behind its port (AGENTS.md): claude (the vote loop) or a provider's protocol (systemone). Each
+// prices its own calls. reasoning, budgetMs: the provider's reasoning mode and its time budget, when set.
+type AskOptions = { model: string; reasoning?: 'auto' | 'on' | 'off'; budgetMs?: number }
+interface DecisionPort {
+  ask: (state: string, qs: Question[], o: AskOptions) => Promise<{ answers: Answer[]; usd: number }>
+}
+type Opt = Parameters<typeof decide>[5]
+const claudePort = (c: GateConfig, o: BackendEnv, votes: number, opt: Opt): DecisionPort => ({
+  ask: (state, qs, a) => loopAsker(backendOf({ ...c, model: a.model }, o), votes, opt).ask(state, qs),
+})
+// The System One decisions API, TypeSafe's and Respan's.
+export const systemonePort = (p: DecisionProvider, o: BackendEnv, opt: Opt = {}): DecisionPort => ({
+  ask: async (state, qs, { model, reasoning, budgetMs }) => {
+    const key = o.secret(p.key)
+    if (!key) throw new Error(`no host secret ${p.key}`)
+    const body = {
+      ...systemoneBody(model, state, qs),
+      ...((reasoning || budgetMs) && {
+        reasoning: { ...(reasoning && { mode: reasoning }), ...(budgetMs && { budget_ms: budgetMs }) },
+      }),
+    }
+    const r = await fetch(`${p.url.replace(/\/+$/, '')}/systemone`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: deadline(o),
+    }).catch((e: unknown) => {
+      // Cut at its deadline or by its caller once sent: it may be billed, so it counts, its price unknown.
+      if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError'))
+        (o.used?.(model, { in: 0, out: 0 }, undefined), opt.pay?.(0))
+      throw e
+    })
+    if (!r.ok) throw new Error(`decide: HTTP ${r.status}`)
+    // price credits: per request (header X-System-One-Credits; system-one.dev/en/pricing), charged even when the body
+    // breaks; no header, or not a finite count, is unpriced. price tokens: its tokens priced (none known: unpriced).
+    const h = r.headers.get('x-system-one-credits'),
+      cr = h === null || p.price === 'tokens' ? NaN : Number(h),
+      credits = Number.isFinite(cr) && cr >= 0 ? cr * TYPESAFE_CREDIT_USD : undefined
+    const parsed = systemone.safeParse(await r.json().catch(() => null)),
+      j = parsed.success ? parsed.data : null // not of its shape: a broken reply
+    const tokens = { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0 },
+      used = String(j?.model ?? model),
+      usd = (p.price === 'tokens' ? priceOf(used, { ...tokens, cacheRead: 0, cacheWrite: 0 }) : credits) ?? 0
+    o.used?.(used, tokens, credits)
+    opt.pay?.(usd)
+    if (!j) throw new Error('decide: a broken reply')
+    return { answers: systemoneAnswers(j, qs), usd }
+  },
+})
+const PROTOCOLS = { systemone: systemonePort }
+// typesafe.models: GET <url>/models with the provider's key (the API refuses a call without one); throws on a failure.
+export async function typesafeModels(url: string, key: string | undefined) {
+  const r = await fetch(`${url.replace(/\/+$/, '')}/models`, {
     headers: key ? { authorization: `Bearer ${key}` } : {},
     signal: AbortSignal.timeout(15_000),
   })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return check(systemoneModels, await r.json(), 'models').models.map((m) => m.name)
 }
-export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
-  if (c.agent !== 'typesafe') return loopAsker(backendOf(c, o), votes, opt)
-  const [model, base] = [c.model ?? o.typesafe?.model ?? TYPESAFE_MODEL, typesafeBase(o.typesafe)]
+// A gate's asker on this host: claude's port, or its provider's (providerOf); a provider the host lacks answers
+// unclear, as a failed call.
+export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Opt = {}): Asker {
+  const p = c.agent === 'claude' ? null : providerOf(o.decision, c.agent),
+    model = c.model ?? (c.agent === 'claude' ? 'default' : (p?.model ?? ''))
   return {
     model,
     ask: async (state, qs) => {
-      const key = o.secret(TYPESAFE_KEY)
-      if (!key) throw new Error(`no host secret ${TYPESAFE_KEY}`)
-      const r = await fetch(`${base}/systemone`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-        body: JSON.stringify(systemoneBody(model, state, qs)),
-        signal: deadline(o),
-      }).catch((e: unknown) => {
-        // Cut at its deadline or by its caller once sent: it may be billed, so it counts, its price unknown.
-        if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError'))
-          (o.used?.(model, { in: 0, out: 0 }, undefined), opt.pay?.(0))
-        throw e
-      })
-      if (!r.ok) throw new Error(`decide: HTTP ${r.status}`)
-      // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or
-      // not a finite count, is unpriced (undefined). Charged even when the body breaks.
-      const h = r.headers.get('x-system-one-credits'),
-        c = h === null ? NaN : Number(h),
-        usd = Number.isFinite(c) && c >= 0 ? c * TYPESAFE_CREDIT_USD : undefined
-      const p = systemone.safeParse(await r.json().catch(() => null)),
-        j = p.success ? p.data : null // not of its shape: a broken reply
-      const tokens = { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0 }
-      o.used?.(String(j?.model ?? model), tokens, usd)
-      opt.pay?.(usd ?? 0)
-      if (!j) throw new Error('decide: a broken reply')
-      return { answers: systemoneAnswers(j, qs), usd: usd ?? 0 }
+      if (c.agent === 'claude') return claudePort(c, o, votes, opt).ask(state, qs, { model })
+      if (!p) throw new Error(`no decision provider ${c.agent} on this host`)
+      if (!model) throw new Error(`model ${gateSpec(c)}: none`)
+      return PROTOCOLS[p.protocol](p, o, opt).ask(state, qs, { model })
     },
   }
 }
