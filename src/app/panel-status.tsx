@@ -2,8 +2,10 @@
 // The panel's Status tab: the workspace's git sync, its upstream and the last commit (hooks/use-workspace-git.ts reads workspace.status).
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { AGENT_NAME, syncState, usd } from '../client/look.ts'
+import type { GitOp } from '../client/git-ops-domain.ts'
+import { AGENT_NAME, gitRefusal, syncState, usd } from '../client/look.ts'
 import { notify, clear } from '../client/notices.ts'
+import { runGit, useGitBusy } from '../client/scope.ts'
 import { ago, state, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -46,22 +48,18 @@ function Sync({
   stale: boolean
   confirm: Confirm
 }) {
-  const [busy, setBusy] = useState<string | null>(null)
+  const busy = useGitBusy(host, ws.id)
   // A busy workspace refuses pull and abort without force: a confirm says why, then retries with it.
-  const go = (op: 'fetch' | 'pull' | 'push' | 'abort', force = false): Promise<void> => {
-    setBusy(op)
-    return client
-      .call(host, 'workspace.git', { id: ws.id, op, ...(force && { force }) })
-      .then(done, (e: Error) =>
-        isKind(e, 'busy') && !force
-          ? confirm(t('git.busyAsk', { why: e.message, op }), t('git.anyway'), () => go(op, true))
-          : void notify(e),
-      )
-      .finally(() => setBusy(null))
-  }
+  const go = (op: GitOp, force = false): Promise<void> =>
+    runGit(client.call, host, ws.id, op, force).then(done, (e: Error) =>
+      isKind(e, 'busy') && !force
+        ? confirm(t('git.busyAsk', { why: e.message, op }), t('git.anyway'), () => go(op, true))
+        : void notify(e),
+    )
   const s = st.sync,
     up = st.upstream
   const state = syncState(st)
+  const no = (op: GitOp) => gitRefusal(op, st, busy, stale)
   const conflicts = st.conflicts ?? []
   return (
     <>
@@ -78,7 +76,8 @@ function Sync({
           ))}
           <button
             className="btn sm"
-            disabled={stale || !!busy}
+            disabled={!!no('abort')}
+            title={no('abort')}
             onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
           >
             {t('git.abort')}
@@ -106,7 +105,8 @@ function Sync({
         <div className="hrow flex-wrap pane-acts">
           <button
             className="btn sm"
-            disabled={stale || !!busy}
+            disabled={!!no('fetch')}
+            title={no('fetch')}
             onClick={() => go('fetch')}
           >
             <Icon
@@ -117,7 +117,8 @@ function Sync({
           </button>
           <button
             className={`btn sm${s?.behind ? ' solid' : ''}`}
-            disabled={stale || !!busy || !up || !!st.op}
+            disabled={!!no('pull')}
+            title={no('pull')}
             onClick={() => go('pull')}
           >
             <Icon
@@ -129,8 +130,8 @@ function Sync({
           </button>
           <button
             className={`btn sm${s?.ahead || !up ? ' solid' : ''}`}
-            disabled={stale || !!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
-            title={s?.behind && s.ahead ? t('git.pullFirst') : undefined}
+            disabled={!!no('push')}
+            title={no('push')}
             onClick={() => go('push')}
           >
             <Icon

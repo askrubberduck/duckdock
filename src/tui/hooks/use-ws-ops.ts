@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
 
 import { runningSubs } from '../../client/children.ts'
-import { restartText } from '../../client/look.ts'
+import { gitRefusal, restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { notify } from '../../client/notices.ts'
 import { switchPr } from '../../client/prs.ts'
-import { gitBusyAny, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
+import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -22,13 +22,13 @@ import { type Slash } from './use-slash.ts'
 type Shared = ReturnType<typeof synced>
 type WsOpsModel = Pick<Slash, 'offLab'>
   & Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
-  & Pick<Changes, 'setDiffTick' | 'st'> & {
+  & Pick<Changes, 'setDiffTick' | 'st' | 'stErr'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const { at, call, focusRef, offLab, pickWs, setDiffTick, setPop, setWsPick, shared, st, view } = m
+  const { at, call, focusRef, offLab, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
@@ -197,12 +197,11 @@ export function useWsOps(m: WsOpsModel) {
     })
   }
   function gitOp(op: 'fetch' | 'pull' | 'push', force = false) {
-    if (!at || !w || !onWs() || w.archivedAt) return false
-    const busy = gitBusyAny()
-    if (busy) return void notify(t(`git.${busy === 'fetch' ? 'fetching' : busy === 'pull' ? 'pulling' : 'pushing'}`))
-    if (op === 'push' && st?.sync?.ahead && st.sync.behind) return void notify(`✕ ${t('git.pullFirst')}`)
+    if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
     const host = at.h.name,
       ws = w
+    const no = gitRefusal(op, st, gitBusyOf(host, ws.id), !!stErr)
+    if (no) return void notify(`✕ ${no}`)
     void run(
       runGit(call, host, ws.id, op, force).then(
         (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),

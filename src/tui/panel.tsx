@@ -4,6 +4,7 @@ import { checkOf, checkTitle } from '../client/children.ts'
 import {
   AGENT_NAME,
   FILE_ROLE,
+  gitOpWord,
   hostLook,
   RELEASED_GLYPH,
   prWords,
@@ -846,7 +847,7 @@ export function WsInfo({
           fg={C.accentText}
           flexShrink={0}
         >
-          {t(`git.${busy === 'fetch' ? 'fetching' : busy === 'pull' ? 'pulling' : 'pushing'}`)}
+          {gitOpWord(busy)}
         </text>
       ) : null}
       {st?.op ? (
