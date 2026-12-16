@@ -2,6 +2,7 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed, useTick } from '../../client/clock.ts'
+import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { AGENT_NAME, childChip, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
@@ -48,7 +49,7 @@ import { midTurn, ranModel, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
-import { type Composer, type TuiPendingSend } from '../hooks/use-composer.ts'
+import { type Composer } from '../hooks/use-composer.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
 import { type Links } from '../hooks/use-links.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -98,9 +99,10 @@ function RunSum({ sum, room }: { sum: ReturnType<typeof summary>; room: number }
   )
 }
 
-function PendingSendRow({ p }: { p: TuiPendingSend }) {
+function PendingSendRow({ p }: { p: PendingSend }) {
   useTick(true)
-  const status = p.pct !== null ? `${t('chat.uploading')} ${p.pct}%` : t('chat.sending')
+  const pct = sendPct(p),
+    status = pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')
   return (
     <text
       fg={C.dim}
@@ -138,14 +140,15 @@ function PromptGlyph({
   )
 }
 
-function QueuePendingLine({ p, aw }: { p: TuiPendingSend; aw: number }) {
+function QueuePendingLine({ p, aw }: { p: PendingSend; aw: number }) {
   useTick(true)
-  const status = p.pct !== null ? `${t('chat.uploading')} ${p.pct}%` : t('chat.sending')
+  const pct = sendPct(p),
+    status = pct !== null ? `${t('chat.uploading')} ${pct}%` : t('chat.sending')
   const first =
     p.text
       .split('\n')
       .find((l) => l.trim())
-      ?.trim() || (p.attsCount > 0 ? tn('queue.attCount', p.attsCount) : '')
+      ?.trim() || (p.atts.length > 0 ? tn('queue.attCount', p.atts.length) : '')
   return (
     <text
       height={1}
@@ -194,7 +197,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     | 'toggleStep'
     | 'unsent'
   >
-  & Pick<Composer, 'pendingSends'>
+  & Pick<Composer, 'pendingSend'>
   & Pick<Scroll, 'scrolled' | 'transcriptRef'>
   & Pick<Links, 'links' | 'openLink'>
   & Pick<ChatActs, 'dump'> & { mainW: number; port: string; syntax: SyntaxStyle; artsLab: boolean }
@@ -217,7 +220,7 @@ export function transcriptView(m: TranscriptViewModel) {
     openLink,
     opened,
     pending,
-    pendingSends,
+    pendingSend,
     port,
     quest,
     scrolled,
@@ -298,15 +301,14 @@ export function transcriptView(m: TranscriptViewModel) {
     : w
       ? `${w.name} · ${t('tui.noChats')}`
       : t('tui.noSession')
-  const pendingSend = cur ? pendingSends.get(cur.key) : undefined
   const showPending =
     !!pendingSend
     && !pendingSend.queued
     && !pendingMatched(evs ?? [], {
       text: pendingSend.text,
       baseSeq: pendingSend.baseSeq,
-      uploading: pendingSend.pct !== null,
-      attsCount: pendingSend.attsCount,
+      uploading: sendPct(pendingSend) !== null,
+      attsCount: pendingSend.atts.length,
     })
   body =
     !cur
@@ -538,7 +540,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     | 'inputRef'
     | 'onText'
     | 'plan'
-    | 'pendingSends'
+    | 'pendingSend'
     | 'asideTo'
     | 'quotes'
     | 'sending'
@@ -616,7 +618,7 @@ export function composerView(m: ComposerViewModel) {
     openRun,
     otherAnswer,
     pending,
-    pendingSends,
+    pendingSend,
     pick,
     plan,
     pop,
@@ -687,7 +689,7 @@ export function composerView(m: ComposerViewModel) {
     )
     const todos = openTodos(cur.session) // the plan line above the prompt
     const queued = asking || questing ? [] : (cur.session.queue ?? [])
-    const rawPending = asking || questing ? undefined : pendingSends.get(cur.key)
+    const rawPending = asking || questing ? undefined : pendingSend
     const qPending = rawPending?.queued && !queued.some((x) => x.rid === rawPending.rid) ? rawPending : undefined
     const qShown = queued.slice(0, 3),
       qMore = Math.max(0, queued.length - qShown.length),
@@ -977,7 +979,7 @@ export function composerView(m: ComposerViewModel) {
             flexShrink={0}
           >
             <PromptGlyph
-              sending={sending.has(cur.key)}
+              sending={sending}
               bang={bang}
               asks={asksHuman(cur.session)}
               plan={plan}

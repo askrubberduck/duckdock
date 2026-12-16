@@ -22,7 +22,7 @@ import {
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { chips } from './chips-domain.ts'
-import { composers, type ComposerSlot } from './composer-domain.ts'
+import { composers, type ComposerSlot, type PendingSend } from './composer-domain.ts'
 import { hidden } from './hidden-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
@@ -94,6 +94,19 @@ export function putComposer(k: string, f: (was: ComposerSlot) => ComposerSlot) {
   const kept = Object.values(next).some((v) => v !== undefined)
   void scope.emit('composers.set', kept ? { ...rest, [k]: next } : rest).catch(report)
 }
+// A draft's send in flight (its guard: read at once) and its bubble, as each frontend sets them.
+export const isSending = (k: string | undefined) => !!k && !!composerOf(k).sending
+export const setSending = (k: string | undefined, on: boolean) =>
+  k && putComposer(k, (s) => (!!s.sending === on ? s : { ...s, sending: on || undefined }))
+export const setPendingSend = (
+  k: string | undefined,
+  v: PendingSend | null | ((was: PendingSend | undefined) => PendingSend | null),
+) =>
+  k
+  && putComposer(k, (s) => {
+    const next = typeof v === 'function' ? v(s.pending) : v
+    return !next && !s.pending ? s : { ...s, pending: next ?? undefined }
+  })
 // The subagents the human hid from a chat's children list (hidden-domain.ts), and hiding more or showing them again.
 // keepHidden: the app's storage, loaded now and saved on each change; the TUI has none: they last till it quits.
 const NONE: string[] = []

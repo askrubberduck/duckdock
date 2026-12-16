@@ -6,7 +6,7 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState }
 import type { ClipboardFiles } from '../client-schema.ts'
 import type { takenBack } from '../client/attach.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
-import type { Att } from '../client/composer-domain.ts'
+import { type Att, attOf } from '../client/composer-domain.ts'
 import { newId } from '../client/journal.ts'
 import { notify } from '../client/notices.ts'
 import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/quotes.ts'
@@ -88,9 +88,6 @@ async function asJpeg(f: File): Promise<File | null> {
   } catch {} // not drawable here
   return null
 }
-// A file the Mac read (serve's clip.files) as the composer holds it.
-const fromLocal = (a: LocalAtt): Att =>
-  a.mime ? { ...a, name: a.name ?? 'image.png', n: 0, url: `data:${a.mime};base64,${a.data}` } : { ...a, n: 0 }
 const DRAFT_COPY = 'application/x-duckdock-draft'
 type DraftCopy = { marker: string; text: string; atts: Att[] }
 
@@ -219,7 +216,11 @@ export function useAttachments(
       if (clip && selection) {
         const result = await clip(selection).catch(() => null)
         if (result?.why) notify(result.why)
-        if (result?.atts.length) return place(to, result.atts.map(fromLocal))
+        if (result?.atts.length)
+          return place(
+            to,
+            result.atts.map((a) => attOf(a, 0)),
+          )
         if (result?.why) return
       }
       if (fs.length) return add(fs, to)
@@ -269,9 +270,7 @@ export function useAttachments(
       const draft = readDraft(to)
       const ns = b.refs.map(() => (n = freeN(n + 1, draft)))
       write(b.text(ns))
-      return read((i, a) =>
-        putComposer(to, (s) => ({ ...s, atts: [...(s.atts ?? []), { ...fromLocal(a), n: ns[i]! }] })),
-      )
+      return read((i, a) => putComposer(to, (s) => ({ ...s, atts: [...(s.atts ?? []), attOf(a, ns[i]!)] })))
     },
     restore: (xs: Att[], to = k) => {
       if (!to) return

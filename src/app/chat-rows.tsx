@@ -3,7 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, open event).
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
-import type { PendingSend } from '../client/composer-domain.ts'
+import { type PendingSend, sendPct } from '../client/composer-domain.ts'
 import type { HandoffAt } from '../client/handoff.ts'
 import { stepLook } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
@@ -689,8 +689,7 @@ export function PlanFrom({
 
 // Optimistic user bubble shown while attachments upload and hostd accepts session.send / session.create.
 export function PendingBubble({ p }: { p: PendingSend }) {
-  const pct =
-    p.progress && p.progress.total > 0 ? Math.min(100, Math.round((p.progress.done / p.progress.total) * 100)) : null
+  const pct = sendPct(p)
   return (
     <div
       className="user-wrap msg-in"
