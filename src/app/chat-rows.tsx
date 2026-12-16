@@ -648,28 +648,37 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
-// A plan and the chat it is from, folded: the mirror's, and the new-chat form's, whose × cancels the hand-off.
-export function PlanFrom({
+// A plan in the stream, its rule coloured by state: plan (awaiting an answer, or handed here), plan-done, denied.
+// The head is one text flow, so a long title wraps by words. cancel: the new-chat form's ×, it cancels the hand-off.
+export function PlanBlock({
   at,
-  title,
+  state = 'plan',
+  dflt,
+  head,
   text,
+  tools,
+  notes,
   cancel,
 }: {
   at: OpenKey
-  title: ReactNode
+  state?: 'plan' | 'plan-done' | 'denied'
+  dflt?: boolean
+  head: ReactNode
   text: string
+  tools?: ReactNode
+  notes?: ReactNode
   cancel?: () => void
 }) {
   return (
-    <div className="decision plan">
+    <div className={`decision ${state}`}>
       <Row
         at={at}
+        dflt={dflt}
         line=""
         head={
           <>
             <Chev />
-            {`${t('ap.planFrom')} `}
-            {title}
+            <span className="plan-head">{head}</span>
             {cancel && (
               <IconButton
                 icon="x"
@@ -682,7 +691,9 @@ export function PlanFrom({
         }
       >
         <Markdown text={text} />
+        {tools}
       </Row>
+      {notes}
     </div>
   )
 }

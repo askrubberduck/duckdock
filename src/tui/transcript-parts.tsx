@@ -1,7 +1,7 @@
 // The transcript's shared parts: the gutter, a message's head (From), a running command's age, end and live output
 // (RunAge, RunEndText, Live, LiveBlocks), the step marks and kinds. Entry (transcript.tsx) and the events use them.
 
-import { MouseButton } from '@opentui/core'
+import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { fromOf } from '../client/board.ts'
@@ -13,7 +13,7 @@ import { rowKey, type OpenKey } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { cut, spinFrame } from './keys.ts'
-import { TicketText } from './transcript-text.tsx'
+import { Md, TicketText } from './transcript-text.tsx'
 import { C, Click } from './views.tsx'
 
 export const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
@@ -290,3 +290,58 @@ export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: stri
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
+// A plan in the transcript: its head, then its body on a rule. plan: awaiting an answer or handed here, in the plan
+// colour; plan-done and denied dim. toggle: a click folds it (▸/▾); without one it stays open.
+export function PlanBlock({
+  head,
+  body,
+  open,
+  toggle,
+  state: s = 'plan',
+  width,
+  syntax,
+  notes,
+  top = 0,
+}: {
+  head: string
+  body: string
+  open: boolean
+  toggle?: () => void
+  state?: 'plan' | 'plan-done' | 'denied'
+  width: number
+  syntax: SyntaxStyle
+  notes?: ReactNode
+  top?: number
+}) {
+  return (
+    <box
+      flexDirection="column"
+      marginTop={top}
+      flexShrink={0}
+    >
+      <Click click={(m) => m.button === MouseButton.LEFT && !!toggle && toggle()}>
+        <text
+          fg={s === 'plan' ? C.plan : C.dim}
+          wrapMode="none"
+        >
+          {toggle && (open ? '▾ ' : '▸ ')}
+          <b>{cut(head, width - 4)}</b>
+        </text>
+      </Click>
+      {notes}
+      {open && (
+        <box
+          border={['left']}
+          borderColor={s === 'denied' ? C.dim : C.plan}
+          paddingLeft={1}
+          flexShrink={0}
+        >
+          <Md
+            text={body}
+            syntax={syntax}
+          />
+        </box>
+      )}
+    </box>
+  )
+}

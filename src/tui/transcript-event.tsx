@@ -5,6 +5,7 @@ import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { artName } from '../client/artifacts.ts'
+import { planName } from '../client/handoff.ts'
 import { AGENT_NAME, ctxSize, msgHead, msgState, stepLook } from '../client/look.ts'
 import { commentAt, msgSegs } from '../client/quotes.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../client/steps.ts'
@@ -26,6 +27,7 @@ import {
   SHELL,
   StepMark,
   TODO_FG,
+  PlanBlock,
 } from './transcript-parts.tsx'
 import { Md, RefText, TicketText } from './transcript-text.tsx'
 import type { Shown } from './transcript.tsx'
@@ -214,35 +216,14 @@ export function eventEntry({
           {plan && e.planFrom && (
             // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
             // another host by the title it had then
-            <box flexDirection="column">
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(planKey(i))}>
-                <text
-                  fg={C.dim}
-                  wrapMode="none"
-                >
-                  {planOpen ? '▾ ' : '▸ '}
-                  <b>
-                    {cut(
-                      `${t('ap.planFrom')} «${plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom}»`,
-                      width - 4,
-                    )}
-                  </b>
-                </text>
-              </Click>
-              {planOpen && (
-                <box
-                  border={['left']}
-                  borderColor={C.accent}
-                  paddingLeft={1}
-                  flexShrink={0}
-                >
-                  <Md
-                    text={plan.text}
-                    syntax={syntax}
-                  />
-                </box>
-              )}
-            </box>
+            <PlanBlock
+              head={planName({ title: plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom })}
+              body={plan.text}
+              open={!!planOpen}
+              toggle={() => toggle?.(planKey(i))}
+              width={width}
+              syntax={syntax}
+            />
           )}
           {(said || (!e.context && !plan)) && (
             <box

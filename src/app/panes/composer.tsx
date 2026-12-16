@@ -5,7 +5,7 @@ import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued, steersNow } from '../../agents.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
-import type { Handoff } from '../../client/handoff.ts'
+import { type Handoff, planName } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -20,7 +20,7 @@ import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
-import { PlanFrom } from '../chat-rows.tsx'
+import { PlanBlock } from '../chat-rows.tsx'
 import { ChildrenChip, type ChildActs } from '../children.tsx'
 import { Composer } from '../composer.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
@@ -161,9 +161,9 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       rows={phone ? 1 : 2}
       strip={
         handoff && (
-          <PlanFrom
+          <PlanBlock
             at="p:0"
-            title={`«${handoff.title}»`}
+            head={planName(handoff)}
             text={handoff.plan}
             cancel={composer.sending ? undefined : () => setHandoff(draftFor, null)}
           />
