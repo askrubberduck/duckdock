@@ -11,8 +11,8 @@ import { macUrl } from '../client/loopback.ts'
 import { notify } from '../client/notices.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
-import { readScripts, useScriptList } from '../client/scripts.ts'
-import { ago, ANSI, key, timer, setupText, tail } from '../client/store.ts'
+import { readScripts, useScriptList, useScriptLogs } from '../client/scripts.ts'
+import { ago, ANSI, key, timer, setupText } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type {
@@ -470,8 +470,7 @@ export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
     ),
 })
 
-// Two groups: run scripts, then setup and teardown. The log fetched via script.log replaces what
-// streamed in before it: one socket keeps order, so later chunks arrive after the reply and append.
+// Two groups: run scripts, then setup and teardown, each with its log (useScriptLogs), read again on tick.
 export function Scripts({
   client,
   host,
@@ -492,29 +491,11 @@ export function Scripts({
   const read = useScriptList(host, ws.id),
     list = read?.v ?? null,
     err = read?.err ?? ''
-  const [logs, setLogs] = useState<Record<string, string>>({})
   const [, bump] = useState(0)
-  useEffect(() => {
-    setLogs({})
-    return client.on((u) => {
-      if (u.type === 'script' && u.host === host && u.workspace === ws.id)
-        setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? '') + u.chunk) }))
-    })
-  }, [host, ws.id])
   useEffect(() => {
     void readScripts(client.call, host, ws.id).catch(() => {})
   }, [host, ws.id, tick, ws.running]) // running: a script another client started
-  const names = list ? ['setup', ...list.map((r) => r.name)] : []
-  useEffect(() => {
-    let live = true
-    for (const name of names) {
-      client.call(host, 'script.log', { workspace: ws.id, name }).then(
-        (r) => live && setLogs((l) => ({ ...l, [name]: tail(r.text) })),
-        () => {},
-      )
-    }
-    return () => void (live = false)
-  }, [host, ws.id, tick, names.join('\0')])
+  const logs = useScriptLogs(client, host, ws.id, list ? ['setup', ...list.map((r) => r.name)] : [], { again: tick })
   useSlowTick()
   const now = Date.now()
   const row = (name: string) => ({

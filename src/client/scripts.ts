@@ -1,10 +1,54 @@
 // A workspace's run scripts (script.list), one copy for the app and the TUI in the hosts domain (scripts/<workspace>).
 // Each reader reads it again on its own cues; all of them show the last answer.
+import { useEffect, useState } from 'react'
+
 import type { WorkspaceId } from '../protocol.ts'
 import { readHost, readKey, useDomainValue } from './scope.ts'
+import { tail } from './store.ts'
 import type { Client } from './types.ts'
 
 export const readScripts = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'scripts', { ws })
 export const useScriptList = (host: string | undefined, ws: WorkspaceId | undefined) =>
   useDomainValue('hosts', (s) => (host && ws ? s.by[host]?.reads[readKey('scripts', { ws })] : undefined))
+
+const same = (s: string) => s
+// A workspace's script logs by name, empty again for another workspace. A streamed chunk appends; a script.log read
+// of each name in read replaces what streamed in before it (one socket keeps order, so later chunks append to it).
+// Each keeps its last lines (tail). The reads go after delay, again as again changes, and not when read changes first.
+// clean: each frontend's cleanup of the text (the TUI strips ANSI; the app's xterm renders it).
+export function useScriptLogs(
+  client: Pick<Client, 'call' | 'on'>,
+  host: string | undefined,
+  ws: WorkspaceId | undefined,
+  read: string[],
+  { again, delay = 0, clean = same }: { again?: unknown; delay?: number; clean?: (s: string) => string } = {},
+) {
+  const [logs, setLogs] = useState<Record<string, string>>({})
+  useEffect(() => {
+    setLogs({})
+    if (!host || !ws) return
+    return client.on((u) => {
+      if (u.type === 'script' && u.host === host && u.workspace === ws)
+        setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? '') + clean(u.chunk)) }))
+    })
+  }, [host, ws])
+  const names = read.join('\0')
+  useEffect(() => {
+    if (!host || !ws || !read.length) return
+    let live = true
+    const go = () => {
+      for (const name of read)
+        client.call(host, 'script.log', { workspace: ws, name }).then(
+          (r) => live && setLogs((l) => ({ ...l, [name]: tail(clean(r.text)) })),
+          () => {},
+        )
+    }
+    const timer = delay ? setTimeout(go, delay) : void go()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [host, ws, names, again])
+  return logs
+}
