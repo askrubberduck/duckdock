@@ -20,6 +20,7 @@ import {
   duration,
   foldThreads,
   groupTurns,
+  heldMessages,
   omittedIn,
   planItem,
   type Item,
@@ -904,4 +905,26 @@ test('turn line: what the line at the transcript end shows', () => {
     [[{ status: 'idle', bg: 2 }, true], { k: 'bg', n: 2 }],
   ]
   for (const [args, want] of cases) expect(turnLine(...args)).toEqual(want)
+})
+
+// The app showed a message rewound away as held (its y/n bar stayed), where the TUI and hostd dropped it.
+test('a held message: not resolved, not rewound away, not an auto one', () => {
+  const m = (id: string, auto?: 'task'): AgentEvent => ({
+    type: 'message',
+    id,
+    from: asSessionId('o'),
+    fromTitle: 'Other',
+    workspace: 'w',
+    text: id,
+    ...(auto && { auto }),
+  })
+  const es = evs(
+    m('kept'),
+    m('rewound'),
+    { type: 'rewound', to: 1 },
+    m('resolved'),
+    { type: 'message_resolved', id: 'resolved', delivered: true },
+    m('auto', 'task'),
+  )
+  expect(heldMessages(es).map((e) => e.id)).toEqual(['kept'])
 })

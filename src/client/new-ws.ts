@@ -1,6 +1,6 @@
-import type { MsgKey } from '../i18n/index.ts'
+import { t, type MsgKey } from '../i18n/index.ts'
 import type { Project, Result, Workspace } from '../protocol.ts'
-import { slugOf, type Ticket } from '../tickets-shared.ts'
+import { decomposeDraft, slugOf, type Ticket, type TicketView, type Tracker } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { state, type ChatPlace } from './store.ts'
 import { linkOf } from './workspace-ticket.ts'
@@ -49,3 +49,17 @@ export const defaultPlace = (p: Pick<Project, 'git'>) => (p.git ? NEW_BRANCH : F
 // A ticket's draft as the first message while the text is empty or still the last draft filled (last); once edited,
 // the human's text stays.
 export const nextDraft = (text: string, last: string, draft: string) => (!text.trim() || text === last ? draft : text)
+
+// The draft a ticket fills: its key and title (the agent reads it with ticket_get), or a breakdown's from its view in
+// its own tracker (a failed read breaks down the listed ticket alone).
+export const ticketDraft = (
+  view: (key: string, origin?: string, refresh?: boolean, tracker?: Tracker) => Promise<TicketView>,
+  x: Ticket,
+  origin: string | undefined,
+  breakdown: boolean,
+): Promise<string> =>
+  breakdown
+    ? view(x.key, origin, false, x.tracker)
+        .catch(() => ({ ticket: x, body: '', comments: [] }))
+        .then(decomposeDraft)
+    : Promise.resolve(t('lane.startDraft', { key: x.key, title: x.title }))

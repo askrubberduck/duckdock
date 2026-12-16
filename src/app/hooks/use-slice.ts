@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
 import { sessionOf, state, versionOf, subscribeTo, type Key, type Slice } from '../../client/store.ts'
+import { heldMessages } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import type { SessionEvent } from '../../protocol.ts'
 
@@ -33,14 +34,6 @@ export function useRow(k: Key | undefined) {
   return k ? sessionOf(k) : undefined
 }
 
-// The latest message from another chat still held (not resolved): y delivers it, n discards it.
-export function heldOf(events: SessionEvent[]) {
-  const resolved = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-  return events.findLast(
-    (e): e is Extract<SessionEvent, { type: 'message' }> => e.type === 'message' && !e.auto && !resolved.has(e.id),
-  )
-}
-
 const NONE: SessionEvent[] = []
 // A chat's transcript and what it says, re-read on each change of it (chat:k): its events, the message held, the
 // tokens and dollars spent.
@@ -48,7 +41,7 @@ export function useTranscript(k: Key | undefined) {
   useSlice(`chat:${k ?? ''}`)
   const events = (k && state.events.get(k)) || NONE
   // length: the store may append in place
-  const lastHeld = useMemo(() => heldOf(events), [events, events.length])
+  const lastHeld = useMemo(() => heldMessages(events).at(-1), [events, events.length]) // y delivers it, n discards it
   const { cost, used } = useMemo(() => spentOf(events), [events, events.length])
   return { events, lastHeld, cost, used }
 }

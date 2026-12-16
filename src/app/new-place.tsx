@@ -4,24 +4,15 @@
 // draft; with breakdown, a draft to break it into tickets.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import { defaultPlace, FOLDER, NEW_BRANCH, nextDraft, type Placed, type Spot } from '../client/new-ws.ts'
+import { defaultPlace, FOLDER, NEW_BRANCH, nextDraft, ticketDraft, type Placed, type Spot } from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, Workspace } from '../protocol.ts'
-import { decomposeDraft, type Ticket } from '../tickets-shared.ts'
+import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { placeRows, type PlaceRow } from './items/places.tsx'
 import { pickParams, SourceList, useSources, type SourcePick } from './ws-source.tsx'
-
-// The draft a ticket fills: its key and title (the agent reads it with ticket_get), or a breakdown's.
-const ticketDraft = (client: WsClient, p: Project, x: Ticket, breakdown: boolean) =>
-  breakdown
-    ? client.tickets
-        .view(x.key, p.approvedOrigin ?? undefined)
-        .catch(() => ({ ticket: x, body: '', comments: [] }))
-        .then(decomposeDraft)
-    : Promise.resolve(t('lane.startDraft', { key: x.key, title: x.title }))
 
 export function NewPlace({
   client,
@@ -49,7 +40,7 @@ export function NewPlace({
   const seq = useRef(0) // the latest fill: an older one's late draft is dropped
   const fill = (x: Ticket, b: boolean) => {
     const n = ++seq.current
-    void ticketDraft(client, p, x, b).then(
+    void ticketDraft(client.tickets.view, x, p.approvedOrigin ?? undefined, b).then(
       (d) => n === seq.current && (setText((was) => nextDraft(was, last.current, d)), (last.current = d)),
     )
   }
