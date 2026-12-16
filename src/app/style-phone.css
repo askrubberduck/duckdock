@@ -654,9 +654,48 @@ html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;
 } /* key hints: no keyboard */
-/* the composer's strip (an approval, a plan, a question): the main answer full width at the very bottom, the other
-   answers share the rows above it, a ghost one at its own width on the left. A card in the chat keeps the desktop's
-   row, main answer first (phone.html) */
+/* One order for every answer on a phone: a refusal on the left, the main answer on the right and the widest.
+   The composer's strip (an approval, a plan, a question): the main answer full width at the very bottom, the other
+   answers share the rows above it, a ghost one at its own width on the left. A card in the chat: one row, the main
+   answer last and taking what the others leave; a hint under the row. */
+html.phone .chat .decision-actions > :is(.solid, .accent, .plan) {
+  flex: 1 1 auto;
+  order: 9;
+  justify-content: center;
+}
+html.phone .chat .decision-actions > .ghost {
+  order: -1;
+}
+html.phone .chat .decision-actions > .muted {
+  flex-basis: 100%;
+  order: 10;
+}
+/* a kit's quick answers (kit-ask.tsx): equal buttons, none of them the main one */
+html.phone .ke-ask .decision-actions > .btn {
+  flex: 1;
+  justify-content: center;
+}
+/* the strip's head: its role word and the other waiting chats on one row, the question on a row of its own, whole */
+html.phone .decision.strip > .decision-head {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--sp-1);
+}
+html.phone .decision.strip > .decision-head > .decision-title {
+  display: contents;
+}
+html.phone .decision.strip > .decision-head > .decision-title > b {
+  flex-basis: 100%;
+  order: 1;
+}
+/* a question's options on a phone: a radio's circle or a checkbox's square, no key numbers (no keyboard) */
+html.phone [role="radiogroup"] .q-key {
+  border-radius: 50%;
+  font-size: 0;
+}
+html.phone [role="radiogroup"] .q-opt.on .q-key {
+  box-shadow: inset 0 0 0 3px var(--bg);
+}
 html.phone .strip .decision-actions {
   flex-wrap: wrap;
   width: 100%;
