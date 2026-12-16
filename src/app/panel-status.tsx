@@ -169,7 +169,7 @@ export function Status({
     if (err) notify(err, 'error', { cause })
     else clear(cause)
   }, [err, current])
-  // useLoad clears its value on failure. Only this read-only view keeps the last successful snapshot.
+  // The hosts domain drops its value after repeated failures. Only this read-only view keeps the last one.
   const [last, setLast] = useState<{ host: string; id: Workspace['id']; data: WorkspaceStatus }>()
   useEffect(() => {
     if (current) setLast({ host, id: ws.id, data: current })

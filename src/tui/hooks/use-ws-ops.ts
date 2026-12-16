@@ -5,6 +5,7 @@ import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { notify } from '../../client/notices.ts'
 import { switchPr } from '../../client/prs.ts'
+import { keepWsStatus, readHost } from '../../client/scope.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -21,28 +22,14 @@ import { type Slash } from './use-slash.ts'
 type Shared = ReturnType<typeof synced>
 type WsOpsModel = Pick<Slash, 'offLab'>
   & Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
-  & Pick<Changes, 'gitBusy' | 'setDiffTick' | 'setGitBusy' | 'setWsStatus' | 'st'> & {
+  & Pick<Changes, 'gitBusy' | 'setDiffTick' | 'setGitBusy' | 'st'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const {
-    at,
-    call,
-    focusRef,
-    gitBusy,
-    offLab,
-    pickWs,
-    setDiffTick,
-    setGitBusy,
-    setPop,
-    setWsPick,
-    setWsStatus,
-    shared,
-    st,
-    view,
-  } = m
+  const { at, call, focusRef, gitBusy, offLab, pickWs, setDiffTick, setGitBusy, setPop, setWsPick, shared, st, view } =
+    m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
@@ -224,7 +211,7 @@ export function useWsOps(m: WsOpsModel) {
     void run(
       call(host, 'workspace.git', { id: ws.id, op, ...(force && { force }) })
         .then(
-          (st) => (setWsStatus({ for: k, st }), setDiffTick((n) => n + 1)),
+          (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),
           (e: Error) => {
             // A busy workspace refuses a pull without force: y retries with it.
             if (!isKind(e, 'busy') || force) throw e
@@ -249,8 +236,7 @@ export function useWsOps(m: WsOpsModel) {
     if (!to) return void notify(t('tui.stackEnd'))
     const host = at.h.name,
       ws = w,
-      refresh = () =>
-        run(call(host, 'workspace.status', { id: ws.id }).then((s) => setWsStatus({ for: `${host}/${ws.id}`, st: s })))
+      refresh = () => run(readHost(call, host, 'wsStatus', { ws: ws.id }))
     void run(
       switchPr(
         {

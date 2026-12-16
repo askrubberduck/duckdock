@@ -2,13 +2,12 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
 import { diffBases, prOf, stackOf } from '../../client/prs.ts'
 import { peekPrs, peekTickets } from '../../client/scope.ts'
-import { useGitPoll } from '../../client/use-ws-git.ts'
-import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
+import { useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
+import type { Project, ProjectId, Workspace } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
 import type { Overlay } from '../overlay.ts'
-import { useLoad } from '../settings-kit.tsx'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.
 import type { WsRow } from './use-workspace.ts'
@@ -57,18 +56,17 @@ export function useWorkspaceGit({
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
   const shownWs = !!wsRow && (rightOpen || onChanges || onPanel)
   // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
-  const [wst, , , wstErr] = useLoad<WorkspaceStatus | null>(
-    () => (wsRow && shownWs ? call(wsRow.host.name, 'workspace.status', { id: wsRow.ws.id }) : Promise.resolve(null)),
-    [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs],
-    [wsRow?.host.name, wsRow?.ws.id],
-  )
+  const { st: wst, err: wstErr } = useWsStatus(call, wsRow?.host.name, wsRow?.ws.id, {
+    on: shownWs,
+    again: [wsRow?.ws.branch, tick, seen],
+  })
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null
   useGitPoll(
     call,
     wsRow && { host: wsRow.host.name, ws: wsRow.ws.id, up: wsRow.host.connected },
     wst,
     () => setSeen((n) => n + 1),
-    () => document.hasFocus(),
+    { focused: () => document.hasFocus() },
   )
   const prList = wsRow && project ? peekPrs(wsRow.host.name, project.id) : undefined
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined

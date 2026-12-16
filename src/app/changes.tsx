@@ -69,7 +69,7 @@ export function useChanges({
   const [pick, setPick] = useState(def) // client/changes.ts diffParams
   const [again, setAgain] = useState(0)
   const [count, setCount] = useState<number | null>(null) // the default view's files, for the tab's badge
-  const [res, asked] = useDiff(
+  const [res, asked, listed] = useDiff(
     client,
     host,
     ws,
@@ -109,7 +109,7 @@ export function useChanges({
   const branchOpts = known
     ? bases.map((b) => ({ value: b.value === undefined ? '' : `b:${b.value}`, label: b.label, hint: b.hint }))
     : [{ value: '', label: t('diff.wholeBranch') }]
-  const commits = res?.commits ?? []
+  const commits = listed ?? []
   const picks = diffPicks({
     def,
     branch: branchOpts.map((o) => o.value),

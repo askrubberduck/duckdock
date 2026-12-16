@@ -25,6 +25,7 @@ import type {
   ScriptState,
   SettingsView,
   WorkspacePort,
+  WorkspaceStatus,
   WorkspaceTerm,
 } from '../protocol.ts'
 import { LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
@@ -58,7 +59,7 @@ export type HostEntry = {
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status, kit.list (on the kits' source,
 // kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.ready, workspace.artifacts, script.list,
-// factory.counts, workspace.files, board.remote, secret.list.
+// factory.counts, workspace.files, board.remote, secret.list, workspace.status.
 export type Reads = {
   settings: SettingsView
   kits: Result<'kit.status'> // its kits and the host's group
@@ -75,13 +76,14 @@ export type Reads = {
   files: string[] // workspace.files' list
   remote: BoardChat[] // board.remote
   secrets: Result<'secret.list'>
+  wsStatus: WorkspaceStatus
 }
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
 // a project's settings; reviews/<project>/
 // <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
-// hosts).
+// hosts; wsStatus/<workspace>: its git status).
 type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS) and while its host is down;
@@ -341,8 +343,8 @@ export const hosts = defineDomain('hosts', [], {
         return { reads: { ...e.reads, [kind]: { ...a, asking: a.asking + 1 } } }
       }),
     ),
-    // an answer after a later read's or after its host dropped lands nowhere; a failure only counts unless its known
-    // answer goes (FAILS, STALE_MS)
+    // an answer or a failure after a later read's, or after its host dropped, lands nowhere: an older answer never
+    // replaces a newer failure. A failure only counts unless its known answer goes (FAILS, STALE_MS)
     answer: reduce((s, { input: { host, kind, n, v, err, at } }) =>
       put(s, host, (e) => {
         const was = e.reads[kind] ?? NONE,
@@ -353,7 +355,7 @@ export const hosts = defineDomain('hosts', [], {
         if (v) return to({ ...a, v: same(was.v, v) ? was.v : v, err: '', n, at, fails: 0, stale: false })
         const fails = a.fails + 1,
           drop = fails >= FAILS || at - a.at > STALE_MS
-        return to({ ...a, err: err ?? '', fails, ...(drop && { v: null }) })
+        return to({ ...a, err: err ?? '', n, fails, ...(drop && { v: null }) })
       }),
     ),
     updates: reduce((s, { input: { host, v } }) => put(s, host, (e) => (off(e) ? undefined : { updates: v }))),
