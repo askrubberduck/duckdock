@@ -676,6 +676,14 @@ html.phone .strip .decision-actions > :not(.ghost, .grow) {
 html.phone .strip .decision-actions > :is(.solid, .accent, .plan) {
   order: 9;
 }
+/* a plan's three answers fit one row: Deny and Hand off at their own width, Approve takes the rest */
+html.phone .strip.plan .decision-actions {
+  grid-template-columns: auto auto 1fr;
+}
+html.phone .strip.plan .decision-actions > * {
+  grid-column: auto;
+  margin: 0;
+}
 /* The tablet (phone.tsx: a touch screen that is no phone; the design's tablet.html): the desktop's columns with 44 px
    targets. At WIDE and over the sidebar is a 300 px column for good; narrower (html.slim) a left drawer over a scrim.
    The right column is a right drawer under the main bar, no scrim. One drawer at a time (hooks/use-drawers.ts); the
