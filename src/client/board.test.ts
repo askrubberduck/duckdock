@@ -23,8 +23,16 @@ import {
   threadOf,
   threads,
   toastable,
+  onTagged,
+  NO_MARKS,
+  viewKey,
+  type BoardMarks,
 } from './board.ts'
 import { factoryItem } from './lane-fixture.ts'
+import { live, noticeActs } from './notices.ts'
+import { setPrefs } from './scope.ts'
+import { resetStore } from './store.ts'
+import type { ClientUpdate } from './types.ts'
 
 const ids = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${r.reply ? '↳' : ''}${r.post.id}`)
 
@@ -295,4 +303,47 @@ test("foldQuiet: 3+ chat notes in a row fold; a reply, another note, project or 
   expect(tagName(gone('a', 1), 'c1')).toBe('chat a')
   expect(tagName(gone('a', 1), 'c1', 'Live title')).toBe('Live title')
   expect(tagName(p('x', 1), 'c1')).toBe('c1')
+})
+
+// The tag toast, one rule for the app and the TUI: a fresh post tagging the human, its board not shown, its labels not
+// all muted, the board lab on; its text's first line cut to 120; Open shows the board at the post, in its channel's view
+// when it has one.
+test('a post tagging the human: when it toasts, what it says, what Open opens', () => {
+  const you = { tags: [{ kind: 'human' as const }] },
+    tk = { tags: [{ kind: 'human' as const }, { kind: 'ticket' as const, ref: 'DD-1' }] },
+    long = `${'x'.repeat(130)}\nsecond line`
+  const cases: [string, Post, { fresh?: boolean; shown?: boolean; muted?: string[]; lab?: false }, string | null][] = [
+    ['fresh, tagging', p('a', 1, you), {}, 'a'],
+    ['not fresh', p('b', 1, you), { fresh: false }, null],
+    ['no tag of the human', p('c', 1), {}, null],
+    ['hidden', p('d', 1, { ...you, hidden: true }), {}, null],
+    ['its board shown', p('e', 1, you), { shown: true }, null],
+    ['its labels muted', p('f', 1, tk), { muted: ['DD-1'] }, null],
+    ['another label muted', p('g', 1, tk), { muted: ['DD-2'] }, 'g'],
+    ['lab off', p('h', 1, you), { lab: false }, null],
+    ['long text: first line, cut', p('i', 1, { ...you, text: long }), {}, 'i'],
+    ['in a private channel', p('j', 1, { ...you, channel: asChannelId('c1') }), {}, 'j'],
+  ]
+  for (const [name, post, o, want] of cases) {
+    resetStore()
+    setPrefs({ labs: o.lab === false ? [] : ['board'] })
+    let on: ((u: ClientUpdate) => void) | undefined
+    const opened: string[] = []
+    const marks: BoardMarks = { ...NO_MARKS, muted: o.muted ?? [] }
+    onTagged(
+      { on: (f) => ((on = f), () => {}) },
+      {
+        store: { load: () => marks, save: () => {} },
+        shown: () => !!o.shown,
+        open: (host, project, at, view) => opened.push(`${host}/${project}/${at}/${viewKey(view)}`),
+      },
+    )
+    on!({ type: 'post', host: 'local', ...(o.fresh !== false && { new: true as const }), ...post })
+    const n = live().at(-1)
+    expect([name, n ? post.id : null]).toEqual([name, want])
+    if (!n) continue
+    expect([name, n.text.includes('second line'), n.text.includes('x'.repeat(121))]).toEqual([name, false, false])
+    noticeActs.get(n.id)!()
+    expect([name, opened]).toEqual([name, [`local/p1/${post.id}/${post.channel ? `ch:${post.channel}` : 'all'}`]])
+  }
 })

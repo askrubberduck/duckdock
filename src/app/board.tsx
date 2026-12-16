@@ -15,7 +15,6 @@ import {
   threadOf,
   threads,
   ticketsOf,
-  toastable,
   viewKey,
   viewTag,
   who,
@@ -23,18 +22,14 @@ import {
   type BoardFilter,
   type BoardLabel,
   channelAct,
-  followBoard,
-  onPost,
-  readBoard,
-  readChannels,
   sayOnBoard,
   pageKey,
   useBoardMarks,
+  useBoardOpen,
   useBoardPage,
   foldQuiet,
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
-import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { AGENT_NAME, clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -45,7 +40,6 @@ import {
   liveIn,
   taggable,
   type Channel,
-  type FactoryItem,
   type Post,
   type PostId,
   type ProjectId,
@@ -64,13 +58,13 @@ import { Menu, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
 
 const NO_POSTS: Post[] = [],
-  NO_CHANNELS: Channel[] = [],
-  NO_ITEMS: FactoryItem[] = []
+  NO_CHANNELS: Channel[] = []
 export function Board({
   client,
   host,
   project,
   at,
+  view: first,
   close,
   nav,
   openTicket,
@@ -82,6 +76,7 @@ export function Board({
   host: string
   project: ProjectId
   at?: PostId // scrolled to on open; absent: the newest
+  view?: BoardFilter // the view it opens in; absent: All
   close: () => void
   nav?: ReactNode
   go: FeedGo // another project's feed, or all projects'
@@ -94,7 +89,7 @@ export function Board({
   const posts = page?.posts ?? NO_POSTS,
     loaded = !!page?.loaded,
     channels = page?.channels ?? NO_CHANNELS
-  const [f, setF] = useState<BoardFilter>({ k: 'all' })
+  const [f, setF] = useState<BoardFilter>(first ?? { k: 'all' })
   const [text, setText] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [caret, setCaret] = useState(0)
@@ -109,27 +104,10 @@ export function Board({
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
     stick = useRef(true), // the feed sits at its bottom: a new post keeps it there
     placed = useRef(false)
-  // this mount's read settled: the post at is placed in its answer, not in the last page shown meanwhile
-  const [read, setRead] = useState(false)
-
-  const seen = () => void client.call(host, 'board.seen', { project }).catch(() => {})
+  useEffect(() => void (placed.current = false), [host, project])
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
-  useEffect(() => {
-    let live = true
-    placed.current = false
-    followBoard(client)
-    setRead(false)
-    void readBoard(client.call, host, project).then(() => live && setRead(true))
-    return () => void (live = false)
-  }, [host, project])
-  // the project's factory items: its tickets' states (read after the board, before its seen)
-  const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
-  useEffect(() => {
-    seen()
-    const off = onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
-    void readChannels(client.call, host, project)
-    return off
-  }, [host, project])
+  // read: this open's read settled: the post at is placed in its answer, not in the last page shown meanwhile
+  const { items, read } = useBoardOpen(client, host, project)
   const { marks, save } = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
   useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
@@ -159,6 +137,9 @@ export function Board({
       placed.current = true
       const to = at && el.querySelector(`[data-post="${CSS.escape(at)}"]`)
       if (to) return to.scrollIntoView({ block: 'center' })
+      // a reply folded under its thread: the thread beside the feed shows it
+      const p = at && posts.find((x) => x.id === at)
+      if (p) openThread(p)
     } else if (placed.current && !stick.current) return
     el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, read, viewKey(f)])

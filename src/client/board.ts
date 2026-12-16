@@ -1,6 +1,6 @@
 // The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
 // theirs.
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
@@ -32,12 +32,13 @@ import {
 } from '../protocol.ts'
 import { type BoardMarks, type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
+import { useFactoryList } from './factory-reads.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
 import { clear, notify } from './notices.ts'
-import { report, scope, useDomainValue } from './scope.ts'
+import { labOn, report, scope, useDomainValue } from './scope.ts'
 import { groups } from './sidebar.ts'
-import { ANSI, rows } from './store.ts'
+import { ANSI, rows, state } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client, HostState } from './types.ts'
 
@@ -541,6 +542,66 @@ export const onPost = (host: string, project: ProjectId, fn: (p: Post, fresh: bo
 // A project's page as the domain keeps it; undefined: never opened.
 export const useBoardPage = (host: string | undefined, project: ProjectId | undefined): Page | undefined =>
   useDomainValue('board', (s) => (host && project ? s.pages[pageKey(host, project)] : undefined))
+
+// A project's board open, one rule for the app and the TUI: its page read and followed, its factory items read, then
+// seen (again as a fresh post tags the human), then its channels read. A failed seen is dropped: the next open asks
+// again. read: this opening's read settled. No host or project (all projects'): nothing.
+const NO_ITEMS: FactoryItem[] = []
+export function useBoardOpen(client: Pick<Client, 'call' | 'on'>, host?: string, project?: ProjectId) {
+  // the board whose read this opening settled: a closed or another board's read is not this one's
+  const k = host && project ? pageKey(host, project) : undefined
+  const [done, setDone] = useState<string>()
+  useEffect(() => {
+    setDone(undefined)
+    if (!host || !project) return
+    let live = true
+    followBoard(client)
+    void readBoard(client.call, host, project).then(() => live && setDone(k))
+    return () => void (live = false)
+  }, [host, project])
+  const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
+  useEffect(() => {
+    if (!host || !project) return
+    const seen = () => void client.call(host, 'board.seen', { project }).catch(() => {})
+    seen()
+    const off = onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
+    void readChannels(client.call, host, project)
+    return off
+  }, [host, project])
+  return { items, read: !!k && done === k }
+}
+
+// A fresh post that tags the human while its board is not shown (shown: the frontend's open board, or all projects'),
+// none of its labels muted: a toast with its author, its project and its text's first line, cut. Its Open shows the
+// board at the post, in the view that shows it (a private channel's post: its channel). term: the frontend's own copy of the post (the TUI's terminal-safe text); sent: its own call
+// beside the toast (the app's desktop notification).
+const TOAST_TEXT = 120
+// The view a post shows in: its channel's, else All (which leaves channels out).
+const viewOfPost = (p: Post): BoardFilter => (p.channel ? { k: 'channel', id: p.channel } : { k: 'all' })
+export const onTagged = (
+  client: Pick<Client, 'on'>,
+  o: {
+    store: MarksStore
+    shown: (host: string, project: ProjectId) => boolean
+    open: (host: string, project: ProjectId, at: PostId, view: BoardFilter) => void
+    term?: (p: Post) => Post
+    sent?: (by: string, project: string) => void
+  },
+) =>
+  client.on((u) => {
+    if (u.type !== 'post' || !labOn('board')) return
+    const { type: _, host, new: fresh, ...raw } = u
+    const p = o.term ? o.term(raw) : raw
+    if (!toastable(p, !!fresh) || o.shown(host, p.project)) return
+    if (mutedPost(p, o.store.load(pageKey(host, p.project)).muted)) return
+    const h = state.hosts.find((x) => x.name === host),
+      by = who(p.author, h?.sessions),
+      project = h?.projects.find((x) => x.id === p.project)?.name ?? p.project
+    notify(t('board.toast', { who: by, project, text: p.text.split('\n')[0]!.slice(0, TOAST_TEXT) }), 'info', {
+      act: { label: t('board.open'), run: () => o.open(host, p.project, p.id, viewOfPost(p)) },
+    })
+    o.sent?.(by, project)
+  })
 
 // A project of the all-projects feed (DD-239): a sidebar group (one origin on several hosts is one), its feed on. It
 // reads one host's board, the open one's, else its first connected: the hub relays the other hosts' posts to it. on:

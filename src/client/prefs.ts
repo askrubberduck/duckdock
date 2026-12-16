@@ -224,6 +224,11 @@ export const fileMarks: MarksStore = {
   load: (at) => boardMarksIn(prefs(PREFS).board, at),
   save: (at, m) => writePrefs({ board: { ...(prefs(PREFS).board as object | undefined), [at]: m } }),
 }
+// Every board's marks in the file (the board domain's feed).
+export function readAllMarks(file = PREFS): Record<string, BoardMarks> {
+  const b: unknown = prefs(file).board
+  return b && typeof b === 'object' ? Object.fromEntries(Object.keys(b).map((at) => [at, boardMarksIn(b, at)])) : {}
+}
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({
