@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 
 import { waitPort } from '../../client/scope.ts'
-import { readScripts, useScriptList } from '../../client/scripts.ts'
-import { tail, ANSI } from '../../client/store.ts'
+import { readScripts, useScriptList, useScriptLogs } from '../../client/scripts.ts'
+import { ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
 import { LOAD_DELAY, run } from '../nav.ts'
@@ -15,7 +15,6 @@ export function useScripts(m: ScriptsModel) {
   const w = at?.w
   // Index 0 is setup, then list[i - 1].
   const [scriptIdx, setScriptIdx] = useState(0)
-  const [logs, setLogs] = useState<Record<string, string>>({})
 
   // Scripts of the selected workspace (its tab shows whether one failed). An untrusted project file etc. lists nothing;
   // the error shows instead.
@@ -27,9 +26,7 @@ export function useScripts(m: ScriptsModel) {
   const scriptName = scriptIdx ? list?.[scriptIdx - 1]?.name : 'setup'
   const listRef = useRef(list)
   listRef.current = list
-  // Live script output; the log fetched on selecting a script replaces what streamed in before it.
   useEffect(() => {
-    setLogs({})
     setScriptIdx(0)
     if (!scriptsKey || !at || !w) return
     const host = at.h.name,
@@ -37,7 +34,6 @@ export function useScripts(m: ScriptsModel) {
     const off = client.on((u) => {
       if ((u.type !== 'script' && u.type !== 'scriptExit') || u.host !== host || u.workspace !== ws) return
       if (u.type === 'scriptExit') return void loadScripts(host, ws)
-      setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? '') + u.chunk.replace(ANSI, '')) }))
       // Started elsewhere (web app, another TUI): re-list so it shows as running and can be stopped.
       const l = listRef.current
       if (l && u.name !== 'setup' && u.name !== 'teardown' && !l.some((x) => x.name === u.name && x.running))
@@ -60,22 +56,12 @@ export function useScripts(m: ScriptsModel) {
     const i = list?.findIndex((s) => s.name === wantScript) ?? -1
     if (i >= 0) (setScriptIdx(i + 1), setWantScript(undefined))
   }, [list, wantScript])
-  useEffect(() => {
-    if (!scriptsKey || !scriptName || view !== 'scripts' || !at || !w) return
-    let live = true
-    const timer = setTimeout(
-      () =>
-        call(at.h.name, 'script.log', { workspace: w.id, name: scriptName }).then(
-          (x) => live && setLogs((l) => ({ ...l, [scriptName]: tail(x.text.replace(ANSI, '')) })),
-          () => {},
-        ),
-      LOAD_DELAY,
-    )
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [scriptsKey, scriptName, view])
+  // Live script output; the log read on selecting a script, while the tab shows, replaces what streamed in before it.
+  // After the list's load: on opening the tab, script.list goes first.
+  const logs = useScriptLogs(client, at?.h.name, w?.id, view === 'scripts' && scriptName ? [scriptName] : [], {
+    delay: LOAD_DELAY,
+    clean: plain,
+  })
   function script(restart: boolean) {
     const s = scriptIdx ? list?.[scriptIdx - 1] : w && { name: 'setup', running: w.setup?.state === 'running' }
     if (!s || !at || !w) return false
@@ -90,3 +76,4 @@ export function useScripts(m: ScriptsModel) {
 }
 export type Scripts = ReturnType<typeof useScripts>
 const NO_SCRIPTS: ScriptState[] = []
+const plain = (s: string) => s.replace(ANSI, '')
