@@ -9,7 +9,7 @@ import type { WsClient, Row } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { ShowChanges } from '../main.tsx'
-import { prAct, type PrActs } from '../pr-parts.tsx'
+import { prAct, stackMergeAct, type PrActs } from '../pr-parts.tsx'
 import type { TabActs } from './tabs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
@@ -42,6 +42,7 @@ export function prActs(d: PrDeps): PrActs | undefined {
     hard: d.hard,
     ready: (pr) => prAct('ready', d.call, d.confirm, host, project.id, pr, refresh),
     merge: (pr) => prAct('merge', d.call, d.confirm, host, project.id, pr, refresh),
+    mergeStack: (pr, merges) => stackMergeAct(d.call, d.confirm, host, project.id, pr, merges, refresh),
     archive: () => d.archiveWs(wsRow.host, wsRow.ws),
     jump: (w) => d.pickWs(host, w.id),
     switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),

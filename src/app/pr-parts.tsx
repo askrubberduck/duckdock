@@ -27,6 +27,7 @@ import {
   type PullRequest,
   type Workspace,
   type ForgeInfo,
+  forgeCan,
 } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
@@ -102,7 +103,7 @@ export function PrAction({
   pr: PullRequest
   m: PrMain
   sum: PullRequest['checks']
-  acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
+  acts: Pick<PrActs, 'ready' | 'merge' | 'mergeStack' | 'archive' | 'forge'>
   long?: boolean
 }) {
   if (!m.act) return null
@@ -123,7 +124,15 @@ export function PrAction({
       className={`btn sm${m.act === 'merge' && !why && sum !== 'pending' ? ' solid' : ''}`}
       disabled={!!why}
       title={why || full}
-      onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
+      onClick={() =>
+        m.act === 'ready'
+          ? acts.ready(pr)
+          : m.act === 'merge'
+            ? m.merges && forgeCan(acts.forge, 'pr.mergeStack')
+              ? acts.mergeStack(pr, m.merges)
+              : acts.merge(pr)
+            : acts.archive()
+      }
     >
       {m.act === 'merge' && m.merges
         ? t('pr.mergeN', { n: m.merges.length })
@@ -150,6 +159,7 @@ export type PrActs = {
   hard: number // refresh's count: a change reads pr.view with refresh (past hostd's cache)
   ready: (pr: PullRequest) => void
   merge: (pr: PullRequest) => void
+  mergeStack: (pr: PullRequest, merges: PullRequest[]) => void // GitHub's stack up to pr (stackGate's merges)
   archive: () => void
   jump: (w: Workspace) => void
   switchTo: (pr: PullRequest) => void
@@ -244,9 +254,11 @@ export function StackBlock(o: StackProps) {
   )
 }
 
-function StackRow({ host, ws, pr, others, acts, p }: StackProps & { p: PullRequest }) {
+function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: PullRequest }) {
   const w = holderOf(p, ws.projectId, others, ws.id),
-    other = w && w.id !== ws.id ? w : undefined
+    other = w && w.id !== ws.id ? w : undefined,
+    m = prMain(p, ws, stack),
+    merge = m.merges && !m.why && !m.hold && forgeCan(acts.forge, 'pr.mergeStack') ? m.merges : undefined
   return (
     <div
       role="button"
@@ -301,6 +313,7 @@ function StackRow({ host, ws, pr, others, acts, p }: StackProps & { p: PullReque
                 newWs: () => acts.newWs(p),
                 switchTo: () => acts.switchTo(p),
                 openGh: () => links.git(p.url, host),
+                ...(merge && { merge: () => acts.mergeStack(p, merge) }),
               },
             )
           }
@@ -395,3 +408,25 @@ export const prAct = (
           await done()
         },
       )
+
+// Merge GitHub's stack up to pr (each layer of merges, its own squash commit): asked first, naming the layers.
+export const stackMergeAct = (
+  call: Client['call'],
+  confirm: Confirm,
+  host: string,
+  project: ProjectId,
+  pr: PullRequest,
+  merges: PullRequest[],
+  done: () => unknown,
+) => {
+  const list = merges.map((p) => `#${p.number}`).join(', ')
+  confirm(
+    t('pr.stackConfirm', { list, base: pr.stack?.base ?? pr.base, forge: forgeName(pr) }),
+    t('pr.mergeN', { n: merges.length }),
+    async () => {
+      await call(host, 'pr.mergeStack', { project, number: pr.number })
+      notify(t('pr.stackDone', { list }), 'ok')
+      await done()
+    },
+  )
+}

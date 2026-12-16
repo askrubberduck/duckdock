@@ -181,6 +181,9 @@ export interface WorkspaceMethods {
   'pr.ready': Record<string, never>
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
   'pr.merge': Record<string, never>
+  // `gh stack merge --squash`: each open layer of the PR's stack up to it, squash-merged in one go (GitHub merges all
+  // or none). Drops the caches as pr.ready.
+  'pr.mergeStack': Record<string, never>
   // A GitHub Actions check's log tail, by its check url (…/actions/runs/<run>[/job/<job>]): the last lines of `gh run
   // view --log-failed`; all: of its whole log (`--log`), more lines. Any other url, or no log, throws.
   'pr.checkLog': { tail: string }

@@ -1,6 +1,7 @@
 // A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab or on its forge, then a new workspace on it or this
 // workspace switched to it (switchPr asks first). held: a workspace has it. Held or merged: no new workspace and no
-// switch. The workspace that has it: the row's own button.
+// switch. The workspace that has it: the row's own button. merge: GitHub's stack merged up to it (asked first), when
+// nothing holds that.
 import type { prState } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -11,6 +12,7 @@ type StackRowActions = {
   newWs: () => void
   switchTo: () => void
   openGh: () => void
+  merge?: () => void
 }
 
 export const stackRowItems = ({ n, merged, held, forge }: StackRowModel, a: StackRowActions): MenuItems => {
@@ -24,6 +26,7 @@ export const stackRowItems = ({ n, merged, held, forge }: StackRowModel, a: Stac
   return [
     { label: t('pr.openPr'), act: a.openTab },
     { label: t('pr.openOnGh', { forge }), act: a.openGh },
+    ...(a.merge ? [null, { label: `${t('pr.mergeUpTo', { n })}…`, act: a.merge }] : []),
     ...(place.length ? [null, ...place] : []),
   ]
 }

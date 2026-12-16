@@ -22,6 +22,7 @@ test('a stack row offers a new workspace and a switch only for an open PR that n
     switchTo: () => void did.push('switch'),
     openGh: () => void did.push('gh'),
   }
+  const merge = () => void did.push('merge')
   const tab = t('pr.openPr'),
     gh = t('pr.openOnGh', { forge: 'GitHub' }),
     free = [tab, gh, null, t('pr.newWs', { n: 7 }), t('pr.switchTo', { n: 7 })]
@@ -29,9 +30,16 @@ test('a stack row offers a new workspace and a switch only for an open PR that n
     { name: 'held', held: true, merged: false, want: [tab, gh] },
     { name: 'no workspace', held: false, merged: false, want: free },
     { name: 'merged, no workspace', held: false, merged: true, want: [tab, gh] },
+    {
+      name: 'held, mergeable',
+      held: true,
+      merged: false,
+      merge,
+      want: [tab, gh, null, `${t('pr.mergeUpTo', { n: 7 })}…`],
+    },
   ]
-  for (const { name, want, ...c } of cases)
-    expect([name, labels(stackRowItems({ n: 7, forge: 'GitHub', ...c }, acts))]).toEqual([name, want])
+  for (const { name, want, merge: m, ...c } of cases)
+    expect([name, labels(stackRowItems({ n: 7, forge: 'GitHub', ...c }, { ...acts, merge: m }))]).toEqual([name, want])
   for (const x of stackRowItems({ n: 7, merged: false, held: false, forge: 'GitHub' }, acts)) x?.act?.()
   expect(did).toEqual(['tab', 'gh', 'new', 'switch'])
   for (const x of panelItems('DD-1', () => void did.push('work'))) x?.act?.()

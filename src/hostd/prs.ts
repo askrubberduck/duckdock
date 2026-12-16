@@ -119,13 +119,19 @@ export function createPrs(o: {
     })
     return run.then((v) => rerunning(k, v))
   }
-  // A PR's cached listing and view dropped, after gh changed it.
-  function dropPr(id: ProjectId, n: number) {
+  // A PR's cached listing and view dropped, after gh changed it; stack: the views of its stack's listed layers too (a
+  // stack merge lands the lower ones and retargets the upper ones).
+  function dropPr(id: ProjectId, n: number, stack?: boolean) {
+    const listed = prCache.peek(id)?.prs ?? [],
+      st = stack ? listed.find((p) => p.number === n)?.stack : undefined
+    const drop = st ? listed.filter((p) => p.stack?.number === st.number).map((p) => p.number) : [n]
     prGen.set(id, gen(id) + 1)
     prCache.delete(id)
     prRuns.drop(id)
-    viewCache.delete(`${id}#${n}`)
-    viewRuns.drop(`${id}#${n}`)
+    for (const x of new Set([n, ...drop])) {
+      viewCache.delete(`${id}#${x}`)
+      viewRuns.drop(`${id}#${x}`)
+    }
   }
   // A call its forge's port has no cap for (forgeCan): refused, kind forge.
   const can = (id: ProjectId, m: Method) => {
@@ -136,13 +142,18 @@ export function createPrs(o: {
   const hidden = (e: unknown, secrets: Record<string, string>) =>
     isKind(e, 'forge') ? e : new Error(failure(e, secrets))
   // A PR edit through the project's forge, then the project's PRs are fetched fresh.
-  async function prRun(m: Method, p: Params<'pr.ready'>, act: (x: ReturnType<typeof on>) => Promise<void>) {
+  async function prRun(
+    m: Method,
+    p: Params<'pr.ready'>,
+    act: (x: ReturnType<typeof on>) => Promise<void>,
+    stack?: boolean,
+  ) {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     can(proj.id, m)
     const h = settings.hostEnv()
     await act(on(proj, h.env)).catch((e) => Promise.reject(hidden(e, h.secrets)))
-    dropPr(proj.id, p.number)
+    dropPr(proj.id, p.number, stack)
     return {}
   }
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
@@ -217,6 +228,8 @@ export function createPrs(o: {
     ready: (p: Params<'pr.ready'>) => prRun('pr.ready', p, ({ f, cx }) => f.ready(cx, String(p.number))),
     merge: (p: Params<'pr.merge'>) =>
       prRun('pr.merge', p, ({ f, cx }) => f.merge(cx, String(p.number), { squash: true })),
+    mergeStack: (p: Params<'pr.mergeStack'>) =>
+      prRun('pr.mergeStack', p, ({ f, cx }) => f.merge(cx, String(p.number), { squash: true, stack: true }), true),
     updateBranch: (p: Params<'pr.updateBranch'>) =>
       prRun('pr.updateBranch', p, ({ f, cx }) => f.updateBranch(cx, String(p.number))),
     close: (p: Params<'pr.close'>) => prRun('pr.close', p, ({ f, cx }) => f.close(cx, String(p.number))),
