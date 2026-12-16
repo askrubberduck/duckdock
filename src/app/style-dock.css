@@ -676,3 +676,39 @@ html:is(.phone, .tablet) .run-details {
   width: 100%;
   padding: var(--sp-3) 0;
 }
+
+/* The panel's stack block under the PR head (pr-parts.tsx StackBlock, pr-stack.html): capped, so a tall stack leaves
+   room for the tabs under it. */
+.stack-block {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 2px;
+  max-height: 40%;
+  overflow: auto;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.stack-block > .stack-head {
+  min-height: 24px;
+  padding: 0;
+  font: 500 var(--t-xs) / 18px var(--font-mono);
+}
+.stack-block .row {
+  min-height: 26px;
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  margin-inline: calc(-1 * var(--sp-2));
+}
+.stack-block .row.on {
+  font-weight: 500;
+}
+.stack-block > .stack-merged {
+  font-size: var(--t-xs);
+}
+.stack-block .trunk {
+  padding-left: var(--sp-1);
+}
+.stack-behind {
+  display: inline-flex;
+  color: var(--warn);
+}

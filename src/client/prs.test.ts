@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { HostError, type PullRequest, type Workspace } from '../protocol.ts'
-import { diffBases, prOf, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import { diffBases, prOf, stackGate, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
 import type { HostState } from './types.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
@@ -89,6 +89,31 @@ test("stackOf: GitHub's stack, by position, merged layers too; the Changes tab s
     '#3',
     '#1',
     'main',
+  ])
+})
+
+// Catches: a merge of the stack offered while a layer below fails, or held by a merged layer or by one above.
+test('stackGate: the open layers up to the PR, held by the lowest that fails, runs, conflicts, is a draft or behind', () => {
+  const gate = (stack: PullRequest[], at: number) => {
+    const g = stackGate(stack, stack[at]!)
+    return g ? [nums(g.merges), g.hold ? [g.hold.pr.number, g.hold.why] : null] : null
+  }
+  const ok = (n: number, o: Partial<PullRequest> = {}) =>
+    pr(n, `b${n}`, 'x', { stack: { number: 9, position: n, size: 3, base: 'main' }, ...o })
+  expect(gate([ok(1, { state: 'merged', checks: 'fail' }), ok(2), ok(3, { checks: 'fail' })], 1)).toEqual([[2], null])
+  expect(gate([ok(1, { checks: 'pending' }), ok(2, { draft: true }), ok(3)], 2)).toEqual([
+    [1, 2, 3],
+    [1, 'pending'],
+  ])
+  expect(gate([ok(1), ok(2, { mergeable: 'conflict' }), ok(3)], 2)).toEqual([
+    [1, 2, 3],
+    [2, 'conflict'],
+  ])
+  // its own failure is prMain's; its own base that moved on holds the stack
+  expect(gate([ok(1), ok(2, { checks: 'fail' })], 1)).toEqual([[1, 2], null])
+  expect(gate([ok(1), ok(2, { behind: true })], 1)).toEqual([
+    [1, 2],
+    [2, 'behind'],
   ])
 })
 

@@ -14,6 +14,7 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import type { ElapsedTime } from './clock.ts'
+import { prState, prStatus, prWords, type PrStatus } from './look.ts'
 import { wsLabel, type Client, type HostState } from './types.ts'
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
@@ -72,6 +73,50 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
   }
   const all = [...down, pr, ...up]
   return all.length > 1 ? all : null
+}
+
+// pr's place in its stack: GitHub's position and size (they count the merged layers that pr.list no longer has), else
+// its index in the guess.
+export const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
+  pr.stack
+    ? { i: pr.stack.position, n: pr.stack.size }
+    : { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
+
+// What a stack merge up to pr merges (gh stack merge: each open layer up to it), and the lowest of them that holds it:
+// prStatus's draft, conflict, failed or running checks, or a base that moved on (behind). pr's own other blocks are
+// prMain's. undefined: pr is no open, ready layer of GitHub's stack.
+export type StackHold = { pr: PullRequest; why: 'draft' | 'conflict' | 'failed' | 'pending' | 'behind' }
+const HOLDS = ['draft', 'conflict', 'failed', 'pending'] as const
+const holds = (s: PrStatus): s is (typeof HOLDS)[number] => (HOLDS as readonly string[]).includes(s)
+export function stackGate(
+  stack: PullRequest[] | null,
+  pr: PullRequest,
+): { merges: PullRequest[]; hold?: StackHold } | undefined {
+  if (!stack || !pr.stack || prState(pr) !== 'open') return undefined
+  const merges = stack.slice(0, stack.findIndex((p) => p.number === pr.number) + 1).filter((p) => p.state === 'open')
+  for (const p of merges) {
+    const s = p.number === pr.number ? undefined : prStatus(p)
+    const why = s && holds(s) ? s : p.behind && 'behind'
+    if (why) return { merges, hold: { pr: p, why } }
+  }
+  return { merges }
+}
+// A stack's trunk: GitHub's own (its merged lower layers may have left pr.list), else the bottom layer's base.
+export const stackBase = (stack: PullRequest[], pr: PullRequest) => pr.stack?.base ?? stack[0]!.base
+// What holds a stack merge, in words: the head's (Waits for #1513), or the button's title (long: #1513 and its status).
+export const holdWords = (h: StackHold, long?: boolean) =>
+  h.why === 'behind'
+    ? t(long ? 'pr.stackRebaseFirst' : 'pr.stackRebase')
+    : long
+      ? `#${h.pr.number}: ${prWords(h.pr)}`
+      : t('pr.stackWaits', { n: h.pr.number })
+// A folded stack in a few words (the app's folded block, the TUI's head): a rebase it needs, else its lowest open
+// layer that is not ready, else all green.
+export function stackSum(stack: PullRequest[]) {
+  const open = stack.filter((p) => p.state === 'open')
+  if (open.some((p) => p.behind)) return t('pr.stackRebase')
+  const p = open.find((x) => prStatus(x) !== 'ready')
+  return p ? `#${p.number} ${prWords(p)}` : t('pr.stackGreen')
 }
 
 // The live workspace of the project that has p; own (the workspace asked from) before any other.

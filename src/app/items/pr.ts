@@ -1,12 +1,8 @@
 // A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab or on its forge, then a new workspace on it or this
 // workspace switched to it (switchPr asks first). held: a workspace has it. Held or merged: no new workspace and no
-// switch. jump: to the other workspace that has it (the panel's; the StackMap row has a button for it).
+// switch. The workspace that has it: the row's own button.
 import type { prState } from '../../client/look.ts'
-import { forgeName, holderOf } from '../../client/prs.ts'
-import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { PullRequest, Workspace } from '../../protocol.ts'
-import type { PrActs } from '../pr-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
 type StackRowModel = { n: number; merged: boolean; held: boolean; forge: string } // forge: its name
@@ -15,13 +11,11 @@ type StackRowActions = {
   newWs: () => void
   switchTo: () => void
   openGh: () => void
-  jump?: { name: string; act: () => void }
 }
 
 export const stackRowItems = ({ n, merged, held, forge }: StackRowModel, a: StackRowActions): MenuItems => {
-  const place = a.jump
-    ? [{ label: t('pr.toWs', { name: a.jump.name }), act: a.jump.act }]
-    : held || merged
+  const place =
+    held || merged
       ? []
       : [
           { label: t('pr.newWs', { n }), act: a.newWs },
@@ -33,38 +27,6 @@ export const stackRowItems = ({ n, merged, held, forge }: StackRowModel, a: Stac
     ...(place.length ? [null, ...place] : []),
   ]
 }
-
-// The panel head's stack menu (panel-pr.tsx): top layer first, each a submenu (stackRowItems, with the jump to
-// the other workspace that has it); the current one checked, a pick opens its tab; the trunk last.
-type StackModel = { pr: PullRequest; stack: PullRequest[]; ws: Workspace; others: Workspace[] }
-type StackActions = Pick<PrActs, 'openPr' | 'newWs' | 'switchTo' | 'jump'> & { openGh: (p: PullRequest) => void }
-export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackActions): MenuItems => [
-  ...stack.toReversed().map((p) => {
-    const w = holderOf(p, ws.projectId, others, ws.id),
-      other = w && w.id !== ws.id ? w : undefined
-    return {
-      label: p.title,
-      aside: `#${p.number}`,
-      checked: p.number === pr.number,
-      ...(p.number === pr.number
-        ? { act: () => a.openPr(p.number) }
-        : {
-            sub: stackRowItems(
-              { n: p.number, merged: p.state === 'merged', held: !!w, forge: forgeName(p) },
-              {
-                openTab: () => a.openPr(p.number),
-                newWs: () => a.newWs(p),
-                switchTo: () => a.switchTo(p),
-                openGh: () => a.openGh(p),
-                ...(other && { jump: { name: wsLabel(other), act: () => a.jump(other) } }),
-              },
-            ),
-          }),
-    }
-  }),
-  null,
-  { label: stack[0]!.base, disabled: true },
-]
 
 // The PR tab's ⋯ (pr-full.tsx Head): its forge (forge: the name), refresh; an open PR or a draft: close it.
 type PageModel = { state: ReturnType<typeof prState>; forge: string }
