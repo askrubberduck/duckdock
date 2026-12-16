@@ -20,13 +20,16 @@ test('the update box: chats at work offer the wait, which lists them; cancel cal
       y = rows.findIndex((r) => r.includes(word))
     await h.mouse.click(rows[y]!.indexOf(word) + 1, y)
   }
-  let s = await h.until('the box, a chat at work', (s) => /duckdock 99\.0\.0/.test(s) && s.includes(' when quiet '))
+  let s = await h.until(
+    'the box, a chat at work',
+    (s) => /duckdock 99\.0\.0/.test(s) && s.includes(' When they go quiet '),
+  )
   expect(s).toMatch(/│ A new version is out\. \d chats are\s/)
-  await click(s, ' when quiet ')
+  await click(s, ' When they go quiet ')
   s = await h.until('the wait', (s) => s.includes('updating to 99.0.0') && s.includes('● clean build dir'))
   expect(s).toContain('Waiting for the chats to go quiet:')
-  await click(s, ' cancel ')
-  s = await h.until('the offer again', (s) => s.includes(' when quiet '))
+  await click(s, ' Cancel ')
+  s = await h.until('the offer again', (s) => s.includes(' When they go quiet '))
   await click(s, ' × ')
   await h.until('no box', (s) => !s.includes('duckdock 99.0.0'))
 })
