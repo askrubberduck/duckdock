@@ -6,7 +6,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
-  NO_MARKS,
   humanIn,
   lastAsk,
   pickedOf,
@@ -23,13 +22,14 @@ import {
   withTag,
   type BoardFilter,
   type BoardLabel,
-  type BoardMarks,
   channelAct,
   followBoard,
   onPost,
   readBoard,
   readChannels,
   sayOnBoard,
+  pageKey,
+  useBoardMarks,
   useBoardPage,
   foldQuiet,
 } from '../client/board.ts'
@@ -57,7 +57,7 @@ import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
 import { Link, LinkHost, TicketRefs } from './markdown.tsx'
-import { prefs, setPrefs } from './prefs.ts'
+import { prefsMarks } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
@@ -95,8 +95,6 @@ export function Board({
     loaded = !!page?.loaded,
     channels = page?.channels ?? NO_CHANNELS
   const [f, setF] = useState<BoardFilter>({ k: 'all' })
-  const marksAt = `${host}/${project}`
-  const [marks, setMarks] = useState<BoardMarks>(() => prefs().board?.[marksAt] ?? NO_MARKS)
   const [text, setText] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [caret, setCaret] = useState(0)
@@ -115,13 +113,6 @@ export function Board({
   const [read, setRead] = useState(false)
 
   const seen = () => void client.call(host, 'board.seen', { project }).catch(() => {})
-  // The marks changed from the latest ones (a menu's act may run after a read saved newer ones).
-  const save = (f: (m: BoardMarks) => BoardMarks) =>
-    setMarks((cur) => {
-      const m = f(cur)
-      if (m !== cur) setPrefs({ board: { ...prefs().board, [marksAt]: m } })
-      return m
-    })
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   useEffect(() => {
     let live = true
@@ -139,8 +130,7 @@ export function Board({
     void readChannels(client.call, host, project)
     return off
   }, [host, project])
-  // The view shown is read up to its newest post.
-  useEffect(() => void (loaded && save((m) => readAll(posts, f, m))), [loaded, posts, viewKey(f)])
+  const { marks, save } = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
   useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
   const h = state.hosts.find((x) => x.name === host)

@@ -10,7 +10,7 @@ import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
 import { steersOn } from '../protocol/turn.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
-import type { BoardMarks } from './board.ts'
+import type { BoardMarks, MarksStore } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
 import { LABS, sharedLabs, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
@@ -214,15 +214,16 @@ export async function setHostOn(
 }
 
 // What the human read of a board and the labels muted (client/board.ts), the TUI's, by "host/projectId".
-export function readBoardMarks(at: string, file = PREFS): BoardMarks {
-  const b = prefs(file).board as Record<string, Partial<BoardMarks>> | undefined,
-    m = b?.[at]
+const boardMarksIn = (b: unknown, at: string): BoardMarks => {
+  const m = (b as Record<string, Partial<BoardMarks>> | undefined)?.[at]
   return m && typeof m.read === 'object' && m.read !== null && Array.isArray(m.muted)
     ? (m as BoardMarks)
     : { read: {}, muted: [] }
 }
-export const writeBoardMarks = (at: string, m: BoardMarks, file = PREFS) =>
-  writePrefs({ board: { ...(prefs(file).board as object | undefined), [at]: m } }, file)
+export const fileMarks: MarksStore = {
+  load: (at) => boardMarksIn(prefs(PREFS).board, at),
+  save: (at, m) => writePrefs({ board: { ...(prefs(PREFS).board as object | undefined), [at]: m } }),
+}
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({

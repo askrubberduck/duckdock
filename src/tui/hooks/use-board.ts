@@ -1,5 +1,5 @@
 import { type KeyEvent } from '@opentui/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import {
   feedScopes,
@@ -7,18 +7,15 @@ import {
   scopeOf,
   youOpen,
   mutedPost,
-  NO_MARKS,
+  pageKey,
   pickedOf,
-  readAll,
   sideOf,
   termChannel,
   termPost,
   toastable,
-  viewKey,
   viewTag,
   who,
   withTag,
-  type BoardMarks,
   type FeedScope,
   channelAct,
   followBoard,
@@ -26,12 +23,13 @@ import {
   readBoard,
   readChannels,
   sayOnBoard,
+  useBoardMarks,
   useBoardPage,
 } from '../../client/board.ts'
 import { useFactoryList } from '../../client/factory-reads.ts'
 import { fmtTime } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { readBoardMarks, writeBoardMarks } from '../../client/prefs.ts'
+import { fileMarks } from '../../client/prefs.ts'
 import { labOn } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -81,14 +79,6 @@ export function useBoard(m: BoardModel) {
   // the project's page in the board domain (client/board.ts), as the terminal shows it; its last one shows at once
   const page = useBoardPage(host, project)
   const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
-  const [marks, setMarks] = useState<{ at: string; m: BoardMarks }>()
-  useEffect(() => void (at && setMarks({ at, m: readBoardMarks(at) })), [at])
-  const mk = (at && marks?.at === at && marks.m) || NO_MARKS
-  const save = (x: BoardMarks) => {
-    if (!at || x === mk) return
-    setMarks({ at, m: x })
-    writeBoardMarks(at, x)
-  }
   const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
   const f = open ? filterOf(open) : { k: 'all' as const }
   useEffect(() => {
@@ -96,19 +86,8 @@ export function useBoard(m: BoardModel) {
     followBoard(client)
     void readChannels(call, host, project)
   }, [at])
-  useEffect(
-    () => void (page?.loaded && marks?.at === at && save(readAll(posts, f, mk))),
-    [posts, page?.loaded, marks?.at, viewKey(f)],
-  )
   // the project's factory items, read after its channels and before its board
   const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
-  const side = sideOf(
-    posts,
-    items,
-    host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
-    mk,
-    channels,
-  )
   useEffect(() => {
     if (!host || !project) return
     // a failed seen is dropped (the human, 2026-11-29: as the app); the next open asks again
@@ -118,6 +97,15 @@ export function useBoard(m: BoardModel) {
     seen()
     return onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
   }, [at])
+  // the marks: the view read up to its newest post after the board's seen
+  const { marks: mk, save } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
+  const side = sideOf(
+    posts,
+    items,
+    host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
+    mk,
+    channels,
+  )
   useEffect(
     () =>
       client.on((u) => {
@@ -126,7 +114,7 @@ export function useBoard(m: BoardModel) {
         const p = termPost(raw),
           b = boardOf(popRef.current)
         if (!toastable(p, !!fresh) || b?.all || (b?.host === h && b.project === p.project)) return
-        if (mutedPost(p, readBoardMarks(`${h}/${p.project}`).muted)) return
+        if (mutedPost(p, fileMarks.load(pageKey(h, p.project)).muted)) return
         const name = findProject(h, p.project)?.name ?? p.project
         notify(
           t('board.toast', { who: who(p.author, sessionsOf(h)), project: name, text: p.text.split('\n')[0]! }),
@@ -220,7 +208,7 @@ export function useBoard(m: BoardModel) {
     else if (b.bl && id === 'return') edit(() => ({ bl: undefined }))
     else if (b.bl && empty && c === 'm' && bf.k === 'ticket') {
       const on = !mk.muted.includes(bf.key)
-      save({ ...mk, muted: on ? [...mk.muted, bf.key] : mk.muted.filter((x) => x !== bf.key) })
+      save((m) => ({ ...m, muted: on ? [...m.muted, bf.key] : m.muted.filter((x) => x !== bf.key) }))
     } else if (b.bl && empty && c === 'f' && bf.k === 'all')
       view(bf.bots === false ? { k: 'all' } : { k: 'all', bots: false }, b.only)
     else if (b.bl && id !== 'escape') {

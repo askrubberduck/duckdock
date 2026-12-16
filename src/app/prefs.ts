@@ -1,6 +1,6 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
 // (models.tsx links), applied here. And last.ts's store.
-import type { BoardMarks } from '../client/board.ts'
+import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
 import type { WsLayout } from '../client/layout-domain.ts'
 import { isLayout } from '../client/layout.ts'
@@ -240,3 +240,8 @@ prefs() // the theme is set before the first render
 
 // The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+// What the human read of a board and the labels muted (client/board.ts), the app's, in its prefs by "host/projectId".
+export const prefsMarks: MarksStore = {
+  load: (k) => prefs().board?.[k] ?? NO_MARKS,
+  save: (k, m) => setPrefs({ board: { ...prefs().board, [k]: m } }),
+}
