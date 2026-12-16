@@ -1,7 +1,8 @@
 import { isSharedLab } from '../../client/labs.ts'
 import type { Lab } from '../../client/prefs.ts'
-import { LABS, writeLinks } from '../../client/prefs.ts'
+import { LABS } from '../../client/prefs.ts'
 import { t } from '../../i18n/index.ts'
+import { saveLinks } from '../prefs-feed.ts'
 import { C } from '../views.tsx'
 import { type SetPop, type Item } from './pop.ts'
 
@@ -18,7 +19,7 @@ export function labsItems({ on, copy }: { on: Lab[]; copy: boolean }, { setPop }
         copy && isSharedLab(id)
           ? undefined
           : () => (
-              writeLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }),
+              saveLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }),
               setPop((m) => m && { ...m })
             ),
     })),

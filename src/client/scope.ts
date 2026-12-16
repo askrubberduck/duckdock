@@ -27,6 +27,7 @@ import { hidden } from './hidden-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
 import { installs } from './installs-domain.ts'
+import { type Lab } from './labs.ts'
 import { layouts } from './layout-domain.ts'
 import { lists } from './lists-domain.ts'
 import { byEffort } from './models.ts'
@@ -35,6 +36,7 @@ import { notices } from './notices-domain.ts'
 import { notify } from './notices.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
+import { prefs, type Prefs } from './prefs-domain.ts'
 import { scriptPorts } from './script-ports.ts'
 import { kept } from './tags.ts'
 import { termEnds } from './term-ends-domain.ts'
@@ -58,12 +60,18 @@ export const scope = createScope({
     installs,
     composers,
     notices,
+    prefs,
   ],
 })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
 export const report = () => {}
+
+// The prefs (prefs-domain.ts): read now, a lab's switch, and a change of some fields.
+export const prefsRead = (): Prefs => scope.read('prefs')
+export const labOn = (id: Lab) => scope.read('prefs').labs.includes(id)
+export const setPrefs = (v: Partial<Prefs>) => void scope.emit('prefs.set', v).catch(report)
 
 // The terminals that ended (term-ends-domain.ts): gone, till when a list naming one is stale (Infinity: ending); dying,
 // till when the number of one that ended by itself is not free.

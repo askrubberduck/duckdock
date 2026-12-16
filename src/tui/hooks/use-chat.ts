@@ -3,8 +3,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
 import { readFactory, useFactoryList, useReviews } from '../../client/factory-reads.ts'
-import { DOCK, readGroupSteps, watchLoadout } from '../../client/prefs.ts'
-import { peekTickets } from '../../client/scope.ts'
+import { peekTickets, useDomainValue } from '../../client/scope.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { chatLane, briefOf, prRun } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
@@ -71,8 +70,7 @@ export function useChat(m: ChatModel) {
   // a fold never spans a lane card (collapse)
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
-  const [groupSteps, setGroupSteps] = useState(() => readGroupSteps()) // read on each dock.json change, not each render
-  useEffect(() => watchLoadout(() => setGroupSteps(readGroupSteps()), DOCK), [])
+  const groupSteps = useDomainValue('prefs', (s) => s.groupSteps)
   const turns = useMemo(() => turnsOf(cleared.events, cuts, groupSteps), [cleared.events, cutKey, groupSteps])
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.

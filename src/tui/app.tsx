@@ -87,7 +87,6 @@ export type AppDeps = {
   shared: ReturnType<typeof synced>
   lastStore: LastStore
   activity: string[]
-  logActivity: (line: string) => void
   remotePanel: ReturnType<typeof panel>
   copyOut: (s: string) => void
   archive: Pick<ArchiveRunner, 'now' | 'status' | 'restore'>
@@ -96,7 +95,7 @@ export type AppDeps = {
 // The TUI: App composes the hooks (src/tui/hooks/), each one concern's state, effects and actions, in the order their
 // effects run; the menus' rows come from the builders (src/tui/items/), the screen from src/tui/screen/.
 export function App({ deps }: { deps: AppDeps }) {
-  const { client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive } = deps,
+  const { client, tickets, shared, lastStore, activity, remotePanel, copyOut, archive } = deps,
     savedDrafts = shared.drafts
   useSyncExternalStore(subscribe, getVersion)
   useDomainValue('notices', (s) => s.list) // the status line's notice
@@ -216,9 +215,7 @@ export function App({ deps }: { deps: AppDeps }) {
     pendList: prompts.pendList,
   })
   const loadout = useLoadout({
-    logActivity,
     call,
-    bell: title.bell,
     cur: nav.cur,
     pickChat: nav.pickChat,
     popRef: nav.popRef,

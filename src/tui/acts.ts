@@ -3,8 +3,7 @@ import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { notify } from '../client/notices.ts'
-import { readLabs } from '../client/prefs.ts'
-import { hubMove, silentAsk } from '../client/scope.ts'
+import { hubMove, labOn, silentAsk } from '../client/scope.ts'
 import { canInterrupt, dockHub, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -217,7 +216,7 @@ export function acts(m: ActsModel) {
         blocked,
         missing,
         signin,
-        lab: readLabs().includes('factory'),
+        lab: labOn('factory'),
         mcp,
         mcpOpen,
         hubArm,

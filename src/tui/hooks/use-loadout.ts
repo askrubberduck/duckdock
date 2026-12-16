@@ -1,40 +1,29 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 
 import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
-import { readLoadout, PREFS, watchLoadout, readNotify, readLabs, readStatusLine } from '../../client/prefs.ts'
-import { modelsOf } from '../../client/scope.ts'
+import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'
+import { modelsOf, setPrefs, useDomainValue } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
 import { formProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
-import { type Title } from './use-title.ts'
 
-type LoadoutModel = Pick<Title, 'bell'>
-  & Pick<Nav, 'cur' | 'pickChat' | 'popRef' | 'setPop'> & { call: Client['call']; logActivity: (line: string) => void }
+type LoadoutModel = Pick<Nav, 'cur' | 'pickChat' | 'popRef' | 'setPop'> & { call: Client['call'] }
 // The loadout and the models menu's picks: a chat's model (a fresh fork's agent too), or the new-chat form's.
 export function useLoadout(m: LoadoutModel) {
-  const { bell, call, cur, logActivity, pickChat, popRef, setPop } = m
-  // Loadout: the prefs file shared with the app (client/prefs.ts).
-  const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
-  const [statusFields, setStatusFields] = useState(() => readStatusLine()) // the chat's status line (/statusline)
-  const artsOn = () => readLabs().includes('artifacts')
-  const [artsLab, setArtsLab] = useState(artsOn) // the Labs' artifacts: read on each prefs change, not each render
+  const { call, cur, pickChat, popRef, setPop } = m
+  // Loadout: the prefs file shared with the app (the prefs domain).
+  const slots = useDomainValue('prefs', (s) => s.loadout)
+  const statusFields = useDomainValue('prefs', (s) => s.statusLine ?? STATUS_DEFAULT) // the chat's status line (/statusline)
+  const setStatusFields = (f: StatusField[]) => setPrefs({ statusLine: f })
+  const artsLab = useDomainValue('prefs', (s) => s.labs.includes('artifacts'))
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
+  const factoryLab = useDomainValue('prefs', (s) => s.labs.includes('factory'))
   const inFactory = (p?: Pop | null): boolean =>
     !!p && ((p.k === 'menu' && (p.kind === 'factory' || p.kind === 'facSettings')) || inFactory(p.up))
-  useEffect(
-    () =>
-      watchLoadout(() => {
-        setSlots(readLoadout(PREFS, logActivity))
-        bell.current = readNotify()
-        setStatusFields(readStatusLine())
-        setArtsLab(artsOn())
-        if (!readLabs().includes('factory') && inFactory(popRef.current)) setPop(null)
-      }),
-    [],
-  )
+  useEffect(() => void (!factoryLab && inFactory(popRef.current) && setPop(null)), [factoryLab])
   // What m edits: the new-chat form's loadout (back), else the selected chat's.
   function modelTarget(back?: FormPop): { host: string; project?: ProjectId; slot: Slot } | undefined {
     if (back) {

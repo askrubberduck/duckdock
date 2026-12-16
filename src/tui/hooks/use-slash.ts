@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import { labsTyped } from '../../client/labs.ts'
-import { readLabs } from '../../client/prefs.ts'
+import { labOn } from '../../client/scope.ts'
 import {
   askSlash,
   builtins,
@@ -103,9 +103,7 @@ export function useSlash(m: SlashModel) {
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
   // /labs only once typed whole; /factory and /board only with their lab on.
   const offLab = (id: string) =>
-    (id === 'factory' && !readLabs().includes('factory'))
-    || (id === 'board' && !readLabs().includes('board'))
-    || (id === 'views' && !viewsOn())
+    (id === 'factory' && !labOn('factory')) || (id === 'board' && !labOn('board')) || (id === 'views' && !viewsOn())
   const unlisted = (id: string, q: string) => (id === 'labs' && !labsTyped(q)) || offLab(id)
   const own = (q: string) =>
     Object.entries(SLASH)

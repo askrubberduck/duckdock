@@ -33,6 +33,7 @@ import { App } from './app.tsx'
 import { copyText } from './clip.ts'
 import { PUSH_TITLE, POP_TITLE } from './hooks/use-away.ts'
 import { take } from './notices.ts'
+import { followPrefs } from './prefs-feed.ts'
 import { Splash } from './splash.tsx'
 import { synced } from './synced.ts'
 import { watchdog } from './watchdog.ts'
@@ -55,6 +56,7 @@ scope.subscribe(() => take(pushActivity))
 
 setLang(tuiLang())
 watchLoadout(() => (setLang(tuiLang()), changed())) // a language picked in the app (or /prefs) applies here too
+followPrefs(logActivity, changed) // and a lab or the loadout
 let client: Client, tickets: Tickets
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import('../client/mock.ts')
@@ -173,7 +175,7 @@ const root = createRoot(renderer)
 const app = () =>
   root.render(
     <Guard>
-      <App deps={{ client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive }} />
+      <App deps={{ client, tickets, shared, lastStore, activity, remotePanel, copyOut, archive }} />
     </Guard>,
   )
 root.render(<Splash done={app} />)

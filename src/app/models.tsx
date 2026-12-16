@@ -20,10 +20,22 @@ import {
   type Slot,
 } from '../client/models.ts'
 import { notify } from '../client/notices.ts'
-import type { BrowserProfile, Lab, Links, OpenLinks, PrefLang } from '../client/prefs.ts'
-import { loadModels, needStatus, peekModels, peekStatus, useUp } from '../client/scope.ts'
+import { prefsOf } from '../client/prefs-domain.ts'
+import type { Links } from '../client/prefs.ts'
+import {
+  labOn,
+  loadModels,
+  needStatus,
+  peekModels,
+  peekStatus,
+  prefsRead,
+  report,
+  scope,
+  setPrefs,
+  useUp,
+} from '../client/scope.ts'
 import { changed, msg } from '../client/store.ts'
-import type { Client, HostState, SelfUpdate } from '../client/types.ts'
+import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
 import { ALT, imeKey, MAC } from './keys.ts'
@@ -37,60 +49,32 @@ type Call = Client['call']
 export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
-// on every change; none set: empty.
-let shared: Slot[] | undefined
+// on every change (the prefs domain); none set: empty.
 let save = (_: Slot[]) => {}
-export const loadout = (): Slot[] => shared ?? []
+export const loadout = (): Slot[] => prefsRead().loadout ?? []
 export function setLoadout(l: Slot[]) {
-  shared = l.slice(0, MAX_SLOTS)
+  const next = l.slice(0, MAX_SLOTS)
+  setPrefs({ loadout: next })
   changed()
-  save(shared)
+  save(next)
 }
 // Settings › General's language, links and browser through the host, in the same file (serve sends them with the
 // loadout, and the browsers installed on its machine).
-type LinksState = {
-  lang: PrefLang
-  openLinks: OpenLinks
-  openGitLinks: OpenLinks
-  hostBrowser?: string
-  browserProfile: BrowserProfile
-  labs: Lab[]
-  off: string[] // the hosts turned off (Settings › Hosts lists them)
-  groupSteps: boolean
-  steer: boolean
-  dockCopy?: boolean // a moved panel's copy of dock.json: the shared settings are read-only
-  browsers: { id: string; name: string }[]
-  version?: string
-  prefsFile?: string
-  term?: boolean // this paired device may open terminals
-  update?: SelfUpdate | null // a newer duckdock, serve's check
-}
-let links: LinksState = {
-  lang: 'auto',
-  openLinks: 'ask',
-  openGitLinks: 'ask',
-  browserProfile: 'host',
-  labs: [],
-  off: [],
-  groupSteps: true,
-  steer: true,
-  browsers: [],
-}
 let saveLinks = (_: Links) => {}
-export const openLinks = () => links.openLinks
-export const openGitLinks = () => links.openGitLinks
-export const hostBrowsing = () => links
-export const lab = (id: Lab) => links.labs.includes(id)
+export const openLinks = () => prefsRead().openLinks
+export const openGitLinks = () => prefsRead().openGitLinks
+export const hostBrowsing = prefsRead
+export const lab = labOn
 // Terminals are offered: always but on a paired device, there with its permission (serve refuses it anyway).
-export const terminals = () => !isRemote || !!links.term
+export const terminals = () => !isRemote || !!prefsRead().term
 // Settings › Agents: a chat folds back-to-back steps (dock.json's).
-export const groupSteps = () => links.groupSteps
+export const groupSteps = () => prefsRead().groupSteps
 // Settings › Agents: a send mid-turn goes into the running turn (dock.json's).
-export const steers = () => links.steer
-export const offHosts = () => links.off
+export const steers = () => prefsRead().steer
+export const offHosts = () => prefsRead().off
 export function setLinks(v: Links) {
-  links = { ...links, ...v }
-  applyLang(links.lang)
+  setPrefs(v)
+  applyLang(prefsRead().lang)
   changed()
   saveLinks(v)
 }
@@ -106,26 +90,10 @@ export function syncLoadout(
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(e))
   return client.on((u) => {
     if (u.type !== 'loadout') return
-    links = {
-      lang: u.lang ?? 'auto',
-      openLinks: u.openLinks ?? 'ask',
-      openGitLinks: u.openGitLinks ?? 'ask',
-      hostBrowser: u.hostBrowser,
-      browserProfile: u.browserProfile ?? 'host',
-      labs: u.labs ?? [],
-      off: u.off ?? [],
-      groupSteps: u.groupSteps ?? true,
-      steer: u.steer ?? true,
-      dockCopy: u.dockCopy,
-      browsers: u.browsers ?? [],
-      version: u.version,
-      prefsFile: u.prefsFile,
-      term: u.term,
-      update: u.update,
-    }
-    shared = u.loadout
+    const { type: _, ...sent } = u
+    void scope.emit('prefs.put', prefsOf(sent)).catch(report)
     const was = locale()
-    applyLang(links.lang)
+    applyLang(prefsRead().lang)
     if (locale() !== was) langSet?.()
     changed()
   })

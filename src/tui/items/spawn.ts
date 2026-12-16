@@ -1,5 +1,5 @@
 import { same, slotOf } from '../../client/models.ts'
-import { readLabs } from '../../client/prefs.ts'
+import { labOn } from '../../client/scope.ts'
 import {
   nativeHint,
   SPAWN_MODES,
@@ -96,8 +96,7 @@ export function spawnItems(
     max: typed('max'),
     maxUsd: typed('maxUsd'),
   }
-  const labs = readLabs()
-  return spawnKeys(labs.includes('subagents')).map((k): Item => ({
+  return spawnKeys(labOn('subagents')).map((k): Item => ({
     left: `${label} ${t(`spawn.${k}`)}`,
     right: '',
     keep: true,
@@ -108,7 +107,7 @@ export function spawnItems(
         [spawnWord(k, eff), own?.[k] === undefined ? C.dim : C.text],
         ['  (enter)', C.dim],
       ],
-      ...(k === 'native' ? [[[`  ${nativeHint(labs.includes('tasks'))}`, C.dim] as Cell]] : []),
+      ...(k === 'native' ? [[[`  ${nativeHint(labOn('tasks'))}`, C.dim] as Cell]] : []),
     ],
   }))
 }

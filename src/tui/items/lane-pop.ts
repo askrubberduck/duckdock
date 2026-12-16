@@ -1,8 +1,7 @@
 import { blockersOf, itemOf, needKind, resolveActs, stoppable } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { notify } from '../../client/notices.ts'
-import { readLabs } from '../../client/prefs.ts'
-import { peekLists } from '../../client/scope.ts'
+import { labOn, peekLists } from '../../client/scope.ts'
 import { state, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
@@ -69,7 +68,7 @@ export function lanePop(
     host = f?.h ?? '',
     tHost = host || line?.host, // the ticket's host: its item's, else its line's
     again = () => showTicket(k, origin, start, line, { up }, v.ticket.tracker)
-  const toLineKey = line && readLabs().includes('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
+  const toLineKey = line && labOn('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
   const lane: LaneData = {
     v,
     c,

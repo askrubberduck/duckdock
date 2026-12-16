@@ -9,18 +9,9 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
-  dockCopied,
   dockToSend,
   hostNames,
-  readHostBrowser,
-  readLabs,
-  readLoadout,
-  readGroupSteps,
-  readSteer,
-  readOff,
-  readOpenGitLinks,
-  readLang,
-  readOpenLinks,
+  prefsNow,
   readTrackers,
   trackersKnown,
   TRACKERS,
@@ -114,20 +105,9 @@ export const known = (client: Client, host: string) => {
 
 // The browsers installed here, for Settings › General to pick from: looked for again on each one.
 export function loadoutMsg() {
-  const { browser: hostBrowser, profile: browserProfile } = readHostBrowser()
   return {
     type: 'loadout',
-    loadout: readLoadout(),
-    lang: readLang(),
-    openLinks: readOpenLinks(),
-    openGitLinks: readOpenGitLinks(),
-    hostBrowser,
-    browserProfile,
-    labs: readLabs(),
-    off: readOff(),
-    groupSteps: readGroupSteps(),
-    steer: readSteer(),
-    dockCopy: dockCopied(),
+    ...prefsNow(),
     browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
     version: VERSION,
   } satisfies FromServe
