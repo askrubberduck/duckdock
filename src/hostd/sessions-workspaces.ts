@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { flights } from '../cache.ts'
@@ -188,6 +188,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       return '' // gone (a deleted side): no markers
     }
   }
+  // A file of the rebase under way in dir: git drops them all when the rebase ends. OWN_REBASE marks one that
+  // stackRebase started.
+  const OWN_REBASE = 'duckdock-stack'
+  const rebaseFile = async (dir: string, f: string) =>
+    (await tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-path', `rebase-merge/${f}`])) ?? ''
+
   // workspace.status, see protocol.ts.
   async function wsStatus(id: WorkspaceId): Promise<WorkspaceStatus> {
     const w = mustWs(id)
@@ -879,23 +885,37 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             const files = await list(['diff', '--name-only', '-z', '--diff-filter=U']),
               staged = await list(['diff', '--cached', '--name-only', '-z', 'HEAD'])
             const all = [...new Set([...files, ...staged])] // a staged file may have changed again since
-            const marked = all.find((f) => /^(<{7}|>{7})( |$)/m.test(readText(join(dir, f))))
-            if (marked) throw new Error(`${marked} still has conflict markers; resolve them first`)
-            await netGit(dir, ['fetch', '--prune', o])
-            // the branch before the rebase must hold what is on origin now, or the push would drop a newer push;
-            // HEAD is detached mid rebase, so the branch comes from the rebase's own state
-            const state = async (f: string) => {
-              const at = await tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-path', `rebase-merge/${f}`])
-              return at ? readText(at).trim() : ''
+            // A marker line that neither side of the commit being replayed holds as text is a conflict left over; a
+            // quoted marker of either side passes.
+            const markers = (text: string) => text.split('\n').filter((l) => /^(<{7}|>{7})( |$)/.test(l))
+            let marked: string | undefined
+            for (const f of all) {
+              const own = markers(readText(join(dir, f)))
+              if (!own.length) continue
+              const sides = await Promise.all(['HEAD', 'REBASE_HEAD'].map((r) => tryGit(dir, ['show', `${r}:${f}`])))
+              const quoted = new Set(sides.flatMap((t) => markers(t ?? '')))
+              if (own.some((l) => !quoted.has(l))) {
+                marked = f
+                break
+              }
             }
-            const head = await state('head-name'),
-              from = await state('orig-head')
-            const lease = head ? await upSha(head.replace(/^refs\/heads\//, '')) : null // <b>@{upstream} wants a short name
-            if (lease && (!from || (await tryGit(dir, ['merge-base', '--is-ancestor', lease, from])) === null))
-              throw new Error(`the branch on ${o} moved during the rebase; abort and rebase again`)
+            if (marked) throw new Error(`${marked} still has conflict markers; resolve them first`)
+            // A rebase that stackRebase did not start (an agent's, a pull's) is only continued: its push is the human's.
+            const own = existsSync(await rebaseFile(dir, OWN_REBASE))
+            let lease: string | null = null
+            if (own) {
+              await netGit(dir, ['fetch', '--prune', o])
+              // the branch before the rebase must hold what is on origin now, or the push would drop a newer push;
+              // HEAD is detached mid rebase, so the branch comes from the rebase's own state
+              const head = readText(await rebaseFile(dir, 'head-name')).trim(),
+                from = readText(await rebaseFile(dir, 'orig-head')).trim()
+              lease = head ? await upSha(head.replace(/^refs\/heads\//, '')) : null // <b>@{upstream} wants a short name
+              if (lease && (!from || (await tryGit(dir, ['merge-base', '--is-ancestor', lease, from])) === null))
+                throw new Error(`the branch on ${o} moved during the rebase; abort and rebase again`)
+            }
             if (all.length) await git(dir, ['add', '-A', '--', ...all])
             await netGit(dir, ['rebase', '--continue']).catch(stopped)
-            await pushLayer(lease)
+            if (own) await pushLayer(lease)
           } else if (p.op === 'stackRebase') {
             if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
             if (!(await checkedOut(dir)))
@@ -950,6 +970,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
               onto,
               start,
             ]).catch(stopped)
+            if (await gitOp(dir)) writeFileSync(await rebaseFile(dir, OWN_REBASE), '') // stopped on a conflict: Continue pushes
             await pushLayer(lease)
           } else {
             if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
