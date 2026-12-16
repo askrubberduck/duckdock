@@ -19,6 +19,7 @@ if (cmd === "pr" && sub === "list") console.log(JSON.stringify(data[argv[argv.in
 else if (cmd === "pr" && sub === "view" && data.view?.[n!]) console.log(JSON.stringify(data.view[n!]));
 else if (cmd === "pr" && sub === "ready" && data.view?.[n!]) console.log(`✓ Pull request #${n} is marked as "ready for review"`);
 else if (cmd === "pr" && sub === "merge" && data.view?.[n!]) console.log(`✓ Squashed and merged pull request #${n}`);
+else if (cmd === "stack" && sub === "merge" && data.view?.[n!]) console.log(`✓ Merged the stack up to #${n}`);
 else if (cmd === "pr" && ["edit", "comment", "update-branch", "close"].includes(sub!) && data.view?.[n!]) process.exit(0);
 else if (cmd === "api" && sub === "graphql" && data.graphqlFail) {
   console.error("gh: Field 'stackEntry' doesn't exist on type 'PullRequest'");

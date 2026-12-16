@@ -873,6 +873,25 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       Object.assign(x, { state: 'merged', mergedAt: new Date().toISOString() })
       return {}
     },
+    // as GitHub: every open layer up to it, or none when one of them is a draft
+    'pr.mergeStack': (host, p) => {
+      can(host, p.project, 'pr.mergeStack')
+      proj(host, p.project)
+      const x = DEMO_PRS.find((x) => x.number === p.number),
+        st = x?.state === 'open' ? x.stack : undefined
+      if (!st) throw new Error(`PR #${p.number} is not an open layer of a stack`)
+      const merges = DEMO_PRS.filter(
+        (y) => y.state === 'open' && y.stack?.number === st.number && y.stack.position <= st.position,
+      )
+      const draft = merges.find((y) => y.draft)
+      if (draft) throw new Error(`PR #${draft.number} is a draft`)
+      const at = new Date().toISOString()
+      for (const y of merges) Object.assign(y, { state: 'merged', mergedAt: at })
+      // GitHub retargets the layer above onto the trunk
+      const up = DEMO_PRS.find((y) => y.stack?.number === st.number && y.stack.position === st.position + 1)
+      if (up) up.base = st.base
+      return {}
+    },
     // as hostd: GitHub refuses an unknown PR or id; noteEdit and noteDelete only the viewer's own comments
     'pr.edit': (host, p) => {
       can(host, p.project, 'pr.edit')

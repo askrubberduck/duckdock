@@ -116,6 +116,7 @@ export function workspaceHandlers({
     'pr.view': prs.view,
     'pr.ready': prs.ready,
     'pr.merge': prs.merge,
+    'pr.mergeStack': prs.mergeStack,
     'pr.edit': prs.edit,
     'pr.comment': prs.comment,
     'pr.noteEdit': prs.noteEdit,

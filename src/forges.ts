@@ -80,7 +80,8 @@ export interface ForgePort {
   ready(cx: ForgeCx, pr: string): Promise<void>
   close(cx: ForgeCx, pr: string, comment?: string): Promise<void>
   updateBranch(cx: ForgeCx, pr: string): Promise<void>
-  merge(cx: ForgeCx, pr: string, o: { squash?: boolean; sha?: string; admin?: boolean }): Promise<void>
+  // stack: each open layer of pr's stack up to it (the stack cap)
+  merge(cx: ForgeCx, pr: string, o: { squash?: boolean; sha?: string; admin?: boolean; stack?: boolean }): Promise<void>
   // long: the body goes on stdin (a PR's comment from the UI), else as an argument
   comment(cx: ForgeCx, pr: string, body: string, long?: boolean): Promise<void>
   noteEdit(cx: ForgeCx, id: string, body: string): Promise<void>

@@ -784,6 +784,8 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
   expect(log().at(-1)).toEqual(['pr', 'merge', '8', '--squash'])
   await call('pr.list', { project: p.id })
   expect(log().length).toBe(n + 6 + 1 + 3) // merge, then a fresh listing
+  expect(await call('pr.mergeStack', { project: p.id, number: 8 })).toEqual({})
+  expect(log().at(-1)).toEqual(['stack', 'merge', '8', '--yes', '--squash'])
 
   // the body goes on stdin, not in an argument
   await call('pr.view', { project: p.id, number: 8 })

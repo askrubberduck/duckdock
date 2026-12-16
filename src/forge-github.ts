@@ -127,16 +127,30 @@ export const githubForge: ForgePort = {
   close: (cx, pr, comment) =>
     run(cx, ['pr', 'close', pr, ...(comment === undefined ? [] : ['--comment', comment])]).then(() => {}),
   updateBranch: (cx, pr) => run(cx, ['pr', 'update-branch', pr, ...on(cx)]).then(() => {}),
+  // gh-stack reads a bare number as a stack's first, then a PR's; GitHub numbers stacks from the issues' and PRs'
+  // counter (stack 1515 sits between PRs 1514 and 1516), so a PR's number names no stack.
   merge: (cx, pr, o) =>
-    run(cx, [
-      'pr',
-      'merge',
-      pr,
-      ...(o.squash ? ['--squash'] : []),
-      ...(o.sha ? ['--match-head-commit', o.sha] : []),
-      ...(o.admin ? ['--admin'] : []),
-      ...on(cx),
-    ]).then(() => {}),
+    run(
+      cx,
+      o.stack
+        ? ['stack', 'merge', pr, '--yes', ...(o.squash ? ['--squash'] : [])]
+        : [
+            'pr',
+            'merge',
+            pr,
+            ...(o.squash ? ['--squash'] : []),
+            ...(o.sha ? ['--match-head-commit', o.sha] : []),
+            ...(o.admin ? ['--admin'] : []),
+            ...on(cx),
+          ],
+    ).then(
+      () => {},
+      (e: Error) => {
+        if (o.stack && /unknown command "stack"/.test(e.message))
+          throw new Error('gh-stack is not installed on this host; run `gh extension install github/gh-stack`')
+        throw e
+      },
+    ),
   comment: (cx, pr, body, long) =>
     (long
       ? run(cx, ['pr', 'comment', pr, '--body-file', '-'], body)
