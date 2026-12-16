@@ -76,7 +76,7 @@ export interface ForgePort {
   rerunFailed(cx: ForgeCx, picked: PrCheck[], done: (group: PrCheck[]) => void): Promise<void>
   // A draft PR from head, its title and body from the commits; an open one of head is adopted. Its URL.
   create(cx: ForgeCx, head: string): Promise<string | undefined>
-  edit(cx: ForgeCx, n: number, e: { title?: string; body?: string }): Promise<void>
+  edit(cx: ForgeCx, n: number, e: { title?: string; body?: string; base?: string }): Promise<void>
   ready(cx: ForgeCx, pr: string): Promise<void>
   close(cx: ForgeCx, pr: string, comment?: string): Promise<void>
   updateBranch(cx: ForgeCx, pr: string): Promise<void>

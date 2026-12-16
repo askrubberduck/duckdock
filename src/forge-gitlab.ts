@@ -362,6 +362,7 @@ export const gitlabForge: ForgePort = {
     await api(cx, 'PUT', `/merge_requests/${n}`, {
       ...(title !== undefined && { title }),
       ...(e.body !== undefined && { description: e.body }),
+      ...(e.base !== undefined && { target_branch: e.base }),
     })
   },
   async ready(cx, pr) {

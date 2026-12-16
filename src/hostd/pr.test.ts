@@ -798,7 +798,10 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
   expect(await call('pr.comment', { project: p.id, number: 8, body: '--admin $(x)' })).toEqual({})
   expect(log().at(-1)).toEqual(['pr', 'comment', '8', '--body-file', '-'])
   expect(readFileSync(`${process.env.FAKE_GH_LOG}.in`, 'utf8')).toBe('--admin $(x)')
-  await expect(call('pr.edit', { project: p.id, number: 8 })).rejects.toThrow('title or body must be given')
+  await expect(call('pr.edit', { project: p.id, number: 8 })).rejects.toThrow('title, body or base must be given')
+  // a stack layer retargeted onto the layer below
+  expect(await call('pr.edit', { project: p.id, number: 8, base: 'low' })).toEqual({})
+  expect(log().at(-1)).toEqual(['pr', 'edit', '8', '--base', 'low'])
 
   expect(await call('pr.view', { project: p.id, number: 99 })).toMatchObject({
     title: '',

@@ -312,6 +312,7 @@ export const bitbucketForge: ForgePort = {
     api(cx, 'PUT', `${where(cx).pulls}/${n}`, {
       ...(e.title !== undefined && { title: e.title }),
       ...(e.body !== undefined && { description: e.body }),
+      ...(e.base !== undefined && { destination: { branch: { name: e.base } } }),
     }).then(() => {}),
   ready: (cx, pr) => api(cx, 'PUT', `${where(cx).pulls}/${num(pr)}`, { draft: false }).then(() => {}),
   async close(cx, pr, body) {

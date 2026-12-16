@@ -120,6 +120,7 @@ export const githubForge: ForgePort = {
         String(n),
         ...(e.title !== undefined ? ['--title', e.title] : []),
         ...(e.body !== undefined ? ['--body-file', '-'] : []),
+        ...(e.base !== undefined ? ['--base', e.base] : []),
       ],
       e.body,
     ).then(() => {}),

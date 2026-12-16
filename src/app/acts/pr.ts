@@ -46,11 +46,22 @@ export function prActs(d: PrDeps): PrActs | undefined {
     merge: (pr) => prAct('merge', d.call, d.confirm, host, project.id, pr, refresh),
     mergeStack: (pr, merges) => stackMergeAct(d.call, d.confirm, host, project.id, pr, merges, refresh),
     stackGit: function go(op, o, force = false): Promise<void> {
-      const id = wsRow.ws.id
-      return runGit(d.call, host, id, op, force, o).then(
-        (st) => {
+      const id = wsRow.ws.id,
+        { retarget, ...g } = o
+      return runGit(d.call, host, id, op, force, g).then(
+        async (st) => {
           keepWsStatus(host, id, st)
-          if (op !== 'abort' && !st.op && o.onto) notify(t('pr.stackRebased', { onto: o.onto }), 'ok')
+          if (op !== 'abort' && !st.op && o.onto) {
+            // the layer is on onto: its PR goes there too (layerRebase retarget)
+            // a failed retarget leaves the rebase done: Rebase shows again and retries it
+            const moved = retarget
+              ? await d.call(host, 'pr.edit', { project: project.id, number: retarget, base: o.onto }).then(
+                  () => true,
+                  (e: Error) => (notify(e), false),
+                )
+              : true
+            if (moved) notify(t('pr.stackRebased', { onto: o.onto }), 'ok')
+          }
           refresh()
         },
         (e: Error) =>

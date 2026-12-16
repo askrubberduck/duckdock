@@ -103,16 +103,20 @@ export function stackGate(
 }
 // Where a workspace's own layer pr moves on a rebase (workspace.git stackRebase): onto the nearest open layer below,
 // else the trunk; from: the layer just below when that is another branch (merged, or GitHub's retarget pending), whose
-// old tip marks where pr's own commits start. due: GitHub says pr is behind or conflicts, so a rebase is offered.
+// old tip marks where pr's own commits start. retarget: pr still merges into a merged layer's branch (GitHub did not
+// retarget it), so the PR moves to onto after the rebase. due: pr is behind, conflicts or needs that retarget, so a
+// rebase is offered. A closed layer below that never merged offers nothing by itself.
 export function layerRebase(stack: PullRequest[], pr: PullRequest) {
   const i = stack.findIndex((p) => p.number === pr.number),
     below = stack.slice(0, i),
     onto = below.filter((p) => p.state === 'open').at(-1)?.head ?? stackBase(stack, pr),
-    from = below.at(-1)?.head
+    from = below.at(-1)?.head,
+    stale = below.some((p) => p.state === 'merged' && p.head === pr.base) && pr.base !== onto
   return {
     onto,
     ...(from && from !== onto && { from }),
-    due: i >= 0 && pr.state === 'open' && !pr.crossRepo && (!!pr.behind || pr.mergeable === 'conflict'),
+    ...(stale && { retarget: true }),
+    due: i >= 0 && pr.state === 'open' && !pr.crossRepo && (!!pr.behind || pr.mergeable === 'conflict' || stale),
   }
 }
 // A stack's trunk: GitHub's own (its merged lower layers may have left pr.list), else the bottom layer's base.
