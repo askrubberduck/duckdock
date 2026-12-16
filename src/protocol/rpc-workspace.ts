@@ -129,8 +129,9 @@ export interface WorkspaceMethods {
   // own commits since it left from (default onto; the branch it was based on before) replayed with rebase --onto, then
   // pushed with a lease on the upstream commit just fetched. Refused with uncommitted changes, merge commits in the
   // layer, or upstream commits the branch lacks. A failure other than a conflict aborts the rebase. stackContinue: the
-  // rebase under way continued once no conflict marker is left in its conflicted or staged files, then pushed; refused
-  // when the upstream moved past the branch the rebase started from. A conflict leaves the rebase under way, as pull
+  // rebase under way continued once its conflicted or staged files hold no conflict marker line that neither side of
+  // the replayed commit holds as text. A rebase that stackRebase started is then pushed; refused when the upstream moved past the branch it
+  // started from. Any other rebase (an agent's, a pull's) is only continued. A conflict leaves the rebase under way, as pull
   // does. Both are refused while busy, as pull.
   'workspace.git': WorkspaceStatus
   // One agent's own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host

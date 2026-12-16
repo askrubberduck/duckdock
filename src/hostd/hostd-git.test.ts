@@ -196,7 +196,7 @@ test('workspace.git fetch drops the sidebar ahead once the base on origin has th
 
 // A stack's own layer: the layer below is rewritten on origin, this one moves onto it (its old commits of the lower
 // layer left behind), a conflict stops it until no marker is left (staged or not), and it refuses to drop work: an
-// uncommitted change, or a commit someone pushed to this branch.
+// uncommitted change, or a commit someone pushed to this branch. Another rebase is continued, not pushed.
 test('workspace.git stackRebase and stackContinue', async () => {
   const { src, origin } = await moveRig()
   const c = await client((await start(await temp())).path)
@@ -266,5 +266,21 @@ test('workspace.git stackRebase and stackContinue', async () => {
   await git(third, ['push', '-q'])
   await expect(op({ op: 'stackRebase', onto: 'low' })).rejects.toThrow(/1 commit\(s\) this workspace lacks/)
   expect((await log(dir)).slice(0, 2)).toEqual(['mine', 'low amended'])
+
+  // a rebase that stackRebase did not start (a pull's) stops on a conflict: Continue finishes it and pushes nothing;
+  // a file that holds a conflict marker as text does not stop it, a real block beside it does
+  await put(third, 'doc.md', '<<<<<<< a quoted marker\n', 'doc')
+  await git(third, ['push', '-q'])
+  await put(dir, 'theirs.txt', 'mine\n', 'clash')
+  await git(dir, ['-c', 'pull.rebase=true', 'pull', '-q']).catch(() => {})
+  writeFileSync(join(dir, 'theirs.txt'), 'both\n')
+  writeFileSync(join(dir, 'doc.md'), '<<<<<<< a quoted marker\n<<<<<<< HEAD\nmore\n')
+  await git(dir, ['add', 'doc.md'])
+  await expect(op({ op: 'stackContinue' })).rejects.toThrow(/doc.md still has conflict markers/)
+  writeFileSync(join(dir, 'doc.md'), '<<<<<<< a quoted marker\nmore\n')
+  await git(dir, ['add', 'doc.md'])
+  now = await op({ op: 'stackContinue' })
+  expect(now).toMatchObject({ op: null, sync: { ahead: 1, behind: 0 } })
+  expect((await log(dir))[0]).toBe('clash')
   c.close()
 })
