@@ -131,6 +131,7 @@ export const WORKSPACE_PARAMS = {
     onto: upTo(255).optional(), // stackRebase: the branch below
     from: upTo(255).optional(), // stackRebase: the branch it was based on before (a merged layer's)
     force: bool.optional(), // pull or abort in a busy workspace: its chats keep working
+    check: bool.optional(), // stackRebase: only its refusals, nothing done (a stack sync asks each layer first)
   }),
   'workspace.history': P({ ...ws, agent }),
   'workspace.export': P({

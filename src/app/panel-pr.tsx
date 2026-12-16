@@ -3,6 +3,7 @@
 // parts pr-parts.tsx.
 import { prRole } from '../client/look.ts'
 import { forgeName, holdWords } from '../client/prs.ts'
+import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
 import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { links } from './markdown.tsx'
@@ -12,7 +13,7 @@ import { MenuButton } from './ui/menu.tsx'
 import { SplitAction } from './ui/ui.tsx'
 
 // The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
-// left, the main action and ⋯ at the right. ⋯: the forge, refresh. Under it, the stack's block (pr-stack.html); a
+// left, the main action and ⋯ at the right. ⋯: the forge, refresh, a stack's sync. Under it, the stack's block (pr-stack.html); a
 // layer below that holds the stack's merge gives the words. sum, failed: the checks' (viewSum). No PR: the branch, so
 // the tabs under it never move.
 export function PrHead({
@@ -81,6 +82,9 @@ export function PrHead({
           className="icon-btn"
           label={t('menu.more')}
           items={() => [
+            ...(stack && syncDue(stack) && !syncOn(syncKey(host, stack))
+              ? [{ label: `${t('pr.sync')}…`, act: () => acts.syncStack(stack, others) }, null]
+              : []),
             { label: t('pr.openOnGh', { forge: forgeName(pr) }), act: () => openGh(pr) },
             { label: t('pr.refresh'), act: acts.refresh },
           ]}

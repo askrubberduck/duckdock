@@ -77,6 +77,7 @@ export const KEYS: Binding[] = [
   { id: 'stackDown', ctx: ['ws'], keys: ['['], label: 'tui.k.stackDown', footer: true, desc: 'tui.d.stackDown' },
   { id: 'stackUp', ctx: ['ws'], keys: [']'], label: 'tui.k.stackUp', footer: true, desc: 'tui.d.stackUp' },
   { id: 'stackRebase', ctx: ['ws'], keys: ['S'], label: 'tui.k.stackRebase', desc: 'tui.d.stackRebase' },
+  { id: 'stackSync', ctx: ['ws'], keys: [], label: 'tui.k.stackSync', desc: 'tui.d.stackSync' },
   { id: 'trust', ctx: ['ws'], keys: ['p'], label: 'tui.k.trust', footer: true, desc: 'tui.d.trust' },
   { id: 'hostInfo', ctx: ['ws'], keys: ['H'], label: 'tui.k.hostInfo', footer: true, desc: 'tui.d.hostInfo' },
   { id: 'moveWs', ctx: ['ws'], keys: ['m'], label: 'tui.k.moveWs', desc: 'tui.d.moveWs' },

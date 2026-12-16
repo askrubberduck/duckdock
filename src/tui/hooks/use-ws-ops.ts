@@ -8,6 +8,7 @@ import { notify } from '../../client/notices.ts'
 import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { offLab } from '../../client/slash.ts'
+import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -231,9 +232,36 @@ export function useWsOps(m: WsOpsModel) {
     if (st?.op === 'rebase') return gitOp('stackContinue')
     const { pr, stack } = wsStack(at.h, w, st)
     if (!pr || !stack) return void notify(t('tui.notStacked'))
+    if (syncOn(syncKey(at.h.name, stack))) return void notify(t('pr.syncBusy')) // the sync moves this layer
     const { onto, from, due, retarget } = layerRebase(stack, pr)
     if (!due) return void notify(t('pr.stackUpToDate'))
     return gitOp('stackRebase', false, { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
+  }
+  // The palette's stack sync (client/stack-sync.ts): asked first, then the cascade; a toast tells how it ended.
+  function stackSync() {
+    if (!at || !w || !onWs()) return false
+    const { pr, stack } = wsStack(at.h, w, st)
+    if (!pr || !stack) return void notify(t('tui.notStacked'))
+    const { steps, missing } = syncSteps(stack, w.projectId, at.h.workspaces, w.id)
+    if (missing) return void notify(`✕ ${t('pr.syncNoWs', { n: missing.number })}`)
+    if (!steps.length) return void notify(t('pr.syncNone'))
+    const host = at.h.name,
+      project = w.projectId
+    setPop({
+      k: 'choose',
+      text: t('pr.syncAsk', { list: syncList(steps, w.id) }),
+      at: Date.now(),
+      opts: {
+        y: () =>
+          void run(
+            syncStack(call, host, project, syncKey(host, stack), steps).then((r) => {
+              const { text, level } = syncSaid(r)
+              notify(text, level)
+              setDiffTick((n) => n + 1)
+            }),
+          ),
+      },
+    })
   }
   // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
   function stackStep(d: number) {
@@ -295,6 +323,7 @@ export function useWsOps(m: WsOpsModel) {
     gitOp,
     stackStep,
     stackRebase,
+    stackSync,
     prView,
     openChecks,
     archiveChat,

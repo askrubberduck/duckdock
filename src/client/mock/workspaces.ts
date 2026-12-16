@@ -663,10 +663,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
       if (busy && !p.force && p.op !== 'fetch' && p.op !== 'push')
         throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
+      if (p.check && p.op !== 'stackRebase') throw new Error('check is for stackRebase only')
       if (p.op === 'stackContinue') throw new Error('no rebase under way')
       // as hostd: its own layer onto the layer below, pushed; its PR no longer behind
       if (p.op === 'stackRebase') {
         if (!p.onto) throw new Error('stackRebase needs onto: the branch below')
+        if (p.check) return cx.call(host, 'workspace.status', p)
         const x = DEMO_PRS.find((y) => y.state === 'open' && y.head === w.branch)
         if (x) delete x.behind
       }

@@ -36,7 +36,15 @@ type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | '
   & Pick<TicketOps, 'showTicket'>
   & Pick<
     WsOps,
-    'gitOp' | 'moveWs' | 'openChecks' | 'removeWs' | 'restartHostd' | 'restoreWs' | 'stackStep' | 'stackRebase'
+    | 'gitOp'
+    | 'moveWs'
+    | 'openChecks'
+    | 'removeWs'
+    | 'restartHostd'
+    | 'restoreWs'
+    | 'stackStep'
+    | 'stackRebase'
+    | 'stackSync'
   >
   & Pick<Scripts, 'script'> & { call: Client['call']; client: Client; tickets: Tickets }
 // The workspaces' and projects' bindings: new, add, the editor, trust, tickets, remove, archive, move, git, the
@@ -73,6 +81,7 @@ export function wsActs(m: WsActsModel) {
     showTicket,
     stackStep,
     stackRebase,
+    stackSync,
     suspended,
     tickets,
     toggleFold,
@@ -242,6 +251,7 @@ export function wsActs(m: WsActsModel) {
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
     stackRebase,
+    stackSync,
     newChat: () => (at?.p.layout === 'chats' ? chatIn() : openForm('new')),
     import: () => openForm('import'),
     rename: () => {

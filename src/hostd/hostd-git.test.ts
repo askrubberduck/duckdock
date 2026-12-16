@@ -259,7 +259,12 @@ test('workspace.git stackRebase and stackContinue', async () => {
   await git(other, ['push', '-q'])
   writeFileSync(join(dir, 'mine.txt'), 'dirty\n')
   await expect(op({ op: 'stackRebase', onto: 'low' })).rejects.toThrow(/uncommitted changes/)
+  await expect(op({ op: 'stackRebase', onto: 'low', check: true })).rejects.toThrow(/uncommitted changes/)
   await git(dir, ['checkout', '--', 'mine.txt'])
+  // check (a stack sync asks each layer first): clean, so it passes, and nothing moves though low moved on
+  const before = await log(dir)
+  expect(await op({ op: 'stackRebase', onto: 'low', check: true })).toMatchObject({ op: null })
+  expect(await log(dir)).toEqual(before)
   const third = await temp()
   await git(third, ['clone', '-q', '-b', branch, origin, '.'])
   await put(third, 'theirs.txt', 'theirs\n', 'theirs')
@@ -283,4 +288,4 @@ test('workspace.git stackRebase and stackContinue', async () => {
   expect(now).toMatchObject({ op: null, sync: { ahead: 1, behind: 0 } })
   expect((await log(dir))[0]).toBe('clash')
   c.close()
-})
+}, 60_000)

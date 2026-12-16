@@ -40,6 +40,7 @@ import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { prefs, type Prefs } from './prefs-domain.ts'
 import { scriptPorts } from './script-ports.ts'
+import { stackSyncs } from './stack-sync-domain.ts'
 import { kept } from './tags.ts'
 import { termEnds } from './term-ends-domain.ts'
 import { key, msg, type Client } from './types.ts'
@@ -64,6 +65,7 @@ export const scope = createScope({
     notices,
     prefs,
     gitOps,
+    stackSyncs,
   ],
 })
 export const { useDomainValue } = createScopeHooks(scope)
