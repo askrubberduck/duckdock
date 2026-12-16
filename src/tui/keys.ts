@@ -611,22 +611,15 @@ export function statusSegs(
   return segs.length === 1 && width(segs[0]!.text) > w ? [{ ...segs[0]!, text: cut(segs[0]!.text, w) }] : segs
 }
 
-// The terminal title and whether to ring the bell, from each chat's mark (store.ts chatMark) before and after a
-// change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
-// Chats working lead the title, after the spinner's frame-th step. board: the posts tagging the human unseen on the
-// boards not open (Project.boardYou), before and now: more of them ring, as a new wait does.
+// The terminal title from each chat's mark (store.ts chatMark). Chats working lead the title, after the spinner's
+// frame-th step. board: the posts tagging the human unseen on the boards not open (Project.boardYou), before and
+// now: more of them ring. A chat's call to the human is client/attention.ts.
 const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 export const VER = `duckdock ${shortVer(VERSION)}`
-export function attention(
-  before: Map<string, Mark | undefined> | undefined,
-  after: Map<string, Mark | undefined>,
-  shown?: string,
-  frame = 0,
-  board?: { was?: number; now: number },
-) {
-  const n = (m: Mark) => [...after.values()].filter((x) => x === m).length
+export function titleOf(marks: Map<string, Mark | undefined>, frame = 0, board?: { was?: number; now: number }) {
+  const n = (m: Mark) => [...marks.values()].filter((x) => x === m).length
   const working = n('working')
   const title = [
     working && `${SPIN[frame % SPIN.length]} ${working}`,
@@ -637,15 +630,7 @@ export function attention(
   ]
     .filter(Boolean)
     .join(' · ')
-  const tagged = board?.was !== undefined && board.now > board.was
-  const who =
-    before
-    && [...after].find(
-      ([k, m]) =>
-        k !== shown
-        && ((m === 'input' && before.get(k) !== 'input') || (before.get(k) === 'working' && m !== 'working')),
-    )?.[0] // the chat that calls, else the board's tag
-  return { title, ring: tagged || !!who, working, ...(who && { who }) }
+  return { title, ring: board?.was !== undefined && board.now > board.was, working }
 }
 
 // The chat tab bar: ` n m title │` per tab (n: the digit opening it, m: its mark, one column each), then ` + `.
