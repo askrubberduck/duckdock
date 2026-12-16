@@ -654,35 +654,34 @@ html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;
 } /* key hints: no keyboard */
-/* the composer's strip (an approval, a plan, a question): the main answer full width at the very bottom, the rest
-   above it. A card in the chat keeps the desktop's row, main answer first (phone.html) */
+/* the composer's strip (an approval, a plan, a question): the main answer full width at the very bottom, the other
+   answers share the rows above it, a ghost one at its own width on the left. A card in the chat keeps the desktop's
+   row, main answer first (phone.html) */
 html.phone .strip .decision-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-2);
+  flex-wrap: wrap;
   width: 100%;
 }
 html.phone .strip .decision-actions > * {
+  flex: 1 1 auto;
   min-width: 0;
+  margin: 0;
   justify-content: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html.phone .strip .decision-actions > :not(.ghost, .grow) {
-  grid-column: 1 / -1;
-  order: 8;
+html.phone .strip .decision-actions > .ghost {
+  flex: none;
+  order: -1;
 }
 html.phone .strip .decision-actions > :is(.solid, .accent, .plan) {
+  flex-basis: 100%;
   order: 9;
 }
-/* a plan's three answers fit one row: Deny and Hand off at their own width, Approve takes the rest */
-html.phone .strip.plan .decision-actions {
-  grid-template-columns: auto auto 1fr;
-}
-html.phone .strip.plan .decision-actions > * {
-  grid-column: auto;
-  margin: 0;
+/* a plan's and a question's answers fit one row: the main one takes what the others leave */
+html.phone .strip:is(.plan, .q-card) .decision-actions > :is(.solid, .plan) {
+  flex-basis: auto;
+  flex-grow: 2;
 }
 /* The tablet (phone.tsx: a touch screen that is no phone; the design's tablet.html): the desktop's columns with 44 px
    targets. At WIDE and over the sidebar is a 300 px column for good; narrower (html.slim) a left drawer over a scrim.
