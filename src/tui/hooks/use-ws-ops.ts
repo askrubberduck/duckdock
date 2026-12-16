@@ -7,6 +7,7 @@ import { moveWorkspace } from '../../client/move.ts'
 import { notify } from '../../client/notices.ts'
 import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
+import { offLab } from '../../client/slash.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -17,25 +18,23 @@ import { wsStack } from '../panel.tsx'
 import { type synced } from '../synced.ts'
 import { type Changes } from './use-changes.ts'
 import { type Nav } from './use-nav.ts'
-import { type Slash } from './use-slash.ts'
 
 // The workspace's verbs: remove, archive, restore, move, git, the PR stack, its checks; and / commands.
 type Shared = ReturnType<typeof synced>
-type WsOpsModel = Pick<Slash, 'offLab'>
-  & Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
+type WsOpsModel = Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
   & Pick<Changes, 'setDiffTick' | 'st' | 'stErr'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const { at, call, focusRef, offLab, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
+  const { at, call, focusRef, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false)
   function slashRun(name: string) {
-    if (offLab(SLASH[name]!)) return
+    if (offLab(name)) return
     viaSlash.current = true
     try {
       act()[SLASH[name]!]!()

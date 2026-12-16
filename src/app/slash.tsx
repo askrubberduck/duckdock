@@ -12,7 +12,7 @@ import {
   type Mention,
   type MentionAt,
 } from '../client/complete.ts'
-import { askSlash, builtins, peekSlash, slashAt, slashKey, slashMatches, type SlashSrc } from '../client/slash.ts'
+import { askSlash, peekSlash, slashAt, slashKey, slashList, type SlashSrc } from '../client/slash.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -70,12 +70,8 @@ export function useSlash(
     setCaret(e.currentTarget.selectionStart)
   )
 
-  // Mid-text: the agent's commands only; duckdock's own act on the chat, so only as the whole message.
-  const own =
-    at?.whole && src && 'session' in src
-      ? [...builtins(), ...(src.btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : [])]
-      : []
-  const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
+  const list =
+    (typing && shut !== at.q && slashList(at, cmds, src && 'session' in src ? { btw: !!src.btw } : undefined)) || []
   const c = Math.min(caret, text.length),
     word = ((w) => w && `${w.mark}${w.q}`)(dest && !at ? mentionAt(text, c) : null) || undefined
   const [adding, setAdding] = useState(false) // the + menu is open: its search reads the candidates too

@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
-import { labsTyped } from '../../client/labs.ts'
-import { labOn } from '../../client/scope.ts'
 import {
   askSlash,
-  builtins,
   peekSlash,
   slashAt,
   slashKey as keyOf,
-  slashMatches,
+  slashList as listOf,
+  unlisted,
   type SlashSrc,
 } from '../../client/slash.ts'
 import { msg } from '../../client/store.ts'
@@ -19,7 +17,6 @@ import { type AgentKind } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
 import { formProject, isShell, wsChoices } from '../nav.ts'
-import { type ViewsLab } from '../views-lab.ts'
 import { type Composer } from './use-composer.ts'
 import { type ChatForm } from './use-form.tsx'
 import { type Nav } from './use-nav.ts'
@@ -46,7 +43,6 @@ type SlashModel = Pick<ChatForm, 'formPrompt'>
     | 'slashQ'
     | 'slashShut'
   >
-  & Pick<ViewsLab, 'viewsOn'>
   & Pick<Prompts, 'asking' | 'questing'> & { call: Client['call'] }
 export function useSlash(m: SlashModel) {
   const {
@@ -71,7 +67,6 @@ export function useSlash(m: SlashModel) {
     slashMid,
     slashQ,
     slashShut,
-    viewsOn,
   } = m
   // The same menu serves the new-chat form's first message: the commands a new chat of its agent would have
   // (agent.commands, as no session exists yet) and none of duckdock's own (they act on a chat).
@@ -101,21 +96,15 @@ export function useSlash(m: SlashModel) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash])
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
-  // /labs only once typed whole; /factory and /board only with their lab on.
-  const offLab = (id: string) =>
-    (id === 'factory' && !labOn('factory')) || (id === 'board' && !labOn('board')) || (id === 'views' && !viewsOn())
-  const unlisted = (id: string, q: string) => (id === 'labs' && !labsTyped(q)) || offLab(id)
-  const own = (q: string) =>
-    Object.entries(SLASH)
-      .filter(([, id]) => !unlisted(id, q))
-      .map(([name, id]) => ({ name, description: desc(id) }))
+  // unlisted (client/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
+  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }))
   const slashOf = (q: string | null, mid: boolean) =>
     (q !== null
       && !formSlash?.handoff // its message is the plan: no command
       && (!!formSlash || !!cur)
       && (formSlash || (!pop && focus === 'composer' && !asking && !questing))
       && slashShut !== q
-      && slashMatches([...(mid || formSlash ? [] : [...builtins(), ...own(q)]), ...cmds], `/${q}`))
+      && listOf({ q, whole: !mid }, cmds, formSlash ? undefined : { btw: false, extra: own() }))
     || []
   const slashList = slashOf(slashQ, slashMid)
   // The composer's @ or # word, as text and caret: state only while one is typed.
@@ -236,6 +225,6 @@ export function useSlash(m: SlashModel) {
     mark(shell)
   }
 
-  return { desc, offLab, unlisted, slashList, mentionList, mentionQ, slashKey, reslash }
+  return { desc, unlisted, slashList, mentionList, mentionQ, slashKey, reslash }
 }
 export type Slash = ReturnType<typeof useSlash>
