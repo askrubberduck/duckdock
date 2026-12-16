@@ -353,13 +353,6 @@ export function report(s: string) {
         .replace(/^\n/, '')
         .replace(/^  /gm, '')
 }
-// Composer history: ↑ on the first line, ↓ on the last, step through the chat's sent messages (index 0 the newest;
-// -1 the draft). null: the key stays the textarea's (a line to move to, or nothing further back or forward).
-export function recall(n: number, i: number, up: boolean, row: number, rows: number): number | null {
-  if (up ? row > 0 : row < rows - 1) return null
-  const j = Math.max(-1, Math.min(n - 1, i + (up ? 1 : -1)))
-  return j === i ? null : j
-}
 
 // The dock's hub (a host whose hub has members), and the hub a host is a member of: what both frontends show.
 // Two that say they are one (an old hub back after a move): the one whose members took the greater epoch.
