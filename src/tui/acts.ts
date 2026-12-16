@@ -36,11 +36,10 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'signin'
     | 'loadSignin'
     | 'keep'
-    | 'setKeep'
+    | 'reread'
     | 'group'
     | 'setGroup'
     | 'blocked'
-    | 'setBlocked'
     | 'sys'
     | 'mcp'
     | 'mcpOpen'
@@ -86,12 +85,11 @@ export function acts(m: ActsModel) {
     openFacSettings,
     next,
     setPop,
-    setKeep,
+    reread,
     keep,
     group,
     setGroup,
     blocked,
-    setBlocked,
     st,
     sys,
     wsACT,
@@ -234,9 +232,8 @@ export function acts(m: ActsModel) {
         logout,
         install,
         signing,
-        setKeep,
+        reread,
         setGroup,
-        setBlocked,
         openFacSettings,
         setHub,
         setHubArm,

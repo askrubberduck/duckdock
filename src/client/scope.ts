@@ -2,7 +2,7 @@
 // domain (AGENTS.md).
 import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import { flights, ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
@@ -439,25 +439,23 @@ export function usePageRead<K extends ReadKind>(
 // A host's settings as a page shows them.
 export const useSettings = (call: Client['call'], host: string) => usePageRead(call, host, 'settings')
 // Hosts' answers of a read kind for one view, from the hosts domain: read asks a host's, and the answer lands there for
-// every reader. A host shows once a read of this view answered. fresh: not while the host's newest read failed, so a
-// form or a save is never built on settings that newer ones may have replaced.
+// every reader. A known answer shows at once. fresh: not while the host's newest read failed, so a form or a save is
+// never built on settings that newer ones may have replaced.
 export function useViewReads<K extends 'settings' | 'secrets'>(
   call: Client['call'],
   kind: K,
   hosts: readonly string[],
   fresh = false,
 ) {
-  const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set())
   const known = useDomainValue('hosts', (s) =>
     Object.fromEntries(
       hosts.flatMap((h) => {
         const a = s.by[h]?.reads[kind]
-        return a?.v && mine.has(h) && !(fresh && a.fails) ? [[h, a.v] as const] : []
+        return a?.v && !(fresh && a.fails) ? [[h, a.v] as const] : []
       }),
     ),
   )
-  const read = (h: string) =>
-    readHost(call, h, kind).then((v) => (setMine((m) => (m.has(h) ? m : new Set(m).add(h))), v))
+  const read = (h: string) => readHost(call, h, kind)
   return { known, read }
 }
 

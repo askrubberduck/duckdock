@@ -8,7 +8,7 @@ import type { HostSettings } from '../../protocol.ts'
 // them, read again when the view opens or a host connects, and after a change; setHost patches that host's (null: as
 // on all hosts).
 export function useHostKeep({ call, hosts, open }: { call: Client['call']; hosts: string[]; open: boolean }) {
-  const r = useViewReads(call, 'settings', hosts)
+  const r = useViewReads(call, 'settings', hosts, true)
   const own = Object.fromEntries(Object.entries(r.known).map(([h, v]) => [h, v.host])) // absent: not read
   const load = (h: string) => r.read(h).catch(() => {})
   useEffect(() => void (open && hosts.forEach((h) => void load(h))), [open, hosts.join()])
