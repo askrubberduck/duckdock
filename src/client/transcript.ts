@@ -550,3 +550,14 @@ export const pendingMatched = (
       && e.text === p.text
       && (e.images?.length ?? 0) + (e.files?.length ?? 0) === p.attsCount,
   )
+
+// Composer history: the human's own sent texts in a chat, newest first. ↑ on the first line, ↓ on the last, step
+// through them (recall: index 0 the newest; -1 the draft). null: the key stays the textarea's (a line to move to, or
+// nothing further back or forward).
+export const sentTexts = (events: SessionEvent[]) =>
+  events.flatMap((e) => (e.type === 'user' && !e.origin ? [e.text] : [])).reverse()
+export function recall(n: number, i: number, up: boolean, row: number, rows: number): number | null {
+  if (up ? row > 0 : row < rows - 1) return null
+  const j = Math.max(-1, Math.min(n - 1, i + (up ? 1 : -1)))
+  return j === i ? null : j
+}

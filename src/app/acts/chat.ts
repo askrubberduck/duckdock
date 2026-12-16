@@ -1,5 +1,3 @@
-// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
-// Remote.
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
@@ -19,13 +17,15 @@ import {
   placeWs,
   lastLive as lastLiveOf,
   msg,
-  recall,
   rows,
   type Key,
   waitingAfter,
   state,
 } from '../../client/store.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
+// Remote.
+import { recall, sentTexts } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
@@ -389,9 +389,7 @@ export function chatActs(deps: ChatDeps) {
         ? deps.hist.current
         : (deps.hist.current = { k: deps.cur.key, i: -1, draft: '', shown: '' })
     if (h.i >= 0 && ta.value !== h.shown) h.i = -1
-    const sent = (state.events.get(deps.cur.key) ?? [])
-      .flatMap((x) => (x.type === 'user' && !x.origin ? [x.text] : []))
-      .reverse() // the human's own, as the store has them now
+    const sent = sentTexts(state.events.get(deps.cur.key) ?? [])
     const i = recall(
       sent.length,
       h.i,

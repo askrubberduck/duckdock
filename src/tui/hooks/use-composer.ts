@@ -15,12 +15,12 @@ import {
   sessionOf,
   selectedRow,
   state,
-  recall,
   asksHuman,
   pendingApproval,
 } from '../../client/store.ts'
 import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
+import { recall, sentTexts } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
@@ -220,9 +220,7 @@ export function useComposer(m: ComposerModel) {
     const ta = inputRef.current
     if (!ta || !cur || isShell(drafts.current.get(cur.key))) return false
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: '', shown: '' })
-    const sent = (state.events.get(cur.key) ?? [])
-      .flatMap((e) => (e.type === 'user' && !e.origin ? [e.text] : []))
-      .reverse()
+    const sent = sentTexts(state.events.get(cur.key) ?? [])
     const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount)
     if (i === null) return false
     if (h.i < 0) h.draft = ta.plainText
