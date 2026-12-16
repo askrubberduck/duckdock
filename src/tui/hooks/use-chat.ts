@@ -1,23 +1,20 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 
-import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
-import { readFactory, useFactoryList, useReviews } from '../../client/factory-reads.ts'
-import { peekTickets, useDomainValue } from '../../client/scope.ts'
-import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
-import { chatLane, briefOf, prRun } from '../../client/ticket-lane.ts'
+import { readFactory } from '../../client/factory-reads.ts'
+import { useDomainValue } from '../../client/scope.ts'
+import { pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
+import { briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
 import { heldMessages, type OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
+import { useChatLane } from '../../client/use-chat-lane.ts'
 import { type SessionEvent } from '../../protocol.ts'
-import { sessionTracker, sessionTicket } from '../../tickets-shared.ts'
-import { type Tickets, type TicketView } from '../../tickets.ts'
+import { type Tickets } from '../../tickets.ts'
 import { chatOrigin } from '../nav.ts'
 import { turnsOf } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
 
-const LISTED_MS = 5 * 60_000
-const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
 // The open chat: its waiting approval or question, its transcript's turns, and its ticket lane.
 const NONE: SessionEvent[] = []
 type ChatModel = Pick<Nav, 'cur'> & { call: Client['call']; client: Client; tickets: Tickets }
@@ -30,43 +27,17 @@ export function useChat(m: ChatModel) {
   const started = evs?.findLast((e) => e.type === 'turn_start') // the running turn's, while status is working
   const [open, setOpen] = useState(false) // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open) // /expand shows what came before a clear too
-  // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
-  const laneKey = cur && sessionTicket(cur.session),
-    laneDep = `${cur?.key}/${cur && sessionTracker(cur.session)}/${laneKey}`
-  const laneList =
-    useFactoryList(
-      client,
-      cur?.host.name,
-      cur?.session.workspace.projectId,
-      !!((laneKey || cur?.session.kind === 'builder' || cur?.session.kind === 'reviewer') && cur?.host.connected),
-    )?.v ?? null
-  const laneBump = () => cur && void readFactory(call, cur.host.name, cur.session.workspace.projectId).catch(() => {})
-  const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>()
-  useEffect(() => {
-    if (!cur || !laneKey) return
-    let live = true
-    tickets.view(laneKey, chatOrigin(cur), false, sessionTracker(cur.session)).then(
-      (v) => live && setLaneView({ dep: laneDep, v }),
-      () => live && setLaneView({ dep: laneDep, v: null }),
-    )
-    return () => void (live = false)
-  }, [laneDep])
-  // The chat's project's ticket listing as a chat opens, again once older than LISTED_MS or gone from the store (a
-  // failure is asked again next time): the keys in its text link by it (client/ticket-links.ts).
   const origin = cur && chatOrigin(cur)
-  useEffect(() => {
-    if (origin)
-      void listed
-        .once(origin, !peekTickets(origin), () =>
-          loadTickets((o) => tickets.list(o), origin).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r)),
-        )
-        .catch(() => {}) // the listing keeps its error (loadTickets); dropped here, it is asked again
-  }, [cur?.key])
-  const lv = laneView?.dep === laneDep ? laneView.v : null
-  const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt }
-  const laneRun = cur ? prRun(cur.session, laneList) : undefined
-  const laneReviews = useReviews(client, cur?.host.name ?? '', laneRun)?.v
-  const lane = cur ? chatLane(cur.session, laneList, laneTicket, '', laneReviews ?? []) : null
+  // The chat's ticket lane (client/use-chat-lane.ts): its factory item's run, polled while shown, the tracker's view,
+  // and the project's ticket listing.
+  const { lane } = useChatLane(client, tickets.view, cur?.host.name, cur?.session, {
+    origin,
+    tracker: true,
+    connected: cur?.host.connected,
+    chat: cur?.key,
+    list: tickets.list,
+  })
+  const laneBump = () => cur && void readFactory(call, cur.host.name, cur.session.workspace.projectId).catch(() => {})
   // a fold never spans a lane card (collapse)
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
