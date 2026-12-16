@@ -10,7 +10,7 @@ import {
   anchorOf,
   askDetail,
   asks,
-  attention,
+  titleOf,
   ESC_AGAIN,
   QUIT_AGAIN,
   route,
@@ -288,35 +288,20 @@ test('composer history: up from the first line goes back, down from the last com
   expect(recall(0, -1, true, 0, 1)).toBeNull() // nothing sent yet
 })
 
-test("attention: title counts waiting and unread chats; the bell rings on an off-screen chat's new wait or turn end", () => {
+test('title: counts working, waiting and unread chats; more posts tagging the human ring', () => {
   const m = (o: Record<string, 'input' | 'working' | 'unread' | 'error' | undefined>) => new Map(Object.entries(o))
-  expect(attention(undefined, m({ a: 'input', b: 'unread', c: 'unread', d: 'working' }))).toEqual({
+  expect(titleOf(m({ a: 'input', b: 'unread', c: 'unread', d: 'working' }))).toEqual({
     title: `⠋ 1 · ${VER} · ! 1 · ● 2`,
     ring: false,
     working: 1,
   })
-  expect(attention(undefined, m({ a: 'working', b: 'working', c: 'input' }), undefined, 12).title).toBe(
-    `⠹ 2 · ${VER} · ! 1`,
-  ) // frame 12: the third step
-  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 })
+  expect(titleOf(m({ a: 'working', b: 'working', c: 'input' }), 12).title).toBe(`⠹ 2 · ${VER} · ! 1`) // frame 12: the third step
+  expect(titleOf(m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 })
   expect(shortVer('0.2.45+abc')).toBe('0.2.45')
-  expect(attention(m({ a: 'working' }), m({ a: 'input' })).ring).toBe(true) // approval
-  expect(attention(m({ a: 'input', b: 'working' }), m({ a: 'input', b: 'unread' })).who).toBe('b') // the notification names it
-  expect(attention(m({ a: 'working' }), m({ a: 'unread' })).ring).toBe(true) // turn ended
-  expect(attention(m({ a: 'working' }), m({ a: 'error' })).ring).toBe(true)
-  expect(attention(m({ a: 'working' }), m({ a: 'input' }), 'a').ring).toBe(false) // on screen
-  expect(attention(m({ a: 'input' }), m({ a: 'input' })).ring).toBe(false) // no transition
-  expect(attention(m({ a: undefined }), m({ a: 'unread' })).ring).toBe(false) // a reply mid-turn is no turn end
-  expect(attention(m({ a: 'input' }), m({ a: 'working' })).ring).toBe(false)
-  expect(attention(m({}), m({ b: 'input' })).ring).toBe(true) // a new chat already waiting
   // the boards' posts tagging the human: counted in the title; more of them ring, the first look does not
-  expect(attention(m({}), m({}), undefined, 0, { was: 1, now: 2 })).toEqual({
-    title: `${VER} · feed 2`,
-    ring: true,
-    working: 0,
-  })
-  expect(attention(undefined, m({}), undefined, 0, { now: 2 }).ring).toBe(false)
-  expect(attention(m({}), m({}), undefined, 0, { was: 2, now: 0 })).toEqual({ title: VER, ring: false, working: 0 })
+  expect(titleOf(m({}), 0, { was: 1, now: 2 })).toEqual({ title: `${VER} · feed 2`, ring: true, working: 0 })
+  expect(titleOf(m({}), 0, { now: 2 }).ring).toBe(false)
+  expect(titleOf(m({}), 0, { was: 2, now: 0 })).toEqual({ title: VER, ring: false, working: 0 })
 })
 
 test('chat tabs: ← → on an empty composer and in the workspaces panel, alt+[ ] alt+1-9 from anywhere', () => {
