@@ -676,6 +676,32 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .all(...w[1])
     },
 
+    // factory_flakes: a round's flaky test files; a project's since ts, a count by file, most first (metrics).
+    putFlake: (r: Run & Pick<ItemRow, 'round'>, file: string) =>
+      raw
+        .query('INSERT INTO factory_flakes (project, key, run, round, file, ts) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(r.project, r.key, r.run, r.round, file, Date.now()),
+    dropFlakes: (r: Run & Pick<ItemRow, 'round'>) =>
+      raw
+        .query('DELETE FROM factory_flakes WHERE project = ? AND key = ? AND run = ? AND round = ?')
+        .run(r.project, r.key, r.run, r.round),
+    flakesOf: (r: Run & Pick<ItemRow, 'round'>) =>
+      raw
+        .query<{ file: string }, Bind>(
+          'SELECT file FROM factory_flakes WHERE project = ? AND key = ? AND run = ? AND round = ? ORDER BY rowid',
+        )
+        .all(r.project, r.key, r.run, r.round)
+        .map((f) => f.file),
+    flakesSince: (project: ProjectId, ts: number) =>
+      raw
+        .query<{ file: string; n: number }, Bind>(`
+          SELECT file, count(*) AS n FROM factory_flakes
+          WHERE project = ? AND ts >= ?
+          GROUP BY file
+          ORDER BY n DESC
+        `)
+        .all(project, ts),
+
     // factory_verdicts, factory_results: the reviews' verdicts, the documents handed in.
     // The run's latest verdict; round and seat: that round's, that seat's.
     verdict: (r: Run, round?: number, seat?: number) =>

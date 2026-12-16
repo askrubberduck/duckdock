@@ -387,6 +387,22 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  // A check that failed, then passed on one rerun of its failed test files (runCheck): a row a file, by the run's round
+  // (the round's check, run again, replaces them).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_flakes (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      round INTEGER NOT NULL,
+      file TEXT NOT NULL,
+      ts INTEGER NOT NULL
+    )
+  `,
+  )
+  raw.run('CREATE INDEX IF NOT EXISTS factory_flakes_run ON factory_flakes (project, key, run, round)')
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,

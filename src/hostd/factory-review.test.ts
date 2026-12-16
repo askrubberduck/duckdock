@@ -20,6 +20,7 @@ import { acceptanceOf } from '../tickets.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   agent,
@@ -782,6 +783,31 @@ describe('the check script', () => {
     const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
     expect(i.sends[0]).toContain("The project's check passed; its output's end:\n\n---\nall-green-42\n---")
     expect(a.sends.length).toBe(1)
+  })
+
+  test('a check that fails, then passes on one rerun of its failed file: a flake, reviewed', async () => {
+    // b fails as bun test does on src/x.test.ts, a file that passes when bun test runs it alone
+    const b = join(await temp(), 'check')
+    writeFileSync(
+      b,
+      `#!/bin/sh\nmkdir -p src && echo "test('x', () => {})" > src/x.test.ts\nprintf 'src/x.test.ts:\\n(fail) x [1ms]\\n\\n 1 fail\\n'; exit 1\n`,
+    )
+    chmodSync(b, 0o755)
+    const { home, c, p, a, list } = await checked('commit', seats(1), b)
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-5' })
+    const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
+    expect(i.sends[0]).toContain(
+      "The project's check passed after one rerun of its failed file src/x.test.ts (a flake); its output's end:\n\n---\nsrc/x.test.ts:\n(fail) x [1ms]\n\n 1 fail\n",
+    )
+    expect(i.sends[0]).toMatch(/ 1 pass\n[^]*\n---\n/) // the rerun's own output after the first run's
+    expect(i.sends[0]).toContain(
+      'The check ran: a, b. Do not run that again; run only the tests of the changed code. A flaky file passed alone; if your change can affect it, run it with the suite.',
+    )
+    expect(a.sends.length).toBe(1)
+    expect(
+      (await list()).log.some((l) => l.reason === 'check passed on a rerun of src/x.test.ts: a flake\n(fail) x [1ms]'),
+    ).toBe(true)
+    expect(createFactoryStore(openDb(home).raw).flakesSince(p.id, 0)).toEqual([{ file: 'src/x.test.ts', n: 1 }])
   })
 
   test('a check past its cap counts as a failure', async () => {

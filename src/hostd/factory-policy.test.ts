@@ -41,6 +41,7 @@ import {
   blockerWhy,
   defectOf,
   divergeOf,
+  failedFiles,
   fastLines,
   heldOf,
   landedOutside,
@@ -637,6 +638,136 @@ describe('claim and review', () => {
       ],
     ]
     for (const [what, vs, want] of cases) expect([what, divergeOf(vs)]).toEqual([what, want])
+  })
+  // bun test of 21 files, two failing and one skip (a run of many files repeats them at its end), captured as it was
+  const LONG_RUN = `bun test v1.4.5 (a7733435c)
+
+src/b.test.ts:
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 1
+
+(fail) one [0.10ms]
+(pass) two
+
+src/p9.test.ts:
+(pass) ok
+
+src/p12.test.ts:
+(pass) ok
+
+src/c.test.ts:
+(pass) ok
+error: expect(received).toBe(expected)
+
+Expected: 3
+Received: 1
+
+(fail) bad [0.02ms]
+(skip) sk
+
+src/p8.test.ts:
+(pass) ok
+
+src/p13.test.ts:
+(pass) ok
+
+src/p1.test.ts:
+(pass) ok
+
+src/p11.test.ts:
+(pass) ok
+
+src/p3.test.ts:
+(pass) ok
+
+src/p18.test.ts:
+(pass) ok
+
+src/p2.test.ts:
+(pass) ok
+
+src/p19.test.ts:
+(pass) ok
+
+src/p10.test.ts:
+(pass) ok
+
+src/p15.test.ts:
+(pass) ok
+
+src/p7.test.ts:
+(pass) ok
+
+src/p6.test.ts:
+(pass) ok
+
+src/p14.test.ts:
+(pass) ok
+
+src/p4.test.ts:
+(pass) ok
+
+src/z.test.ts:
+(pass) ok
+
+src/p16.test.ts:
+(pass) ok
+
+src/p17.test.ts:
+(pass) ok
+
+src/p5.test.ts:
+(pass) ok
+
+1 tests skipped:
+(skip) sk
+
+
+2 tests failed:
+(fail) one [0.10ms]
+(fail) bad [0.02ms]
+
+ 22 pass
+ 1 skip
+ 2 fail
+ 24 expect() calls
+Ran 25 tests across 22 files. [6.00ms]
+`
+  test("a check's failed test files: bun test's, each once, with its (fail) lines; any doubt, none", () => {
+    // each case: the failed step's own output; want: file and its (fail) count
+    const cases: [string, string, string[]][] = [
+      [
+        'a failure under its file',
+        'src/a.test.ts:\nerror: boom\n(fail) x [1ms]\n\n 1 fail\n 0 errors',
+        ['src/a.test.ts 1'],
+      ],
+      [
+        'two files, a pass between',
+        'src/a.test.ts:\n(fail) x\n(fail) y\nsrc/b.test.tsx:\n(pass) z\nsrc/c_spec.js:\n(fail) w\n 1 pass\n 3 fail',
+        ['src/a.test.ts 2', 'src/c_spec.js 1'],
+      ],
+      ['no header', '(fail) x\n 1 fail', []],
+      ['no summary', 'src/a.test.ts:\n(fail) x', []],
+      ['no failure', 'src/a.test.ts:\n(pass) x\n 0 fail', []],
+      ['not a test file', 'src/a.ts:\n(fail) x\n 1 fail', []],
+      ['a path with a space', 'src/a b.test.ts:\n(fail) x\n 1 fail', []],
+      ['a name that reads as a flag', '-x.test.ts:\n(fail) x\n 1 fail', []],
+      ['a failure no file covers', 'src/a.test.ts:\n(fail) x\nsrc/a b.test.ts:\n(fail) y\n 2 fail', []],
+      ['an unmatched header after a matched one', 'src/a.test.ts:\n(fail) x\nsetup.log:\n(fail) y\n 2 fail', []],
+      ['a load error with no (fail) line', 'src/a.test.ts:\n(fail) x\nsrc/b.test.ts:\n 1 fail\n 1 error', []],
+      ['a count mismatch', 'src/a.test.ts:\n(fail) x\n 2 fail', []],
+      ['an unhandled error', 'src/a.test.ts:\n(fail) x\n# Unhandled error between tests\n 1 fail', []],
+      ['a bail', 'src/a.test.ts:\n(fail) x\nBailed out after 1 failure\n 1 fail', []],
+      [
+        "a long run's repeat blocks (bun 1.4.5, as it printed): each failure once",
+        LONG_RUN,
+        ['src/b.test.ts 1', 'src/c.test.ts 1'],
+      ],
+    ]
+    for (const [what, out, want] of cases)
+      expect([what, failedFiles(out).map((f) => `${f.file} ${f.fails.length}`)]).toEqual([what, want])
   })
   test("the reviewer's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
     let reads = 0

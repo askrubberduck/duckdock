@@ -639,6 +639,32 @@ export const cycleIn = (key: string, ks: string[], blockersOf: (k: string) => st
 }
 
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
+// The test files a check's failed step names as failed, each with its `(fail)` lines: bun test's, under the file's
+// `path.test.ts:` header, read till the repeat block of a long run (`N tests failed:`) or the summary. Any doubt is an
+// ordinary failure, none (the check reruns nothing, runCheck): a `(fail)` under no test header (any other unindented
+// line that ends in `:` ends one), an odd path, no summary or one whose ` N fail` is not the count of `(fail)` lines,
+// an ` N error` (a file that did not load), an unhandled error, a bail.
+export function failedFiles(out: string): { file: string; fails: string[] }[] {
+  const files = new Map<string, string[]>()
+  let file: string | undefined,
+    n = 0
+  for (const l of out.split('\n')) {
+    if (/^\d+ tests? (?:failed|skipped|todo):?$/.test(l) || /^ \d+ (?:pass|fail)$/.test(l)) break
+    if (/^\S.*:$/.test(l)) {
+      const h = /^(.+[._](?:test|spec)\.[cm]?[jt]sx?):$/.exec(l)
+      file = h && /^[\w./@+][\w./@+-]*$/.test(h[1]!) ? h[1] : undefined
+    } else if (l.startsWith('(fail)')) {
+      n++
+      if (!file) return []
+      files.set(file, [...(files.get(file) ?? []), l])
+    }
+  }
+  const sums = [...out.matchAll(/^\s*(\d+) fail$/gm)]
+  if (!n || !sums.length || sums.reduce((k, m) => k + Number(m[1]), 0) !== n) return []
+  if ([...out.matchAll(/^\s*(\d+) errors?$/gm)].some((m) => Number(m[1]) > 0)) return []
+  if (/Unhandled error|\bbailed out\b/i.test(out)) return []
+  return [...files].map(([file, fails]) => ({ file, fails }))
+}
 // The run's work merged outside the line (DD-150): of the PRs merged from its branches (prs), one that is not its own
 // (own: its number), not a fork's, into the project's base, merged since the run's first start (runStart, ms): its
 // number, merge commit and merge time; else null.
