@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 // The permission and plan-mode choices of a new chat, and the host settings that decide their defaults.
-import { readHost, readSettings } from '../client/scope.ts'
+import { useEffect } from 'react'
+
+import { readHost, useViewReads } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import {
   type AgentKind,
@@ -17,13 +19,17 @@ import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
-// The host's settings and every host's (app), fetched again when reload changes. null until they load.
-export const useHostSettingsValue = (
+// The host's settings and every host's (app) as the hosts domain last read them, read again when reload changes. null
+// until they load.
+export function useHostSettingsValue(
   call: WsClient['call'],
   host: string | undefined,
   reload: unknown,
-): Pick<SettingsView, 'app' | 'host'> | null =>
-  useLoad(() => (host ? readSettings(call, host) : Promise.resolve(null)), [host, reload], [host])[0]
+): Pick<SettingsView, 'app' | 'host'> | null {
+  const r = useViewReads(call, 'settings', host ? [host] : [], true)
+  useEffect(() => void (host && r.read(host).catch(() => {})), [host, reload])
+  return (host && r.known[host]) || null
+}
 // Whether the host has an approvals' reviewer (auto); null: not loaded yet.
 export const hasReviewer = (v: Pick<SettingsView, 'app' | 'host'> | null) =>
   v && !!permissionsOf(v.app, v.host).reviewer

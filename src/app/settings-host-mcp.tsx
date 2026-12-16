@@ -17,7 +17,7 @@ import {
 } from '../client/env-list.ts'
 import { groupList, kitSource } from '../client/kit-look.ts'
 import { useGroups } from '../client/kit-reads.ts'
-import { readGroups, readSettings } from '../client/scope.ts'
+import { readGroups, useViewReads } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -119,20 +119,13 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
   const canGroups = envCan({ copy, remote: isRemote }).vars
   const gs = groups ? groupMcp(groups) : null
   const up = state.hosts.filter((x) => x.connected).map((x) => x.name)
-  const [views, err, reload] = useLoad(
-    () =>
-      Promise.all(
-        up.map((host) =>
-          readSettings(client.call, host).then(
-            (v) => [[host, v] as const],
-            () => [],
-          ),
-        ),
-      ).then((x) => x.flat()),
-    [up.join(' ')],
-  )
+  // each connected host's settings as the hosts domain last read them, read again as the page opens and after a save
+  const { known, read } = useViewReads(client.call, 'settings', up, true)
+  const views = up.flatMap((host) => (known[host] ? [[host, known[host]] as const] : []))
+  const reload = () => Promise.all(up.map((host) => read(host).catch(() => {})))
+  useEffect(() => void reload(), [up.join(' ')])
   const hubs = Object.fromEntries(state.hosts.flatMap((h) => (h.hub?.length ? [[h.name, h.hub]] : [])))
-  const rows = relayRows(groups, views ?? [], hubs)
+  const rows = relayRows(groups, views, hubs)
   const [d, setD] = useState<Draft | null>(null)
   const [row, setRow] = useState<RelayRow | null>(null) // the row an edit opened
   const [asking, setAsking] = useState<string | null>(null) // the server whose Remove server asks first
@@ -160,7 +153,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
       ...serverOf(d),
       env: Object.fromEntries(d.env.filter(([k, v]) => k.trim() && v.trim()).map(([k, v]) => [k.trim(), v.trim()])),
     })
-  const hostMcp = (host: string) => views?.find(([h]) => h === host)?.[1].host.mcp ?? {}
+  const hostMcp = (host: string) => views.find(([h]) => h === host)?.[1].host.mcp ?? {}
   const defAt = (name: string, at: At) => (at.k === 'group' ? gs?.get(name)?.def : hostMcp(at.host)[name])
   const editable = (f: McpFrom): f is At => mcpEditable(f, canGroups && !!src)
   const done = () => Promise.all([src && readGroups(client.call, src), reload()])
@@ -225,10 +218,6 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
       }
     >
       <p className="muted">{t('mcp.introApp')}</p>
-      <Err
-        e={err}
-        retry={reload}
-      />
       {!rows.length ? (
         <p className="muted">{t('mcp.none')}</p>
       ) : (

@@ -10,11 +10,10 @@ import {
   loadStatus,
   loadUsage,
   readGroups,
-  readHost,
   readKits,
-  readSettings,
   useDomainValue,
   useHostLoad,
+  useViewReads,
   useUp,
   loadUpdates,
 } from '../../client/scope.ts'
@@ -64,7 +63,13 @@ export function useHostInfo(m: HostInfoModel) {
   useEffect(() => void (cur && loadUsage(call, cur.host.name, cur.session.agent)), [uKey, up])
   // The accounts popup: every connected host's every agent, read on open.
   const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
-  const [limitHosts, setLimitHosts] = useState<Record<string, HostSettings>>({})
+  // every host's own layer as last read: read again as the popup opens and after a change there
+  const lim = useViewReads(
+    call,
+    'settings',
+    state.hosts.map((h) => h.name),
+  )
+  const limitHosts = Object.fromEntries(Object.entries(lim.known).map(([h, v]) => [h, v.host]))
   const [limitDock, setLimitDock] = useState<'manual' | 'auto'>('manual')
   const [dockAgents, setDockAgents] = useState<DockSettings['agents']>()
   const loadLimitDock = () => {
@@ -72,8 +77,7 @@ export function useHostInfo(m: HostInfoModel) {
     setLimitDock(file && 'dock' in file ? (file.dock.limitMode ?? 'manual') : 'manual')
     setDockAgents(file && 'dock' in file ? file.dock.agents : undefined)
   }
-  const loadLimitHost = (host: string) =>
-    readSettings(call, host).then((v) => setLimitHosts((m) => ({ ...m, [host]: v.host })))
+  const loadLimitHost = lim.read
   useEffect(() => {
     if (!accountsOpen) return
     loadLimitDock()
@@ -94,10 +98,18 @@ export function useHostInfo(m: HostInfoModel) {
   useEffect(() => watchLoadout(() => setDock(readDock()), DOCK), [])
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
   const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
+  const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
+  // the popup's host's settings and secrets, and its hub's settings, as the popup's reads last answered
+  const hub = sysHost && hubOf(sysHost)
+  const pv = useViewReads(call, 'settings', [sysHost ?? '', hub || ''].filter(Boolean)),
+    ps = useViewReads(call, 'secrets', sysHost ? [sysHost] : [])
+  const sv = sysHost ? pv.known[sysHost] : undefined,
+    known = sysHost ? ps.known[sysHost] : undefined,
+    hubSv = hub ? pv.known[hub] : undefined
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
   // (SettingsView.mcpMissing), a hub's members, a member's hub's servers; the list shown,
   // the hub action armed (a first ⏎ shows what it does, a second one does it).
-  const [mcp, setMcp] = useState<{
+  const mcp: {
     host: string
     own?: HostSettings['mcp']
     app?: HostSettings['mcp']
@@ -105,22 +117,26 @@ export function useHostInfo(m: HostInfoModel) {
     fromHub?: HostSettings['mcp']
     members?: NonNullable<Info['hub']>
     since?: number // the hub's hubSince
-  } | null>(null)
+  } | null =
+    sysHost && (sv || hubSv)
+      ? {
+          host: sysHost,
+          ...(sv && { own: sv.host.mcp ?? {}, app: sv.app?.mcp ?? {}, missing: sv.mcpMissing ?? {} }),
+          ...(hubSv && { fromHub: hubSv.host.mcp ?? {} }),
+        }
+      : null
   // The host popup's sign-in choice (an agent's CLI login or its API key): the agents' env, the host's secrets' names.
-  const [signin, setSignin] = useState<{
-    host: string
-    env: Partial<Record<AgentKind, Record<string, string>>>
-    secrets: string[]
-  } | null>(null)
-  const loadSignin = (h: string, alive = () => true) =>
-    Promise.all([readSettings(call, h), readHost(call, h, 'secrets')]).then(
-      ([v, s]) =>
-        alive()
-        && setSignin({
-          host: h,
-          env: Object.fromEntries(AGENTS.map((a) => [a, v.host.agents?.[a]?.env ?? {}])),
-          secrets: s.map((x) => x.name),
-        }),
+  const signin =
+    sysHost && sv && known
+      ? {
+          host: sysHost,
+          env: Object.fromEntries(AGENTS.map((a) => [a, sv.host.agents?.[a]?.env ?? {}])),
+          secrets: known.map((x) => x.name),
+        }
+      : null
+  const loadSignin = (h: string) =>
+    Promise.all([pv.read(h), ps.read(h)]).then(
+      () => {},
       () => {},
     )
   const [mcpOpen, setMcpOpen] = useState(false)
@@ -131,7 +147,6 @@ export function useHostInfo(m: HostInfoModel) {
     view: 'tree',
     closed: new Set(),
   })
-  const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
   // the host popup's install and update rows, from its host.status in the hosts domain (an install there reads it
   // again); none while the host is down: they act on it
   const st = useDomainValue('hosts', (s) =>
@@ -179,28 +194,20 @@ export function useHostInfo(m: HostInfoModel) {
     setMcpOpen(false)
     setHubArm(false)
     setProcs((x) => ({ ...x, open: false }))
-    if (!sysHost) return void setMcp(null)
-    const put = (x: Omit<NonNullable<typeof mcp>, 'host'>) =>
-      setMcp((m) => ({ ...(m?.host === sysHost ? m : {}), host: sysHost, ...x }))
+    if (!sysHost) return
     let on = true // a reply after the popup closed or moved on is dropped
-    const hub = hubOf(sysHost)
-    if (hub)
-      void readSettings(call, hub).then(
-        (v) => on && put({ fromHub: v.host.mcp ?? {} }),
-        () => {},
-      )
+    if (hub) void pv.read(hub).catch(() => {})
     void loadStatus(call, sysHost).catch(() => {})
     const src = kitSource()
     if (src) void readGroups(call, src).catch(() => {})
     void readKits(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
-    void loadSignin(sysHost, () => on)
-    void readSettings(call, sysHost).then(
+    void loadSignin(sysHost)
+    void pv.read(sysHost).then(
       (v) =>
         on
         && (setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
-        setBlocked({ host: sysHost, agents: rootBlocked(v.host, v.app?.env) }),
-        put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
+        setBlocked({ host: sysHost, agents: rootBlocked(v.host, v.app?.env) })),
       () => {},
     )
     return () => void (on = false)
@@ -229,7 +236,7 @@ export function useHostInfo(m: HostInfoModel) {
     mcp:
       sysHost && hubE?.hub
         ? {
-            ...(mcp?.host === sysHost ? mcp : {}),
+            ...mcp,
             host: sysHost,
             members: hubE.hub.hub ?? [],
             since: hubE.hub.hubSince,
