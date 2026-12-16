@@ -13,7 +13,7 @@ import {
 import { msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type AgentKind } from '../../protocol.ts'
+import { canSubchat, type AgentKind } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
 import { formProject, isShell, wsChoices } from '../nav.ts'
@@ -104,7 +104,11 @@ export function useSlash(m: SlashModel) {
       && (!!formSlash || !!cur)
       && (formSlash || (!pop && focus === 'composer' && !asking && !questing))
       && slashShut !== q
-      && listOf({ q, whole: !mid }, cmds, formSlash ? undefined : { btw: false, extra: own() }))
+      && listOf(
+        { q, whole: !mid },
+        cmds,
+        formSlash ? undefined : { btw: !!cur && canSubchat(cur.session), extra: own() },
+      ))
     || []
   const slashList = slashOf(slashQ, slashMid)
   // The composer's @ or # word, as text and caret: state only while one is typed.

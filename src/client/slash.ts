@@ -13,6 +13,7 @@ const builtins = (btw: boolean): SlashCommand[] => [
   { name: 'compact', description: t('chat.slashCompact') },
   ...(btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : []),
 ]
+const BUILTIN = ['compact', 'btw']
 // A frontend's own command named as a lab shows only with that lab on; /labs only once typed whole.
 const LAB_CMDS: Lab[] = ['factory', 'board', 'views']
 export const offLab = (name: string) => LAB_CMDS.some((l) => l === name && !labOn(l))
@@ -20,7 +21,8 @@ export const unlisted = (name: string, q: string) => (name === 'labs' && !labsTy
 
 // The menu for a "/" word (slashAt): duckdock's own first, then the agent's cmds. own: the composer is a chat's (a new
 // chat's runs none of duckdock's own); they list only while the word is the whole text, as a send runs them only then.
-// extra: the frontend's own commands, each unless unlisted.
+// extra: the frontend's own commands, each unless unlisted; never /compact or /btw, which this rule lists. With no
+// aside (own.btw false) no /btw lists, the agent's neither.
 export const slashList = (
   at: { q: string; whole: boolean },
   cmds: SlashCommand[],
@@ -28,8 +30,14 @@ export const slashList = (
 ): SlashCommand[] =>
   slashMatches(
     [
-      ...(own && at.whole ? [...builtins(own.btw), ...(own.extra ?? []).filter((c) => !unlisted(c.name, at.q))] : []),
-      ...cmds,
+      ...(own && at.whole
+        ? [
+            ...builtins(own.btw),
+            ...(own.extra ?? []).filter((c) => !BUILTIN.includes(c.name) && !unlisted(c.name, at.q)),
+          ]
+        : []),
+      // no aside here: an agent's own /btw would list a command that a send refuses
+      ...(own && at.whole && !own.btw ? cmds.filter((c) => c.name !== 'btw') : cmds),
     ],
     `/${at.q}`,
   ) ?? []
