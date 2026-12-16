@@ -101,6 +101,20 @@ export function stackGate(
   }
   return { merges }
 }
+// Where a workspace's own layer pr moves on a rebase (workspace.git stackRebase): onto the nearest open layer below,
+// else the trunk; from: the layer just below when that is another branch (merged, or GitHub's retarget pending), whose
+// old tip marks where pr's own commits start. due: GitHub says pr is behind or conflicts, so a rebase is offered.
+export function layerRebase(stack: PullRequest[], pr: PullRequest) {
+  const i = stack.findIndex((p) => p.number === pr.number),
+    below = stack.slice(0, i),
+    onto = below.filter((p) => p.state === 'open').at(-1)?.head ?? stackBase(stack, pr),
+    from = below.at(-1)?.head
+  return {
+    onto,
+    ...(from && from !== onto && { from }),
+    due: i >= 0 && pr.state === 'open' && !pr.crossRepo && (!!pr.behind || pr.mergeable === 'conflict'),
+  }
+}
 // A stack's trunk: GitHub's own (its merged lower layers may have left pr.list), else the bottom layer's base.
 export const stackBase = (stack: PullRequest[], pr: PullRequest) => pr.stack?.base ?? stack[0]!.base
 // What holds a stack merge, in words: the head's (Waits for #1513), or the button's title (long: #1513 and its status).

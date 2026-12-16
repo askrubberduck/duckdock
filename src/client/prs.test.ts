@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { HostError, type PullRequest, type Workspace } from '../protocol.ts'
-import { diffBases, prOf, stackGate, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import { diffBases, layerRebase, prOf, stackGate, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
 import type { HostState } from './types.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
@@ -115,6 +115,30 @@ test('stackGate: the open layers up to the PR, held by the lowest that fails, ru
     [1, 2],
     [2, 'behind'],
   ])
+})
+
+// Catches: a layer rebased onto a merged branch instead of the trunk, or its own commits counted from the wrong
+// branch after the layer below merged.
+test('layerRebase: onto the nearest open layer below, else the trunk; from the layer just below when it differs', () => {
+  const st = (position: number) => ({ stack: { number: 9, position, size: 3, base: 'main' } })
+  const [a, b, c] = [pr(1, 'a', 'main', st(1)), pr(2, 'b', 'a', st(2)), pr(3, 'c', 'b', st(3))]
+  const merged = { ...b, state: 'merged' as const }
+  const cases: [string, PullRequest[], PullRequest, ReturnType<typeof layerRebase>][] = [
+    ['open below', [a, b, c], c, { onto: 'b', due: false }],
+    ['merged just below', [a, merged, c], c, { onto: 'a', from: 'b', due: false }],
+    ['bottom layer', [a, b, c], a, { onto: 'main', due: false }],
+    ['behind', [a, b, { ...c, behind: true }], { ...c, behind: true }, { onto: 'b', due: true }],
+    ['conflict', [a, { ...b, mergeable: 'conflict' }], { ...b, mergeable: 'conflict' }, { onto: 'a', due: true }],
+    [
+      'merged itself',
+      [a, { ...b, state: 'merged', behind: true }],
+      { ...b, state: 'merged', behind: true },
+      { onto: 'a', due: false },
+    ],
+    // a stale list: the PR left the stack, so no layer below is known; nothing is offered
+    ['not in the stack', [a, b], { ...c, behind: true }, { onto: 'a', due: false }],
+  ]
+  for (const [name, stack, p, want] of cases) expect({ name, ...layerRebase(stack, p) }).toEqual({ name, ...want })
 })
 
 test('prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, no PR', () => {

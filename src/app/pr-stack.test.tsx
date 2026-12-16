@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import type { PullRequest, Workspace } from '../protocol.ts'
+import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { PrHead } from './panel-pr.tsx'
 import type { PrActs } from './pr-parts.tsx'
 
@@ -41,7 +41,7 @@ const ws: Workspace = {
   branch: 'c',
   baseBranch: null,
 }
-const head = (stack: PullRequest[], at: number) =>
+const head = (stack: PullRequest[], at: number, st?: Partial<WorkspaceStatus>) =>
   renderToStaticMarkup(
     <PrHead
       host="local"
@@ -50,6 +50,7 @@ const head = (stack: PullRequest[], at: number) =>
       sum={stack[at]!.checks}
       failed={0}
       stack={stack}
+      st={st as WorkspaceStatus}
       others={[ws]}
       acts={{} as PrActs}
     />,
@@ -77,4 +78,15 @@ test('the panel head of a stacked PR: Merge N held by a failing layer below; the
   expect(html).toContain(`${t('pr.behindHint')}`)
   expect(html).toContain(`${tn('pr.stackMerged', 1)}: #1`)
   expect(html).toMatch(/class="meta trunk">main</)
+})
+
+// Catches: no Rebase on a layer GitHub says is behind, or the rebase's banner without its way out (Continue, Abort).
+test("the panel's own stack layer: Rebase while behind, the stopped rebase's banner in its place", () => {
+  const stack = [pr(1, 'a', 'main', 1), pr(2, 'b', 'a', 2, { behind: true })]
+  const buttons = (html: string) => text(html, /<button[^>]*>((?:(?!<\/button>).)*)<\/button>/g).filter(Boolean)
+  expect(buttons(head(stack, 1))).toContain(t('pr.stackRebaseBtn'))
+  const html = head(stack, 1, { op: 'rebase', conflicts: ['x.ts'] })
+  expect(buttons(html)).not.toContain(t('pr.stackRebaseBtn'))
+  expect(buttons(html)).toEqual(expect.arrayContaining([t('pr.stackContinue'), t('git.abort')]))
+  expect(html).toContain('x.ts')
 })

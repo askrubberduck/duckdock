@@ -204,7 +204,9 @@ export function acts(m: ActsModel) {
                                           ? !!stack?.pr
                                           : b.id === 'stackDown' || b.id === 'stackUp'
                                             ? !!stack?.stack && stack.pr?.state !== 'merged'
-                                            : true)
+                                            : b.id === 'stackRebase'
+                                              ? !!stack?.stack && stack.pr?.state === 'open' && !w?.archivedAt
+                                              : true)
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(

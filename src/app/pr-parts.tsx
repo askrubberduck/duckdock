@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import {
+  layerRebase,
   holderOf,
   holdWords,
   prOf,
@@ -28,6 +29,7 @@ import {
   type Workspace,
   type ForgeInfo,
   forgeCan,
+  type WorkspaceStatus,
 } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
@@ -160,6 +162,8 @@ export type PrActs = {
   ready: (pr: PullRequest) => void
   merge: (pr: PullRequest) => void
   mergeStack: (pr: PullRequest, merges: PullRequest[]) => void // GitHub's stack up to pr (stackGate's merges)
+  // workspace.git on this workspace's own stack layer; a busy workspace asks first
+  stackGit: (op: 'stackRebase' | 'stackContinue' | 'abort', o: { onto?: string; from?: string }) => Promise<void>
   archive: () => void
   jump: (w: Workspace) => void
   switchTo: (pr: PullRequest) => void
@@ -202,10 +206,21 @@ export function StackMap(o: StackProps) {
 
 // The panel's stack block (pr-stack.html), under the PR's head: StackMap's rows, ⚠ on a layer whose base moved on, the
 // merged layers folded into one row. The head folds it (the app's prefs: one choice a device) and then sums it up.
-export function StackBlock(o: StackProps) {
-  const { pr, stack } = o
+export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
+  const { pr, stack, st, acts } = o
   const [folded, setFolded] = useState(!!prefs().stackFolded),
-    [showMerged, setShowMerged] = useState(false)
+    [showMerged, setShowMerged] = useState(false),
+    [busy, setBusy] = useState(false)
+  // this workspace's own layer: Rebase onto the layer below (layerRebase), then the rebase's banner while it stops
+  const lr = layerRebase(stack, pr),
+    rebasing = st?.op === 'rebase',
+    files = st?.conflicts ?? []
+  const git = (op: 'stackRebase' | 'stackContinue' | 'abort') => (
+    setBusy(true),
+    acts
+      .stackGit(op, op === 'stackRebase' ? { onto: lr.onto, ...(lr.from && { from: lr.from }) } : {})
+      .finally(() => setBusy(false))
+  )
   const top = stack.toReversed(),
     merged = top.filter((p) => p.state === 'merged' && p.number !== pr.number),
     open = top.filter((p) => !merged.includes(p))
@@ -219,17 +234,70 @@ export function StackBlock(o: StackProps) {
   )
   return (
     <div className="stack-block">
-      <button
-        className="fold-row stack-head"
-        aria-expanded={!folded}
-        onClick={fold}
-      >
-        <Chev />
-        <span className="trunc">
-          {t('pr.stackOf', stackPlace(stack, pr))}
-          {folded && ` · ${stackSum(stack)}`}
-        </span>
-      </button>
+      <div className="stack-head">
+        <button
+          className="fold-row grow"
+          aria-expanded={!folded}
+          onClick={fold}
+        >
+          <Chev />
+          <span className="trunc">
+            {t('pr.stackOf', stackPlace(stack, pr))}
+            {folded && ` · ${stackSum(stack)}`}
+          </span>
+        </button>
+        {lr.due && !rebasing ? (
+          <button
+            className="btn sm solid flex-none"
+            disabled={busy || !!st?.op}
+            title={t('pr.stackRebaseHint', { onto: lr.onto })}
+            onClick={() => void git('stackRebase')}
+          >
+            <Icon
+              name="refresh"
+              size={12}
+            />
+            {t('pr.stackRebaseBtn')}
+          </button>
+        ) : null}
+      </div>
+      {rebasing ? (
+        <div className="banner warn vstack items-start">
+          <div>{t(files.length ? 'git.opConflicts' : 'git.op', { op: 'rebase', n: files.length })}</div>
+          {files.map((f) => (
+            <div
+              key={f}
+              className="mono xs"
+            >
+              {f}
+            </div>
+          ))}
+          <div className="hrow gap-1">
+            <button
+              className="btn sm solid"
+              disabled={busy}
+              onClick={() => void git('stackContinue')}
+            >
+              {t('pr.stackContinue')}
+            </button>
+            {acts.fix && files.length ? (
+              <button
+                className="btn sm"
+                onClick={() => void acts.fix?.(t('pr.stackFix', { onto: lr.onto, files: files.join(', ') }))}
+              >
+                {t('pr.toChat')}
+              </button>
+            ) : null}
+            <button
+              className="btn sm"
+              disabled={busy}
+              onClick={() => acts.confirm(t('git.abortAsk', { op: 'rebase' }), t('git.abort'), () => git('abort'))}
+            >
+              {t('git.abort')}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {folded ? null : (
         <>
           {open.map(row)}

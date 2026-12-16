@@ -3,7 +3,7 @@
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-export type GitOp = 'fetch' | 'pull' | 'push' | 'abort'
+export type GitOp = 'fetch' | 'pull' | 'push' | 'abort' | 'stackRebase' | 'stackContinue'
 type GitOpsState = { by: Record<string, GitOp> }
 type GitOpsActions = {
   start: Reduce<{ k: string; op: GitOp }>

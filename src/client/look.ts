@@ -438,14 +438,24 @@ export function syncState(st: WorkspaceStatus) {
 
 // A running workspace.git op in words (Fetching…).
 export const gitOpWord = (op: GitOp) =>
-  t(op === 'fetch' ? 'git.fetching' : op === 'pull' ? 'git.pulling' : op === 'push' ? 'git.pushing' : 'git.aborting')
+  op === 'stackRebase' || op === 'stackContinue'
+    ? t('git.op', { op: 'rebase' })
+    : t(
+        op === 'fetch'
+          ? 'git.fetching'
+          : op === 'pull'
+            ? 'git.pulling'
+            : op === 'push'
+              ? 'git.pushing'
+              : 'git.aborting',
+      )
 // Why a workspace.git op may not run now, else undefined: an op already running (busy), a status read that failed (stale),
-// a merge or rebase under way (pull and push), no upstream (pull), a branch that diverged (push). The app disables its
+// a merge or rebase under way (pull, push and a stack rebase), no upstream (pull), a branch that diverged (push). The app disables its
 // button with the reason as its title; the TUI says it.
 export function gitRefusal(op: GitOp, st: WorkspaceStatus, busy: GitOp | undefined, stale: boolean) {
   if (busy) return gitOpWord(busy)
   if (stale) return t('panel.stale')
-  if ((op === 'pull' || op === 'push') && st.op) return t('git.op', { op: st.op })
+  if ((op === 'pull' || op === 'push' || op === 'stackRebase') && st.op) return t('git.op', { op: st.op })
   if (op === 'pull' && !st.upstream) return t('git.unpublished')
   if (op === 'push' && st.sync?.ahead && st.sync.behind) return t('git.pullFirst')
 }

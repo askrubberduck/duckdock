@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 
 import { runningSubs } from '../../client/children.ts'
+import { type GitOp } from '../../client/git-ops-domain.ts'
 import { gitRefusal, restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import { notify } from '../../client/notices.ts'
-import { switchPr } from '../../client/prs.ts'
+import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -196,27 +197,37 @@ export function useWsOps(m: WsOpsModel) {
       opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])),
     })
   }
-  function gitOp(op: 'fetch' | 'pull' | 'push', force = false) {
+  function gitOp(op: GitOp, force = false, o: { onto?: string; from?: string } = {}) {
     if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
     const host = at.h.name,
       ws = w
     const no = gitRefusal(op, st, gitBusyOf(host, ws.id), !!stErr)
     if (no) return void notify(`✕ ${no}`)
     void run(
-      runGit(call, host, ws.id, op, force).then(
+      runGit(call, host, ws.id, op, force, o).then(
         (st) => (keepWsStatus(host, ws.id, st), setDiffTick((n) => n + 1)),
         (e: Error) => {
           // A busy workspace refuses a pull without force: y retries with it.
           if (!isKind(e, 'busy') || force) throw e
           setPop({
             k: 'choose',
-            text: t('git.busyAsk', { why: e.message, op }),
-            opts: { y: () => void gitOp(op, true) },
+            text: t('git.busyAsk', { why: e.message, op: op.startsWith('stack') ? 'rebase' : op }),
+            opts: { y: () => void gitOp(op, true, o) },
             at: Date.now(),
           })
         },
       ),
     )
+  }
+  // S: this workspace's own stack layer onto the layer below (client/prs.ts layerRebase); during a rebase, continue it.
+  function stackRebase() {
+    if (!at || !w || !onWs()) return false
+    if (st?.op === 'rebase') return gitOp('stackContinue')
+    const { pr, stack } = wsStack(at.h, w, st)
+    if (!pr || !stack) return void notify(t('tui.notStacked'))
+    const { onto, from, due } = layerRebase(stack, pr)
+    if (!due) return void notify(t('pr.stackUpToDate'))
+    return gitOp('stackRebase', false, { onto, ...(from && { from }) })
   }
   // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
   function stackStep(d: number) {
@@ -269,6 +280,18 @@ export function useWsOps(m: WsOpsModel) {
     )
   }
 
-  return { slashRun, removeWs, restoreWs, restartHostd, moveWs, gitOp, stackStep, prView, openChecks, archiveChat }
+  return {
+    slashRun,
+    removeWs,
+    restoreWs,
+    restartHostd,
+    moveWs,
+    gitOp,
+    stackStep,
+    stackRebase,
+    prView,
+    openChecks,
+    archiveChat,
+  }
 }
 export type WsOps = ReturnType<typeof useWsOps>

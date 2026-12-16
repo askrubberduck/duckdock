@@ -284,10 +284,17 @@ export const keepWsStatus = (host: string, ws: WorkspaceId, v: WorkspaceStatus) 
 // The workspace.git op that runs on a workspace (git-ops-domain.ts), and one run: its op kept till it settles.
 export const gitBusyOf = (host: string, ws: WorkspaceId): GitOp | undefined => scope.read('gitOps').by[key(host, ws)]
 export const useGitBusy = (host: string, ws: WorkspaceId) => useDomainValue('gitOps', (s) => s.by[key(host, ws)])
-export function runGit(call: Client['call'], host: string, ws: WorkspaceId, op: GitOp, force = false) {
+export function runGit(
+  call: Client['call'],
+  host: string,
+  ws: WorkspaceId,
+  op: GitOp,
+  force = false,
+  o: { onto?: string; from?: string } = {},
+) {
   const k = key(host, ws)
   scope.emit('gitOps.start', { k, op }).catch(report)
-  return call(host, 'workspace.git', { id: ws, op, ...(force && { force }) }).finally(
+  return call(host, 'workspace.git', { id: ws, op, ...o, ...(force && { force }) }).finally(
     () => void scope.emit('gitOps.end', { k }).catch(report),
   )
 }
