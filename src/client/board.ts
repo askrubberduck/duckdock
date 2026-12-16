@@ -1,5 +1,7 @@
 // The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
 // theirs.
+import { useEffect, useMemo } from 'react'
+
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -28,7 +30,7 @@ import {
   type Project,
   type Workspace,
 } from '../protocol.ts'
-import { type Page } from './board-domain.ts'
+import { type BoardMarks, type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
@@ -366,10 +368,39 @@ export const pickedOf = (p: Post, posts: readonly Post[]) =>
 export const lastAsk = (shown: readonly Post[], posts: readonly Post[]) =>
   shown.findLast((p) => !!p.options?.length && pickedOf(p, posts) === undefined)
 
-// What the human read of a board, and the labels they muted; the client keeps it (app localStorage, TUI prefs). read:
-// a view's key (viewKey) -> the newest post's ts it showed.
-export type BoardMarks = { read: Record<string, number>; muted: string[] }
+export type { BoardMarks }
 export const NO_MARKS: BoardMarks = { read: {}, muted: [] }
+// Where a client keeps a board's marks by pageKey: the app's localStorage, the TUI's prefs.json. The board domain holds
+// the copy each frontend shows; a save and a toast read the store.
+export type MarksStore = { load: (k: string) => BoardMarks; save: (k: string, m: BoardMarks) => void }
+// The marks changed from the stored ones (another client may have saved since this one read them): into the domain
+// and the store. Unchanged: nothing.
+export function saveMarks(store: MarksStore, k: string, f: (m: BoardMarks) => BoardMarks) {
+  const cur = store.load(k),
+    m = f(cur)
+  if (m === cur) return
+  scope.emit('board.marks', { k, m }).catch(report)
+  store.save(k, m)
+}
+// A board's marks as a frontend shows them (as stored when it opens, then its own saves), and the view shown read
+// up to its newest post once its page loaded.
+// k undefined: no board (all projects'), no marks.
+export function useBoardMarks(
+  store: MarksStore,
+  k: string | undefined,
+  view: { posts: readonly Post[]; loaded: boolean; f: BoardFilter },
+) {
+  // read from the store at each open; the domain's copy wins once it changes after that (a save)
+  const open = useMemo(() => ({ m: k ? store.load(k) : NO_MARKS, was: k && scope.read('board').marks[k] }), [k])
+  const now = useDomainValue('board', (s) => (k ? s.marks[k] : undefined))
+  const m = now && now !== open.was ? now : open.m
+  const save = (f: (m: BoardMarks) => BoardMarks) => void (k && saveMarks(store, k, f))
+  useEffect(
+    () => void (view.loaded && save((x) => readAll(view.posts, view.f, x))),
+    [k, view.posts, view.loaded, viewKey(view.f)],
+  )
+  return { marks: m, save }
+}
 export const viewKey = (f: BoardFilter) =>
   f.k === 'ticket' ? `t:${f.key}` : f.k === 'chat' ? `c:${f.id}` : f.k === 'channel' ? `ch:${f.id}` : f.k
 // The view opened: read up to its newest post.

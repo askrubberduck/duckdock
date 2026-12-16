@@ -1,7 +1,8 @@
 // The board domain (eddy): each project's board as this client knows it, one copy for the app, the TUI and the
 // all-projects feed. A page shows at once when it opens again (the human, 2026-11-29), and its read's answer replaces
 // it, with the posts pushed while that read was under way; a failed one keeps it. Only the latest read lands. The posts of a host
-// that dropped stay readable (as its PRs). Reads and pushes: board.ts.
+// that dropped stay readable (as its PRs). Reads and pushes: board.ts. Beside the pages, each board's marks as the
+// client keeps them (MarksStore, board.ts).
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
@@ -15,13 +16,17 @@ export type Page = {
   reading: boolean // that read is under way
   live: Post[] // posts pushed while it is
 }
-type BoardState = { pages: Record<string, Page> } // by "host/project"
+// What the human read of a board, and the labels they muted. read: a view's key (viewKey) -> the newest post's ts it
+// showed.
+export type BoardMarks = { read: Record<string, number>; muted: string[] }
+type BoardState = { pages: Record<string, Page>; marks: Record<string, BoardMarks> } // by "host/project"
 type BoardActions = {
   ask: Reduce<{ k: string; n: number }>
   listed: Reduce<{ k: string; n: number; posts?: Post[] }>
   post: Reduce<{ k: string; p: Post; fresh: boolean }>
   channels: Reduce<{ k: string; cs: Channel[] }>
   channel: Reduce<{ k: string; c: Channel }>
+  marks: Reduce<{ k: string; m: BoardMarks }>
   reset: Reduce
 }
 
@@ -45,11 +50,11 @@ const put = (s: BoardState, k: string, f: (pg: Page) => Partial<Page> | undefine
   const pg = s.pages[k]
   if (!pg && !open) return undefined
   const p = f(pg ?? BLANK)
-  return p && { pages: { ...s.pages, [k]: { ...(pg ?? BLANK), ...p } } }
+  return p && { ...s, pages: { ...s.pages, [k]: { ...(pg ?? BLANK), ...p } } }
 }
 
 export const board = defineDomain('board', [], {
-  state: { pages: {} },
+  state: { pages: {}, marks: {} },
   actions: {
     ask: reduce((s, { input: { k, n } }) => put(s, k, () => ({ n, reading: true, live: [] }))),
     // a failure (no posts) keeps the page's posts
@@ -66,6 +71,7 @@ export const board = defineDomain('board', [], {
     ),
     channels: reduce((s, { input: { k, cs } }) => put(s, k, () => ({ channels: cs }))),
     channel: reduce((s, { input: { k, c } }) => put(s, k, (pg) => ({ channels: withChannel(pg.channels, c) }), false)),
-    reset: reduce({ pages: {} }),
+    marks: reduce((s, { input: { k, m } }) => ({ ...s, marks: { ...s.marks, [k]: m } })),
+    reset: reduce({ pages: {}, marks: {} }),
   },
 })
