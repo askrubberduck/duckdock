@@ -264,7 +264,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
   return { windows: [], error: 'no usage API for opencode', fetchedAt: Date.now() }
 }
 
-// demo's PRs: a stack main <- #41 <- #42 (workspace a3f9's branch) <- #43, a lone PR, a fork PR and a merged one.
+// demo's PRs: GitHub's stack main <- #41 <- #42 (workspace a3f9's branch) <- #43, a lone PR, a fork PR and a merged one.
 export const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
 const pr = (number: number, head: string, base: string, title: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
@@ -282,14 +282,21 @@ const pr = (number: number, head: string, base: string, title: string, o: Partia
   updatedAt: ago(number - 40),
   ...o,
 })
+const layer = (position: number) => ({ stack: { number: 47, position, size: 3, base: 'main' } })
 export const DEMO_PRS: PullRequest[] = [
-  pr(41, 'feat/logger', 'main', 'Add a logger module', { review: 'approved' }),
+  pr(41, 'feat/logger', 'main', 'Add a logger module', { review: 'approved', ...layer(1) }),
   pr(42, 'dd/a3f9', 'feat/logger', 'Log every request', {
+    ...layer(2),
     checks: 'pending',
     mergeable: 'blocked',
     review: 'required',
   }),
-  pr(43, 'feat/log-rotate', 'dd/a3f9', 'Rotate log files', { draft: true, checks: 'fail', mergeable: 'blocked' }),
+  pr(43, 'feat/log-rotate', 'dd/a3f9', 'Rotate log files', {
+    ...layer(3),
+    draft: true,
+    checks: 'fail',
+    mergeable: 'blocked',
+  }),
   pr(44, 'fix/readme', 'main', 'Fix README typos', { checks: null, behind: true }),
   pr(45, 'patch-1', 'main', 'Support Windows paths', { crossRepo: true, author: 'someone', mergeable: 'conflict' }),
   pr(40, 'dd/old-cleanup', 'main', 'Remove dead code', {

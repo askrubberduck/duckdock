@@ -1,6 +1,7 @@
 // Stand-in for `gh` in hostd tests, run by a `gh` shim on PATH. Appends its argv as a JSON line to FAKE_GH_LOG.
 // FAKE_GH_PRS: a JSON file {open: [...], merged: [...], view: {"<n>": {...}}, log: "<run view --log-failed output>",
-// rerunFail: ["<run>"], graphql: {...}} in gh's --json shapes; api graphql prints graphql, else no threads.
+// rerunFail: ["<run>"], graphql: {...}, graphqlFail: true} in gh's --json shapes; api graphql prints graphql, else no
+// threads; graphqlFail: it fails, as GHES does on a field it lacks (stackEntry).
 // A read of stdin (an argument "-") goes to FAKE_GH_LOG.in.
 // FAKE_GH_AUTH=none: logged out (exit 4, as gh does).
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +20,10 @@ else if (cmd === "pr" && sub === "view" && data.view?.[n!]) console.log(JSON.str
 else if (cmd === "pr" && sub === "ready" && data.view?.[n!]) console.log(`✓ Pull request #${n} is marked as "ready for review"`);
 else if (cmd === "pr" && sub === "merge" && data.view?.[n!]) console.log(`✓ Squashed and merged pull request #${n}`);
 else if (cmd === "pr" && ["edit", "comment", "update-branch", "close"].includes(sub!) && data.view?.[n!]) process.exit(0);
-else if (cmd === "api" && sub === "graphql")
+else if (cmd === "api" && sub === "graphql" && data.graphqlFail) {
+  console.error("gh: Field 'stackEntry' doesn't exist on type 'PullRequest'");
+  process.exit(1);
+} else if (cmd === "api" && sub === "graphql")
   console.log(
     JSON.stringify(data.graphql ?? { data: { viewer: { login: "me" }, repository: { pullRequest: { reviewThreads: { nodes: [] } } } } }),
   );

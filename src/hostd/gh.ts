@@ -389,15 +389,43 @@ const OPEN =
   'number,title,url,author,headRefName,baseRefName,isDraft,isCrossRepository,reviewDecision,statusCheckRollup,mergeStateStatus,updatedAt'
 const MERGED = 'number,title,url,author,headRefName,baseRefName,isCrossRepository,updatedAt,mergedAt'
 
-// Open PRs, then the latest merged ones (for badges and auto-archive).
+// GitHub's stacks of the PRs pr.list reads, in gh pr list's order (newest first).
+const STACK = 'nodes{number stackEntry{position stack{number size baseRefName}}}'
+const STACKS =
+  'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){'
+  + `open:pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){${STACK}} `
+  + `merged:pullRequests(states:MERGED,first:20,orderBy:{field:CREATED_AT,direction:DESC}){${STACK}}}}`
+
+// Open PRs, then the latest merged ones (for badges and auto-archive), each with its GitHub stack. A failed stack read
+// (GHES without stacks: undefinedField) leaves the PRs without one.
 export async function listPrs(cwd: string, env: Record<string, string>): Promise<PullRequest[]> {
-  const [open, merged] = await Promise.all([
+  const [open, merged, stacks] = await Promise.all([
     gh(cwd, ['pr', 'list', '--state', 'open', '--limit', '100', '--json', OPEN], env),
     gh(cwd, ['pr', 'list', '--state', 'merged', '--limit', '20', '--json', MERGED], env),
+    gh(cwd, ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${STACKS}`], env, 10_000)
+      .then((o) => parse(GH.stacks, JSON.parse(o), 'gh api graphql').data?.repository)
+      .catch(() => null),
   ])
+  const stackOf = new Map(
+    [...(stacks?.open?.nodes ?? []), ...(stacks?.merged?.nodes ?? [])].flatMap((x) => {
+      const st = x.stackEntry?.stack
+      return x.stackEntry && st
+        ? [
+            [
+              x.number,
+              { number: st.number, position: x.stackEntry.position, size: st.size, base: st.baseRefName },
+            ] as const,
+          ]
+        : []
+    }),
+  )
+  const withStack = (p: PullRequest): PullRequest => {
+    const st = stackOf.get(p.number)
+    return st ? { ...p, stack: st } : p
+  }
   return [
-    ...parse(GH.prs, JSON.parse(open), 'gh pr list').map((j) => toPr(j, 'open')),
-    ...parse(GH.prs, JSON.parse(merged), 'gh pr list').map((j) => toPr(j, 'merged')),
+    ...parse(GH.prs, JSON.parse(open), 'gh pr list').map((j) => withStack(toPr(j, 'open'))),
+    ...parse(GH.prs, JSON.parse(merged), 'gh pr list').map((j) => withStack(toPr(j, 'merged'))),
   ]
 }
 

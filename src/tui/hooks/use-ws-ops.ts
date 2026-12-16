@@ -232,7 +232,8 @@ export function useWsOps(m: WsOpsModel) {
     const { pr, stack } = wsStack(at.h, w, st)
     if (pr?.state === 'merged') return void notify(t('pr.mergedRow', { n: pr.number }))
     if (!pr || !stack) return void notify(t('tui.notStacked'))
-    const to = stack[stack.indexOf(pr) + d]
+    const steps = stack.filter((p) => p === pr || p.state === 'open') // a merged layer has no branch to check out
+    const to = steps[steps.indexOf(pr) + d]
     if (!to) return void notify(t('tui.stackEnd'))
     const host = at.h.name,
       ws = w,

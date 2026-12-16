@@ -61,6 +61,12 @@ const ghPr = obj({
   mergedAt: s.nullish(),
 })
 export type GhPr = z.infer<typeof ghPr>
+const stackNodes = nodes(
+  obj({
+    number: n,
+    stackEntry: obj({ position: n, stack: obj({ number: n, size: n, baseRefName: s }).nullish() }).nullish(),
+  }),
+).nullish()
 export const gh = {
   view: obj({
     title: s.nullish(),
@@ -114,6 +120,12 @@ export const gh = {
     reviewThreads: nodes(obj({ isResolved: b.nullish() })).nullish(),
   }),
   prs: list(ghPr),
+  // pr.list's stacks (gh.ts STACKS): GitHub's stack entry of the open and the latest merged PRs.
+  stacks: obj({
+    data: obj({
+      repository: obj({ open: stackNodes, merged: stackNodes }).nullish(),
+    }).nullish(),
+  }),
   // gh pr view: the factory's poll and merge facts, a merged PR's diff, a PR's checkout (forge-github.ts pr).
   merged: obj({
     state: s,
