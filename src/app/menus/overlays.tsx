@@ -187,6 +187,7 @@ export const boards = (
             host={overlay.host}
             project={overlay.project}
             at={overlay.at}
+            view={overlay.view}
             close={() => setOverlay(null)}
             nav={nav}
             openTicket={(item) => setOverlay({ k: 'work', item })}

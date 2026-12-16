@@ -2,7 +2,7 @@
 // changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens its chat or Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
-import { mutedPost, pageKey, toastable, who as whoOf } from '../../client/board.ts'
+import { onTagged } from '../../client/board.ts'
 import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
@@ -12,7 +12,6 @@ import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
-import { lab } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs, prefsMarks } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
@@ -49,27 +48,22 @@ export function useWatch({
   // the pref on, a desktop notification too.
   const ov = useRef(overlay)
   ov.current = overlay
-  useEffect(() => {
-    const off = client.on((u) => {
-      if (u.type !== 'post' || !lab('board') || !toastable(u, !!u.new)) return
-      const o = ov.current
-      if (o?.k === 'board' && (o.all || (o.host === u.host && o.project === u.project))) return // all projects': shown
-      if (mutedPost(u, prefsMarks.load(pageKey(u.host, u.project)).muted)) return // its labels muted
-      const who = whoOf(u.author),
-        project =
-          state.hosts.find((h) => h.name === u.host)?.projects.find((p) => p.id === u.project)?.name ?? u.project
-      const text = u.text.split('\n')[0]!.slice(0, 120)
-      notify(t('board.toast', { who, project, text }), 'info', {
-        act: {
-          label: t('board.open'),
-          run: () => setOverlay({ k: 'board', host: u.host, project: u.project, at: u.id }),
+  useEffect(
+    () =>
+      onTagged(client, {
+        store: prefsMarks,
+        shown: (host, project) => {
+          const o = ov.current
+          return o?.k === 'board' && (!!o.all || (o.host === host && o.project === project)) // all projects': shown
         },
-      })
-      if (prefs().notify.board && !document.hasFocus())
-        invoke('notify', { title: `${who} · ${project}`, body: t('notify.board') })
-    })
-    return () => void off()
-  }, [])
+        open: (host, project, at, view) => setOverlay({ k: 'board', host, project, at, view }),
+        sent: (who, project) => {
+          if (prefs().notify.board && !document.hasFocus())
+            invoke('notify', { title: `${who} · ${project}`, body: t('notify.board') })
+        },
+      }),
+    [],
+  )
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
   // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, read by the factory reads
   // per host); one that fails counts 0.

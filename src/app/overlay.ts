@@ -1,3 +1,4 @@
+import type { BoardFilter } from '../client/board.ts'
 // What the app's dialogs share with main.tsx: the overlay union and its helpers.
 import type { AgentKind, Workspace, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
@@ -29,7 +30,7 @@ export type Overlay =
   | { k: 'usage' } // the chat's usage popover
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
   | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
-  | { k: 'board'; host: string; project: ProjectId; at?: PostId; all?: true } // a project's board (board.tsx); at: scrolled to; all: every project's (board-all.tsx), host and project its post's default
+  | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: All); all: every project's (board-all.tsx), host and project its post's default
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: the agent's host row opens

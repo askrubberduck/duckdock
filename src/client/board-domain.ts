@@ -27,6 +27,7 @@ type BoardActions = {
   channels: Reduce<{ k: string; cs: Channel[] }>
   channel: Reduce<{ k: string; c: Channel }>
   marks: Reduce<{ k: string; m: BoardMarks }>
+  feed: Reduce<Record<string, BoardMarks>>
   reset: Reduce
 }
 
@@ -72,6 +73,8 @@ export const board = defineDomain('board', [], {
     channels: reduce((s, { input: { k, cs } }) => put(s, k, () => ({ channels: cs }))),
     channel: reduce((s, { input: { k, c } }) => put(s, k, (pg) => ({ channels: withChannel(pg.channels, c) }), false)),
     marks: reduce((s, { input: { k, m } }) => ({ ...s, marks: { ...s.marks, [k]: m } })),
+    // the store's marks, whole: a board the store has none of keeps none
+    feed: reduce((s, { input }) => ({ ...s, marks: input })),
     reset: reduce({ pages: {}, marks: {} }),
   },
 })

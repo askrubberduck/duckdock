@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { archiveRoot } from '../../client/archive-run.ts'
+import { threadOf } from '../../client/board.ts'
 import { journal } from '../../client/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
@@ -663,10 +664,23 @@ export function useMenus(d: {
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
   })
 
-  // The board: the newest post selected when it opens (or its filter or a post of the human's changes it).
+  // The board: the newest post selected when it opens (or its filter or a post of the human's changes it). Opened at a
+  // post (home): once read, a post that no row shows (a reply folded under its thread) opens its thread over the
+  // board, and the newest post is selected.
   useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'board' || pop.sel !== undefined) return
-    const id = menuItems(pop).at(-1)?.id
+    if (pop?.k !== 'menu' || pop.kind !== 'board') return
+    const items = menuItems(pop)
+    if (pop.sel !== undefined && pop.home) {
+      if (!board.read) return
+      const found = items.some((x) => x.id === pop.sel),
+        p = !found && board.posts.find((x) => x.id === pop.sel),
+        th = p && threadOf(board.posts, p.id)
+      setPop((m) => (m === pop ? { ...m, home: undefined, ...(!found && { sel: items.at(-1)?.id }) } : m))
+      if (th) board.view([th.post, ...th.replies])
+      return
+    }
+    if (pop.sel !== undefined) return
+    const id = items.at(-1)?.id
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
   })
 

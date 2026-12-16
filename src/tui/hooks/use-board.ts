@@ -6,36 +6,29 @@ import {
   humanIn,
   scopeOf,
   youOpen,
-  mutedPost,
-  pageKey,
   pickedOf,
   sideOf,
   termChannel,
   termPost,
-  toastable,
   viewTag,
   who,
   withTag,
+  type BoardFilter,
   type FeedScope,
   channelAct,
-  followBoard,
-  onPost,
-  readBoard,
-  readChannels,
   sayOnBoard,
+  onTagged,
   useBoardMarks,
+  useBoardOpen,
   useBoardPage,
 } from '../../client/board.ts'
-import { useFactoryList } from '../../client/factory-reads.ts'
 import { fmtTime } from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
 import { fileMarks } from '../../client/prefs.ts'
-import { labOn } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useFeedAll } from '../../client/use-feed-all.ts'
 import { t } from '../../i18n/index.ts'
-import { liveIn, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
+import { liveIn, type Post, type PostId, type ProjectId } from '../../protocol.ts'
 import {
   ALL,
   allRow,
@@ -52,10 +45,9 @@ import {
 } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
-import { findProject, run } from '../nav.ts'
+import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
-const NO_ITEMS: FactoryItem[] = []
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }
 
 // The project board popup (B): its posts, live while it is open (seen then too), its keys; a post tagging the human
@@ -81,22 +73,7 @@ export function useBoard(m: BoardModel) {
   const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
   const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
   const f = open ? filterOf(open) : { k: 'all' as const }
-  useEffect(() => {
-    if (!host || !project) return
-    followBoard(client)
-    void readChannels(call, host, project)
-  }, [at])
-  // the project's factory items, read after its channels and before its board
-  const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
-  useEffect(() => {
-    if (!host || !project) return
-    // a failed seen is dropped (the human, 2026-11-29: as the app); the next open asks again
-    const seen = () => void call(host, 'board.seen', { project }).catch(() => {})
-    followBoard(client)
-    void readBoard(call, host, project)
-    seen()
-    return onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
-  }, [at])
+  const { items, read } = useBoardOpen(client, host, project)
   // the marks: the view read up to its newest post after the board's seen
   const { marks: mk, save } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
   const side = sideOf(
@@ -108,24 +85,26 @@ export function useBoard(m: BoardModel) {
   )
   useEffect(
     () =>
-      client.on((u) => {
-        if (u.type !== 'post' || !labOn('board')) return
-        const { type: _, host: h, new: fresh, ...raw } = u
-        const p = termPost(raw),
-          b = boardOf(popRef.current)
-        if (!toastable(p, !!fresh) || b?.all || (b?.host === h && b.project === p.project)) return
-        if (mutedPost(p, fileMarks.load(pageKey(h, p.project)).muted)) return
-        const name = findProject(h, p.project)?.name ?? p.project
-        notify(
-          t('board.toast', { who: who(p.author, sessionsOf(h)), project: name, text: p.text.split('\n')[0]! }),
-          'info',
-          { act: { label: t('board.open'), run: () => openBoard(h, p.project) } },
-        )
+      onTagged(client, {
+        store: fileMarks,
+        shown: (h, project) => ((b) => !!b?.all || (b?.host === h && b.project === project))(boardOf(popRef.current)),
+        open: (h, project, at, bf) => openBoard(h, project, at, bf),
+        term: termPost,
       }),
     [],
   )
-  const openBoard = (host: string, project: ProjectId) =>
-    setPop({ k: 'menu', kind: 'board', q: '', idx: 0, host, project })
+  // a board; at: a post selected as its rows load, in the view bf that shows it (useMenus: its thread when no row does)
+  const openBoard = (host: string, project: ProjectId, at?: PostId, bf?: BoardFilter) =>
+    setPop({
+      k: 'menu',
+      kind: 'board',
+      q: '',
+      idx: 0,
+      host,
+      project,
+      ...(at && { sel: at, home: true as const }),
+      ...(bf && bf.k !== 'all' && { bf }),
+    })
   // →: the whole post, with its replies when it heads its thread, over the board.
   const view = ([p, ...replies]: Post[]) => {
     const ss = sessionsOf((open && homeOf(open, p)?.host) ?? '')
@@ -291,6 +270,7 @@ export function useBoard(m: BoardModel) {
     channels,
     muted: mk.muted,
     openBoard,
+    read,
     view,
     boardKey,
     boardPaste,
