@@ -913,7 +913,7 @@ describe('protected paths', () => {
 
   test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
     ghReset()
-    const { c, p, a, reach, item } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
+    const { c, p, a, reach, item, list } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
     const i = await reviewer(a.revs)
     expect((await item('ENG-2')).state).toBe('reviewing')
@@ -921,6 +921,8 @@ describe('protected paths', () => {
     const it = await reach('ENG-2', 'waiting-human')
     expect(it.reason).toBe('protected paths changed: f1.txt')
     expect([it.class, it.classBy]).toEqual(['deep', 'protected'])
+    // A9: the class rose for the protected path, so the path adds no seat of its own (one reviewer passed it)
+    expect((await list()).log.filter((l) => l.reason?.startsWith('seats:'))).toEqual([])
     await aTick()
     expect(prs()).toEqual([])
     await c.call('factory.resolve', { project: p.id, key: 'ENG-2', to: 'pr' })

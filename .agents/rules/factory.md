@@ -37,3 +37,9 @@ paths:
   each blocked by the one before. The item drops (`planSplit`), as an epic's split. The gate admits them as usual.
   A subtask (`split`) may plan, never split again. An FP-<n> blocker off the line has no ticket: its dependent goes to
   the human at once (`blockerNoTicket`).
+- Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
+  `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
+  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
+  `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each move to reviewing, and the log says
+  `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
+  capped ones. A class with no reviewers stays unreviewed.

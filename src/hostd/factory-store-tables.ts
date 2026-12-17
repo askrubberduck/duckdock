@@ -47,6 +47,7 @@ export function factoryTables(raw: Database) {
   // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's; planner: the chat that makes it;
   // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
   // split: 1 on an item a plan's split made (it may plan, never split again).
+  // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
   table(
     raw,
     `
@@ -152,6 +153,7 @@ export function factoryTables(raw: Database) {
       planner TEXT,
       subtasks TEXT,
       split INTEGER,
+      risk INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )
   `,
