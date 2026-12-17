@@ -21,6 +21,7 @@ export {
   rolesIn,
   said,
   stepOf,
+  subtasksOf,
   toItem,
   viewStates,
   whyOf,

@@ -32,9 +32,8 @@ import {
   titleOf,
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv, UNCLEAR, type Question } from './decide.ts'
-import { FP } from './factory-gate.ts'
 import { chargeOf, data, fixedCriterion, paid } from './factory-line.ts'
-import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
+import { admissionFrom, FP, gist, overOf, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import {
   askingOf,

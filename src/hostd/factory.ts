@@ -234,6 +234,8 @@ export type Ctx = Deps & {
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow): Promise<void>
   fpKey(project: ProjectId): string
+  splitPlan(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null
+  subtasksWhy(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>

@@ -24,7 +24,7 @@ import {
   forgeInfo,
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
-import { COMMENT_MAX, FP } from './factory-gate.ts'
+import { COMMENT_MAX } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
@@ -40,6 +40,8 @@ import {
   unready,
   isDoc,
   landedOutside,
+  DEAD_BLOCKER,
+  FP,
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -595,7 +597,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       }
     }
     let now = get(r.project, r.key)
-    const parked = now?.state === 'waiting-human' && whyOf(now.why)?.code === 'blockerDead'
+    const parked = now?.state === 'waiting-human' && DEAD_BLOCKER.includes(whyOf(now.why)?.code ?? '')
     if (
       cx.down
       || !now

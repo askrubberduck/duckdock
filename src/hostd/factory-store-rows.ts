@@ -128,6 +128,8 @@ export type ItemRow = {
   chain: string | null
   plan: string | null
   planner: SessionId | null
+  subtasks: string | null
+  split: number | null
 }
 // A step of a run's builder chain (ItemRow.chain): the round before its window, and its builder's agent and model, set
 // once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
@@ -309,6 +311,8 @@ export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as P
 export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.dispute'>['verdict']
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
+export const subtasksOf = (s: string | null | undefined) =>
+  s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const toItem = (

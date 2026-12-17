@@ -43,7 +43,6 @@ import {
   titleOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { FP } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {
   actAfter,
@@ -68,6 +67,7 @@ import {
   serialHolds,
   type Act,
   type FactoryConfig,
+  FP,
 } from './factory-policy.ts'
 import { createPrompt, REMIND, REMIND_PLAN } from './factory-prompt.ts'
 import {
@@ -76,6 +76,7 @@ import {
   askOf,
   droppedOf,
   rolesIn,
+  subtasksOf,
   said,
   whyOf,
   type By,
@@ -566,6 +567,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     move(r, 'working', null, { review_sent: 0, review_turns: 0 })
     setTimeout(tick)
   }
+  // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to working.
+  const planned = (r: ItemRow) => {
+    const tasks = subtasksOf(r.subtasks),
+      not = tasks && mods().splitPlan(r, tasks)
+    if (!tasks || not) return toBuild(r, not ? `no split: ${not}` : null)
+    if (r.planner) void sessions.archive({ session: r.planner }).catch(() => {})
+    setTimeout(tick)
+  }
   // A planning item's next (step): a new planner chat, read-only in plan mode, for none or a failed one; then the brief,
   // a reminder, two turns without a plan the human's, as a reviewer's (reviewNext, its counts review_sent and
   // review_turns). Its plan in, at its turn's end: to working. No planner left (plannerPick): built without a plan.
@@ -577,7 +586,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   async function planStep(r: ItemRow, c: FactoryConfig) {
     let s = plannerOf(r)
     if (s && (!settled(s.status) || sessions.limitOf(s.id))) return // its turn's end comes back here: its latest plan wins
-    if (r.plan) return toBuild(r, null)
+    if (r.plan) return planned(r)
     if (r.wait_until! > Date.now()) return
     // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
     if (!(await sessions.workspaceRevive(r.workspace!))) {
@@ -846,7 +855,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       set(r, { planner: null })
       if (r.state === 'planning')
         void serial(r, async () => {
-          if (must(r.project, r.key).state === 'planning') toBuild(r, 'planner chat removed: built without a plan')
+          const now = must(r.project, r.key)
+          if (now.state === 'planning')
+            now.plan ? planned(now) : toBuild(now, 'planner chat removed: built without a plan')
         })
     }
     setTimeout(tick) // a wip place may be free
@@ -1351,7 +1362,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           r = byPlanner(id, true)
         if (!r) throw new Error('factory_plan: this chat plans no item now')
         if (r.review_turns >= r.review_sent) throw new Error('factory_plan: no plan turn is under way')
-        set(r, { plan: settings.redact(p.plan, sessions.secrets(id)) })
+        const secrets = sessions.secrets(id),
+          tasks = p.subtasks?.map((t) => ({
+            title: settings.redact(t.title, secrets),
+            ...(t.body !== undefined && { body: settings.redact(t.body, secrets) }),
+          })),
+          why = tasks && mods().subtasksWhy(r, tasks)
+        if (why) throw new Error(`factory_plan: ${why}`)
+        set(r, { plan: settings.redact(p.plan, secrets), subtasks: tasks ? JSON.stringify(tasks) : null })
         return {}
       },
       async providerResume(p: Params<'factory.providerResume'>) {

@@ -16,7 +16,7 @@ import {
   type ProjectId,
   whyText,
 } from '../protocol.ts'
-import { unready } from './factory-policy.ts'
+import { DEAD_BLOCKER, unready } from './factory-policy.ts'
 import {
   type ItemRow,
   type RunRow,
@@ -266,7 +266,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'waiting-human' AND blocked = 1")
         .all()
-        .filter((r) => whyOf(r.why)?.code === 'blockerDead'),
+        .filter((r) => DEAD_BLOCKER.includes(whyOf(r.why)?.code ?? '')),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all(),
     // The merged runs held, the items' then the runs' rows.
@@ -343,15 +343,18 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       kind: string,
       done: string,
       now: number,
-    ) =>
+      f: Record<string, SQLQueryBindings> = {},
+    ) => {
+      const ks = Object.keys(f)
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at
+            project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
           )
-          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)
+          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})
         `)
-        .run(project, key, prompt, from, kind, done, now, now),
+        .run(project, key, prompt, from, kind, done, now, now, ...Object.values(f))
+    },
     // A line chat's write batch: the open one of its item, a new one.
     openBatch: (project: string, from: string) =>
       raw

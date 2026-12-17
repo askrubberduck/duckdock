@@ -1,5 +1,5 @@
 import { sha256 } from '../kit.ts'
-import type { FactoryVerdict } from '../protocol.ts'
+import { MAX_SUBTASKS, type FactoryVerdict } from '../protocol.ts'
 import { isDoc, agentText, gist } from './factory-policy.ts'
 import { alreadyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -70,7 +70,7 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
   // A deep run's planner: the task, read only, its plan by factory_plan.
   const planBrief = (r: ItemRow) =>
     `duckdock factory: plan the work on ${r.key} in this worktree, before another agent builds it. The task:\n\n---\n${r.prompt}\n---\n\n`
-    + 'Read only: change no file, and do not commit, stash, reset or check out. Read the code the task touches. Then hand in your plan with the factory_plan tool: the approach, the files and steps, the risks, and the tests to add or change. Do not exit plan mode: factory_plan is how the plan goes in. Then stop.'
+    + `Read only: change no file, and do not commit, stash, reset or check out. Read the code the task touches. Then hand in your plan with the factory_plan tool: the approach, the files and steps, the risks, and the tests to add or change. ${r.split ? 'This task came from a split: give no subtasks.' : `If the task is too big for one PR, also give subtasks: 2 to ${MAX_SUBTASKS} smaller tasks in build order, each with its acceptance criteria. Each subtask then goes to the gate as a new task, and nobody builds this one.`} Do not exit plan mode: factory_plan is how the plan goes in. Then stop.`
   // The plan in the builder's first prompt, after the instruction, before the task: another agent's text.
   const planBlock = (r: Pick<ItemRow, 'plan'>) =>
     r.plan

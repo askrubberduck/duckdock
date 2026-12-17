@@ -681,16 +681,21 @@ export const landedOutside = (prs: readonly ForgeLanded[], own: number | null, b
   }
   return null
 }
+// A park for a blocker that will never land (blockerWhy's dead): prPoll looks again whether it still holds.
+export const DEAD_BLOCKER: readonly string[] = ['blockerDead', 'blockerNoTicket']
+export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 // A fact of its ticket failed: regate (factory-gate.ts) set its why so, in any state.
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
 // to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
-// the human must act (dead). A landed document clears; landed code ('landed') only once its SHA is in the base.
+// the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (a killed subtask's next
+// one goes to the human). A landed document clears; landed code ('landed') only once its SHA is in the base.
 export const blockerWhy = (
   k: string,
   b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
   t?: string | null,
 ): 'ticket' | 'landed' | { wait: string } | { dead: FactoryWhy } | null => {
+  if (b && DEAD.includes(b.state) && FP.test(k)) return { dead: because('blockerNoTicket', { key: k, state: b.state }) }
   if (!b || DEAD.includes(b.state)) {
     if (t === undefined) return 'ticket'
     if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
