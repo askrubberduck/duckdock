@@ -1083,7 +1083,7 @@ export const ru: Record<keyof typeof en, string> = {
   'panel.stale': 'Данные могли устареть.',
   'panel.commitDelta': 'Впереди на {ahead} · позади на {behind}',
   'script.ready': 'Готово',
-  'usage.meterUsed': '{agent} · {period} · использовано {pct}%',
+  'usage.usedPct': 'использовано {pct}%',
   'panel.dir': 'папка',
   'panel.base': 'база',
   'git.unpublished': 'не опубликована',

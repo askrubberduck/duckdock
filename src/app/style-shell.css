@@ -30,14 +30,18 @@
   gap: var(--sp-2);
   min-width: 0;
 }
+.lim-head {
+  color: var(--fg-faint);
+}
+.lim-head > span,
 .lim-win {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-1);
+  text-align: right;
+}
+.lim-win {
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.lim-win .err {
+.lim-win.err {
   color: var(--err);
 }
 

@@ -150,14 +150,18 @@ const agyWindow = (w: string | null | undefined, fallback: string) =>
   w === '5h' ? '5h' : w === 'weekly' ? 'week' : w || fallback
 const windowRank = (w: string) => (w === '5h' ? 0 : w === 'week' ? 1 : 2)
 const shortGroup = (name: string) => name.replace(/\s+models$/i, '').trim()
+// agy's own models: their group is the plan's main limit, first and with bare labels ("5h", not "5h:Gemini").
+const isMain = (name: string) => /^gemini\b/i.test(name)
 
 // `agy -p /usage --output-format json` and `/credits` as AgentUsage. Remaining fractions invert to used percent;
 // epoch 0 (untouched bucket's 1970-01-01T00:00:00Z) carries no reset time.
 export function agyUsage(u: AgyUsageResult, c: AgyCreditsResult | null = null): Omit<AgentUsage, 'fetchedAt'> {
-  const groups = (u.command?.data?.groups ?? []).filter((g) => g.buckets.some((b) => !b.disabled))
+  const groups = (u.command?.data?.groups ?? [])
+    .filter((g) => g.buckets.some((b) => !b.disabled))
+    .sort((a, b) => Number(isMain(b.name)) - Number(isMain(a.name)))
   const scoped = groups.length > 1
   const windows: UsageWindow[] = groups.flatMap((g) => {
-    const scope = scoped ? shortGroup(g.name) : ''
+    const scope = scoped && !isMain(g.name) ? shortGroup(g.name) : ''
     return g.buckets
       .filter((b) => !b.disabled)
       .map((b) => {

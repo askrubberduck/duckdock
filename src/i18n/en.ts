@@ -1077,7 +1077,7 @@ export const en = {
   'panel.stale': 'Data may be stale.',
   'panel.commitDelta': 'Ahead by {ahead} · behind by {behind}',
   'script.ready': 'Done',
-  'usage.meterUsed': '{agent} · {period} · {pct}% used',
+  'usage.usedPct': '{pct}% used',
   'panel.dir': 'dir',
   'panel.base': 'base',
   'git.unpublished': 'not published',

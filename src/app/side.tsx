@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME } from '../client/look.ts'
-import { railWindows, windowLabel } from '../client/models.ts'
+import { creditsText, paceText, railWindows, resetText, windowLabel } from '../client/models.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
@@ -43,7 +43,16 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { AGENTS, type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../protocol.ts'
+import {
+  AGENTS,
+  type AgentKind,
+  type AgentUsage,
+  type Project,
+  type ProjectId,
+  type PullRequest,
+  type Session,
+  type Workspace,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -64,6 +73,7 @@ import { HostSwitch } from './side-hosts.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
+import { updatedText } from './usage.tsx'
 
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
@@ -1210,26 +1220,64 @@ export function Sidebar({
   )
 }
 
-// The rail's limits strip: every agent on this host, its 5-hour window then its week, in those columns. A click
-// opens the Accounts page. The number turns red only when the window is spent.
+// An agent's row hint: its name and plan, then each window on its own line (the used share, the reset, the pace),
+// the credits, when it was read.
+const limitsRowTip = (agent: AgentKind, u: AgentUsage) =>
+  [
+    [AGENT_NAME[agent], u.account?.plan, u.account?.email ?? u.account?.name].filter(Boolean).join(' · '),
+    ...u.windows.map((w) =>
+      [
+        `${windowLabel(w.label)}: ${w.usedPercent === null ? '—' : t('usage.usedPct', { pct: w.usedPercent })}`,
+        w.resetsAt && resetText(w.resetsAt),
+        paceText(w),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    u.credits && creditsText(u.credits),
+    updatedText(u),
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+// The rail's limits strip: a head with the windows' names, then every agent on this host with its used share in
+// each, the 5-hour window then the week. A click opens the Accounts page. The number turns red only when spent.
 function Limits({ curHost, open }: { curHost: string; open: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
   const rows = AGENTS.flatMap((agent) => {
-    const cells = usage?.[agent] ? railWindows(usage[agent].windows) : []
-    return cells.some(Boolean) ? [{ agent, cells }] : []
+    const u = usage?.[agent]
+    const cells = u ? railWindows(u.windows) : []
+    return u && cells.some(Boolean) ? [{ agent, u, cells }] : []
   })
   if (!rows.length) return null
+  // a column's name: its window's, without a model group's ("5h:Claude and GPT" is the 5-hour column)
+  const heads = [0, 1].map(
+    (i) =>
+      rows
+        .map((r) => r.cells[i])
+        .find(Boolean)
+        ?.label.split(':')[0],
+  )
   return (
     <button
       type="button"
       className="limits-bar"
-      title={t('usage.tab.accounts')}
       onClick={open}
     >
-      {rows.map(({ agent, cells }) => (
+      <span
+        className="lim-item lim-head"
+        title={t('usage.tab.accounts')}
+      >
+        <span />
+        {heads.map((l, i) => (
+          <span key={i}>{l && windowLabel(l)}</span>
+        ))}
+      </span>
+      {rows.map(({ agent, u, cells }) => (
         <span
           key={agent}
           className="lim-item"
+          title={limitsRowTip(agent, u)}
         >
           <span
             className="lim-ag"
@@ -1246,21 +1294,9 @@ function Limits({ curHost, open }: { curHost: string; open: () => void }) {
             return (
               <span
                 key={w?.label ?? i}
-                className="lim-win"
-                title={
-                  w && pct !== null
-                    ? t('usage.meterUsed', { agent: AGENT_NAME[agent], pct, period: windowLabel(w.label) })
-                    : undefined
-                }
+                className={`lim-win mono${pct === null ? ' muted' : pct >= 100 ? ' err' : ''}`}
               >
-                {w && pct !== null ? (
-                  <>
-                    <span>{windowLabel(w.label, true)}</span>
-                    <span className={`mono${pct >= 100 ? ' err' : ''}`}>{pct}%</span>
-                  </>
-                ) : (
-                  <span className="muted">—</span>
-                )}
+                {pct === null ? '—' : `${pct}%`}
               </span>
             )
           })}

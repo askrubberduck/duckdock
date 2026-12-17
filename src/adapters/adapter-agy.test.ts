@@ -736,8 +736,8 @@ test('agyUsage: multi-group windows, single-group bare labels, epoch 0 reset, di
   expect(multi).toEqual({
     account: { kind: 'subscription' },
     windows: [
-      { label: '5h:Gemini', usedPercent: 26, resetsAt: Date.parse('2026-11-26T15:29:53Z') },
-      { label: 'week:Gemini', usedPercent: 6, resetsAt: Date.parse('2026-12-03T10:29:53Z') },
+      { label: '5h', usedPercent: 26, resetsAt: Date.parse('2026-11-26T15:29:53Z') },
+      { label: 'week', usedPercent: 6, resetsAt: Date.parse('2026-12-03T10:29:53Z') },
       {
         label: '5h:Claude and GPT',
         usedPercent: 100,
