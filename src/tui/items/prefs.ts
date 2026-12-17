@@ -31,7 +31,7 @@ type PrefsModel = {
 }
 type Dock = NonNullable<HostInfo['dock']>
 type SaveDock = { run: Run; saveDock: FactorySettingsHook['saveDock'] }
-// Every host's chats (dock.json): the answer style, each in turn, and the human's send mid-turn.
+// Every host's chats (dock.json): the answer style, each in turn, the human's send mid-turn and the paid suggestion.
 const chatItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
   const style = app.style ?? STYLE_DEFAULT,
     next = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length]!
@@ -47,6 +47,12 @@ const chatItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
       right: '↻',
       keep: true,
       run: () => void run(saveDock({ steer: !steersOn(app) })),
+    },
+    {
+      left: `${t('settings.suggest')}: ${t(app.suggest ? 'settings.switchOn' : 'settings.switchOff')}`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ suggest: app.suggest ? null : true })),
     },
   ]
 }

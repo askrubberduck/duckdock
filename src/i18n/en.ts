@@ -2816,6 +2816,9 @@ export const en = {
   'settings.stream': 'Live text',
   'settings.streamAll':
     "You see the answer while the agent writes it. Off: an answer, a plan and a subagent's text come whole.",
+  'settings.suggest': 'Suggest the next message',
+  'settings.suggestAll':
+    'codex and opencode make one more request after each turn. claude suggests always, at no cost.',
   'settings.groupSteps': 'Step groups',
   'settings.groupStepsAll': 'Off: each command, read and edit has its own row.',
   'settings.asAllHosts': 'Same as all hosts',

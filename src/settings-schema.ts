@@ -711,6 +711,7 @@ export const dockSettings = table({
   plan: bool, // new chats start in plan mode on every host; default true
   ...artifactKeys,
   stream: bool, // live text on every host; default false
+  suggest: bool, // a paid next-message suggestion after each turn (AGENT_TRAITS suggest) on every host; default false
   steer: bool, // steer mid-turn on every host; default true (protocol/turn.ts steersOn)
   groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts readGroupSteps)
   style, // the answer style on every host; default "askrubberduck"

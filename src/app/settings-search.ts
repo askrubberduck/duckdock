@@ -109,6 +109,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('settings.style'),
     'writing style',
     t('settings.stream'),
+    t('settings.suggest'),
     t('settings.groupSteps'),
     t('agents.signin'),
     t('agents.cli'),

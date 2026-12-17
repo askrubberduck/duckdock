@@ -2827,6 +2827,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.planAll': 'Новый чат только читает и планирует, пока вы не одобрите план.',
   'settings.stream': 'Живой текст',
   'settings.streamAll': 'Ответ виден, пока агент пишет. Выключено: ответ, план и текст субагента приходят целиком.',
+  'settings.suggest': 'Подсказка следующего сообщения',
+  'settings.suggestAll':
+    'codex и opencode делают ещё один запрос после каждого хода. claude подсказывает всегда и бесплатно.',
   'settings.groupSteps': 'Группировка шагов',
   'settings.groupStepsAll': 'Выключено: у каждой команды, чтения и правки своя строка.',
   'settings.asAllHosts': 'Как на всех хостах',

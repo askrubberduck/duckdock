@@ -986,6 +986,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     effective: gatedOf,
     // Live text (Notifications.live): off by default.
     stream: () => app().stream ?? false,
+    // A paid next-message suggestion after each turn (AdapterStart.suggest): off by default.
+    suggest: () => app().suggest ?? false,
     // The human's send mid-turn: a steer (true) or a queued message.
     steer: () => steersOn(app()),
     // Checkpoints to origin: the host's own table whole, else every host's; off by default.

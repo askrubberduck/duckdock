@@ -34,10 +34,12 @@ export function rpcLines(
   }
   let nextId = 0
   const calls = new Map<number, { method: string; ok: (r: unknown) => void; fail: (e: Error) => void }>()
-  const call = (method: string, params: unknown) =>
+  // sent: told the call's id as it goes (a cancel that names it, codex's thread/sample/cancel)
+  const call = (method: string, params: unknown, sent?: (id: number) => void) =>
     new Promise<unknown>((ok, fail) => {
       const id = ++nextId
       calls.set(id, { method, ok, fail })
+      sent?.(id)
       write({ id, method, params })
     })
   // Every pending call fails with why.
