@@ -169,6 +169,7 @@ export type Ctx = Deps & {
   step(r: ItemRow): Promise<void>
   again(r: ItemRow): void
   held(): Record<ProjectId, number>
+  wipLeft(): { project(p: ProjectId): number; host: number }
   next(): FactoryNext
   midChats(r: ItemRow): Session[]
   // factory-stage-build.ts: a run's start, its builder's turns judged, its provider's wait.

@@ -67,7 +67,8 @@ paths:
   chats stopped and its builder archived; the router counts it as a run that kept nothing. A twin is never work of the
   human's: factory.list, counts, metrics and the hub leave it out, and it never writes the tracker. Whatever would give
   it to the human (a park, a question, a dispute, a stop) or its item leaving working, claimed and reviewing drops it
-  (`raceOff`), which the router does not count.
+  (`raceOff`), which the router does not count. The twin's wip place is counted by the start's own rule (`roomOf`,
+  as `picks`), never by a count of its own.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges a working item whose idle builder chat

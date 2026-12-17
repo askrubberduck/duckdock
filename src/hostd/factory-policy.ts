@@ -205,6 +205,20 @@ export const holds = (
   x: Pick<ItemRow, 'project' | 'key' | 'state'> & { session: SessionId | null } & Partial<Pick<ItemRow, 'file'>>,
   busy: Set<string>,
 ) => (x.state === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session)
+// The wip places left: a project's (wipOf less the places its items hold) and the host's (hostWip less all held;
+// undefined: no host limit). The one wip rule of a start (picks) and a race's twin (factory-race.ts race).
+export const roomOf = (
+  items: Parameters<typeof holds>[0][],
+  busy: Set<string>,
+  wipOf: (project: ProjectId) => number,
+  hostWip: number | undefined,
+) => {
+  const held = items.filter((x) => holds(x, busy))
+  return {
+    project: (p: ProjectId) => wipOf(p) - held.filter((x) => x.project === p).length,
+    host: (hostWip ?? Infinity) - held.length,
+  }
+}
 // The queued items tick starts, in order: while the host has a place (hostWip of them held across its projects;
 // undefined: no host limit) and the item's project one (wipOf). The projects take a place in turn, the first after
 // after (the last to get one), each its can items in its queue's order (queueOf: a blocked one never starts).
@@ -220,7 +234,7 @@ export const picks = <
   hostWip: number | undefined,
   after: ProjectId | null,
 ): R[] => {
-  const held = items.filter((x) => holds(x, busy)),
+  const left = roomOf(items, busy, wipOf, hostWip),
     queues = new Map<ProjectId, R[]>()
   for (const r of queueOf(items, (x) => x.created_at).filter((x) => !holds(x, busy) && can(x)))
     queues.set(r.project, [...(queues.get(r.project) ?? []), r])
@@ -230,9 +244,9 @@ export const picks = <
       ps.findIndex((p) => after !== null && p > after),
     ),
     turn = [...ps.slice(k), ...ps.slice(0, k)],
-    room = new Map(ps.map((p) => [p, wipOf(p) - held.filter((x) => x.project === p).length])),
+    room = new Map(ps.map((p) => [p, left.project(p)])),
     out: R[] = []
-  let free = (hostWip ?? Infinity) - held.length
+  let free = left.host
   for (let more = true; more && free > 0;) {
     more = false
     for (const p of turn) {

@@ -1,5 +1,5 @@
 import { because, midTurn, OFF_LINE, STEPPED, type ProjectId, type Session, type SessionId } from '../protocol.ts'
-import { holds, isDoc, nextStart, overOf, picks, serialHolds, type FactoryConfig } from './factory-policy.ts'
+import { holds, isDoc, nextStart, overOf, picks, roomOf, serialHolds, type FactoryConfig } from './factory-policy.ts'
 import { tickOf } from './factory-steps.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -117,6 +117,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   }
   // The item tick starts once a place frees (protocol.ts FactoryNext).
   const next = () => nextStart(store.toTick(), busy, canStart(), after)
+  // The wip places left now, as picks counts them (roomOf).
+  const wipLeft = () => roomOf(store.toTick(), busy, (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip)
   // The wip places held now, by project, as picks counts them.
   const held = () => {
     const n: Record<ProjectId, number> = {}
@@ -137,6 +139,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     midChats,
     tick,
     held,
+    wipLeft,
     next,
     serial,
     step,
