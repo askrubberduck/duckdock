@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { UsageWindow } from '../protocol.ts'
-import { byEffort, nextEffort, railWindows, typesafeOf } from './models.ts'
+import { byEffort, creditsText, nextEffort, railWindows, typesafeOf } from './models.ts'
 
 test('byEffort: levels from the lowest up; an unknown level last, in the agent order', () => {
   for (const [raw, sorted] of [
@@ -60,4 +60,11 @@ test('typesafeOf: a hostd before 0.9.1 holds host.typesafe and takes its patch t
     'TS_KEY',
     { decision: { typesafe: { model: 'm' } } },
   ])
+})
+
+// codex's credits read as a balance: a gateway's spend with no cap must not.
+test("creditsText: a codex gateway's month spend with no cap, in USD or in credits, not codex's balance", () => {
+  expect(creditsText({ used: 50, limit: null, currency: 'USD', source: 'codex' })).toBe('$50.00 used · no limit')
+  expect(creditsText({ used: 7, limit: null, source: 'codex' })).toBe('7 credits used · no limit')
+  expect(creditsText({ balance: '3', unlimited: false, source: 'codex' })).toBe('Balance: 3')
 })

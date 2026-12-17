@@ -127,13 +127,15 @@ export function windowLabel(l: string, short = false) {
     week = t(short ? 'tui.week' : 'usage.week')
   return l === '5h'
     ? h5
-    : l === 'week'
-      ? week
-      : l.startsWith('5h:')
-        ? `${h5} · ${l.slice(3)}`
-        : l.startsWith('week:')
-          ? `${week} · ${l.slice(5)}`
-          : l
+    : l === 'month'
+      ? t('usage.month')
+      : l === 'week'
+        ? week
+        : l.startsWith('5h:')
+          ? `${h5} · ${l.slice(3)}`
+          : l.startsWith('week:')
+            ? `${week} · ${l.slice(5)}`
+            : l
 }
 // The primary plan windows (the TUI status bar): the bare 5h and week, else the first two (a multi-group plan's first
 // group).
@@ -232,6 +234,11 @@ const money = (x: number, currency = 'USD') =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(x)
 export function creditsText(c: NonNullable<AgentUsage['credits']>) {
   if (c.unlimited) return t('usage.unlimited')
+  // a month's spend with no cap (a codex gateway's), before codex's balance: in its currency, else in credits
+  if (c.limit === null && c.source === 'codex')
+    return t('usage.usedNoLimit', {
+      used: c.currency ? money(c.used ?? 0, c.currency) : t('usage.creditsN', { n: c.used ?? 0 }),
+    })
   if (isAgent(c.source) && AGENT_TRAITS[c.source].balance) return t('usage.balance', { n: c.balance ?? '0' })
   if (c.source === 'openrouter')
     return c.limit != null
