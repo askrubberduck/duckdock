@@ -1,5 +1,6 @@
 // Stand-in for `codex app-server` in bypass mode: answers the handshake, replays codex-turn.jsonl on turn/start,
-// pages model/list through codex-models.json, answers account/read and account/rateLimits/read from their fixtures.
+// pages model/list through codex-models.json, answers account/read and account/rateLimits/read from their fixtures
+// (FAKE_CODEX_ACCOUNT, FAKE_CODEX_LIMITS: other answers, as JSON).
 // FAKE_CODEX_MODEL: the model thread/start reports. FAKE_CODEX_TURN: another fixture to replay (its lines verbatim, a broken one too); FAKE_CODEX_LOG: a file each
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
 // asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
@@ -28,8 +29,8 @@ const results: Record<string, unknown> = {
       { name: "old", description: "Off", path: "/u/old/SKILL.md", enabled: false, scope: "user" },
     ] }],
   },
-  "account/read": await Bun.file(join(import.meta.dir, "codex-account.json")).json(),
-  "account/rateLimits/read": await Bun.file(join(import.meta.dir, "codex-rate-limits.json")).json(),
+  "account/read": process.env.FAKE_CODEX_ACCOUNT ? JSON.parse(process.env.FAKE_CODEX_ACCOUNT) : await Bun.file(join(import.meta.dir, "codex-account.json")).json(),
+  "account/rateLimits/read": process.env.FAKE_CODEX_LIMITS ? JSON.parse(process.env.FAKE_CODEX_LIMITS) : await Bun.file(join(import.meta.dir, "codex-rate-limits.json")).json(),
 };
 const threads: Record<string, { turns: unknown[] }> = process.env.FAKE_CODEX_THREADS ? await Bun.file(process.env.FAKE_CODEX_THREADS).json() : {};
 let starts = 0;

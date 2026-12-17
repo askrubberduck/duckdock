@@ -20,6 +20,15 @@ const rateLimits = obj({
   primary: limitWindow,
   secondary: limitWindow,
   credits: obj({ unlimited: b, balance: s.nullable() }).nullable(),
+  // A gateway's or a workspace's spend control: used of limit ("unlimited": no cap) this month, in unit (older codex
+  // leaves it out for credits). spendControlReached: the cap stops the account's requests.
+  individualLimit: obj({
+    unit: oneOf(['usd', 'credit']).nullish(),
+    limit: s,
+    used: s,
+    resetsAt: n.nullish(),
+  }).nullish(),
+  spendControlReached: b.nullish(),
 })
 export type CodexRateLimits = z.infer<typeof rateLimits>
 const item = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>

@@ -260,11 +260,21 @@ export function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, 'windows' | '
         ]
       : [],
   )
-  const c = r.credits
-  return {
-    windows,
-    ...(c && {
-      credits: { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: 'codex' as const },
-    }),
-  }
+  const c = r.credits,
+    m = r.individualLimit,
+    used = Number(m?.used) || 0,
+    cap = m && m.limit !== 'unlimited' ? Number(m.limit) || 0 : null
+  // The month's spend: against its cap a window (a cap of 0: all used), without one the credits' text.
+  if (m && cap !== null)
+    windows.push({
+      label: 'month',
+      usedPercent: cap > 0 ? Math.min(100, (used / cap) * 100) : 100,
+      resetsAt: m.resetsAt ? m.resetsAt * 1000 : null,
+      ...(r.spendControlReached && { status: 'rejected' as const }),
+    })
+  const credits =
+    m && cap === null
+      ? { used, limit: null, ...(m.unit === 'usd' && { currency: 'USD' }), source: 'codex' as const }
+      : c && { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: 'codex' as const }
+  return { windows, ...(credits && { credits }) }
 }

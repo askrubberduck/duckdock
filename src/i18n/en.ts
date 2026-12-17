@@ -2129,6 +2129,8 @@ export const en = {
   'usage.title': 'Usage',
   'usage.5h': '5-hour',
   'usage.week': 'Week',
+  'usage.month': 'Month',
+  'usage.creditsN': '{n} credits',
   'usage.resets': 'resets {when}',
   'usage.resetsPast': 'reset due',
   'usage.credits': 'Credits',

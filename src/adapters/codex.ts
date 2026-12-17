@@ -217,10 +217,11 @@ export function nextTurn(ms: CodexModel[], c: { model?: string; effort?: string;
 export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } | null): Omit<AgentUsage, 'fetchedAt'> {
   const x = a.account
   if (!x) return { windows: [], error: 'not signed in' }
-  if (x.type !== 'chatgpt') return { account: { kind: x.type === 'apiKey' ? 'apiKey' : 'other' }, windows: [] }
+  const limits = r ? rateLimitsOf(r.rateLimits) : { windows: [] }
+  if (x.type !== 'chatgpt') return { account: { kind: x.type === 'apiKey' ? 'apiKey' : 'other' }, ...limits }
   return {
     account: { kind: 'subscription', ...(x.planType && { plan: x.planType }), ...(x.email && { email: x.email }) },
-    ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }),
+    ...limits,
   }
 }
 
@@ -309,12 +310,11 @@ export const listUsage: ListUsage = (o) =>
     ? Promise.resolve({ account: { kind: 'apiKey' }, windows: [] })
     : withAppServer(o, async (call) => {
         const a = parse(CX.account, await call('account/read', {}), 'codex account/read')
-        return codexUsage(
-          a,
-          a.account?.type === 'chatgpt'
-            ? parse(CX.rateLimits, await call('account/rateLimits/read', undefined), 'codex account/rateLimits/read')
-            : null,
+        // Another account's provider may answer too (a gateway's spend); an API key's is refused (codex 0.177).
+        const r = call('account/rateLimits/read', undefined).then((x) =>
+          parse(CX.rateLimits, x, 'codex account/rateLimits/read'),
         )
+        return codexUsage(a, a.account?.type === 'chatgpt' ? await r : await r.catch(() => null))
       })
 
 // An MCP server's state as codex reports it: its start (startupStatus/updated's status) or its connection

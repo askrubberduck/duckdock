@@ -562,6 +562,42 @@ test('codex usage: account/read then account/rateLimits/read; sparse live update
   expect(mapCodexNotification('account/rateLimits/updated', { rateLimits: { ...sparse, primary: null } })).toEqual([])
 })
 
+// A gateway's account (not chatgpt) reads its spend control: a cap is the month's window, no cap the credits' text.
+test("codex usage: a gateway's month spend against its cap, without one, and at it", async () => {
+  const fx = await fixture('codex-rate-limits.json')
+  const limits = (individualLimit: object, spendControlReached = false) => ({
+    ...fx,
+    rateLimits: {
+      ...fx.rateLimits,
+      primary: null,
+      secondary: null,
+      credits: null,
+      individualLimit,
+      spendControlReached,
+    },
+  })
+  const read = (l: object) =>
+    withFake('fake-codex.ts', () =>
+      codexListUsage({
+        cwd: tmpdir(),
+        env: { FAKE_CODEX_ACCOUNT: JSON.stringify({ account: { type: 'gcp' } }), FAKE_CODEX_LIMITS: JSON.stringify(l) },
+      }),
+    )
+  const month = { unit: 'usd', limit: '200', used: '50', remainingPercent: 75, resetsAt: 1794000000 }
+  expect(await read(limits(month))).toEqual({
+    account: { kind: 'other' },
+    windows: [{ label: 'month', usedPercent: 25, resetsAt: 1794000000000 }],
+  })
+  expect(await read(limits({ ...month, used: '200' }, true))).toMatchObject({
+    windows: [{ label: 'month', usedPercent: 100, status: 'rejected' }],
+  })
+  expect(await read(limits({ ...month, limit: 'unlimited', remainingPercent: 100 }))).toEqual({
+    account: { kind: 'other' },
+    windows: [],
+    credits: { used: 50, limit: null, currency: 'USD', source: 'codex' },
+  })
+})
+
 test("codex: a rerouted turn bills each model its own requests; the thread's model stays", async () => {
   const { a, log, done } = await fakeCodex(
     {},

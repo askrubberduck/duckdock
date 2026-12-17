@@ -2141,6 +2141,8 @@ export const ru: Record<keyof typeof en, string> = {
   'usage.byProvider': 'Оплата у провайдера: лимитов плана нет',
   'usage.5h': '5 часов',
   'usage.week': 'Неделя',
+  'usage.month': 'Месяц',
+  'usage.creditsN': 'кредитов: {n}',
   'usage.resets': 'сброс {when}',
   'usage.resetsPast': 'сброс уже наступил',
   'usage.credits': 'Кредиты',
