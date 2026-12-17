@@ -29,17 +29,19 @@ type Listeners = {
   move: (r: ItemRow, from: ItemRow, to: FactoryState, reason: string | null) => void
 }
 
-// The item's state machine: the only writer of its state and its ver (moveItem, which only createMachine gets). transition takes an edge of
-// the table (canMove) and adds one to ver; patch writes any other column; hold gives the item to the human; apply is
-// the check before an act that follows an await. The acts on a write (the lessons index of an end, the chat rows, the
+// The item's state machine: the only writer of its state and its ver (moveItem, which only createMachine gets).
+// transition takes an edge of the table (canMove) and adds one to ver; patch writes any other column; hold gives the
+// item to the human; apply is the compare-and-set before an act that follows an await. A decision made on a row of
+// another ver is dropped, by apply and by transition: the next step decides again on the row as stored (the human's
+// engine v2 design, 2026-12-17, I3). The acts on a write (the lessons index of an end, the chat rows, the
 // board wakes, the ticket's status) are listeners, not calls of the machine.
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
   log(r: Run, from: string | null, to: string, reason: string | null, w?: By): void
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
-  transition<F extends ItemPatch>(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Named<F>, w?: By): void
+  transition<F extends ItemPatch>(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   hold(r: ItemRow, why: FactoryWhy): undefined
-  apply(r: ItemRow, state: FactoryState): boolean
+  apply(r: ItemRow): boolean
 }
 // moveItem: the store's write of a row's state and ver (factory-store.ts), kept out of Deps.
 export function createMachine(
@@ -77,7 +79,7 @@ export function createMachine(
     w?: By,
   ) => {
     const now = must(r.project, r.key)
-    r.state = now.state // as stored: a turn_end may have parked it while r's holder awaited
+    if (now.ver !== r.ver) return false // moved since r was read (the human's stop while a PR was made, say): dropped
     if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`)
     // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
     if (now.ask) log(r, r.state, r.state, `question dropped (${to})`)
@@ -101,6 +103,7 @@ export function createMachine(
       (f) => moveItem(r, f),
     )
     for (const l of ls.move) l(r, now, to, reason)
+    return true
   }
   // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
   const brokenOr = (project: ProjectId, why: FactoryWhy) => {
@@ -119,11 +122,12 @@ export function createMachine(
       ? mods().lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
       : canMove(must(r.project, r.key).state, 'waiting-human')
         && transition(r, 'waiting-human', brokenOr(r.project, why)))
-  // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
-  // later step sees it); over a limit: held. An act already under way is not called back (protocol.ts factory.halt).
-  const apply = (r: ItemRow, state: FactoryState) => {
+  // After an await, before the act that follows it: r as read is the row as stored (its ver: no transition since) and
+  // the line is not halted. Else the decision made on r is dropped (a later step decides again); over a limit, held.
+  // An act already under way is not called back (protocol.ts factory.halt).
+  const apply = (r: ItemRow) => {
     const now = must(r.project, r.key)
-    if (now.state !== state || mods().halted(r.project)) return false
+    if (now.ver !== r.ver || mods().halted(r.project)) return false
     const over = overOf(now, mods().config(r.project))
     return over ? (hold(r, over), false) : true
   }

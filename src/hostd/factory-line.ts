@@ -175,15 +175,19 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
         const p = r.plan || store.movedSince(r, 'working', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
         if (p && 'why' in p) log(r, r.state, r.state, `no plan: ${p.why}`)
-        transition(
-          r,
-          p && 'pick' in p ? 'planning' : 'working',
-          whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
-          {
-            review_sent: 0,
-            review_turns: 0,
-          },
+        // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
+        if (
+          !transition(
+            r,
+            p && 'pick' in p ? 'planning' : 'working',
+            whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
+            {
+              review_sent: 0,
+              review_turns: 0,
+            },
+          )
         )
+          return
         if (!again) mods().ticket(r, 'started')
         if (!again && !r.race && !(p && 'pick' in p)) mods().race(r, c, b, outs) // a deep item plans, never races
       }
@@ -298,14 +302,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         : isDoc(at) || !st.head?.sha
           ? null
           : because('candidate', { sha: st.head.sha })
-      transition(r, 'claimed', why, {
+      const claimed = transition(r, 'claimed', why, {
         sha: st.head?.sha ?? null,
         ...(at.already && !already && { already: null }),
         lessons: JSON.stringify(
           lessonIds(isDoc(at) ? `${db.lastEvent(now.id, 'assistant_text')?.text ?? ''}\n${resultOf(at) ?? ''}` : msgs),
         ),
       })
-      return step(r)
+      return claimed ? step(r) : undefined
     }
     if (!retryLeft(r) || halted(r.project)) return hold(r, because('defect', { text: defect }))
     if (await mods().gated(r, s)) return
@@ -334,13 +338,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (r.state === 'claimed') {
       const direct = !seatsOf(r, c!, isDoc(r))
       const st = await sessions.workspaceStatus({ id: r.workspace! })
-      if (!apply(r, 'claimed')) return
+      if (!apply(r)) return
       // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
       // human here, a reviewed item after its pass (settle)
       const hit = isDoc(r)
         ? null
         : await mods().touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED)
-      if (!apply(r, 'claimed')) return
+      if (!apply(r)) return
       if (hit) mods().raiseClass(r)
       // done already, unreviewed: the human's (no PR of no commits)
       const already = alreadyOf(r)
@@ -349,7 +353,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return hold(r, because('dirty', { n: st.dirty }))
       const risk = await mods().riskOf(r, c!, st, r.sha, hit)
-      if (!apply(r, 'claimed')) return
+      if (!apply(r)) return
       transition(r, 'reviewing', null, { ...roundOf(r, c, st), ...risk })
       viewsAt(r, 'accept')
       return again(r)
@@ -367,7 +371,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     if (s && settled(s.status) && !v && canReplace(s) && (await mods().outFor(s.agent, r.project, s.id))) {
       const e = await mods().seat(r, c!)
-      if (!e || !apply(r, 'reviewing') || !canReplace(s)) return
+      if (!e || !apply(r) || !canReplace(s)) return
       patch(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
       sessions.clearLimit(s.id)
       log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s.agent} out, to ${e.agent}`)
@@ -377,7 +381,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // the seat's first chat, or the one before failed: a new one, of the pool entry the seat takes now
       const b = chat(r),
         e = await mods().seat(r, c!)
-      if (!e || !apply(r, 'reviewing')) return
+      if (!e || !apply(r)) return
       const n = await sessions.create(
         {
           workspace: r.workspace!,
@@ -444,7 +448,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (!dir) return hold(r, because('workspaceGone', {}))
     store.dropFlakes(r) // a restart's: this run of the round's check records its own
     const out = await runCheck(settings, r.project, names, dir, limits.factoryCheckMs)
-    if (!apply(r, 'reviewing')) return
+    if (!apply(r)) return
     if (!out.failed) {
       raw.transaction(() => {
         for (const f of out.flaky ?? []) store.putFlake(r, f.file)
@@ -478,14 +482,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // fail goes back to the builder with what failed.
   async function settle(r: ItemRow, v: FactoryVerdict) {
     const st = await sessions.workspaceStatus({ id: r.workspace! })
-    if (!apply(r, 'reviewing')) return
+    if (!apply(r)) return
     const o = settleOf(r, v, st)
     if (o.to === 'park') return hold(r, o.reason)
     if (o.to === 'deliver') return mods().deliver(r)
     if (o.to === 'pr') {
       // a protected path: reviewed, then the human's (resolve to pr carries this verdict)
       const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
-      if (!apply(r, 'reviewing')) return
+      if (!apply(r)) return
       if (hit) return hold(r, hit)
       const w = mods().raced(r)
       if (w && w !== r)
@@ -579,13 +583,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
     // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
     // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
-    if (!apply(r, 'reviewing')) return !halted(r.project)
+    if (!apply(r)) return !halted(r.project)
     if (!row || !next)
       return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
     // stopped while the item holds them: a turn cut short charges the item still
     if (r.reviewer) await sessions.interrupt({ session: r.reviewer }).catch(() => {})
     if (r.session) await sessions.archive({ session: r.session }).catch(() => {})
-    if (must(r.project, r.key).state !== r.state) return true // moved meanwhile (the human's stop, say)
+    if (must(r.project, r.key).ver !== r.ver) return true // moved meanwhile (the human's stop, say)
     const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
     transition(r, 'working', what, {
       attempts: 0,

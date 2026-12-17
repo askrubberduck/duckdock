@@ -303,7 +303,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         }
       }
     },
-    // A new item at the gate (a ticket's, its draft; f: more columns), replacing its key's row.
+    // A new item at the gate (a ticket's, its draft; f: more columns), replacing its key's row. Its ver goes on from
+    // the replaced row's: a decision made on that row never matches the new one (factory-machine.ts apply).
     putGate: (
       project: string,
       key: string,
@@ -320,11 +321,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .query(`
           INSERT OR REPLACE INTO factory_items (
             project, key, state, prompt, url, run, source, spawned_from,
-            created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
+            created_at, updated_at, ver${ks.map((k) => `, ${k}`).join('')}
           )
-          VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})
+          VALUES (
+            ?1, ?2, 'proposed', ?3, ?4, ?5, ?6, ?7, ?8, ?8,
+            coalesce((SELECT ver + 1 FROM factory_items WHERE project = ?1 AND key = ?2), 0)${ks.map((_, i) => `, ?${i + 9}`).join('')}
+          )
         `)
-        .run(project, key, prompt, url, run, source, spawned, now, now, ...Object.values(f))
+        .run(project, key, prompt, url, run, source, spawned, now, ...Object.values(f))
     },
     // A race's twin of r (raceOf), queued: its ticket's columns as r's, its builder pick (agent, model) its own.
     putTwin: (r: Run, key: string, agent: string, model: string | null, now: number) =>

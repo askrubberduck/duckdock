@@ -98,11 +98,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
   }
   // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
-  const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) => (
-    transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w),
-    fixClass(r),
-    setTimeout(mods().tick)
-  )
+  const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
+    transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
+    && (fixClass(r), setTimeout(mods().tick), true)
   // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap,
   // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
   const autopass = (r: ItemRow) => {
@@ -656,6 +654,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (why) throw new Error(why)
     }
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
+    // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
+    if (must(r.project, r.key).ver !== r.ver) throw new Error(`${r.key} moved meanwhile`)
     if (p.verdict === 'go') {
       cycleOf(r.project, r.key, blockers)
       const ruled = /^(product|decide):/.test(by) // go by product or decide: the week cap's, as a rule's
