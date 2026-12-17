@@ -283,7 +283,7 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
 // queued → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
-// moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped, pr, already or working: a rework), and a pr item may be dropped by it.
+// moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped, pr, already, claimed: the human's review again of its work, or working: a rework), and a pr item may be dropped by it.
 // merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
 // line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
 // deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
@@ -324,7 +324,7 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework of a failed review
+  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'claimed', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework, in the builder chat; claimed: the human's review again of its work (resolve to reviewing), claimed again on its HEAD
   pr: ['merged', 'closed', 'dropped', 'reviewing', 'working'], // reviewing: its PR's head moved past the reviewed commit (rereview); working: its PR conflicts with the base, the builder's to merge
   merged: ['kept', 'escaped'],
   kept: [],

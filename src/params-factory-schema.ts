@@ -52,7 +52,7 @@ export const FACTORY_PARAMS = {
   'factory.resolve': P({
     ...rid,
     ...item,
-    to: oneOf(['queued', 'dropped', 'pr', 'already', 'rework']),
+    to: oneOf(['queued', 'dropped', 'pr', 'already', 'rework', 'reviewing']),
     note: filled.optional(),
   }), // note: rework's, to the builder
   'factory.stop': P({ ...rid, ...item }),

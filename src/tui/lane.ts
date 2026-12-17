@@ -121,6 +121,7 @@ const when = (ms?: number) =>
 export const RESOLVE_KEYS: Record<ResolveAct, string> = {
   rework: 'r',
   already: 'a',
+  reviewAgain: 'R',
   requeue: 'q',
   toPr: 'p',
   drop: 'd',

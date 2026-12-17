@@ -27,7 +27,7 @@ import {
   titleOf,
   whoOf,
   refine,
-  reworkOk,
+  failedReview,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
@@ -468,10 +468,11 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       ),
     ],
     already: () => ['a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' })],
+    reviewAgain: () => ['R', t('factory.reviewAgain'), send('factory.resolve', { to: 'reviewing' })],
     requeue: () => ['q', t('factory.requeue'), send('factory.resolve', { to: 'queued' })],
     toPr: () => [
       'p',
-      t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
+      t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
       () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
     ],
     drop: () => [

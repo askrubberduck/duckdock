@@ -234,9 +234,17 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 export const toPrOk = (i: FactoryItem) => !!i.workspace && !i.doc
 // A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
 export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.why?.code === 'already'
-// A waiting-human item's Rework (factory.resolve rework): its failed review parked it, its builder chat still there.
-export const reworkOk = (i: FactoryItem) =>
+// A waiting-human item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
+export const failedReview = (i: FactoryItem) =>
   i.state === 'waiting-human' && i.why?.code === 'reviewFailed' && !!i.session && !!i.verdict && !i.verdict.pass
+// A waiting-human item's Rework (factory.resolve rework): its builder chat still there, not failed for good (its park
+// says so), gets the human's note.
+export const reworkOk = (i: FactoryItem) =>
+  i.state === 'waiting-human' && !!i.session && !(i.why?.code === 'chat' && i.why.args.status === 'error')
+// A waiting-human item's Review again (factory.resolve reviewing): in its workspace, its document handed in, or its
+// branch's commits (sha: its last claim's; hostd checks the branch); not a done-already claim (its sha is the base's).
+export const reviewAgainOk = (i: FactoryItem) =>
+  i.state === 'waiting-human' && !!i.workspace && (i.doc ? !!i.result : !!i.sha) && !alreadyOk(i)
 // An item factory.stop takes (hostd's stopItem): a working, claimed or reviewing one.
 export const stoppable = (i: FactoryItem) => RUNNING.includes(i.state)
 export const short = (sha: string) => sha.slice(0, 12)
@@ -661,7 +669,7 @@ export const gateVerdicts = (i: Pick<FactoryItem, 'state' | 'writes'>) =>
 
 // A factory card's acts on its item, in order, by the TUI's rules (the human, 2026-11-29): the answer it owes (a
 // question, a dispute, a document, a report), the gate's verdicts (go: a write batch's unchanged rows, goAll: its
-// changed ones too), the merge's accept, refine, a parked run's resolve (rework, already, requeue, to PR, drop), a PR's
+// changed ones too), the merge's accept, refine, a parked run's resolve (rework, already, review again, requeue, to PR, drop), a PR's
 // drop (taken over outside the line, the human 2026-11-29), stop,
 // settle (else escape, a held run's), and its class. o: its project's [factory], and whether its run's product
 // decision waits for the human's confirm (ruling) and its release for the sign-off (signoff).
@@ -682,6 +690,7 @@ export type CardAct =
   | 'refine'
   | 'rework'
   | 'already'
+  | 'reviewAgain'
   | 'requeue'
   | 'toPr'
   | 'drop'
@@ -691,12 +700,13 @@ export type CardAct =
   | 'class'
 // A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (busy),
 // nothing to resolve till it lands; no drop during a dispute (the human, 2026-12-07).
-export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'requeue' | 'toPr' | 'drop'>
+export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'>
 export function resolveActs(i: FactoryItem): ResolveAct[] {
   if (i.state !== 'waiting-human' || i.busy) return []
   const acts: ResolveAct[] = []
   if (reworkOk(i)) acts.push('rework')
   if (alreadyOk(i)) acts.push('already')
+  if (reviewAgainOk(i)) acts.push('reviewAgain')
   acts.push('requeue')
   if (toPrOk(i) && !alreadyOk(i)) acts.push('toPr')
   if (!i.dispute) acts.push('drop')
@@ -706,12 +716,13 @@ export function resolveActs(i: FactoryItem): ResolveAct[] {
 export const RESOLVE_TO = {
   rework: 'rework',
   already: 'already',
+  reviewAgain: 'reviewing',
   requeue: 'queued',
   toPr: 'pr',
   drop: 'dropped',
 } as const
 export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
-  t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && reworkOk(i) ? 'factory.toPrAnyway' : `factory.${a}`)
+  t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && failedReview(i) ? 'factory.toPrAnyway' : `factory.${a}`)
 // Drop's confirm, on every screen: no call undoes it, the item comes back only as a new run.
 export const dropAsk = (key: string, act: () => unknown) => ({
   text: t('factory.dropAsk', { key }),

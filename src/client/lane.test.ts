@@ -944,9 +944,38 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
     [
       'done already',
-      i('waiting-human', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1') }),
+      i('waiting-human', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1'), sha: 'abc' }),
       {},
       ['already', 'requeue', 'drop', 'class'],
+    ],
+    [
+      'its builder chat failed for good',
+      i('waiting-human', { why: because('chat', { status: 'error' }), session: sid, workspace: asWorkspaceId('w1') }),
+      {},
+      ['requeue', 'toPr', 'drop', 'class'],
+    ],
+    [
+      'stopped, its commits and chat there',
+      i('waiting-human', {
+        why: because('stopped', {}),
+        session: sid,
+        sha: 'abc',
+        workspace: asWorkspaceId('w1'),
+      }),
+      {},
+      ['rework', 'reviewAgain', 'requeue', 'toPr', 'drop', 'class'],
+    ],
+    [
+      'a document handed in, its chat gone',
+      i('waiting-human', { why: because('stopped', {}), doc: true, result: 'r', workspace: asWorkspaceId('w1') }),
+      {},
+      ['reviewAgain', 'requeue', 'drop', 'class'],
+    ],
+    [
+      'a document handed in, its workspace gone',
+      i('waiting-human', { why: because('stopped', {}), doc: true, result: 'r' }),
+      {},
+      ['requeue', 'drop', 'class'],
     ],
     ['going to PR', i('waiting-human', { busy: 'pr' }), {}, ['class']],
     [

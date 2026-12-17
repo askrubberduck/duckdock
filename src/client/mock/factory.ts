@@ -55,7 +55,7 @@ import type {
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
-import { escapable, reworkOk } from '../lane.ts'
+import { escapable, reviewAgainOk, reworkOk } from '../lane.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
 import { seedFactory } from './factory-seed.ts'
@@ -454,13 +454,23 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const refusal = resolveRefusal(i.key, i.state, p.to)
       if (refusal) throw new Error(refusal)
       if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
-      if (p.to === 'rework' && !reworkOk(i))
-        throw new Error(`${p.key} is not parked on a failed review: queue it again`)
+      if (p.to === 'rework' && !reworkOk(i)) throw new Error(`${p.key}'s builder chat is gone: queue it again`)
+      if (p.to === 'reviewing' && p.note) throw new Error(`${p.key}: a review again takes no note`)
+      if (p.to === 'reviewing' && i.doc && !i.result)
+        throw new Error(`${p.key} has no document handed in: queue it again`)
+      if (p.to === 'reviewing' && !i.workspace) throw new Error(`${p.key}'s workspace is gone: queue it again`)
+      if (p.to === 'reviewing' && !reviewAgainOk(i)) throw new Error(`${p.key} has no commits ahead of the base branch`)
       if (p.to === 'pr' && i.doc)
         throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
       if (p.to === 'pr' && !i.workspace) throw new Error(`${i.key} has no workspace branch`)
       if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
-      else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
+      else if (p.to === 'reviewing') {
+        // hostd claims it again, then its step starts a new round
+        fMove(i, 'claimed', HUMAN, 'the human')
+        const round = (i.verdict?.round ?? 0) + 1
+        fMove(i, 'reviewing', null)
+        i.review = { round, seat: 0, seats: 1 }
+      } else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
       return i
     },
     'factory.stop': (host, p) => {

@@ -3,7 +3,19 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
-import { chainOf, type Need, needOf, needWhy, refinable, refine, reworkOk, titleOf, toPrOk } from '../client/lane.ts'
+import {
+  chainOf,
+  type Need,
+  needOf,
+  needWhy,
+  refinable,
+  refine,
+  failedReview,
+  reviewAgainOk,
+  reworkOk,
+  titleOf,
+  toPrOk,
+} from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -38,7 +50,13 @@ type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
-  resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => unknown
+  resolve: (
+    host: string,
+    k: string,
+    project: ProjectId,
+    key: string,
+    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
+  ) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
@@ -330,6 +348,14 @@ export const inboxOf = (
                       </button>
                     </>
                   )}
+                  {reviewAgainOk(i) && (
+                    <button
+                      className="btn sm"
+                      onClick={() => resolve(p.host, k, p.id, i.key, 'reviewing')}
+                    >
+                      {t('factory.reviewAgain')}
+                    </button>
+                  )}
                   <button
                     className={reworkOk(i) ? 'btn sm' : 'btn sm solid'}
                     onClick={prim(() => resolve(p.host, k, p.id, i.key, 'queued'))}
@@ -355,7 +381,7 @@ export const inboxOf = (
                       className="btn sm"
                       onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}
                     >
-                      {t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
+                      {t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
                     </button>
                   )}
                   <button

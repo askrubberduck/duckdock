@@ -263,15 +263,12 @@ describe("a reviewer's verdict", () => {
   }, 20_000)
 
   test('DD-104: a pool with every entry off goes to the human: no reviewer would ever come', async () => {
-    const { c, p, reach, enqueue } = await line('commit', {
+    const { reach, enqueue } = await line('commit', {
       ...seats(1),
       tasks: { review: [{ agent: 'codex', off: true }] },
     })
     await enqueue('ENG-7', BODY)
     expect((await reach('ENG-7', 'waiting-human')).reason).toBe("every model of the line's reviewer list is off")
-    await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-7', to: 'rework' })).rejects.toThrow(
-      'not parked on a failed review',
-    ) // a rework is a failed review's only
   })
 
   test("the builder's effort and fast start the builder, a pool entry's its reviewer", async () => {
@@ -499,6 +496,45 @@ describe("a reviewer's verdict", () => {
       origin: { kind: 'factory', note: 'rework', ticket: 'ENG-6', bad: true },
     }) // a failure's report (DD-167)
   }, 20_000)
+
+  test('a parked item with commits reviewed again: a new round on the same commits; with none, refused, reworked with the note', async () => {
+    const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
+    await enqueue('ENG-6', BODY)
+    const first = await reviewing(item, 'ENG-6')
+    const i = await reviewer(a.revs)
+    await answer(c, i, ['c2'])
+    end(i)
+    const parked = await reach('ENG-6', 'waiting-human')
+    const sent = a.sends.length
+    await expect(
+      c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'reviewing', note: 'x' }),
+    ).rejects.toThrow('a review again takes no note')
+    await c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'reviewing' })
+    const again = await reviewing(item, 'ENG-6')
+    expect([again.review?.round, again.sha, a.sends.length]).toEqual([2, parked.sha, sent]) // the builder is not told
+    expect(first.review?.round).toBe(1)
+    await until(() => (i.sends.length > 1 ? true : null), 10_000, "the reviewer's second brief")
+
+    const n = await line('noop', { ...ON, retries: 0 })
+    await n.enqueue('ENG-7', BODY)
+    await n.reach('ENG-7', 'waiting-human')
+    await expect(n.c.call('factory.resolve', { project: n.p.id, key: 'ENG-7', to: 'reviewing' })).rejects.toThrow(
+      'has no commits ahead',
+    )
+    const w = await n.c.call<FactoryItem>('factory.resolve', {
+      project: n.p.id,
+      key: 'ENG-7',
+      to: 'rework',
+      note: 'commit the fix',
+    })
+    expect(w.state).toBe('working')
+    await until(
+      () => (n.a.sends.at(-1)?.includes("The human's note: commit the fix") ? true : null),
+      10_000,
+      'the note',
+    )
+    expect(n.a.sends.at(-1)).toContain('the human sends this task back to you. It stopped on: ')
+  }, 30_000)
 
   test('a hostd restart while reviewing reminds the same reviewer chat: no second one', async () => {
     const one = await line('commit', ON)
