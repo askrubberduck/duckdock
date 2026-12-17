@@ -25,7 +25,6 @@ export const chip = (f: From, struck = false) => (
     {t(`factorySettings.from.${f}`)}
   </span>
 )
-const ROUNDS = ['1', '2', '3'] as const
 // a Seg's choices and the current value, if a file sets one outside them: it shows picked, not blank
 const withCur = (xs: readonly string[], n?: number) =>
   n === undefined || xs.includes(String(n)) ? xs : [...xs, String(n)].toSorted((a, b) => Number(a) - Number(b))
@@ -81,19 +80,6 @@ export function FactoryPage({
               value={slotOf(p.builder)}
               set={(x) => write(p.builderPatch(configOf(x)))}
               note={t('factorySettings.row.builder')}
-            />
-          </Row>
-          <Row
-            id="factory-retries"
-            title={t('factorySettings.row.retries')}
-            desc={t('factorySettings.hint.retries')}
-          >
-            <Seg
-              name="factory-retries"
-              label={t('factorySettings.row.retries')}
-              value={String(p.retries)}
-              onChange={(x) => write(p.retriesPatch(Number(x)))}
-              options={withCur(ROUNDS, p.retries).map((x) => ({ value: x, label: x }))}
             />
           </Row>
           {app && !!own.length && (

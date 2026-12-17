@@ -1001,14 +1001,7 @@ test("a matter's tail as the inspector renders it: the product deciding, the wat
     ...o,
   })
   const tail = (o: Partial<FactoryDecision>) =>
-    /data-tail="true">([^<]*)</.exec(
-      html(
-        <Stages
-          s={{ fast: [], product: d(o) }}
-          config={undefined}
-        />,
-      ),
-    )![1]
+    /data-tail="true">([^<]*)</.exec(html(<Stages s={{ fast: [], product: d(o) }} />))![1]
   expect(tail({ outcome: 'asked', verdict: null })).toBe('→ product…')
   const watch = { point: 'c1', answer: 'ok', p: 0.9, reason: 'r', model: 'm' }
   expect(tail({ outcome: 'watching', watch })).toBe('→ watch…')

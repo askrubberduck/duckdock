@@ -219,22 +219,18 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     [chat(r), reviewerOf(r), plannerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
       (s): s is Session => !!s && midTurn(s.status),
     )
-  // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
-  // log note) when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
+  // A new builder chat's: the router's best for the kind (why: its log note; one with FACTORY_ROUTE.minN finished runs)
+  // when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
   const builderOf = (
     r: Pick<ItemRow, 'project' | 'kind' | 'class'>,
     c: FactoryConfig,
     out?: ReadonlySet<AgentKind>,
   ): (AgentConfig & { why?: string }) | null => {
-    const k = kindsOf(r.project, c)[r.kind]
-    if (k?.builder) return k.builder
     const bounds = settings.spawnOf(r.project),
       row = builderModels(c, r.class)
-    const b = c.route?.auto
-      ? mods()
-          .routeOf(r.project)
-          .kinds.find((x) => x.kind === r.kind)?.best
-      : null
+    const b = mods()
+      .routeOf(r.project)
+      .kinds.find((x) => x.kind === r.kind)?.best
     const fit =
       b
       && row
@@ -386,7 +382,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
   const race = (r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>) => {
     const bounds = settings.spawnOf(r.project),
-      cls = r.class ?? c.class ?? FACTORY_CLASS,
+      cls = r.class ?? FACTORY_CLASS,
       key = `${r.key}-RACE${r.run}`,
       twins = store.toTick().filter((x) => x.project === r.project && x.race)
     const rival = raceOf({
@@ -572,7 +568,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
       return step(r)
     }
-    if (!retryLeft(r, c) || halted(r.project)) return park(r, because('defect', { text: defect }))
+    if (!retryLeft(r) || halted(r.project)) return park(r, because('defect', { text: defect }))
     if (await mods().gated(r, s)) return
     const retry = said(because('retry', { text: defect }))
     set(r, { attempts: r.attempts + 1, ...retry })
@@ -685,7 +681,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // The planner of a queued or planning item (plannerPick): its class's, its builder the author.
   const planPick = async (r: ItemRow, c: FactoryConfig) =>
-    plannerPick(c, r.class ?? c.class ?? FACTORY_CLASS, {
+    plannerPick(c, r.class ?? FACTORY_CLASS, {
       bounds: settings.spawnOf(r.project),
       on: (a) => !off(a),
       out: await mods().outsOf(
@@ -891,7 +887,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const how = `${out.failed.name}: ${out.failed.how}`,
       what = because('checkFailed', { how })
-    if (!retryLeft(r, config(r.project)!)) return park(r, what)
+    if (!retryLeft(r)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
@@ -933,7 +929,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const chain = chainOf(r),
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
     if (d) return await diverge(r, config(r.project)!, chain, d, what)
-    if (!retryLeft(r, config(r.project)!)) return park(r, what)
+    if (!retryLeft(r)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
@@ -1266,7 +1262,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       a = s && acts.get(s.id),
       c = config(r.project) // asking: its quiet is the wait
     if (!s || s.status !== 'working' || !a || !c) return null
-    return watchNote(a, { ...FACTORY_WATCH, ...c.watch }, Date.now())
+    return watchNote(a, FACTORY_WATCH, Date.now())
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send
   // to a failed chat starts its agent again); a turn still running ends and is judged as usual.

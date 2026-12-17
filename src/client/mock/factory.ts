@@ -751,7 +751,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!i) throw new Error(`${p.key} is not on the line`)
       if (OFF_LINE.includes(i.state)) throw new Error(`${i.key} is ${i.state}: its class is settled`)
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
-      classIn(f, p.class)
+      classIn(p.class)
       const l = classLimits(p.class, f)
       return Object.assign(i, {
         class: p.class,
@@ -797,7 +797,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (p.kind) i.kind = p.kind
       if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
-      if (p.class !== undefined) classIn(f, p.class)
+      if (p.class !== undefined) classIn(p.class)
       if (p.class) {
         const l = classLimits(p.class, f)
         Object.assign(i, {

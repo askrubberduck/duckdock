@@ -10,7 +10,7 @@ import { type InspectSection, inspectOf, inspectReads } from '../../client/inspe
 import {
   actsFor,
   type CardAct,
-  classNames,
+  CLASS_NAMES,
   classTip,
   decidingOf,
   dropAsk,
@@ -384,7 +384,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
     setPop({ k: 'rename', text: `${i.key}: ${text}`, q: '', save })
-  const names = classNames(c)
+  const names = CLASS_NAMES
   const gateKey = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
   // each act (lane.ts actsFor), its key, label and call
   const ACT: Record<CardAct, () => [string, string, () => unknown]> = {
@@ -583,7 +583,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       ? []
       : [
           [[t('factory.card.limits'), C.dim, 'b'] satisfies Cell],
-          [[limitsOf(i, c).join(' · '), C.text] satisfies Cell],
+          [[limitsOf(i).join(' · '), C.text] satisfies Cell],
           [],
         ]),
     [[t('factory.card.history'), C.dim, 'b']],

@@ -58,7 +58,7 @@ import {
   SECRET_REF,
   withCharge,
 } from '../../protocol.ts'
-import { dockInput, knownDock, parse, quoted } from '../../settings-schema.ts'
+import { dockInput, knownDock, parse, quoted, refuseRetired } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
@@ -712,6 +712,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
     },
     'settings.setHost': (host, p) => {
+      refuseRetired(p.patch, 'host')
       const v = checkHost(merge(hostSettings.get(host) ?? {}, typesafeShim(p.patch))),
         was = hostSettings.get(host)?.kits?.dir
       // As hostd's library move; the mock keeps no folders, so it cannot refuse a target that holds a library.
@@ -765,6 +766,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           throw new HostError('stale', `factory.${p.edit.path} changed since it was shown: look again`)
         patch = keyPatch(now, p.edit.path, 'local', p.edit.x)
       }
+      refuseRetired(patch, 'local')
       const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
       relayout(host)

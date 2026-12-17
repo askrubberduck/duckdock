@@ -244,13 +244,13 @@ test('a retired key in a saved layer is dropped at start silently, an invalid va
     shell: '/bin/sh',
     agents: { codex: { model: 'm', defaultPermission: 'ask' }, claude: { favorites: [] } },
   })
-  db.setSettings(`local:${p.id}`, { factory: { inspector: 'x', wip: 2, retries: -1 } })
+  db.setSettings(`local:${p.id}`, { factory: { inspector: 'x', wip: 2, proposals: -1 } })
   db.close()
   h = await hostd(fakeModels, h.home)
   const v = await h.call<SettingsView>('settings.get', { project: p.id })
   expect(v.host).toEqual({ shell: '/bin/sh', agents: { codex: { defaultPermission: 'ask' }, claude: {} } })
   expect(v.local).toEqual({ factory: { wip: 2 } })
-  expect(v.warning).toBe('dropped from saved settings: local.factory.retries must be a whole number, 0 or more')
+  expect(v.warning).toBe('dropped from saved settings: local.factory.proposals must be a whole number, 0 or more')
   expect((await h.call<SettingsView>('settings.get')).warning).toBeUndefined() // the host layer lost retired keys only
   expect(await h.call('settings.setHost', { patch: { shell: '/bin/zsh' } })).toMatchObject({ shell: '/bin/zsh' })
   expect(await h.call('settings.setLocal', { project: p.id, patch: { factory: { wip: 3 } } })).toEqual({

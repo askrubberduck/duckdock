@@ -44,7 +44,6 @@ import {
   temp,
   tracker,
   until,
-  seats,
 } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
@@ -382,16 +381,14 @@ describe('enqueue to a PR and its end', () => {
     expect(await configured()).toEqual({})
     await c.call('settings.setLocal', {
       project: p.id,
-      patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } },
+      patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, heldDays: 7 } },
     })
     expect(await configured()).toEqual({
       [p.id]: {
         wip: 1,
         maxTurns: 30,
         maxUsd: 10,
-        retries: 2,
         tasks: { code: [], review: [{ agent: 'codex' }, { agent: 'claude' }], routine: [], plan: { models: [] } },
-        stallTurns: 3,
         heldDays: 7,
         weekUsd: 20,
       },
@@ -451,10 +448,10 @@ describe('enqueue to a PR and its end', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-14' })
     await c.call('settings.setLocal', {
       project: p.id,
-      patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } },
+      patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, proposals: 2 } },
     })
     const w = await c.call<SettingsView>('settings.get', { project: p.id })
-    expect([w.file, w.from?.['factory.maxUsd'], w.from?.['factory.retries']]).toEqual([
+    expect([w.file, w.from?.['factory.maxUsd'], w.from?.['factory.proposals']]).toEqual([
       { factory: { wip: 1, maxUsd: 5 } },
       'local',
       'local',
@@ -722,7 +719,7 @@ describe('enqueue to a PR and its end', () => {
   test("the host's wip is its projects' shared places, taken in turn; the human's rank orders a project's queue, across a run", async () => {
     const { c, p, enqueue, reach, item, tk } = await line('hang', { wip: 2 })
     const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
-    await c.call('settings.setLocal', { project: q.id, patch: { factory: { stallTurns: 10, ...seats(0), wip: 2 } } })
+    await c.call('settings.setLocal', { project: q.id, patch: { factory: { wip: 2 } } })
     await c.call('settings.setHost', { patch: { factory: { wip: 1 } } })
     const inQ = async (key: string) =>
       (await c.call<{ items: FactoryItem[] }>('factory.list', { project: q.id })).items.find((x) => x.key === key)!
@@ -873,7 +870,7 @@ describe("the host's places", () => {
   test("two projects under the host's wip 2: held is what tick started, by project, even listed for one", async () => {
     const { c, p, enqueue, reach, list, tk } = await line('hang', { wip: 2 })
     const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
-    await c.call('settings.setLocal', { project: q.id, patch: { factory: { stallTurns: 10, ...seats(0), wip: 2 } } })
+    await c.call('settings.setLocal', { project: q.id, patch: { factory: { wip: 2 } } })
     expect((await list()).slots).toEqual({ wip: null, held: {} })
     await c.call('settings.setHost', { patch: { factory: { wip: 2 } } })
     await enqueue('ENG-1')
@@ -1041,30 +1038,23 @@ describe('an act after an await', () => {
   }, 30_000)
 })
 
-// An item's class (factory.ts classesOf, limitsOf, fixClass): set once at go without a decide model (its kind's, else
-// the default), the human's kept, the class's limits under the host's and the project's settings. Scripted agents.
+// An item's class (factory.ts limitsOf, fixClass): set once at go without a decide model (the default), the human's
+// kept, the built-in class's limits under the project's settings. Scripted agents.
 describe('the class at go', () => {
-  test("no decide: the default class at go, or the kind's; the host's and the project's class settings merge key by key", async () => {
-    const { c, p, item, enqueue } = await line('hang', { kinds: { plan: { class: 'light' } }, classes: {} })
+  test("no decide: the default class at go; the human's class takes its built-in limits; an unknown one is refused", async () => {
+    const { c, p, item, enqueue } = await line('hang', {
+      classes: { standard: { reviewers: 2 }, deep: { reviewers: 3 } },
+    })
     await enqueue('ENG-1')
     expect(await item('ENG-1')).toMatchObject({
       class: 'standard',
       classBy: 'default',
       limits: { maxUsd: 10, maxTurns: 30, reviewers: 2 }, // standard: the project's limits
     })
-    await enqueue('ENG-2', 'x', { kind: 'plan' })
-    expect(await item('ENG-2')).toMatchObject({ class: 'light', classBy: 'kind', limits: { maxUsd: 3, maxTurns: 10 } })
-    await c.call('settings.setHost', {
-      patch: { factory: { classes: { deep: { maxUsd: 40, maxTurns: 50, reviewers: 4 } } } },
-    })
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: { factory: { classes: { deep: { maxTurns: 5, reviewers: 1 } } } },
-    })
     expect(await c.call('factory.class', { project: p.id, key: 'ENG-1', class: 'deep' })).toMatchObject({
       class: 'deep',
       classBy: 'human',
-      limits: { maxUsd: 40, maxTurns: 5, reviewers: 1 }, // the project's reviewers over the host's
+      limits: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
     })
     await expect(c.call('factory.class', { project: p.id, key: 'ENG-1', class: 'huge' })).rejects.toThrow(
       'class must be one of light, standard, deep',
@@ -1072,12 +1062,11 @@ describe('the class at go', () => {
   }, 30_000)
 
   test("the class's limits park the item; the human's class is kept across a new run, refused once the run is done", async () => {
-    const { c, p, reach, item } = await line('dirty', {
-      retries: 9,
-      class: 'light',
-      classes: { light: { maxTurns: 2, reviewers: 0 } },
-    })
+    const { c, p, reach, item } = await line('dirty', { retries: 9, classes: { light: { maxTurns: 2 } } })
+    await c.call('factory.halt', { project: p.id, on: true }) // enqueued, its class set, then started
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
+    await c.call('factory.class', { project: p.id, key: 'ENG-3', class: 'light' })
+    await c.call('factory.halt', { project: p.id, on: false })
     const t = await reach('ENG-3', 'waiting-human')
     expect([t.reason, t.turns, t.class]).toEqual(['2 turns', 2, 'light'])
     await c.call('factory.class', { project: p.id, key: 'ENG-3', class: 'deep' })
@@ -1099,8 +1088,10 @@ describe('the class at go', () => {
     expect(await moves('ENG-1')).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr']) // standard: no plan stage
     expect(a.planners).toHaveLength(0)
 
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: { class: 'deep' } } })
+    await c.call('factory.halt', { project: p.id, on: true }) // enqueued, the human's class deep, then started
     await enqueue('ENG-2', 'the body', { title: 'rework it' })
+    await c.call('factory.class', { project: p.id, key: 'ENG-2', class: 'deep' })
+    await c.call('factory.halt', { project: p.id, on: false })
     const pl = await until(() => (a.planners[0]?.sends[0] ? a.planners[0] : null), 10_000, 'the planner brief')
     expect(pl.sends[0]).toStartWith('duckdock factory: plan the work on ENG-2 in this worktree')
     const planner = (await c.call<Session[]>('session.list')).find((x) => x.role === 'planner')!
@@ -1126,7 +1117,10 @@ describe('the class at go', () => {
     )
 
     await c.call('settings.setLocal', { project: p.id, patch: { tasks: { plan: { models: [{ agent: 'codex' }] } } } })
+    await c.call('factory.halt', { project: p.id, on: true })
     await enqueue('ENG-3')
+    await c.call('factory.class', { project: p.id, key: 'ENG-3', class: 'deep' })
+    await c.call('factory.halt', { project: p.id, on: false })
     await reach('ENG-3', 'pr')
     expect(await moves('ENG-3')).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])
     expect((await list()).log.find((l) => l.key === 'ENG-3' && l.reason?.startsWith('no plan'))?.reason).toBe(
@@ -1137,8 +1131,11 @@ describe('the class at go', () => {
 
   test("A8 (the human's plan, 2026-12-16): a deep item's plan splits it into subtasks at the gate, each blocked by the one before; the item drops as an epic's split; a subtask plans but never splits; a killed one's next goes to the human", async () => {
     ghReset()
-    const { c, p, a, reach, list, item, enqueue } = await line('commit', { class: 'deep', tracker: false })
+    const { c, p, a, reach, list, item, enqueue } = await line('commit', { tracker: false })
+    await c.call('factory.halt', { project: p.id, on: true }) // enqueued, the human's class deep, then started
     await enqueue('ENG-2', 'the body', { title: 'rework it' })
+    await c.call('factory.class', { project: p.id, key: 'ENG-2', class: 'deep' })
+    await c.call('factory.halt', { project: p.id, on: false })
     const pl = await until(() => (a.planners[0]?.sends[0] ? a.planners[0] : null), 10_000, 'the planner brief')
     const plan = (token: string, subtasks?: { title: string; body?: string }[]) =>
       c.call('factory.plan', { token, plan: '## Plan\n- steps', ...(subtasks && { subtasks }) })
@@ -1162,7 +1159,7 @@ describe('the class at go', () => {
       ['FP-3', 'proposed', 'the docs', ['FP-2']],
     ])
 
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' }) // deep, as the project's default
+    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go', class: 'deep' })
     const pl2 = await until(() => (a.planners[1]?.sends[0] ? a.planners[1] : null), 10_000, "FP-1's planner brief")
     expect(pl2.sends[0]).toContain('This task came from a split: give no subtasks.')
     await expect(plan(pl2.token, [{ title: 'x' }, { title: 'y' }])).rejects.toThrow(

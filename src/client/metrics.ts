@@ -266,7 +266,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
   ]
 
   // The router factory-wide: each kind's builder models pooled over the projects, ranked as hostd ranks them. minN:
-  // the smallest of the pooled projects' (each its route.minN, else FACTORY_ROUTE's): pooled, a model a project would
+  // the smallest of the pooled projects' (FACTORY_ROUTE's; a 0.10 hostd's route.minN): pooled, a model a project would
   // take is never hidden for want of runs. No model with minN runs and an ok: no best (→ —).
   const routes = ps.flatMap((p) => (p.route ? [p.route] : []))
   const minN = Math.min(...routes.map((r) => r.minN), ...(routes.length ? [] : [FACTORY_ROUTE.minN]))

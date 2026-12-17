@@ -180,7 +180,7 @@ export function ticketCard({
       {!i.writes && (
         <div data-limits>
           <div className="section-label">{t('factory.card.limits')}</div>
-          <div className="meta">{limitsOf(i, p.config).join(' · ')}</div>
+          <div className="meta">{limitsOf(i).join(' · ')}</div>
         </div>
       )}
       {ws && (

@@ -10,7 +10,6 @@ const view: SettingsView = {
   host: { factory: { tasks: { review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } } },
   app: {
     factory: {
-      retries: 3,
       tasks: { code: [{ agent: 'claude' }, { agent: 'codex' }], review: [{ agent: 'claude', off: true }] },
     },
   },
@@ -41,7 +40,6 @@ test('the rows are the app page: run, gate, capacity by group; each pick writes 
     [t('factorySettings.lead'), ''],
     [`── ${t('factorySettings.block.run')} ──`, ''],
     [t('factorySettings.row.builder'), 'Claude Code'],
-    [t('factorySettings.row.retries'), '3'],
     [`── ${t('factorySettings.block.gate')} ──`, ''],
     [t('factorySettings.row.check'), t('factorySettings.hint.check')],
     [t('factorySettings.row.review'), t('tui.off')],
@@ -64,13 +62,11 @@ test('the rows are the app page: run, gate, capacity by group; each pick writes 
     if (c.k !== 'choose') throw new Error('a choice')
     await c.opts[key]!()
   }
-  await opt(t('factorySettings.row.retries'), '1')
   await row(t('factorySettings.row.review')).run!() // on: the same reviewers on again
   await opt('Main', 'a') // by project: each host's own on cleared
   await opt('Main', '3')
   expect(row('GPU').run).toBeUndefined() // no hosts: nothing to set
   expect(calls).toEqual([
-    ['put', { factory: { retries: 1 } }],
     ['put', { factory: { tasks: { review: [{ agent: 'claude' }] } } }],
     ['hosts', ['a', 'b'], { on: null }],
     ['hosts', ['a', 'b'], { wip: 3 }],

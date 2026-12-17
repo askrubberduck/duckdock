@@ -161,7 +161,6 @@ export const TERMS: Record<PageK, () => string[]> = {
   factory: () => [
     'factory line wip slots capacity enabled builder reviewers check',
     t('factorySettings.row.builder'),
-    t('factorySettings.row.retries'),
     t('factorySettings.row.check'),
     t('factorySettings.row.review'),
     t('factorySettings.slots.group'),

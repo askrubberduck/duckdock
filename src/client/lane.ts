@@ -12,8 +12,9 @@ import {
   DECIDE_QUESTIONS,
   type DecideQuestion,
   ENDS,
-  factoryClasses,
+  FACTORY_CLASSES,
   FACTORY_DEFAULTS,
+  FACTORY_LOOP,
   type FactoryDecision,
   type FactoryHalt,
   type FactoryItem,
@@ -646,9 +647,9 @@ const KIND: Partial<Record<FactoryState, StationKind>> = {
   'waiting-human': 'human',
 }
 
-// A project's classes in order (factoryClasses); the human's class change: an item on the line (hostd refuses the rest);
+// The classes in order (FACTORY_CLASSES); the human's class change: an item on the line (hostd refuses the rest);
 // an item's class with its limits, as a tip.
-export const classNames = (c?: FactorySettings) => Object.keys(factoryClasses(c))
+export const CLASS_NAMES = Object.keys(FACTORY_CLASSES)
 const classable = (i: FactoryItem) => !OFF_LINE.includes(i.state)
 export const classTip = (i: FactoryItem) =>
   t('factory.classTip', {
@@ -770,11 +771,11 @@ export const itemWorkspace = (host: string, i: Pick<FactoryItem, 'workspace'>) =
     : undefined
 
 // The card's limits: its cost of its cap, its turns of its cap, a code item's turns without a file change of
-// stallTurns (c: its project's settings).
-export const limitsOf = (i: FactoryItem, c?: FactorySettings) => [
+// FACTORY_LOOP.stallTurns.
+export const limitsOf = (i: FactoryItem) => [
   t('factory.card.cost', { usd: trimDollars(i.costUsd), max: trimDollars(i.limits.maxUsd) }),
   t('factory.card.turns', { n: i.turns, max: i.limits.maxTurns }),
-  ...(i.doc ? [] : [t('factory.card.stall', { n: i.stall, max: c?.stallTurns ?? FACTORY_DEFAULTS.stallTurns })]),
+  ...(i.doc ? [] : [t('factory.card.stall', { n: i.stall, max: FACTORY_LOOP.stallTurns })]),
 ]
 
 // The round under way, one line: "r2 · passed: 1 of 2" (the ticket page, the lane's card after "Reviewers").

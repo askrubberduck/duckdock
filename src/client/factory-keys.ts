@@ -2,11 +2,9 @@
 // nothing here merges the layers again.
 import {
   type AgentConfig,
-  FACTORY_DEFAULTS,
   type LineModel,
   type LineTask,
   lineModels,
-  patchAt,
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
@@ -14,19 +12,18 @@ import { taskPatch, tasksUnder } from './tasks.ts'
 
 export type From = SettingsLayer | 'default'
 
-// A host's own policy values, which win over the app layer's on that host: the line's lists, the retries, the
+// A host's own policy values, which win over the app layer's on that host: the line's lists, the
 // matrix rows they fall back to. OWN_CLEAR drops them from the host's layer.
 type HostLayer = SettingsView['host']
 export const ownPolicy = (h: HostLayer | undefined) =>
   !!h
   && (!!h.factory?.tasks?.code?.length
     || !!h.factory?.tasks?.review?.length
-    || h.factory?.retries !== undefined
     || !!h.tasks?.code?.models
     || !!h.tasks?.routine?.models
     || !!h.tasks?.review?.models)
 export const OWN_CLEAR = {
-  factory: { tasks: null, retries: null },
+  factory: { tasks: null },
   tasks: { code: { models: null }, routine: { models: null }, review: { models: null } },
 }
 // Its values in the edited layer (app: the app layer's, else the default; the host's: its own, else the app's) and each
@@ -58,11 +55,9 @@ export function policyOf(v: Pick<SettingsView, 'app' | 'host'>, app: boolean) {
   const builder: AgentConfig = code[0] ?? { agent: 'claude' }
   return {
     builder,
-    retries: own?.retries ?? v.app?.factory?.retries ?? FACTORY_DEFAULTS.retries,
     review: review.some((e) => !e.off),
     // entry 1 of the builder list; the others stay
     builderPatch: (c: AgentConfig) => codePatch([c, ...code.slice(1)]),
-    retriesPatch: (n: number) => patchAt('retries', n),
     // the list never empty (lineModels: the default reviewers); off: every entry off, and hostd parks each diff for
     // the human, as an empty list falls back to the defaults; on: every entry on again
     reviewPatch: (on: boolean) =>

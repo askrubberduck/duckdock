@@ -9,11 +9,12 @@ import {
   classLimits,
   DEAD,
   ENDS,
-  factoryClasses,
   FACTORY_CLASS,
   FACTORY_DEFAULTS as DEFAULTS,
+  FACTORY_CLASSES,
   FACTORY_HEAD,
   FACTORY_KINDS,
+  FACTORY_LOOP,
   FACTORY_REVISE,
   factOf,
   FACTORY_ROUTE,
@@ -158,7 +159,7 @@ export const fallbackOf = <A>(order: { agent: A }[], n: number, out: boolean[], 
 }
 // An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
 export const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig) => {
-  const k = classLimits(r.class ?? c.class ?? FACTORY_CLASS, c)
+  const k = classLimits(r.class ?? FACTORY_CLASS, c)
   return {
     ...k,
     maxUsd: Math.min(k.maxUsd, r.max_usd ?? Infinity),
@@ -178,7 +179,7 @@ export const overOf = (
     ? because('turns', { n: turns })
     : r.cost_usd > usd
       ? because('usd', { usd })
-      : stall !== undefined && stall >= c.stallTurns
+      : stall !== undefined && stall >= FACTORY_LOOP.stallTurns
         ? because('stall', { n: stall })
         : null
 }
@@ -188,7 +189,7 @@ export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns withou
 
 // A defect, a failed check, review or acceptance goes back to the builder while the item has a retry left; past
 // them, to the human.
-export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
+export const retryLeft = (r: Pick<ItemRow, 'attempts'>) => r.attempts < FACTORY_LOOP.retries
 
 // A wip place (tick): one working, claimed or reviewing holds it; finished before started, one waiting for the human
 // holds it too while it has a chat. One starting (reading its ticket, still queued, its project/key in busy) counts too;
@@ -358,13 +359,12 @@ export const zoneOf = (
 // items. A race's twin dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
 export const routeFrom = (
   project: ProjectId,
-  c: FactoryConfig | null,
   moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
   rows: (Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>
     & Partial<Pick<ItemRow, 'why'>>)[],
   now: number,
 ): FactoryRoute => {
-  const minN = c?.route?.minN ?? FACTORY_ROUTE.minN,
+  const { minN } = FACTORY_ROUTE,
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
     ends = new Map<string, FactoryState>()
   for (const l of moves) last.set(`${l.key}\n${l.run}`, l)
@@ -394,7 +394,6 @@ export const routeFrom = (
     project,
     days: FACTORY_ROUTE.days,
     minN,
-    auto: !!c?.route?.auto,
     kinds: [...new Set([...by.values()].map((m) => m.kind))].sort(byKind).map((kind) => ({
       kind,
       ...rankRoute(
@@ -603,9 +602,9 @@ export const kindsFrom = (c: Pick<FactorySettings, 'kinds'> | null | undefined):
     ]),
   ),
 })
-// A class name checked against the project's classes (c: its factory settings).
-export const classIn = (c: Pick<FactorySettings, 'classes'> | null | undefined, v: string) => {
-  const ks = Object.keys(factoryClasses(c))
+// A class name checked against the built-in classes.
+export const classIn = (v: string) => {
+  const ks = Object.keys(FACTORY_CLASSES)
   if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
   return v
 }

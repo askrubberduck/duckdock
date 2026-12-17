@@ -9,11 +9,10 @@ import {
   providerOf,
   DECIDE_QUESTIONS,
   DECIDE_VERDICTS,
-  decidePass,
+  FACTORY_CLASSES,
   FACTORY_DECIDE,
   type DecideQuestion,
   OFF_LINE,
-  factoryClasses,
   FACTORY_WATCH,
   gateSpec,
   type GateConfig,
@@ -77,7 +76,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     flip,
     get,
     halted,
-    kindsOf,
     log,
     ownedChat,
     park,
@@ -317,12 +315,14 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   async function watchRun(
     project: ProjectId,
     gate: GateConfig,
-    w: typeof FACTORY_WATCH,
     ctx: string,
     points: readonly (readonly [string, string])[],
     pay: (usd: number) => void,
   ) {
-    const asker = askerOf(gate, modelEnv(project, 'factory: watch'), w.votes, { pay, stopped: () => cx.down }),
+    const asker = askerOf(gate, modelEnv(project, 'factory: watch'), FACTORY_WATCH.votes, {
+        pay,
+        stopped: () => cx.down,
+      }),
       spec = gateSpec(gate)
     // p: the raw probability, compared; the stored one is rounded for display.
     let last: NonNullable<FactoryDecision['watch']> | null = null,
@@ -339,10 +339,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         model: spec,
       }
       p = a.p
-      if (a.answer !== 'ok' || !(a.p >= w.pass)) break // !(>=): a NaN is never sure
+      if (a.answer !== 'ok' || !(a.p >= FACTORY_WATCH.pass)) break // !(>=): a NaN is never sure
       passed++
     }
-    return { last: last!, p, ok: passed === points.length, no: last!.answer === 'no' && p >= w.pass } // no: a sure one
+    return { last: last!, p, ok: passed === points.length, no: last!.answer === 'no' && p >= FACTORY_WATCH.pass } // no: a sure one
   }
   // The watch on a product's decision (watchRun; a revision past the revise rule's upper bound: the human's, between
   // its halves: REVISE_POINT first). Not admitted: the human's, its answer kept (shadow). All ok: in effect (a go
@@ -367,12 +367,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           'confirm',
           `revises #${d.revises} to ${d.verdict}: ${z.n} task(s), $${+z.usd.toFixed(2)}, over the revise rule`,
         )
-      const w = { ...FACTORY_WATCH, ...c.watch },
-        ctx = settings.redact(watchContext(d, c)) // all of it: the goal is the owner's text, and may quote a secret
+      const ctx = settings.redact(watchContext(d, c)) // all of it: the goal is the owner's text, and may quote a secret
       const run = await watchRun(
         d.project,
         gate,
-        w,
         ctx,
         z?.zone === 'grey' ? [REVISE_POINT, ...ASKED] : ASKED,
         (usd) => void store.addWatchUsd(id, usd),
@@ -426,17 +424,17 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           'confirm',
           `revises #${now.revises} to ${now.verdict}: the watch finds it not safe without you`,
         )
-      if (last.answer !== 'no' || !(p >= w.pass))
+      if (last.answer !== 'no' || !(p >= FACTORY_WATCH.pass))
         return handBack(now, 'unsure', `${now.verdict}: the watch is not sure (${last.point})`)
       const n = (switches(d.project).blocks ?? 0) + 1,
         r = openOf(now)!
-      flip(d.project, { blocks: n, ...(n >= w.blocks && { paused: true }) })
+      flip(d.project, { blocks: n, ...(n >= FACTORY_WATCH.blocks && { paused: true }) })
       handBack(
         now,
         'blocked',
         `${now.verdict} blocked by the watch (${last.point})${last.reason ? `: ${gist(last.reason)}` : ''}`,
       )
-      if (n >= w.blocks) log(r, r.state, r.state, `autopass paused: ${n} decisions blocked in a row`)
+      if (n >= FACTORY_WATCH.blocks) log(r, r.state, r.state, `autopass paused: ${n} decisions blocked in a row`)
     } catch (e) {
       if (cx.down) return // stopped mid-call (decide's stopped): the db is closing
       const d = store.decision(id)
@@ -496,7 +494,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (!gate) return null
     const spec = gateSpec(gate),
       [e, before] = store.watchEvals(project)
-    return admissionFrom(spec, pinned(spec), { ...FACTORY_WATCH, ...c!.watch }, e, before)
+    return admissionFrom(spec, pinned(spec), FACTORY_WATCH, e, before)
   }
   // The recorded set: the product's decisions the human answered, the latest 50; ok: the human's (confirmed, or its own
   // later verdict on the matter the product's). One the watch put in effect has no human answer, one without its
@@ -518,7 +516,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (evaluating.has(project)) throw new Error('the watch of this project is being evaluated already')
     evaluating.add(project)
     try {
-      const w = { ...FACTORY_WATCH, ...c.watch }
       let n = 0,
         agree = 0
       const spec = gateSpec(gate),
@@ -527,7 +524,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         const run = await watchRun(
           project,
           gate,
-          w,
           settings.redact(watchContext(d, c)),
           ASKED,
           (u) => void store.addEvalUsd(row, u),
@@ -556,10 +552,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       ? {
           gate: d.model,
           spec: gateSpec(d.model),
-          admit: d.admit ?? FACTORY_DECIDE.admit,
-          admitN: d.admitN ?? FACTORY_DECIDE.admitN,
-          votes: d.votes ?? FACTORY_DECIDE.votes,
-          pass: (q: string) => decidePass(c, q as DecideQuestion),
+          ...FACTORY_DECIDE,
         }
       : null
   }
@@ -598,7 +591,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       took: Record<string, string> = {}
     let p: number | null = null
     for (const a of out.answers) {
-      const ok = a.answer !== UNCLEAR && a.p >= dc.pass(a.id),
+      const ok = a.answer !== UNCLEAR && a.p >= dc.pass,
         outcome = !ok ? 'unsure' : !advice && admitted(r.project, a.id, dc) ? 'applied' : 'shadow'
       if (outcome === 'applied') ((took[a.id] = a.answer), (p = Math.min(p ?? 1, a.p)))
       store.putFast({
@@ -626,7 +619,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       r,
       r.state,
       r.state,
-      `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass(a.id) ? ' (shadow)' : ''}`).join(', ')}`,
+      `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass ? ' (shadow)' : ''}`).join(', ')}`,
     )
     setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
     return { took, p }
@@ -670,16 +663,15 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         options: ['none', ...open.map((x) => x.key as string)],
       },
     ]
-    // class: asked once an item, while it has none and its kind sets none
-    const ks = factoryClasses(c)
-    if (r0.class == null && !kindsOf(r0.project, c)[r0.kind]?.class)
+    // class: asked once an item, while it has none
+    if (r0.class == null)
       qs.push({
         id: 'class',
         type: 'choice',
-        text: `Which class of task is it, by the work and the risk it takes? ${Object.entries(ks)
+        text: `Which class of task is it, by the work and the risk it takes? ${Object.entries(FACTORY_CLASSES)
           .map(([k, x]) => `${k}: up to ${x.maxTurns ?? c.maxTurns} agent turns and $${x.maxUsd ?? c.maxUsd}`)
           .join('; ')}.`,
-        options: Object.keys(ks),
+        options: Object.keys(FACTORY_CLASSES),
       })
     return {
       qs,
@@ -893,7 +885,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           const x = await ask(d.matter, [JSON.parse(d.journal!) as Question], a)
           if (cx.down) throw new Error('hostd is stopping')
           const y = x.answers[0]!,
-            sure = y.answer !== UNCLEAR && y.p >= dc.pass(q)
+            sure = y.answer !== UNCLEAR && y.p >= dc.pass
           store.addEvalUsd(row, x.usd)
           n++
           if (sure && (label === '!none' ? y.answer !== 'none' : y.answer === label)) agree++

@@ -25,7 +25,6 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
   project: asProjectId('p'),
   days: 30,
   minN: 5,
-  auto: false,
   kinds: [{ kind: 'code', models: [{ agent: 'claude', model, k, n, lo: 0, hi: 1, usd, usdPerOk: null }], best: null }],
 })
 const sys = (cpuUsage: number): HostSystem => ({

@@ -9,7 +9,7 @@ import {
   OFF_LINE,
   FACTORY_JUDGMENTS,
   FACTORY_PROTECTED,
-  factoryClasses,
+  FACTORY_CLASSES,
   FACTORY_CLASS,
   FACTORY_PROTECTED_CLASS,
   type FactoryClassBy,
@@ -82,20 +82,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     set(r, { class: cls, class_by: by })
     if (by !== 'default') log(r, r.state, r.state, `class ${cls} (${by})`) // the default's: no news
   }
-  // An item's class, set once: decide's answer (one of the project's classes), else its kind's, else the default.
+  // An item's class, set once: decide's answer (one of the built-in classes), else the default.
   const fixClass = (r: ItemRow, answer?: string) => {
     if (must(r.project, r.key).class != null) return
-    const c = config(r.project),
-      kind = kindsOf(r.project, c)[r.kind]?.class
-    if (answer && Object.hasOwn(factoryClasses(c), answer)) return setClass(r, answer, 'decide')
-    if (kind) return setClass(r, kind, 'kind')
-    setClass(r, c?.class ?? FACTORY_CLASS, 'default')
+    if (answer && Object.hasOwn(FACTORY_CLASSES, answer)) return setClass(r, answer, 'decide')
+    setClass(r, FACTORY_CLASS, 'default')
   }
-  // A branch touching a protected path: its class raised to protectedClass, never lowered, the human's kept.
+  // A branch touching a protected path: its class raised to FACTORY_PROTECTED_CLASS, never lowered, the human's kept.
   const raiseClass = (r: ItemRow) => {
-    const c = config(r.project),
-      to = c?.protectedClass ?? FACTORY_PROTECTED_CLASS,
-      order = Object.keys(factoryClasses(c)),
+    const to = FACTORY_PROTECTED_CLASS,
+      order = Object.keys(FACTORY_CLASSES),
       now = must(r.project, r.key)
     if (now.class_by === 'human' || now.class === to) return
     if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
@@ -625,7 +621,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
       throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
-    if (p.class !== undefined) classIn(config(r.project), p.class)
+    if (p.class !== undefined) classIn(p.class)
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
@@ -814,8 +810,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           b = mods().builderOf({ project: proj.id, kind, class: get(proj.id, key)?.class ?? null }, c) ?? {
             agent: 'claude' as const,
             why: undefined,
-          },
-          k = ks[kind]
+          }
         const queued = store.queuedCount(proj.id)
         // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow
         // while its question is not admitted (no decide model: every one).
@@ -839,7 +834,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           line: {
             agent: b.agent,
             model: b.model ?? null,
-            route: !!b.why || (!k?.builder && !!c.route?.auto),
+            route: !!b.why,
             reviewers: reviewerPool(c, b.agent),
             maxTurns: c.maxTurns,
             maxUsd: c.maxUsd,
@@ -937,7 +932,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       setClass(p: Params<'factory.class'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
         if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
-        setClass(r, classIn(config(r.project), p.class), 'human')
+        setClass(r, classIn(p.class), 'human')
         return mods().view(must(r.project, r.key))
       },
       // The human's verdict at the gate (gateBy), journaled.

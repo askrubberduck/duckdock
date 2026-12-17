@@ -1,6 +1,6 @@
 import { answerWord, fp, type Rung, rungsOf, type stagesOf } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { decidePass, watchPass, type FactorySettings } from '../../protocol.ts'
+import { FACTORY_DECIDE, FACTORY_WATCH } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Cell, FILL_MS } from './pop.ts'
@@ -29,8 +29,8 @@ export const cutCells = (l: Cell[], w: number): Cell[] => {
 }
 // A fact's colour by its factRole (the inspector's scale).
 export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, muted: C.faint } as const
-// A decision's bar: p on 0.5…1 in five cells of eighth blocks, ┃ the pass mark (the configured pass, decidePass or
-// watchPass) between the cells it falls between; a shadow answer (not admitted) a ghost, ▓ ░ and ┆. Its colour: ok at
+// A decision's bar: p on 0.5…1 in five cells of eighth blocks, ┃ the pass mark (FACTORY_DECIDE's or
+// FACTORY_WATCH's pass) between the cells it falls between; a shadow answer (not admitted) a ghost, ▓ ░ and ┆. Its colour: ok at
 // its pass and up, else warn; a shadow faint. at: it fills from then (FILL_MS), the cells past the mark after it.
 const EIGHTH = '▏▎▍▌▋▊▉█'
 function decisionBar(p: number, admitted: boolean, pass: number, at?: number): Cell[] {
@@ -75,13 +75,12 @@ const answerMark = (q: string, v: string | null): Cell => {
       : ['✓', C.ok]
 }
 // The matter's rungs (rungsOf), each its kind: decide's answers, each its question, its bar (decisionBar at its
-// configured pass), p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n
+// pass), p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n
 // answers, the rest …); the product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p →
 // its outcome (… while it still watches), or … alone; the human's, … while it waits for them, or their answer; else settled · verdict ·
 // who. typeAt: when a decision came (motion.ts decide), the bars fill one after another, 150 ms apart.
 export function stageRungs(
   s: ReturnType<typeof stagesOf>,
-  c: FactorySettings | undefined,
   typeAt?: number,
   bars = true,
   n = s.fast.length,
@@ -99,7 +98,7 @@ export function stageRungs(
                 p = x.p ?? 0
               return [
                 [`${k ? '  ' : ''}${x.question}${bars ? ' ' : ''}`, admitted ? C.dim : C.faint],
-                ...(bars ? decisionBar(p, admitted, decidePass(c, x.question), at(k)) : []),
+                ...(bars ? decisionBar(p, admitted, FACTORY_DECIDE.pass, at(k)) : []),
                 [`${bars ? '' : ' '}${fp(p)}`, admitted ? C.text : C.faint],
                 admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
               ]
@@ -124,7 +123,7 @@ export function stageRungs(
                 : [
                     [`${t('factory.stage.watch')} `, C.dim],
                     [`${r.w.answer} `, r.w.answer === 'ok' ? C.ok : C.warn, 'b'],
-                    ...decisionBar(r.w.p, true, watchPass(c), at(s.fast.length)),
+                    ...decisionBar(r.w.p, true, FACTORY_WATCH.pass, at(s.fast.length)),
                     [` ${fp(r.w.p)}`, C.text],
                     r.now ? [' …', C.faint] : [` → ${t(`factory.outcome.${r.d.outcome}`)}`, C.text],
                   ]

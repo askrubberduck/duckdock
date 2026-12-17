@@ -1,5 +1,5 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
-import { afterAll, afterEach, beforeAll } from 'bun:test'
+import { afterAll, afterEach, beforeAll, onTestFinished } from 'bun:test'
 import {
   chmodSync,
   cpSync,
@@ -36,7 +36,7 @@ import type {
   TrackerArgs,
   Workspace,
 } from '../protocol.ts'
-import { rpcError } from '../protocol.ts'
+import { FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -50,12 +50,40 @@ import { startServer } from './server.ts'
 export const seats = (n: number) => ({
   classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
 })
+// The line's constants as a test sets them (no setting has them): hostd runs in this process and reads
+// FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH at each use. A class's values merge over the built-in one's. The test
+// that tunes puts them back as it ends (cleanup too, for a tune outside a test).
+export type Tune = {
+  retries?: number
+  stallTurns?: number
+  classes?: typeof FACTORY_CLASSES
+  watch?: Partial<typeof FACTORY_WATCH>
+}
+const LOOP = { ...FACTORY_LOOP },
+  WATCH = { ...FACTORY_WATCH },
+  CLASSES = structuredClone(FACTORY_CLASSES)
+const untune = () => {
+  Object.assign(FACTORY_LOOP, LOOP)
+  Object.assign(FACTORY_WATCH, WATCH)
+  for (const k of Object.keys(FACTORY_CLASSES)) delete FACTORY_CLASSES[k]
+  Object.assign(FACTORY_CLASSES, structuredClone(CLASSES))
+}
+export const tune = ({ retries, stallTurns, classes, watch }: Tune) => {
+  try {
+    onTestFinished(untune)
+  } catch {} // outside a test: cleanup's
+  if (retries !== undefined) FACTORY_LOOP.retries = retries
+  if (stallTurns !== undefined) FACTORY_LOOP.stallTurns = stallTurns
+  Object.assign(FACTORY_WATCH, watch)
+  for (const [k, x] of Object.entries(classes ?? {})) FACTORY_CLASSES[k] = { ...FACTORY_CLASSES[k], ...x }
+}
 export { until } from '../test-hostd.ts'
 
 const temps: string[] = []
 export const servers: { stop(): Promise<void> }[] = []
 // Each test file: afterEach(cleanup).
 export async function cleanup() {
+  untune()
   for (const s of servers.splice(0)) await s.stop()
   for (const d of temps.splice(0)) {
     await stopHostd(d) // a test's real hostd (oldHostd, a client's), also when the test failed
@@ -776,10 +804,21 @@ export async function line(
   const c = await client(s.path)
   const { src } = await moveRig()
   const p = await c.call<Project>('project.add', { path: src })
+  const {
+    retries,
+    stallTurns,
+    classes,
+    watch: { model, ...watch } = {},
+    ...own
+  } = factory as Tune & {
+    watch?: { model?: unknown }
+  }
+  tune({ stallTurns: 10, ...seats(0) }) // review: the test's to turn on (seats); a second line keeps the first's retries
+  tune({ retries, stallTurns, classes, watch })
   await c.call('settings.setLocal', {
     project: p.id,
-    patch: { factory: { stallTurns: 10, ...seats(0), ...factory } },
-  }) // review: the test's to turn on (seats)
+    patch: { factory: { ...own, ...(model !== undefined && { watch: { model } }) } },
+  })
   const list = () => c.call<Result<'factory.list'>>('factory.list', { project: p.id })
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
   const reach = (key: string, state: string) =>

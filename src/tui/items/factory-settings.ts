@@ -27,7 +27,6 @@ export type FacSettingsActions = {
   setHosts: (hosts: string[], factory: { wip: number } | { on: boolean | null }) => Promise<unknown>
   clearOwn: (hosts: string[]) => Promise<unknown>
 }
-const ROUNDS = [1, 2, 3]
 const SLOTS = [1, 2, 3, 4]
 const ONS = Object.keys(FAC_ON) as FacOn[]
 const ON_KEY: Record<FacOn, string> = { on: 'o', auto: 'a', off: 'f' }
@@ -61,17 +60,6 @@ export function factorySettingsItems(
           pick: { agents: AGENTS, cur: p.builder, slots, set: (c) => put(p.builderPatch(c)) },
           up: m ?? undefined,
         })),
-    },
-    {
-      id: 'retries',
-      left: t('factorySettings.row.retries'),
-      right: String(p.retries),
-      run: () =>
-        choose(
-          `${t('factorySettings.row.retries')}: ${t('factorySettings.hint.retries')}`,
-          ROUNDS.join(' · '),
-          Object.fromEntries(ROUNDS.map((n) => [String(n), () => run(put(p.retriesPatch(n)))])),
-        ),
     },
     ...(own.length
       ? [

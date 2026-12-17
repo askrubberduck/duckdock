@@ -312,7 +312,7 @@ test("factory settings from the host popup: the policy rows, then a group's slot
   await h.until('the host popup', (s) => s.includes('Factory settings'))
   await h.type('Factory settings')
   await h.keys('Enter')
-  await h.until('its rows', (s) => s.includes('Factory settings · local') && /Review rounds\s+2/.test(s))
+  await h.until('its rows', (s) => s.includes('Factory settings · local') && s.includes('Builder model'))
   await h.type('Main · 2')
   await h.keys('Enter')
   await h.until('its choice', (s) => s.includes('a By project'))

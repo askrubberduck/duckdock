@@ -258,8 +258,6 @@ describe("the product's decisions", () => {
       project: p.id,
       patch: {
         factory: {
-          stallTurns: 10,
-          ...seats(0),
           wip: 3,
           product: { role: 'pm' },
           watch: { model: GATE },

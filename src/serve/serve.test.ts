@@ -830,11 +830,11 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     await c.setDock({ groupSteps: null })
     expect(loadouts.at(-1)!.groupSteps).toBe(true)
     // A patch merges into the file, checked whole; null deletes.
-    expect((await c.setDock({ factory: { maxUsd: 5, retries: 1 } })).dock).toEqual({
+    expect((await c.setDock({ factory: { maxUsd: 5, proposals: 1 } })).dock).toEqual({
       branchPrefix: 'x/',
-      factory: { maxUsd: 5, retries: 1 },
+      factory: { maxUsd: 5, proposals: 1 },
     })
-    expect((await c.setDock({ factory: { retries: null } })).dock).toEqual({
+    expect((await c.setDock({ factory: { proposals: null } })).dock).toEqual({
       branchPrefix: 'x/',
       factory: { maxUsd: 5 },
     })

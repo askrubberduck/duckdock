@@ -69,7 +69,7 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
       : []
     return [
       ...head,
-      ...stageRungs(st.s, st.config, undefined, true, st.s.fast.length, room - 20).map((r): Cell[] =>
+      ...stageRungs(st.s, undefined, true, st.s.fast.length, room - 20).map((r): Cell[] =>
         cutCells([[`${RUNG[r.kind]} `, C.faint], ...r.cells], room),
       ),
     ]

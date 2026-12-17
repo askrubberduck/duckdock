@@ -2788,8 +2788,6 @@ export const en = {
   'factorySettings.lead': 'One policy for all projects. Hosts set only their slots.',
   'factorySettings.row.builder': 'Builder model',
   'factorySettings.hint.builder': 'The first model of the builder list. The others replace it when it is out.',
-  'factorySettings.row.retries': 'Review rounds',
-  'factorySettings.hint.retries': 'How many times the agent fixes defects itself before it calls you.',
   'factorySettings.row.check': 'Project checks',
   'factorySettings.hint.check': 'Each project names its check scripts in its settings file.',
   'factorySettings.row.review': 'Cross-model review',
