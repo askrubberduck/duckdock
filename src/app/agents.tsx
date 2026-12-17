@@ -958,6 +958,7 @@ export function AgentsPage({
   const host = h.name
   const planS = useSave(),
     streamS = useSave(),
+    suggestS = useSave(),
     groupS = useSave(),
     styleS = useSave(),
     steerS = useSave(),
@@ -1102,6 +1103,24 @@ export function AgentsPage({
             />
           </Row>
           <Err e={streamS.err} />
+          <Row
+            id="suggest"
+            title={t('settings.suggest')}
+            desc={t('settings.suggestAll')}
+            mark={<Mark s={suggestS} />}
+          >
+            <Seg
+              name="suggest"
+              label={t('settings.suggest')}
+              value={dock?.suggest ? 'on' : 'off'}
+              onChange={(v) => suggestS.go(() => saveDock({ suggest: v === 'on' || null }))}
+              options={[
+                { value: 'off', label: t('settings.switchOff') },
+                { value: 'on', label: t('settings.switchOn') },
+              ]}
+            />
+          </Row>
+          <Err e={suggestS.err} />
           <Row
             id="group-steps"
             title={t('settings.groupSteps')}

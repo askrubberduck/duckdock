@@ -229,6 +229,13 @@ export const codexResult = {
     sandbox: obj({ type: z.literal('readOnly'), networkAccess: z.literal(false) }),
   }),
   turn: obj({ turn: id }), // turn/start and review/start
+  // thread/sample: one response on an ephemeral fork of the thread; text null when it tried a tool or said nothing
+  sample: obj({
+    text: s.nullable(),
+    inputTokens: n.nullable(),
+    cachedInputTokens: n.nullable(),
+    outputTokens: n.nullable(),
+  }),
   // hooks/list of a thread: its hooks, sessionFlags those of thread/start's config, trusted once state names their hash
   hooks: obj({
     data: list(obj({ hooks: list(obj({ key: s, source: s, eventName: s, currentHash: s, trustStatus: s })) })),

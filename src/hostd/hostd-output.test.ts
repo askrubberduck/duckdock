@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { SessionEvent } from '../protocol.ts'
+import { fake } from '../adapters/fake.ts'
+import type { AdapterStart, SessionEvent } from '../protocol.ts'
 import { chat, cleanup, client, start, temp, types, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -121,5 +122,24 @@ test("output: a background task's call streams past its turn; taskOutput reads i
     text: 'started\nlistening on 3000\n',
     truncated: false,
   })
+  c.close()
+})
+
+// The app layer's suggest switch reaches a paid agent's chat, read as it changes; claude suggests at no cost, unasked.
+test('suggest: the app switch reaches a codex chat live; a claude chat gets none', async () => {
+  const starts = new Map<string, AdapterStart>()
+  const { path } = await start(await temp(), async (o) => (starts.set(o.cwd, o), fake(o)))
+  const c = await client(path)
+  const codex = await chat(c, await temp(), 'folder', { agent: 'codex' })
+  const claude = await chat(c, await temp(), 'folder')
+  for (const s of [codex, claude]) {
+    await c.call('session.send', { session: s.id, text: 'hi' })
+    await waitStatus(c, s.id, 'idle')
+  }
+  const on = starts.get(codex.workspace.dir)!.suggest!
+  expect(on()).toBe(false) // off by default
+  await c.call('settings.dock', { dock: { suggest: true } })
+  expect(on()).toBe(true)
+  expect(starts.get(claude.workspace.dir)!.suggest).toBeUndefined()
   c.close()
 })

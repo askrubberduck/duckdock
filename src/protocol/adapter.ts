@@ -98,6 +98,9 @@ export interface AdapterStart {
   instructions?: string // project prompt
   trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number // the chat's stored cost, for an agent whose cost total resumes from its transcript
+  // The human's next-message suggestion switch (settings.suggest), read after each turn: present only for an agent
+  // whose suggestion costs a request (AGENT_TRAITS suggest 'paid').
+  suggest?: () => boolean
   // duckdock's own MCP server (`duckdock mcp`, stdio), named "duckdock", added beside the user's: present when hostd
   // can serve its calls. env: on top of what the agent gives a stdio server.
   mcp?: { command: string; args: string[]; env: Record<string, string> }

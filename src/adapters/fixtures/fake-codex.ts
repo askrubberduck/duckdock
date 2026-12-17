@@ -9,6 +9,8 @@
 // turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay.
 // hooks/list lists the PreToolUse hook of a thread's thread/start config, trusted once its hooks.state names the hash.
 // FAKE_CODEX_STEER_LATE=n: the first n turn/steer wait; the n-th ends the turn, then each of them is refused (no turn).
+// thread/sample answers a two-line text and its tokens after FAKE_CODEX_SAMPLE_MS (default 0); thread/sample/cancel
+// refuses it at once.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -34,6 +36,7 @@ let starts = 0;
 const late: number[] = [];
 const configs: Record<string, any> = {};
 const HOOK = "/<session-flags>/config.toml:pre_tool_use:0:0";
+const samples = new Map<number, Timer>();
 for await (const line of console) {
   const m = line.trim() ? JSON.parse(line) : {};
   if (m.id === undefined) continue;
@@ -47,6 +50,17 @@ for await (const line of console) {
     const it = turn.map((l) => JSON.parse(l).params?.item).find((x) => x?.processId === m.params.processId);
     console.log(JSON.stringify({ id: m.id, result: { terminated: !!it } }));
     if (it) console.log(JSON.stringify({ method: "item/completed", params: { threadId: m.params.threadId, turnId: "tu-1", item: { ...it, status: "failed", exitCode: 143 } } }));
+    continue;
+  }
+  if (m.method === "thread/sample") {
+    const sample = { sourceTurnId: m.params.expectedTurnId, responseId: "r-1", text: " Run the tests\nthen push", inputTokens: 100, cachedInputTokens: 80, outputTokens: 5 };
+    samples.set(m.id, setTimeout(() => (samples.delete(m.id), console.log(JSON.stringify({ id: m.id, result: sample }))), Number(process.env.FAKE_CODEX_SAMPLE_MS ?? 0)));
+    continue;
+  }
+  if (m.method === "thread/sample/cancel") {
+    clearTimeout(samples.get(m.params.requestId));
+    if (samples.delete(m.params.requestId)) console.log(JSON.stringify({ id: m.params.requestId, error: { code: -32800, message: "sample cancelled" } }));
+    console.log(JSON.stringify({ id: m.id, result: {} }));
     continue;
   }
   if (m.method === "hooks/list") {

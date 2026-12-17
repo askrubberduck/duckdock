@@ -54,6 +54,7 @@ import { codexTurnTokens, mapCodexNotification, mapNote, pathName, rateLimitsOf 
 import { isStep } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { RpcReplyError } from './rpc.ts'
+import { SUGGEST, suggestionOf } from './suggest.ts'
 import { addTokens, zeroTokens } from './turn-usage.ts'
 import { limitOrError, limitReset } from './usage-limit.ts'
 
@@ -450,6 +451,38 @@ export const codex: AdapterFactory = async (opts) => {
   let plan = !!opts.plan,
     planned = false
   let proposal: { id: string; text: string } | undefined
+  // The next-message suggestion (opts.suggest): one thread/sample after a completed turn, on an ephemeral fork that keeps
+  // the thread's model and prompt cache. A turn that starts meanwhile cancels it. Its tokens go on the next turn's
+  // usage, on the model it ran (the turn's, if the thread's is not known yet). ponytail: a cancelled sample's tokens, and
+  // those of a chat stopped before its next turn, are lost.
+  let sampling: number | null = null // the running sample's request id
+  let sampled = new Map<string, TokenCounts>()
+  const unsample = () => {
+    if (sampling === null) return
+    void call('thread/sample/cancel', { requestId: sampling }).catch(() => {})
+    sampling = null
+  }
+  function suggest(turnId: string) {
+    const m = model
+    let id = 0
+    call(
+      'thread/sample',
+      { threadId, expectedTurnId: turnId, prompt: SUGGEST, stream: false, effort: 'low' },
+      (x) => (sampling = id = x),
+    ).then(
+      (r) => {
+        const x = parse(CX.sample, r, 'codex thread/sample')
+        const cached = x.cachedInputTokens ?? 0
+        const req = { in: (x.inputTokens ?? 0) - cached, out: x.outputTokens ?? 0, cacheRead: cached, cacheWrite: 0 }
+        sampled.set(m ?? '', addTokens(sampled.get(m ?? '') ?? zeroTokens(), req))
+        if (sampling !== id) return // a turn began
+        sampling = null
+        const text = suggestionOf(x.text)
+        if (text) opts.emit({ type: 'suggestion', text })
+      },
+      () => void (sampling === id && (sampling = null)),
+    )
+  }
   const items = new Map<string, CodexItem>() // the running turn's started items, for approvals naming one
   const started = new Set<string>()
   // A unified exec terminal (a commandExecution with a processId) the agent polls, or that its turn leaves running, is a
@@ -564,6 +597,16 @@ export const codex: AdapterFactory = async (opts) => {
     opts.emit({ type: 'mcp', servers: [...mcps.values()] })
   }
   function onNotification(n: CodexNotification) {
+    // The turn to suggest after: plan mode, a read-only chat and a turn that did not complete get no suggestion.
+    const suggests =
+      n.method === 'turn/completed'
+      && n.params.turn.status === 'completed'
+      && !plan
+      && !planned
+      && !opts.readOnly
+      && opts.suggest?.()
+        ? n.params.turn.id
+        : undefined
     const { method, params } = n
     if (method === 'serverRequest/resolved') return withdrawn(params.requestId) // a sub-agent's too
     // another thread's running turn (a sub-agent's, at any depth): a shared stop interrupts each
@@ -609,6 +652,7 @@ export const codex: AdapterFactory = async (opts) => {
         subTask(t, sub, 'running')
       }
     if (method === 'turn/started') {
+      unsample()
       if (!turn) turn = Promise.resolve(params.turn.id) // a compaction's turn, or one we did not start: later sends steer it
       opts.emit({ type: 'turn_started' }) // hostd opens a turn unless one is open (a send's, a compaction's)
     }
@@ -663,6 +707,17 @@ export const codex: AdapterFactory = async (opts) => {
       const m = routed ?? sent ?? model // the model this turn ran (the override sticks from here)
       if (before && total && m)
         usage = [...ran, { model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) }]
+      if (sampled.size) {
+        usage ??= []
+        for (const [x, t] of sampled) {
+          const k = x || m
+          if (!k) continue
+          const i = usage.findIndex((u) => u.model === k) // one row a model (usage.ts's conflict key)
+          if (i < 0) usage.push({ model: k, tokens: t })
+          else usage[i] = { ...usage[i]!, tokens: addTokens(usage[i]!.tokens, t) }
+        }
+        sampled = new Map()
+      }
       before = long = undefined
       ran = []
       turn = null
@@ -686,6 +741,8 @@ export const codex: AdapterFactory = async (opts) => {
           : e,
       )
     }
+    // the main thread's turn (another's returned above), none begun since: a queued send's starts as it ends
+    if (suggests && !turn) suggest(suggests)
   }
 
   const server = connect(opts, {
@@ -789,6 +846,7 @@ export const codex: AdapterFactory = async (opts) => {
     )
   // A turn started by run: a failure ends it here (no turn/completed will follow), after undo.
   const begin = (run: () => Promise<unknown>, undo: () => void) => {
+    unsample()
     turn = opts
       .beforeTool()
       .then(run)
@@ -933,6 +991,7 @@ export const codex: AdapterFactory = async (opts) => {
     },
     async stop() {
       stopped = true
+      unsample()
       if (opts.shared) {
         // A shared process outlives the chat: its asks answered, its turn interrupted and waited for (a bounded wait),
         // then its threads unsubscribed, so codex unloads them; the agent runs nothing once the chat stopped.

@@ -589,6 +589,69 @@ test('codex slash commands: /review, then the enabled skills; an untrusted proje
   expect(await names(true)).toEqual(['review', 'fix-it'])
 })
 
+// The next-message suggestion: a thread/sample after a completed turn, its tokens on the next turn's usage.
+test('codex suggests the next message after a completed turn; the next turn bills its tokens', async () => {
+  const file = join(await temp(), 'log')
+  const { a, log } = await fakeCodex(
+    { suggest: () => true },
+    { FAKE_CODEX_TURN: 'codex-plan.jsonl', FAKE_CODEX_MODEL: 'gpt-6.1-sol', FAKE_CODEX_LOG: file },
+  )
+  try {
+    await a.send('hi')
+    expect(await until(() => log.find((e) => e.type === 'suggestion'))).toEqual({
+      type: 'suggestion',
+      text: 'Run the tests',
+    })
+    expect((await jsonl(file)).find((m) => m.method === 'thread/sample').params).toEqual({
+      threadId: 'th-1',
+      expectedTurnId: 'tu-1',
+      prompt: expect.stringContaining('most likely next message'),
+      stream: false,
+      effort: 'low',
+    })
+    await a.send('hang')
+    await until(() => log.filter((e) => e.type === 'turn_started').length === 2)
+    await a.interrupt()
+    await until(() => log.filter((e) => e.type === 'turn_complete').length === 2)
+    expect(log.filter((e) => e.type === 'turn_complete')[1]).toMatchObject({
+      usage: [{ model: 'gpt-6.1-sol', tokens: { in: 20, out: 5, cacheRead: 80, cacheWrite: 0 } }],
+    })
+  } finally {
+    await a.stop()
+  }
+})
+
+test('codex: a send cancels a running sample; the switch off or plan mode makes none', async () => {
+  const file = join(await temp(), 'log')
+  const { a, log } = await fakeCodex(
+    { suggest: () => true },
+    { FAKE_CODEX_TURN: 'codex-plan.jsonl', FAKE_CODEX_LOG: file, FAKE_CODEX_SAMPLE_MS: '5000' },
+  )
+  try {
+    await a.send('hi')
+    await until(async () => (await jsonl(file)).some((m) => m.method === 'thread/sample'))
+    await a.send('hang')
+    await until(async () => (await jsonl(file)).some((m) => m.method === 'thread/sample/cancel'))
+    await a.interrupt()
+    await until(() => log.filter((e) => e.type === 'turn_complete').length === 2)
+    expect(log.some((e) => e.type === 'suggestion')).toBe(false)
+  } finally {
+    await a.stop()
+  }
+  for (const o of [{ suggest: () => false }, { suggest: () => true, plan: true }]) {
+    const f = join(await temp(), 'log')
+    const { a, done } = await fakeCodex(o, { FAKE_CODEX_TURN: 'codex-plan.jsonl', FAKE_CODEX_LOG: f })
+    try {
+      await a.send('hi')
+      await done
+      await Bun.sleep(100)
+      expect((await jsonl(f)).map((m) => m.method)).not.toContain('thread/sample')
+    } finally {
+      await a.stop()
+    }
+  }
+})
+
 // The switch to default for the work turn: conformance.test.ts, the plan row.
 test('codex offers the main thread’s completed plan, not a sub-agent’s', async () => {
   const { a, log, done } = await fakeCodex({ plan: true }, { FAKE_CODEX_TURN: 'codex-plan.jsonl' })

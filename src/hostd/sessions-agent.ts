@@ -213,6 +213,10 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       return factory(s.agent)({
         ...plain,
         resume: resumed ?? undefined,
+        // a paid suggestion only where the human writes: no role's, reviewer's, read-only or factory chat
+        ...(AGENT_TRAITS[s.agent].suggest === 'paid'
+          && !readsOnly(o)
+          && !o.factoryKey && { suggest: settings.suggest }),
         ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
         spawned: (pid) => (agentPid(pid), scripts.track(pid)),

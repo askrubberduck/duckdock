@@ -111,6 +111,9 @@ export interface AgentTraits {
   keepWarm: boolean
   // The human picks the release channel its own update follows; hostd writes it into its config (AgentModule.setChannel).
   channel: boolean
+  // Its next-message suggestion after a turn (Session.suggestion): free, its own and always on (claude's prompt
+  // suggestions); paid, one more request, made only with the human's switch on (settings.suggest); null: none.
+  suggest: 'free' | 'paid' | null
 }
 
 export const AGENT_TRAITS = {
@@ -168,6 +171,7 @@ export const AGENT_TRAITS = {
     balance: false,
     keepWarm: true,
     channel: true,
+    suggest: 'free',
   },
   codex: {
     exe: 'codex',
@@ -220,6 +224,7 @@ export const AGENT_TRAITS = {
     balance: true,
     keepWarm: false,
     channel: false,
+    suggest: 'paid',
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (hostd/proc.ts vendorData).
   opencode: {
@@ -270,6 +275,7 @@ export const AGENT_TRAITS = {
     balance: false,
     keepWarm: false,
     channel: false,
+    suggest: 'paid',
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
   // login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for agy
@@ -323,6 +329,7 @@ export const AGENT_TRAITS = {
     balance: true,
     keepWarm: false,
     channel: false,
+    suggest: null,
   },
   grok: {
     exe: 'grok',
@@ -369,6 +376,7 @@ export const AGENT_TRAITS = {
     balance: false,
     keepWarm: false,
     channel: false,
+    suggest: null,
   },
 } satisfies Record<AgentKind, AgentTraits>
 
