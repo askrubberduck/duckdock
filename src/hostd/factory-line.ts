@@ -85,7 +85,7 @@ import { git, gitLimits, tryGit } from './git.ts'
 import { limits } from './limits.ts'
 import { priceOf } from './prices.ts'
 import { runFile } from './proc.ts'
-import { runNamed } from './scripts.ts'
+import { runCheck } from './scripts.ts'
 
 // An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
 const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
@@ -589,14 +589,26 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     check_out: null,
   }) // the human's drops out
   // The project's check, in the worktree as its scripts run (scripts.ts): a pass goes to the reviewer (its tail in the
-  // brief), a failure or the cap back to the builder, an attempt as a claim with no commits is. A restart mid-run runs it again.
+  // brief), a failure or the cap back to the builder, an attempt as a claim with no commits is. A restart mid-run runs it
+  // again. A flake (runCheck) passes, its files recorded.
   async function check(r: ItemRow, names: string[]) {
     const dir = db.workspace(r.workspace!)?.dir
     if (!dir) return park(r, because('workspaceGone', {}))
-    const out = await runNamed(settings, r.project, names, dir, limits.factoryCheckMs)
+    store.dropFlakes(r) // a restart's: this run of the round's check records its own
+    const out = await runCheck(settings, r.project, names, dir, limits.factoryCheckMs)
     if (!still(r, 'reviewing')) return
     if (!out.failed) {
-      set(r, { check_out: out.tail })
+      raw.transaction(() => {
+        for (const f of out.flaky ?? []) store.putFlake(r, f.file)
+        set(r, { check_out: out.tail })
+      })()
+      if (out.flaky)
+        log(
+          r,
+          r.state,
+          r.state,
+          `check passed on a rerun of ${out.flaky.map((f) => f.file).join(', ')}: a flake\n${out.flaky.flatMap((f) => f.fails).join('\n')}`,
+        )
       return again(r)
     }
     const how = `${out.failed.name}: ${out.failed.how}`,

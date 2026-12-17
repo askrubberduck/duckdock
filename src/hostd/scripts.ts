@@ -17,6 +17,7 @@ import type {
 } from '../protocol.ts'
 import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
+import { failedFiles } from './factory-policy.ts'
 import { exitOf, killGroup, psRows, runFile } from './proc.ts'
 import { redactStream } from './redact.ts'
 import { type Broadcast, inside, type Settings } from './settings.ts'
@@ -80,7 +81,8 @@ export function namedRun(settings: Settings, project: ProjectId, names: readonly
 // The factory's runs of the project's own scripts ([factory] check, [factory.merge] and [factory.release] test): each
 // [scripts.run.<name>] of names in dir, in order, within ms for them all; fresh (a checkout no workspace set up):
 // [scripts.setup] first, without secrets as a workspace's. The first that fails (exit, timeout, a name the project
-// lacks, a cwd outside dir) ends it: its name and how. tail: the output's end, redacted.
+// lacks, a cwd outside dir) ends it: its name, how and its own output, redacted. tail: the whole output's end, redacted.
+// cap: the limit a timeout names (a later part of one check runs in what is left of it).
 export async function runNamed(
   settings: Settings,
   project: ProjectId,
@@ -88,14 +90,16 @@ export async function runNamed(
   dir: string,
   ms: number,
   fresh = false,
-): Promise<{ tail: string; failed?: { name: string; how: string } }> {
+  cap = ms,
+): Promise<{ tail: string; failed?: { name: string; how: string; out: string } }> {
   const { shell, steps } = namedRun(settings, project, names, fresh),
     end = Date.now() + ms,
     out: string[] = [],
     used: Record<string, string> = {}
   const tail = () => settings.redact(out.join('').trim(), used).slice(-4000)
   for (const s of steps) {
-    const fail = (how: string) => ({ tail: tail(), failed: { name: s.name, how } })
+    let own = ''
+    const fail = (how: string) => ({ tail: tail(), failed: { name: s.name, how, out: settings.redact(own, used) } })
     if (!s.command) return fail('no such script in [scripts.run]')
     const cwd = resolve(dir, s.cwd ?? '.')
     if (!inside(dir, cwd)) return fail(`cwd escapes the checkout: ${s.cwd}`)
@@ -104,10 +108,41 @@ export async function runNamed(
     const left = end - Date.now()
     const o = await runFile([shell, '-lc', s.command], { cwd, env, timeoutMs: Math.max(1, left) })
     out.push(o.stdout, o.stderr)
-    if (o.code === null) return fail(`timed out after ${ms / 1000} s`)
+    own = o.stdout + o.stderr
+    if (o.code === null) return fail(`timed out after ${cap / 1000} s`)
     if (o.code !== 0) return fail(`exit ${o.code}`)
   }
   return { tail: tail() }
+}
+
+// A factory check: runNamed; a step that exits non-zero, whose own output names failed test files beyond doubt
+// (failedFiles), has those files alone run once more by `bun test` in its cwd and env, then the names after it, all in
+// what is left of the one cap ms. That pass is a flake: flaky, the files and their first run's `(fail)` lines. Else, a
+// rerun that fails or no time left: the first run's failure.
+export async function runCheck(
+  settings: Settings,
+  project: ProjectId,
+  names: readonly string[],
+  dir: string,
+  ms: number,
+): Promise<{ tail: string; failed?: { name: string; how: string }; flaky?: { file: string; fails: string[] }[] }> {
+  const end = Date.now() + ms,
+    o = await runNamed(settings, project, names, dir, ms),
+    at = o.failed ? names.indexOf(o.failed.name) : -1,
+    step = at >= 0 ? namedRun(settings, project, [names[at]!]).steps[0] : undefined,
+    files = step && o.failed!.how.startsWith('exit ') ? failedFiles(o.failed!.out) : []
+  const left = () => end - Date.now()
+  if (!step || !files.length || left() <= 0) return o
+  const { env, secrets } = settings.scriptEnv(project, true),
+    again = await runFile(
+      [settings.shell(project), '-lc', 'exec bun test "$@"', 'bun', ...files.map((f) => `./${f.file}`)],
+      { cwd: resolve(dir, step.cwd ?? '.'), env, timeoutMs: Math.max(1, left()) },
+    )
+  if (again.code !== 0 || left() <= 0) return o
+  const rest = await runNamed(settings, project, names.slice(at + 1), dir, left(), false, ms)
+  if (rest.failed) return rest
+  const rerun = settings.redact((again.stdout + again.stderr).trim(), secrets)
+  return { tail: [o.tail, rerun, rest.tail].filter(Boolean).join('\n').slice(-4000), flaky: files }
 }
 
 export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) {
