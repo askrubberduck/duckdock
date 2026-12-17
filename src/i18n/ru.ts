@@ -3431,6 +3431,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.providerOut': '{who} недоступен · следующая проба {at}',
   'factory.providerResume': 'Возобновить',
   'factory.state.queued': 'в очереди',
+  'factory.state.planning': 'план',
   'factory.state.working': 'в работе',
   'factory.state.claimed': 'заявлено',
   'factory.state.reviewing': 'ревью',

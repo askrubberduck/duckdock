@@ -15,7 +15,7 @@ import {
   type sideOf,
 } from '../../client/board.ts'
 import { prOfItem } from '../../client/lane.ts'
-import { clock, clockWidth, FACTORY_LOOK, memberLook } from '../../client/look.ts'
+import { clock, clockWidth, lookOf, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
@@ -83,7 +83,7 @@ export const projectFg = (s: Pick<FeedScope, 'n'>) => SERIES[s.n % SERIES.length
 export function viewsOf(side: Side): View[] {
   const label = (l: Side['labels'][number], done: boolean): View => ({
     f: { k: 'ticket', key: l.key },
-    glyph: l.state ? FACTORY_LOOK[l.state].glyph : '#',
+    glyph: l.state ? lookOf(l.state).glyph : '#',
     name: l.title ? `${l.key} ${l.title}` : l.key,
     fg: l.muted || done ? C.dim : C.text,
     n: l.muted ? 0 : l.unread,
@@ -179,7 +179,7 @@ export function labelHead(item: FactoryItem | undefined, sessions: readonly Sess
   const pr = prOfItem(item),
     b = item.session && sessions.find((s) => s.id === item.session)
   return [
-    [`${FACTORY_LOOK[item.state].glyph} ${t(`factory.state.${item.state}`)}`, C.text],
+    [`${lookOf(item.state).glyph} ${t(`factory.state.${item.state}`)}`, C.text],
     ...(b ? [[` · ${t('board.builder')} ${b.title || b.id}`, C.dim] satisfies Cell] : []),
     ...(item.review
       ? [[` · ${t('board.review')} ${t('board.round', { n: item.review.round })}`, C.dim] satisfies Cell]

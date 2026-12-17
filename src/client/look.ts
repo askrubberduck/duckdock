@@ -124,6 +124,8 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   closed: { glyph: '✕', role: 'gh-danger' },
   dropped: { glyph: '–', role: 'muted' },
 }
+// Its look; a state this client lacks (a newer hostd's state: 0.10.0 adds planning) gets a neutral one, not a crash.
+export const lookOf = (s: FactoryState) => FACTORY_LOOK[s] ?? { glyph: '◌', role: 'muted' }
 // A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },

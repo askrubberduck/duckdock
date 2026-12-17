@@ -3,7 +3,7 @@
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
-import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, type Role, spent } from '../client/look.ts'
+import { CRITERION_LOOK, DISPUTE_GLYPH, lookOf, type Role, spent } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
@@ -113,10 +113,10 @@ export const roleClass = (r: Role) => (r.startsWith('gh-') ? `pr-badge ${r}` : r
 
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span
-    className={`badge fac-state ${roleClass(FACTORY_LOOK[state].role)}`}
+    className={`badge fac-state ${roleClass(lookOf(state).role)}`}
     data-state={state}
   >
-    {FACTORY_LOOK[state].glyph} {t(`factory.state.${state}`)}
+    {lookOf(state).glyph} {t(`factory.state.${state}`)}
   </span>
 )
 
