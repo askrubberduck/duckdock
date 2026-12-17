@@ -336,9 +336,9 @@ describe('the merge facts', () => {
     const script = (command: string) =>
       c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
     await script('exit 4')
-    // ENG-0 ranks first, has its reviewer's pass and no builder chat; ENG-1 waits for its pass (M1)
+    // ENG-0 ranks first, has its reviewer's pass and no builder chat (its copy takes no binding); ENG-1 waits for its pass (M1)
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
-    db.run("UPDATE t SET key = 'ENG-0', rank = 0, session = NULL, reason = 'https://github.com/o/r/pull/8', why = ?", [
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
       JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
     ])
     db.run('INSERT INTO factory_items SELECT * FROM t')

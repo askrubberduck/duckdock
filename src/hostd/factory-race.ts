@@ -17,7 +17,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The race (raceOf): an item's twin put on at its first start, the first of the two to pass review wins and hands its
 // build on, the loser or a twin whose race is over dropped.
 export function createRace(cx: Deps, mods: () => Ctx) {
-  const { db, get, log, transition, must, raw, sessions, patch, settings, store } = cx
+  const { bindings, db, get, log, transition, must, raw, sessions, patch, settings, store } = cx
   // A race (raceOf) at its item's first start: its twin, put on and started at once, its builder the rival. The twin
   // takes a wip place of its own: none free (the project's or the host's), no race. The week cap counts its dollars
   // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
@@ -58,13 +58,9 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     })()
     void mods().start(must(r.project, key))
   }
-  // The columns of a run's build: a twin's win hands them to its item (raced).
+  // The columns of a run's build: a twin's win hands them to its item (raced), its chats' bindings with them (swapRun).
   const BUILD = [
     'workspace',
-    'session',
-    'reviewer',
-    'reviewer_agent',
-    'reviewer_fallback',
     'builder_agent',
     'builder_model',
     'builder_asked',
@@ -76,8 +72,6 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     'seat',
     'dirty',
     'criteria',
-    'review_sent',
-    'review_turns',
     'attempts',
     'turns',
     'stall',
@@ -110,7 +104,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
   // its worktree stays, as any drop's. Its run counts for its builder as one that kept nothing (routeFrom).
   const lose = (r: ItemRow, why: FactoryWhy) => {
     const chats = mods().midChats(r),
-      s = r.session
+      s = bindings.of(r, 'builder')?.session
     if (!transition(r, 'dropped', why)) return // moved meanwhile: its chats stay
     void (async () => {
       for (const x of chats) await sessions.interrupt({ session: x.id }).catch(() => {})

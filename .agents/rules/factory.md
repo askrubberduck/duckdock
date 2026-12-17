@@ -13,7 +13,8 @@ paths:
 # Factory
 
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`) and its parts `src/hostd/factory-store-*.ts`, the one place that holds factory SQL. They own the schema, the row
-  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). The factory
+  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). An item's chats are
+  rows of `factory_chats`, one for each binding (run, role, seat), never columns of the item or its run. The factory
   modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. Only
   `factory-machine.ts` calls `moveItem`.
 - A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes `now` and its
@@ -63,3 +64,7 @@ paths:
   human's: factory.list, counts, metrics and the hub leave it out, and it never writes the tracker. Whatever would give
   it to the human (a park, a question, a dispute, a stop) or its item leaving working, claimed and reviewing drops it
   (`raceOff`), which the router does not count.
+- Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
+  last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
+  transaction as the act (`judge` in `factory-machine.ts`). The tick judges a working item whose idle builder chat
+  has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.

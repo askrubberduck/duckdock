@@ -15,7 +15,7 @@ export const REMIND =
 
 // What the line says to its agents: a run's first prompt, a reviewer's brief, a failed review's rework.
 export function createPrompt(cx: Deps, mods: () => Ctx) {
-  const { config, kindsOf, resultOf, sessions, settings, store } = cx
+  const { bindings, config, kindsOf, resultOf, sessions, settings, store } = cx
   // The kind's instruction (the owner's), after the standard one: the same for every task of the kind.
   const kindBlock = (r: Pick<ItemRow, 'project' | 'kind'>) => {
     const i = kindsOf(r.project)[r.kind]?.instruction?.trim()
@@ -78,6 +78,6 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
       : ''
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
   const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
-    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${r.session && !sessions.feedOffOf(r.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
+    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
   return { blocksOf, briefOf, planBlock, planBrief, promptVer, reworkText }
 }

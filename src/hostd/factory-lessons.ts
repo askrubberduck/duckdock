@@ -12,7 +12,7 @@ import {
 } from '../protocol.ts'
 import { backendOf, word } from './decide.ts'
 import { closestLesson, data, gist, lessonModel, wordsOf } from './factory-policy.ts'
-import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
+import type { ItemRow, LessonRow, RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
@@ -117,9 +117,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
         : ''
       const b = backendOf(gate, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
-      const sec = [r.session, r.reviewer, ...Object.values(rolesIn(r.roles))]
-        .filter(Boolean)
-        .map((id) => sessions.secrets(id!))
+      const sec = store.chatsOf(r).flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
       const ctx = settings.redact(
         `The task ${r.key}:\n${data(titleOf(settings.redact(r.prompt ?? '', ...sec)))}\n\nWhat happened (${what}), duckdock's facts with agents' text:\n${data(`${facts}${diff ? `\ndiffstat: ${diff}` : ''}`)}`,
         ...sec,

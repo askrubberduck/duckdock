@@ -10,6 +10,7 @@ import {
   type TicketDraft,
   type TrackerArgs,
   type TrackerOp,
+  type SessionId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, drafts, editOf, kindOfBody, linkOf, type TicketView } from '../tickets.ts'
@@ -314,7 +315,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       // [[factory.writes]] rule that covers it (never a move) applies it now, journaled (subject write); none: a row of the
       // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
       // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.
-      async write(session: string, op: TrackerOp, args: TrackerArgs): Promise<unknown> {
+      async write(session: SessionId, op: TrackerOp, args: TrackerArgs): Promise<unknown> {
         const from = mods().byChat(session)
         if (!from) throw new Error(`ticket_${op}: this chat builds no item now`)
         if (!(FACTORY_WRITE_OPS as readonly string[]).includes(op))

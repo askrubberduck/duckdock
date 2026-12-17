@@ -13,6 +13,7 @@ import {
   type FactoryItem,
   type FactoryRoute,
   type Post,
+  type ProjectId,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -23,7 +24,7 @@ import { accountProbe, resetAccounts } from './accounts.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-policy.ts'
-import { createFactoryStore } from './factory-store.ts'
+import { createFactoryStore, type ChatRole } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   agent,
@@ -555,17 +556,22 @@ describe("a reviewer's verdict", () => {
         10_000,
         `${key} as wanted`,
       )
+    // a twin's chat by its binding (factory_chats)
+    const bound = (t: { project: ProjectId; key: string; run: number; seat: number } | null, role: ChatRole) =>
+      (t && createFactoryStore(openDb(home).raw).chatOf(t, role, role === 'reviewer' ? t.seat : 0)?.session) ?? null
     await enqueue('ENG-8', BODY) // ENG-8, ENG-17: in raceOf's sampled share
     const o = await reviewing(item, 'ENG-8'),
-      t = await twin('ENG-8-RACE1', (x) => x?.state === 'reviewing' && x.reviewer)
+      t = await twin('ENG-8-RACE1', (x) => x?.state === 'reviewing' && bound(x, 'reviewer')),
+      tBuilder = bound(t, 'builder'),
+      tReviewer = bound(t, 'reviewer')
     expect((await list()).items.map((x) => x.key)).toEqual(['ENG-8'])
     const chats = await c.call<Session[]>('session.list'),
       of = (id: string | null) => chats.find((x) => x.id === id)!
     expect([o.agent, t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
-    expect([of(t.session).factoryKey, of(t.session).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
+    expect([of(tBuilder).factoryKey, of(tBuilder).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
     // the twin's reviewer passes first: its build goes on as ENG-8's
     const i = await until(
-      () => a.revs.find((x) => x.cwd === of(t.reviewer).workspace.dir && x.sends.length) ?? null,
+      () => a.revs.find((x) => x.cwd === of(tReviewer).workspace.dir && x.sends.length) ?? null,
       10_000,
       "the twin's reviewer",
     )
@@ -573,7 +579,7 @@ describe("a reviewer's verdict", () => {
     end(i)
     const won = await reach('ENG-8', 'pr'),
       lost = await twin('ENG-8-RACE1', (x) => x?.state === 'dropped')
-    expect([won.agent, won.workspace, won.session, won.verdict?.pass]).toEqual(['codex', t.workspace, t.session, true])
+    expect([won.agent, won.workspace, won.session, won.verdict?.pass]).toEqual(['codex', t.workspace, tBuilder, true])
     expect([lost.builder_agent, lost.workspace, lost.reason]).toEqual([
       'claude',
       o.workspace,
@@ -597,7 +603,7 @@ describe("a reviewer's verdict", () => {
     // the human's stop of a racing item ends its race: the twin drops, never moved on, never the human's
     await enqueue('ENG-17', BODY)
     await reach('ENG-17', 'working')
-    await twin('ENG-17-RACE1', (x) => x?.session)
+    await twin('ENG-17-RACE1', (x) => bound(x, 'builder'))
     await c.call('factory.stop', { project: p.id, key: 'ENG-17' })
     const off = await twin('ENG-17-RACE1', (x) => x?.state === 'dropped')
     expect([off.builder_agent, off.reason]).toEqual(['codex', 'race over: ENG-17 is waiting-human'])
@@ -740,7 +746,8 @@ describe("a reviewer's verdict", () => {
     await reviewing(one.item, 'ENG-13')
     const i = await reviewer(one.a.revs)
     const two = await restart(one, (db) => {
-      db.raw.run("UPDATE factory_items SET state = 'claimed', reviewer = NULL") // as a claim a change landed after
+      db.raw.run("UPDATE factory_items SET state = 'claimed'") // as a claim a change landed after
+      db.raw.run("UPDATE factory_chats SET session = NULL WHERE role = 'reviewer'")
       writeFileSync(join(i.cwd, 'late.txt'), 'x\n')
     })
     expect((await two.reach('waiting-human')).reason).toBe('1 uncommitted change(s) after the claim')
@@ -876,7 +883,13 @@ describe("a reviewer's verdict", () => {
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-15' })
     await reviewing(one.item, 'ENG-15')
     await answer(one.c, await reviewer(one.a.revs))
-    const two = await restart(one, (db) => db.raw.run('UPDATE factory_items SET review_turns = 1, cost_usd = 2'))
+    const two = await restart(
+      one,
+      (db) => (
+        db.raw.run("UPDATE factory_chats SET turns = 1 WHERE role = 'reviewer'"),
+        db.raw.run('UPDATE factory_items SET cost_usd = 2')
+      ),
+    )
     expect((await two.reach('waiting-human')).reason).toBe('over $1')
     expect(prs()).toEqual([])
   }, 30_000)
@@ -937,9 +950,9 @@ describe("a reviewer's verdict", () => {
     await reviewing(item, 'ENG-20')
     const i = await reviewer(a.revs)
     await c.call('factory.halt', { project: p.id, on: true }) // nothing new is sent meanwhile
-    openDb(home).raw.run('UPDATE factory_items SET review_sent = 0') // a new round, its prompt not yet sent
+    openDb(home).raw.run("UPDATE factory_chats SET sent = 0 WHERE role = 'reviewer'") // a new round, its prompt not yet sent
     await expect(answer(c, i)).rejects.toThrow('no review turn of this round is under way')
-    openDb(home).raw.run('UPDATE factory_items SET review_sent = 1, review_turns = 1') // its turn over and counted
+    openDb(home).raw.run("UPDATE factory_chats SET sent = 1, turns = 1 WHERE role = 'reviewer'") // its turn over and counted
     await expect(answer(c, i)).rejects.toThrow('no review turn of this round is under way')
     expect((await item('ENG-20')).verdict).toBeUndefined()
   })
