@@ -41,6 +41,8 @@ export function factoryTables(raw: Database) {
   // the base, a pass ends the item in already.
   // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
   // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
+  // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
+  // its first builder still.
   table(
     raw,
     `
@@ -140,6 +142,7 @@ export function factoryTables(raw: Database) {
       tokens_in INTEGER,
       tokens_out INTEGER,
       cache_read INTEGER,
+      chain TEXT,
       PRIMARY KEY (project, key)
     )
   `,

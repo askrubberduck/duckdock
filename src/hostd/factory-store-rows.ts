@@ -124,7 +124,12 @@ export type ItemRow = {
   tokens_in: number | null
   tokens_out: number | null
   cache_read: number | null
+  chain: string | null
 }
+// A step of a run's builder chain (ItemRow.chain): the round before its window, and its builder's agent and model, set
+// once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
+// why: the summary of the failures that moved the run to it.
+export type ChainStep = { round: number; agent?: AgentKind; model?: string | null; why?: string }
 // A turn's charge on its run: its dollars and tokens (factory-line.ts chargeOf).
 export type Charge = { usd: number; in: number; out: number; cacheRead: number }
 export type RunRow = Pick<

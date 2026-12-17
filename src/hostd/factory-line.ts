@@ -2,7 +2,9 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
 import {
+  AGENTS,
   because,
+  otherAgent,
   whyText,
   settled,
   midTurn,
@@ -19,6 +21,7 @@ import {
   type FactoryCriterion,
   type FactoryItem,
   type FactoryVerdict,
+  type FactoryWhy,
   type Params,
   type Result,
   type Session,
@@ -28,6 +31,7 @@ import {
   noBuilder,
   linePick,
   spawnPick,
+  taskPick,
   type SessionId,
   type ProjectId,
   rankable,
@@ -41,6 +45,8 @@ import {
   actAfter,
   roleAcceptor,
   defectOf,
+  divergeOf,
+  gist,
   reviewNext,
   seatOf,
   fallbackOf,
@@ -69,6 +75,7 @@ import {
   said,
   whyOf,
   type By,
+  type ChainStep,
   type Charge,
   type ItemRow,
 } from './factory-store.ts'
@@ -356,9 +363,18 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
     if (!db.lastEvent(s.id, 'user')) {
       if (halted(r.project) || (await mods().gated(r, s))) return
-      const b = blocksOf(r)
+      const b = blocksOf(r),
+        moved = chainOf(must(r.project, r.key)).at(-1)!.why
       set(r, { prompt_ver: promptVer(b) })
-      return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar, 'task'))
+      const before = moved
+        ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
+        : ''
+      return void (await send(
+        r,
+        s.id,
+        b.lessons + b.instruction + b.kind + b.why + before + r.prompt + b.similar,
+        'task',
+      ))
     }
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
@@ -621,11 +637,74 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
     set(r, { doc: null }) // failed: never judged again, parked and queued again or not
+    const chain = chainOf(r),
+      d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
+    if (d) return await diverge(r, config(r.project)!, chain, d, what)
     if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
+  }
+  // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
+  const chainOf = (r: ItemRow): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
+  // A review loop that diverged (divergeOf) goes to the next model of the item's row the chain has not used, the other
+  // family first: a new chat on the same branch, told the failures (not the history), with retries of its own. None
+  // left, or every entry off: the human's. The old builder's chat is archived: no post wakes it, the human may restore it.
+  // The old reviewer is stopped; a reviewer off its round is retired already (boardHold). The chain's limits (overOf)
+  // hold for it whole.
+  const diverge = async (
+    r: ItemRow,
+    c: FactoryConfig,
+    chain: ChainStep[],
+    d: NonNullable<ReturnType<typeof divergeOf>>,
+    what: FactoryWhy,
+  ) => {
+    // the last window's builder is the one at work now (a mark names none): the item's own, else its chat's agent
+    const now = r.builder_agent ?? chat(r)?.agent,
+      steps = now
+        ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: now, model: r.builder_model ?? r.builder_asked }]
+        : chain,
+      real = steps.flatMap((u) => (u.agent ? [{ agent: u.agent, model: u.model ?? null }] : [])),
+      row = builderModels(c, r.class),
+      // a model as its builder reported it; a step's unknown (its agent's default ran) rules out that agent's default
+      // entry only
+      seen = (a: AgentKind, m: string | null | undefined) => (m ? reportedOf(r.project, a, m) : null),
+      used = real.map((u) => ({ agent: u.agent, model: seen(u.agent, u.model) })),
+      left = (row?.length ? row : AGENTS.map((agent): AgentConfig => ({ agent }))).filter(
+        (e) =>
+          !off(e.agent) && !used.some((u) => u.agent === e.agent && (!e.model || seen(e.agent, e.model) === u.model)),
+      ),
+      other = now && otherAgent(now),
+      order = [...left.filter((e) => e.agent === other), ...left.filter((e) => e.agent !== other)],
+      p = taskPick(
+        { models: order },
+        { bounds: settings.spawnOf(r.project), on: AGENTS, out: new Set(), author: { agent: 'claude' } },
+      ),
+      next = order.length > 0 && 'pick' in p && p.pick
+    const models = (xs: { agent: string; model?: string | null }[]) =>
+      [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
+    if (!row || !next) return park(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) }))
+    // stopped while the item holds them: a turn cut short charges the item still
+    if (r.reviewer) await sessions.interrupt({ session: r.reviewer }).catch(() => {})
+    if (r.session) await sessions.archive({ session: r.session }).catch(() => {})
+    if (must(r.project, r.key).state !== r.state) return // moved meanwhile (the human's stop, say)
+    const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
+    move(r, 'working', what, {
+      attempts: 0,
+      stall: 0,
+      session: null,
+      ...NO_REVIEWER, // its next round's seat takes the other family of the new builder
+      builder_agent: next.agent,
+      builder_model: next.model ?? null,
+      builder_asked: null,
+      chain: JSON.stringify([
+        ...steps,
+        { agent: next.agent, model: next.model ?? null, round: r.round, why } satisfies ChainStep,
+      ]),
+    })
+    log(r, 'working', 'working', `diverged on ${d.id}: to ${models([next])}`)
+    setTimeout(tick) // its new chat (start)
   }
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
@@ -1086,6 +1165,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
                 waits: 0,
                 asks: 0,
                 ...(!chat(r) && { session: null }),
+                // a new divergence window: the rounds before it count no more (divergeOf)
+                chain: JSON.stringify([...chainOf(r), { round: r.round } satisfies ChainStep]),
               }
             : {},
           { by: 'the human' },

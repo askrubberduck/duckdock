@@ -3921,6 +3921,8 @@ export const en = {
   'factory.why.workspaceGone': 'the workspace is gone',
   'factory.why.checkFailed': 'check failed: {how}',
   'factory.why.reviewFailed': 'review failed: {ids}',
+  'factory.why.diverge':
+    'review loop diverged: {criterion} failed {rounds} rounds in a row, new evidence each time; models: {models}',
   'factory.why.worktreeMoved': 'worktree changed during review',
   'factory.why.noVerdict': 'the reviewer gave no verdict',
   'factory.why.chatRemoved': 'its chat was removed',

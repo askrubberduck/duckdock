@@ -3940,6 +3940,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.workspaceGone': 'рабочего пространства нет',
   'factory.why.checkFailed': 'проверка не прошла: {how}',
   'factory.why.reviewFailed': 'ревью не прошло: {ids}',
+  'factory.why.diverge':
+    'ревью не сходится: {criterion} не прошёл раунды подряд ({rounds}), каждый раз с новыми доводами; модели: {models}',
   'factory.why.worktreeMoved': 'рабочее дерево изменилось во время ревью',
   'factory.why.noVerdict': 'ревьюер не дал вердикта',
   'factory.why.chatRemoved': 'его чат удалён',
