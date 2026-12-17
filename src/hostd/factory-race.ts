@@ -17,7 +17,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The race (raceOf): an item's twin put on at its first start, the first of the two to pass review wins and hands its
 // build on, the loser or a twin whose race is over dropped.
 export function createRace(cx: Deps, mods: () => Ctx) {
-  const { bindings, db, get, log, transition, must, raw, sessions, patch, settings, store } = cx
+  const { bindings, get, log, transition, must, raw, sessions, patch, settings, store } = cx
   // A race (raceOf) at its item's first start: its twin, put on and started at once, its builder the rival. The twin
   // takes a wip place of its own: none free (the project's or the host's), no race. The week cap counts its dollars
   // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
@@ -42,12 +42,8 @@ export function createRace(cx: Deps, mods: () => Ctx) {
       },
     })
     if (!rival || get(r.project, key)) return
-    const n = mods().held(),
-      hostWip = db.settings('host').factory?.wip
-    if (
-      (n[r.project] ?? 0) >= c.wip
-      || (hostWip !== undefined && Object.values(n).reduce((a, x) => a + x, 0) >= hostWip)
-    )
+    const room = mods().wipLeft()
+    if (room.project(r.project) <= 0 || room.host <= 0)
       return log(r, r.state, r.state, `no race: no free wip place for ${configText(rival)}`)
     raw.transaction(() => {
       store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())

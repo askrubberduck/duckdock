@@ -61,6 +61,7 @@ import {
   holds,
   nextStart,
   picks,
+  roomOf,
   routeFrom,
   seatOf,
   fallbackOf,
@@ -360,6 +361,26 @@ describe('wip room', () => {
         ),
       ),
     ).toEqual(['B'])
+  })
+  test("the places left, one rule for a start and a race's twin", () => {
+    const items = [
+      at('A', 'working'),
+      at('B', 'queued'),
+      at('C', 'queued'),
+      at('D', 'waiting-human', asSessionId('s1')),
+      at('E', 'waiting-human'),
+      at('F', 'reviewing', null, 'q'),
+    ]
+    const cases: [string, Set<string>, number | undefined, [number, number, number]][] = [
+      ['each held one counts: working, waiting-human with a chat', new Set(), undefined, [1, 2, Infinity]],
+      ['a queued one starting counts', new Set(['p\nB']), undefined, [0, 2, Infinity]],
+      ['the host counts every project', new Set(), 4, [1, 2, 1]],
+      ['a full host', new Set(['p\nB', 'p\nC']), 4, [-1, 2, -1]],
+    ]
+    for (const [name, busy, host, want] of cases) {
+      const r = roomOf(items, busy, () => 3, host)
+      expect([name, r.project(asProjectId('p')), r.project(asProjectId('q')), r.host]).toEqual([name, ...want])
+    }
   })
   const keys = (rs: { key: string }[]) => rs.map((r) => r.key)
   const pick = (
