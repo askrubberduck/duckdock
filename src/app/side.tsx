@@ -4,8 +4,8 @@
 import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME } from '../client/look.ts'
-import { creditsText, paceText, railWindows, resetText, windowLabel } from '../client/models.ts'
+import { AGENT_NAME, clock } from '../client/look.ts'
+import { creditsText, paceState, railWindows, resetText, windowLabel } from '../client/models.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
@@ -73,7 +73,6 @@ import { HostSwitch } from './side-hosts.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
-import { updatedText } from './usage.tsx'
 
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
@@ -1225,17 +1224,20 @@ export function Sidebar({
 const limitsRowTip = (agent: AgentKind, u: AgentUsage) =>
   [
     [AGENT_NAME[agent], u.account?.plan, u.account?.email ?? u.account?.name].filter(Boolean).join(' · '),
-    ...u.windows.map((w) =>
-      [
-        `${windowLabel(w.label)}: ${w.usedPercent === null ? '—' : t('usage.usedPct', { pct: w.usedPercent })}`,
+    u.windows.length > 0 && t('usage.usedHead'),
+    ...u.windows.map((w) => {
+      const st = paceState(w)
+      return [
+        `${windowLabel(w.label)} — ${w.usedPercent ?? '?'}%`,
+        st === 'done' && t('usage.exhausted'),
         w.resetsAt && resetText(w.resetsAt),
-        paceText(w),
+        st === 'ahead' && t('usage.ahead'),
       ]
         .filter(Boolean)
-        .join(' · '),
-    ),
+        .join(', ')
+    }),
     u.credits && creditsText(u.credits),
-    updatedText(u),
+    t('usage.updatedAt', { time: clock(u.fetchedAt) }),
   ]
     .filter(Boolean)
     .join('\n')
