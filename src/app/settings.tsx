@@ -61,9 +61,9 @@ const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as c
 const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
 const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'devices', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
-// Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
-const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
+// Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
+const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices', 'mcp']
+const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git']
@@ -80,7 +80,6 @@ const shown = (ks: readonly PageK[]) =>
     (k) =>
       !(isRemote && REMOTE_OFF.includes(k))
       && (k !== 'factory' || lab('factory'))
-      && (k !== 'mcp' || lab('mcp'))
       && (!!state.hosts.length || (k !== 'models' && k !== 'factory' && !PER_HOST.includes(k))),
   )
 // A host's tabs: no ssh for local (no ssh config) or on a phone (the Mac's file).
@@ -256,7 +255,7 @@ export function Settings({
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
   // Models' Task routing tab: the app layer's tasks (dock.json), not on a phone
-  const routing = !!h && !!layer && !isRemote && (lab('tasks') || lab('factory'))
+  const routing = !!h && !!layer && !isRemote
   const hostPage = page.k === 'repo' || page.k === 'host' || page.k === 'factory' || perHost
   const gone =
     hostPage
@@ -694,10 +693,10 @@ export function Settings({
                 api={client.hub}
                 call={(...x) => client.call(...x)}
                 toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'trackers' }))}
-                toMcp={lab('mcp') ? () => go({ k: 'mcp' }) : undefined}
+                toMcp={() => go({ k: 'mcp' })}
               />
             )}
-            {page.k === 'mcp' && lab('mcp') && (
+            {page.k === 'mcp' && (
               <McpPage
                 client={client}
                 copy={locked}
@@ -889,7 +888,6 @@ export function Settings({
                 <EnvAll
                   client={client}
                   copy={locked}
-                  files={lab('vault')}
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>

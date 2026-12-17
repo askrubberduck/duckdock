@@ -74,7 +74,8 @@ const framed = (fromTitle: string, workspace: string, text: string, why?: Why) =
 
 // session.read's result for a turn of a channel the reader is not in.
 const PRIVATE_TURN = "(a turn in a private channel of the feed: its text is its members' alone)"
-const LAB_OFF = 'history, as and session_wait work only with Labs subagents on: the human turns it on'
+const LAB_OFF =
+  'history, as and session_wait work only with built-in subagents not as-is (spawn.native): the human sets it'
 const OWN_AGENT_MAX = 20_000 // characters of an own agent's instructions (session.start as)
 const OWN_AGENT_FILE = 256 << 10 // bytes of its file, read whole
 
@@ -386,11 +387,10 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     return { out, author: { agent: from.agent, ...(ran && { model: ran }) } }
   }
   const agentsOn = () => AGENTS.filter(settings.agentOn)
-  // The agent's own subagent starts (AdapterStart.subagent, session.subagent) are checked with the Labs' subagents on
-  // and spawn.native "agent" or "duckdock", in the human's chats alone: a factory chat (builder, reviewer, role,
+  // The agent's own subagent starts (AdapterStart.subagent, session.subagent) are checked with spawn.native "agent" or
+  // "duckdock", in the human's chats alone: a factory chat (builder, reviewer, role,
   // product) keeps the line's own limits. Asked at the agent's start (codex's hook is set then) and again at each check.
-  const subagentsChecked = (s: Session) =>
-    s.kind === 'chat' && settings.subagentsOn() && settings.spawnOf(s.workspace.projectId).native !== 'as-is'
+  const subagentsChecked = (s: Session) => s.kind === 'chat' && settings.nativeOn(s.workspace.projectId)
   // Why the human's bounds refuse a subagent start, as text for the agent; undefined: it runs, and it is held as running
   // from this very tick (holdSub), so a parallel start counts it (hold false: a check before a route, nothing held). Its
   // model (x.check): the one it names, or the chat's
@@ -449,7 +449,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if (x.call && hold) mods().holdSub(id, x.call)
   }
   // spawn.native "duckdock": an open start (one that names no model of its own) runs the model of its task, by the
-  // task matrix (Labs' tasks on; taskPick, the chat the author). The start as the agent chose must pass the bounds
+  // task matrix (spawn.tasks on; taskPick, the chat the author). The start as the agent chose must pass the bounds
   // first (no swap gets a start through), and some row must pick: else no classifier call. Its task: the row its
   // subagent type names (the row's name or types), else the host's gate model's choice (decide.model of the host's
   // layers, else claude haiku; false: rules only), one vote, kept ROUTE_TTL for a retry of the same start. No task
@@ -753,20 +753,24 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (!p.agent && (p.model !== undefined || p.effort !== undefined))
         throw new HostError('refused', 'model and effort go with an agent: a task picks its own')
       // asked first: what follows is checked in one tick, on the rights and the bounds as they are then
-      const gone = p.task !== undefined && !p.agent && settings.tasksOn() ? await signedOut() : []
+      const gone =
+        p.task !== undefined && !p.agent && settings.tasksOn(must(chatCaller(p.token)).workspace.projectId)
+          ? await signedOut()
+          : []
       const from = must(chatCaller(p.token))
       if (p.prompt.length > MAX_MESSAGE)
         throw new Error(`prompt too long (${p.prompt.length} characters, at most ${MAX_MESSAGE})`)
       const b = boundsOf(from),
         on = agentsOn()
-      if ((p.history || p.as !== undefined) && !settings.subagentsOn()) throw new HostError('refused', LAB_OFF)
+      if ((p.history || p.as !== undefined) && !settings.nativeOn(from.workspace.projectId))
+        throw new HostError('refused', LAB_OFF)
       const own = p.as === undefined ? undefined : ownAgent(from, p.as)
       const rows = settings.tasksOf(from.workspace.projectId)
       const row = p.task !== undefined && rows && Object.hasOwn(rows, p.task) ? rows[p.task] : undefined
       if (p.task !== undefined && !row)
         throw new HostError(
           'refused',
-          rows ? `no task ${p.task}: ${Object.keys(rows).join(', ')}` : 'tasks are off in Labs',
+          rows ? `no task ${p.task}: ${Object.keys(rows).join(', ')}` : 'tasks are off: the human turns on spawn.tasks',
         )
       if (!p.agent && !row) throw new HostError('refused', 'session.start needs an agent or a task')
       // a named agent goes over the matrix, never over the bounds
@@ -842,7 +846,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       models: (agent: AgentKind, project: ProjectId) => Promise<string[]>,
       signedOut: () => Promise<AgentKind[]>,
     ): Promise<Result<'session.options'>> {
-      const gone = settings.tasksOn() ? await signedOut() : []
+      const gone = settings.tasksOn(must(chatCaller(p.token)).workspace.projectId) ? await signedOut() : []
       const from = must(chatCaller(p.token))
       const { agents: _, ...b } = boundsOf(from),
         full = settings.spawnOf(from.workspace.projectId),
@@ -901,7 +905,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     // would reach no one. The news is taken once the subchat is read; a read that fails leaves it a message.
     async wait(p: Params<'session.wait'>): Promise<Result<'session.wait'>> {
       const { from, c } = childFor(p)
-      if (!settings.subagentsOn()) throw new HostError('refused', LAB_OFF)
+      if (!settings.nativeOn(from.workspace.projectId)) throw new HostError('refused', LAB_OFF)
       if (!AGENT_TRAITS[from.agent].longMcp)
         throw new HostError('refused', `${from.agent} stops a tool call before a wait ends: end your turn instead`)
       if (c.child?.own)

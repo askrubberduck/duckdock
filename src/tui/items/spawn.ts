@@ -1,10 +1,9 @@
 import { same, slotOf } from '../../client/models.ts'
-import { labOn } from '../../client/scope.ts'
 import {
   nativeHint,
   SPAWN_MODES,
   SPAWN_NATIVE,
-  spawnKeys,
+  SPAWN_KEYS,
   spawnPatch,
   spawnWord,
   type SpawnKey,
@@ -92,12 +91,13 @@ export function spawnItems(
         },
         up: m ?? undefined,
       })),
+    tasks: () => put('tasks', own?.tasks === undefined ? true : own.tasks ? false : null),
     write: () => put('write', own?.write === undefined ? true : own.write ? false : null),
     max: typed('max'),
     maxUsd: typed('maxUsd'),
   }
-  return spawnKeys(labOn('subagents')).map((k): Item => ({
-    left: `${label} ${t(`spawn.${k}`)}`,
+  return SPAWN_KEYS.map((k): Item => ({
+    left: `${label} ${t(`spawn.${k}`)}${k === 'native' || k === 'tasks' ? ` · ${t('settings.beta')}` : ''}`,
     right: '',
     keep: true,
     run: act[k],
@@ -107,7 +107,11 @@ export function spawnItems(
         [spawnWord(k, eff), own?.[k] === undefined ? C.dim : C.text],
         ['  (enter)', C.dim],
       ],
-      ...(k === 'native' ? [[[`  ${nativeHint(labOn('tasks'))}`, C.dim] as Cell]] : []),
+      ...(k === 'native'
+        ? [[[`  ${nativeHint(!!eff.tasks)}`, C.dim] as Cell]]
+        : k === 'tasks'
+          ? [[[`  ${t('spawn.tasksHint')}`, C.dim] as Cell]]
+          : []),
     ],
   }))
 }

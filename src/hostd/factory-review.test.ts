@@ -293,7 +293,7 @@ describe("a reviewer's verdict", () => {
     expect((await c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(['low', 'high'])
   })
 
-  test("the line runs the matrix's code and review rows, the Labs' tasks off too; its own list goes over a row", async () => {
+  test("the line runs the matrix's code and review rows, spawn.tasks off too; its own list goes over a row", async () => {
     const starts: string[] = []
     const l = await line(
       'commit',
@@ -304,7 +304,7 @@ describe("a reviewer's verdict", () => {
         f(o)
       ),
     )
-    await l.c.call('settings.labs', { board: true, artifacts: true, tasks: false })
+    await l.c.call('settings.labs', { board: true, artifacts: true })
     const set = (patch: object) => l.c.call('settings.setLocal', { project: l.p.id, patch })
     await set({
       tasks: {

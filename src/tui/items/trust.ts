@@ -24,7 +24,7 @@ import { taskItems } from './tasks.ts'
 
 // The project popup's rows, by group: trust, the three modes (trusted and unsafe ask a y first), then approving the exact
 // file; layout (this copy's own setting, settings.setLocal; default: by git), the picked one ✓ with the layer the layout
-// in effect comes from; launch, the bounds of its chats' subchats (spawnItems), then the Labs' tasks; with the Labs'
+// in effect comes from; launch, the bounds of its chats' subchats (spawnItems), then the task matrix; with the Labs'
 // artifacts (arts), the Claude Doc copy (enter: as below, on, off) and its folder (the app or the settings file edits it).
 export function trustItems(
   {
@@ -33,8 +33,7 @@ export function trustItems(
     trustV,
     now,
     arts,
-    tasks,
-  }: { host: string; project: ProjectId; trustV: ProjectTrust['trustV']; now: number; arts?: boolean; tasks?: boolean },
+  }: { host: string; project: ProjectId; trustV: ProjectTrust['trustV']; now: number; arts?: boolean },
   {
     call,
     run,
@@ -140,28 +139,25 @@ export function trustItems(
             setPop,
           },
         ),
-        ...(tasks
-          ? taskItems(
-              {
-                label: p.name,
-                host,
-                project,
-                own: trustV?.local?.tasks,
-                under: tasksUnder([
-                  trustV?.app?.tasks,
-                  trustV?.host.tasks,
-                  trustV?.repoHeld ? undefined : trustV?.repo?.tasks,
-                  p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
-                ]),
-              },
-              {
-                write: (patch) =>
-                  call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
-                run,
-                setPop,
-              },
-            )
-          : []),
+        ...taskItems(
+          {
+            label: p.name,
+            host,
+            project,
+            own: trustV?.local?.tasks,
+            under: tasksUnder([
+              trustV?.app?.tasks,
+              trustV?.host.tasks,
+              trustV?.repoHeld ? undefined : trustV?.repo?.tasks,
+              p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
+            ]),
+          },
+          {
+            write: (patch) => call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
+            run,
+            setPop,
+          },
+        ),
       ],
     ],
     [t('settings.page.artifacts'), artRows],

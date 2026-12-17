@@ -1135,7 +1135,7 @@ test("git opens with no host row open; Environment's Effective tab shows the pic
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
     r.done()
-    const env = await host(() => EnvAll({ client: { call: mock.call, ...noDock } as never, copy: false, files: false }))
+    const env = await host(() => EnvAll({ client: { call: mock.call, ...noDock } as never, copy: false }))
     const tab = (on?: true) => env.find((e) => e.type === Tab && (!on || e.props.on)).map((e) => text(e.props.children))
     await act(async () =>
       env

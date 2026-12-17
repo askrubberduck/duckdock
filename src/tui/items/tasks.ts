@@ -5,7 +5,7 @@ import { AGENTS, type ProjectId } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 
-// The matrix (Labs) in /subchats and /trust, a task a row: enter opens its models (a pick adds one, or takes one
+// The matrix (spawn.tasks) in /subchats and /trust, a task a row: enter opens its models (a pick adds one, or takes one
 // off) with its switches, its text and its reset; the last row adds a task.
 export function taskItems(
   {

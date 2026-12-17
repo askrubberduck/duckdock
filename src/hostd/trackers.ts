@@ -164,7 +164,7 @@ export function createTrackers<S>(o: {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
     // served now (synced trackers, or a client offering); write: the project is trusted, so the write tools are listed.
     // feed: the chat is in the feed (Session.feedOff absent): its feed_* tools. artifacts: the Labs' artifacts, with
-    // the folder for its Claude Doc copies (artifactsFor). subagents: the Labs' subagents (wait: session_wait too, AGENT_TRAITS longMcp).
+    // the folder for its Claude Doc copies (artifactsFor). subagents: spawn.native not as-is (wait: session_wait too, AGENT_TRAITS longMcp).
     spec(
       session: SessionId,
       write: boolean,

@@ -116,7 +116,7 @@ export interface AdapterStart {
   emit: (e: AdapterEvent) => void
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>
-  // hostd checks the agent's own subagent starts against the human's bounds (Labs' subagents, spawn.native "agent"):
+  // hostd checks the agent's own subagent starts against the human's bounds (spawn.native "agent"):
   // present only then. check: an in-process hook asks it (claude's PreToolUse for Agent, Task and Workflow); a string
   // refuses the start, the reason for the agent. hook: the shell command an agent's own hook runs (codex's PreToolUse
   // for spawn_agent): `duckdock hook <file>`, which asks hostd the same (session.subagent). Others ignore it.

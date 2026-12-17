@@ -190,7 +190,7 @@ export interface SpawnBounds {
   write: boolean
   max: number
   maxUsd?: number
-  // the agent's own subagents: checked against these bounds too ('agent'; Labs' subagents), and routed by the task
+  // the agent's own subagents: checked against these bounds too ('agent'), and routed by the task
   // matrix ('duckdock')
   native: 'as-is' | 'agent' | 'duckdock'
 }

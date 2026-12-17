@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The Labs dialog: features in testing.
-import { isSharedLab, type Lab, LABS } from '../client/labs.ts'
+import { LABS } from '../client/labs.ts'
 import { t } from '../i18n/index.ts'
 import { hostBrowsing, setLinks } from './models.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
@@ -8,7 +8,6 @@ import { Dialog, Switch } from './ui/ui.tsx'
 // Each switch saves at once, into the prefs file the TUI shares.
 export function Labs({ close }: { close: () => void }) {
   const on = hostBrowsing().labs
-  const locked = (id: Lab) => !!hostBrowsing().dockCopy && isSharedLab(id)
   return (
     <Dialog
       className="labs"
@@ -24,13 +23,12 @@ export function Labs({ close }: { close: () => void }) {
           >
             <div className="grow">
               <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
-              <small className="muted">{locked(id) ? t('settings.dockCopy') : t(`labs.${id}.note`)}</small>
+              <small className="muted">{t(`labs.${id}.note`)}</small>
             </div>
             <Switch
               name={`lab-${id}`}
               aria-label={t(`labs.${id}`)}
               checked={on.includes(id)}
-              disabled={locked(id)}
               onChange={(e) => setLinks({ labs: e.target.checked ? [...on, id] : on.filter((x) => x !== id) })}
             />
           </div>

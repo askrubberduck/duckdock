@@ -167,11 +167,12 @@ test('handles: the breed of the workspace, an epithet when held, an alias kept, 
   await expect(c.call('session.rename', { session: t2.id, handle: a.handle })).rejects.toThrow('taken')
 })
 
-// A subchat started with history (Labs subagents) is in no channel: a private turn stays out of it, the one after a
+// A subchat started with history (spawn.native not as-is) is in no channel: a private turn stays out of it, the one after a
 // crashed turn (no turn_end) too.
 test("a subchat's history leaves out its parent's private channel turns", async () => {
   const { c, a, b, starts, evs } = await rig()
-  await c.call('settings.labs', { board: true, artifacts: false, tasks: false, subagents: true })
+  await c.call('settings.labs', { board: true, artifacts: false })
+  await c.call('settings.setHost', { patch: { spawn: { native: 'agent' } } })
   await c.call('channel.create', {
     token: a.token,
     name: 'hub-protocol',
@@ -588,7 +589,7 @@ test('restore refuses a chat in an archived workspace', async () => {
 
 test("the Labs' board off: a chat gets no rules or board tools, cannot post or read, a tag wakes it only once on", async () => {
   const { c, p, a, b, post, starts } = await rig()
-  await c.call('settings.labs', { board: false, artifacts: true, tasks: false })
+  await c.call('settings.labs', { board: false, artifacts: true })
   await expect(post(a.token, `@${b.id} look`)).rejects.toThrow('the feed is off (Labs)')
   await expect(c.call('board.read', { token: a.token })).rejects.toThrow('the feed is off (Labs)')
   await c.call('board.say', { project: p.id, text: `@${b.id} stop and summarise` })
@@ -600,7 +601,7 @@ test("the Labs' board off: a chat gets no rules or board tools, cannot post or r
   expect(o.instructions ?? '').not.toContain('duckdock feed:')
   expect(o.mcp!.env.DUCKDOCK_MCP_BOARD).toBeUndefined()
   expect(wakes()).toEqual([]) // the new chat's turn came after the human's tag: none sent meanwhile
-  await c.call('settings.labs', { board: true, artifacts: true, tasks: false })
+  await c.call('settings.labs', { board: true, artifacts: true })
   await until(async () => wakes().length > 0 || null)
   expect(wakes()[0]).toContain(`@${b.id} stop and summarise`)
   await waitStatus(c, b.id, 'idle')

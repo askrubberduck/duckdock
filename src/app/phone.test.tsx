@@ -241,7 +241,6 @@ test("Environment's shared list on a paired phone: the mockup's three columns, a
     EnvAll({
       client: { call: mock.call, on: mock.on } as never,
       copy: false,
-      files: false,
     }),
   )
   await r.settle()

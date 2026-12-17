@@ -321,7 +321,6 @@ export function useMenus(d: {
                                       trustV: trust.trustV,
                                       now: Date.now(),
                                       arts: loadout.artsLab,
-                                      tasks: labOn('tasks') || labOn('factory'),
                                     },
                                     { call, run, setPop, loadTrust: trust.loadTrust },
                                   )
@@ -503,7 +502,6 @@ export function useMenus(d: {
                                                               hosts: state.hosts,
                                                               rules: perms.rules,
                                                               all: perms.all,
-                                                              tasks: labOn('tasks') || labOn('factory'),
                                                             },
                                                             { write: perms.write, run, setPop },
                                                           )
@@ -545,7 +543,6 @@ export function useMenus(d: {
                                                                   copy: vault.copy,
                                                                   views: vault.views,
                                                                   secrets: vault.secrets,
-                                                                  lab: labOn('vault'),
                                                                 },
                                                                 {
                                                                   setEnv: vault.setEnv,

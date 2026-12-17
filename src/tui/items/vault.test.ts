@@ -10,6 +10,12 @@ const G = asGroupId('00000000-0000-4000-8000-000000000000')
 
 const h = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
 const sha = 'a'.repeat(64)
+// the rows above the vault's files
+const env = (rows: ReturnType<typeof envItems>) =>
+  rows.slice(
+    0,
+    rows.findIndex((r) => r.left.startsWith(t('vault.files'))),
+  )
 
 const did: unknown[][] = []
 const at: { pop: Pop | null } = { pop: null } // set by the rows' keys
@@ -66,10 +72,9 @@ test("/env: Shared first (a secret's value typed hidden, space into all chats), 
     group: { vps: G },
     views: { vps: { env: { NODE_ENV: 'production', B: '2' }, app: {} } },
     secrets: { vps: [] },
-    lab: false,
   })
   const rows = envItems(model(false), acts)
-  expect(rows.map((r) => [r.left, r.right])).toEqual([
+  expect(env(rows).map((r) => [r.left, r.right])).toEqual([
     [t('env.shared'), ''],
     ['GH_TOKEN', ''],
     ['OLD', ''],
@@ -150,12 +155,15 @@ test("/env: a host's own secret and its variable are two lines, an own-only secr
           { name: 'NPM_TOKEN', updatedAt: 0, from: 'vault' as const },
         ],
       },
-      lab: false,
     },
     acts,
   )
   const day = ` · ${t('settings.secrets.updated', { date: new Date(0).toLocaleDateString() })}`
-  expect(rows.slice(3).map((r) => [r.left, r.right])).toEqual([
+  expect(
+    env(rows)
+      .slice(3)
+      .map((r) => [r.left, r.right]),
+  ).toEqual([
     [`  GH_TOKEN  ${t('vault.secret')}${day}`, t('env.over')],
     ['  GH_TOKEN = ${secret:GH_TOKEN}', ''],
     [`  API_KEY  ${t('vault.secret')}${day}`, ''],
@@ -195,9 +203,12 @@ test("/env: a host's own value of a shared secret shows before secret.list answe
       group: { vps: G },
       views: { vps: { env: {}, app: {} } },
       secrets: {},
-      lab: false,
     },
     acts,
   )
-  expect(rows.slice(3).map((r) => [r.left, r.right])).toEqual([[`  GH_TOKEN  ${t('vault.secret')}`, t('env.over')]])
+  expect(
+    env(rows)
+      .slice(3)
+      .map((r) => [r.left, r.right]),
+  ).toEqual([[`  GH_TOKEN  ${t('vault.secret')}`, t('env.over')]])
 })

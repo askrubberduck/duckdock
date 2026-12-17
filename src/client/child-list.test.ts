@@ -123,7 +123,7 @@ test("a chat's children: each kind in its group, by state then newest first, cou
     '⚙ Ended',
     '⚙ Cut off',
   ])
-  // the Labs' subagents: a Workflow is one
+  // built-in subagents: a Workflow is one
   expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(10)
   // none of them active: how many there are; no children: no groups
   setLang('ru')
@@ -133,7 +133,7 @@ test("a chat's children: each kind in its group, by state then newest first, cou
   expect(childList({ sessions: [chat] }, s({ id: 'c' }), []).groups).toEqual([])
 })
 
-// session.start history and as, session.wait: a subchat's row marks them. Without the fields (the Labs' subagents off)
+// session.start history and as, session.wait: a subchat's row marks them. Without the fields (spawn.native as-is)
 // nothing of it shows.
 test("a subchat's history, own agent and parent's wait show on its row, and nothing without them", () => {
   const chat = s({ id: 'p' })
@@ -208,7 +208,7 @@ test("duckdock's swap of a built-in subagent's model shows on its row and its pa
     ).groups[0]!.rows.map((r) => r.kind === 'agent' && r.step)[0]
   expect(route({})).toBe('duckdock: Search → high effort · 0 tool uses')
   expect(route({ deny: 'no' })).toBe('0 tool uses')
-  // the Labs' subagents off: no model, no route on the row
+  // no native host: no model, no route on the row
   expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses', '0 tool uses', '0 tool uses · 12k tokens'])
 })
 

@@ -566,7 +566,7 @@ export function ProjectPage({
             off={!up}
           />
         )}
-        {sub === 'chats' && (lab('tasks') || lab('factory')) && v && ready && (
+        {sub === 'chats' && v && ready && (
           <TasksSec
             key={`tasks${onHost}`}
             call={client.call}

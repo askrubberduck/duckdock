@@ -134,7 +134,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('env.kindSecret'),
     t('settings.allHosts'),
     t('env.allChats'),
-    ...(lab('vault') ? ['vault file files', t('vault.files')] : []),
+    'vault file files',
+    t('vault.files'),
   ],
   permissions: () => [
     t('perm.rules'),
@@ -146,7 +147,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('spawn.title'),
     t('spawn.agents'),
     t('spawn.max'),
-    ...(lab('tasks') || lab('factory') ? [t('task.title')] : []),
+    t('task.title'),
     'subchats spawn subagents agents start tasks подчаты',
   ],
   git: () => [

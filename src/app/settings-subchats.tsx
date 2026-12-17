@@ -1,11 +1,10 @@
 /** @jsxImportSource react */
-// Settings › Subchats: the bounds of the subchats that a host's chats start (SpawnSec), and with the Labs' tasks the
+// Settings › Subchats: the bounds of the subchats that a host's chats start (SpawnSec), and the
 // matrix (TasksSec, the host's own layer only). All hosts' form (app) saves a patch of dock.json in place of the host's.
 import { spawnUnder } from '../client/spawn.ts'
 import { tasksUnder } from '../client/tasks.ts'
 import type { Client, HostState } from '../client/types.ts'
 import type { DockSettings } from '../protocol.ts'
-import { lab } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, Loading } from './settings-kit.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
@@ -41,7 +40,7 @@ export function SubchatsPage({
           base={!!app}
         />
       )}
-      {hs && !app && (lab('tasks') || lab('factory')) && (
+      {hs && !app && (
         <TasksSec
           call={client.call}
           host={h.name}

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Settings › Environment, in the design's three tabs: the shared list (the groups' variables, the vault's secrets) with
-// each one's sync on its hosts; the vault's files (the vault lab); a host's effective values. The rules of the list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
+// each one's sync on its hosts; the vault's files; a host's effective values. The rules of the list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
@@ -83,7 +83,7 @@ export function useVault(client: Call) {
 
 // The whole page: the shared list, the vault's files, a host's effective values (its tab Environment's). copy: a moved
 // panel's copy, all of the shared list read-only.
-export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolean; files: boolean }) {
+export function EnvAll({ client, copy }: { client: WsClient; copy: boolean }) {
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -147,20 +147,18 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
             {t('env.vars')}
             {rows.length > 0 && <span className="meta">{rows.length}</span>}
           </Tab>
-          {files && (
-            <Tab
-              on={sub === 'files'}
-              onClick={() => setSub('files')}
-            >
-              {t('vault.files')}
-              {files_.length > 0 && (
-                <span className="meta">
-                  {files_.length}
-                  {conflicts > 0 && ` · ${t('env.conflicts', { n: conflicts })}`}
-                </span>
-              )}
-            </Tab>
-          )}
+          <Tab
+            on={sub === 'files'}
+            onClick={() => setSub('files')}
+          >
+            {t('vault.files')}
+            {files_.length > 0 && (
+              <span className="meta">
+                {files_.length}
+                {conflicts > 0 && ` · ${t('env.conflicts', { n: conflicts })}`}
+              </span>
+            )}
+          </Tab>
           {effH && (
             <Tab
               on={sub === 'eff'}
@@ -208,7 +206,7 @@ export function EnvAll({ client, copy, files }: { client: WsClient; copy: boolea
           />
         </fieldset>
       )}
-      {sub === 'files' && files && (
+      {sub === 'files' && (
         <fieldset
           className="host-page"
           disabled={copy}
@@ -656,7 +654,7 @@ export function SecretValue({
   )
 }
 
-// Files: the vault's files for the hosts each names, under the vault lab.
+// Files: the vault's files for the hosts each names.
 export function VaultPage({
   client,
   vault,
@@ -697,7 +695,7 @@ export function VaultPage({
     s.go(() => client.call(host, 'vault.keep', { name: e.name, seen: seen(e, host) }).then(load))
   const title: ReactNode = (
     <>
-      {t('vault.files')} <span className="badge">{t('settings.experimental')}</span>
+      {t('vault.files')} <span className="lab-tag beta">{t('settings.beta')}</span>
     </>
   )
   return (

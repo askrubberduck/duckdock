@@ -78,10 +78,5 @@ test("Labs: the sidebar's Factory row hidden until its lab is on (serve's loadou
   await act(async () => sw().onChange({ target: { checked: false } }))
   await settle()
   expect([sent, lab('factory'), sw().checked, factoryBtn()]).toEqual([[{ labs: [] }], false, false, false])
-  // A moved panel's copy of dock.json: the labs that the hosts follow too are read-only.
-  await act(async () => emit({ type: 'loadout', labs: [], dockCopy: true }))
-  const off = (name: string) => !!all(Labs({ close() {} })).find((e) => e.props.name === name)!.props.disabled
-  expect([off('lab-tasks'), off('lab-factory')]).toEqual([true, false])
-  await act(async () => emit({ type: 'loadout', labs: [] }))
   s.renderer.destroy()
 })
