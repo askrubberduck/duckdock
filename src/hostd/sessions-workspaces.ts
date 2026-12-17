@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 
 import { flights } from '../cache.ts'
 import { DUCK_NAMES, defaultNamed } from '../ducks.ts'
@@ -134,9 +135,24 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const unread = (w: Workspace, skipped: string, e: unknown) =>
     broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: ${skipped}: ${settings.errorText(w.projectId, e)}` })
 
+  // dir's .git file names an admin dir of repo's worktrees, whether or not that admin dir is still there.
+  async function linksInto(repo: string, dir: string) {
+    let link
+    try {
+      link = /^gitdir: (.+)$/m.exec(readFileSync(join(dir, '.git'), 'utf8'))?.[1]
+    } catch {
+      return false
+    }
+    const common = await tryGit(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    return !!link && !!common && real(join(resolve(dir, link), '..')) === real(join(common, 'worktrees'))
+  }
   async function dropWorktree(repo: string, dir: string, branch: string | null, ownsBranch: boolean) {
     // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.
     await worktreeRemove(repo, dir).catch(() => {})
+    // A dir git could not remove (its admin dir gone, a remove cut short) goes too, unsaved files with it (the human,
+    // 2026-12-17). Only one in our wt dir that links into this repo: two projects of one basename share wt names.
+    if (existsSync(dir) && real(join(dir, '..')) === real(join(home, 'wt')) && (await linksInto(repo, dir)))
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
     await git(repo, ['worktree', 'prune']).catch(() => {}) // dir deleted by hand: unregister so branch -D works
     if (ownsBranch && branch) await git(repo, ['branch', '-D', branch]).catch(() => {})
   }

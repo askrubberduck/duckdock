@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -628,6 +628,36 @@ test('a dot-named repo (.github) adds and gets a visible worktree dir', async ()
   expect(w.dir).toBe(join(home, 'wt', `github-${w.name}`))
   expect(w.branch).not.toContain('.github')
   expect(existsSync(join(w.dir, '.git'))).toBe(true)
+  c.close()
+})
+
+// A worktree git no longer knows (its admin dir gone) failed git worktree remove, and its files stayed in wt for good.
+// The wt dir that another project of the same basename took since stays.
+test("remove deletes a worktree dir that git no longer knows, never another project's", async () => {
+  const app = async () => {
+    const r = join(await temp(), 'app')
+    mkdirSync(r)
+    await git(r, ['init', '-q'])
+    await commit(r, 'init', '--allow-empty')
+    return r
+  }
+  const c = await client((await start(await temp())).path)
+  const a = await c.call<Project>('project.add', { path: await app() })
+  const b = await c.call<Project>('project.add', { path: await app() })
+
+  const lost = await c.call<Workspace>('workspace.create', { project: a.id, mode: 'worktree' })
+  writeFileSync(join(lost.dir, 'left.txt'), 'x\n')
+  rmSync((await git(lost.dir, ['rev-parse', '--absolute-git-dir'])).trim(), { recursive: true })
+  await c.call('workspace.remove', { id: lost.id })
+  expect(existsSync(lost.dir)).toBe(false)
+
+  // b's duck name lands on the dir a's archive freed: the same wt name, as duckName allows across projects.
+  const old = await c.call<Workspace>('workspace.create', { project: a.id, mode: 'worktree' })
+  await c.call('workspace.archive', { id: old.id })
+  await git(b.path, ['worktree', 'add', '-q', '-b', 'live', old.dir])
+  writeFileSync(join(old.dir, 'work.txt'), 'x\n')
+  await c.call('workspace.remove', { id: old.id })
+  expect(readFileSync(join(old.dir, 'work.txt'), 'utf8')).toBe('x\n')
   c.close()
 })
 
