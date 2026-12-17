@@ -67,12 +67,12 @@ export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STATIONS.map(() => '')
   // a run that ended with its work kept: all done; queued: past in, not at build yet
   const n =
-    ENDS.includes(i.state) && !DEAD.includes(i.state)
+    ENDS.includes(i.state) && !DEAD.includes(i.state) && !heldNow(i)
       ? STATIONS.length
       : at(stationOf(i.state)) + (i.state === 'queued' ? 1 : 0)
   const ps = STATIONS.map((_, k): Pip => (k < n ? 'd' : k === n && i.state !== 'queued' ? 'c' : ''))
   if (ps[n] === 'c' && needsHuman(i)) ps[n] = 'w'
-  if (i.state === 'merged') ps[n] = 'h'
+  if (heldNow(i)) ps[n] = 'h'
   if (i.state === 'closed' || i.state === 'escaped') ps[n] = 'x'
   if (i.verdict && !i.verdict.pass && n < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
@@ -204,6 +204,8 @@ export type Lane = (typeof LANES)[number]
 // window; a kept one is past it (hostd factory.ts escape).
 export const escapable = (i: FactoryItem, now = Date.now()) =>
   HELD.includes(i.state) && !!i.heldUntil && i.heldUntil > now
+// Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
+const heldNow = (i: FactoryItem) => i.state === 'merged' || escapable(i)
 
 // A direct enqueue on here of a key another host's line has now (lines: each host's factory.list items): the warning,
 // else null. A hub places a ticket on one host; the human's own enqueue may still put it on a second.
@@ -812,8 +814,8 @@ export function railOf(
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
       const last = st.at(-1),
         now = needsHuman(i) ? 'w' : 'c'
-      // merged: held at release, though its journal has not said it yet (its last row went to pr)
-      if (i.state === 'merged') {
+      // held (merged, or accepted in its window): at release, though its journal has not said it yet
+      if (heldNow(i)) {
         const rel = st.find((s) => s.kind === 'release')
         if (rel) rel.mark = 'h'
         else st.push({ kind: 'release', run, mark: 'h', ts: rs.at(-1)!.ts })
@@ -1076,7 +1078,7 @@ export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     && i.state !== 'dropped'
     && !path.some((s) => s.kind === 'release')
   )
-    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
+    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : heldNow(i) ? 'h' : 'd' })
   if (kind && !path.some((s) => isCurrent(s) || s.mark === 'h'))
     path.push({
       kind,

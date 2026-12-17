@@ -434,6 +434,9 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
   // merged, its journal behind (its last row went to pr): held at release all the same
   const behind = railOf(card, pageItem({ state: 'merged', asking: null }), prLog)
   expect(behind.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:d', 'release:h'])
+  // accepted: held at release in its window, as merged (the human, 2026-12-17); done once the window ends
+  const acc = (heldUntil: number) => pipsOf(item('A1', 'accepted', { heldUntil })).at(-1)
+  expect([acc(Date.now() + 60_000), acc(Date.now() - 60_000)]).toEqual(['h', 'd'])
   // parked twice in one run: two human steps, not one
   const T = log.at(-1)!.ts,
     mv = (n: number, from: FactoryState, to: FactoryState) => ({
