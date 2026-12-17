@@ -317,6 +317,8 @@ export const subtasksOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
+// The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
+export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
 export const toItem = (
   r: ItemRow,
   verdict?: FactoryVerdict,

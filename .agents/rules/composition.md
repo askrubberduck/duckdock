@@ -13,8 +13,12 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes ten: `factory-line.ts` (tick, admission, builder and reviewer
-  chats, settle, views), `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
+- `createFactory` (`src/hostd/factory.ts`) composes fifteen: `factory-line.ts` (tick, admission, a run's start, the
+  builder's judgment, the review's steps and settle, views), `factory-chats.ts` (the line chats' events, a turn's charge,
+  outages, a removed chat, the watchdog, a limit's resume), `factory-race.ts` (the twin, the race's win and loser),
+  `factory-plan.ts` (a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
+  seats, a seat's review entry), `factory-human.ts` (the human's resolve, stop, rank, halt, the To PR calls under way),
+  `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
   questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),
   `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-product.ts` (product, watch, decide
   model), `factory-release.ts` (PR, status comment, held windows, cut), `factory-merge.ts` (`[factory.merge]`'s facts,

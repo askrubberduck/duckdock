@@ -123,7 +123,7 @@ export const risksOf = (x: {
   ].filter((s) => s !== false)
 }
 // A race (the human, 2026-12-17): a share of the light and standard code items builds twice, its builder (first) and a
-// twin of the row's other family, each in its own worktree; the first to pass review wins (factory-line.ts raced). The
+// twin of the row's other family, each in its own worktree; the first to pass review wins (factory-race.ts raced). The
 // share is by a hash of the key, so a key is sampled or not for good. The rival: the first entry of the class's row
 // (builderModels) of another family that fit takes (on, not out, in the human's bounds). Inside the week cap: the
 // twin's class limit fits in what the week has left. A class with no reviewers never races: its claim goes to its PR at

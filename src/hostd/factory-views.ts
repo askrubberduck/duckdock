@@ -14,8 +14,8 @@ import { toItem, viewStates, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
-// An item as shown (factory.view, list), and its views' builds and serves (views.ts). toPr: the line's To PR under way.
-export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string, unknown>) {
+// An item as shown (factory.view, list), and its views' builds and serves (views.ts).
+export function createViews(cx: Deps, mods: () => Ctx) {
   const {
     config,
     db,
@@ -205,7 +205,7 @@ export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string,
         review: { round: r.round, seat: r.seat, seats: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)) },
       }),
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
-      ...(toPr.has(`${r.project}/${r.key}`) && { busy: 'pr' as const }),
+      ...(mods().prGoing(r) && { busy: 'pr' as const }),
       ...(i.asking && {
         asking: {
           ...askShown(i.asking, settings.redactStored),
