@@ -13,12 +13,17 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes sixteen: `factory-machine.ts` (the only writer of an item's
+- `createFactory` (`src/hostd/factory.ts`) composes twenty: `factory-machine.ts` (the only writer of an item's
   state and `ver`: `transition`, `hold`, `patch`, the compare-and-set on `ver` before an act after an await (`apply`), the log, and the
-  listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-line.ts` (tick, admission, a run's start, the
-  builder's judgment, the review's steps and settle, views), `factory-chats.ts` (the turn router: a line chat's event to its binding's role, a turn's charge,
+  listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
+  scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
+  `factory-stage-build.ts` (a run's start, the builder's judgment, a provider's wait), `factory-stage-check.ts` (the
+  project's check) and `factory-stage-review.ts` (a claimed item's way to review, the seats' steps, settle, diverge),
+  each one `read → decide → apply` with its decide in `factory-steps.ts` (pure, not a
+  composed module), `factory-views.ts` (an item's views and
+  preview builds), `factory-chats.ts` (the turn router: a line chat's event to its binding's role, a turn's charge,
   outages, a removed chat, the watchdog, a limit's resume), `factory-race.ts` (the twin, the race's win and loser),
-  `factory-plan.ts` (a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
+  `factory-plan.ts` (the plan stage: a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
   seats, a seat's review entry), `factory-human.ts` (the human's resolve, stop, rank, halt, the To PR calls under way),
   `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
   questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),

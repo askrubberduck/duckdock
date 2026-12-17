@@ -60,10 +60,10 @@ import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
+import { createEngine } from './factory-engine.ts'
 import { createGate } from './factory-gate.ts'
 import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
-import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
@@ -75,6 +75,9 @@ import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
 import { createSeats } from './factory-seats.ts'
+import { createBuild } from './factory-stage-build.ts'
+import { createCheck } from './factory-stage-check.ts'
+import { createReview } from './factory-stage-review.ts'
 import {
   askingOf,
   askOf,
@@ -88,6 +91,7 @@ import {
   type Out,
   type RunRow,
 } from './factory-store.ts'
+import { createViews } from './factory-views.ts'
 import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
@@ -158,24 +162,34 @@ type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
 // others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.
 export type Ctx = Deps & {
-  // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
+  // factory-engine.ts: the scheduler (tick, the item lock, admission, the step to an item's stage).
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
   tick(): void
-  start(r: ItemRow): Promise<void>
-  judgeNow(r: ItemRow): Promise<void>
+  step(r: ItemRow): Promise<void>
+  again(r: ItemRow): void
   held(): Record<ProjectId, number>
   next(): FactoryNext
-  reviewerOf(r: ItemRow): Session | null
-  byReviewer(id: SessionId): ItemRow | null
-  again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
-  view(r: ItemRow): FactoryItem
-  lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
-  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
+  // factory-stage-build.ts: a run's start, its builder's turns judged, its provider's wait.
+  start(r: ItemRow): Promise<void>
+  judgeNow(r: ItemRow): Promise<void>
+  resume(r: ItemRow): Promise<void>
   bySession(id: SessionId): ItemRow | null
   byChat(id: SessionId): ItemRow | null
   builderAgentOf(r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>): (AgentConfig & { why?: string }) | null
+  reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
+  // factory-stage-check.ts: the project's check before a round's reviewers.
+  check(r: ItemRow, names: string[]): Promise<void>
+  // factory-stage-review.ts: a claimed item's way to review, each seat's reviewer, the verdict settled, diverge.
+  claimStep(r: ItemRow, c: FactoryConfig): Promise<void>
+  reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
+  reviewerOf(r: ItemRow): Session | null
+  byReviewer(id: SessionId): ItemRow | null
+  // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.
+  view(r: ItemRow): FactoryItem
+  lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
+  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
@@ -544,7 +558,11 @@ export function createFactory({
     bindings,
     verdictOf,
   } satisfies Deps
-  const { api: line, gateViews, ...l } = createLine(deps, mods)
+  const { api: engine, ...en } = createEngine(deps, mods)
+  const { api: build, ...bu } = createBuild(deps, mods)
+  const ck = createCheck(deps, mods)
+  const { api: review, ...rv } = createReview(deps, mods)
+  const { api: viewApi, gateViews, ...vw } = createViews(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
   const rc = createRace(deps, mods)
   const { api: plans, ...pl } = createPlan(deps, mods)
@@ -560,7 +578,11 @@ export function createFactory({
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = {
-    ...l,
+    ...en,
+    ...bu,
+    ...ck,
+    ...rv,
+    ...vw,
     ...ch,
     ...rc,
     ...pl,
@@ -630,7 +652,10 @@ export function createFactory({
     }
   })
   return {
-    ...line,
+    ...engine,
+    ...build,
+    ...review,
+    ...viewApi,
     ...chats,
     ...plans,
     ...human,
