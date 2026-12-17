@@ -390,9 +390,9 @@ describe("a reviewer's verdict", () => {
     ])
   }, 20_000)
 
-  test("a review loop that diverges goes to the row's next model, other family first, in a new chat; at the chain's end, the human", async () => {
+  test("a review loop that diverges goes to the opinion row's next model over the code row's, in a new chat; at the chain's end, the human", async () => {
     const starts: string[] = []
-    const { c, a, reach, item, list, enqueue } = await line(
+    const { c, p, a, reach, item, list, enqueue } = await line(
       'commit',
       {
         ...ON,
@@ -406,6 +406,10 @@ describe("a reviewer's verdict", () => {
       undefined,
       (f) => async (o) => (!o.mcp?.env.DUCKDOCK_MCP_REVIEWER && starts.push(o.model!), f(o)),
     )
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { tasks: { opinion: { models: [{ agent: 'codex', model: 'o-m' }] } } }, // over code's x-m
+    })
     await enqueue('ENG-9', BODY)
     // round n: c2 fails with evidence no earlier round gave
     const fail = async (n: number) => {
@@ -428,7 +432,7 @@ describe("a reviewer's verdict", () => {
       old = await fail(3),
       first = old.token
     await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
-    expect(starts).toEqual(['c-m', 'x-m'])
+    expect(starts).toEqual(['c-m', 'o-m'])
     const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
     expect(was?.archivedAt).toBeTruthy() // the old builder archived: no post wakes it on the branch
     await until(() => (a.sends.some((x) => x.includes('did not converge')) ? true : null), 10_000, 'its prompt')
@@ -442,17 +446,22 @@ describe("a reviewer's verdict", () => {
       'codex',
       'claude',
     ])
+    // the row's one model left is of the builder's family, and the row says other: the human's, never x-m
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { tasks: { opinion: { models: [{ agent: 'codex', model: 'x-m' }] } } },
+    })
     expect((await fail(4)).token).not.toBe(first)
     await fail(5)
     await fail(6)
     const end6 = await reach('ENG-9', 'waiting-human')
     expect(end6.reason).toBe(
-      'review loop diverged: c2 failed 3 rounds in a row, new evidence each time; models: claude c-m, codex x-m',
+      'review loop diverged: c2 failed 3 rounds in a row, new evidence each time; models: claude c-m, codex o-m',
     )
     expect(end6.costUsd).toBe(3) // six builder turns: the chain's dollars are one count
-    expect(starts).toEqual(['c-m', 'x-m'])
+    expect(starts).toEqual(['c-m', 'o-m'])
     expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
-      'diverged on c2: to codex x-m',
+      'diverged on c2: to codex o-m',
     ])
   }, 30_000)
 

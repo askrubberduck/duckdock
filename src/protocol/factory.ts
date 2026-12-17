@@ -219,7 +219,11 @@ export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: L
   return k === 'review' ? FACTORY_REVIEWERS : k === 'routine' ? lineModels(s, 'code') : []
 }
 // A factory with its tasks resolved (lineConfig): what the line reads.
-export type LineConfig = Pick<FactorySettings, 'tasks'> & { tasks?: { routine?: LineModel[]; plan?: TaskRow } }
+export type LineConfig = Pick<FactorySettings, 'tasks'> & {
+  tasks?: { routine?: LineModel[]; plan?: TaskRow; opinion?: TaskRow }
+}
+// A matrix row as the line reads it: its models and other.
+const rowOf = (r: TaskRow) => ({ models: r.models ?? [], ...(r.other && { other: true }) })
 // A project's factory with its tasks resolved so: what the line reads.
 export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
   ...f,
@@ -227,7 +231,8 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     code: lineModels({ factory: f, tasks }, 'code'),
     review: lineModels({ factory: f, tasks }, 'review'),
     routine: lineModels({ factory: f, tasks }, 'routine'),
-    plan: ((r) => ({ models: r.models ?? [], ...(r.other && { other: true }) }))(taskRows(tasks).plan!), // plannerPick's
+    plan: rowOf(taskRows(tasks).plan!), // plannerPick's
+    opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-line.ts diverge)
   },
 })
 // The models a builder of an item of class cls comes from, not off: light the routine row's, any other the code row's.
@@ -236,6 +241,14 @@ export const builderModels = (c: LineConfig | null | undefined, cls: string | nu
   const xs = (cls === 'light' ? c?.tasks?.routine : c?.tasks?.code) ?? [],
     on = xs.flatMap(({ off, ...e }) => (off ? [] : [e]))
   return xs.length && !on.length ? null : on
+}
+// A pick (taskPick) with the agents out left out; every fit out: the first, which waits for its provider.
+export const pickOrWait = (
+  pick: (out: ReadonlySet<AgentKind>) => ReturnType<typeof taskPick>,
+  out: ReadonlySet<AgentKind> = new Set(),
+) => {
+  const p = pick(out)
+  return 'pick' in p || !out.size ? p : pick(new Set())
 }
 // A new builder of a resolved factory: taskPick over builderModels (none: any agent), in the human's spawn bounds; neither
 // row asks for another family, so the author is moot. Every one out: the first on in the bounds, the item waits for it
@@ -252,10 +265,8 @@ export const linePick = (
     on = AGENTS.filter(x.on),
     pick = (out: ReadonlySet<AgentKind>) =>
       taskPick({ models }, { bounds: x.bounds, on, out, author: { agent: 'claude' } })
-  const r = pick(own.length ? (x.out ?? new Set()) : new Set())
+  const r = pickOrWait(pick, own.length ? x.out : undefined)
   if ('pick' in r) return r.pick
-  const w = pick(new Set())
-  if ('pick' in w) return w.pick
   return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
 }
 // The planner of a run of class cls, before its builder (the human, 2026-12-16): only a deep one plans (null: none,
@@ -276,8 +287,7 @@ export const plannerPick = (
   if (!models.length) return { why: 'no model of the plan row can be held read-only' }
   const pick = (out: ReadonlySet<AgentKind>) =>
     taskPick({ ...row, models }, { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author })
-  const p = pick(x.out ?? new Set())
-  return 'pick' in p || !x.out?.size ? p : pick(new Set())
+  return pickOrWait(pick, x.out)
 }
 // Why linePick gave none: every entry off, else none in the human's bounds.
 export const noBuilder = (c: LineConfig | null | undefined, cls: string | null) =>

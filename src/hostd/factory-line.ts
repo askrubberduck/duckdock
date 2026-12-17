@@ -2,6 +2,7 @@ import {
   AGENTS,
   because,
   otherAgent,
+  pickOrWait,
   whyText,
   settled,
   midTurn,
@@ -509,9 +510,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
-  // A review loop that diverged (divergeOf) goes to the next model of the item's row the chain has not used, the other
-  // family first: a new chat on the same branch, told the failures (not the history), with retries of its own. None
-  // left, or every entry off: the human's. The old builder's chat is archived: no post wakes it, the human may restore it.
+  // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
+  // human, 2026-12-16), of another family than the builder's when the row says other; an empty row: of the item's
+  // builder row, the other family first. A new chat on the same branch, told the failures (not the history), with
+  // retries of its own; every fit out: the first, which waits for its provider. None left, or every entry off: the human's. The old builder's chat is archived: no post wakes it, the human may restore it.
   // The old reviewer is stopped; a reviewer off its round is retired already (boardHold). The chain's limits (overOf)
   // hold for it whole.
   const diverge = async (
@@ -527,7 +529,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: now, model: r.builder_model ?? r.builder_asked }]
         : chain,
       real = steps.flatMap((u) => (u.agent ? [{ agent: u.agent, model: u.model ?? null }] : [])),
-      row = builderModels(c, r.class),
+      opinion = c.tasks?.opinion,
+      row = opinion?.models?.length ? opinion.models : builderModels(c, r.class),
       // a model as its builder reported it; a step's unknown (its agent's default ran) rules out that agent's default
       // entry only
       seen = (a: AgentKind, m: string | null | undefined) => (m ? reportedOf(r.project, a, m) : null),
@@ -536,11 +539,32 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         (e) =>
           !off(e.agent) && !used.some((u) => u.agent === e.agent && (!e.model || seen(e.agent, e.model) === u.model)),
       ),
+      own = row === opinion?.models,
       other = now && otherAgent(now),
-      order = [...left.filter((e) => e.agent === other), ...left.filter((e) => e.agent !== other)],
-      p = taskPick(
-        { models: order },
-        { bounds: settings.spawnOf(r.project), on: AGENTS, out: new Set(), author: { agent: 'claude' } },
+      // the human's own order in the opinion row (taskPick decides); the builder row: the other family first
+      order = own ? left : [...left.filter((e) => e.agent === other), ...left.filter((e) => e.agent !== other)],
+      author = real.at(-1),
+      // the builder row: none out, as before (its start waits for its provider)
+      out = own
+        ? await mods().outsOf(
+            c,
+            r.project,
+            order.map((e) => e.agent),
+          )
+        : new Set<AgentKind>(),
+      p = pickOrWait(
+        (o) =>
+          taskPick(
+            { models: order, ...(own && author && opinion.other && { other: true }) },
+            {
+              bounds: settings.spawnOf(r.project),
+              on: AGENTS,
+              out: o,
+              // no author: no other, the author is moot
+              author: { agent: author?.agent ?? 'claude', ...(author?.model && { model: author.model }) },
+            },
+          ),
+        out,
       ),
       next = order.length > 0 && 'pick' in p && p.pick
     const models = (xs: { agent: string; model?: string | null }[]) =>
