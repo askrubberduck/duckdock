@@ -3482,6 +3482,7 @@ export const en = {
   'factory.human': 'you',
   'factory.by.human': 'you',
   'factory.by.decide': 'decide',
+  'factory.by.opinion': 'second opinion',
   'factory.by.product': 'product + watch',
   'factory.path.go': 'go',
   'factory.path.clarify': 'clarify',

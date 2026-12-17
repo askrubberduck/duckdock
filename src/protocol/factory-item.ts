@@ -385,7 +385,7 @@ export interface FactoryLog {
   to: FactoryState
   reason: string | null
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
-  // "rule release": [factory.release]), "decide:<spec>", "product:<name>", "role:<name>"; null: the line's own.
+  // "rule release": [factory.release]), "decide:<spec>", "opinion:<spec>", "product:<name>", "role:<name>"; null: the line's own.
   // p: the decide model's confidence (the lowest of the answers it applied), else null.
   by: string | null
   p: number | null

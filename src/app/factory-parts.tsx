@@ -44,7 +44,7 @@ export function Stages({ s, fresh }: { s: ReturnType<typeof stagesOf>; fresh?: b
       {rungsOf(s).map((r) =>
         r.kind === 'decide' ? (
           <Fragment key="decide">
-            <span className="muted">{t('factory.by.decide')}</span>
+            <span className="muted">{r.who}</span>
             {s.fast.map((x, n) => (
               <span
                 key={x.question}

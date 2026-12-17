@@ -31,8 +31,14 @@ paths:
 - A diverged review loop takes its next builder from the matrix row `opinion` (the human, 2026-12-16): through
   `lineConfig` and `taskPick`, in the row's order, a model the chain has not used, of another family than the chain's
   last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
-  row: the builder's row, the other family first. A dispute has no seat of its own for `opinion`: its chain stays
-  `decide.model`, then the product, then the human.
+  row: the builder's row, the other family first.
+- A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
+  opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
+  never an agent with tools), of another family than the builder's when the row says `other`. None: the step is
+  skipped silently. `opinionOf` picks one through `taskPick`, in the human's bounds, not out. It asks the same question
+  through `fast`, journaled `opinion:<spec>`, with no admission: the human picked the model. A sure keep keeps the
+  criterion; a sure drop is the human's alone; else `onward` gives it to the product. The screens name the asker by
+  the row's `by` (`rungsOf`).
 - A `deep` item plans before it is built (the human, 2026-12-16): `planning` between `queued` and `working`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
   None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's

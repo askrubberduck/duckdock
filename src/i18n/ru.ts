@@ -3499,6 +3499,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.human': 'тебя',
   'factory.by.human': 'ты',
   'factory.by.decide': 'decide',
+  'factory.by.opinion': 'второе мнение',
   'factory.by.product': 'product + watch',
   'factory.path.go': 'пустить',
   'factory.path.clarify': 'уточнить',
