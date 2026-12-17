@@ -23,6 +23,8 @@ paths:
 - A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
   (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
   `[factory]`.
-- The line takes its models from the matrix's rows `code` and `review`, with the Labs `tasks` on or off (the human,
-  2026-12-04). `factory.tasks` is the line's own list over a row. `lineConfig` (`protocol.ts`) resolves both, and
-  `lineBuilder` and `reviewerOrder` pick. Of a row the line reads only its models.
+- The line takes its models from the matrix's rows `code`, `routine` and `review`, with the Labs `tasks` on or off (the human,
+  2026-12-04). `factory.tasks` is the line's own list over a row. `lineConfig` (`protocol.ts`) resolves both. The builder comes
+  from `taskPick` through `linePick` (the human, 2026-12-16): a `light` item takes the row `routine` (empty: `code`'s),
+  any other class `code`, in the human's spawn bounds. The router's best counts only when it is one of the row's models.
+  `reviewerOrder` takes `review`. Of a row the line reads only its models.

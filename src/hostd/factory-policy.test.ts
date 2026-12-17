@@ -6,10 +6,14 @@ import {
   because,
   FACTORY_DEFAULTS,
   FACTORY_WATCH,
+  lineConfig,
+  linePick,
   rerank,
   reviewerOrder,
+  spawnBounds,
   whyText,
   type FactoryState,
+  type LineModel,
   type FactoryWhy,
   type FactoryVerdict,
   type SessionId,
@@ -111,6 +115,54 @@ describe('limits', () => {
       { agent: 'opencode' },
       { agent: 'claude', model: 'opus' },
     ])
+  })
+  test("the builder by class from the matrix (2026-12-16): light the routine row, else code; the human's bounds; all out waits on the first on", () => {
+    const claude = { agent: 'claude' as const, model: 'opus' },
+      codex = { agent: 'codex' as const },
+      haiku = { agent: 'claude' as const, model: 'haiku' }
+    const all = () => true,
+      free = spawnBounds([])
+    const at = (routine: LineModel[], own?: LineModel[]) =>
+      lineConfig(
+        { ...(own && { tasks: { code: own } }) },
+        { code: { models: [claude, codex] }, routine: { models: routine } },
+      )
+    const rows: [
+      string,
+      ReturnType<typeof at>,
+      string | null,
+      Parameters<typeof linePick>[2],
+      ReturnType<typeof linePick>,
+    ][] = [
+      ['light: routine', at([haiku]), 'light', { bounds: free, on: all }, haiku],
+      ['standard: code', at([haiku]), 'standard', { bounds: free, on: all }, claude],
+      ['no class: code', at([haiku]), null, { bounds: free, on: all }, claude],
+      ['routine empty: code', at([]), 'light', { bounds: free, on: all }, claude],
+      ["the project's list over both rows", at([haiku], [codex]), 'light', { bounds: free, on: all }, codex],
+      ['out: the next', at([]), null, { bounds: free, on: all, out: new Set(['claude']) }, codex],
+      ['off: the next', at([]), null, { bounds: free, on: (a) => a !== 'claude' }, codex],
+      [
+        'outside the bounds: never',
+        at([]),
+        null,
+        { bounds: spawnBounds([{ agents: [codex] }]), on: all, out: new Set(['codex']) },
+        codex,
+      ],
+      ['none in the bounds', at([]), null, { bounds: spawnBounds([{ agents: [{ agent: 'grok' }] }]), on: all }, null],
+      [
+        'all out: waits on the first on',
+        at([]),
+        null,
+        { bounds: free, on: all, out: new Set(['claude', 'codex']) },
+        claude,
+      ],
+      ['none on: the first, off', at([]), null, { bounds: free, on: () => false }, claude],
+      ['every entry off: none', at([], [{ ...codex, off: true }]), null, { bounds: free, on: all }, null],
+    ]
+    expect(rows.map(([name, cf, cls, x]) => [name, linePick(cf, cls, x)])).toEqual(
+      rows.map(([name, , , , want]) => [name, want]),
+    )
+    expect(reviewerOrder(at([]), 'codex').map((e) => e.agent)).toEqual(['claude', 'codex']) // the default reviewers
   })
   test('DD-104: a seat takes the entries not out in turn, starting over past them; none in: null, the item waits', () => {
     const o = ['a', 'b', 'c']

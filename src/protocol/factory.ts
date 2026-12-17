@@ -3,7 +3,8 @@ import { AGENT_TRAITS } from '../agents.ts'
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
 import type { AgentConfig, DecisionSettings, FactorySettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import { AGENTS, type AgentKind } from './base.ts'
-import { taskRows } from './board.ts'
+import { taskPick, taskRows, type SpawnBounds } from './board.ts'
+import { because } from './factory-why.ts'
 import type { Params } from './rpc.ts'
 import type { EffectiveSettings } from './settings.ts'
 
@@ -180,33 +181,57 @@ export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: numbe
 const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
 export type LineTask = keyof NonNullable<FactorySettings['tasks']>
 export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
-// The models the line runs a task on: its own, else the matrix row's, else FACTORY_REVIEWERS for a review; code: [], any
-// agent that is on (lineBuilder).
-export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask): LineModel[] => {
-  const own = s.factory?.tasks?.[k],
+// The models the line runs a task on: its own (factory.tasks.code for code and routine), else the matrix row's, else
+// FACTORY_REVIEWERS for a review, code's for routine; code: [], any agent that is on (linePick).
+export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask | 'routine'): LineModel[] => {
+  const own = s.factory?.tasks?.[k === 'review' ? 'review' : 'code'],
     row = taskRows(s.tasks)[k]!.models
-  return own?.length ? own : row?.length ? row : k === 'review' ? FACTORY_REVIEWERS : []
+  if (own?.length) return own
+  if (row?.length) return row
+  return k === 'review' ? FACTORY_REVIEWERS : k === 'routine' ? lineModels(s, 'code') : []
 }
+// A factory with its tasks resolved (lineConfig): what the line reads.
+export type LineConfig = Pick<FactorySettings, 'tasks'> & { tasks?: { routine?: LineModel[] } }
 // A project's factory with its tasks resolved so: what the line reads.
 export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
   ...f,
-  tasks: { code: lineModels({ factory: f, tasks }, 'code'), review: lineModels({ factory: f, tasks }, 'review') },
+  tasks: {
+    code: lineModels({ factory: f, tasks }, 'code'),
+    review: lineModels({ factory: f, tasks }, 'review'),
+    routine: lineModels({ factory: f, tasks }, 'routine'),
+  },
 })
-// A new builder's of a resolved factory: the list's first whose agent is on and not out, else is on (it waits); no list:
-// the first agent that is on. null: every entry is off.
-export const lineBuilder = (
-  c: Pick<FactorySettings, 'tasks'> | null | undefined,
-  on: (a: AgentKind) => boolean,
-  out: ReadonlySet<AgentKind> = new Set(),
-): AgentConfig | null => {
-  const own = c?.tasks?.code ?? []
-  const xs: LineModel[] = own.length ? own.filter((e) => !e.off) : AGENTS.map((agent) => ({ agent }))
-  const up = xs.filter((x) => on(x.agent))
-  const e = (own.length ? up.find((x) => !out.has(x.agent)) : undefined) ?? up[0] ?? xs[0]
-  if (!e) return null
-  const { off: _, ...pick } = e
-  return pick
+// The models a builder of an item of class cls comes from, not off: light the routine row's, any other the code row's.
+// []: no list, any agent; null: every entry is off.
+export const builderModels = (c: LineConfig | null | undefined, cls: string | null): AgentConfig[] | null => {
+  const xs = (cls === 'light' ? c?.tasks?.routine : c?.tasks?.code) ?? [],
+    on = xs.flatMap(({ off, ...e }) => (off ? [] : [e]))
+  return xs.length && !on.length ? null : on
 }
+// A new builder of a resolved factory: taskPick over builderModels (none: any agent), in the human's spawn bounds; neither
+// row asks for another family, so the author is moot. Every one out: the first on in the bounds, the item waits for it
+// (no list: out is not read, the first on waits). None on: the first entry, off (start parks it). null: every entry off
+// (builderModels null), else none in the bounds.
+export const linePick = (
+  c: LineConfig | null | undefined,
+  cls: string | null,
+  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind> },
+): AgentConfig | null => {
+  const own = builderModels(c, cls)
+  if (!own) return null
+  const models = own.length ? own : AGENTS.map((agent) => ({ agent })),
+    on = AGENTS.filter(x.on),
+    pick = (out: ReadonlySet<AgentKind>) =>
+      taskPick({ models }, { bounds: x.bounds, on, out, author: { agent: 'claude' } })
+  const r = pick(own.length ? (x.out ?? new Set()) : new Set())
+  if ('pick' in r) return r.pick
+  const w = pick(new Set())
+  if ('pick' in w) return w.pick
+  return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
+}
+// Why linePick gave none: every entry off, else none in the human's bounds.
+export const noBuilder = (c: LineConfig | null | undefined, cls: string | null) =>
+  because(builderModels(c, cls) ? 'builderBounds' : 'builderOff', {})
 // The review entries of a resolved factory a reviewer may come from, in the order seats take them: not off, the builder's other family first
 // (each family in the list's order).
 export const reviewerOrder = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) => {

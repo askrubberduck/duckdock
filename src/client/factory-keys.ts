@@ -23,10 +23,11 @@ export const ownPolicy = (h: HostLayer | undefined) =>
     || !!h.factory?.tasks?.review?.length
     || h.factory?.retries !== undefined
     || !!h.tasks?.code?.models
+    || !!h.tasks?.routine?.models
     || !!h.tasks?.review?.models)
 export const OWN_CLEAR = {
   factory: { tasks: null, retries: null },
-  tasks: { code: { models: null }, review: { models: null } },
+  tasks: { code: { models: null }, routine: { models: null }, review: { models: null } },
 }
 // Its values in the edited layer (app: the app layer's, else the default; the host's: its own, else the app's) and each
 // row's patch.

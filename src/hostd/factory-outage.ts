@@ -29,10 +29,11 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     if (cx.down) throw new Error('hostd stopping')
     return store.providersOut().find((x) => covers(x, agent, a.id)) ?? null
   }
-  // The agents of the line's builder list that are out for a new chat.
+  // The agents of the line's builder lists (code and routine) that are out for a new chat.
   const outsOf = async (c: FactoryConfig, project: ProjectId) => {
     const out = new Set<AgentKind>()
-    for (const a of new Set(c.tasks?.code?.map((e) => e.agent))) if (await outFor(a, project)) out.add(a)
+    for (const a of new Set([...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent)))
+      if (await outFor(a, project)) out.add(a)
     return out
   }
   // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
