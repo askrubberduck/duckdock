@@ -396,34 +396,67 @@ export const resolveRefusal = (key: string, state: FactoryState, to: Params<'fac
   state === 'waiting-human' || (state === 'pr' && to === 'dropped')
     ? undefined
     : `${key} is ${state}; only a waiting-human item is resolved, or a pr one dropped`
-// The states by group. OFF_LINE: the key is free for a new run; ENDS: a run's end (merged still waits on its window).
-export const OFF_LINE: readonly FactoryState[] = [
-  'merged',
-  'kept',
-  'escaped',
-  'closed',
-  'dropped',
-  'accepted',
-  'applied',
-  'already',
-]
-export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied', 'already']
-export const DEAD: readonly FactoryState[] = ['escaped', 'closed', 'dropped'] // a run that ended with none of its code kept
-export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
+// The line's stations in order (the lane draws a pip each).
+export const STATIONS = ['in', 'build', 'check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const
+export type LineStation = (typeof STATIONS)[number]
+type StateGroup =
+  | 'offLine'
+  | 'end'
+  | 'dead'
+  | 'gate'
+  | 'synced'
+  | 'running'
+  | 'begun'
+  | 'stepped'
+  | 'treeHeld'
+  | 'live'
+  | 'started'
+  | 'held'
+  | 'afterMerge'
+// The one table of the states (the human, 2026-12-17): each state at exactly one station, and its groups. merged is at
+// release: its held window (D4). The sets below are its filters, in its order. hostd puts them into SQL (sqlIn), so the
+// key order is part of the SQL text: reorder the keys only with that change in mind.
+export const STATES: Record<FactoryState, { station: LineStation; is: readonly StateGroup[] }> = {
+  proposed: { station: 'in', is: ['gate', 'synced'] },
+  deferred: { station: 'in', is: ['gate', 'synced'] },
+  queued: { station: 'in', is: ['synced'] },
+  planning: { station: 'build', is: ['running', 'begun', 'live'] },
+  working: { station: 'build', is: ['running', 'begun', 'live'] },
+  claimed: { station: 'check', is: ['running', 'stepped', 'treeHeld', 'live'] },
+  reviewing: { station: 'reviewers', is: ['running', 'stepped', 'treeHeld', 'live'] },
+  pr: { station: 'pr', is: ['treeHeld', 'live'] },
+  'waiting-human': { station: 'build', is: ['live'] },
+  delivered: { station: 'review', is: ['started'] },
+  merged: { station: 'release', is: ['offLine', 'held', 'afterMerge'] },
+  kept: { station: 'release', is: ['offLine', 'end', 'afterMerge'] },
+  escaped: { station: 'release', is: ['offLine', 'end', 'dead', 'afterMerge'] },
+  closed: { station: 'pr', is: ['offLine', 'end', 'dead'] },
+  dropped: { station: 'in', is: ['offLine', 'end', 'dead'] },
+  accepted: { station: 'release', is: ['offLine', 'end', 'held'] },
+  applied: { station: 'release', is: ['offLine', 'end'] },
+  already: { station: 'release', is: ['offLine', 'end'] },
+}
+const statesIn = (g: StateGroup): readonly FactoryState[] =>
+  (Object.keys(STATES) as FactoryState[]).filter((s) => STATES[s].is.includes(g))
+// OFF_LINE: the key is free for a new run; ENDS: a run's end (merged still waits on its window).
+export const OFF_LINE = statesIn('offLine')
+export const ENDS = statesIn('end')
+export const DEAD = statesIn('dead') // a run that ended with none of its code kept
+export const GATE = statesIn('gate') // at the gate: no wip place, never starts
 // Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
-export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']
-export const RUNNING: readonly FactoryState[] = ['planning', 'working', 'claimed', 'reviewing']
+export const SYNCED = statesIn('synced')
+export const RUNNING = statesIn('running')
 // A run's start: its first move to one of these (its ticket goes to started then).
-export const BEGUN: readonly FactoryState[] = ['planning', 'working']
+export const BEGUN = statesIn('begun')
 // Past its claim: the line steps the item alone (factory-line step).
-export const STEPPED: readonly FactoryState[] = ['claimed', 'reviewing']
+export const STEPPED = statesIn('stepped')
 // The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
-export const TREE_HELD: readonly FactoryState[] = ['claimed', 'reviewing', 'pr']
+export const TREE_HELD = statesIn('treeHeld')
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
-export const LIVE: readonly FactoryState[] = ['planning', 'working', 'claimed', 'reviewing', 'pr', 'waiting-human']
-export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start
-export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
-export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
+export const LIVE = statesIn('live')
+export const STARTED = [...LIVE, ...statesIn('started')] // a blocker then holds its merge, not its start
+export const HELD = statesIn('held') // its held window may be open (factory.escape)
+export const AFTER_MERGE = statesIn('afterMerge') // a landed run's release may wait
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
 export const landed = (s: FactoryState, doc: boolean) =>
   doc ? s === 'accepted' : s === 'merged' || s === 'kept' || s === 'already'
