@@ -25,7 +25,6 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
-import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
   mergeHead,
@@ -42,6 +41,7 @@ import {
   landedOutside,
   DEAD_BLOCKER,
   FP,
+  tableOf,
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'

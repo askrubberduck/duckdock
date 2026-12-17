@@ -20,7 +20,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
-import { criteriaOf } from './factory-line.ts'
+import { criteriaOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {

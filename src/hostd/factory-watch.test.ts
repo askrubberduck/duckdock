@@ -1,4 +1,4 @@
-// The watchdog and the watch (factory-line.ts watchOf, factory-product.ts revise, watchEval): a chat's notes, a
+// The watchdog and the watch (factory-chats.ts watchOf, factory-product.ts revise, watchEval): a chat's notes, a
 // revision's way, the watch's admission. Scripted agents, a fake watch service.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'

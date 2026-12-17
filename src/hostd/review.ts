@@ -26,7 +26,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
-import { cell, checkCriteria, criteriaOf, data } from './factory-line.ts'
+import { cell, checkCriteria, criteriaOf, data } from './factory-policy.ts'
 import { gitLimits, tryGit } from './git.ts'
 import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
