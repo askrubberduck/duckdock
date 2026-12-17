@@ -78,6 +78,7 @@ import {
   headHeldOf,
   mergeHead,
   mergeStepOf,
+  raceOf,
   serialHolds,
 } from './factory-policy.ts'
 import type { MergeStep, Out, WatchEvalRow } from './factory-store.ts'
@@ -99,6 +100,48 @@ const verdict = (pass: boolean, sha: string | null = SHA): FactoryVerdict => ({
   ],
   notes: '',
   ts: 0,
+})
+
+describe('race', () => {
+  test('A10: a sampled light or standard code item races the first fitting entry of another family, inside the week cap', () => {
+    // ENG-8 is in the sampled share, ENG-1 is not (a hash of the key)
+    const row = [
+      { agent: 'claude' as const, model: 'opus' },
+      { agent: 'claude' as const, model: 'sonnet' },
+      { agent: 'codex' as const, model: 'x-m' },
+      { agent: 'opencode' as const },
+    ]
+    const no: Parameters<typeof raceOf>[0] = {
+      key: 'ENG-8',
+      cls: 'standard',
+      doc: false,
+      seats: 2,
+      first: 'claude',
+      row,
+      fit: (e) => e,
+      week: { cap: 20, spent: () => 5, usd: 10 },
+    }
+    const codex = { agent: 'codex' as const, model: 'x-m' }
+    const races: [Partial<typeof no>, ReturnType<typeof raceOf>][] = [
+      [{}, codex],
+      [{ cls: null }, codex], // the default class, standard
+      [{ cls: 'light' }, codex],
+      [{ cls: 'deep' }, null],
+      [{ doc: true }, null],
+      [{ seats: 0 }, null], // unreviewed: its claim goes to its PR, no pass to race to
+      [{ key: 'ENG-1' }, null],
+      [{ first: 'codex' }, { agent: 'claude', model: 'opus' }],
+      [{ row: row.slice(0, 2) }, null], // one family
+      [{ row: [] }, null], // no row: any agent, no rival named
+      [{ row: null }, null],
+      [{ fit: (e) => (e.agent === 'codex' ? null : e) }, { agent: 'opencode' }], // out, off or out of bounds: the next
+      [{ fit: (e) => (e.model === 'x-m' ? { ...e, model: 'x-s' } : e) }, { agent: 'codex', model: 'x-s' }], // the bounds' form
+      [{ week: { cap: 20, spent: () => 10, usd: 10 } }, codex],
+      [{ week: { cap: 20, spent: () => 10.01, usd: 10 } }, null],
+      [{ week: { cap: false, spent: () => 1e9, usd: 10 } }, codex],
+    ]
+    expect(races.map(([x]) => raceOf({ ...no, ...x }))).toEqual(races.map(([, out]) => out))
+  })
 })
 
 describe('limits', () => {
@@ -573,7 +616,14 @@ describe('revise zone', () => {
 
 describe('route', () => {
   const now = 100 * DAY
-  const row = (key: string, kind: string, agent: 'claude' | 'codex' | null, spent = 1, done = 'commits') => ({
+  const row = (
+    key: string,
+    kind: string,
+    agent: 'claude' | 'codex' | null,
+    spent = 1,
+    done = 'commits',
+    why: string | null = null,
+  ) => ({
     key,
     run: 1,
     kind,
@@ -581,6 +631,7 @@ describe('route', () => {
     builder_model: null,
     spent,
     done,
+    why,
   })
   test('ends in the window by kind and builder; the best has enough runs and one ok', () => {
     const moves = [
@@ -591,6 +642,8 @@ describe('route', () => {
       { key: 'D', run: 1, to_state: 'queued' as const, ts: now }, // moved on past its end: unfinished
       { key: 'E', run: 1, to_state: 'accepted' as const, ts: now },
       { key: 'F', run: 1, to_state: 'dropped' as const, ts: now }, // never built
+      { key: 'G', run: 1, to_state: 'dropped' as const, ts: now }, // A10: a race's twin that lost: a run that kept nothing
+      { key: 'H', run: 1, to_state: 'dropped' as const, ts: now }, // a twin whose race ended (raceOff): no run of its builder
     ]
     const rows = [
       row('A', 'code', 'claude', 2),
@@ -599,12 +652,15 @@ describe('route', () => {
       row('D', 'code', 'claude'),
       row('E', 'research', 'codex', 3, 'document'),
       row('F', 'code', null),
+      row('G', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceLost', { to: 'claude' }))),
+      row('H', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceOff', { text: 'X is waiting-human' }))),
     ]
     const r = routeFrom(asProjectId('p'), { ...c, route: { minN: 2 } }, moves, rows, now)
     expect(r).toMatchObject({ project: 'p', days: 30, minN: 2, auto: false })
     expect(r.kinds.map((k) => k.kind)).toEqual(['code', 'research'])
     expect(r.kinds[0]!.models).toEqual([
       expect.objectContaining({ agent: 'claude', model: null, k: 1, n: 2, usdPerOk: 6 }),
+      expect.objectContaining({ agent: 'codex', model: null, k: 0, n: 1, usd: 2 }),
     ])
     expect(r.kinds[0]!.best).toMatchObject({ agent: 'claude', n: 2 })
     expect(r.kinds[1]!.best).toBeNull() // one run, under minN

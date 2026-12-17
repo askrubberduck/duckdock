@@ -43,3 +43,12 @@ paths:
   `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each move to reviewing, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
+- A share of items races (the human, 2026-12-17): `raceOf` samples `RACE.share` of the reviewed light and standard code
+  items by a hash of the key, inside the week cap (open twins' class limits count as spent), with a second wip place
+  free. At the item's first start a twin `<key>-RACE<run>` (`race`: the item's key) builds with the row's first fitting
+  model of the other family, in its own worktree, with the same check and seats. The first to pass review wins
+  (`raced`): a twin's win hands its build's columns, verdicts and flakes to the item. The loser drops (`raceLost`), its
+  chats stopped and its builder archived; the router counts it as a run that kept nothing. A twin is never work of the
+  human's: factory.list, counts, metrics and the hub leave it out, and it never writes the tracker. Whatever would give
+  it to the human (a park, a question, a dispute, a stop) or its item leaving working, claimed and reviewing drops it
+  (`raceOff`), which the router does not count.

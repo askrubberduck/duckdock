@@ -21,6 +21,7 @@ import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
   because,
+  whyText,
   type Disputed,
   canMove,
   ENDS,
@@ -160,6 +161,7 @@ export type Ctx = Deps & {
   // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
+  lose(r: ItemRow, why: FactoryWhy): void // a race's loser, or a twin whose race is over, dropped
   tick(): void
   held(): Record<ProjectId, number>
   next(): FactoryNext
@@ -481,8 +483,11 @@ export function createFactory({
       return because('badSettings', { error: settings.errorText(project, e) })
     }
   }
+  // A race's twin never waits for the human: it drops, and its item builds on alone (factory-line.ts lose).
   const park = (r: ItemRow, why: FactoryWhy) =>
-    void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', brokenOr(r.project, why)))
+    void (r.race && canMove(must(r.project, r.key).state, 'dropped')
+      ? cx.lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
+      : canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', brokenOr(r.project, why)))
   const gitEnv = (h = settings.hostEnv()) => netEnv(h.env)
   // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop

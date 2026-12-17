@@ -11,6 +11,7 @@ import {
   AGENT_METHODS,
   type BoardChat,
   type FactoryItem,
+  type FactoryRoute,
   type Post,
   type Session,
   type SessionEvent,
@@ -453,6 +454,76 @@ describe("a reviewer's verdict", () => {
     expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
       'diverged on c2: to codex x-m',
     ])
+  }, 30_000)
+
+  test("A10: a sampled item races a builder of the other family; the first pass wins its PR, the loser drops; the item's stop ends a race, which counts for no model", async () => {
+    ghReset()
+    const { home, c, p, a, reach, item, list, enqueue } = await line('commit', {
+      ...ON,
+      wip: 2, // the twin takes a place of its own
+      tasks: {
+        code: [
+          { agent: 'claude', model: 'c-m' },
+          { agent: 'codex', model: 'x-m' },
+        ],
+      },
+    })
+    // a twin is no item of the human's list: read from the store
+    const twin = (key: string, ok: (t: ReturnType<ReturnType<typeof createFactoryStore>['get']>) => unknown) =>
+      until(
+        () => ((t) => (ok(t) ? t! : null))(createFactoryStore(openDb(home).raw).get(p.id, key)),
+        10_000,
+        `${key} as wanted`,
+      )
+    await enqueue('ENG-8', BODY) // ENG-8, ENG-17: in raceOf's sampled share
+    const o = await reviewing(item, 'ENG-8'),
+      t = await twin('ENG-8-RACE1', (x) => x?.state === 'reviewing' && x.reviewer)
+    expect((await list()).items.map((x) => x.key)).toEqual(['ENG-8'])
+    const chats = await c.call<Session[]>('session.list'),
+      of = (id: string | null) => chats.find((x) => x.id === id)!
+    expect([o.agent, t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
+    expect([of(t.session).factoryKey, of(t.session).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
+    // the twin's reviewer passes first: its build goes on as ENG-8's
+    const i = await until(
+      () => a.revs.find((x) => x.cwd === of(t.reviewer).workspace.dir && x.sends.length) ?? null,
+      10_000,
+      "the twin's reviewer",
+    )
+    await answer(c, i)
+    end(i)
+    const won = await reach('ENG-8', 'pr'),
+      lost = await twin('ENG-8-RACE1', (x) => x?.state === 'dropped')
+    expect([won.agent, won.workspace, won.session, won.verdict?.pass]).toEqual(['codex', t.workspace, t.session, true])
+    expect([lost.builder_agent, lost.workspace, lost.reason]).toEqual([
+      'claude',
+      o.workspace,
+      'lost the race to codex x-m',
+    ])
+    await until(() => (prs().length ? true : null), 10_000, 'the PR')
+    expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-8-race1')
+    await until(
+      async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === o.session)?.archivedAt ? true : null),
+      10_000,
+      "the loser's chat archived",
+    )
+    expect(
+      (await list()).log.filter((l) => l.reason?.includes('race')).map((l) => [l.key, l.from, l.to, l.reason]),
+    ).toEqual([
+      ['ENG-8-RACE1', null, 'queued', 'race of ENG-8: codex x-m against claude c-m'],
+      ['ENG-8', 'working', 'working', 'race: claude c-m against codex x-m in ENG-8-RACE1'],
+      ['ENG-8', 'reviewing', 'reviewing', 'race won by codex x-m in ENG-8-RACE1: its build goes on here'],
+      ['ENG-8-RACE1', 'reviewing', 'dropped', 'lost the race to codex x-m'],
+    ])
+    // the human's stop of a racing item ends its race: the twin drops, never moved on, never the human's
+    await enqueue('ENG-17', BODY)
+    await reach('ENG-17', 'working')
+    await twin('ENG-17-RACE1', (x) => x?.session)
+    await c.call('factory.stop', { project: p.id, key: 'ENG-17' })
+    const off = await twin('ENG-17-RACE1', (x) => x?.state === 'dropped')
+    expect([off.builder_agent, off.reason]).toEqual(['codex', 'race over: ENG-17 is waiting-human'])
+    // the router's data: the loser's run kept nothing; a twin whose race ended is no run
+    const [r] = await c.call<FactoryRoute[]>('factory.route', { project: p.id })
+    expect(r!.kinds[0]!.models.map((m) => [m.agent, m.model, m.k, m.n])).toEqual([['claude', 'c-m', 0, 1]])
   }, 30_000)
 
   test("a fail's rework fences the reviewer's notes as another agent's text", async () => {

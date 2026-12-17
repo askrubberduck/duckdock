@@ -203,6 +203,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (
         cx.down
         || !r
+        || r.race // a race's twin: the ticket is its item's
         || !c
         || c.tracker === false
         || (r.state === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)

@@ -85,7 +85,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 held: held[x.id] ?? 0,
                 queued: items.filter((r) => r.state === 'queued').length,
                 halted: halted(x.id),
-                keys: items.filter((r) => !OFF_LINE.includes(r.state)).map((r) => r.key),
+                keys: items.filter((r) => !OFF_LINE.includes(r.state) && !r.race).map((r) => r.key), // a twin's is no ticket
                 builder: { agent, account: account === 'unknown' ? null : account },
               },
             ]
@@ -102,7 +102,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         }
       },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
-        const items = store.listItems(p.project).map(mods().view)
+        const items = store
+          .listItems(p.project)
+          .filter((r) => !r.race) // a race's twin is no work of the human's: its item's log tells the race
+          .map(mods().view)
         const log = store.listLog(p.project).map((r) => ({
           project: r.project,
           key: r.key,
@@ -156,7 +159,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
       counts: (): FactoryCounted =>
         counted({
-          items: store.listItems(undefined).map(mods().lightView),
+          items: store
+            .listItems(undefined)
+            .filter((r) => !r.race)
+            .map(mods().lightView),
           decisions: decisionsOf(),
           lessons: store.listLessons(undefined),
           admission: admissionOf(db.projects()),
@@ -183,8 +189,9 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           const runsOf = [...runs].flatMap(([k, ls]) => {
             const moves = ls.filter((l) => l.from_state !== l.to_state),
               go = moves[0]?.to_state === 'proposed' ? moves.findIndex((l) => l.to_state === 'queued') : 0
-            const real = moves.slice(go)
-            return go < 0 || rows.get(k)?.writes
+            const real = moves.slice(go),
+              row = rows.get(k)
+            return go < 0 || row?.writes || (row && 'race' in row && row.race) // a twin: its item's run is the one
               ? []
               : [
                   {

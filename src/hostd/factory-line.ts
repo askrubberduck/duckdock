@@ -67,6 +67,8 @@ import {
   watchNote,
   backoff,
   isDoc,
+  limitsOf,
+  raceOf,
   serialHolds,
   type Act,
   type FactoryConfig,
@@ -300,7 +302,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
-      const b = builderAgentOf(r, c, await mods().outsOf(c, r.project))
+      const outs = await mods().outsOf(c, r.project),
+        b = builderAgentOf(r, c, outs)
       if (!b) return park(r, noBuilder(c, r.class)) // linePick's null
       const a = b.agent
       if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
@@ -322,6 +325,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           },
         )
         if (!again) mods().ticket(r, 'started')
+        if (!again && !r.race && !(p && 'pick' in p)) race(r, c, b, outs) // a deep item plans, never races
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
       if (over) return park(r, over)
@@ -337,12 +341,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         set(r, { workspace: null, session: null })
         if (!on()) return
       }
-      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.race ?? r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
       if (!r.workspace) {
         const w = await sessions.workspaceCreate({
           project: r.project,
           mode: 'worktree',
-          ...(r.ticket_tracker && { ticket: { key: r.key, tracker: r.ticket_tracker } }),
+          ...(r.ticket_tracker && { ticket: { key: r.race ?? r.key, tracker: r.ticket_tracker } }), // a twin's: its item's ticket
           name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
@@ -363,7 +367,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             ...(fast && { fast: true }),
           },
           undefined,
-          { factory: true, factoryKey: r.key, title: label ? `${r.key} ${label}` : r.key },
+          { factory: true, factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
         set(r, {
@@ -377,6 +381,131 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       }
       await judgeNow(r) // a new chat, back from waiting-human, or a restart: its chat is idle with whatever it left
     })
+  // A race (raceOf) at its item's first start: its twin, put on and started at once, its builder the rival. The twin
+  // takes a wip place of its own: none free (the project's or the host's), no race. The week cap counts its dollars
+  // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
+  const race = (r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>) => {
+    const bounds = settings.spawnOf(r.project),
+      cls = r.class ?? c.class ?? FACTORY_CLASS,
+      key = `${r.key}-RACE${r.run}`,
+      twins = store.toTick().filter((x) => x.project === r.project && x.race)
+    const rival = raceOf({
+      key: r.key,
+      cls,
+      doc: isDoc(r),
+      seats: seatsOf(r, c, false),
+      first: b.agent,
+      row: builderModels(c, cls),
+      fit: (e) => (off(e.agent) || out.has(e.agent) ? null : spawnPick(bounds, e)),
+      week: {
+        cap: c.weekUsd,
+        spent: () =>
+          mods().weekSpent(r.project) + twins.reduce((t, x) => t + Math.max(0, limitsOf(x, c).maxUsd - x.spent), 0),
+        usd: limitsOf(r, c).maxUsd,
+      },
+    })
+    if (!rival || get(r.project, key)) return
+    const n = held(),
+      hostWip = db.settings('host').factory?.wip
+    if (
+      (n[r.project] ?? 0) >= c.wip
+      || (hostWip !== undefined && Object.values(n).reduce((a, x) => a + x, 0) >= hostWip)
+    )
+      return log(r, r.state, r.state, `no race: no free wip place for ${configText(rival)}`)
+    raw.transaction(() => {
+      store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())
+      const t = must(r.project, key)
+      log(t, null, 'queued', `race of ${r.key}: ${configText(rival)} against ${configText(b)}`)
+      move(t, 'working', null)
+      log(r, r.state, r.state, `race: ${configText(b)} against ${configText(rival)} in ${key}`)
+    })()
+    void start(must(r.project, key))
+  }
+  // The columns of a run's build: a twin's win hands them to its item (raced).
+  const BUILD = [
+    'workspace',
+    'session',
+    'reviewer',
+    'reviewer_agent',
+    'reviewer_fallback',
+    'builder_agent',
+    'builder_model',
+    'builder_asked',
+    'pick_agent',
+    'pick_model',
+    'sha',
+    'base',
+    'round',
+    'seat',
+    'dirty',
+    'criteria',
+    'review_sent',
+    'review_turns',
+    'attempts',
+    'turns',
+    'stall',
+    'check_out',
+    'chain',
+    'risk',
+    'prompt_ver',
+    'already',
+    'cost_usd',
+    'spent',
+    'tokens_in',
+    'tokens_out',
+    'cache_read',
+    'watch',
+    'wait_until',
+    'waits',
+    'lessons',
+  ] as const satisfies readonly (keyof ItemRow)[]
+  const buildOf = (x: ItemRow): Record<string, SQLQueryBindings> => Object.fromEntries(BUILD.map((k) => [k, x[k]]))
+  const builtText = (x: ItemRow) =>
+    configText({ agent: x.builder_agent ?? 'claude', ...(x.builder_model && { model: x.builder_model }) })
+  // A twin's race is over once its item is built on no more (working, claimed or reviewing; a stop or a park ends it):
+  // why, else null.
+  const raceGone = (t: ItemRow) => {
+    const o = get(t.project, t.race!)
+    return !o || o.run !== t.run ? `${t.race} is gone` : RUNNING.includes(o.state) ? null : `${t.race} is ${o.state}`
+  }
+  // A race's loser, or a twin whose race is over: dropped, its chats stopped, its builder archived as a diverged one's;
+  // its worktree stays, as any drop's. Its run counts for its builder as one that kept nothing (routeFrom).
+  const lose = (r: ItemRow, why: FactoryWhy) => {
+    const chats = midChats(r),
+      s = r.session
+    move(r, 'dropped', why)
+    void (async () => {
+      for (const x of chats) await sessions.interrupt({ session: x.id }).catch(() => {})
+      if (s) await sessions.archive({ session: s }).catch(() => {})
+    })()
+  }
+  // A pass in a race: the first of the item and its twin to pass wins, the other drops. The item's own pass goes on.
+  // A twin's hands its build to the item (the build's columns, verdicts and flakes trade places; a working item is
+  // claimed first, so the pass goes on from there), and the twin, now with the item's old build, drops. The item that
+  // goes on, else null: none yet (the item's own act under way: the next step settles again), or the twin dropped (its
+  // item stopped, parked or gone: never moved on by a twin).
+  const raced = (r: ItemRow): ItemRow | null => {
+    if (!r.race) {
+      const t = get(r.project, `${r.key}-RACE${r.run}`)
+      if (t?.race === r.key && !OFF_LINE.includes(t.state)) lose(t, because('raceLost', { to: builtText(r) }))
+      return r
+    }
+    const gone = raceGone(r),
+      o = get(r.project, r.race)
+    if (gone || !o) return (lose(r, because('raceOff', { text: gone ?? `${r.race} is gone` })), null)
+    if (mods().serving(o)) return null
+    const mine = buildOf(r),
+      its = buildOf(o)
+    raw.transaction(() => {
+      if (o.state === 'working') move(o, 'claimed', null)
+      set(o, mine)
+      set(r, its)
+      store.swapRun(o, r.key)
+      log(o, o.state, o.state, `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
+      lose(r, because('raceLost', { to: builtText(o) }))
+    })()
+    return o
+  }
   async function judgeNow(r: ItemRow) {
     const s = chat(r)
     if (!s) return gone(r)
@@ -527,7 +656,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         undefined,
         {
           factory: true,
-          factoryKey: r.key,
+          factoryKey: r.race ?? r.key,
           reviewer: true,
           ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
         },
@@ -788,6 +917,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const hit = await touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
       if (!still(r, 'reviewing')) return
       if (hit) return park(r, hit)
+      const w = raced(r)
+      if (w && w !== r) return void serial(w, async () => (alreadyOf(w) ? doneAlready(w) : await mods().pr(w, v)))
+      if (!w) return
       return alreadyOf(r) ? doneAlready(r) : mods().pr(r, v)
     }
     const { failed, what } = o
@@ -1014,7 +1146,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (over) return park(r, over)
     if (q) return again(q)
     if (o) return void setTimeout(() => void serial(r, () => mods().roleStep(r)))
-    if (!r.asking && !r.dispute) setTimeout(() => void serial(r, () => judgeNow(r)))
+    if (!r.asking && !r.dispute) setTimeout(() => void serial(r, () => judgeNow(must(r.project, r.key)))) // as stored then
   }
 
   // After each turn: the limits, then the artifacts.
@@ -1169,6 +1301,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
     mods().productTick()
     for (const r of items) {
+      if (r.race && raceGone(r)) {
+        void serial(r, async () => {
+          const t = get(r.project, r.key),
+            gone = t && !OFF_LINE.includes(t.state) && raceGone(t)
+          if (gone) lose(t, because('raceOff', { text: gone }))
+        })
+        continue
+      }
       const note = watchOf(r),
         w = watchLog(note, r.watch)
       if (w.set) {
@@ -1268,6 +1408,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       },
       async resolve(p: Params<'factory.resolve'>): Promise<FactoryItem> {
         const r = must(p.project, p.key.toUpperCase())
+        if (r.race) throw new Error(`${r.key} races ${r.race}: it is never resolved`)
         const k = `${r.project}/${r.key}`,
           going = toPr.get(k)
         if (going) {
@@ -1450,6 +1591,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const r = must(p.project, p.key.toUpperCase())
         if (!RUNNING.includes(r.state))
           throw new Error(`${r.key} is ${r.state}; only a planning, working, claimed or reviewing item is stopped`)
+        if (r.race) return (lose(r, because('raceOff', { text: 'stopped by the human' })), view(must(r.project, r.key)))
         const chats = midChats(r)
         move(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
         for (const s of chats) await sessions.interrupt({ session: s.id })
@@ -1494,6 +1636,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     next,
     serial,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
+    lose,
     reviewerOf,
     plannerOf,
     dropDir,

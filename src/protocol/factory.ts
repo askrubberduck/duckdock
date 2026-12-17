@@ -334,7 +334,8 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
 // (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
 // role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
-// written in the tracker on its go, never run on the line (off the line). already: a code item whose builder found the
+// written in the tracker on its go, never run on the line (off the line). A race's twin (raceOf) drops from working,
+// claimed or reviewing: it lost, or its race is over. already: a code item whose builder found the
 // task done on the base (factory.already, no commits), its review passed on the base: off the line, landed, no PR.
 export type FactoryState =
   | 'proposed'
@@ -364,9 +365,9 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   planning: ['working', 'waiting-human', 'merged', 'dropped'], // working: its plan is in, or its planner gone with none to take its place; dropped: its plan split it into subtasks
   applied: [],
   already: [],
-  working: ['claimed', 'waiting-human', 'merged'],
-  claimed: ['reviewing', 'pr', 'waiting-human', 'merged'],
-  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged'], // already: a pass on a factory_already claim
+  working: ['claimed', 'waiting-human', 'merged', 'dropped'], // dropped: a race's twin that lost or parked (raceOf)
+  claimed: ['reviewing', 'pr', 'waiting-human', 'merged', 'dropped'],
+  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged', 'dropped'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
   'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'claimed', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework, in the builder chat; claimed: the human's review again of its work (resolve to reviewing), claimed again on its HEAD

@@ -3898,6 +3898,8 @@ export const en = {
   'factory.why.split': 'split into {keys}',
   'factory.why.splitSkipped': 'split into {keys}; not put on: {skipped}',
   'factory.why.planSplit': 'its plan split it into {keys}',
+  'factory.why.raceLost': 'lost the race to {to}',
+  'factory.why.raceOff': 'race over: {text}',
   'factory.why.deferred': 'deferred by {by}',
   'factory.why.deferredNote': 'deferred by {by}: {note}',
   'factory.why.killed': 'killed by {by}',
