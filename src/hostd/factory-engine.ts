@@ -57,7 +57,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
         .map((e) => e.agent)
         .filter((a) => mods().outNow(a, r.project)),
     )
-    const b = mods().builderAgentOf(r, c, out)
+    const b = mods().author(r, 'picked', c, out)
     return !!b && mods().outNow(b.agent, r.project)
   }
   // A working item whose builder chat the line owes an act: gone, or idle with a turn no trigger judged (a lost one,

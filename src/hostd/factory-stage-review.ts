@@ -253,11 +253,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     d: NonNullable<ReturnType<typeof divergeOf>>,
     what: FactoryWhy,
   ) => {
-    // the last window's builder is the one at work now (a mark names none): the item's own, else its chat's agent
-    const now = r.builder_agent ?? chat(r)?.agent,
-      steps = now
-        ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: now, model: r.builder_model ?? r.builder_asked }]
-        : chain,
+    // the last window's builder is the one at work now (a mark names none): the one that wrote the work (authorOf)
+    const w = mods().author(r, 'wrote', c),
+      now = w?.agent,
+      steps = w ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: w.agent, model: w.model ?? null }] : chain,
       real = steps.flatMap((u) => (u.agent ? [{ agent: u.agent, model: u.model ?? null }] : [])),
       opinion = c.tasks?.opinion,
       row = opinion?.models?.length ? opinion.models : builderModels(c, r.class),

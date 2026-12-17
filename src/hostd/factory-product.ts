@@ -73,7 +73,6 @@ const REVISE_POINT = [
 // The product's decisions and their journal, the watch on them, and the decide model's fast answers.
 export function createProduct(cx: Deps, mods: () => Ctx) {
   const {
-    chat,
     config,
     db,
     flip,
@@ -565,9 +564,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // provider, never an agent with tools: gateConfig), of another family than the builder's when the row says other
   // (taskPick's rule; no builder known: any). [] none: no opinion step.
   const opinionModels = (r: ItemRow) => {
-    const row = config(r.project)?.tasks?.opinion,
-      agent = r.builder_agent ?? chat(r)?.agent,
-      model = r.builder_model ?? r.builder_asked
+    const c = config(r.project),
+      row = c?.tasks?.opinion,
+      w = c && mods().author(r, 'wrote', c),
+      agent = w?.agent,
+      model = w?.model
     return (row?.models ?? []).filter(
       (e) =>
         e.agent === 'claude'
