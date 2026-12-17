@@ -129,7 +129,7 @@ export const risksOf = (x: {
     x.diverged && 'diverged',
   ].filter((s) => s !== false)
 }
-// A race (the human, 2026-12-17): a share of the light and standard code items builds twice, its builder (first) and a
+// A race (the human, 2026-12-17): a share of the code items of a class with race (light, standard) builds twice, its builder (first) and a
 // twin of the row's other family, each in its own worktree; the first to pass review wins (factory-race.ts raced). The
 // share is by a hash of the key, so a key is sampled or not for good. The rival: the first entry of the class's row
 // (builderModels) of another family that fit takes (on, not out, in the human's bounds). Inside the week cap: the
@@ -146,7 +146,7 @@ export const raceOf = (x: {
   fit: (e: AgentConfig) => AgentConfig | null
   week: { cap: number | false; spent: () => number; usd: number }
 }): AgentConfig | null => {
-  if (x.doc || !x.seats || !['light', 'standard'].includes(x.cls ?? FACTORY_CLASS)) return null
+  if (x.doc || !x.seats || !FACTORY_CLASSES[x.cls ?? FACTORY_CLASS]?.race) return null
   if (parseInt(sha256(x.key).slice(0, 8), 16) / 2 ** 32 >= RACE.share) return null
   const family = AGENT_TRAITS[x.first].anthropic,
     rival = (x.row ?? []).flatMap((e) => (AGENT_TRAITS[e.agent].anthropic === family ? [] : (x.fit(e) ?? [])))[0]

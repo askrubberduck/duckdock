@@ -199,11 +199,23 @@ export const FACTORY_LOOP = { retries: 2, stallTurns: 3 }
 // The built-in classes, in order (a raise goes up it): an item's budget (maxUsd, maxTurns; none: the project's) and
 // its reviewers, how many pass it in turn (0: none, claimed goes straight to pr; a document always gets one). The gate
 // sets an item's class once (decide's class question, else FACTORY_CLASS); a branch touching a protected path raises
-// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices.
-export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
-  light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
-  standard: { reviewers: 2 },
-  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
+// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: plan, a plan stage before
+// the build (plannerPick); race, a share of its items races (raceOf); rows.build, the matrix row its builder comes from
+// (builderModels; none: code).
+export const FACTORY_CLASSES: Record<
+  string,
+  {
+    maxUsd?: number
+    maxTurns?: number
+    reviewers?: number
+    plan?: boolean
+    race?: boolean
+    rows?: { build?: 'routine' }
+  }
+> = {
+  light: { maxUsd: 3, maxTurns: 10, reviewers: 1, race: true, rows: { build: 'routine' } },
+  standard: { reviewers: 2, race: true },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3, plan: true },
 }
 // A project's reviewers when neither its line nor the matrix names any.
 const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
@@ -235,10 +247,10 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-stage-review.ts diverge)
   },
 })
-// The models a builder of an item of class cls comes from, not off: light the routine row's, any other the code row's.
+// The models a builder of an item of class cls comes from, not off: its class's rows.build (light: routine), else the code row's.
 // []: no list, any agent; null: every entry is off.
 export const builderModels = (c: LineConfig | null | undefined, cls: string | null): AgentConfig[] | null => {
-  const xs = (cls === 'light' ? c?.tasks?.routine : c?.tasks?.code) ?? [],
+  const xs = (FACTORY_CLASSES[cls ?? '']?.rows?.build === 'routine' ? c?.tasks?.routine : c?.tasks?.code) ?? [],
     on = xs.flatMap(({ off, ...e }) => (off ? [] : [e]))
   return xs.length && !on.length ? null : on
 }
@@ -269,7 +281,7 @@ export const linePick = (
   if ('pick' in r) return r.pick
   return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
 }
-// The planner of a run of class cls, before its builder (the human, 2026-12-16): only a deep one plans (null: none,
+// The planner of a run of class cls, before its builder (the human, 2026-12-16): only a class with plan (deep) plans (null: none,
 // no plan stage). taskPick over the matrix row plan's models (none: any agent), only those that enforce read-only
 // (AGENT_TRAITS roles: plan mode and denied write tools), in the human's spawn bounds, of another family than the
 // builder (author) when the row says other; one not out (out), else the first (it waits for its provider). why: none
@@ -279,7 +291,7 @@ export const plannerPick = (
   cls: string | null,
   x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
 ): { pick: AgentConfig } | { why: string } | null => {
-  if (cls !== 'deep') return null
+  if (!FACTORY_CLASSES[cls ?? '']?.plan) return null
   const row = c?.tasks?.plan ?? {},
     models = (row.models?.length ? row.models : AGENTS.map((agent) => ({ agent }))).filter(
       (e) => AGENT_TRAITS[e.agent].roles,

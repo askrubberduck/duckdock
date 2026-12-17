@@ -41,6 +41,9 @@ paths:
   through `fast`, journaled `opinion:<spec>`, with no admission: the human picked the model. A sure keep keeps the
   criterion; a sure drop is the human's alone; else `onward` gives it to the product. The screens name the asker by
   the row's `by` (`rungsOf`).
+- A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
+  before the build), `race` (a share of its items races) and `rows.build: 'routine'` (`light` builds from the routine
+  row; others `code`). Code reads the row, never a class's name.
 - A `deep` item plans before it is built (the human, 2026-12-16): `planning` between `queued` and `working`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
   None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
