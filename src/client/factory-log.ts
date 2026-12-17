@@ -5,7 +5,7 @@
 import { t } from '../i18n/index.ts'
 import type { FactoryEvent, FactoryLog, FactoryState } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
-import { CRITERION_LOOK, FACTORY_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
+import { CRITERION_LOOK, FACTORY_LOOK, lookOf, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
 
 type Seg = [string, Role | 'text']
 const word = (s: FactoryState) => t(`factory.state.${s}`)
@@ -26,10 +26,10 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if (!l.from && l.by === 'the human')
       return [
         [`${t('factory.by.human')} → `, 'muted'],
-        [word(l.to), FACTORY_LOOK[l.to].role],
+        [word(l.to), lookOf(l.to).role],
         ...(r ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
-    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), lookOf(l.to).role], ...tail()]
     if ((m = /^provider (.+) out$/.exec(r)))
       return [[`⚠ ${t('factory.journal.out', { who: m[1]! })}`, 'warn'], ...tail('')]
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
@@ -93,7 +93,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
       ]
     if (l.from === l.to)
       return [[`${word(l.to)} ·`, 'muted'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
-    return [[`${word(l.from)} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+    return [[`${word(l.from)} → `, 'muted'], [word(l.to), lookOf(l.to).role], ...tail()]
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }

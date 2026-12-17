@@ -14,6 +14,7 @@ import {
   type FactoryState,
   type FactoryWhy,
 } from '../protocol.ts'
+import { journal } from './factory-log.ts'
 import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
   acceptable,
@@ -58,6 +59,7 @@ import {
   standing,
   toPrOk,
 } from './lane.ts'
+import { lookOf } from './look.ts'
 
 const now = 1_000_000_000
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
@@ -960,4 +962,15 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ['unsettled', i('merged', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
   ]
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
+})
+
+test("a newer hostd's state (0.10.0 adds planning) renders under way at build, not a crash", () => {
+  const s = 'planning' as FactoryState, // a state this client's union lacks
+    i = item('P1', s)
+  expect(lookOf(s)).toEqual({ glyph: '◌', role: 'muted' })
+  expect(pipsOf(i).join(',')).toBe('d,c,,,,,,')
+  expect(fmtText(i).startsWith('BUILD')).toBe(true)
+  expect(standing(i, [i], {}, now).text).toBeTruthy()
+  expect(railOf(card, pageItem({ state: s, asking: null }), [logRow(1, 0, 'queued', s)]).length).toBeGreaterThan(0)
+  expect(journal([logRow(1, 0, 'queued', s)], [])).toHaveLength(1)
 })

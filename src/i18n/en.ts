@@ -3415,6 +3415,7 @@ export const en = {
   'factory.providerOut': '{who} out · next probe {at}',
   'factory.providerResume': 'Resume',
   'factory.state.queued': 'queued',
+  'factory.state.planning': 'planning',
   'factory.state.working': 'working',
   'factory.state.claimed': 'claimed',
   'factory.state.reviewing': 'reviewing',

@@ -74,7 +74,7 @@ export function pipsOf(i: FactoryItem): Pip[] {
   const at =
     i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' || i.state === 'already'
       ? STAGES.length
-      : AT[i.state]!
+      : (AT[i.state] ?? 1) // a newer hostd's state (0.10.0 adds planning): at build, under way
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
   if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
   if (i.state === 'merged') ps[at] = 'h'
@@ -447,6 +447,8 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   already: 'release',
 }
 const at = (s: Stage) => STAGES.indexOf(s)
+// a newer hostd's state (0.10.0 adds planning): at build, under way
+const stageOf = (s: FactoryState): Stage => STAGE_OF[s] ?? 'build'
 
 // What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
 export type Need =
@@ -907,7 +909,7 @@ function aheadOf(c: Pick<Card, 'prs'>, i?: FactoryItem): StationKind[] {
         : ['pr', 'merge']
   if (ENDS.includes(i.state) || GATE.includes(i.state)) return []
   const doc = i.kind !== 'code' // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
-  const n = at(STAGE_OF[i.state])
+  const n = at(stageOf(i.state))
   return (['check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const).filter(
     (k) =>
       at(k) > n
