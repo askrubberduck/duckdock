@@ -29,7 +29,7 @@ export interface FactoryItem {
   writes: FactoryWrite[] | null // a line chat's batch of tracker writes: its checked rows written on go, never run; no kind, blockers or research at the gate
   attempts: number // defects, failed reviews and rejects sent back to the chat
   turns: number
-  stall: number // its turns in a row that changed no file (stallTurns stops it), 0 again on a file change or a resume
+  stall: number // its turns in a row that changed no file (FACTORY_LOOP.stallTurns stops it), 0 again on a file change or a resume
   costUsd: number
   workspace: WorkspaceId | null
   session: SessionId | null
@@ -89,8 +89,8 @@ export interface FactoryItem {
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>"). report: accepted by a
   // role+report acceptor, not yet seen by the human.
   // maxUsd, maxTurns: its own limits under its class's (an auto rule's), null: its class's.
-  // class: its class (FactorySettings.classes), set once: by decide at the gate, else its kind's or the default, and
-  // raised to protectedClass when its branch touches a protected path; classBy says which. The human's (go, factory.class)
+  // class: its class (FACTORY_CLASSES), set once: by decide at the gate, else the default (kind: a kind's, before 0.11.0),
+  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (go, factory.class)
   // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
   spawnedFrom: string | null
@@ -269,7 +269,6 @@ export interface FactoryRoute {
   project: ProjectId
   days: number
   minN: number
-  auto: boolean
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
 }
 // A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
@@ -354,7 +353,7 @@ export interface FactoryReadyRow {
   ready: boolean
 }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
-// router picks), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, gate: the product role that decides
+// router's best, picked), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, gate: the product role that decides
 // first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
 // accept). judgments: the gate's on the first row.
 export interface FactoryReady {

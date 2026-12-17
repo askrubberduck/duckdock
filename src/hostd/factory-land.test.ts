@@ -8,7 +8,7 @@ import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } fr
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeGh, line, polls, temp, until } from './hostd-harness.ts'
+import { aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
@@ -107,12 +107,9 @@ describe('the merge facts', () => {
   )
 
   test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
-    const { c, p, view, waits, sha, db } = await atPr({}, {}, false)
+    const { view, waits, sha, db } = await atPr({}, {}, false)
     const at = sha.slice(0, 12)
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: { factory: { classes: { standard: { reviewers: 2 } } } },
-    })
+    tune({ classes: { standard: { reviewers: 2 } } })
     const put = (seat: number, round: string) =>
       db
         .query(

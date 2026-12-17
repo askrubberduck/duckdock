@@ -56,7 +56,6 @@ import {
   readOf,
   releaseHeldOf,
   releaseNext,
-  retryLeft,
   roleAcceptor,
   holds,
   nextStart,
@@ -153,11 +152,8 @@ describe('limits', () => {
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
     const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, risk })
     expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
-    const none = { ...c, classes: { light: { reviewers: 0 } } }
-    expect([seatsOf(k('light'), none, false), seatsOf(k('light'), none, true)]).toEqual([0, 1])
-    // A9: a seat a risk signal over the class's; a class with no reviewers stays unreviewed, a document keeps its one
-    expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), none, false)]).toEqual([4, 0])
-    expect(seatsOf(k('light', 1), none, true)).toBe(2)
+    // A9: a seat a risk signal over the class's
+    expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), c, true)]).toEqual([4, 2])
     const no: Parameters<typeof risksOf>[0] = {
       hit: null,
       lines: 10,
@@ -326,11 +322,6 @@ describe('limits', () => {
     expect(said(overOf(lim, c, 3))).toBe('3 turns without a file change')
     expect(said(overOf({ ...lim, max_turns: 0 }, c))).toBe('0 turns') // a limit of 0 turns allows none
   })
-})
-
-test('a retry left while attempts are under retries', () => {
-  expect([0, 1, 2].map((attempts) => retryLeft({ attempts }, { retries: 2 }))).toEqual([true, true, false])
-  expect(retryLeft({ attempts: 0 }, { retries: 0 })).toBe(false) // none: the first defect is the human's
 })
 
 describe('wip room', () => {
@@ -655,16 +646,14 @@ describe('route', () => {
       row('G', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceLost', { to: 'claude' }))),
       row('H', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceOff', { text: 'X is waiting-human' }))),
     ]
-    const r = routeFrom(asProjectId('p'), { ...c, route: { minN: 2 } }, moves, rows, now)
-    expect(r).toMatchObject({ project: 'p', days: 30, minN: 2, auto: false })
+    const r = routeFrom(asProjectId('p'), moves, rows, now)
+    expect(r).toMatchObject({ project: 'p', days: 30, minN: 5 })
     expect(r.kinds.map((k) => k.kind)).toEqual(['code', 'research'])
     expect(r.kinds[0]!.models).toEqual([
       expect.objectContaining({ agent: 'claude', model: null, k: 1, n: 2, usdPerOk: 6 }),
       expect.objectContaining({ agent: 'codex', model: null, k: 0, n: 1, usd: 2 }),
     ])
-    expect(r.kinds[0]!.best).toMatchObject({ agent: 'claude', n: 2 })
-    expect(r.kinds[1]!.best).toBeNull() // one run, under minN
-    expect(routeFrom(asProjectId('p'), null, moves, rows, now).minN).toBe(5)
+    expect(r.kinds.map((k) => k.best)).toEqual([null, null]) // under minN
   })
 })
 

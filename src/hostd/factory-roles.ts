@@ -446,13 +446,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       ? because('rejectedNote', { by: human ? 'the human' : by, note: human ? note : gist(note) })
       : because('rejected', { by: human ? 'the human' : by })
     const s = chat(r),
-      back = !!c && retryLeft(r, c) && !!s
+      back = !!c && retryLeft(r) && !!s
     // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
     // leave it delivered with no document.
     raw.transaction(() => {
       set(r, { doc: null })
       if (!c) park(r, because('noSettings', {}))
-      else if (!retryLeft(r, c)) move(r, 'waiting-human', what, {}, w)
+      else if (!retryLeft(r)) move(r, 'waiting-human', what, {}, w)
       else if (!s) gone(r)
       else move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 }, w)
     })()

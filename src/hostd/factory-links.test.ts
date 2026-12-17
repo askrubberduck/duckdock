@@ -32,6 +32,7 @@ import {
   tracker,
   until,
   seats,
+  tune,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
@@ -237,7 +238,8 @@ describe('blockers and cycles', () => {
     ) // the CLI is this process's child
     const c = await client(join(home, 'hostd.sock'))
     const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: { ...seats(0) } } })
+    tune(seats(0))
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: {} } })
     const tk = await tracker(c)
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     tk.put('ENG-2', 'do it', { blockedBy: ['ENG-1'] })

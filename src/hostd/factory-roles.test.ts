@@ -419,7 +419,7 @@ describe("a role's answer", () => {
   test('a role row naming codex past the settings check gets no chat: its question goes to the human', async () => {
     const { c, p, a, home, item, ask, reasons } = await asking()
     openDb(home).setSettings(`local:${p.id}`, {
-      factory: { stallTurns: 10, ...seats(0) },
+      factory: {},
       roles: { architect: { agent: 'codex', brief: 'b' } },
     })
     await ask('architect', 'Which store?')

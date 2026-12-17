@@ -22,7 +22,7 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
-import { dockSettings, parse } from '../settings-schema.ts'
+import { dockInput, dockSettings, parse } from '../settings-schema.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -525,24 +525,24 @@ test('layers: each value from its highest layer, and from names that layer; a re
     const app: DockSettings = {
       branchPrefix: 'app/',
       autoArchiveOnMerge: true,
-      factory: { maxUsd: 1, maxTurns: 1, retries: 1, stallTurns: 1 },
+      factory: { maxUsd: 1, maxTurns: 1, proposals: 1, heldDays: 1 },
     }
-    const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, retries: 2, stallTurns: 2 } })
-    const file = { branchPrefix: 'file/', factory: { retries: 3, stallTurns: 3 } },
-      local = { factory: { stallTurns: 4 } }
+    const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, proposals: 2, heldDays: 2 } })
+    const file = { branchPrefix: 'file/', factory: { proposals: 3, heldDays: 3 } },
+      local = { factory: { heldDays: 4 } }
     expect(effective({}).branchPrefix).toBe('duckdock/')
     expect(effective({}, null, undefined, app)).toMatchObject({ branchPrefix: 'app/', autoArchiveOnMerge: true })
     expect(effective(host, null, undefined, app).branchPrefix).toBe('host/')
     expect(effective(host, file, local, app)).toMatchObject({
       branchPrefix: 'file/',
       autoArchiveOnMerge: true,
-      factory: { maxUsd: 1, maxTurns: 2, retries: 3, stallTurns: 4 },
+      factory: { maxUsd: 1, maxTurns: 2, proposals: 3, heldDays: 4 },
     })
     expect(layersFrom(host, file, local, app)).toMatchObject({
       'factory.maxUsd': 'app',
       'factory.maxTurns': 'host',
-      'factory.retries': 'file',
-      'factory.stallTurns': 'local',
+      'factory.proposals': 'file',
+      'factory.heldDays': 'local',
       branchPrefix: 'file',
       autoArchiveOnMerge: 'app',
     })
@@ -567,21 +567,21 @@ test('layers: each value from its highest layer, and from names that layer; a re
   }
   {
     // the repo layer sits between host and file: default < app < host < repo < file < local
-    const app: DockSettings = { branchPrefix: 'app/', factory: { maxUsd: 1, maxTurns: 1, retries: 1, stallTurns: 1 } }
-    const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, retries: 2, stallTurns: 2 } })
-    const repo = { branchPrefix: 'repo/', factory: { retries: 5, stallTurns: 5 } },
-      file = { factory: { stallTurns: 3 } },
-      local = { factory: { stallTurns: 4 } }
+    const app: DockSettings = { branchPrefix: 'app/', factory: { maxUsd: 1, maxTurns: 1, proposals: 1, heldDays: 1 } }
+    const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, proposals: 2, heldDays: 2 } })
+    const repo = { branchPrefix: 'repo/', factory: { proposals: 5, heldDays: 5 } },
+      file = { factory: { heldDays: 3 } },
+      local = { factory: { heldDays: 4 } }
     expect(effective(host, null, undefined, app, repo)).toMatchObject({ branchPrefix: 'repo/' })
     expect(effective(host, { branchPrefix: 'file/', ...file }, local, app, repo)).toMatchObject({
       branchPrefix: 'file/',
-      factory: { maxUsd: 1, maxTurns: 2, retries: 5, stallTurns: 4 },
+      factory: { maxUsd: 1, maxTurns: 2, proposals: 5, heldDays: 4 },
     })
     expect(layersFrom(host, file, undefined, app, repo)).toMatchObject({
       'factory.maxUsd': 'app',
       'factory.maxTurns': 'host',
-      'factory.retries': 'repo',
-      'factory.stallTurns': 'file',
+      'factory.proposals': 'repo',
+      'factory.heldDays': 'file',
       branchPrefix: 'repo',
     })
     // A repo's factory table turns no line on: only factory.on = true does, there or in the host, file or local layer
@@ -595,9 +595,9 @@ test('layers: each value from its highest layer, and from names that layer; a re
       on: true,
       maxTurns: 3,
     })
-    expect(effective({}, null, { factory: { retries: 1 } }, {}, { factory: { maxTurns: 3 } }).factory).toEqual({
+    expect(effective({}, null, { factory: { proposals: 1 } }, {}, { factory: { maxTurns: 3 } }).factory).toEqual({
       maxTurns: 3,
-      retries: 1,
+      proposals: 1,
     })
     expect(
       parse(dockSettings, { repos: { 'github.com/me/x': { factory: { on: true, wip: 2 } } } }, 'dock'),
@@ -640,14 +640,14 @@ test('layers: each value from its highest layer, and from names that layer; a re
     expect(
       layersFrom(
         host,
-        { factory: { maxUsd: 5, retries: 1 } },
-        { factory: { retries: 2 }, roles: { pm: { agent: 'claude', brief: 'l' } } },
+        { factory: { maxUsd: 5, proposals: 1 } },
+        { factory: { proposals: 2 }, roles: { pm: { agent: 'claude', brief: 'l' } } },
       ),
     ).toEqual({
       'factory.maxUsd': 'file',
       'factory.tasks': 'host',
       'factory.tasks.review': 'host',
-      'factory.retries': 'local',
+      'factory.proposals': 'local',
       'roles.pm': 'local',
       'roles.pm.agent': 'local',
       'roles.pm.brief': 'local',
@@ -659,13 +659,13 @@ test("settings.dock: the client's app layer, kept apart from the host's, under i
   const h = await hostd()
   const project = await h.call<Project>('project.add', { path: await repo() })
   await h.call('settings.dock', { dock: { branchPrefix: 'app/', factory: { maxTurns: 7 } } })
-  await h.call('settings.setLocal', { project: project.id, patch: { factory: { retries: 1 } } })
+  await h.call('settings.setLocal', { project: project.id, patch: { factory: { proposals: 1 } } })
   const v = await h.call<SettingsView>('settings.get', { project: project.id })
   expect(v).toMatchObject({
     app: { branchPrefix: 'app/' },
     host: {},
-    effective: { branchPrefix: 'app/', factory: { maxTurns: 7, retries: 1 } },
-    from: { branchPrefix: 'app', 'factory.maxTurns': 'app', 'factory.retries': 'local' },
+    effective: { branchPrefix: 'app/', factory: { maxTurns: 7, proposals: 1 } },
+    from: { branchPrefix: 'app', 'factory.maxTurns': 'app', 'factory.proposals': 'local' },
   })
   await h.call('settings.setHost', { patch: { branchPrefix: 'me/' } })
   const w = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
@@ -837,18 +837,48 @@ test('before 0.10.0: a stored [typesafe] reads as [decision.typesafe] from the s
   expect(s.setHost({ patch: { typesafe: { url: null } } }).decision).toEqual({ typesafe: { model: 'jev-2' } })
 })
 
+test('before 0.11.0: a retired [factory] key parses: a saved layer drops it silently, the file shows it ignored, a patch is refused', async () => {
+  const home = await temp(),
+    db = openDb(home),
+    id = asProjectId('p1')
+  const src = await repo({
+    '.duckdock/settings.toml': '[factory]\nwip = 1\nretries = 5\n[factory.watch]\npass = 0.6\n',
+  })
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
+  db.setSettings('dock', { factory: { classes: { light: { reviewers: 0 } }, builder: { agent: 'codex' } } })
+  db.setSettings(`local:${id}`, { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { votes: 3 } } })
+  const s = createSettings(db, home, () => {})
+  s.setTrust({ project: id, mode: 'trusted' })
+  expect([db.settings('host'), db.settings('dock'), db.settings(`local:${id}`)]).toEqual([
+    { factory: { maxUsd: 3 } },
+    { factory: {} },
+    { factory: { kinds: { code: {} }, decide: {} } },
+  ])
+  const v = s.get({ project: id })
+  expect([v.file, v.warning]).toEqual([
+    { factory: { wip: 1, watch: {} } },
+    'ignored project.factory.retries (retired); project.factory.watch.pass (retired)',
+  ])
+  expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')
+  expect(() => s.setLocal({ project: id, patch: { factory: { watch: { votes: 3 } } } })).toThrow(
+    'local.factory.watch.votes is retired',
+  )
+  expect(s.setHost({ patch: { factory: { tasks: null, retries: null } } }).factory).toEqual({ maxUsd: 3 }) // a 0.10 clear
+  // a 0.10 client's dock.json at settings.dock's door: taken, the key gone
+  expect(parse(dockInput, { repos: { 'github.com/me/x': { factory: { retries: 1, wip: 2 } } } }, 'dock')).toEqual({
+    repos: { 'github.com/me/x': { factory: { wip: 2 } } },
+  })
+})
+
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {
   const host = checkHost({
-    factory: { kinds: { code: { builder: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } } },
+    factory: { watch: { model: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } },
   })
-  const project = checkProject(
-    { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { model: { agent: 'typesafe' } } } },
-    'local',
-  )
-  expect(effective(host, null, project).factory?.kinds?.code?.builder).toEqual({ agent: 'codex' })
+  const project = checkProject({ factory: { watch: { model: { agent: 'typesafe' } } } }, 'local')
+  expect(effective(host, null, project).factory?.watch?.model).toEqual({ agent: 'typesafe' })
   expect(
-    merge(host, { factory: { kinds: { code: { builder: { agent: 'claude', model: 'sonnet' } } } } }).factory?.kinds
-      ?.code?.builder,
+    merge(host, { factory: { watch: { model: { agent: 'claude', model: 'sonnet' } } } }).factory?.watch?.model,
   ).toEqual({
     agent: 'claude',
     model: 'sonnet',

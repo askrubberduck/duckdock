@@ -26,6 +26,7 @@ import {
   repo,
   seats,
   servers,
+  tune,
   start,
   temp,
   types,
@@ -500,7 +501,8 @@ test('a shutdown with hold: its next start resends no cut delivery and halts the
   let c = await client((await start(home, m.factory)).path)
   const { src } = await moveRig()
   const p = await c.call<Project>('project.add', { path: src })
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: seats(0) } })
+  tune(seats(0))
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: {} } })
   const from = await chat(c, await temp(), 'folder'),
     to = await chat(c, await temp(), 'folder')
   const stop = async (hold?: true) => {

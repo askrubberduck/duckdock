@@ -24,13 +24,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId): FactoryRoute =>
-    routeFrom(
-      project,
-      config(project),
-      store.movesIn(project),
-      [...store.runsIn(project), ...store.itemsIn(project)],
-      Date.now(),
-    )
+    routeFrom(project, store.movesIn(project), [...store.runsIn(project), ...store.itemsIn(project)], Date.now())
   // factory.list's and factory.counts': the open matters' decisions, the proposed lessons, admission by project.
   const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
   const admissionOf = (ps: { id: ProjectId }[]) =>

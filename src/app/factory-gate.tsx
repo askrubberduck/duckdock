@@ -3,7 +3,7 @@
 // and the human's verdict on it.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { classNames, gateVerdicts, whyLine } from '../client/lane.ts'
+import { CLASS_NAMES, gateVerdicts, whyLine } from '../client/lane.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, FactoryKind, GateVerdict } from '../protocol.ts'
@@ -101,7 +101,7 @@ export const gateForm = (
           role="group"
           data-choices
         >
-          {classNames(g.p.config).map((x) => (
+          {CLASS_NAMES.map((x) => (
             <button
               key={x}
               className={(classes[g.k] ?? g.i.class) === x ? 'on' : undefined}

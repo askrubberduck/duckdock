@@ -645,12 +645,6 @@ describe("revisions and the watch's admission", () => {
         patch: { factory: { product: { role: 'pm', revise: { maxItems: 0 } } } },
       }),
     ).rejects.toThrow('local.factory.product.revise.maxItems must be')
-    await expect(
-      c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { admit: 0.3 } } } }),
-    ).rejects.toThrow('local.factory.watch.admit must be')
-    await expect(
-      c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { admitN: 51 } } } }),
-    ).rejects.toThrow('local.factory.watch.admitN must be')
   }, 30_000)
 
   // Gate round 1 (GPT-6.1).

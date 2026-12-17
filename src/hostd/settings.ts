@@ -50,6 +50,8 @@ import {
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
+  dropRetired,
+  refuseRetired,
   hostSettings,
   isObj,
   mcpName,
@@ -208,8 +210,9 @@ export function readProjectFile(dir: string): ProjectFile {
       return { settings: null, source, error: `${rel}: ${(e as Error).message}`, text, hash }
     }
     try {
-      const dropped: string[] = []
-      const settings = checkProject(structuredClone(parsed), 'project', dropped) // a copy: parsed stays as read
+      const copy = structuredClone(parsed), // a copy: parsed stays as read
+        dropped = dropRetired(copy, 'project')
+      const settings = checkProject(copy, 'project', dropped)
       return {
         settings,
         parsed,
@@ -258,6 +261,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const gone = new Map<string, string>()
   const old = db.settings('host')
   if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
+  // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go, silently.
+  const stored = db.settings('dock')
+  if (dropRetired(stored, 'dock').length) db.setSettings('dock', stored)
   for (const [scope, schema, at] of [
     ['host', hostSettings, 'host'],
     ...db.projects().map((p) => [`local:${p.id}`, projectSettings, 'local'] as const),
@@ -770,6 +776,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // before: what must be done first, given the settings as they will be (a kits.dir's copy); it throws, nothing is
     // saved. Its end is told whether the save held.
     setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
+      refuseRetired(p.patch, 'host')
       const v = checkHost(merge(host(), typesafeShim(p.patch)))
       const end = before?.(v)
       try {
@@ -839,6 +846,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           throw new HostError('stale', `factory.${path} changed since it was shown: look again`)
         patch = keyPatch(now, path, 'local', x)
       }
+      refuseRetired(patch, 'local')
       const v = checkProject(merge(db.settings(`local:${id}`), patch), 'local')
       put(`local:${p.project}`, v)
       observe(project(p.project)) // its layout or views changed: broadcast

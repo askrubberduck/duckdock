@@ -7,7 +7,7 @@ import type { ScreenProject } from '../client/factory-screen.ts'
 import { answerWord, fp, rungsOf, type stagesOf } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
+import { FACTORY_DECIDE, FACTORY_WATCH, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 
@@ -26,15 +26,7 @@ const PBar = ({ p, pass, n = 0 }: { p: number; pass: number; n?: number }) => (
 // it decides; → watch, its answer, bar and p → its outcome, and → watch… while it still watches; → you: why (the
 // human's, accent) or → you «their answer»; else settled · verdict · who. fresh: a decision just came (motion.ts
 // decide), its bars grow in turn.
-export function Stages({
-  s,
-  config,
-  fresh,
-}: {
-  s: ReturnType<typeof stagesOf>
-  config: FactorySettings | undefined
-  fresh?: boolean
-}) {
+export function Stages({ s, fresh }: { s: ReturnType<typeof stagesOf>; fresh?: boolean }) {
   const tail = (who: 'product' | 'watch') => (
     <span
       key={`${who}…`}
@@ -62,7 +54,7 @@ export function Stages({
                 <span className="mono">{x.question}</span>
                 <PBar
                   p={x.p ?? 0}
-                  pass={decidePass(config, x.question)}
+                  pass={FACTORY_DECIDE.pass}
                   n={n}
                 />
                 <span className="mono">{fp(x.p ?? 0)}</span>
@@ -96,7 +88,7 @@ export function Stages({
                 <span>{r.w.answer}</span>
                 <PBar
                   p={r.w.p}
-                  pass={watchPass(config)}
+                  pass={FACTORY_WATCH.pass}
                   n={s.fast.length}
                 />
                 <span className="mono">{fp(r.w.p)}</span>

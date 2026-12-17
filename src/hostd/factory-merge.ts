@@ -172,7 +172,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   // human sees, and the next PR goes first (head: its project's queue head).
   async function rework(r: ItemRow, why: FactoryWhy, text: string, head?: string, attempt = false) {
     const s = mods().chat(r)
-    if (!s || (attempt && !retryLeft(r, config(r.project)!))) return setWait(r, why, head)
+    if (!s || (attempt && !retryLeft(r))) return setWait(r, why, head)
     move(r, 'working', why, {
       merge_wait: null,
       merge_why: null,

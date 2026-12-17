@@ -13,6 +13,7 @@ import {
   line,
   moveRig,
   seats,
+  tune,
   start,
   temp,
   tracker,
@@ -400,7 +401,8 @@ test('dispatcher tools: session.read, session.start and factory.submit', async (
     `Started chat ${sid} in workspace do it (branch ${ws.branch}). Your prompt is on its way. Its answer comes to you as a message: end your turn when nothing else is left.`,
   )
   tk.put('ENG-4', 'x', { blockedBy: ['ENG-0'] })
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { stallTurns: 10, ...seats(0) } } })
+  tune({ stallTurns: 10, ...seats(0) })
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: {} } })
   expect(await s.text('factory_enqueue', { key: 'ENG-4', after: ['ENG-2'] })).toBe(
     "ENG-4 is proposed: it waits at the gate for the human's go.",
   )

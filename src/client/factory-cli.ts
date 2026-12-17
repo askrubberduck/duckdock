@@ -57,7 +57,7 @@ export const report = (name: string, m: FactoryMetrics) =>
 // The router's view of a project: by kind, each builder model's share with its interval and $, the best marked.
 export const routeReport = (name: string, r: FactoryRoute) =>
   [
-    `${name}, last ${r.days} days, best at n >= ${r.minN}${r.auto ? ', auto' : ''}`,
+    `${name}, last ${r.days} days, best at n >= ${r.minN}`,
     ...r.kinds.flatMap((k) => [
       `  ${k.kind}${k.best ? '' : ' (no best yet)'}`,
       ...k.models.map(

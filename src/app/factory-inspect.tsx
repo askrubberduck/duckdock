@@ -174,12 +174,7 @@ export function InspectBody({
                 </div>
               ))
             )}
-            {s.stages && (
-              <Stages
-                s={s.stages.s}
-                config={s.stages.config}
-              />
-            )}
+            {s.stages && <Stages s={s.stages.s} />}
           </div>
         </div>
       ))}

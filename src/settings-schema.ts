@@ -5,7 +5,6 @@ import { z } from 'zod'
 import { AGENT_TRAITS } from './agents.ts'
 import {
   AGENTS,
-  DECIDE_QUESTIONS,
   DECISION_PROTOCOLS,
   CHANNEL_PICKS,
   FACTORY_AUTO_FROM,
@@ -95,7 +94,6 @@ const limitUsd = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
 export const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v)
 const turns = rule<number>('a whole number, 1 or more', (v) => whole(v) && v >= 1)
 const count = rule<number>('a whole number, 0 or more', (v) => whole(v) && v >= 0)
-const fraction = rule<number>('a number over 0.5, at most 1', (v) => isNum(v) && v > 0.5 && v <= 1)
 export const intRange = (lo: number, hi: number) =>
   rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi)
 // One setting: the project file drops it whole.
@@ -274,14 +272,9 @@ const factoryProduct = z.strictObject(
 )
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
-// criteria the task's own for the reviewer (before the kind's two fixed ones); agent, model: the kind's builder,
-// over the project's and the router's; class: its items' class (FactorySettings.classes), decide not asked.
-// route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
-// router's best model (a run on a project's model till one has minN finished runs).
-const className = rule<string>("a class's name (FactorySettings.classes)", (v) => isStr(v) && FACTORY_KIND.test(v))
+// criteria the task's own for the reviewer (before the kind's two fixed ones).
 const factoryKindSettings = table({
   done: oneOf(['commits', 'document']),
-  class: className,
   instruction: filled(MAX_KIND_INSTRUCTION),
   criteria: rule<string[]>(
     `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`,
@@ -290,7 +283,6 @@ const factoryKindSettings = table({
       && c.length <= MAX_KIND_CRITERIA
       && c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION),
   ),
-  builder: agentConfig,
 })
 // merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
@@ -340,7 +332,6 @@ const acceptor = rule<FactoryAcceptor>(
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
 // protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
 // one goes to the human (waiting-human, the paths in its reason) before any reviewer or PR. [] guards none.
-// watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
 // decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
@@ -354,33 +345,19 @@ const acceptor = rule<FactoryAcceptor>(
 // and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
 // (factory.confirm). goal: the project's, in the product's brief and the watch's context.
 // watch.model: the watch, a decision model apart from the product (GateConfig), each point one choice question (ok,
-// no): it sees the decision, the journal and the goal, never a transcript. pass: the probability an answer needs (all
-// "ok": in effect; any "no": blocked, to the human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
-// votes: runs whose share of answers is the probability.
+// no): it sees the decision, the journal and the goal, never a transcript. Its numbers are FACTORY_WATCH's.
 // product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
 // (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
 // maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
 // between: the watch is asked first whether it is safe without the human, a sure "ok" watches it as any decision.
-// watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
-// (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
-// them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: GateConfig; a provider all in
-// one call), before the product or the human:
-// a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
-// question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
-// unclear, a failure or less goes on to the product, then the human. A sure injected, or a dispute's sure drop, is the
-// human's alone. admit, admitN: as watch's, by question (factory.decide_eval); not admitted, the answer is journaled
-// only (shadow). votes: as watch's.
+// decide.model: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (GateConfig; a provider
+// all in one call), before the product or the human: a proposal at the gate no rule let go (one_task, clear, fits,
+// injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
 // from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
 // tracker's (tracker, intake).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
-// classes: an item's class by name (FACTORY_KIND's form), under FACTORY_CLASSES key by key: its budget (maxUsd,
-// maxTurns, over the project's) and its reviewers: how many pass it in turn (0: none, claimed goes straight to pr;
-// a document kind's result always gets one). The gate sets an item's class once (decide's class question, else its
-// kind's class, else class: the default, FACTORY_CLASS); a branch touching a protected path raises it to protectedClass
-// (FACTORY_PROTECTED_CLASS). A class the classes lack has the project's limits and one reviewer.
 // on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
 // it on in every project of the host; a project's false turns it off there.
 const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
@@ -399,31 +376,10 @@ const factorySettings = table({
   proposals: count, // a builder run's factory_propose calls at most; 0 refuses them
   maxTurns: turns,
   maxUsd: limitUsd,
-  classes: z.record(
-    rule<string>(': a class is named in lower case letters, digits and -, 2 to 31 of them', (k) =>
-      FACTORY_KIND.test(k as string),
-    ),
-    table({ maxUsd: limitUsd, maxTurns: turns, reviewers: count }),
-    { error: 'a table of classes' },
-  ),
-  class: className,
-  protectedClass: className,
-  retries: count,
-  stallTurns: count,
   tracker: bool,
   check: scriptNames,
   tasks: table({ code: lineModels, review: lineModels }),
-  watch: table({
-    silentMin: minutes,
-    turnMin: minutes,
-    repeats: count,
-    model: gateModel,
-    pass: fraction,
-    blocks: turns,
-    votes: intRange(1, 15),
-    admit: fraction,
-    admitN: intRange(1, 50),
-  }),
+  watch: table({ model: gateModel }),
   // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
   // [roles] names one.
   accept: z.record(
@@ -449,16 +405,7 @@ const factorySettings = table({
         if (!fixed && x.done === undefined) ctx.addIssue({ code: 'custom', path: [k, 'done'], message: 'set' })
       }
     }),
-  decide: table({
-    model: gateModel,
-    pass: z.partialRecord(z.enum(DECIDE_QUESTIONS), fraction, {
-      error: `a table by question (${DECIDE_QUESTIONS.join(', ')})`,
-    }),
-    admit: fraction,
-    admitN: intRange(1, 50),
-    votes: intRange(1, 15),
-  }),
-  route: table({ auto: bool, minN: turns }),
+  decide: table({ model: gateModel }),
   intake: z.strictObject(
     { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },
     TABLE,
@@ -704,9 +651,8 @@ export const projectSettings = table({
   subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
   feed: bool, // Project.feed: false, its chats are out of the feed (Session.feedOff 'project'); unset, on
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
-  // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
-  // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns and maxUsd
+  // send an item to waiting-human.
   factory: factorySettings,
   // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
   // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode
@@ -756,7 +702,7 @@ const archiveSettings = table({
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
-// layer (hostd/settings-layers.ts effective). Its factory holds limits, classes, roles' and gates' picks: no on (a line is turned
+// layer (hostd/settings-layers.ts effective). Its factory holds limits, roles' and gates' picks: no on (a line is turned
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
@@ -795,7 +741,44 @@ export const dockSettings = table({
 export type DockSettings = z.infer<typeof dockSettings>
 // dock.json as hostd takes it (settings.dock): a top-level key this build does not know (a newer client's) is left
 // out and named (knownDock), never a refusal of the rest. A known key's bad value still refuses.
-export const dockInput = dockSettings.loose()
+export const dockInput = z.preprocess((v) => (dropRetired(v, 'dock'), v), dockSettings.loose())
+// [factory] keys retired, by table (kinds: each kind's): their values are constants or built in now. A shim
+// before 0.11.0: a repo's file or a 0.10 client's dock.json that sets one still parses (dropRetired), a patch that sets
+// one is refused (refuseRetired).
+const RETIRED = {
+  factory: ['classes', 'class', 'protectedClass', 'retries', 'stallTurns', 'route', 'builder', 'reviewers'],
+  watch: ['silentMin', 'turnMin', 'repeats', 'pass', 'blocks', 'votes', 'admit', 'admitN'],
+  decide: ['pass', 'admit', 'admitN', 'votes'],
+  kind: ['class', 'builder'],
+}
+// Each retired key of v's [factory] tables (repos.<origin>.factory too): its table and its path from at.
+const retiredIn = (v: unknown, at: string) => {
+  const out: [Record<PropertyKey, unknown>, string, string][] = []
+  if (!isObj(v)) return out
+  const scan = (t: unknown, p: string, ks: string[]) => {
+    if (isObj(t)) for (const k of ks) if (Object.hasOwn(t, k)) out.push([t, k, `${p}.${k}`])
+  }
+  const repos = isObj(v.repos) ? Object.entries(v.repos) : []
+  for (const [p, f] of [
+    [`${at}.factory`, v.factory] as const,
+    ...repos.map(([o, r]) => [`${at}.repos.${o}.factory`, isObj(r) && r.factory] as const),
+  ]) {
+    if (!isObj(f)) continue
+    scan(f, p, RETIRED.factory)
+    scan(f.watch, `${p}.watch`, RETIRED.watch)
+    scan(f.decide, `${p}.decide`, RETIRED.decide)
+    for (const [k, x] of isObj(f.kinds) ? Object.entries(f.kinds) : []) scan(x, `${p}.kinds.${k}`, RETIRED.kind)
+  }
+  return out
+}
+// Deletes each from v; their paths, said as retired.
+export const dropRetired = (v: unknown, at: string) =>
+  retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
+// A patch's: one set (not null, which a 0.10 client's clear sends) refuses it.
+export const refuseRetired = (patch: unknown, at: string) => {
+  const hit = retiredIn(patch, at).find(([t, k]) => t[k] !== null)
+  if (hit) throw new Error(`${hit[2]} is retired`)
+}
 export const knownDock = (d: z.infer<typeof dockInput>): { dock: DockSettings; unknown: string[] } => {
   const unknown = Object.keys(d).filter((k) => !Object.hasOwn(dockSettings.shape, k))
   const dock = { ...d }

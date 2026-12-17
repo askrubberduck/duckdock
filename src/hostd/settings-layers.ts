@@ -44,10 +44,10 @@ import {
 export type Obj = Record<PropertyKey, unknown>
 
 // JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings: a T patched
-// with an object of its own keys is a T. An AgentConfig (builder, a gate's model) is one value: it replaces whole, so
+// with an object of its own keys is a T. An AgentConfig (a gate's model) is one value: it replaces whole, so
 // a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a role, its brief merging):
 // a layer that sets any part of its pick sets all of it.
-const ATOMIC = new Set(['builder', 'model']),
+const ATOMIC = new Set(['model']),
   PICK = ['model', 'effort', 'fast']
 export function merge<T extends object>(a: T, b: object): T
 export function merge(a: unknown, b: unknown): unknown

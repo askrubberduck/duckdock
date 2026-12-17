@@ -20,7 +20,7 @@ import {
   actsFor,
   backlogOf,
   type CardAct,
-  classNames,
+  CLASS_NAMES,
   dropAsk,
   GATE_KEYS,
   gateVerdicts,
@@ -431,13 +431,11 @@ export function Factory({
         },
       ],
       class: () =>
-        classNames(p.config)
-          .filter((c) => c !== i.class)
-          .map((c) => ({
-            label: t('factory.classSet', { cls: c }),
-            act: call(x, 'factory.class', { class: c }),
-            cls: c,
-          })),
+        CLASS_NAMES.filter((c) => c !== i.class).map((c) => ({
+          label: t('factory.classSet', { cls: c }),
+          act: call(x, 'factory.class', { class: c }),
+          cls: c,
+        })),
     }
     // a To PR under way here is busy before its list says so
     const acts = actsFor(

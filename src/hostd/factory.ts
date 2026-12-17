@@ -153,7 +153,7 @@ export type Deps = {
   chat(r: ItemRow): Session | null
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 }
-type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: (q: string) => number }
+type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: number }
 type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
 // others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.

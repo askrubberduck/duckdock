@@ -74,11 +74,11 @@ export const DECIDE_QUESTIONS = [
   'route',
 ] as const
 export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
+// The decide model's numbers: pass, the probability an answer needs to take effect (unclear, a failure or less goes on
+// to the product, then the human); admit, admitN: it decides alone only once its question's latest eval
+// (factory.decide_eval) on this very model, of at least admitN decisions, agrees with the human on at least admit of
+// them (else shadow: journaled only); votes: runs whose share of answers is the probability.
 export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 }
-// The probability an answer needs to take effect: a decide question's, the watch's.
-export const decidePass = (c: FactorySettings | null | undefined, q: DecideQuestion) =>
-  c?.decide?.pass?.[q] ?? FACTORY_DECIDE.pass
-export const watchPass = (c: FactorySettings | null | undefined) => c?.watch?.pass ?? FACTORY_WATCH.pass
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
 export const DECIDE_VERDICTS = {
   gate: ['go', 'clarify', 'defer', 'kill', 'research', 'escalate'],
@@ -176,8 +176,6 @@ export const FACTORY_DEFAULTS = {
   wip: 1,
   maxTurns: 30,
   maxUsd: 10,
-  retries: 2,
-  stallTurns: 3,
   heldDays: 7,
   weekUsd: 20 as number | false,
 }
@@ -192,7 +190,16 @@ export const FACTORY_HEAD = {
   sameMs: 10 * 60_000,
 }
 export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
-// FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
+// An item's loop: retries, defects (no commits, uncommitted work, no result document), failed checks, reviews or
+// acceptances sent back to its builder before the human; stallTurns, a code item's turns in a row that change no file
+// before the human. The diverge chain ends a loop that goes round without these.
+// ponytail: FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH are mutable for hostd's tests (hostd-harness.ts tune), process-
+// wide: two hostds of one test share them. Pass them in Deps if a test needs per-server values.
+export const FACTORY_LOOP = { retries: 2, stallTurns: 3 }
+// The built-in classes, in order (a raise goes up it): an item's budget (maxUsd, maxTurns; none: the project's) and
+// its reviewers, how many pass it in turn (0: none, claimed goes straight to pr; a document always gets one). The gate
+// sets an item's class once (decide's class question, else FACTORY_CLASS); a branch touching a protected path raises
+// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices.
 export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
   light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
   standard: { reviewers: 2 },
@@ -288,20 +295,10 @@ export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
 // The reviewers' pool as configs, in reviewerOrder's order (FactoryReady.line.reviewers).
 export const reviewerPool = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind): AgentConfig[] =>
   reviewerOrder(c, builder).map(({ off: _, ...e }) => e)
-// A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
-// goes up it); hostd's limits and both clients' choices.
-export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {
-  const own = c?.classes ?? {}
-  return Object.fromEntries(
-    [...new Set([...Object.keys(FACTORY_CLASSES), ...Object.keys(own)])].map((k) => [
-      k,
-      { ...FACTORY_CLASSES[k], ...own[k] },
-    ]),
-  )
-}
-// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class: the project's.
-export const classLimits = (cls: string, c: Pick<FactorySettings, 'classes' | 'maxUsd' | 'maxTurns'> | null = null) => {
-  const k = factoryClasses(c)[cls] ?? {}
+// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class (an item's from
+// before 0.11.0): the project's.
+export const classLimits = (cls: string, c: Pick<FactorySettings, 'maxUsd' | 'maxTurns'> | null = null) => {
+  const k = FACTORY_CLASSES[cls] ?? {}
   return {
     maxUsd: k.maxUsd ?? c?.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
     maxTurns: k.maxTurns ?? c?.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
@@ -310,8 +307,12 @@ export const classLimits = (cls: string, c: Pick<FactorySettings, 'classes' | 'm
 }
 // An item's reviewer seats from its class's reviewers: a document always has one (no review, no delivery).
 export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
-export const FACTORY_CLASS = 'standard', // FactorySettings.class when unset
-  FACTORY_PROTECTED_CLASS = 'deep' // FactorySettings.protectedClass when unset
+export const FACTORY_CLASS = 'standard',
+  FACTORY_PROTECTED_CLASS = 'deep'
+// The watch's numbers: silentMin, turnMin, repeats, the watchdog's thresholds (minutes and calls; past one an item gets
+// a note); pass: the probability an answer needs (all "ok": in effect; any "no": blocked, to the human); blocks: blocked
+// decisions in a row that pause the project's autopass (factory.resume); votes: as FACTORY_DECIDE's; admit, admitN: the
+// watch decides alone only once admitted (FactoryAdmission), as FACTORY_DECIDE's, by factory.watch_eval.
 export const FACTORY_WATCH = {
   silentMin: 15,
   turnMin: 60,

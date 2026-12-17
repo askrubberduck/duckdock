@@ -48,8 +48,6 @@ test('Factory page: each row writes its one call; a group switch writes on to ea
     expect(await writes(() => builder.props.set({ agent: 'codex', model: '' }))).toEqual([
       { tasks: { code: { models: [{ agent: 'codex' }] } } }, // no list of the line's own: the matrix's row
     ])
-    const rounds = find((e) => e.type === Seg && e.props.name === 'factory-retries')
-    expect(await writes(() => rounds.props.onChange('3'))).toEqual([{ factory: { retries: 3 } }])
     // checks are each project's: a hint, no control
     expect(all(find((e) => e.props.id === 'factory-check')).some((e) => e.type === Switch)).toBe(false)
     // off: every reviewer off (an empty list would fall back to the default ones); on: the same reviewers on again

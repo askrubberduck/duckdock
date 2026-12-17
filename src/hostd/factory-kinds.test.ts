@@ -478,7 +478,7 @@ describe('a document kind', () => {
 })
 
 // Kinds by config and the model router (factory.ts kindsOf, builderOf, routeOf; design 8b): an owner's kind of work in
-// [factory.kinds], its instruction and criteria; factory.route's shares by kind and builder model, and route.auto's pick.
+// [factory.kinds], its instruction and criteria; factory.route's shares by kind and builder model, and the router's pick.
 // Scripted agents (held: the test ends each turn).
 describe('the route', () => {
   const DAY = 86_400_000
@@ -608,7 +608,6 @@ describe('the route', () => {
       project: p.id,
       days: 30,
       minN: 5,
-      auto: false,
       kinds: [
         {
           kind: 'code',
@@ -622,13 +621,9 @@ describe('the route', () => {
         }, // sonnet's bound is higher, its n under 5
       ],
     })
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: { route: { minN: 3 } } } })
-    expect((await c.call<FactoryRoute[]>('factory.route', { project: p.id }))[0]!.kinds[1]!.best).toMatchObject({
-      model: 'sonnet',
-    })
   }, 30_000)
 
-  test("4: route.auto gives a new task the best model of its row, logged why; the kind's own model wins; no candidate or auto off: the project's", async () => {
+  test("4: the router gives a new task the best model of its row, logged why; no candidate: the row's", async () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
@@ -640,7 +635,6 @@ describe('the route', () => {
             { agent: 'claude', model: 'opus' }, // the router ranks only inside the row
           ],
         },
-        route: { auto: true },
       },
       undefined,
       (f): AdapterFactory =>
@@ -663,27 +657,20 @@ describe('the route', () => {
     expect(
       openDb(l.home).raw.query("SELECT builder_agent, builder_model FROM factory_items WHERE key = 'ENG-2'").get(),
     ).toEqual({ builder_agent: 'claude', builder_model: 'opus' })
-    await l.c.call('settings.setLocal', {
-      project: l.p.id,
-      patch: { factory: { kinds: { research: { builder: { agent: 'claude', model: 'haiku' } } } } },
-    })
-    expect(await put('ENG-3', 3)).toBe('haiku')
-    await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { kinds: null, route: null } } })
-    expect(await put('ENG-4', 4)).toBe('sonnet-p') // auto is off by default
-    expect([await notes('ENG-1'), await notes('ENG-3'), await notes('ENG-4')]).toEqual([[], [], []])
+    expect(await notes('ENG-1')).toEqual([])
   }, 30_000)
 
-  test("5: kinds and the router hold from the project file only while it is trusted: an agent's edit drops them", async () => {
+  test("5: kinds hold from the project file only while it is trusted: an agent's edit drops them", async () => {
     const c = await client((await start(await temp(), agent('hang').factory)).path)
     const tk = await tracker(c)
     const { src } = await moveRig()
-    const file = (route: string) =>
+    const file = (wip: number) =>
       writeFileSync(
         join(src, '.duckdock/settings.toml'),
-        `[factory]\nwip = 1\n[factory.kinds.security-review]\ndone = "document"\n[factory.route]\nauto = ${route}\n`,
+        `[factory]\nwip = ${wip}\n[factory.kinds.security-review]\ndone = "document"\n`,
       )
     mkdirSync(join(src, '.duckdock'))
-    file('false')
+    file(1)
     const p = await c.call<Project>('project.add', { path: src })
     await c.call('settings.trust', {
       project: p.id,
@@ -694,10 +681,9 @@ describe('the route', () => {
     expect(
       (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-1' })).items[0],
     ).toMatchObject({ kind: 'security-review' })
-    file('true') // an agent turning the router on
+    file(2) // an agent's edit
     expect((await c.call<SettingsView>('settings.get', { project: p.id })).trust!.state).toBe('changed')
     await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })).rejects.toThrow('no factory settings')
-    expect((await c.call<FactoryRoute[]>('factory.route', { project: p.id }))[0]!.auto).toBe(false)
   }, 30_000)
 
   test("6: the builder's model as resolved (the factory's builder, then as it reports it), pinned when its chat is made again", async () => {
@@ -730,11 +716,11 @@ describe('the route', () => {
     expect(models[1]).toBe('claude-opus-h-1')
   }, 30_000)
 
-  test("8: the human's model at enqueue wins over the kind's and the router's; stored on the run", async () => {
+  test("8: the human's model at enqueue wins over the router's; stored on the run", async () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
-      { wip: 9, route: { auto: true }, kinds: { research: { builder: { agent: 'claude', model: 'haiku' } } } },
+      { wip: 9 },
       undefined,
       (f): AdapterFactory =>
         async (o) => (models.push(o.model ?? null), f(o)),

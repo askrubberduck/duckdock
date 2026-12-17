@@ -10,9 +10,9 @@ const lenient = (v: object) => {
 const strict = (v: object) => () => parse(hostSettings, v, 'host')
 
 test("lenient: the deepest wrong key goes, an array's field whole, a table missing a required key", () => {
-  expect(lenient({ factory: { wip: 1, watch: { admit: 2, votes: 3 } } })).toEqual({
-    settings: { factory: { wip: 1, watch: { votes: 3 } } },
-    dropped: ['project.factory.watch.admit must be a number over 0.5, at most 1'],
+  expect(lenient({ factory: { wip: 1, merge: { serial: 2, admin: true } } })).toEqual({
+    settings: { factory: { wip: 1, merge: { admin: true } } },
+    dropped: ['project.factory.merge.serial must be true or false'],
   })
   expect(lenient({ factory: { wip: 1, auto: [{ from: 'q' }] } }).settings).toEqual({ factory: { wip: 1 } })
   expect(lenient({ scripts: { run: { dev: { cwd: 'x' }, api: { command: 'y' } } } })).toEqual({
@@ -31,18 +31,7 @@ test("lenient: the deepest wrong key goes, an array's field whole, a table missi
 })
 
 test('strict: the first issue, as <at> must be <what>', () => {
-  expect(strict({ factory: { decide: { admit: 0.5 } } })).toThrow(
-    'host.factory.decide.admit must be a number over 0.5, at most 1',
-  )
-  expect(strict({ factory: { watch: { votes: 16, admitN: 0 } } })).toThrow(
-    'host.factory.watch.votes must be a whole number from 1 to 15',
-  )
-  expect(strict({ factory: { decide: { admitN: 51 } } })).toThrow(
-    'host.factory.decide.admitN must be a whole number from 1 to 50',
-  )
-  expect(strict({ factory: { kinds: { code: { builder: { agent: 'gpt' } } } } })).toThrow(
-    'host.factory.kinds.code.builder.agent must be claude, codex, opencode, antigravity',
-  )
+  expect(strict({ spawn: { max: 51 } })).toThrow('host.spawn.max must be a whole number from 1 to 50')
   expect(strict({ roles: { Pm: { agent: 'claude', brief: 'b' } } })).toThrow(
     `host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`,
   )

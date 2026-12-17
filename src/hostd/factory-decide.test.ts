@@ -289,8 +289,6 @@ describe('fast decisions', () => {
       project: p.id,
       patch: {
         factory: {
-          stallTurns: 10,
-          ...seats(0),
           product: { role: 'pm' },
           decide: { model: { agent: 'typesafe', model: 'jev-2' } },
         },
@@ -303,8 +301,7 @@ describe('fast decisions', () => {
     for (const [decide, err] of [
       [{ model: { agent: 'codex', model: 'gpt-6-sol' } }, 'not codex'],
       [{ model: 'systemone:m@https://x' }, 'a table'],
-      [{ model: GATE, pass: { nope: 0.9 } }, 'unknown setting'],
-      [{ model: GATE, pass: { injected: 0.4 } }, 'over 0.5'],
+      [{ model: GATE, pass: 0.9 }, 'local.factory.decide.pass is retired'],
     ] as const)
       await expect(c.call('settings.setLocal', { project: p.id, patch: { factory: { decide } } })).rejects.toThrow(err)
     // false in a layer unsets a lower layer's model: no decide model, no more fast decisions

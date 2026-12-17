@@ -2799,8 +2799,6 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.lead': 'Одна политика для всех проектов. Хосты задают только слоты.',
   'factorySettings.row.builder': 'Модель строителя',
   'factorySettings.hint.builder': 'Первая модель в списке строителя. Остальные заменяют её, когда она недоступна.',
-  'factorySettings.row.retries': 'Раунды ревью',
-  'factorySettings.hint.retries': 'Сколько раз агент сам исправляет дефекты, прежде чем позвать вас.',
   'factorySettings.row.check': 'Проверки проекта',
   'factorySettings.hint.check': 'Каждый проект называет скрипты проверок в своём файле настроек.',
   'factorySettings.row.review': 'Ревью другой моделью',
