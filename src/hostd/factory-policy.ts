@@ -94,9 +94,32 @@ export const specOf = (kind: string | null | undefined, own: string[]) =>
 export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
   sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
 
-// How many reviewers pass the item in turn: its class's; a document always gets one.
-export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig, doc: boolean) =>
-  seatsFor(limitsOf(r, c).reviewers, doc)
+// How many reviewers pass the item in turn: its class's, a document's at least one, plus its risk (risksOf, kept at its
+// highest). Never fewer than the class's; a class with none stays unreviewed.
+export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'risk'>, c: FactoryConfig, doc: boolean) =>
+  ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
+// The risk signals' bounds: a diff of more lines, an escape in its last days.
+export const RISK = { lines: 500, escapeMs: 30 * DAY }
+// A path's area: its directory; a file at the root is its own.
+const areaOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : path)
+// A review round's risk signals, a seat each: a protected path (or a diff git could not list) its class did not already
+// rise for (raiseClass), a diff over RISK.lines, an area an escape of the last RISK.escapeMs touched, a run whose review
+// loop diverged.
+export const risksOf = (x: {
+  hit: 'protected' | 'unlisted' | null
+  lines: number
+  paths: string[]
+  escaped: string[]
+  diverged: boolean
+}) => {
+  const hot = new Set(x.escaped.map(areaOf))
+  return [
+    x.hit ?? false,
+    x.lines > RISK.lines && `${x.lines} lines`,
+    x.paths.some((p) => hot.has(areaOf(p))) && 'escape',
+    x.diverged && 'diverged',
+  ].filter((s) => s !== false)
+}
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:
 // none in, the item waits.
 export const seatOf = <E>(order: E[], n: number, out: boolean[]) => {

@@ -130,6 +130,7 @@ export type ItemRow = {
   planner: SessionId | null
   subtasks: string | null
   split: number | null
+  risk: number
 }
 // A step of a run's builder chain (ItemRow.chain): the round before its window, and its builder's agent and model, set
 // once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);

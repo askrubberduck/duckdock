@@ -65,6 +65,8 @@ import {
   seatOf,
   fallbackOf,
   seatsOf,
+  RISK,
+  risksOf,
   settleOf,
   unready,
   watchLog,
@@ -106,10 +108,37 @@ describe('limits', () => {
     expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100 }, c)).toMatchObject({ maxUsd: 4, maxTurns: 60 })
   })
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
-    const k = (cls: string) => ({ class: cls, max_usd: null, max_turns: null })
+    const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, risk })
     expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
     const none = { ...c, classes: { light: { reviewers: 0 } } }
     expect([seatsOf(k('light'), none, false), seatsOf(k('light'), none, true)]).toEqual([0, 1])
+    // A9: a seat a risk signal over the class's; a class with no reviewers stays unreviewed, a document keeps its one
+    expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), none, false)]).toEqual([4, 0])
+    expect(seatsOf(k('light', 1), none, true)).toBe(2)
+    const no: Parameters<typeof risksOf>[0] = {
+      hit: null,
+      lines: 10,
+      paths: ['src/a.ts'],
+      escaped: [],
+      diverged: false,
+    }
+    const risks: [Partial<typeof no>, string[]][] = [
+      [{}, []],
+      [{ hit: 'protected' }, ['protected']],
+      [{ hit: 'unlisted' }, ['unlisted']],
+      [{ lines: RISK.lines }, []],
+      [{ lines: RISK.lines + 1 }, [`${RISK.lines + 1} lines`]],
+      [{ escaped: ['src/b.ts'] }, ['escape']],
+      [{ escaped: ['docs/b.md', 'README.md', 'src/x/c.ts'] }, []],
+      [{ paths: ['package.json'], escaped: ['README.md'] }, []],
+      [{ paths: ['package.json', 'src/a.ts'], escaped: ['package.json'] }, ['escape']],
+      [{ diverged: true }, ['diverged']],
+      [
+        { hit: 'protected', lines: 900, escaped: ['src/y.ts'], diverged: true },
+        ['protected', '900 lines', 'escape', 'diverged'],
+      ],
+    ]
+    expect(risks.map(([x]) => risksOf({ ...no, ...x }))).toEqual(risks.map(([, out]) => out))
     expect(reviewerOrder(c, 'claude')).toEqual([{ agent: 'codex' }, { agent: 'claude' }])
     expect(reviewerOrder(c, 'codex')).toEqual([{ agent: 'claude' }, { agent: 'codex' }])
     const pool = [

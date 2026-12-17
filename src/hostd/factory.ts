@@ -189,6 +189,13 @@ export type Ctx = Deps & {
     similar: string
   }
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): Record<string, SQLQueryBindings>
+  riskOf(
+    r: ItemRow,
+    c: FactoryConfig,
+    st: Result<'workspace.status'>,
+    sha: string | null | undefined,
+    hit?: FactoryWhy | null,
+  ): Promise<{ risk?: number }>
   touched(
     r: ItemRow,
     base: string | null | undefined,

@@ -316,6 +316,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
     }
+    const risk = same ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
     if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
@@ -327,6 +328,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     move(now, 'reviewing', because('headMoved', { sha: head }), {
       ...mods().roundOf(now, c, st),
+      ...risk,
       merge_wait: null,
       merge_why: null,
       comment: null,
