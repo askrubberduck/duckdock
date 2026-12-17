@@ -49,6 +49,7 @@ import {
   type FactoryMerge,
   type FactoryWhy,
   type FactoryWriteOp,
+  type LineModel,
   type Params,
   type Result,
   type Session,
@@ -61,16 +62,21 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
+import { createChats } from './factory-chats.ts'
 import { createGate } from './factory-gate.ts'
+import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
+import { createPlan } from './factory-plan.ts'
 import { askShown, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
+import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
+import { createSeats } from './factory-seats.ts'
 import {
   askingOf,
   askOf,
@@ -161,18 +167,52 @@ export type Ctx = Deps & {
   // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
-  lose(r: ItemRow, why: FactoryWhy): void // a race's loser, or a twin whose race is over, dropped
   tick(): void
+  start(r: ItemRow): Promise<void>
+  judgeNow(r: ItemRow): Promise<void>
   held(): Record<ProjectId, number>
   next(): FactoryNext
   reviewerOf(r: ItemRow): Session | null
-  plannerOf(r: ItemRow): Session | null
+  byReviewer(id: string, all?: boolean): ItemRow | null
   again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
   lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null
+  builderAgentOf(r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>): (AgentConfig & { why?: string }) | null
+  // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
+  waitBg(id: SessionId): void
+  watch(r: ItemRow): void
+  // factory-race.ts: an item's twin, the race's win and its loser.
+  race(r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>): void
+  raced(r: ItemRow): ItemRow | null
+  raceTick(r: ItemRow): boolean
+  lose(r: ItemRow, why: FactoryWhy): void // a race's loser, or a twin whose race is over, dropped
+  // factory-plan.ts: a deep item's planning stage.
+  plannerOf(r: ItemRow): Session | null
+  byPlanner(id: string, planning?: boolean): ItemRow | null
+  planPick(r: ItemRow, c: FactoryConfig): Promise<{ pick: AgentConfig } | { why: string } | null>
+  plan(r: ItemRow, c: FactoryConfig): Promise<void>
+  plannerGone(id: SessionId): void
+  // factory-seats.ts: protected paths, risk seats, a seat's review entry.
+  riskOf(
+    r: ItemRow,
+    c: FactoryConfig,
+    st: Result<'workspace.status'>,
+    sha: string | null | undefined,
+    hit?: FactoryWhy | null,
+  ): Promise<{ risk?: number }>
+  touched(
+    r: ItemRow,
+    base: string | null | undefined,
+    sha: string | null | undefined,
+    globs: string[],
+  ): Promise<FactoryWhy | null>
+  seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
+  // factory-human.ts: the human's resolve, stop, rank and halt; the To PR calls under way.
+  doneAlready(r: ItemRow, w?: By): void
+  prGoing(r: Pick<ItemRow, 'project' | 'key'>): boolean
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
   outsOf(c: FactoryConfig, project: ProjectId, agents?: readonly AgentKind[]): Promise<Set<AgentKind>>
@@ -191,19 +231,6 @@ export type Ctx = Deps & {
     similar: string
   }
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): Record<string, SQLQueryBindings>
-  riskOf(
-    r: ItemRow,
-    c: FactoryConfig,
-    st: Result<'workspace.status'>,
-    sha: string | null | undefined,
-    hit?: FactoryWhy | null,
-  ): Promise<{ risk?: number }>
-  touched(
-    r: ItemRow,
-    base: string | null | undefined,
-    sha: string | null | undefined,
-    globs: string[],
-  ): Promise<FactoryWhy | null>
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
@@ -483,7 +510,7 @@ export function createFactory({
       return because('badSettings', { error: settings.errorText(project, e) })
     }
   }
-  // A race's twin never waits for the human: it drops, and its item builds on alone (factory-line.ts lose).
+  // A race's twin never waits for the human: it drops, and its item builds on alone (factory-race.ts lose).
   const park = (r: ItemRow, why: FactoryWhy) =>
     void (r.race && canMove(must(r.project, r.key).state, 'dropped')
       ? cx.lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
@@ -601,7 +628,12 @@ export function createFactory({
   } satisfies Deps
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
-  const { api: line, judgeNow, gateViews, ...l } = createLine(deps, mods)
+  const { api: line, gateViews, ...l } = createLine(deps, mods)
+  const { api: chats, ...ch } = createChats(deps, mods)
+  const rc = createRace(deps, mods)
+  const { api: plans, ...pl } = createPlan(deps, mods)
+  const st = createSeats(deps, mods)
+  const { api: human, ...hu } = createHuman(deps, mods)
   const out = createOutage(deps, mods)
   const { api: roles, ...o } = createRoles(deps, mods)
   const { api: gate, ...g } = createGate(deps, mods)
@@ -611,10 +643,26 @@ export function createFactory({
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...wr, ...pd, ...rl, ...mg, ...ls, ...m }
+  const helpers: Omit<Ctx, keyof Deps> = {
+    ...l,
+    ...ch,
+    ...rc,
+    ...pl,
+    ...st,
+    ...hu,
+    ...out,
+    ...o,
+    ...g,
+    ...wr,
+    ...pd,
+    ...rl,
+    ...mg,
+    ...ls,
+    ...m,
+  }
   const cx: Ctx = Object.assign(deps, helpers)
 
-  if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
+  if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) human.halt({ project: p.id, on: true })
   const life = lifetime()
   const pulse = { ticks: 0, polls: 0 }
   pulses.add(pulse)
@@ -624,14 +672,14 @@ export function createFactory({
   life.after(0, poll) // a restart: no wait of a whole interval
 
   // A restart left working chats idle (sessions marks them so): judged as they are. Reviews: tick's step.
-  for (const r of store.workingChats()) void cx.serial(r, () => judgeNow(r))
+  for (const r of store.workingChats()) void cx.serial(r, () => cx.judgeNow(r))
   const tick = () => (cx.tick(), pulse.ticks++)
   life.every(limits.factoryTickMs, tick, { unref: true })
   life.after(0, tick)
 
   // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
   // dispute, an accept… in any state: needsHuman over its view, busy too; an answered question no more).
-  sessions.onLimit(line.limitCanResume)
+  sessions.onLimit(chats.limitCanResume)
   sessions.onItem((id) => {
     const r = cx.bySession(id),
       q = askingOf(r?.asking),
@@ -650,6 +698,9 @@ export function createFactory({
   })
   return {
     ...line,
+    ...chats,
+    ...plans,
+    ...human,
     ...roles,
     ...gate,
     ...writes,
