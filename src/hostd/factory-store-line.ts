@@ -326,6 +326,32 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .run(project, key, prompt, url, run, source, spawned, now, now, ...Object.values(f))
     },
+    // A race's twin of r (raceOf), queued: its ticket's columns as r's, its builder pick (agent, model) its own.
+    putTwin: (r: Run, key: string, agent: string, model: string | null, now: number) =>
+      raw
+        .query(`
+          INSERT INTO factory_items (
+            project, key, state, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
+            class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
+            ticket_tracker, created_at, updated_at, race, pick_agent, pick_model
+          )
+          SELECT
+            project, ?1, 'queued', prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
+            class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
+            ticket_tracker, created_at, ?2, key, ?3, ?4
+          FROM factory_items
+          WHERE project = ?5 AND key = ?6
+        `)
+        .run(key, now, agent, model, r.project, r.key),
+    // A twin won its race: the run's verdicts and flakes of the two keys trade places, as its build's columns do.
+    swapRun: (r: Run, other: string) => {
+      for (const t of ['factory_verdicts', 'factory_flakes'])
+        raw
+          .query(
+            `UPDATE ${t} SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END WHERE project = ?3 AND run = ?4 AND key IN (?1, ?2)`,
+          )
+          .run(r.key, other, r.project, r.run)
+    },
     putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
       raw
         .query(`
@@ -589,7 +615,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       !!raw
         .query('SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND ts > ?')
         .get(r.project, r.key, r.run, to, ts),
-    // The week cap's runs: those a rule, the product or the decide model let go since, and the research the product made.
+    // The week cap's runs: those a rule, the product or the decide model let go since, the research the product made and
+    // the races' twins.
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
     goesSince: (project: string, since: number) =>
       raw
@@ -603,7 +630,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
                 from_state IN (${sqlIn([...GATE, 'dropped'])})
                 AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')
               )
-              OR (from_state IS NULL AND reason LIKE 'research for % by product:%')
+              OR (from_state IS NULL AND (reason LIKE 'research for % by product:%' OR reason LIKE 'race of %'))
             )
         `)
         .all(project, since),

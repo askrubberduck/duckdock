@@ -65,6 +65,7 @@ import type {
   RunRow,
   WatchEvalRow,
 } from './factory-store.ts'
+import { whyOf } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 
 const DAY = 86_400_000
@@ -119,6 +120,29 @@ export const risksOf = (x: {
     x.paths.some((p) => hot.has(areaOf(p))) && 'escape',
     x.diverged && 'diverged',
   ].filter((s) => s !== false)
+}
+// A race (the human, 2026-12-17): a share of the light and standard code items builds twice, its builder (first) and a
+// twin of the row's other family, each in its own worktree; the first to pass review wins (factory-line.ts raced). The
+// share is by a hash of the key, so a key is sampled or not for good. The rival: the first entry of the class's row
+// (builderModels) of another family that fit takes (on, not out, in the human's bounds). Inside the week cap: the
+// twin's class limit fits in what the week has left. A class with no reviewers never races: its claim goes to its PR at
+// once, with no pass to race to. null: no race.
+export const RACE = { share: 0.1 }
+export const raceOf = (x: {
+  key: string
+  cls: string | null
+  doc: boolean
+  seats: number
+  first: AgentKind
+  row: AgentConfig[] | null
+  fit: (e: AgentConfig) => AgentConfig | null
+  week: { cap: number | false; spent: () => number; usd: number }
+}): AgentConfig | null => {
+  if (x.doc || !x.seats || !['light', 'standard'].includes(x.cls ?? FACTORY_CLASS)) return null
+  if (parseInt(sha256(x.key).slice(0, 8), 16) / 2 ** 32 >= RACE.share) return null
+  const family = AGENT_TRAITS[x.first].anthropic,
+    rival = (x.row ?? []).flatMap((e) => (AGENT_TRAITS[e.agent].anthropic === family ? [] : (x.fit(e) ?? [])))[0]
+  return rival && (x.week.cap === false || x.week.spent() + x.week.usd <= x.week.cap) ? rival : null
 }
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:
 // none in, the item waits.
@@ -331,12 +355,13 @@ export const zoneOf = (
 
 // The router (protocol.ts FactoryRoute): the runs whose last move (moves, in order) is an end in the days before now
 // (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
-// items.
+// items. A race's twin dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
 export const routeFrom = (
   project: ProjectId,
   c: FactoryConfig | null,
   moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
-  rows: Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>[],
+  rows: (Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>
+    & Partial<Pick<ItemRow, 'why'>>)[],
   now: number,
 ): FactoryRoute => {
   const minN = c?.route?.minN ?? FACTORY_ROUTE.minN,
@@ -352,7 +377,7 @@ export const routeFrom = (
   >()
   for (const [id, to] of ends) {
     const r = byId.get(id)
-    if (!r?.builder_agent) continue // never built (a proposal dropped at the gate)
+    if (!r?.builder_agent || whyOf(r.why)?.code === 'raceOff') continue // never built (a proposal dropped at the gate)
     const g = JSON.stringify([r.kind, r.builder_agent, r.builder_model]),
       m =
         by.get(g)

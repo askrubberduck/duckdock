@@ -538,6 +538,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = mods().bySession(id)
         if (!r) throw new Error('factory_ask: this chat builds no item now')
+        if (r.race) return (mods().lose(r, because('raceOff', { text: 'its builder asked' })), {}) // never the human's
         if (r.asking) throw new Error('factory_ask: a question is open already: end your turn, its answer comes next')
         const n = r.asks_attempt === r.attempts ? r.asks : 0,
           to = p.to.trim(),
@@ -597,6 +598,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = mods().bySession(id)
         if (!r) throw new Error('factory_dispute: this chat builds no item now')
+        if (r.race) return (mods().lose(r, because('raceOff', { text: 'its builder disputed' })), {})
         if (r.dispute)
           throw new Error("factory_dispute: a dispute is open already: end your turn, the human's verdict comes next")
         if (r.disputes >= DISPUTES)

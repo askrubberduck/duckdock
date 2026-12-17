@@ -48,6 +48,7 @@ export function factoryTables(raw: Database) {
   // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
   // split: 1 on an item a plan's split made (it may plan, never split again).
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
+  // race: a race's twin (raceOf): the key of the item it races, the same run; its own key <key>-RACE<run>.
   table(
     raw,
     `
@@ -154,6 +155,7 @@ export function factoryTables(raw: Database) {
       subtasks TEXT,
       split INTEGER,
       risk INTEGER NOT NULL DEFAULT 0,
+      race TEXT,
       PRIMARY KEY (project, key)
     )
   `,

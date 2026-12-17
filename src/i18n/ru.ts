@@ -3917,6 +3917,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.split': 'разбит на {keys}',
   'factory.why.splitSkipped': 'разбит на {keys}; не поставлены: {skipped}',
   'factory.why.planSplit': 'план разбил его на {keys}',
+  'factory.why.raceLost': 'проиграл гонку {to}',
+  'factory.why.raceOff': 'гонка окончена: {text}',
   'factory.why.deferred': 'отложен — {by}',
   'factory.why.deferredNote': 'отложен — {by}: {note}',
   'factory.why.killed': 'снят — {by}',
