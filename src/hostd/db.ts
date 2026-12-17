@@ -996,7 +996,7 @@ type Scopes = {
   trackers: SyncedTrackers
   hold: { on?: true }
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
-  labs: { board?: boolean; artifacts?: boolean; tasks?: boolean; subagents?: boolean }
+  labs: { board?: boolean; artifacts?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
   channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
 } & Record<`local:${string}`, ProjectSettings>

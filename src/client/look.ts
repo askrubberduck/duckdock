@@ -750,7 +750,7 @@ export const msgHead = (e: {
         ? t('msg.returned', { title: e.fromTitle })
         : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
 // A subchat's marks wherever it shows (its rows, its head): its parent's history, the own agent it acts as, its parent's
-// wait (Child). Empty with the Labs' subagents off: hostd sets none of them.
+// wait (Child). Empty with spawn.native as-is: hostd sets none of them.
 export const subMarks = (s: Session) =>
   [
     s.child?.history && t('sub.history'),

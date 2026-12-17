@@ -24,7 +24,7 @@ export function HubPage({
   api: WsClient['hub']
   call: WsClient['call']
   toTrackers: () => void
-  toMcp?: (host: string) => void // none: the "mcp" lab is off
+  toMcp: (host: string) => void
 }) {
   const hub = dockHub() ?? null
   const [pick, setPick] = useState<string | null>(hub)
@@ -229,21 +229,19 @@ export function HubPage({
               {t('hub.trackersLink')}
             </button>
           </div>
-          {toMcp && (
-            <div className="line-row">
-              <b>{t('settings.page.mcp')}</b>
-              <span className="muted grow">
-                {servers && `${servers} · `}
-                {t('hub.mcpNote', { host: hub })}
-              </span>
-              <button
-                className="link"
-                onClick={() => toMcp(hub)}
-              >
-                {t('hub.mcpLink', { host: hub })}
-              </button>
-            </div>
-          )}
+          <div className="line-row">
+            <b>{t('settings.page.mcp')}</b>
+            <span className="muted grow">
+              {servers && `${servers} · `}
+              {t('hub.mcpNote', { host: hub })}
+            </span>
+            <button
+              className="link"
+              onClick={() => toMcp(hub)}
+            >
+              {t('hub.mcpLink', { host: hub })}
+            </button>
+          </div>
         </Sec>
       )}
     </>

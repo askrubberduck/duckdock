@@ -614,6 +614,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const l = strict(projectId)
     return spawnBounds([l.app.spawn, l.host.spawn, l.repo?.spawn, l.local.spawn], l.gated?.spawn)
   }
+  // A project's spawn.tasks: the human's layers turn the matrix on, the trusted file only off.
+  const tasksOn = (projectId: ProjectId) => {
+    const l = strict(projectId)
+    const own = [l.app.spawn, l.host.spawn, l.repo?.spawn, l.local.spawn].findLast((x) => x?.tasks !== undefined)
+    return own?.tasks === true && l.gated?.spawn?.tasks !== false
+  }
+  // duckdock checks the agent's own subagents: spawn.native not as-is.
+  const nativeOn = (projectId: ProjectId) => spawnOf(projectId).native !== 'as-is'
 
   // A tracker a client synced (tracker.sync) whose token this host lacks: trackers() leaves it out, settings.get says so.
   const trackerGaps = () => {
@@ -674,10 +682,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     kits,
     vault,
     spawnOf,
-    tasksOn: () => db.settings('labs').tasks === true, // the Labs' tasks
-    subagentsOn: () => db.settings('labs').subagents === true, // the Labs' subagents (sessions-peers.ts subagentWhy)
-    // The matrix in a project, null while off.
-    tasksOf: (projectId: ProjectId) => (db.settings('labs').tasks === true ? taskRows(gatedOf(projectId).tasks) : null),
+    tasksOn,
+    nativeOn,
+    // The matrix in a project, null while its spawn.tasks is off.
+    tasksOf: (projectId: ProjectId) => (tasksOn(projectId) ? taskRows(gatedOf(projectId).tasks) : null),
     host, // the host layer alone: settings.get({}).host without the rest
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
@@ -789,26 +797,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const old = db.settings('labs'),
-        was = old.board === true,
-        subagents = p.subagents ?? old.subagents // a client before 0.9.1 sends none: the stored one stays
-      put('labs', {
-        board: p.board,
-        artifacts: p.artifacts,
-        tasks: p.tasks,
-        ...(subagents !== undefined && { subagents }),
-      })
+      const was = db.settings('labs').board === true
+      put('labs', { board: p.board, artifacts: p.artifacts })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
     },
     // What a hub's members get from it: each as a client sent it here, absent when none did.
     copy: () => {
-      const { board = false, artifacts = false, tasks = false, subagents } = db.settings('labs')
+      const { board = false, artifacts = false } = db.settings('labs')
       return {
-        ...(db.hasSettings('labs') && {
-          labs: { board, artifacts, tasks, ...(subagents !== undefined && { subagents }) },
-        }),
+        ...(db.hasSettings('labs') && { labs: { board, artifacts } }),
         ...(db.hasSettings('dock') && { dock: dock() }),
       }
     },

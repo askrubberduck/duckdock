@@ -156,7 +156,7 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
     login && ((a) => (AGENT_TRAITS[a].hostLogin ? login : undefined)),
   ))!
   const db = openDb(home)
-  db.setSettings('labs', { board: true, artifacts: true, tasks: true }) // the Labs' board, artifacts and tasks: on in tests
+  db.setSettings('labs', { board: true, artifacts: true }) // the Labs' board and artifacts: on in tests
   db.raw.close()
   servers.push(s)
   return s

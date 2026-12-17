@@ -1,4 +1,4 @@
-// The agent's built-in subagents (Labs' subagents): the model each runs, duckdock's route of its start, its row's head
+// The agent's built-in subagents (spawn.native): the model each runs, duckdock's route of its start, its row's head
 // (running.ts runningOf) and its pane (subagentOf).
 import { isAgent } from '../agents.ts'
 import { t, tn } from '../i18n/index.ts'

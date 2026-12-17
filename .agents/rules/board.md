@@ -30,7 +30,7 @@ paths:
 - A chat starts subchats (`session.start`, `sessions-peers.ts`) inside the human's bounds (`SpawnSettings`, the human,
   2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
 - The agent's own subagents (claude's Agent, Task and Workflow, codex's `spawn_agent`) stay native (the human,
-  2026-12-05): fork, the human's own agents and skills work as before. With Labs `subagents` on and `spawn.native`
+  2026-12-05): fork, the human's own agents and skills work as before. With `spawn.native`
   `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer, role, product)
   keeps the line's own limits: the check leaves it out. `subagentWhy` (`sessions-peers.ts`) is the one check, and its count
   (`nativeRunning`, `sessions-turns.ts`) is the one place that counts them: the starts it allowed, held from the check
@@ -50,7 +50,7 @@ paths:
   by its own hash (`hooks.state`), never by the human's config; untrusted, the chat says its subagents run unchecked.
   opencode, grok and antigravity keep theirs unchecked.
 - With `spawn.native` `duckdock` (the human, 2026-12-05) the start stays native too, and duckdock picks its model by
-  the task matrix (Labs `tasks` on). `subagentAsk` (`sessions-peers.ts`) is the one router. It routes an open start
+  the task matrix (`spawn.tasks` on). `subagentAsk` (`sessions-peers.ts`) is the one router. It routes an open start
   only (`SubagentStart.open`): a fork (codex's too: `fork_turns` omitted or `all`), a Workflow, a model the agent named
   and a type that sets its own model stay the agent's choice. The start as the agent chose passes `subagentWhy` first:
   a swap never gets a start through. No row that picks, no classifier call. The task: a row whose name or `types`
@@ -61,10 +61,10 @@ paths:
   is denied, with `session_start` and the task offered, but not in a chat that starts no subchats. The swapped start
   passes `subagentWhy` again. Each swap and deny is a `subagent_route` event. A repo's file turns routing off (`agent`), never on: a classifier call is the human's
   dollars. The hook waits 20 s in this mode, 5 s in `agent`.
-- The task matrix (Labs `tasks`) picks the agent of `session.start`'s `task`. `taskPick` (`protocol.ts`) is its one
+- The task matrix (`spawn.tasks`, the human, 2026-12-17) picks the agent of `session.start`'s `task`. `taskPick` (`protocol.ts`) is its one
   owner. Its rows are `tasks` in `settings-schema.ts`, each key over the layers under it, `TASK_PRESETS` the lowest.
-  A preset names no model. A named agent goes over the matrix, never over the bounds. With the lab off, hostd refuses
-  a task.
+  A preset names no model. A named agent goes over the matrix, never over the bounds. With `spawn.tasks` off, hostd
+  refuses a task. A repo's file only turns it off.
 - `anthropicRun` (`protocol.ts`) tells the model family, for the matrix and for a review. `workspace.review` takes the row `review`.
 - Mode `on` sends the task at once (a `message` with `auto`). Mode `ask` holds each task for the human's Deliver. Mode
   `off` refuses. A subchat that the human opened still goes through Deliver both ways.
@@ -74,7 +74,7 @@ paths:
   subchat has no background task. The parent gets it framed as untrusted. Only the human answers a subchat's ask.
 - The human's message in the subchat ends its automatic news. The human's stop of the parent holds its news till the
   human writes there.
-- With Labs `subagents` on (the human, 2026-12-05), `session.start` takes `history` and `as`. `history`: the
+- With `spawn.native` not `as-is` (the human, 2026-12-05 and 2026-12-17), `session.start` takes `history` and `as`. `history`: the
   subchat's first message holds the parent's own history (`handoffText` `task`, redacted, no private channel's turn),
   then the prompt. The human's requests there are context, not the subchat's to carry out. `as`: the instructions of
   an own agent of the parent's agent (`<kit dir>/<agents>/<name>.md`, the workspace's first, then the host's by
@@ -86,7 +86,7 @@ paths:
   timeout, the parent's stop, the subchat's archive or hostd's stop ends the wait, and the news comes after the turn as
   before. Only an agent whose MCP client waits `MCP_CALL_SEC` (`AGENT_TRAITS` `longMcp`: claude, codex) gets
   `session_wait`: another one's would give up, and the news it took would reach no one. `Child` carries `history`,
-  `as` and `wait`. With the lab off, hostd refuses `history`, `as` and `session.wait`, and the MCP server lists no
+  `as` and `wait`. With `as-is`, hostd refuses `history`, `as` and `session.wait`, and the MCP server lists no
   `session_wait`.
 - The factory talks to its chats through the board too (`boardFactory`). A factory post tags the chat and the item's
   ticket, goes at once, and is outside the board's limits. The line keeps its fence and counts. A line chat's

@@ -628,7 +628,7 @@ const TOOLS = [
   }),
 ]
 const isRead = (name: string) => MCP_READ_TOOLS.some((x) => x === name)
-// session_start's description with the Labs' subagents on: history and as; wait: session_wait too.
+// session_start's description with spawn.native not as-is: history and as; wait: session_wait too.
 const spawnLabs = (wait: boolean) =>
   `Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat, unless you set history true: then its first message holds this chat's history before your prompt. as: the name of one of your own agents; the subchat acts by its instructions, but not with its model or tools. It only reads unless you set write or its task writes. ${wait ? 'To get its answer in this turn, call session_wait. Else its' : 'Its'} final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.`
 export const listed = (
@@ -641,7 +641,7 @@ export const listed = (
   product = false,
   board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
   artifacts: false | { copy?: string } = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
-  // the Labs' subagents (DUCKDOCK_MCP_SUBAGENTS): off, none of session_start's history and as; wait: session_wait too,
+  // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
   // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
   subagents: false | 'start' | 'wait' = false,
   planner = false, // a deep item's planner chat (DUCKDOCK_MCP_PLANNER): factory_plan alone

@@ -249,9 +249,7 @@ test("the mock's shared settings follow hostd's: a member's come from its hub al
   c.hubLines('local')
   expect(await prefix('server-1')).toBe('hub/') // at its join, no push of the client's
   expect(await refused(c.call('server-1', 'settings.dock', { dock: {} }))).toBe(true)
-  expect(await refused(c.call('server-1', 'settings.labs', { board: false, artifacts: false, tasks: false }))).toBe(
-    true,
-  )
+  expect(await refused(c.call('server-1', 'settings.labs', { board: false, artifacts: false }))).toBe(true)
   d = { branchPrefix: 'two/' }
   expect(await c.dockChanged!()).toEqual([])
   expect(await prefix('server-1')).toBe('two/')

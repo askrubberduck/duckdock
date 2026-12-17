@@ -42,7 +42,7 @@ const stateOf = (status: BgTask['status']): ChildState =>
 
 type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type Progress = Extract<SessionEvent, { type: 'progress' }>
-// The subagents of chat s in its loaded events es. native (the Labs' subagents on; host: whose model list names the
+// The subagents of chat s in its loaded events es. native (host: whose model list names the
 // models): a row heads with its model and duckdock's route, and a Workflow is one. A call in the running turn works
 // till its result (a background one's: the second, transcript.ts endsLate) or while its task does; one cut with its
 // turn is done.

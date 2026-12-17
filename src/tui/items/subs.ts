@@ -4,7 +4,7 @@
 import { CHILD_GROUP, childList, type ChildRow } from '../../client/child-list.ts'
 import { checkOf } from '../../client/children.ts'
 import { childRow } from '../../client/look.ts'
-import { hiddenOf, labOn } from '../../client/scope.ts'
+import { hiddenOf } from '../../client/scope.ts'
 import { stepOf } from '../../client/steps.ts'
 import { key, state } from '../../client/store.ts'
 import { subagentOf } from '../../client/subagents.ts'
@@ -18,7 +18,7 @@ type Cur = NonNullable<Nav['cur']>
 // The open chat's children, with its loaded events.
 export const kidsOf = (cur: Cur) =>
   childList(cur.host, cur.session, state.events.get(cur.key) ?? [], {
-    native: labOn('subagents') ? { host: cur.host.name } : undefined,
+    native: { host: cur.host.name },
     hidden: hiddenOf(cur.key),
   })
 // /subs is on for a chat that can have subchats, or one that has a checker (a builder's reviewer).

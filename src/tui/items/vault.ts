@@ -29,7 +29,6 @@ type VaultModel = {
   copy: boolean // dock.json is a moved panel's copy (or does not parse): the shared list is read-only
   views: Record<string, HostEnv> // each connected host's own variables and the secrets it lacks
   secrets: Record<string, Result<'secret.list'>> // each connected host's
-  lab: boolean // the "vault" lab: off, no file rows
 }
 type VaultActions = {
   setEnv: (host: string, key: string, value: string | null) => Promise<unknown> // null: removed
@@ -57,7 +56,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 // /env, as the app's Environment: Shared (the groups' variables, the vault's secrets: a add NAME=value or a secret's
 // NAME, e edit, d remove, g its groups, space into all chats, o own for a host, x delete a host's copy while the source does not
-// answer), then each host's own values (over the shared ones first), then the vault's files, experimental. A secret's
+// answer), then each host's own values (over the shared ones first), then the vault's files, beta. A secret's
 // value is typed in hidden.
 export function envItems(m: VaultModel, a: VaultActions): Item[] {
   const rows = envList({
@@ -247,7 +246,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
     ]
   })
   const err: Item[] = m.err ? [{ left: m.err, right: '', fg: C.err, keep: true }] : []
-  return [head, ...err, ...rows.map(shared), ...hostItems, ...(m.lab ? fileRows(m, a) : [])]
+  return [head, ...err, ...rows.map(shared), ...hostItems, ...fileRows(m, a)]
 }
 
 function fileRows({ source, v, st, hosts, groups, group }: VaultModel, a: VaultActions): Item[] {
@@ -256,7 +255,7 @@ function fileRows({ source, v, st, hosts, groups, group }: VaultModel, a: VaultA
       a.setPop((p) => ({ k: 'rename', text: t('tui.vault.filePrompt'), q: '', up: p ?? undefined, save: a.addFile })),
   }
   const head: Item[] = [
-    { left: `${t('vault.files')} · ${t('settings.experimental')}`, right: '', fg: C.text, keep: true, keys },
+    { left: `${t('vault.files')} · ${t('settings.beta')}`, right: '', fg: C.text, keep: true, keys },
     { left: t('vault.plain', { host: source }), right: '', fg: C.warn, keep: true, keys },
   ]
   const files = (v?.entries ?? []).filter((e) => e.kind === 'file')

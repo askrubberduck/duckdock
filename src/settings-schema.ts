@@ -214,10 +214,11 @@ export type GateConfig = z.infer<typeof gateConfig>
 // task and each message wait for the human's Deliver; on (the default), they go at once. agents: whom, a model or effort
 // left out is any (unset: every agent that is on). write: a start may ask to write (default no). max: its subchats not
 // archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
-// native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent), with the Labs' subagents on;
-// as-is (the default), they run unchecked; agent, they run in the agent and the bounds above hold for them too
+// native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent): as-is (the default), they run
+// unchecked; agent, they run in the agent and the bounds above hold for them too
 // (sessions-peers.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
-// task matrix (sessions-peers.ts subagentAsk).
+// task matrix (sessions-peers.ts subagentAsk). tasks: the task matrix picks a start that names a task (default off; a
+// repo's file only turns it off).
 const spawn = table({
   mode: oneOf(['off', 'ask', 'on']),
   agents: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
@@ -225,9 +226,10 @@ const spawn = table({
   max: intRange(1, 50),
   maxUsd: limitUsd,
   native: oneOf(['as-is', 'agent', 'duckdock']),
+  tasks: bool,
 })
 export type SpawnSettings = z.infer<typeof spawn>
-// A task of the matrix (Labs): session.start's task picks its subchat by it (protocol.ts taskPick). when: when an agent
+// A task of the matrix (spawn.tasks): session.start's task picks its subchat by it (protocol.ts taskPick). when: when an agent
 // takes it. models: in order (unset or empty: every agent that is on). other: only of another family than the
 // chat's. write: its subchat writes, if the bounds let it. types: the agent's own subagent types that are this task
 // (claude's Explore), without a model call (spawn.native duckdock). Each key over the lower layers', TASK_PRESETS the lowest.
@@ -323,7 +325,7 @@ const acceptor = rule<FactoryAcceptor>(
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // tasks: the line's own models over the matrix's rows (TaskRow) code and review, in order, off: one left out; none: the
-// row's, the Labs' tasks on or off (protocol.ts lineConfig). A layer's list replaces the lower one's whole. code: a new
+// row's, spawn.tasks on or off (protocol.ts lineConfig). A layer's list replaces the lower one's whole. code: a new
 // builder takes the first whose agent is on and not out. review: each of the item's class's reviewers in turn is a chat
 // in its worktree, an entry of the builder's other family first; one out (DD-103) gives its seat to the next entry, none
 // left: the item waits in reviewing.

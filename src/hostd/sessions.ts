@@ -48,7 +48,7 @@ type Mcp = {
     feed?: boolean,
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: the Labs' tools
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']

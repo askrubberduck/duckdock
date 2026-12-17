@@ -155,11 +155,11 @@ export interface SessionMethods {
   'session.options': Omit<SpawnBounds, 'agents'> & {
     agents: { agent: AgentKind; models: string[] }[]
     only: string // the picks the bounds allow (spawnText)
-    tasks: { name: string; when?: string; runs: string; write: boolean }[] // the matrix (Labs), none while off
+    tasks: { name: string; when?: string; runs: string; write: boolean }[] // the matrix, none while spawn.tasks is off
     open: number // its subchats not archived
     spentUsd: number
   }
-  // wait: the caller's turn waits for a subchat it started (Labs subagents): till its turn ends or it asks the human
+  // wait: the caller's turn waits for a subchat it started (spawn.native not as-is): till its turn ends or it asks the human
   // (done), timeoutSec passes (timeout), or the caller's turn ends or hostd stops (stopped). read's result then. done
   // takes that turn's news: it comes no more as a message.
   'session.wait': SessionMethods['session.read'] & { waited: 'done' | 'timeout' | 'stopped' }

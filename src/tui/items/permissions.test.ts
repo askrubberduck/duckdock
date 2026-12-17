@@ -60,8 +60,12 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
     expect.stringContaining('(n)'),
     expect.stringContaining('gpu'),
   ])
-  // /subchats: the bounds of a chat's subchats, a key a row, under each layer
-  const spawn = Array.from({ length: 5 }, () => expect.stringContaining('Agent starts'))
+  // /subchats: the bounds of a chat's subchats, a key a row, then the task matrix, under each layer
+  const spawn = [
+    ...Array.from({ length: 7 }, () => expect.stringContaining('Agent starts')),
+    ...Array.from({ length: 6 }, () => expect.stringContaining('Tasks')),
+    expect.stringContaining(t('task.add')),
+  ]
   expect(subchatItems(model, a).map((x) => text(x.lines))).toEqual([
     'All hosts',
     ...spawn,

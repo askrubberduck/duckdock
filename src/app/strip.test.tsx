@@ -113,7 +113,7 @@ test('nothing runs: no strip', async () => {
   s.renderer.destroy()
 })
 
-// Labs' subagents: a built-in subagent opens beside the chat as a subchat does, read-only: its own steps, no
+// Built-in subagents: a built-in subagent opens beside the chat as a subchat does, read-only: its own steps, no
 // composer, and Stop where its task can stop.
 test('a built-in subagent opens in the side pane read-only, with its steps and Stop', async () => {
   const k = key('local', 's')

@@ -8,7 +8,7 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
 import type { SpawnSettings } from '../settings-schema.ts'
-import { lab, loadout, ModelMenu } from './models.tsx'
+import { loadout, ModelMenu } from './models.tsx'
 import { AutoField, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -36,15 +36,13 @@ export function SpawnSec({
 }) {
   const s = useSave()
   const put = <K extends SpawnKey>(k: K, v: SpawnSettings[K] | null) => s.go(() => write(spawnPatch(k, v)))
-  const eff = { ...under, ...own },
-    native = lab('subagents') // the built-in subagents' row, and the words that count them
+  const eff = { ...under, ...own }
   const row = (k: SpawnKey, control: ReactNode) => (
     <Row
       id={`spawn-${k}`}
       title={t(`spawn.${k}`)}
-      desc={
-        k === 'native' ? nativeHint(lab('tasks')) : t(native && k === 'max' ? 'spawn.maxHintNative' : `spawn.${k}Hint`)
-      }
+      desc={k === 'native' ? nativeHint(!!eff.tasks) : t(`spawn.${k}Hint`)}
+      tag={(k === 'native' || k === 'tasks') && <span className="lab-tag beta">{t('settings.beta')}</span>}
     >
       <fieldset
         className="spawn-ctl"
@@ -84,7 +82,7 @@ export function SpawnSec({
     <Sec
       id="spawn"
       title={t('spawn.title')}
-      note={t(native ? 'spawn.noteNative' : 'spawn.note')}
+      note={t('spawn.note')}
       head={
         <>
           <span className="grow" />
@@ -102,17 +100,25 @@ export function SpawnSec({
           onChange={(v) => void put('mode', v)}
         />,
       )}
-      {native
-        && row(
-          'native',
-          <Seg
-            name="spawn-native"
-            label={t('spawn.native')}
-            value={eff.native ?? 'as-is'}
-            options={SPAWN_NATIVE.map((v) => ({ value: v, label: t(`spawn.native.${v}`) }))}
-            onChange={(v) => void put('native', v)}
-          />,
-        )}
+      {row(
+        'native',
+        <Seg
+          name="spawn-native"
+          label={t('spawn.native')}
+          value={eff.native ?? 'as-is'}
+          options={SPAWN_NATIVE.map((v) => ({ value: v, label: t(`spawn.native.${v}`) }))}
+          onChange={(v) => void put('native', v)}
+        />,
+      )}
+      {row(
+        'tasks',
+        <Switch
+          name="spawn-tasks"
+          aria-label={t('spawn.tasks')}
+          checked={!!eff.tasks}
+          onChange={(e) => void put('tasks', e.target.checked)}
+        />,
+      )}
       {row(
         'agents',
         <span className="hrow flex-wrap">

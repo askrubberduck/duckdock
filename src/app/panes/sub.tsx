@@ -158,7 +158,7 @@ export function childHead(m: HeadModel, a: HeadActions) {
   )
 }
 
-// A built-in subagent (Labs' subagents), read-only: its own steps laid out as a chat's, and in place of a composer a
+// A built-in subagent (spawn.native), read-only: its own steps laid out as a chat's, and in place of a composer a
 // note and Stop, where its task can stop. k: its parent's chat; scope: its rows' host, as a chat's (a read's image).
 export function NativeBody({
   k,

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The matrix (Labs): what a subchat that a chat starts by a task name runs. All hosts', a host's and a project's.
+// The matrix (spawn.tasks): what a subchat that a chat starts by a task name runs. All hosts', a host's and a project's.
 import { useState, type ReactNode } from 'react'
 
 import { configName, configOf, slotOf } from '../client/models.ts'

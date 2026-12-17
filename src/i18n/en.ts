@@ -2231,12 +2231,6 @@ export const en = {
   'msg.news.failed': 'Subchat «{title}» failed',
   'msg.news.asks': 'Subchat «{title}» waits for you',
   'msg.fromSub': 'from a subchat',
-  'labs.tasks': 'Task matrix',
-  'labs.tasks.note':
-    'A chat starts a subchat by a task name. duckdock picks the model from your table: Settings, Models.',
-  'labs.subagents': 'Subagents through duckdock',
-  'labs.subagents.note':
-    'duckdock sees the built-in subagents of Claude and Codex, shows them as subchats and checks your bounds: Settings › Subchats.',
   'task.title': 'Tasks',
   'task.note':
     'A chat names a task, duckdock takes the first model that fits. Your bounds still hold. The factory takes the models of Code, Routine for light tasks, and Review.',
@@ -2262,8 +2256,7 @@ export const en = {
   'task.review': 'Review',
   'task.opinion': 'Second opinion',
   'spawn.title': 'Agent starts',
-  'spawn.note': 'What a chat may start by itself: subchats of any agent. Built-in subagents are not limited.',
-  'spawn.noteNative': 'What a chat may start by itself: subchats of any agent.',
+  'spawn.note': 'What a chat may start by itself: subchats of any agent.',
   'spawn.mode': 'Start',
   'spawn.modeHint': 'On: the task goes to the subchat at once. Ask: each task waits for your Deliver in the subchat.',
   'spawn.mode.off': 'Off',
@@ -2273,10 +2266,12 @@ export const en = {
   'spawn.nativeHint': 'Agent picks: duckdock sees each start, shows it as a subchat and checks the bounds below.',
   'spawn.nativeHintDuckdock':
     'duckdock picks: a start without its own model gets the model of its task. The task table sets it.',
-  'spawn.nativeNoTasks': 'This needs Labs › {lab} on. While it is off, duckdock picks works as Agent picks.',
+  'spawn.nativeNoTasks': 'This needs {row} on. While it is off, duckdock picks works as Agent picks.',
   'spawn.native.as-is': 'As is',
   'spawn.native.agent': 'Agent picks',
   'spawn.native.duckdock': 'duckdock picks',
+  'spawn.tasks': 'Model by task',
+  'spawn.tasksHint': 'A chat that starts a subchat by a task name gets the model from the task table.',
   'spawn.agents': 'Whom it may start',
   'spawn.agentsHint': 'No list: every agent that is on. A model left at default allows any model of that agent.',
   'spawn.agentsAll': 'all agents that are on',
@@ -2285,8 +2280,7 @@ export const en = {
   'spawn.writeHint':
     "A subchat that asks to write works in a new worktree. Its rights never exceed its chat's. Off: subchats only read.",
   'spawn.max': 'Subchats per chat',
-  'spawn.maxHint': 'Subchats open at the same time. An archived one does not count.',
-  'spawn.maxHintNative':
+  'spawn.maxHint':
     'Subchats and built-in subagents that work at the same time. A Workflow counts as one. An archived one does not count.',
   'spawn.maxUsd': 'Limit, $',
   'spawn.maxUsdHint':
@@ -3283,13 +3277,9 @@ export const en = {
   'labs.board': 'Feed',
   'labs.board.note':
     "The project feed: chats read it, post to it and wake each other with tags. Off: no chat gets the feed's tools or rules, and the feed's page is hidden.",
-  'labs.mcp': 'MCP Relay',
-  'labs.mcp.note': "Stdio MCP servers a host runs for its repos' chats: the MCP Relay page in Settings.",
   'labs.views': 'Views',
   'labs.views.note':
     'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',
-  'labs.vault': 'Vault',
-  'labs.vault.note': 'Files duckdock places on hosts: Settings › Environment, /env in the TUI.',
   'labs.artifacts': 'Artifacts',
   'labs.artifacts.note':
     'The documents agents make for you: the Artifacts tab in the panel, a card in the chat, the list in the TUI. Off: no chat gets the tool to publish one.',

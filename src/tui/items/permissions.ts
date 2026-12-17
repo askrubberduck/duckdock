@@ -320,9 +320,9 @@ export function permissionItems(
   })
 }
 
-// /subchats: a layer a row, the bounds of its chats' subchats under it (spawnItems), with the Labs' tasks the matrix.
+// /subchats: a layer a row, the bounds of its chats' subchats under it (spawnItems), then the task matrix.
 export function subchatItems(
-  model: PermissionsModel & { tasks?: boolean },
+  model: PermissionsModel,
   { write, run, setPop }: Pick<PermissionsActions, 'write' | 'run' | 'setPop'>,
 ): Item[] {
   return layerItems(model, (h, hr, label) => {
@@ -331,7 +331,7 @@ export function subchatItems(
     return [
       { left: label, right: '', lines: [[[label, C.text]]], keep: true },
       ...spawnItems({ ...at, own: hr.spawn, under: spawnUnder([hr.appSpawn]) }, put),
-      ...(model.tasks ? taskItems({ ...at, own: hr.tasks, under: tasksUnder([hr.appTasks]) }, put) : []),
+      ...taskItems({ ...at, own: hr.tasks, under: tasksUnder([hr.appTasks]) }, put),
     ]
   })
 }

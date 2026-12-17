@@ -133,8 +133,7 @@ test('in the bounds a chat starts a read-only subchat of another agent, which ge
   await until(() => (me.ag.sends.length > 2 ? true : null), 10_000, 'the second answer')
 }, 30_000)
 
-const LABS = { board: false, artifacts: false, tasks: false }
-test("Labs subagents: a subchat's first message holds an own agent's instructions and the chat's redacted history", async () => {
+test("built-in subagents: a subchat's first message holds an own agent's instructions and the chat's redacted history", async () => {
   const r = await rig({
     '.claude/agents/critic.md': '---\nname: critic\ndescription: "Finds faults"\nmodel: opus\n---\nFind every fault.\n',
   })
@@ -143,14 +142,14 @@ test("Labs subagents: a subchat's first message holds an own agent's instruction
   writeFileSync(join(host, 'agents', 'helper.md'), 'Help.\n')
   await r.c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: host } } })
   await r.bounds({ max: 10 })
-  // the lab off: refused, and no session_wait listed
+  // native as-is: refused, and no session_wait listed
   const off = await r.chat()
   expect(off.ag.o.mcp!.env.DUCKDOCK_MCP_SUBAGENTS).toBeUndefined()
-  await expect(r.go(off.token, { history: true })).rejects.toThrow('Labs subagents')
-  await expect(r.go(off.token, { as: 'critic' })).rejects.toThrow('Labs subagents')
+  await expect(r.go(off.token, { history: true })).rejects.toThrow('spawn.native')
+  await expect(r.go(off.token, { as: 'critic' })).rejects.toThrow('spawn.native')
   const plain = await r.go(off.token)
-  await expect(r.c.call('session.wait', { token: off.token, session: plain.id })).rejects.toThrow('Labs subagents')
-  await r.c.call('settings.labs', { ...LABS, subagents: true })
+  await expect(r.c.call('session.wait', { token: off.token, session: plain.id })).rejects.toThrow('spawn.native')
+  await r.bounds({ native: 'agent' })
   const me = await r.chat()
   expect(me.ag.o.mcp!.env.DUCKDOCK_MCP_SUBAGENTS).toBe('wait')
   // another chat's subchat is no one's to wait for
@@ -188,9 +187,9 @@ test("Labs subagents: a subchat's first message holds an own agent's instruction
   await expect(r.go(me.token, { as: 'big' })).rejects.toThrow('over 256 KB')
 }, 30_000)
 
-test('Labs subagents: session.wait gets a subchat answer in the turn, once; a timeout or a stop leaves it a message', async () => {
+test('built-in subagents: session.wait gets a subchat answer in the turn, once; a timeout or a stop leaves it a message', async () => {
   const r = await rig()
-  await r.c.call('settings.labs', { ...LABS, subagents: true })
+  await r.bounds({ native: 'agent' })
   const me = await r.chat()
   const wait = (o: object = {}) =>
     r.c.call<Result<'session.wait'>>('session.wait', { token: me.token, session: s.id, ...o })
@@ -301,7 +300,7 @@ test('outside the bounds a start is refused with what they allow; a repo narrows
   await expect(r.go(me.token, { agent: 'claude' })).rejects.toThrow('spent their $0.5')
 }, 30_000)
 
-test("Labs subagents: the agent's own subagent starts keep to the bounds, through its hook and session.subagent", async () => {
+test("built-in subagents: the agent's own subagent starts keep to the bounds, through its hook and session.subagent", async () => {
   const r = await rig()
   const bounds = {
     native: 'agent',
@@ -312,10 +311,8 @@ test("Labs subagents: the agent's own subagent starts keep to the bounds, throug
     ],
     max: 3,
   }
+  expect((await r.chat()).ag.o.subagent).toBeUndefined() // native as-is: the agent's own subagents as they are
   await r.bounds(bounds)
-  expect((await r.chat()).ag.o.subagent).toBeUndefined() // the lab off: the agent's own subagents as they are
-  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: false, subagents: true })
-  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: false }) // a client before it: the lab stays
   const me = await r.chat()
   const sub = me.ag.o.subagent!
   const why = (s: NonNullable<AdapterStart['subagent']>, x: SubagentStart) => s.check(x).then((r) => r.deny)
@@ -418,9 +415,8 @@ test("Labs subagents: the agent's own subagent starts keep to the bounds, throug
   expect(existsSync(file)).toBe(false)
 }, 30_000)
 
-test("Labs subagents, duckdock picks: an open start runs its task's model, by its type or the gate model; another agent's task is denied", async () => {
+test("built-in subagents, duckdock picks: an open start runs its task's model, by its type or the gate model; another agent's task is denied", async () => {
   const r = await rig()
-  await r.c.call('settings.labs', { board: false, artifacts: false, tasks: true, subagents: true })
   await r.c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'k' })
   await r.c.call('settings.setHost', {
     patch: {
@@ -436,6 +432,7 @@ test("Labs subagents, duckdock picks: an open start runs its task's model, by it
   })
   const bounds = {
     native: 'duckdock',
+    tasks: true,
     agents: [
       { agent: 'claude', model: 'claude-haiku-5' },
       { agent: 'claude', model: 'claude-sonnet-5-5' },
@@ -733,7 +730,7 @@ test('an error ends a turn as failed; plan mode stops a chat driving its writer;
 
 test("a task's pick: its order, another family, no limited agent; a named agent goes over it, never over the bounds", async () => {
   const r = await rig()
-  await r.bounds({ max: 20 })
+  await r.bounds({ max: 20, tasks: true })
   const me = await r.chat()
   const tasks = (t: object) => r.c.call('settings.setHost', { patch: { tasks: t } })
   const pick = async (task: string, o: object = {}) => {
@@ -782,8 +779,20 @@ test("a task's pick: its order, another family, no limited agent; a named agent 
   r.end(kid)
   await until(async () => ((await pick('search')) === 'codex gpt' ? true : null), 10_000, 'the limit')
   await expect(pick('search', { agent: undefined, task: 'mine' })).rejects.toThrow('out of usage')
-  // Labs off: no task, a named agent still
-  await r.c.call('settings.labs', { board: true, artifacts: true, tasks: false })
-  await expect(pick('search')).rejects.toThrow('Labs')
+  // spawn.tasks off: no task, a named agent still
+  await r.bounds({ tasks: false })
+  await expect(pick('search')).rejects.toThrow('spawn.tasks')
   await r.go(me.token)
+}, 30_000)
+
+test("spawn.tasks: the human's layers turn the matrix on for a project, a trusted repo file only turns it off", async () => {
+  const r = await rig({ '.duckdock/settings.toml': '[spawn]\ntasks = false\n' })
+  const me = await r.chat()
+  const review = () => r.go(me.token, { agent: undefined, task: 'review' })
+  await expect(review()).rejects.toThrow('spawn.tasks')
+  await r.c.call('settings.setLocal', { project: r.p.id, patch: { spawn: { tasks: true } } })
+  expect((await review()).agent).toBe('codex') // the matrix's pick: another family than the chat's claude
+  const v = await r.c.call<Result<'settings.get'>>('settings.get', { project: r.p.id })
+  await r.c.call('settings.trust', { project: r.p.id, hash: v.trust!.hash })
+  await expect(review()).rejects.toThrow('spawn.tasks')
 }, 30_000)
