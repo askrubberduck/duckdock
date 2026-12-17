@@ -43,6 +43,7 @@ import {
   type Result,
   type ProjectId,
   type SessionEvent,
+  type SessionId,
   seatsFor,
   whyText,
 } from '../protocol.ts'
@@ -61,6 +62,7 @@ import type {
   Asking,
   By,
   Charge,
+  ChatRow,
   DecisionRow,
   ItemRow,
   LogRow,
@@ -197,17 +199,19 @@ export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns withou
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>) => r.attempts < FACTORY_LOOP.retries
 
 // A wip place (tick): one working, claimed or reviewing holds it; finished before started, one waiting for the human
-// holds it too while it has a chat. One starting (reading its ticket, still queued, its project/key in busy) counts too;
+// holds it too while it has a builder chat (session: its binding's, factory-store-line.ts toTick). One starting (reading its ticket, still queued, its project/key in busy) counts too;
 // a write item in busy is at its file step, never a start (canStart): none.
 export const holds = (
-  x: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'> & Partial<Pick<ItemRow, 'file'>>,
+  x: Pick<ItemRow, 'project' | 'key' | 'state'> & { session: SessionId | null } & Partial<Pick<ItemRow, 'file'>>,
   busy: Set<string>,
 ) => (x.state === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session)
 // The queued items tick starts, in order: while the host has a place (hostWip of them held across its projects;
 // undefined: no host limit) and the item's project one (wipOf). The projects take a place in turn, the first after
 // after (the last to get one), each its can items in its queue's order (queueOf: a blocked one never starts).
 export const picks = <
-  R extends Pick<ItemRow, 'project' | 'key' | 'state' | 'session' | 'blocked' | 'rank' | 'created_at'>,
+  R extends Pick<ItemRow, 'project' | 'key' | 'state' | 'blocked' | 'rank' | 'created_at'> & {
+    session: SessionId | null
+  },
 >(
   items: R[],
   busy: Set<string>,
@@ -494,24 +498,23 @@ export const divergeOf = (
   return null
 }
 
-// The reviewer's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
-// counts as one (cut: review_turns to review_sent first); a verdict settles, one of a cut turn too (only its cost is
-// unknown, never charged); two turns without one go to the human; else a turn is sent: the brief, or a reminder to a
-// chat sent one (sent: it has a user message, read only then).
-export const reviewNext = (
-  r: Pick<ItemRow, 'review_sent' | 'review_turns'>,
+// A bound chat's next on its settled chat (factory-bindings.ts ask; v: the answer it owes is in: a verdict, a plan). A
+// turn a restart cut short (no turn_end) counts as one (cut: turns to sent first); an answer settles, one of a cut turn
+// too (only its cost is unknown, never charged); two turns without one go to the human; else a turn is sent: the
+// brief, or a reminder to a chat sent one (sent: it has a user message, read only then).
+export const chatNext = (
+  b: Pick<ChatRow, 'sent' | 'turns'>,
   v: boolean,
   sent: () => boolean,
 ):
   | { to: 'park'; reason: FactoryWhy; cut?: true }
   | { to: 'settle'; cut?: true }
   | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
-  const cut = r.review_turns < r.review_sent,
+  const cut = b.turns < b.sent,
     c = cut ? { cut: true as const } : {}
   if (v) return { to: 'settle', ...c }
-  if (r.review_sent && (cut ? r.review_sent : r.review_turns) >= 2)
-    return { to: 'park', reason: because('noVerdict', {}), ...c }
-  return { to: 'send', text: r.review_sent && sent() ? 'remind' : 'brief', ...c }
+  if (b.sent && (cut ? b.sent : b.turns) >= 2) return { to: 'park', reason: because('noVerdict', {}), ...c }
+  return { to: 'send', text: b.sent && sent() ? 'remind' : 'brief', ...c }
 }
 
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
@@ -1090,8 +1093,6 @@ export function probed(e: Pick<Out, 'waits'>, u: Omit<AgentUsage, 'fetchedAt'>, 
 }
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until
-// An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
-export const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)

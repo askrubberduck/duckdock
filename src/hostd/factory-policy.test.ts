@@ -48,7 +48,7 @@ import {
   fastLines,
   heldOf,
   landedOutside,
-  reviewNext,
+  chatNext,
   lessonModel,
   limitsOf,
   mergeFirstWait,
@@ -910,18 +910,18 @@ Ran 25 tests across 22 files. [6.00ms]
   test("the reviewer's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
     let reads = 0
     const sent = (y: boolean) => () => (reads++, y)
-    const at = (review_sent: number, review_turns: number) => ({ review_sent, review_turns })
-    expect(reviewNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
+    const at = (sent: number, turns: number) => ({ sent, turns })
+    expect(chatNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
     expect(reads).toBe(0) // none sent: the chat is not read
-    expect(reviewNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
-    expect(reviewNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
-    expect(reviewNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
-    expect(reviewNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) })
-    expect(reviewNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) }) // its second turn ended, then a restart
+    expect(chatNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
+    expect(chatNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
+    expect(chatNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
+    expect(chatNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) })
+    expect(chatNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) }) // its second turn ended, then a restart
     // a restart cut its turn short: it counts as one; its verdict settles, only its cost unknown
-    expect(reviewNext(at(1, 0), true, sent(true))).toEqual({ to: 'settle', cut: true })
-    expect(reviewNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
-    expect(reviewNext(at(2, 1), false, sent(true))).toEqual({
+    expect(chatNext(at(1, 0), true, sent(true))).toEqual({ to: 'settle', cut: true })
+    expect(chatNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
+    expect(chatNext(at(2, 1), false, sent(true))).toEqual({
       to: 'park',
       reason: because('noVerdict', {}),
       cut: true,

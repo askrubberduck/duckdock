@@ -1,6 +1,7 @@
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 
 import { SYNCED } from '../protocol.ts'
+import { chatStore } from './factory-store-chats.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
 import type { ItemPatch, ItemRow } from './factory-store-rows.ts'
@@ -8,8 +9,8 @@ import { factoryTables } from './factory-store-tables.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
 // The factory line's tables (factory.ts): the facade. Callers import from here. Its parts: factory-store-rows (types and
-// decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -journal (search,
-// tickets, lessons, product, decisions, watch evals). Own data: rows are typed, never checked.
+// decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
+// -journal (search, tickets, lessons, product, decisions, watch evals). Own data: rows are typed, never checked.
 export {
   alreadyOf,
   askOf,
@@ -19,7 +20,6 @@ export {
   droppedOf,
   gateVerdictOf,
   keysOf,
-  rolesIn,
   said,
   stepOf,
   subtasksOf,
@@ -31,6 +31,8 @@ export {
   type By,
   type ChainStep,
   type Charge,
+  type ChatRole,
+  type ChatRow,
   type DecisionRow,
   type Dispute,
   type ItemPatch,
@@ -44,6 +46,8 @@ export {
   type TicketRow,
   type WatchEvalRow,
 } from './factory-store-rows.ts'
+
+export type { ChatPatch } from './factory-store-chats.ts'
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(conn: Database) {
@@ -127,5 +131,6 @@ export function createFactoryStore(conn: Database) {
     // factory_items: the line's items, one a key.
     ...lineStore(ctx),
     ...journalStore(ctx),
+    ...chatStore(ctx),
   }
 }

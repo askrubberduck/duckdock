@@ -1,17 +1,8 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
-import {
-  because,
-  canMove,
-  ENDS,
-  whyText,
-  type FactoryState,
-  type FactoryWhy,
-  type ProjectId,
-  type SessionId,
-} from '../protocol.ts'
+import { because, canMove, ENDS, whyText, type FactoryState, type FactoryWhy, type ProjectId } from '../protocol.ts'
 import { overOf } from './factory-policy.ts'
-import { said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { askingOf, said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
@@ -21,8 +12,8 @@ type Named<F> = string extends keyof F ? never : F
 type Listeners = {
   // a logged move (from is not to) of an item or a run, after this call's writes; not once hostd stops
   log: (r: Run, from: string | null, to: string) => void
-  // any write of the item's columns, a transition's too; was: its builder chat before the write
-  patch: (r: ItemRow, f: Record<string, SQLQueryBindings>, was: SessionId | null) => void
+  // any write of the item's columns, a transition's too
+  patch: (r: ItemRow, f: Record<string, SQLQueryBindings>) => void
   // an item's end, before its row is written: its run as it ended
   ending: (r: ItemRow, to: FactoryState, reason: string | null) => void
   // a transition, its row written; from: the row as stored before it
@@ -33,7 +24,7 @@ type Listeners = {
 // transition takes an edge of the table (canMove) and adds one to ver; patch writes any other column; hold gives the
 // item to the human; apply is the compare-and-set before an act that follows an await. A decision made on a row of
 // another ver is dropped, by apply and by transition: the next step decides again on the row as stored (the human's
-// engine v2 design, 2026-12-17, I3). The acts on a write (the lessons index of an end, the chat rows, the
+// engine v2 design, 2026-12-17, I3); judge commits a chat's judged mark with its act (I4). The acts on a write (the lessons index of an end, the chat rows, the
 // board wakes, the ticket's status) are listeners, not calls of the machine.
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
@@ -42,13 +33,14 @@ export type Machine = {
   transition<F extends ItemPatch>(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   hold(r: ItemRow, why: FactoryWhy): undefined
   apply(r: ItemRow): boolean
+  judge(r: ItemRow, seq: number, act: () => boolean): boolean
 }
 // moveItem: the store's write of a row's state and ver (factory-store.ts), kept out of Deps.
 export function createMachine(
-  cx: Pick<Deps, 'store' | 'settings'> & { moveItem: (r: Run, f: Record<string, SQLQueryBindings>) => void },
+  cx: Pick<Deps, 'store' | 'settings' | 'raw'> & { moveItem: (r: Run, f: Record<string, SQLQueryBindings>) => void },
   mods: () => Ctx,
 ): Machine {
-  const { store, settings, moveItem } = cx,
+  const { store, settings, raw, moveItem } = cx,
     { must } = store
   const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], patch: [], ending: [], move: [] }
   const on = <K extends keyof Listeners>(k: K, f: Listeners[K]) => void ls[k].push(f)
@@ -66,9 +58,8 @@ export function createMachine(
     put: (f: Record<string, SQLQueryBindings>) => void,
   ) => {
     put(f)
-    const was = r.session
     Object.assign(r, f)
-    for (const l of ls.patch) l(r, f, was)
+    for (const l of ls.patch) l(r, f)
   }
   const patch = <F extends ItemPatch>(r: ItemRow, f: Named<F>) => write(r, f, (f) => store.setItem(r, f))
   const transition = <F extends ItemPatch>(
@@ -96,11 +87,16 @@ export function createMachine(
         ver: now.ver + 1,
         ...said(why),
         ...(now.ask && { ask: null }),
-        ...(now.asking && { asking: null, answer: null, role_sent: 0, role_turns: 0 }),
+        ...(now.asking && { asking: null, answer: null }),
         ...(now.dispute && { dispute: null }),
         ...(to === 'working' && now.already && { already: null }), // a claim of done already holds one working stint
       },
-      (f) => moveItem(r, f),
+      (f) =>
+        raw.transaction(() => {
+          moveItem(r, f)
+          const asked = askingOf(now.asking)?.to // its question's role: its next matter starts its counts again
+          if (asked) store.setChats(r, `role:${asked}`, { sent: 0, turns: 0 })
+        })(),
     )
     for (const l of ls.move) l(r, now, to, reason)
     return true
@@ -131,5 +127,14 @@ export function createMachine(
     const over = overOf(now, mods().config(r.project))
     return over ? (hold(r, over), false) : true
   }
-  return { on, log, patch, transition, hold, apply }
+  // A judgment of the builder's turns up to seq (its claim, its retry, a hold): act and the binding's judged mark
+  // commit in one transaction, so a turn is judged once (I4). Turns judged already: no act. An act that moved nothing
+  // (a stale row's transition, a hold that cannot move) leaves the mark: the next pass judges again.
+  const judge = (r: ItemRow, seq: number, act: () => boolean) =>
+    raw.transaction(() => {
+      if (seq <= (store.chatOf(r, 'builder', 0)?.judged ?? 0) || !act()) return false
+      store.putChat(r, 'builder', 0, { judged: seq })
+      return true
+    })()
+  return { on, log, patch, transition, hold, apply, judge }
 }

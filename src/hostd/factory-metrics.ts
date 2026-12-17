@@ -96,10 +96,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         }
       },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
-        const items = store
-          .listItems(p.project)
-          .filter((r) => !r.race) // a race's twin is no work of the human's: its item's log tells the race
-          .map(mods().view)
+        const items = mods().listView(
+          store.listItems(p.project).filter((r) => !r.race), // a race's twin is no work of the human's: its item's log tells the race
+          p.project,
+        )
         const log = store.listLog(p.project).map((r) => ({
           project: r.project,
           key: r.key,
@@ -153,10 +153,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
       counts: (): FactoryCounted =>
         counted({
-          items: store
-            .listItems(undefined)
-            .filter((r) => !r.race)
-            .map(mods().lightView),
+          items: mods().listView(
+            store.listItems(undefined).filter((r) => !r.race),
+            undefined,
+            true,
+          ),
           decisions: decisionsOf(),
           lessons: store.listLessons(undefined),
           admission: admissionOf(db.projects()),

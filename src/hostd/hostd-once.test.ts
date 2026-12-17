@@ -205,15 +205,21 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     db.raw.query('UPDATE events SET ts = ?').run(old)
     db.appendEvent(ss.recent.id, { type: 'user', text: 'today' })
     db.raw.run('DELETE FROM factory_items')
-    const item = (key: string, state: string, col: string, v: string) =>
+    db.raw.run('DELETE FROM factory_chats')
+    const item = (key: string, state: string, role: string, id: string) => {
+      const project = line.builder.workspace.projectId
       db.raw
         .query(
-          `INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at, ${col}) VALUES (?, ?, ?, 'x', 0, 0, ?)`,
+          "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, ?, 'x', 0, 0)",
         )
-        .run(line.builder.workspace.projectId, key, state, v)
-    item('K-1', 'deferred', 'session', line.builder.id)
-    item('K-2', 'deferred', 'roles', JSON.stringify({ qa: line.role.id }))
-    item('K-3', 'closed', 'session', line.offline.id)
+        .run(project, key, state)
+      db.raw
+        .query('INSERT INTO factory_chats (project, key, run, role, session, created_at) VALUES (?, ?, 1, ?, ?, 0)')
+        .run(project, key, role, id)
+    }
+    item('K-1', 'deferred', 'builder', line.builder.id)
+    item('K-2', 'deferred', 'role:qa', line.role.id)
+    item('K-3', 'closed', 'builder', line.offline.id)
     for (const s of [ss.idle, ss.busy]) {
       for (const [dir, file] of [
         ['images', 'a.png'],

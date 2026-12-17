@@ -4,7 +4,6 @@ import {
   GATE,
   HELD,
   BEGUN,
-  LIVE,
   OFF_LINE,
   RUNNING,
   type FactoryEvent,
@@ -14,6 +13,7 @@ import {
   type FactoryWrite,
   type ViewState,
   type ProjectId,
+  type SessionId,
   whyText,
 } from '../protocol.ts'
 import { DEAD_BLOCKER, unready } from './factory-policy.ts'
@@ -35,6 +35,9 @@ import {
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
+// An item's builder binding's chat (factory_chats), the item aliased i.
+const BUILDER = `SELECT session FROM factory_chats c
+  WHERE c.project = i.project AND c.key = i.key AND c.run = i.run AND c.role = 'builder'`
 // A charge's columns, its binds ?1-?4 (Charge's usd, in, out, cacheRead).
 const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, tokens_out = IFNULL(tokens_out, 0) + ?3,
   cache_read = IFNULL(cache_read, 0) + ?4`
@@ -130,39 +133,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
     // The running items (RUNNING): those a provider outage holds.
     running: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE state IN (${sqlIn(RUNNING)})`).all(),
-    // An item's chats: its builder's (any state), a working one's, a live one's, its reviewer's, its roles'.
-    ofChat: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE session = ?').all(id),
-    ofPlanner: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE planner = ?').all(id),
-    workingOn: (id: string) =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id),
-    liveOn: (id: string) =>
-      raw
-        .query<ItemRow, Bind>(`
-          SELECT * FROM factory_items
-          WHERE session = ? AND state IN (${LIVE.map(() => '?').join(', ')})
-        `)
-        .all(id, ...LIVE),
-    ofReviewer: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE reviewer = ?').all(id),
-    reviewingWith: (id: string) =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE reviewer = ? AND state = 'reviewing'").all(id),
-    withRole: (id: string) =>
-      raw
-        .query<ItemRow, Bind>(`
-          SELECT * FROM factory_items
-          WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
-        `)
-        .all(id),
-    // A chat the line still needs: an item not off the line names it (builder, reviewer, role), or it is a product
-    // chat. A prune keeps its events (server.ts pruneChats).
-    namesChat: (id: string) =>
-      !!raw
-        .query(`
-          SELECT 1 FROM factory_items
-          WHERE state NOT IN (${sqlIn(OFF_LINE)})
-            AND (session = ?1 OR reviewer = ?1 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?1))
-          UNION ALL SELECT 1 FROM factory_product WHERE session = ?1
-        `)
-        .get(id),
     inWorkspace: (workspace: string) =>
       raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.
@@ -243,10 +213,11 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .query<{ n: number }, Bind>("SELECT count(*) AS n FROM factory_items WHERE project = ? AND state = 'queued'")
         .get(project)!.n,
     // tick's and prPoll's: the items each pass acts on.
+    // session: its builder binding's chat (factory_chats), if any.
     toTick: () =>
       raw
-        .query<ItemRow, Bind>(`
-          SELECT * FROM factory_items
+        .query<ItemRow & { session: SessionId | null }, Bind>(`
+          SELECT *, (${BUILDER}) AS session FROM factory_items i
           WHERE state IN (${sqlIn(['queued', ...RUNNING, 'waiting-human'])})
           ORDER BY rank, created_at
         `)
@@ -281,8 +252,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'kept' AND release IS NULL AND merged_at > ?")
         .all(since),
     inPr: () => raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'pr'").all(),
-    workingChats: () =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all(),
     // A held window's end moved by heldDays' change (prPoll's): daysOf, each project's heldDays now.
     reholdAll: (daysOf: (project: ProjectId) => number) => {
       for (const t of ['factory_items', 'factory_runs']) {
@@ -347,7 +316,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ?5 AND key = ?6
         `)
         .run(key, now, agent, model, r.project, r.key),
-    // A twin won its race: the run's verdicts and flakes of the two keys trade places, as its build's columns do.
+    // A twin won its race: the run's verdicts, flakes and chats of the two keys trade places, as its build's columns do.
+    // factory_chats' key is in its primary key, checked row by row: its rows trade through a key no item has.
     swapRun: (r: Run, other: string) => {
       for (const t of ['factory_verdicts', 'factory_flakes'])
         raw
@@ -355,6 +325,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             `UPDATE ${t} SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END WHERE project = ?3 AND run = ?4 AND key IN (?1, ?2)`,
           )
           .run(r.key, other, r.project, r.run)
+      for (const [from, to] of [
+        [r.key, '\n'],
+        [other, r.key],
+        ['\n', other],
+      ])
+        raw
+          .query('UPDATE factory_chats SET key = ? WHERE project = ? AND run = ? AND key = ?')
+          .run(to!, r.project, r.run, from!)
     },
     putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
       raw
@@ -406,7 +384,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .run(project, key, prompt, from, JSON.stringify(writes), t, t),
     // An FP-<n>'s run under its ticket's key: its rows, and who waits for it, take the new key.
     rename: (r: Run, key: string) => {
-      for (const t of ['factory_items', 'factory_log', 'factory_verdicts', 'factory_results', 'factory_decisions'])
+      for (const t of [
+        'factory_items',
+        'factory_log',
+        'factory_verdicts',
+        'factory_results',
+        'factory_decisions',
+        'factory_chats',
+      ])
         raw.query(`UPDATE ${t} SET key = ? WHERE project = ? AND key = ? AND run = ?`).run(key, r.project, r.key, r.run)
       for (const c of ['blocked_by', 'gate_by'])
         raw
@@ -453,46 +438,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(project, key),
-    acceptedRuns: (id: string) =>
-      raw
-        .query<RunRow, Bind>(`
-          SELECT * FROM factory_runs
-          WHERE state = 'accepted'
-            AND accepted_by IS NOT NULL
-            AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
-          ORDER BY ts DESC
-        `)
-        .all(id),
-    reviewedRun: (id: string) => raw.query('SELECT 1 FROM factory_runs WHERE reviewer = ?').get(id),
-    // A turn's dollars and tokens on the newest run whose chat (builder, reviewer, role) it is.
-    chargeRun: (id: string, c: Charge) =>
-      raw
-        .query(`
-          UPDATE factory_runs
-          SET ${CHARGE}
-          WHERE rowid = (
-            SELECT rowid FROM factory_runs
-            WHERE session = ?5
-              OR reviewer = ?5
-              OR planner = ?5
-              OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?5)
-            ORDER BY ts DESC
-            LIMIT 1
-          )
-        `)
-        .run(c.usd, c.in, c.out, c.cacheRead, id),
     chargeRunOf: (r: Run, c: Charge) =>
       raw
         .query(`UPDATE factory_runs SET ${CHARGE} WHERE project = ?5 AND key = ?6 AND run = ?7`)
         .run(c.usd, c.in, c.out, c.cacheRead, r.project, r.key, r.run),
-    setRunModel: (session: string, model: string) =>
+    setRunModel: (r: Run, model: string) =>
       raw
-        .query(`
-          UPDATE factory_runs
-          SET builder_model = ?
-          WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ? ORDER BY ts DESC LIMIT 1)
-        `)
-        .run(model, session),
+        .query('UPDATE factory_runs SET builder_model = ? WHERE project = ? AND key = ? AND run = ?')
+        .run(model, r.project, r.key, r.run),
     // A held run's end on its row, if it is still from: the rows changed.
     setRunState: (r: Pick<RunRow, 'project' | 'key' | 'run' | 'state'>, to: FactoryState) =>
       raw
@@ -503,12 +456,11 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_runs (
-            project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until,
-            session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent,
-            builder_model, builder_asked, ticket_at, spec, held_days, prompt_ver, tokens_in, tokens_out, cache_read,
-            planner
+            project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, kind,
+            accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec,
+            held_days, prompt_ver, tokens_in, tokens_out, cache_read
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -522,10 +474,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.pr_base,
           old.merged_at,
           old.held_until,
-          old.session,
-          old.reviewer,
           old.kind,
-          old.roles,
           old.accepted_by,
           old.lessons,
           old.prompt,
@@ -540,7 +489,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.tokens_in,
           old.tokens_out,
           old.cache_read,
-          old.planner,
         ),
 
     // factory_log: each move and note of an item's run.

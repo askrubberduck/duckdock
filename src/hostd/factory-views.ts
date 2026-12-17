@@ -10,13 +10,14 @@ import {
   type ViewState,
 } from '../protocol.ts'
 import { askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
-import { toItem, viewStates, type ItemRow } from './factory-store.ts'
+import { toItem, viewStates, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
 // An item as shown (factory.view, list), and its views' builds and serves (views.ts).
 export function createViews(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     config,
     db,
     effectiveOr,
@@ -162,9 +163,10 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither: lightView).
-  const view = (r: ItemRow, light = false): FactoryItem => {
+  const view = (r: ItemRow, light = false, cs = store.chatsOf(r)): FactoryItem => {
     const i = toItem(
       { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
+      cs,
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
@@ -174,7 +176,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         : i.state === 'working'
           ? i.session
           : i.state === 'planning'
-            ? r.planner
+            ? bindings.of(r, 'planner')?.session
             : null
     const role =
       i.asking && !i.asking.answered && !i.asking.product
@@ -222,5 +224,14 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       }),
     }
   }
-  return { view, viewRun, viewOpen, viewsAt, gateViews, dropDir }
+  // A list's items, of one project or all: their bindings read in one query.
+  const listView = (rs: ItemRow[], project?: ProjectId, light = false) => {
+    const by = new Map<string, ChatRow[]>()
+    for (const b of store.chatsIn(project)) {
+      const k = `${b.project}\n${b.key}`
+      by.set(k, [...(by.get(k) ?? []), b])
+    }
+    return rs.map((r) => view(r, light, by.get(`${r.project}\n${r.key}`) ?? []))
+  }
+  return { view, listView, viewRun, viewOpen, viewsAt, gateViews, dropDir }
 }

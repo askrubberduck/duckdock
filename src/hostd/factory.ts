@@ -58,6 +58,7 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
+import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
 import { createGate } from './factory-gate.ts'
 import { createHuman } from './factory-human.ts'
@@ -149,6 +150,7 @@ export type Deps = {
     is: (o: ReturnType<Db['sessionOpts']>) => unknown,
   ): Session | null
   chat(r: ItemRow): Session | null
+  bindings: Bindings
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 } & Machine
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: number }
@@ -165,16 +167,18 @@ export type Ctx = Deps & {
   held(): Record<ProjectId, number>
   next(): FactoryNext
   reviewerOf(r: ItemRow): Session | null
-  byReviewer(id: string, all?: boolean): ItemRow | null
+  byReviewer(id: SessionId): ItemRow | null
   again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
   lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
-  bySession(id: string): ItemRow | null
-  byChat(id: string): ItemRow | null
+  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
+  bySession(id: SessionId): ItemRow | null
+  byChat(id: SessionId): ItemRow | null
   builderAgentOf(r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>): (AgentConfig & { why?: string }) | null
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
+  bgWaits(id: SessionId): boolean
   watch(r: ItemRow): void
   // factory-race.ts: an item's twin, the race's win and its loser.
   race(r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>): void
@@ -183,10 +187,10 @@ export type Ctx = Deps & {
   lose(r: ItemRow, why: FactoryWhy): void // a race's loser, or a twin whose race is over, dropped
   // factory-plan.ts: a deep item's planning stage.
   plannerOf(r: ItemRow): Session | null
-  byPlanner(id: string, planning?: boolean): ItemRow | null
+  byPlanner(id: SessionId, planning?: boolean): ItemRow | null
   planPick(r: ItemRow, c: FactoryConfig): Promise<{ pick: AgentConfig } | { why: string } | null>
   plan(r: ItemRow, c: FactoryConfig): Promise<void>
-  plannerGone(id: SessionId): void
+  plannerGone(r: ItemRow): void
   // factory-seats.ts: protected paths, risk seats, a seat's review entry.
   riskOf(
     r: ItemRow,
@@ -226,8 +230,8 @@ export type Ctx = Deps & {
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
-  roleOf(r: Pick<ItemRow, 'roles' | 'workspace'>, name: string): Session | null
-  byRole(id: string): { r: ItemRow; name: string } | null
+  roleOf(r: ItemRow | RunRow, name: string): Session | null
+  byRole(id: SessionId): { r: ItemRow; name: string } | null
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
   onRoleSession(s: Session): void
@@ -363,27 +367,20 @@ export function createFactory({
   const { moveItem, ...store } = createFactoryStore(raw),
     { get, must } = store
   // A builder's board wakes wait while the line judges or lands its commit (move lets them go).
-  sessions.boardHold((id) =>
-    store.ofChat(id).some((r) => TREE_HELD.includes(r.state))
+  sessions.boardHold((id) => {
+    const at = bindings.bindingOf(id)
+    return at?.b.role === 'builder' && at.r && TREE_HELD.includes(at.r.state)
       ? 'held'
-      : db.sessionOpts(id).reviewer && !store.reviewingWith(id).length
+      : db.sessionOpts(id).reviewer && !(at?.b.role === 'reviewer' && at.r?.state === 'reviewing')
         ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
-        : null,
-  )
+        : null
+  })
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
-  const machine = createMachine({ store, settings, moveItem }, mods),
-    { log, patch, hold } = machine
-  // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
-  // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.
-  for (const r of store.withAsk()) {
-    const id = askOf(r.ask)?.id
-    if (r.session && sessions.asks(r.session).some(([k]) => k === id)) continue
-    log(r, r.state, r.state, 'question dropped (restart)')
-    store.dropAsk(r)
-  }
+  const machine = createMachine({ store, settings, raw, moveItem }, mods),
+    { log, hold } = machine
   // A build hostd's stop cut short: failed, its button builds again.
   for (const r of store.building()) {
     const vs = viewStates(r.views).map((v) =>
@@ -462,8 +459,18 @@ export function createFactory({
     const s = id ? db.get(id) : null
     return s && s.workspace.id === ws && is(db.sessionOpts(s.id)) ? s : null
   }
-  // The item's chat, only while it is the one the line started.
-  const chat = (r: ItemRow) => ownedChat(r.session, r.workspace, (o) => o.factory)
+  const bindings = createBindings({ db, store, sessions, get, ownedChat, send })
+  // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
+  // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.
+  for (const r of store.withAsk()) {
+    const id = askOf(r.ask)?.id
+    const s = bindings.of(r, 'builder')?.session
+    if (s && sessions.asks(s).some(([k]) => k === id)) continue
+    log(r, r.state, r.state, 'question dropped (restart)')
+    store.dropAsk(r)
+  }
+  // The item's builder chat, only while it is the one the line started.
+  const chat = (r: ItemRow) => bindings.chatOf(r, 'builder')
   const verdictOf = (r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined => {
     const v = store.verdict(r, round, seat)
     return v
@@ -480,7 +487,7 @@ export function createFactory({
   }
   // The ref goes with its chat: kept, start would judge a chat that is no more, and its id may come back as another.
   const gone = (r: ItemRow) => {
-    patch(r, { session: null })
+    bindings.unbind(r, 'builder')
     hold(r, because('chatRemoved', {}))
   }
   const rolesOf = (project: ProjectId): Record<string, FactoryRole> => effectiveOr(project, (s) => s.roles ?? {}, {})
@@ -534,6 +541,7 @@ export function createFactory({
     send,
     ownedChat,
     chat,
+    bindings,
     verdictOf,
   } satisfies Deps
   const { api: line, gateViews, ...l } = createLine(deps, mods)
@@ -571,20 +579,20 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
   // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = ['state', 'asking', 'answer', 'session', 'dispute', 'ask', 'acceptor', 'report', 'watch']
+  const CHAT_COLS = ['state', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'report', 'watch']
   machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
-  machine.on('patch', (r, f, was) => {
+  machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
-    // sent again, after the caller's transaction; a chat it leaves too, both gone from it
-    if (CHAT_COLS.some((c) => c in f))
-      queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)))
+    // sent again, after the caller's transaction (a chat its binding leaves: factory-bindings.ts)
+    const s = CHAT_COLS.some((c) => c in f) && bindings.of(r, 'builder')?.session
+    if (s) queueMicrotask(() => sessions.touch(s))
   })
   machine.on('move', (r, now, to) => {
-    const s = r.session
+    const s = bindings.of(r, 'builder')?.session
     // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
     if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
       queueMicrotask(() => sessions.boardWake(s))
-    const rev = now.reviewer // its review over: what waits for its reviewer is dropped, or goes
+    const rev = bindings.of(now, 'reviewer')?.session // its review over: what waits for its reviewer is dropped, or goes
     if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
   })
 
@@ -597,8 +605,6 @@ export function createFactory({
   life.every(limits.prPollMs, poll, { unref: true })
   life.after(0, poll) // a restart: no wait of a whole interval
 
-  // A restart left working chats idle (sessions marks them so): judged as they are. Reviews: tick's step.
-  for (const r of store.workingChats()) void cx.serial(r, () => cx.judgeNow(r))
   const tick = () => (cx.tick(), pulse.ticks++)
   life.every(limits.factoryTickMs, tick, { unref: true })
   life.after(0, tick)
@@ -609,7 +615,8 @@ export function createFactory({
   sessions.onItem((id) => {
     const r = cx.bySession(id),
       q = askingOf(r?.asking),
-      owes = store.ofChat(id).some((x) => needsHuman(cx.lightView(x)))
+      at = bindings.bindingOf(id),
+      owes = at?.b.role === 'builder' && !!at.r && needsHuman(cx.lightView(at.r))
     return {
       ...(q && {
         asking: {

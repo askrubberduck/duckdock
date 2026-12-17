@@ -42,7 +42,6 @@ export type ItemRow = {
   cost_usd: number
   stall: number
   workspace: WorkspaceId | null
-  session: SessionId | null
   reason: string | null
   why: string | null
   merge_why: string | null
@@ -51,15 +50,10 @@ export type ItemRow = {
   created_at: number
   updated_at: number
   sha: string | null
-  reviewer: SessionId | null
-  reviewer_agent: AgentKind | null
-  reviewer_fallback: AgentKind | null
   round: number
   dirty: number | null
   base: string | null
   criteria: string | null
-  review_sent: number
-  review_turns: number
   seat: number
   comment: string | null
   watch: string | null
@@ -83,9 +77,6 @@ export type ItemRow = {
   blocked: number
   asking: string | null
   answer: string | null
-  roles: string | null
-  role_sent: number
-  role_turns: number
   asks: number
   asks_attempt: number
   dispute: string | null
@@ -130,11 +121,30 @@ export type ItemRow = {
   cache_read: number | null
   chain: string | null
   plan: string | null
-  planner: SessionId | null
   subtasks: string | null
   split: number | null
   risk: number
   race: string | null
+}
+// A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
+// role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
+// (FactoryItem's reviewerAgent, fallback). sent, turns: the messages the line sent it for the matter open now, and its
+// turns counted (fewer turns than messages: a turn a restart cut short). judged: a builder's, the seq of the chat's last
+// turn event the line judged (the human's engine v2 design, 2026-12-17, I4); other roles' answers are counted instead.
+export type ChatRole = 'builder' | 'reviewer' | 'planner' | `role:${string}`
+export type ChatRow = {
+  project: ProjectId
+  key: string
+  run: number
+  role: ChatRole
+  seat: number
+  session: SessionId | null
+  agent: AgentKind | null
+  fallback: AgentKind | null
+  sent: number
+  turns: number
+  judged: number
+  created_at: number
 }
 // A step of a run's builder chain (ItemRow.chain): the round before its window, and its builder's agent and model, set
 // once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
@@ -154,10 +164,7 @@ export type RunRow = Pick<
   | 'pr_base'
   | 'merged_at'
   | 'held_until'
-  | 'session'
-  | 'reviewer'
   | 'kind'
-  | 'roles'
   | 'accepted_by'
   | 'lessons'
   | 'done'
@@ -291,7 +298,6 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
 export type Asking = NonNullable<FactoryItem['asking']> & { by?: string }
 export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' | 'drop'; note?: string; by?: string }
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
-export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
 export const alreadyOf = (r: Pick<ItemRow, 'already'>) =>
   r.already ? (JSON.parse(r.already) as { ref: string; evidence: string }) : null
@@ -322,64 +328,70 @@ export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]'
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
+// cs: the run's chat bindings (chatsOf): its builder's and its current seat's reviewer's go on the wire.
 export const toItem = (
   r: ItemRow,
+  cs: ChatRow[],
   verdict?: FactoryVerdict,
   result: string | null = null,
-): Omit<FactoryItem, 'limits'> => ({
-  project: r.project,
-  key: r.key,
-  state: r.state,
-  kind: r.kind,
-  ...(isDoc(r) && { doc: true as const }),
-  result,
-  prompt: r.prompt,
-  url: r.url ?? null,
-  writes: writesOf(r.writes),
-  attempts: r.attempts,
-  turns: r.turns,
-  stall: r.stall,
-  costUsd: r.cost_usd,
-  workspace: r.workspace,
-  session: r.session,
-  reviewer: r.reviewer ?? null,
-  agent: r.builder_agent ?? r.pick_agent ?? null,
-  reviewerAgent: r.reviewer_agent ?? null,
-  fallback: r.reviewer_fallback ?? null,
-  ...(verdict && { verdict }),
-  reason: r.reason,
-  why: whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
-  ...(notReady(whyOf(r.why)) && { notReady: true as const }),
-  run: r.run,
-  watch: r.watch ?? null,
-  ask: askOf(r.ask),
-  asking: askingOf(r.asking),
-  dispute: r.dispute ? JSON.parse(r.dispute) : null,
-  waitUntil: r.wait_until ?? null,
-  heldUntil: r.held_until ?? null,
-  sha: r.sha ?? null,
-  signed: r.signed ?? null,
-  mergeWhy: whyOf(r.merge_why),
-  releaseWhy: whyOf(r.release_why),
-  release: r.release ?? null,
-  source: r.source,
-  spawnedFrom: r.spawned_from ?? null,
-  parent: r.parent ?? null,
-  parentTitle: r.parent_title ?? null,
-  blockedBy: keysOf(r.blocked_by),
-  blocked: !!r.blocked,
-  acceptor: r.acceptor,
-  acceptedBy: r.accepted_by ?? null,
-  report: !!r.report,
-  maxUsd: r.max_usd ?? null,
-  maxTurns: r.max_turns ?? null,
-  class: r.class ?? null,
-  classBy: r.class_by ?? null,
-  rank: r.rank,
-  ...(r.views && { views: viewStates(r.views) }),
-  createdAt: r.created_at,
-  updatedAt: r.updated_at,
-})
+): Omit<FactoryItem, 'limits'> => {
+  const b = cs.find((c) => c.role === 'builder'),
+    v = cs.find((c) => c.role === 'reviewer' && c.seat === r.seat)
+  return {
+    project: r.project,
+    key: r.key,
+    state: r.state,
+    kind: r.kind,
+    ...(isDoc(r) && { doc: true as const }),
+    result,
+    prompt: r.prompt,
+    url: r.url ?? null,
+    writes: writesOf(r.writes),
+    attempts: r.attempts,
+    turns: r.turns,
+    stall: r.stall,
+    costUsd: r.cost_usd,
+    workspace: r.workspace,
+    session: b?.session ?? null,
+    reviewer: v?.session ?? null,
+    agent: r.builder_agent ?? r.pick_agent ?? null,
+    reviewerAgent: v?.agent ?? null,
+    fallback: v?.fallback ?? null,
+    ...(verdict && { verdict }),
+    reason: r.reason,
+    why: whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
+    ...(notReady(whyOf(r.why)) && { notReady: true as const }),
+    run: r.run,
+    watch: r.watch ?? null,
+    ask: askOf(r.ask),
+    asking: askingOf(r.asking),
+    dispute: r.dispute ? JSON.parse(r.dispute) : null,
+    waitUntil: r.wait_until ?? null,
+    heldUntil: r.held_until ?? null,
+    sha: r.sha ?? null,
+    signed: r.signed ?? null,
+    mergeWhy: whyOf(r.merge_why),
+    releaseWhy: whyOf(r.release_why),
+    release: r.release ?? null,
+    source: r.source,
+    spawnedFrom: r.spawned_from ?? null,
+    parent: r.parent ?? null,
+    parentTitle: r.parent_title ?? null,
+    blockedBy: keysOf(r.blocked_by),
+    blocked: !!r.blocked,
+    acceptor: r.acceptor,
+    acceptedBy: r.accepted_by ?? null,
+    report: !!r.report,
+    maxUsd: r.max_usd ?? null,
+    maxTurns: r.max_turns ?? null,
+    class: r.class ?? null,
+    classBy: r.class_by ?? null,
+    rank: r.rank,
+    ...(r.views && { views: viewStates(r.views) }),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
 
 export type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 

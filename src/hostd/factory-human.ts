@@ -19,6 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 // halt, a provider's resume; the To PR calls under way.
 export function createHuman(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     chat,
     config,
     db,
@@ -99,6 +100,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         if (refusal) throw new Error(refusal)
         if (p.to === 'pr') {
           // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
+          const s = bindings.of(r, 'builder')?.session
           const v = (async () => {
             if (isDoc(r))
               throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`)
@@ -117,9 +119,9 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
             await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
             toPr.delete(k) // done: the answer is not busy
             return mods().view(must(r.project, r.key))
-          })().finally(() => (toPr.delete(k), r.session && sessions.touch(r.session)))
+          })().finally(() => (toPr.delete(k), s && sessions.touch(s)))
           toPr.set(k, v)
-          if (r.session) sessions.touch(r.session) // its chat owes nothing while busy (Session.owes), and again after
+          if (s) sessions.touch(s) // its chat owes nothing while busy (Session.owes), and again after
           return v
         }
         if (p.to === 'already') {
@@ -195,7 +197,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           })
           return mods().view(must(r.project, r.key))
         }
-        transition(
+        const lost = p.to === 'queued' && !chat(r) // its chat gone: start makes a new one
+        const moved = transition(
           r,
           p.to,
           because('by', { by: 'the human' }),
@@ -208,12 +211,12 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
                 wait_until: null,
                 waits: 0,
                 asks: 0,
-                ...(!chat(r) && { session: null }),
                 chain: chainMark(r),
               }
             : {},
           { by: 'the human' },
         )
+        if (moved && lost) bindings.unbind(r, 'builder')
         if (p.to === 'queued') setTimeout(mods().tick)
         return mods().view(r)
       },

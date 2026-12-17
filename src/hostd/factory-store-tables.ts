@@ -1,12 +1,13 @@
 import type { Database } from 'bun:sqlite'
 
+import { chatsFromColumns } from './factory-store-chats.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
 export function factoryTables(raw: Database) {
-  // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
-  // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
-  // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
+  // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: the round (one per
+  // claimed → reviewing), dirty and base at its start, the criteria. Its chats (builder, reviewers, planner, roles):
+  // factory_chats.
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
   // FactoryItem's; waits: a queued one's unreadable ticket reads in a row (fresh's wait). held_until: heldUntil. spent: the run's
   // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
@@ -14,8 +15,7 @@ export function factoryTables(raw: Database) {
   // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: FactoryItem's, JSON; answer: its answer in, not yet sent to the builder
-  // (redacted); roles: the item's role chats, JSON by role name; role_sent, role_turns: as review_*, for the open
-  // question, or for the acceptance a role holds; asks: questions asked in the attempt asks_attempt (attempts then).
+  // (redacted); asks: questions asked in the attempt asks_attempt (attempts then).
   // dispute: FactoryItem's, JSON, and the human's verdict on it (verdict, note) till the builder is told; disputes: the
   // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
   // acceptor: the delivered document's (acceptorOf then); accepted_by, report: FactoryItem's acceptedBy, report.
@@ -37,14 +37,13 @@ export function factoryTables(raw: Database) {
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
-  // reviewer_agent, reviewer_fallback: FactoryItem's reviewerAgent, fallback, set with its reviewer chat.
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
   // the base, a pass ends the item in already.
   // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
   // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
-  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's; planner: the chat that makes it;
+  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's;
   // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
   // split: 1 on an item a plan's split made (it may plan, never split again).
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
@@ -64,19 +63,15 @@ export function factoryTables(raw: Database) {
       cost_usd REAL NOT NULL DEFAULT 0,
       stall INTEGER NOT NULL DEFAULT 0,
       workspace TEXT,
-      session TEXT,
       reason TEXT,
       run INTEGER NOT NULL DEFAULT 1,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       sha TEXT,
-      reviewer TEXT,
       round INTEGER NOT NULL DEFAULT 0,
       dirty INTEGER,
       base TEXT,
       criteria TEXT,
-      review_sent INTEGER NOT NULL DEFAULT 0,
-      review_turns INTEGER NOT NULL DEFAULT 0,
       seat INTEGER NOT NULL DEFAULT 0,
       comment TEXT,
       watch TEXT,
@@ -100,9 +95,6 @@ export function factoryTables(raw: Database) {
       blocked INTEGER NOT NULL DEFAULT 0,
       asking TEXT,
       answer TEXT,
-      roles TEXT,
-      role_sent INTEGER NOT NULL DEFAULT 0,
-      role_turns INTEGER NOT NULL DEFAULT 0,
       asks INTEGER NOT NULL DEFAULT 0,
       asks_attempt INTEGER NOT NULL DEFAULT 0,
       dispute TEXT,
@@ -144,8 +136,6 @@ export function factoryTables(raw: Database) {
       class TEXT,
       class_by TEXT,
       rank REAL NOT NULL DEFAULT 5,
-      reviewer_agent TEXT,
-      reviewer_fallback TEXT,
       already TEXT,
       prompt_ver TEXT,
       tokens_in INTEGER,
@@ -153,7 +143,6 @@ export function factoryTables(raw: Database) {
       cache_read INTEGER,
       chain TEXT,
       plan TEXT,
-      planner TEXT,
       subtasks TEXT,
       split INTEGER,
       risk INTEGER NOT NULL DEFAULT 0,
@@ -222,10 +211,7 @@ export function factoryTables(raw: Database) {
       pr_base TEXT,
       merged_at INTEGER,
       held_until INTEGER,
-      session TEXT,
-      reviewer TEXT,
       kind TEXT NOT NULL DEFAULT 'code',
-      roles TEXT,
       accepted_by TEXT,
       lessons TEXT,
       prompt TEXT,
@@ -239,11 +225,34 @@ export function factoryTables(raw: Database) {
       prompt_ver TEXT,
       tokens_in INTEGER,
       tokens_out INTEGER,
-      cache_read INTEGER,
-      planner TEXT
+      cache_read INTEGER
     )
   `,
   )
+  // Each chat of a run in one role (ChatRow, factory-bindings.ts): one row a binding, a reviewer's one a seat. The
+  // turn router finds a chat's binding by its session.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_chats (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      seat INTEGER NOT NULL DEFAULT 0,
+      session TEXT,
+      agent TEXT,
+      fallback TEXT,
+      sent INTEGER NOT NULL DEFAULT 0,
+      turns INTEGER NOT NULL DEFAULT 0,
+      judged INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (project, key, run, role, seat)
+    )
+  `,
+  )
+  raw.run('CREATE INDEX IF NOT EXISTS factory_chats_session ON factory_chats (session)')
+  chatsFromColumns(raw)
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   table(
     raw,
@@ -262,7 +271,7 @@ export function factoryTables(raw: Database) {
   table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)')
   // The journal (FactoryDecision): the product's decisions and the human's verdicts on the same matters. at: the
   // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; sent,
-  // turns: as role_sent, role_turns, for the product's open matter.
+  // turns: as a role binding's (factory_chats), for the product's open matter.
   // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so);

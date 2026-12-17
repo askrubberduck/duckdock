@@ -10,7 +10,7 @@ import {
   type Result,
   type SessionId,
 } from '../protocol.ts'
-import { reviewNext, type FactoryConfig } from './factory-policy.ts'
+import type { FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
 import { subtasksOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -18,13 +18,15 @@ import type { Ctx, Deps } from './factory.ts'
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
 // to working, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
-  const { db, log, transition, must, ownedChat, hold, send, sessions, patch, settings, apply, store } = cx
+  const { bindings, log, transition, must, hold, sessions, patch, settings, apply } = cx
   const { planBrief } = createPrompt(cx, mods)
   // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
-  const plannerOf = (r: ItemRow) => ownedChat(r.planner, r.workspace, (o) => o.role === PLANNER_ROLE)
+  const plannerOf = (r: ItemRow) => bindings.chatOf(r, 'planner')
   // planning: only while it plans.
-  const byPlanner = (id: string, planning = false) =>
-    store.ofPlanner(id).find((r) => (!planning || r.state === 'planning') && plannerOf(r)) ?? null
+  const byPlanner = (id: SessionId, planning = false) => {
+    const at = bindings.bindingOf(id)
+    return at?.b.role === 'planner' && at.r && (!planning || at.r.state === 'planning') ? at.r : null
+  }
   // The planner of a queued or planning item (plannerPick): its class's, its builder the author.
   const planPick = async (r: ItemRow, c: FactoryConfig) =>
     plannerPick(c, r.class ?? FACTORY_CLASS, {
@@ -40,19 +42,19 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
   // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
     if (note) log(r, r.state, r.state, note)
-    if (transition(r, 'working', null, { review_sent: 0, review_turns: 0 })) setTimeout(mods().tick)
+    if (transition(r, 'working', null)) setTimeout(mods().tick)
   }
   // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to working.
   const planned = (r: ItemRow) => {
     const tasks = subtasksOf(r.subtasks),
       not = tasks && mods().splitPlan(r, tasks)
     if (!tasks || not) return toBuild(r, not ? `no split: ${not}` : null)
-    if (r.planner) void sessions.archive({ session: r.planner }).catch(() => {})
+    const s = bindings.of(r, 'planner')?.session
+    if (s) void sessions.archive({ session: s }).catch(() => {})
     setTimeout(mods().tick)
   }
   // A planning item's next (step): a new planner chat, read-only in plan mode, for none or a failed one; then the brief,
-  // a reminder, two turns without a plan the human's, as a reviewer's (reviewNext, its counts review_sent and
-  // review_turns). Its plan in, at its turn's end: to working. No planner left (plannerPick): built without a plan.
+  // a reminder, two turns without a plan the human's, as a reviewer's (bindings.ask, its binding's counts). Its plan in, at its turn's end: to working. No planner left (plannerPick): built without a plan.
   // A failure once it left planning (stopped, its planner removed) is not its: that move holds it.
   const plan = (r: ItemRow, c: FactoryConfig) =>
     planStep(r, c).catch((e: unknown) => {
@@ -66,7 +68,8 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
     if (!(await sessions.workspaceRevive(r.workspace!))) {
       if (!apply(r)) return
-      patch(r, { workspace: null, planner: null })
+      patch(r, { workspace: null })
+      bindings.unbind(r, 'planner')
       return void setTimeout(mods().tick)
     }
     if (!apply(r)) return
@@ -88,26 +91,26 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
         undefined,
         { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
       )
-      patch(r, { planner: s.id })
+      bindings.bind(r, 'planner', 0, s.id)
       if (!apply(r)) return
     }
-    const n = reviewNext(r, false, () => !!db.lastEvent(s.id, 'user'))
-    if ('cut' in n) patch(r, { review_turns: r.review_sent })
-    if (n.to !== 'send') return hold(r, because('noPlan', {}))
-    patch(r, { review_sent: r.review_sent + 1, wait_until: null })
-    await send(r, s.id, n.text === 'remind' ? REMIND_PLAN : planBrief(r), n.text === 'remind' ? 'remind' : 'task')
+    await bindings.ask(bindings.side(r, 'planner'), s, {
+      answered: false,
+      brief: () => planBrief(r),
+      remind: REMIND_PLAN,
+      note: 'task',
+      hold: () => hold(r, because('noPlan', {})),
+      sending: () => patch(r, { wait_until: null }),
+    })
   }
-  // A planner chat removed: its items let go of it; a planning one builds on its plan, else without one.
-  const plannerGone = (id: SessionId) => {
-    for (const r of store.ofPlanner(id)) {
-      patch(r, { planner: null })
-      if (r.state === 'planning')
-        void mods().serial(r, async () => {
-          const now = must(r.project, r.key)
-          if (now.state === 'planning')
-            now.plan ? planned(now) : toBuild(now, 'planner chat removed: built without a plan')
-        })
-    }
+  // Its planner chat removed (its binding let go of it already): a planning one builds on its plan, else without one.
+  const plannerGone = (r: ItemRow) => {
+    if (r.state === 'planning')
+      void mods().serial(r, async () => {
+        const now = must(r.project, r.key)
+        if (now.state === 'planning')
+          now.plan ? planned(now) : toBuild(now, 'planner chat removed: built without a plan')
+      })
   }
   return {
     api: {
@@ -117,7 +120,8 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = byPlanner(id, true)
         if (!r) throw new Error('factory_plan: this chat plans no item now')
-        if (r.review_turns >= r.review_sent) throw new Error('factory_plan: no plan turn is under way')
+        const b = bindings.of(r, 'planner')
+        if (!b || b.turns >= b.sent) throw new Error('factory_plan: no plan turn is under way')
         const secrets = sessions.secrets(id),
           tasks = p.subtasks?.map((t) => ({
             title: settings.redact(t.title, secrets),

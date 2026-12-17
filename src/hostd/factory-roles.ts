@@ -13,11 +13,11 @@ import {
   type Session,
   type SessionEvent,
   type AskOption,
-  type FactoryNote,
   type SessionId,
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
+import type { Tally } from './factory-bindings.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import {
   acceptorFor,
@@ -32,7 +32,7 @@ import {
   roleAcceptor,
   tableOf,
 } from './factory-policy.ts'
-import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
+import { askingOf, droppedOf, type Dispute, type ItemRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
@@ -49,9 +49,9 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
     ? `\n\nOptions:\n${q.options.map((o) => `- ${o.label}${o.description ? ` — ${o.description}` : ''}`).join('\n')}`
     : '')
 
-// Whose role chat it is: an item's (in its worktree, its counters role_sent, role_turns) or the project's product's
-// (productSide). sent, turns: read anew each time.
-export type Side = {
+// Whose role chat it is: an item's (in its worktree, its binding role:<name> and its counts) or the project's
+// product's (productSide). Its counts and send: a Tally (factory-bindings.ts ask).
+export type Side = Tally & {
   factoryKey?: string
   project: ProjectId
   title: string // its chat's: what it answers for
@@ -59,15 +59,12 @@ export type Side = {
   chat: () => Session | null
   made: (id: SessionId) => void
   product?: true
-  sent: () => number
-  turns: () => number
-  count: (f: { sent?: number; turns?: number }) => void
-  send: (id: SessionId, text: string, note: FactoryNote) => Promise<unknown>
 }
 
 // A role's read-only chats: the builder's questions and disputes answered, a delivered document accepted.
 export function createRoles(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     chat,
     config,
     db,
@@ -78,7 +75,6 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     log,
     transition,
     must,
-    ownedChat,
     hold,
     raw,
     resultOf,
@@ -95,7 +91,10 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // A document passed: it waits for its acceptor (factory.accept, a role's factory_accept_verdict), holding no wip
   // place; nothing is pushed.
   const deliver = (r: ItemRow) => {
-    transition(r, 'delivered', null, { acceptor: acceptorOf(r), role_sent: 0, role_turns: 0 })
+    const acceptor = acceptorOf(r),
+      name = roleAcceptor(acceptor)?.name
+    if (!transition(r, 'delivered', null, { acceptor })) return
+    if (name) fresh(r, name)
     if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
   // The level for its kind ([factory.accept]), unless the item was lowered to the human; a role not in [roles] (or not
@@ -107,25 +106,23 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       () => rolesOf(r.project),
     )
   // A role's chat of the item, only while it is the one the line made for that role there.
-  const roleOf = (r: Pick<ItemRow, 'roles' | 'workspace'>, name: string) => {
-    const m = rolesIn(r.roles) // own keys only: a role may be named constructor
-    return ownedChat(Object.hasOwn(m, name) ? m[name] : undefined, r.workspace, (o) => o.role === name)
+  const roleOf = (r: ItemRow | RunRow, name: string) => bindings.chatOf({ ...r, seat: 0 }, `role:${name}`)
+  // A role's next matter: its counts from none.
+  const fresh = (r: ItemRow, name: string) => store.setChats(r, `role:${name}`, { sent: 0, turns: 0 })
+  // The item whose role's chat id is now, with the role's name.
+  const byRole = (id: SessionId) => {
+    const at = bindings.bindingOf(id)
+    return at?.r && at.b.role.startsWith('role:') ? { r: at.r, name: at.b.role.slice('role:'.length) } : null
   }
-  // The first of rows whose role's chat (roleOf) is id, with that role's name, that ok takes.
-  const roleIn = <R extends Pick<ItemRow, 'roles' | 'workspace'>>(
-    rows: R[],
-    id: string,
-    ok: (r: R, name: string) => boolean = () => true,
-  ) => {
-    for (const r of rows) {
-      const name = Object.keys(rolesIn(r.roles)).find((n) => roleOf(r, n)?.id === id)
-      if (name && ok(r, name)) return { r, name }
-    }
-    return null
-  }
-  const byRole = (id: string) => roleIn(store.withRole(id), id)
   // A run its key was enqueued again over (factory_runs) that this chat, still its role's there, accepted.
-  const acceptedRun = (id: string) => roleIn(store.acceptedRuns(id), id, (r, name) => r.accepted_by === `role:${name}`)
+  const acceptedRun = (id: SessionId) => {
+    const b = bindings.bindingOf(id, false)?.b,
+      run = b && b.role.startsWith('role:') ? store.runOf(b.project, b.key, b.run) : null,
+      name = b?.role.slice('role:'.length)
+    return run && run.state === 'accepted' && run.accepted_by === `role:${name}` && roleOf(run, name!)
+      ? { r: run, name: name! }
+      : null
+  }
   // A role's turn, counted on its item (as the reviewer's); one of the open question's or acceptance's without an
   // answer counts towards the human's. Over a limit, an acceptance is the human's (the document stays delivered).
   // A role's chat asking for approval (it is read-only): its question goes to the human.
@@ -140,11 +137,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       return
     }
     const open = (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
-    patch(r, {
-      turns: r.turns + 1,
-      ...paid(r, chargeOf(e)),
-      ...(open && { role_turns: r.role_turns + 1 }),
-    })
+    patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
+    if (open) bindings.put(r, `role:${name}`, 0, { turns: (bindings.of(r, `role:${name}`)?.turns ?? 0) + 1 })
     const over = overOf(r, config(r.project))
     if (over) return accepting(r) ? acceptToHuman(r, whyText(over)) : hold(r, over)
     setTimeout(() => void mods().serial(r, () => roleStep(r)))
@@ -180,26 +174,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     )
   }
   const itemSide = (r: ItemRow, name: string): Side => ({
+    ...bindings.side(r, `role:${name}`),
     project: r.project,
     factoryKey: r.key,
     title: `${r.key} ${name}`,
     workspace: r.workspace!,
     chat: () => roleOf(r, name),
-    made: (id) =>
-      patch(r, {
-        roles: JSON.stringify({
-          ...rolesIn(must(r.project, r.key).roles),
-          [name]: id,
-        }),
-      }),
-    sent: () => r.role_sent,
-    turns: () => r.role_turns,
-    count: (f) =>
-      patch(r, {
-        ...(f.sent !== undefined && { role_sent: f.sent }),
-        ...(f.turns !== undefined && { role_turns: f.turns }),
-      }),
-    send: (id, text, note) => send(r, id, text, note),
+    made: (id) => bindings.bind(r, `role:${name}`, 0, id),
   })
   // The matter (a question, an acceptance, a product's decision) put to the role's chat: made (or the side's own kept),
   // sent, reminded once (two turns without an answer), else human(why). open: the matter still the role's after an await.
@@ -235,13 +216,16 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       o.made(s.id)
       if (!open()) return
     }
-    if (o.turns() < o.sent()) o.count({ turns: o.sent() })
-    if (o.turns() >= 2) return human('role gave no answer')
-    const again = !!db.lastEvent(s.id, 'user') && !!o.sent()
-    const text = !db.lastEvent(s.id, 'user') ? await first() : again ? remind : next
-    if (!open()) return
-    o.count({ sent: o.sent() + 1 })
-    await o.send(s.id, text, again ? 'remind' : 'ask')
+    // a chat it asked before (its brief in) gets the matter alone
+    const seen = !!db.lastEvent(s.id, 'user')
+    await bindings.ask(o, s, {
+      answered: false,
+      brief: () => (seen ? next : first()),
+      remind,
+      note: 'ask',
+      hold: () => human('role gave no answer'),
+      open,
+    })
   }
   // The role accepting a delivered document: its name, else null.
   const accepting = (r: ItemRow) => (r.state === 'delivered' ? (roleAcceptor(r.acceptor)?.name ?? null) : null)
@@ -279,9 +263,11 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   // The acceptance now the human's (Needs you, as a delivered document is).
   const acceptToHuman = (r: ItemRow, why: string) => {
-    if (!accepting(r)) return
+    const name = accepting(r)
+    if (!name) return
     log(r, r.state, r.state, `acceptance to human: ${why}`)
-    patch(r, { acceptor: 'human', role_sent: 0, role_turns: 0 })
+    patch(r, { acceptor: 'human' })
+    fresh(r, name)
   }
   // The verdict on the dispute to the builder, once its chat is idle (or failed), as an answer is. by: the product's
   // (or the human confirming it): its note framed as an agent's.
@@ -369,9 +355,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         ts: Date.now(),
         unanswered: q.to,
       }),
-      role_sent: 0,
-      role_turns: 0,
     })
+    fresh(r, q.to)
   }
   // The answer to the builder as its next message, once its chat is idle (or failed: a send starts it again).
   // by: the product's answer (or the human's confirming it), framed as an agent's.
@@ -387,7 +372,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       `answered by ${q.by?.startsWith('product:') ? q.by : q.to} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
       { by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`) },
     )
-    patch(r, { asking: null, answer: null, role_sent: 0, role_turns: 0 })
+    patch(r, { asking: null, answer: null })
+    fresh(r, q.to)
     if (q.by)
       return void (await send(
         r,
@@ -586,11 +572,10 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             ...(product && { product }),
           }),
           answer: null,
-          role_sent: 0,
-          role_turns: 0,
           asks: n + 1,
           asks_attempt: r.attempts,
         })
+        if (role) fresh(r, role)
         if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
         else mods().escalate(r, 'question', ts, askText({ question, options }))
         return {}

@@ -29,6 +29,8 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
+import { REMIND_PLAN } from './factory-prompt.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   agent,
@@ -166,6 +168,25 @@ describe('enqueue to a PR and its end', () => {
     await reach('ENG-32', 'pr')
   })
 
+  // A gap between the tasks' end and the turn it starts: the tick judged the idle chat in the grace (fe-chats review).
+  test('within the grace after background tasks end, the tick judges nothing; the turn their end starts is judged', async () => {
+    const { emit, c, s, a, item, reach } = await bgTurn('ENG-35')
+    emit({ type: 'background', live: 0 })
+    await until(
+      async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.bg ? null : true),
+      10_000,
+      'the background tasks to end',
+    )
+    await aTick()
+    await aTick()
+    expect([(await item('ENG-35')).state, a.sends.length]).toEqual(['working', 1]) // no "not done yet", no hold
+    writeFileSync(join(s.workspace.dir, 'f.txt'), 'x\n')
+    await git(s.workspace.dir, ['add', '.'])
+    await commit(s.workspace.dir, 'work')
+    emit({ type: 'turn_complete', costUsd: 0.1 })
+    await reach('ENG-35', 'pr')
+  })
+
   test('background tasks that end with no turn after them: judged once the grace is over', async () => {
     const grace = limits.factoryBgGraceMs
     limits.factoryBgGraceMs = 300
@@ -288,7 +309,7 @@ describe('enqueue to a PR and its end', () => {
       why: 'no [[factory.writes]] rule',
     })
     // none once its item lets go of it (a replaced chat, a dropped item put on again)
-    openDb(home).raw.run('UPDATE factory_items SET session = NULL')
+    openDb(home).raw.run("UPDATE factory_chats SET session = NULL WHERE role = 'builder'")
     await expect(
       c.call('tracker.call', { token: a.tokens.at(-1), op: 'comment', args: { text: 'done' } }),
     ).rejects.toThrow('ticket_comment: this chat builds no item now')
@@ -350,19 +371,101 @@ describe('enqueue to a PR and its end', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
     const id = await until(async () => (await item('ENG-20'))?.session ?? null, 10_000, 'its chat')
     // scanned first (lowest rowid): a working item whose removed chat had this id
-    openDb(home)
-      .raw.query(
-        "INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, session, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', ?, 0, 0)",
-      )
-      .run(p.id, id)
+    const db = openDb(home).raw
+    db.query(
+      "INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', 0, 0)",
+    ).run(p.id)
+    db.query(
+      "INSERT INTO factory_chats (rowid, project, key, run, role, session, created_at) VALUES (-1, ?, 'OLD-1', 1, 'builder', ?, 0)",
+    ).run(p.id, id)
     await until(() => a.emits.length > 0, 10_000, 'its prompt')
     a.emits[0]!({ type: 'turn_complete' }) // judged: sent back once
     await until(() => a.emits.length > 1, 10_000, 'the retry')
     a.emits[1]!({ type: 'approval_request', id: 'q', tool: 'Bash', input: {} }) // its status: parked
     const it = await reach('ENG-20', 'waiting-human')
     expect([it.reason, it.turns, it.attempts]).toEqual(['chat needs-approval', 1, 1])
-    expect((await item('OLD-1')).state).toBe('working')
+    const old = await item('OLD-1') // the tick holds it for its own chat gone, never for the live item's turns
+    expect([old.reason, old.turns, old.attempts]).toEqual(['its chat was removed', 0, 0])
   })
+
+  // The one-time move of the chat columns (before 0.11.0): a builder whose last turn no message answered (R1's, or one
+  // that ended just before the upgrade) is judged once by the tick, not left unjudged (fe-chats review).
+  test("a 0.10.0 database's chat columns move to factory_chats; a second start changes nothing", async () => {
+    const raw = openDb(await temp()).raw
+    createFactoryStore(raw)
+    for (const [t, cols] of [
+      ['factory_items', 'session TEXT, reviewer TEXT, reviewer_agent TEXT, reviewer_fallback TEXT, roles TEXT'],
+      ['factory_runs', 'session TEXT, reviewer TEXT, roles TEXT'],
+    ] as const)
+      for (const c of cols.split(', ')) raw.run(`ALTER TABLE ${t} ADD COLUMN ${c}`)
+    for (const c of ['review_sent', 'review_turns', 'role_sent', 'role_turns'])
+      raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`)
+    raw.run(`
+      INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at, run, seat, asking, session,
+        reviewer, reviewer_agent, review_sent, roles, role_sent, role_turns)
+      VALUES ('p', 'ENG-1', 'working', 'x', 0, 0, 2, 1, '{"to":"qa"}', 'b1', 'r1', 'codex', 1, '{"qa":"q1"}', 2, 1)
+    `)
+    raw.run(`
+      INSERT INTO factory_runs (project, key, run, state, spent, ts, session, reviewer, roles)
+      VALUES ('p', 'ENG-1', 1, 'dropped', 0, 0, 'b0', 'r0', '{"qa":"q0"}')
+    `)
+    const events = (id: string, types: string[]) =>
+      types.forEach((type, i) =>
+        raw
+          .query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, ?, 0, ?, '{}')")
+          .run(id, i + 1, type),
+      )
+    events('b1', ['user', 'turn_start', 'turn_end', 'user', 'turn_start', 'turn_end']) // its last turn unanswered
+    events('b0', ['user', 'turn_start', 'turn_end', 'user'])
+    const chats = () =>
+      raw
+        .query('SELECT run, role, seat, session, agent, sent, turns, judged FROM factory_chats ORDER BY run, role')
+        .values()
+    raw.run('DELETE FROM factory_chats')
+    createFactoryStore(raw)
+    const want = [
+      [1, 'builder', 0, 'b0', null, 0, 0, 3],
+      [1, 'reviewer', 0, 'r0', null, 0, 0, 0],
+      [1, 'role:qa', 0, 'q0', null, 0, 0, 0],
+      [2, 'builder', 0, 'b1', null, 0, 0, 3],
+      [2, 'reviewer', 1, 'r1', 'codex', 1, 0, 0],
+      [2, 'role:qa', 0, 'q1', null, 2, 1, 0],
+    ]
+    expect(chats()).toEqual(want)
+    const cols = (t: string) => raw.query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${t}')`).all()
+    expect([...cols('factory_items'), ...cols('factory_runs')].map((c) => c.name)).not.toContain('session')
+    createFactoryStore(raw)
+    expect(chats()).toEqual(want)
+  })
+
+  test('an upgrade start judges a 0.10.0 builder chat cut mid-turn exactly once', async () => {
+    const one = await line('held', { retries: 5 })
+    await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-12' })
+    await until(() => one.a.emits[0], 10_000, 'its prompt') // mid-turn: its end never comes
+    one.c.close()
+    await one.s.stop()
+    const raw = openDb(one.home).raw // back to 0.10.0's shape: the builder chat a column of its item
+    for (const c of ['session TEXT', 'reviewer TEXT', 'roles TEXT']) {
+      raw.run(`ALTER TABLE factory_items ADD COLUMN ${c}`)
+      raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c}`)
+    }
+    raw.run(`
+      UPDATE factory_items SET session = (
+        SELECT session FROM factory_chats c WHERE c.key = factory_items.key AND c.role = 'builder'
+      )
+    `)
+    raw.run('DELETE FROM factory_chats')
+    raw.close()
+
+    const a = agent('hang')
+    const c = await client((await start(one.home, a.factory)).path)
+    await until(() => a.sends.length > 0, 10_000, 'the retry')
+    await aTick()
+    await aTick()
+    expect(a.sends).toHaveLength(1)
+    const { items } = await c.call<{ items: FactoryItem[] }>('factory.list', {})
+    expect([items[0]!.state, items[0]!.attempts]).toEqual(['working', 1])
+  }, 30_000)
 
   test("enqueue needs the project's factory settings", async () => {
     const c = await client((await start(await temp())).path)
@@ -407,7 +510,8 @@ describe('enqueue to a PR and its end', () => {
     expect(await configured()).toEqual({})
   })
 
-  test("a hostd restart mid-turn keeps the item's chat: no second one", async () => {
+  // R1: the turn's trigger went with the old hostd; the tick judges the chat's unjudged turn, and only once.
+  test("a hostd restart mid-turn keeps the item's chat: no second one, judged once", async () => {
     const one = await line('hang', { retries: 5 })
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-12' })
     const before = await until(
@@ -421,7 +525,10 @@ describe('enqueue to a PR and its end', () => {
 
     const a = agent('hang')
     const c = await client((await start(one.home, a.factory)).path)
-    await until(() => a.sends.length > 0, 10_000, 'the retry') // judged on start: no commits yet, sent back to its chat
+    await until(() => a.sends.length > 0, 10_000, 'the retry') // judged by the tick: no commits yet, sent back to its chat
+    await aTick()
+    await aTick()
+    expect(a.sends).toHaveLength(1)
     const { items } = await c.call<{ items: FactoryItem[] }>('factory.list', {})
     expect([items[0]!.session, items[0]!.workspace, items[0]!.attempts]).toEqual([before.session, before.workspace, 1])
     expect(await c.call<Session[]>('session.list')).toHaveLength(1)
@@ -1132,6 +1239,28 @@ describe('the class at go', () => {
     expect((await list()).log.find((l) => l.key === 'ENG-3' && l.reason?.startsWith('no plan'))?.reason).toBe(
       'no plan: no model of the plan row can be held read-only',
     )
+    expect(a.planners).toHaveLength(1)
+  }, 30_000)
+
+  test("a hostd restart mid-plan keeps the item's planner chat: reminded in it, no second one", async () => {
+    const one = await line('commit')
+    await one.c.call('factory.halt', { project: one.p.id, on: true }) // enqueued, the human's class deep, then started
+    await one.enqueue('ENG-2')
+    await one.c.call('factory.class', { project: one.p.id, key: 'ENG-2', class: 'deep' })
+    await one.c.call('factory.halt', { project: one.p.id, on: false })
+    await until(() => one.a.planners[0]?.sends[0], 10_000, 'the planner brief') // mid-turn: the planner never ends it
+    one.c.close()
+    await one.s.stop()
+
+    const a = agent('commit')
+    const c = await client((await start(one.home, a.factory)).path)
+    const pl = await until(() => (a.planners[0]?.sends[0] ? a.planners[0] : null), 10_000, 'the reminder')
+    expect(pl.sends).toEqual([REMIND_PLAN])
+    await c.call('factory.plan', { token: pl.token, plan: '## Plan\n- touch f.txt' })
+    pl.emits[0]!({ type: 'turn_complete' })
+    await until(() => a.sends.length > 0, 10_000, 'the builder')
+    const sessions = await c.call<Session[]>('session.list')
+    expect(sessions.filter((x) => x.role === 'planner')).toHaveLength(1)
     expect(a.planners).toHaveLength(1)
   }, 30_000)
 
