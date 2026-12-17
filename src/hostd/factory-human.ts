@@ -25,13 +25,13 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     flip,
     halted,
     log,
-    move,
+    transition,
     must,
-    park,
+    hold,
     raw,
     send,
     sessions,
-    set,
+    patch,
     settings,
     store,
     verdictOf,
@@ -47,7 +47,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
     const { ref } = alreadyOf(r)!
-    move(r, 'already', because('already', { ref }), {}, w)
+    transition(r, 'already', because('already', { ref }), {}, w)
     const c = config(r.project)
     if (!c || c.tracker === false) return
     const at = { ...r }
@@ -111,7 +111,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
             if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
             if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`)
             if (must(r.project, r.key).state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
-            set(r, { sha: st.head?.sha ?? null, signed: st.head?.sha ?? null }) // the human's accept on this sha ([factory.merge] M5, M6)
+            patch(r, { sha: st.head?.sha ?? null, signed: st.head?.sha ?? null }) // the human's accept on this sha ([factory.merge] M5, M6)
             log(r, r.state, r.state, 'to PR by the human', { by: 'the human' })
             const verdict = verdictOf(r)
             await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
@@ -146,7 +146,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           const now = must(r.project, r.key)
           if (now.state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
           if (busy(now)) throw new Error(`${r.key}'s builder chat is mid-turn: answer the chat's approval first`)
-          move(
+          transition(
             now,
             'claimed',
             because('by', { by: 'the human' }),
@@ -173,7 +173,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           if (now.state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
           if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
           if (busy(now)) throw new Error(`${r.key}'s builder chat is mid-turn: answer the chat's approval first`)
-          move(
+          transition(
             now,
             'working',
             because('by', { by: 'the human' }),
@@ -190,12 +190,12 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
             : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${p.note?.trim() ? `\n\nThe human's note: ${p.note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
           // not delivered: parked again as it was, so the human can rework again
           await send(now, s.id, text, 'rework').catch((e) => {
-            if (must(r.project, r.key).state === 'working') park(now, why)
+            if (must(r.project, r.key).state === 'working') hold(now, why)
             throw e
           })
           return mods().view(must(r.project, r.key))
         }
-        move(
+        transition(
           r,
           p.to,
           because('by', { by: 'the human' }),
@@ -232,7 +232,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
             mods().lose(r, because('raceOff', { text: 'stopped by the human' })), mods().view(must(r.project, r.key))
           )
         const chats = mods().midChats(r)
-        move(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
+        transition(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
         for (const s of chats) await sessions.interrupt({ session: s.id })
         return mods().view(must(r.project, r.key))
       },

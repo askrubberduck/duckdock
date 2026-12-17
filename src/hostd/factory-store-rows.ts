@@ -27,8 +27,11 @@ import { isDoc, notReady } from './factory-policy.ts'
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
+// An item's columns to write but its state and ver: only the machine's transition writes those (factory-machine.ts).
+export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | 'state' | 'ver'>>
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
+  ver: number
   ticket_tracker: import('../tickets-shared.ts').Tracker | null
   project: ProjectId
   key: string

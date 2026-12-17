@@ -6,7 +6,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 export function createOutage(cx: Deps, mods: () => Ctx) {
-  const { chat, db, get, log, set, settings, store, probe, verdictOf, sessions } = cx
+  const { chat, db, get, log, patch, settings, store, probe, verdictOf, sessions } = cx
   // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
@@ -89,7 +89,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
         c = now && now.state === r.state && runsOn(now)
       if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
       if (!now.wait_until) log(now, now.state, now.state, `provider ${e.key} out`)
-      set(now, { wait_until: e.until })
+      patch(now, { wait_until: e.until })
     }
   }
   // An outage puts its chat's provider out (outEntry), and its items wait with it.
@@ -116,7 +116,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     store.putEvent(e.project, 'back', key, by)
     for (const { r } of await riding(e)) {
       const now = !cx.down && !store.providerOut(key) && get(r.project, r.key)
-      if (now && now.wait_until) set(now, { wait_until: 1 })
+      if (now && now.wait_until) patch(now, { wait_until: 1 })
     }
     setTimeout(() => mods().tick())
   }
@@ -145,7 +145,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   // A send to the builder waits while its provider is out: resume takes it up again once back.
   const gated = async (r: ItemRow, s: Session) => {
     const o = await outFor(s.agent, r.project, s.id)
-    if (o) set(r, { wait_until: o.until })
+    if (o) patch(r, { wait_until: o.until })
     return !!o
   }
   return { accountOf, outsOf, outFor, outNow, markOut, clearOut, probeOuts, gated }

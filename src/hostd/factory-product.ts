@@ -81,12 +81,12 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     halted,
     log,
     ownedChat,
-    park,
+    hold,
     paused,
     raw,
     rolesOf,
     sessions,
-    set,
+    patch,
     settings,
     store,
     switches,
@@ -162,11 +162,12 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (!r) return setD(d, { outcome: 'void', pending: 0 })
     setD(d, { outcome, pending: 1 })
     log(r, r.state, r.state, `to human: product ${why}`)
-    if (d.subject === 'gate') return set(r, said(because('product', { text: why })))
+    if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
     if (d.revises) return // a dispute's revision: its item holds no matter of it
     const k = d.subject === 'dispute' ? 'dispute' : 'asking',
       { product: _, ...m }: Asking | Dispute = JSON.parse(r[k]!)
-    set(r, { [k]: JSON.stringify(m) })
+    const v = JSON.stringify(m)
+    patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
   }
   const byProduct = (id: SessionId) => (db.sessionOpts(id).product ? store.productOfChat(id) : undefined) ?? null
   // The product's side of the liaison: its chat in the project's own workspace (a worktree of the base branch, made
@@ -272,11 +273,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       c = chargeOf(e)
     if (d) {
       const r = get(d.project, d.key)
-      if (r && r.run === d.run) set(r, paid(r, c))
+      if (r && r.run === d.run) patch(r, paid(r, c))
       else store.chargeRunOf(d, c)
       if (d.outcome === 'asked' && !sessions.limitOf(e.session)) setD(d, { turns: d.turns + 1 })
       const over = r?.state === 'working' ? overOf(r, config(r.project)) : null
-      if (over) park(r!, over)
+      if (over) hold(r!, over)
     }
     setTimeout(() => void productStep(project))
   }
@@ -741,7 +742,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           by,
           p: f!.p,
         }),
-        set(r, said(because('injected', { by })))
+        patch(r, said(because('injected', { by })))
       )
     const no = ['one_task', 'clear', 'fits'].find((q) => took[q] === 'no')
     const verdict =
@@ -854,7 +855,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const w = { by: `decide:${dc.spec}`, p: f!.p }
     if (to && roles.includes(to)) {
       log(r, r.state, r.state, `question routed to ${to} by decide`, w)
-      set(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
+      patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
     if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide', w)
@@ -872,7 +873,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const onward = (r: ItemRow, subject: 'dispute' | 'question', at: number, matter: string, criterion = '') => {
     if (!wants(r.project, subject)) return
     const k = subject === 'dispute' ? 'dispute' : 'asking'
-    set(r, { [k]: JSON.stringify({ ...(JSON.parse(r[k]!) as Asking | Dispute), product: true }) })
+    const v = JSON.stringify({ ...(JSON.parse(r[k]!) as Asking | Dispute), product: true })
+    patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
     toProduct(r, subject, at, matter, criterion)
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest

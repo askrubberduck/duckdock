@@ -49,6 +49,7 @@ export function factoryTables(raw: Database) {
   // split: 1 on an item a plan's split made (it may plan, never split again).
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
   // race: a race's twin (raceOf): the key of the item it races, the same run; its own key <key>-RACE<run>.
+  // ver: its transitions so far (factory-machine.ts transition).
   table(
     raw,
     `
@@ -156,6 +157,7 @@ export function factoryTables(raw: Database) {
       split INTEGER,
       risk INTEGER NOT NULL DEFAULT 0,
       race TEXT,
+      ver INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )
   `,

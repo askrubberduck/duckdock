@@ -99,15 +99,15 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
-    move,
+    transition,
     must,
-    park,
+    hold,
     raw,
     released,
     sessions,
-    set,
+    patch,
     settings,
-    still,
+    apply,
     store,
     switches,
     tell,
@@ -323,11 +323,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return false
     if (same && now.sha === r.sha) {
       store.carryVerdicts(now, r.sha!, head)
-      set(now, { sha: head, ...(now.signed === r.sha && { signed: head }), merge_wait: null, merge_why: null })
+      patch(now, { sha: head, ...(now.signed === r.sha && { signed: head }), merge_wait: null, merge_why: null })
       log(now, 'pr', 'pr', whyText(because('carried', { sha: head.slice(0, 12) })))
       return true
     }
-    move(now, 'reviewing', because('headMoved', { sha: head }), {
+    transition(now, 'reviewing', because('headMoved', { sha: head }), {
       ...mods().roundOf(now, c, st),
       ...risk,
       merge_wait: null,
@@ -343,19 +343,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function pr(r: ItemRow, v?: FactoryVerdict) {
     const from: FactoryState = r.state
     const w = db.workspace(r.workspace!)
-    if (!w?.branch) return park(r, because('noBranch', {}))
-    if (!r.sha) return park(r, because('noSha', {}))
+    if (!w?.branch) return hold(r, because('noBranch', {}))
+    if (!r.sha) return hold(r, because('noSha', {}))
     // git's origin is not the approved one (an agent's set-url): no push, no PR there till the human confirms it; the
     // human's To PR of an item parked so is refused, said why
     const to = settings.pushUrl(r.project)
     if (!to) {
       if (from === 'waiting-human') throw new HostError('refused', whyText(because('originChanged', {})))
-      return park(r, because('originChanged', {}))
+      return hold(r, because('originChanged', {}))
     }
     // no PR to open there: parked before the push, not pushed again each tick
     const { f } = settings.forge(r.project)
     if (!forgeInfo(f.kind).supported)
-      return park(r, because('other', { text: `${FORGES[f.kind].name} is not supported yet` }))
+      return hold(r, because('other', { text: `${FORGES[f.kind].name} is not supported yet` }))
     const h = settings.hostEnv()
     // git rewrites an explicit URL by the config's url.<base>.(push)insteadOf too: a rule mapping the approved URL to
     // itself is the longest match, so it wins over any other. Only for this push: the human's own keep their rules.
@@ -378,7 +378,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], pinned)
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
-    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
+    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !apply(r, from)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
     const had = store.prOf(r),
       { cx } = settings.forge(r.project, w.dir, h.env, true)
@@ -389,7 +389,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         .create(cx, w.branch)
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     const url = out?.trim().split('\n').findLast(Boolean)
-    move(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
+    transition(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
       comment: v ? tableOf(v) : null,
     })
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
@@ -401,7 +401,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (r?.state !== 'pr' || !r.comment || halted(r.project)) return
     const h = settings.hostEnv(),
       body: string = r.comment!
-    set(r, { comment: null }) // once: a failure is not retried
+    patch(r, { comment: null }) // once: a failure is not retried
     const { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env)
     await f
       .comment(cx, r.reason!, body)
@@ -447,7 +447,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
-          move(now, to, why, now.report ? { report: 0 } : {}, w),
+          transition(now, to, why, now.report ? { report: 0 } : {}, w),
           mods().credit(now, to === 'kept' ? 'helped' : 'harmed')
         ),
       )()
@@ -610,15 +610,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       || now.blocked_by !== r.blocked_by
     )
       return
-    if (dead) return parked ? undefined : park(now, dead)
+    if (dead) return parked ? undefined : hold(now, dead)
     // Parked for a dead blocker that is not dead any more (done or unlinked in the tracker, back on the line): queued
     // again by itself, still blocked; what follows clears it or says what it waits for.
     if (parked)
-      (move(now, 'queued', because('blockerBack', { keys: keys.join(', ') || 'none' })), (now = must(r.project, r.key)))
+      (transition(now, 'queued', because('blockerBack', { keys: keys.join(', ') || 'none' })),
+        (now = must(r.project, r.key)))
     try {
       mods().cycleOf(r.project, r.key, keys)
     } catch (e) {
-      return park(now, because('cycle', { text: (e as Error).message }))
+      return hold(now, because('cycle', { text: (e as Error).message }))
     } // made later, through the tickets' links
     const by = keys.length ? JSON.stringify(keys) : null // as read: what it is shown waiting for
     if (!why.size)
@@ -629,7 +630,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           'queued',
           keys.length ? `blockers cleared: ${keys.join(', ')}` : 'blockers cleared: none left',
         ),
-        set(now, { blocked: 0, ...said(null), blocked_by: by }),
+        patch(now, { blocked: 0, ...said(null), blocked_by: by }),
         void setTimeout(mods().tick)
       )
     const wait = because('blockers', { keys: [...why].map(([k, w]) => `${k} (${w})`).join(', ') })
@@ -831,7 +832,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = ok()
     if (!now) return
     const chats = mods().midChats(now)
-    move(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
+    transition(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
       merged_at: l.at,
       held_until: l.at + heldDaysOf(r.project) * 86_400_000,
       held_days: heldDaysOf(r.project),
@@ -907,7 +908,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'merged')
           return void (
-            move(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
+            transition(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
               merged_at: at,
               held_until: at + heldDaysOf(r.project) * 86_400_000,
               held_days: heldDaysOf(r.project),
@@ -922,7 +923,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const l = await landedOf(r, dir, heads, v)
         if (l === 'failed') return // undecided: not closed on a failed read
         if (l) return land(r, l, dir)
-        if (v.state === 'closed') return move(r, 'closed', whyOf(r.why))
+        if (v.state === 'closed') return transition(r, 'closed', whyOf(r.why))
         const prBase = v.base ?? undefined
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
         if (v.state !== 'open') return

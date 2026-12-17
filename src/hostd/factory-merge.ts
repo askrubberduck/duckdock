@@ -22,7 +22,7 @@ import { namedRun, runCheck } from './scripts.ts'
 
 // [factory.merge] on a pr item: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, gitEnv, halted, log, move, must, settings, store, ticketOf, verdictOf } = cx
+  const { config, db, get, gitEnv, halted, log, transition, must, settings, store, ticketOf, verdictOf } = cx
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -173,7 +173,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   async function rework(r: ItemRow, why: FactoryWhy, text: string, head?: string, attempt = false) {
     const s = mods().chat(r)
     if (!s || (attempt && !retryLeft(r))) return setWait(r, why, head)
-    move(r, 'working', why, {
+    transition(r, 'working', why, {
       merge_wait: null,
       merge_why: null,
       merge_step: null,

@@ -72,16 +72,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     ownedChat,
     kindsOf,
     log,
-    move,
+    transition,
     must,
-    park,
+    hold,
     raw,
     resultOf,
     send,
     sessions,
-    set,
+    patch,
     settings,
-    still,
+    apply,
     store,
     verdictOf,
   } = cx
@@ -135,7 +135,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const now = get(r.project, r.key)
       // A wait set meanwhile (a send whose agent failed to start at the provider, outage): the wait stands.
       if (now && now.state !== 'pr' && !OFF_LINE.includes(now.state) && !(now.wait_until! > Date.now()))
-        park(now, because('factory', { text: String((e as Error)?.message ?? e) }))
+        hold(now, because('factory', { text: String((e as Error)?.message ?? e) }))
     } finally {
       busy.delete(k)
     }
@@ -164,9 +164,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (!c || halted(r.project)) return
       const outs = await mods().outsOf(c, r.project),
         b = builderAgentOf(r, c, outs)
-      if (!b) return park(r, noBuilder(c, r.class)) // linePick's null
+      if (!b) return hold(r, noBuilder(c, r.class)) // linePick's null
       const a = b.agent
-      if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
+      if (off(a)) return hold(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
       if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
       if (r.state === 'queued') {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
@@ -175,7 +175,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
         const p = r.plan || store.movedSince(r, 'working', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
         if (p && 'why' in p) log(r, r.state, r.state, `no plan: ${p.why}`)
-        move(
+        transition(
           r,
           p && 'pick' in p ? 'planning' : 'working',
           whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
@@ -188,9 +188,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (!again && !r.race && !(p && 'pick' in p)) mods().race(r, c, b, outs) // a deep item plans, never races
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
-      if (over) return park(r, over)
+      if (over) return hold(r, over)
       const was = chat(r)
-      if (r.session && (!was || was.status === 'error')) set(r, { session: null }) // failed or gone: a new chat, in the same worktree
+      if (r.session && (!was || was.status === 'error')) patch(r, { session: null }) // failed or gone: a new chat, in the same worktree
       // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
       const state = r.state,
         on = () => must(r.project, r.key).state === state
@@ -198,7 +198,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
       if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
         if (r.session && chat(r)) await sessions.interrupt({ session: r.session }).catch(() => {}) // its chat stays where it was
-        set(r, { workspace: null, session: null })
+        patch(r, { workspace: null, session: null })
         if (!on()) return
       }
       const label = titleOf(r.prompt).replace(new RegExp(`^${r.race ?? r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
@@ -210,7 +210,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
-        set(r, { workspace: w.id })
+        patch(r, { workspace: w.id })
         if (!on()) return
       }
       if (state === 'planning') return mods().plan(r, c) // the worktree its builder takes over
@@ -230,7 +230,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           { factory: true, factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
-        set(r, {
+        patch(r, {
           session: s.id,
           builder_agent: s.agent,
           builder_asked: asked,
@@ -251,7 +251,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (halted(r.project) || (await mods().gated(r, s))) return
       const b = blocksOf(r),
         moved = chainOf(must(r.project, r.key)).at(-1)!.why
-      set(r, { prompt_ver: promptVer(b) })
+      patch(r, { prompt_ver: promptVer(b) })
       const before = moved
         ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
         : ''
@@ -282,7 +282,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (!now || at.state !== 'working' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
-    if (!c) return park(r, because('noSettings', {}))
+    if (!c) return hold(r, because('noSettings', {}))
     const defect = defectOf(at, st)
     // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
     // judges one that never comes (onSession). A candidate goes on.
@@ -298,7 +298,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         : isDoc(at) || !st.head?.sha
           ? null
           : because('candidate', { sha: st.head.sha })
-      move(r, 'claimed', why, {
+      transition(r, 'claimed', why, {
         sha: st.head?.sha ?? null,
         ...(at.already && !already && { already: null }),
         lessons: JSON.stringify(
@@ -307,10 +307,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
       return step(r)
     }
-    if (!retryLeft(r) || halted(r.project)) return park(r, because('defect', { text: defect }))
+    if (!retryLeft(r) || halted(r.project)) return hold(r, because('defect', { text: defect }))
     if (await mods().gated(r, s)) return
     const retry = said(because('retry', { text: defect }))
-    set(r, { attempts: r.attempts + 1, ...retry })
+    patch(r, { attempts: r.attempts + 1, ...retry })
     log(r, r.state, r.state, retry.reason)
     await send(
       r,
@@ -322,40 +322,40 @@ export function createLine(cx: Deps, mods: () => Ctx) {
 
   // Past its claim the line acts here alone (tick, each turn_end and a halt's end call it). Each call reads the item as
   // stored now, its limits, the halt and its reviewer chat, and acts on that; every act after an await is preceded
-  // by still(). What changed meanwhile is the next call's to see.
+  // by apply(). What changed meanwhile is the next call's to see.
   async function step(at: ItemRow) {
     const r = get(at.project, at.key)
     if (!r || (!STEPPED.includes(r.state) && r.state !== 'planning')) return
     const c = config(r.project)
     const over = overOf(r, c)
-    if (over) return park(r, over)
+    if (over) return hold(r, over)
     if (halted(r.project)) return // planning, claimed and reviewing wait for the halt to end
     if (r.state === 'planning') return mods().plan(r, c!)
     if (r.state === 'claimed') {
       const direct = !seatsOf(r, c!, isDoc(r))
       const st = await sessions.workspaceStatus({ id: r.workspace! })
-      if (!still(r, 'claimed')) return
+      if (!apply(r, 'claimed')) return
       // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
       // human here, a reviewed item after its pass (settle)
       const hit = isDoc(r)
         ? null
         : await mods().touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED)
-      if (!still(r, 'claimed')) return
+      if (!apply(r, 'claimed')) return
       if (hit) mods().raiseClass(r)
       // done already, unreviewed: the human's (no PR of no commits)
       const already = alreadyOf(r)
-      if (direct) return hit ? park(r, hit) : already ? park(r, because('already', { ref: already.ref })) : mods().pr(r)
+      if (direct) return hit ? hold(r, hit) : already ? hold(r, because('already', { ref: already.ref })) : mods().pr(r)
       // Only a clean tree is reviewed: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
-      if (st.dirty && !isDoc(r)) return park(r, because('dirty', { n: st.dirty }))
+      if (st.dirty && !isDoc(r)) return hold(r, because('dirty', { n: st.dirty }))
       const risk = await mods().riskOf(r, c!, st, r.sha, hit)
-      if (!still(r, 'claimed')) return
-      move(r, 'reviewing', null, { ...roundOf(r, c, st), ...risk })
+      if (!apply(r, 'claimed')) return
+      transition(r, 'reviewing', null, { ...roundOf(r, c, st), ...risk })
       viewsAt(r, 'accept')
       return again(r)
     }
     if (c!.check?.length && !isDoc(r) && r.check_out === null) return check(r, c!.check)
-    if (!reviewerOrder(c, 'claude').length) return park(r, because('poolOff', {})) // out ones wait; off ones never come back
+    if (!reviewerOrder(c, 'claude').length) return hold(r, because('poolOff', {})) // out ones wait; off ones never come back
     const s = reviewerOf(r),
       v = verdictOf(r, r.round, r.seat)
     // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
@@ -367,8 +367,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     if (s && settled(s.status) && !v && canReplace(s) && (await mods().outFor(s.agent, r.project, s.id))) {
       const e = await mods().seat(r, c!)
-      if (!e || !still(r, 'reviewing') || !canReplace(s)) return
-      set(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
+      if (!e || !apply(r, 'reviewing') || !canReplace(s)) return
+      patch(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
       sessions.clearLimit(s.id)
       log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s.agent} out, to ${e.agent}`)
       return again(r)
@@ -377,7 +377,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // the seat's first chat, or the one before failed: a new one, of the pool entry the seat takes now
       const b = chat(r),
         e = await mods().seat(r, c!)
-      if (!e || !still(r, 'reviewing')) return
+      if (!e || !apply(r, 'reviewing')) return
       const n = await sessions.create(
         {
           workspace: r.workspace!,
@@ -396,26 +396,26 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
         },
       )
-      set(r, { reviewer: n.id, reviewer_agent: e.agent, reviewer_fallback: e.fallback })
+      patch(r, { reviewer: n.id, reviewer_agent: e.agent, reviewer_fallback: e.fallback })
       return again(r)
     }
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
     if (!settled(s.status) || (!v && (sessions.limitOf(s.id) || r.wait_until! > Date.now()))) return
     const n = reviewNext(r, !!v, () => !!db.lastEvent(s.id, 'user')) // a new chat (a fallback's) gets the brief
-    if ('cut' in n) set(r, { review_turns: r.review_sent })
-    if (n.to === 'park') return park(r, n.reason)
+    if ('cut' in n) patch(r, { review_turns: r.review_sent })
+    if (n.to === 'park') return hold(r, n.reason)
     if (n.to === 'settle') {
-      if (r.wait_until) set(r, { wait_until: null })
+      if (r.wait_until) patch(r, { wait_until: null })
       if (!v!.pass || r.seat + 1 >= seatsOf(r, c!, isDoc(r))) return settle(r, v!)
       // passed with a seat left: the next reviewer, the same round
       const k = r.seat + 1
-      set(r, { seat: k, ...NO_REVIEWER, review_sent: 0, review_turns: 0 })
+      patch(r, { seat: k, ...NO_REVIEWER, review_sent: 0, review_turns: 0 })
       log(r, r.state, r.state, `reviewer ${k} passed, reviewer ${k + 1} next`)
       return again(r)
     }
     const text = n.text === 'remind' ? REMIND : briefOf(r)
-    set(r, { review_sent: r.review_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
+    patch(r, { review_sent: r.review_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text, n.text === 'remind' ? 'remind' : 'review')
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
@@ -441,14 +441,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // again. A flake (runCheck) passes, its files recorded.
   async function check(r: ItemRow, names: string[]) {
     const dir = db.workspace(r.workspace!)?.dir
-    if (!dir) return park(r, because('workspaceGone', {}))
+    if (!dir) return hold(r, because('workspaceGone', {}))
     store.dropFlakes(r) // a restart's: this run of the round's check records its own
     const out = await runCheck(settings, r.project, names, dir, limits.factoryCheckMs)
-    if (!still(r, 'reviewing')) return
+    if (!apply(r, 'reviewing')) return
     if (!out.failed) {
       raw.transaction(() => {
         for (const f of out.flaky ?? []) store.putFlake(r, f.file)
-        set(r, { check_out: out.tail })
+        patch(r, { check_out: out.tail })
       })()
       if (out.flaky)
         log(
@@ -461,10 +461,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const how = `${out.failed.name}: ${out.failed.how}`,
       what = because('checkFailed', { how })
-    if (!retryLeft(r)) return park(r, what)
+    if (!retryLeft(r)) return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+    transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     await send(
       r,
       s.id,
@@ -478,15 +478,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // fail goes back to the builder with what failed.
   async function settle(r: ItemRow, v: FactoryVerdict) {
     const st = await sessions.workspaceStatus({ id: r.workspace! })
-    if (!still(r, 'reviewing')) return
+    if (!apply(r, 'reviewing')) return
     const o = settleOf(r, v, st)
-    if (o.to === 'park') return park(r, o.reason)
+    if (o.to === 'park') return hold(r, o.reason)
     if (o.to === 'deliver') return mods().deliver(r)
     if (o.to === 'pr') {
       // a protected path: reviewed, then the human's (resolve to pr carries this verdict)
       const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
-      if (!still(r, 'reviewing')) return
-      if (hit) return park(r, hit)
+      if (!apply(r, 'reviewing')) return
+      if (hit) return hold(r, hit)
       const w = mods().raced(r)
       if (w && w !== r)
         return void serial(w, async () => (alreadyOf(w) ? mods().doneAlready(w) : await mods().pr(w, v)))
@@ -500,14 +500,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
-    set(r, { doc: null }) // failed: never judged again, parked and queued again or not
+    patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
     const chain = chainOf(r),
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
     if (d) return await diverge(r, config(r.project)!, chain, d, what)
-    if (!retryLeft(r)) return park(r, what)
+    if (!retryLeft(r)) return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+    transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
   // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
@@ -569,13 +569,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       next = order.length > 0 && 'pick' in p && p.pick
     const models = (xs: { agent: string; model?: string | null }[]) =>
       [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
-    if (!row || !next) return park(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) }))
+    if (!row || !next) return hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) }))
     // stopped while the item holds them: a turn cut short charges the item still
     if (r.reviewer) await sessions.interrupt({ session: r.reviewer }).catch(() => {})
     if (r.session) await sessions.archive({ session: r.session }).catch(() => {})
     if (must(r.project, r.key).state !== r.state) return // moved meanwhile (the human's stop, say)
     const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
-    move(r, 'working', what, {
+    transition(r, 'working', what, {
       attempts: 0,
       stall: 0,
       session: null,
@@ -628,11 +628,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       )
         return
       const o = await mods().outFor(s.agent, r.project, s.id)
-      if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
+      if (o) return void patch(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
       const why = whyOf(r.why),
         out = why?.code === 'outage' ? why.args.err : undefined
-      set(r, { wait_until: null, ...(out !== undefined && said(null)) })
+      patch(r, { wait_until: null, ...(out !== undefined && said(null)) })
       if (out === undefined) return judgeNow(r)
       await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`, 'notice')
     })
@@ -710,7 +710,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (!isDoc(r)) throw new Error(`factory_result: ${r.key} is a code task: commit your work instead`)
         const text = settings.redact(p.text, sessions.secrets(id)) // as the chat's events are: it is shown and sent out
         raw.transaction(() =>
-          set(r, {
+          patch(r, {
             doc: store.putResult(r, text),
           }),
         )()
@@ -725,7 +725,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (isDoc(r))
           throw new Error(`factory_already: ${r.key} is a document task: hand in its result with factory_result`)
         const red = (x: string) => settings.redact(x, sessions.secrets(id))
-        set(r, { already: JSON.stringify({ ref: red(p.ref.replace(/\s+/g, ' ').trim()), evidence: red(p.evidence) }) }) // ref: one line, it goes into the why
+        patch(r, {
+          already: JSON.stringify({ ref: red(p.ref.replace(/\s+/g, ' ').trim()), evidence: red(p.evidence) }),
+        }) // ref: one line, it goes into the why
         return {}
       },
       // The reviewer's answer: only its own item's, while reviewing, once a round. Checked whole before it is
