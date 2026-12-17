@@ -1,6 +1,6 @@
 // A factory journal row (FactoryLog) in words, the same in the app's log and the TUI's log box: its time, its key (#run
 // past the first), then segments, each its text and role ('text': the plain colour). The words read hostd's reasons
-// (factory-line, factory-release); a reason none of them names reads as a move: from → to  reason · by who. A project's
+// (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who. A project's
 // events (FactoryEvent: halt, release, provider) read the same, no key; journal merges both by time for either client.
 import { t } from '../i18n/index.ts'
 import type { FactoryEvent, FactoryLog, FactoryState } from '../protocol.ts'

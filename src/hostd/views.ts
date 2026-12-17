@@ -20,7 +20,7 @@ type Vars = { ticket: string; range: string; stage: ViewState['stage'] }
 type Serve = { child: ChildProcess | null; port: number; ready: Promise<number>; stopped?: boolean }
 
 // tell: changed, a build in dir started or ended (its workspace's views moved); ended, what a build's owner says of
-// its end (server.ts, factory-line.ts), to every client.
+// its end (server.ts, factory-views.ts), to every client.
 export function createViews(
   settings: Settings,
   adapters: (a: AgentKind) => AdapterFactory,

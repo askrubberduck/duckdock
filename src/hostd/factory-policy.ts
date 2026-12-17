@@ -27,12 +27,15 @@ import {
   type AgentUsage,
   type FactoryAcceptor,
   type FactoryAdmission,
+  type FactoryCriterion,
+  type FactoryKind,
   type FactoryKindSettings,
   type FactoryNext,
   type FactoryReview,
   type FactoryRoute,
   type FactorySettings,
   type LineConfig,
+  type Params,
   type FactoryState,
   type FactoryVerdict,
   type FactoryWhy,
@@ -57,6 +60,7 @@ import type { FactorySwitches } from './db.ts'
 import type {
   Asking,
   By,
+  Charge,
   DecisionRow,
   ItemRow,
   LogRow,
@@ -68,6 +72,7 @@ import type {
 } from './factory-store.ts'
 import { whyOf } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
+import { priceOf } from './prices.ts'
 
 const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings & LineConfig
@@ -1085,3 +1090,88 @@ export function probed(e: Pick<Out, 'waits'>, u: Omit<AgentUsage, 'fetchedAt'>, 
 }
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until
+// An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
+export const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
+// A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
+const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
+  e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
+export const NONE: Charge = { usd: 0, in: 0, out: 0, cacheRead: 0 }
+// A turn's charge: its dollars and its tokens, summed over its usage rows.
+export const chargeOf = (e: Extract<SessionEvent, { type: 'turn_end' }>): Charge =>
+  (e.usage ?? []).reduce(
+    (c, u) => ({
+      ...c,
+      in: c.in + u.tokens.in,
+      out: c.out + u.tokens.out,
+      cacheRead: c.cacheRead + u.tokens.cacheRead,
+    }),
+    { ...NONE, usd: costOf(e) },
+  )
+// A turn's charge on its item: the item's dollars, and its run's dollars and tokens.
+export const paid = (
+  r: Pick<ItemRow, 'cost_usd' | 'spent' | 'tokens_in' | 'tokens_out' | 'cache_read'>,
+  c: Charge,
+) => ({
+  cost_usd: r.cost_usd + c.usd,
+  spent: r.spent + c.usd,
+  tokens_in: (r.tokens_in ?? 0) + c.in,
+  tokens_out: (r.tokens_out ?? 0) + c.out,
+  cache_read: (r.cache_read ?? 0) + c.cacheRead,
+})
+// What the reviewer judges: the task's own criteria (else the task itself), its kind's own ([factory.kinds]), and two
+// that always hold for its done (doc: a document). ids c1, c2, ...
+export const criteriaOf = (
+  own: string[],
+  kind: FactoryKind = 'code',
+  extra: string[] = [],
+  doc = kind !== 'code',
+): { id: string; text: string }[] =>
+  [
+    ...(own.length ? own : ['the task in the prompt is done']),
+    ...extra,
+    ...(!doc
+      ? [
+          'tests and checks are not weakened (no stubs, skips, return true)',
+          'changes stay within the task (Out of scope untouched)',
+        ]
+      : [
+          'its conclusions rest on sources or data, not on assumptions',
+          "it answers the task's question, and nothing outside the task",
+        ]),
+  ].map((text, i) => ({ id: `c${i + 1}`, text }))
+// One of the two criteria that always hold for the item's done: never disputed, never dropped (6b).
+export const fixedCriterion = (r: Pick<ItemRow, 'kind' | 'done'>, text: string) =>
+  criteriaOf([], r.kind, [], isDoc(r))
+    .slice(-2)
+    .some((x) => x.text === text)
+// A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
+// redacted (stored as the chat's events are: shown, indexed and sent out). Its notes too. Errors go back to the tool.
+export function checkCriteria(
+  want: { id: string; text: string }[],
+  p: Pick<Params<'factory.verdict'>, 'criteria'>,
+  redact: (s: string) => string,
+): FactoryCriterion[] {
+  const seen = new Map<string, FactoryCriterion>()
+  for (const o of p.criteria) {
+    const w = want.find((y) => y.id === o.id)
+    if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`)
+    if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`)
+    const evidence = o.evidence ? redact(o.evidence.trim()) : ''
+    if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`)
+    seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence })
+  }
+  const missing = want.filter((y) => !seen.has(y.id)).map((y) => y.id)
+  if (missing.length) throw new Error(`factory_verdict: missing criteria ${missing.join(', ')}`)
+  return want.map((y) => seen.get(y.id)!)
+}
+export const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>` // agents' text, framed for the watch
+export const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
+export const tableOf = (v: FactoryVerdict) =>
+  [
+    `duckdock factory review, round ${v.round} at ${v.sha ?? '?'}: ${v.pass ? 'all criteria pass' : 'failed'}`,
+    '',
+    '| | Criterion | Evidence |',
+    '|---|---|---|',
+    ...v.criteria.map((c) => `| ${c.pass ? 'pass' : 'FAIL'} | ${cell(c.text)} | ${cell(c.evidence)} |`),
+    ...(v.notes.trim() ? ['', v.notes.trim()] : []),
+  ].join('\n')

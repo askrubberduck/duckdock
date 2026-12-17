@@ -11,8 +11,7 @@ import {
   titleOf,
 } from '../protocol.ts'
 import { backendOf, word } from './decide.ts'
-import { data } from './factory-line.ts'
-import { closestLesson, gist, lessonModel, wordsOf } from './factory-policy.ts'
+import { closestLesson, data, gist, lessonModel, wordsOf } from './factory-policy.ts'
 import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'

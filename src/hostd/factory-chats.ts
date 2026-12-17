@@ -2,8 +2,20 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
 import { because, FACTORY_WATCH, type Session, type SessionEvent, type SessionId } from '../protocol.ts'
-import { chargeOf, NO_REVIEWER, NONE, paid } from './factory-line.ts'
-import { actAfter, backoff, isDoc, overOf, roleAcceptor, watchLog, watchNote, type Act } from './factory-policy.ts'
+import {
+  actAfter,
+  backoff,
+  chargeOf,
+  isDoc,
+  NO_REVIEWER,
+  NONE,
+  overOf,
+  paid,
+  roleAcceptor,
+  watchLog,
+  watchNote,
+  type Act,
+} from './factory-policy.ts'
 import { askingOf, askOf, said, type Charge, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'

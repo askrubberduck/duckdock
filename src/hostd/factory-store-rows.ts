@@ -137,7 +137,7 @@ export type ItemRow = {
 // once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
 // why: the summary of the failures that moved the run to it.
 export type ChainStep = { round: number; agent?: AgentKind; model?: string | null; why?: string }
-// A turn's charge on its run: its dollars and tokens (factory-line.ts chargeOf).
+// A turn's charge on its run: its dollars and tokens (factory-policy.ts chargeOf).
 export type Charge = { usd: number; in: number; out: number; cacheRead: number }
 export type RunRow = Pick<
   ItemRow,
