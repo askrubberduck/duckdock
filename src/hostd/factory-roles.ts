@@ -314,9 +314,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   // product:<role> or the human (product:<role>): who says so, to a builder.
   const productOf = (by: string) =>
-    by.startsWith('decide:') ? "the factory's decision model" : (/product:([\w-]+)/.exec(by)?.[1] ?? 'the product')
-  const productName = (by: string) =>
     by.startsWith('decide:')
+      ? "the factory's decision model"
+      : by.startsWith('opinion:')
+        ? "the factory's second-opinion model"
+        : (/product:([\w-]+)/.exec(by)?.[1] ?? 'the product')
+  const productName = (by: string) =>
+    /^(decide|opinion):/.test(by)
       ? productOf(by)
       : `${productOf(by)}, this project's product${by.startsWith('the human') ? ' (confirmed by the human)' : ''},`
   const questionOf = (q: { question: string; options?: AskOption[] }) =>

@@ -1,10 +1,11 @@
 // Fast decisions and the tracker writes (factory-gate.ts, factory-product.ts decide): typed questions to the decide
 // model before the product or the human, and a line chat's tracker writes through the gate. Scripted agents, a fake
 // gh, a fake decide service, the tracker as a relaying client.
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import * as claude from '../adapters/claude.ts'
 import {
   type FactoryDecision,
   type FactoryItem,
@@ -409,6 +410,46 @@ describe('fast decisions', () => {
     expect((await item('ENG-1')).dispute).toMatchObject({ criterion: 'c1', why: 'not needed' })
     expect(((await item('ENG-1')).dispute as { verdict?: string }).verdict).toBeUndefined()
     expect(pmSent()).toBe(0)
+  }, 40_000)
+
+  test("dispute: decide's keep not admitted, the opinion row's model asked next; its sure keep keeps the criterion", async () => {
+    const real = { ...claude },
+      asked: string[] = []
+    void mock.module('../adapters/claude.ts', () => ({
+      ...real,
+      oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
+        asked.push(o.model ?? ''),
+        { text: JSON.stringify({ answer: 'keep', reason: 'the ticket asks for it' }), usd: 0.001 }
+      ),
+    }))
+    try {
+      const l = await disputed([]),
+        { c, p, token, item, reasons, pmSent, fast } = l
+      await c.call('settings.setLocal', {
+        project: p.id,
+        patch: { tasks: { opinion: { models: [{ agent: 'claude', model: 'o-m' }], other: false } } },
+      })
+      answers = () => ({ keep: { choice: 'keep', p: 0.96 } })
+      await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'done in the proxy' })
+      await until(
+        async () => (((await item('ENG-1')).dispute as { verdict?: string } | null)?.verdict === 'keep' ? true : null),
+        10_000,
+        'kept',
+      )
+      expect(asked.every((m) => m === 'o-m') && asked.length > 0).toBe(true)
+      expect((await fast(2)).map((d) => [d.by, d.outcome])).toEqual([
+        [`decide:${DECIDE}`, 'shadow'],
+        ['opinion:claude:o-m', 'applied'],
+      ])
+      expect(await reasons()).toContain('dispute kept by opinion:claude:o-m')
+      ;(await until(() => l.a.emits[1] ?? null, 10_000, 'turn 2'))({ type: 'turn_complete' })
+      expect(await until(() => l.a.sends[2] ?? null, 10_000, 'the builder told')).toContain(
+        "the factory's second-opinion model keeps criterion c1: meet it",
+      )
+      expect(pmSent()).toBe(0)
+    } finally {
+      void mock.module('../adapters/claude.ts', () => real) // the worker's next file gets the real one
+    }
   }, 40_000)
 
   test("question route: a sure role (admitted) sends it to that role; not admitted, shadow, the product's", async () => {

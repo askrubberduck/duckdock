@@ -833,6 +833,11 @@ test("rungsOf: a matter's steps in one order, the same for the app and the TUI",
       { fast, product: decision({ outcome: 'confirm', verdict: 'go', watch, pending: true }) },
       { fast: [], product: decision({ outcome: 'confirmed', verdict: 'go' }) },
       { fast: [], product: decision({ verdict: 'go', watch }) },
+      // a dispute's keep from the opinion row's model: its rung names it, not decide
+      {
+        fast: [{ ...decision({ by: 'opinion:claude:o-m', verdict: 'keep' }), question: 'keep' as const }],
+        product: undefined,
+      },
     ].map(steps),
   ).toEqual([
     'decide settled:decide',
@@ -842,6 +847,7 @@ test("rungsOf: a matter's steps in one order, the same for the app and the TUI",
     'decide product watch:ok human…',
     'product human',
     'product watch:ok settled:go · product + watch',
+    'decide settled:keep · second opinion',
   ])
 })
 

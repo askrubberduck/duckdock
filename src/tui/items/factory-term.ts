@@ -92,7 +92,7 @@ export function stageRungs(
     cells:
       r.kind === 'decide'
         ? [
-            [`${t('factory.by.decide')} `, C.dim],
+            [`${r.who} `, C.dim],
             ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
               const admitted = x.outcome !== 'shadow',
                 p = x.p ?? 0

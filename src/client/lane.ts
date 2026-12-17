@@ -954,9 +954,9 @@ export const reviewLine = (r: FactoryReview) =>
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
-// A journal move's by as the screens say it: the human → you, decide:<spec> → decide, product:<role> → product +
-// watch (a product's decision takes effect only past its watch), role:<name> → the name, a rule as is; then its p
-// (.96). null, the line's own move: ''.
+// A journal move's by as the screens say it: the human → you, decide:<spec> → decide, opinion:<spec> → second
+// opinion, product:<role> → product + watch (a product's decision takes effect only past its watch), role:<name> →
+// the name, a rule as is; then its p (.96). null, the line's own move: ''.
 export const fp = (p: number) => {
   const n = Math.round(p * 100)
   return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
@@ -969,11 +969,13 @@ export function byText(by: string | null, p: number | null): string {
       ? t('factory.by.human')
       : k === 'decide'
         ? t('factory.by.decide')
-        : k === 'product'
-          ? t('factory.by.product')
-          : k === 'role'
-            ? name!
-            : by
+        : k === 'opinion'
+          ? t('factory.by.opinion')
+          : k === 'product'
+            ? t('factory.by.product')
+            : k === 'role'
+              ? name!
+              : by
   return p == null ? who : `${who} ${fp(p)}`
 }
 
@@ -996,27 +998,29 @@ export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 
   const d = s.product
   return d?.pending ? 'you' : d?.outcome === 'asked' ? 'product' : d?.outcome === 'watching' ? 'watch' : null
 }
-// A matter's rungs in order (stagesOf), the same in both clients: decide's answers; the product's decision (now: it
+// A matter's rungs in order (stagesOf), the same in both clients: the fast answers (who: their models' byText, decide
+// or second opinion); the product's decision (now: it
 // decides); the watch's answer on it (now: it watches, an answer in already or not); the human's (now: it waits for them, else their answer); else
 // settled, its verdict and who.
 export type Rung =
-  | { kind: 'decide' }
+  | { kind: 'decide'; who: string }
   | { kind: 'product' | 'human'; d: FactoryDecision; now: boolean }
   | { kind: 'watch'; d: FactoryDecision; w: FactoryDecision['watch']; now: boolean }
   | { kind: 'settled'; what: string }
 export function rungsOf(s: ReturnType<typeof stagesOf>): Rung[] {
   const d = s.product,
-    who = decidingOf(s)
+    who = decidingOf(s),
+    fast = [...new Set(s.fast.map((x) => byText(x.by, null)))].join(' · ') || t('factory.by.decide')
   if (!d)
     return [
-      ...(s.fast.length > 0 ? [{ kind: 'decide' } as const] : []),
+      ...(s.fast.length > 0 ? [{ kind: 'decide', who: fast } as const] : []),
       {
         kind: 'settled',
-        what: [s.fast.find((x) => answerWord(x.verdict))?.verdict, t('factory.by.decide')].filter(Boolean).join(' · '),
+        what: [s.fast.find((x) => answerWord(x.verdict))?.verdict, fast].filter(Boolean).join(' · '),
       },
     ]
   const rungs: (Rung | false)[] = [
-    s.fast.length > 0 && { kind: 'decide' },
+    s.fast.length > 0 && { kind: 'decide', who: fast },
     { kind: 'product', d, now: who === 'product' },
     (who === 'watch' || !!d.watch) && { kind: 'watch', d, w: d.watch, now: who === 'watch' },
     who === 'you' || ANSWERED.includes(d.outcome)
