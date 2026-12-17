@@ -43,6 +43,7 @@ import {
   type TodoItem,
   whyText,
   prNumber,
+  isHeldWait,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
@@ -265,13 +266,14 @@ const refinePrompt = (i: FactoryItem) =>
 export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
   startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
 // A why (FactoryItem.why, mergeWhy, releaseWhy) as the screens say it: its code's phrase with its args, those hostd
-// words by a fixed set in the language too (by the human, how done or canceled).
+// words by a fixed set in the language too (by the human, how done or canceled, headHeld's wait).
 export const whyLine = (w: FactoryWhy | null | undefined) =>
   w
     ? t(`factory.why.${w.code}`, {
         ...w.args,
         ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
         ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
+        ...(w.code === 'headHeld' && isHeldWait(w.args.wait) && { wait: t(`factory.why.held.${w.args.wait}`) }),
       })
     : ''
 // The merge's, the release's wait, after where it stands.

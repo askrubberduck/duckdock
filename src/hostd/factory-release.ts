@@ -876,7 +876,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
               const l = await landedOf(r, x.path, heads)
               if (l && l !== 'failed') await mods().serial(r, () => land(r, l, x.path))
             })
-    // Each PR's facts are read every poll; the head alone merges, the rest met wait for it (mergeHead: a stuck one yields).
+    // Each PR's facts are read every poll; the head alone merges, the rest met wait for it (mergeHead: a stuck or held one
+    // yields).
     const queue = mods().mergeQueue(),
       mergeHeads: Partial<Record<ProjectId, string>> = {}
     for (const { id } of db.projects())

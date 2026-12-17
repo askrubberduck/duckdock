@@ -12,8 +12,10 @@ import {
   factoryClasses,
   FACTORY_CLASS,
   FACTORY_DEFAULTS as DEFAULTS,
+  FACTORY_HEAD,
   FACTORY_KINDS,
   FACTORY_REVISE,
+  factOf,
   FACTORY_ROUTE,
   landed,
   OFF_LINE,
@@ -38,6 +40,7 @@ import {
   type ProjectId,
   type SessionEvent,
   seatsFor,
+  whyText,
 } from '../protocol.ts'
 import {
   blockerCleared,
@@ -56,6 +59,7 @@ import type {
   DecisionRow,
   ItemRow,
   LogRow,
+  MergeStep,
   Out,
   ProviderWas,
   RunRow,
@@ -709,7 +713,9 @@ export const mergeBlockers = (
     const w = blockerWhy(k, rows.get(k), l ? (blockerCleared(l) ? null : l.state || l.category) : null)
     return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
   })
-// A merge wait that no poll ends by itself: red CI, the human's (M4–M8) or a blocker's. Its PR yields the head.
+// A merge wait that no poll ends by itself: red CI, the human's (M4–M8), a blocker's, or the head's own that no
+// builder takes (no chat or no attempt left: a failed base test, a conflict, behind), or a held head's (headHeld). Its
+// PR yields the head.
 const STUCK = new Set([
   'M3test',
   'M4',
@@ -722,12 +728,70 @@ const STUCK = new Set([
   'M7changed',
   'M8',
   'blockers',
+  'conflict',
+  'behind',
+  'headHeld',
 ])
 const stuck = (w: FactoryWhy | null) => !!w && (STUCK.has(w.code) || (w.code === 'M3' && Number(w.args.failing) > 0))
+// A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
+export const waitCode = (w: FactoryWhy | null) => w && (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code))
 // The head of a project's merge queue (keys, in mergeQueueOf's order; waitOf: each one's wait at the last poll): the
 // first not stuck; all stuck, the first.
 export const mergeHead = (keys: readonly string[], waitOf: (key: string) => FactoryWhy | null) =>
   keys.find((k) => !stuck(waitOf(k))) ?? keys[0]
+// The step a merge wait counts in (MergeStep.code): pending (M1, M2, M3 pending: one budget), blocked (M9 but no
+// conflict), conflict (M9 conflicting too), gh (ghWait, ghFailed); else its waitCode.
+const stepCode = (w: FactoryWhy | null) => {
+  const f = factOf(w)
+  if (!w) return null
+  if (w.code === 'ghWait' || w.code === 'ghFailed') return 'gh'
+  if (f === 'M1' || f === 'M2' || (f === 'M3' && w.code !== 'M3test' && !Number(w.args.failing))) return 'pending'
+  if (f === 'M9') return w.args.state === 'conflicting' ? 'conflict' : 'blocked'
+  return waitCode(w)
+}
+// A pr item's merge step after a poll at sha whose wait is w (prev: the last one; head: it heads the queue now). The
+// same step goes on; another begins now, or goes on (since, fails) if it was the step before and ended within
+// FACTORY_HEAD.sameMs. since restarts as it becomes the head: its deadline counts from then. A new sha begins anew.
+// held: the head yields (headHeldOf); off the head it stays held while its wait is met or the same step, as the head's
+// own waits (updating, gh, a failed base test) end as it leaves the head; another fact ends it.
+export const mergeStepOf = (
+  prev: MergeStep | null,
+  sha: string,
+  w: FactoryWhy | null,
+  head: boolean,
+  now: number,
+): MergeStep => {
+  const p = prev?.sha === sha ? prev : null,
+    code = stepCode(w)
+  if (!head && p?.held && (!w || w.code === 'mergeQueue' || code === p.code)) return { ...p, head: false }
+  const same = !!p && p.code === code,
+    back = !same && p?.was?.code === code && now - p.was.at <= FACTORY_HEAD.sameMs ? p.was : null,
+    fails = code === 'gh' ? (same ? p!.fails : (back?.fails ?? 0)) + 1 : 0,
+    since = head && !p?.head ? now : same ? p!.since : (back?.since ?? now),
+    was = same ? p!.was : p?.code ? { code: p.code, since: p.since, fails: p.fails, at: now } : undefined
+  return { sha, code, since, fails, head, held: head && headHeldOf(w, since, fails, now), ...(was && { was }) }
+}
+// The queue's head waiting on w since since (fails: gh failures in a row) yields to the next PR (FACTORY_HEAD): others'
+// checks or GitHub's review pending, GitHub's merge blocked but no conflict, its own update, gh failing; at once on a
+// wait of its own that no builder takes.
+export const headHeldOf = (w: FactoryWhy | null, since: number, fails: number, now: number) => {
+  if (w && (w.code === 'M3test' || w.code === 'conflict' || w.code === 'behind')) return true
+  const c = stepCode(w)
+  if (c === 'gh') return fails >= FACTORY_HEAD.ghFails
+  const ms =
+    c === 'pending'
+      ? FACTORY_HEAD.pendingMs
+      : c === 'blocked'
+        ? FACTORY_HEAD.blockedMs
+        : c === 'updating'
+          ? FACTORY_HEAD.updatingMs
+          : null
+  return ms !== null && now - since >= ms
+}
+// The wait a pr item shows after a poll (w: its own; was: the one it showed; s: its step; head: it heads the queue): a
+// held head's headHeld with its step, unless its wait is stuck by itself; one held off the head keeps what it showed.
+export const shownWait = (s: MergeStep, w: FactoryWhy | null, was: FactoryWhy | null, head: boolean) =>
+  !s.held ? w : !head ? (was ?? w) : w && !stuck(w) ? because('headHeld', { wait: String(s.code) }) : w
 // [factory.merge] serial: a code item starts only while its project has no item in pr (inPr: its count).
 export const serialHolds = (serial: boolean | undefined, doc: boolean, inPr: number) => !!serial && !doc && inPr > 0
 

@@ -1,27 +1,28 @@
 import { ttlCache } from '../cache.ts'
 import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { sha256 } from '../kit.ts'
-import {
-  because,
-  factOf,
-  whyText,
-  FACTORY_PROTECTED,
-  mergeQueueOf,
-  type FactoryMerge,
-  type FactoryWhy,
-} from '../protocol.ts'
+import { because, whyText, FACTORY_PROTECTED, mergeQueueOf, type FactoryMerge, type FactoryWhy } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
 import { FP } from './factory-gate.ts'
-import { mergeBlockers, mergeFirstWait, seatsOf, specOf } from './factory-policy.ts'
+import {
+  mergeBlockers,
+  mergeFirstWait,
+  mergeStepOf,
+  retryLeft,
+  seatsOf,
+  shownWait,
+  specOf,
+  waitCode,
+} from './factory-policy.ts'
 import { detached, gitRun, type Fetched } from './factory-release.ts'
-import { keysOf, whyOf, type ItemRow } from './factory-store.ts'
+import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
-import { namedRun, runNamed } from './scripts.ts'
+import { namedRun, runCheck } from './scripts.ts'
 
 // [factory.merge] on a pr item: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, gitEnv, halted, log, move, must, park, settings, store, ticketOf, verdictOf } = cx
+  const { config, db, get, gitEnv, halted, log, move, must, settings, store, ticketOf, verdictOf } = cx
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -93,16 +94,29 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     // merge commit; its new head is rereview's, which keeps the review on the same patch).
     const base = v.base || r.base || db.workspace(r.workspace!)?.baseBranch || 'main',
       mine = !head || head === r.key
-    if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base)
+    if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base, head)
     if (mine && !wait && (await behind(dir, settings.remote(r.project), base, r.sha!, fetched))) {
       // a forge that cannot update it (GitLab's rebase would rewrite it): its builder merges the base in
-      if (!f.caps.includes('updateBranch')) return conflict(r, base, true)
+      if (!f.caps.includes('updateBranch')) return conflict(r, base, head, true)
       wait = await f.updateBranch(cx, r.reason!).then(
         () => because('updating', { base }),
         (e) => because('ghFailed', { text: err(e) }),
       )
     }
-    if (mine && !wait && m.test?.length) wait = await baseTest(r, m.test, dir)
+    if (mine && !wait && m.test?.length) {
+      const t = await baseTest(r, m.test, dir),
+        now = get(r.project, r.key)
+      // the test is long: the item may have moved meanwhile
+      if (now?.state !== 'pr' || now.run !== r.run || now.sha !== r.sha || halted(r.project)) return
+      if (t)
+        return rework(
+          now,
+          because('M3test', { sha: r.sha!.slice(0, 12), how: t.how }),
+          `duckdock factory: the merge test failed on your PR at ${r.sha!.slice(0, 12)} (${t.how}). Its output's end:\n\n---\n${t.tail || '(no output)'}\n---\n\nFix it on this branch, commit, leave the tree clean, then stop.`,
+          head,
+          true,
+        )
+    }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
@@ -113,13 +127,14 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
         wait = because('ghFailed', { text: err(e) })
       }
     }
-    setWait(r, wait)
+    setWait(r, wait, head)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
-  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by the
-  // sha, the project and all the run executes (namedRun: shell, commands, cwds; each step's env as it resolves now, a
-  // failure to resolve as its text), hashed: the env holds secrets. runNamed still resolves each step's env as it starts.
-  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000, 500)
+  // its own after the setup, a flake rerun once (runCheck). null: passed; else the failed step and the output's tail; a
+  // checkout that failed: tried at the next poll. Kept by the sha, the project and all the run executes (namedRun:
+  // shell, commands, cwds; each step's env as it resolves now, a failure to resolve as its text), hashed: the env holds
+  // secrets. runNamed still resolves each step's env as it starts.
+  const tested = ttlCache<Promise<{ how: string; tail: string } | null | undefined>>(86_400_000, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
@@ -135,11 +150,13 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const k = sha256(JSON.stringify([sha, r.project, run.shell, steps]))
     const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>
-        runNamed(settings, r.project, names, wt, limits.factoryCheckMs, true),
+        runCheck(settings, r.project, names, wt, limits.factoryCheckMs, true),
       )
       if (!o) return undefined
-      log(r, 'pr', 'pr', o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}`)
-      return o.failed ? because('M3test', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) : null
+      for (const f of o.flaky ?? []) store.putFlake(r, f.file)
+      const flaky = o.flaky ? ` on a rerun of ${o.flaky.map((f) => f.file).join(', ')}: a flake` : ''
+      log(r, 'pr', 'pr', o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`)
+      return o.failed ? { how: `${o.failed.name}: ${o.failed.how}`, tail: o.tail } : null
     })
     if (w === undefined) tested.delete(k)
     return w ?? null
@@ -150,34 +167,46 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if ((await mods().fetchOf(dir, o, fetched, g)).code !== 0) return false
     return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
-  // Its PR conflicts with the base: back to its builder, who merges the base in (forward only: the PR's branch is
-  // pushed without force), then the line checks and reviews it again. No builder chat: the human's.
-  // behind: not a conflict; the base moved on, and the forge cannot update the PR.
-  async function conflict(r: ItemRow, base: string, behind = false) {
-    const why = because(behind ? 'behind' : 'conflict', { base }),
-      s = mods().chat(r)
-    if (!s) return park(r, why)
-    move(r, 'working', why, { merge_wait: null, merge_why: null })
+  // Back to its builder with text (a conflict, a failed merge test), then the line checks and reviews it again;
+  // attempt: it counts one (retries). No builder chat or no attempt left: it stays in pr with why, a stuck wait the
+  // human sees, and the next PR goes first (head: its project's queue head).
+  async function rework(r: ItemRow, why: FactoryWhy, text: string, head?: string, attempt = false) {
+    const s = mods().chat(r)
+    if (!s || (attempt && !retryLeft(r, config(r.project)!))) return setWait(r, why, head)
+    move(r, 'working', why, {
+      merge_wait: null,
+      merge_why: null,
+      merge_step: null,
+      ...(attempt && { attempts: r.attempts + 1, stall: 0 }),
+    })
+    await mods().send(r, s.id, text, 'rework')
+  }
+  // Its PR conflicts with the base: its builder merges the base in (forward only: the PR's branch is pushed without
+  // force). behind: not a conflict; the base moved on, and the forge cannot update the PR.
+  function conflict(r: ItemRow, base: string, head: string | undefined, behind = false) {
     const o = settings.remote(r.project)
-    await mods().send(
+    return rework(
       r,
-      s.id,
+      because(behind ? 'behind' : 'conflict', { base }),
       behind
         ? `duckdock factory: your PR is behind ${o}/${base}, and its forge cannot update it. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve any conflicts, run the checks, commit, leave the tree clean, then stop.`
         : `duckdock factory: your PR conflicts with ${o}/${base}. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
-      'rework',
+      head,
     )
   }
-  // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
-  const waitCode = (w: FactoryWhy | null) => w && (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code))
-  const setWait = (r: ItemRow, wait: FactoryWhy | null) => {
+  // Its merge wait (raw) as of a poll, with its step (mergeStepOf, shownWait). head: its project's queue head then.
+  const setWait = (r: ItemRow, raw: FactoryWhy | null, head?: string) => {
     const now = get(r.project, r.key)
-    if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== (wait && whyText(wait))) {
-      store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
-      // a note of the journal's once its code changes: an error's text differs every poll
-      if (wait && waitCode(wait) !== waitCode(whyOf(now.merge_why))) log(r, 'pr', 'pr', whyText(wait))
-      mods().status(r.project, r.key)
-    }
+    if (cx.down || now?.state !== 'pr' || now.run !== r.run) return
+    const was = whyOf(now.merge_why),
+      step = mergeStepOf(stepOf(now.merge_step), r.sha!, raw, head === r.key, Date.now()),
+      wait = shownWait(step, raw, was, head === r.key)
+    if (JSON.stringify(step) !== now.merge_step) store.setMergeStep(r.project, r.key, JSON.stringify(step))
+    if (now.merge_wait === (wait && whyText(wait))) return
+    store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
+    // a note of the journal's once its code changes: an error's text differs every poll
+    if (wait && waitCode(wait) !== waitCode(was)) log(r, 'pr', 'pr', whyText(wait))
+    mods().status(r.project, r.key)
   }
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).
   const mergeQueue = () => {

@@ -77,6 +77,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query('UPDATE factory_items SET merge_wait = ?, merge_why = ? WHERE project = ? AND key = ?')
         .run(w && whyText(w), w && JSON.stringify(w), project, key),
+    setMergeStep: (project: string, key: string, s: string) =>
+      raw.query('UPDATE factory_items SET merge_step = ? WHERE project = ? AND key = ?').run(s, project, key),
     setReleaseWait: (project: string, key: string, w: FactoryWhy) =>
       raw
         .query('UPDATE factory_items SET release_wait = ?, release_why = ? WHERE project = ? AND key = ?')
